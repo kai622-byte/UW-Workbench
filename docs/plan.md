@@ -419,14 +419,14 @@ Done when the share of test-set files the agent prepares without correction is m
 
 ## 13. Choices to confirm
 
-These are the defaults this plan assumes. Any of them can change before M0 starts.
+These are the defaults this plan assumes. Those marked confirmed were settled by the owner; the rest can still change.
 
 1. **Lines of business:** commercial property and general liability first.
 2. **Purpose:** a demonstrable product on synthetic data, structured so a real carrier can be added as a tenant later.
 3. **Stack:** Python and FastAPI, React and TypeScript, PostgreSQL, hosted on Azure. Confirmed.
 4. **AI provider:** Claude, through the owner's own Anthropic API key for testing. Confirmed.
+5. **Name:** "underwriting-workbench" is a placeholder.
 6. **Rating:** external only. Confirmed. Still open: which rating system to connect first, and whether it can rate unconfirmed inputs for an indicative price.
+7. **Renewals:** in scope. Confirmed. Still open: how expiring policies arrive from the policy admin system, and how many days before expiry a renewal opens.
 8. **Extraction:** built in, with a third-party provider connectable per slot. Confirmed. Still open: which third-party services to connect first for submission documents and for loss runs.
 9. **Winnability:** from the historical share of quotes bound, by broker and other cuts. Confirmed. Still open: the period to look back over, and whether past outcomes can be exported from an existing system.
-7. **Renewals:** in scope. Confirmed. Still open: how expiring policies arrive from the policy admin system, and how many days before expiry a renewal opens.
-5. **Name:** "underwriting-workbench" is a placeholder.
