@@ -1,0 +1,80 @@
+# The whole stack for local development:  docker compose up --build
+# Then open http://localhost:5173
+name: uw-workbench
+
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_USER: workbench
+      POSTGRES_PASSWORD: workbench
+      POSTGRES_DB: workbench
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./scripts/init-test-db.sql:/docker-entrypoint-initdb.d/20-test-db.sql:ro
+    healthcheck:
+      # Over TCP, so it only passes once first-run initialisation has finished.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U workbench -d workbench"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  # S3-compatible storage for original documents. This is the community build of
+  # MinIO; any S3-compatible service works, since the API only uses the S3 protocol.
+  minio:
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: workbench
+      MINIO_ROOT_PASSWORD: workbench-secret
+    ports:
+      - "${MINIO_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio-data:/data
+
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    environment:
+      DATABASE_URL: postgresql+psycopg://workbench:workbench@db:5432/workbench
+      S3_ENDPOINT_URL: http://minio:9000
+      S3_ACCESS_KEY: workbench
+      S3_SECRET_KEY: workbench-secret
+      S3_BUCKET: documents
+    depends_on:
+      db:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    ports:
+      - "${API_PORT:-8000}:8000"
+    volumes:
+      # The seed's ground truth lands here, where you can read it.
+      - ./synth/out:/app/synth/out
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
+  web:
+    build: ./web
+    environment:
+      API_PROXY_TARGET: http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${WEB_PORT:-5173}:5173"
+
+volumes:
+  db-data:
+  minio-data:
