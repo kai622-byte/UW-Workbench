@@ -15,10 +15,13 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 COPY api/pyproject.toml api/pyproject.toml
 COPY synth/pyproject.toml synth/pyproject.toml
+COPY evals/pyproject.toml evals/pyproject.toml
 RUN uv sync --frozen --no-dev --all-packages --no-install-workspace
 
 COPY api api
 COPY synth synth
+# The accuracy report and its recorded model responses travel with the API.
+COPY evals evals
 RUN uv sync --frozen --no-dev --all-packages
 
 WORKDIR /app/api

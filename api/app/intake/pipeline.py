@@ -556,8 +556,10 @@ def process_email(db: Session, email: InboundEmail) -> None:
         db.flush()
         return
 
+    # With no model to read the email there is none to classify with; say it once.
+    no_model = any(note["code"] == "model_unavailable" for note in attention)
     for document in email.documents:
-        if document.type == DocumentType.UNKNOWN:
+        if document.type == DocumentType.UNKNOWN and not no_model:
             _classify(db, document, attention)
 
     if email.kind != EmailKind.UNKNOWN:

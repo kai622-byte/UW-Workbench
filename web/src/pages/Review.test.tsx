@@ -1,0 +1,388 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type {
+  AllowedAction,
+  DocumentInfo,
+  Fact,
+  FactList,
+  Sheet,
+  SubmissionDetail,
+} from "@/lib/api";
+import { session } from "@/lib/api";
+import { ReviewPage } from "@/pages/Review";
+
+// The PDF renderer needs a real canvas. The test replaces it with a stand-in that says
+// what it was asked to show; highlighting itself is tested in lib/locate.test.ts.
+vi.mock("@/components/review/PdfViewer", () => ({
+  PdfViewer: (props: { highlight: { page: number; quote: string; anchors: string[] } | null }) => (
+    <div data-testid="pdf">
+      {props.highlight
+        ? `page ${props.highlight.page}: ${props.highlight.quote} [${props.highlight.anchors.join("|")}]`
+        : "no highlight"}
+    </div>
+  ),
+}));
+
+const run = (provider: string, findings: DocumentInfo["latest_run"] = null) =>
+  findings ?? {
+    id: `run-${provider}`,
+    slot: "submission_documents" as const,
+    provider,
+    provider_version: "1.0.0+claude-opus-5-5",
+    status: "succeeded" as const,
+    started_at: "2026-11-14T10:00:00Z",
+    finished_at: "2026-11-14T10:00:20Z",
+    error: null,
+    findings: [],
+    value_count: 3,
+  };
+
+const documents: DocumentInfo[] = [
+  {
+    id: "d-app",
+    filename: "acme_application.pdf",
+    content_type: "application/pdf",
+    type: "application",
+    format: "pdf",
+    size_bytes: 20_000,
+    page_count: 1,
+    classification: null,
+    submission_id: "s1",
+    inbound_email_id: "e1",
+    latest_run: run("builtin"),
+  },
+  {
+    id: "d-loss",
+    filename: "acme_loss_runs.xlsx",
+    content_type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    type: "loss_run",
+    format: "spreadsheet",
+    size_bytes: 9_000,
+    page_count: 1,
+    classification: null,
+    submission_id: "s1",
+    inbound_email_id: "e1",
+    latest_run: {
+      ...run("builtin")!,
+      slot: "loss_runs",
+      findings: [
+        {
+          code: "totals_disagree",
+          severity: "error",
+          message: "Claims add up to 4,600.00 paid, but the loss run states 5,000.00",
+          fields: ["loss_run.total_paid"],
+        },
+      ],
+    },
+  },
+];
+
+function fact(overrides: Partial<Fact>): Fact {
+  return {
+    id: "f",
+    subject_type: "insured",
+    subject_id: "i1",
+    subject_label: "Insured",
+    field: "legal_name",
+    label: "Legal name",
+    value: "Acme Print LLC",
+    value_type: "text",
+    choices: [],
+    status: "proposed",
+    confidence: "0.970",
+    source_type: "document",
+    document_id: "d-app",
+    page: 1,
+    cell: null,
+    quote: "Acme Print LLC",
+    provider: "builtin",
+    provider_version: "1.0.0+claude-opus-5-5",
+    evidence: "verified",
+    flags: [],
+    original_value: null,
+    override_reason: null,
+    reviewed_by: null,
+    reviewed_at: null,
+    ...overrides,
+  };
+}
+
+const initialFacts: Fact[] = [
+  fact({ id: "f-name" }),
+  fact({
+    id: "f-tax",
+    field: "tax_id",
+    label: "Federal tax ID",
+    value: "00-0000001",
+    quote: "00-0000001",
+    evidence: "not_found",
+    confidence: "0.300",
+    flags: ["The quoted text was not found at page 1"],
+  }),
+  fact({
+    id: "f-revenue",
+    field: "annual_revenue",
+    label: "Annual revenue",
+    value: "1250000",
+    value_type: "money",
+    quote: "$1,250,000",
+  }),
+  fact({
+    id: "f-paid",
+    subject_type: "loss",
+    subject_id: "l1",
+    subject_label: "Claim LAR-23-39389",
+    field: "paid",
+    label: "Paid",
+    value: "4600",
+    value_type: "money",
+    document_id: "d-loss",
+    cell: "Claims!I2",
+    quote: "4600",
+  }),
+  fact({
+    id: "f-status",
+    subject_type: "loss",
+    subject_id: "l1",
+    subject_label: "Claim LAR-23-39389",
+    field: "status",
+    label: "Status",
+    value: "closed",
+    value_type: "choice",
+    choices: ["open", "closed", "reopened"],
+    document_id: "d-loss",
+    cell: "Claims!G2",
+    quote: "Closed",
+  }),
+];
+
+const sheets: Sheet[] = [
+  {
+    name: "Claims",
+    rows: [
+      ["Claim Number", "", "", "", "", "", "Status", "", "Paid"],
+      ["LAR-23-39389", "", "", "", "", "", "Closed", "", "4600"],
+    ],
+  },
+  { name: "Report Info", rows: [["Insurance company", "Larkmoor Casualty"]] },
+];
+
+const ACTIONS: AllowedAction[] = [
+  { name: "review_facts", label: "Confirm or correct", needs_person: true, allowed: true, reason: null },
+  { name: "manage_documents", label: "Reclassify", needs_person: true, allowed: true, reason: null },
+]; // prettier-ignore
+
+let facts: Fact[];
+let actions: AllowedAction[];
+let posts: { path: string; body: unknown }[];
+
+function factList(): FactList {
+  const count = (status: Fact["status"]) => facts.filter((f) => f.status === status).length;
+  return {
+    facts,
+    counts: {
+      proposed: count("proposed"),
+      confirmed: count("confirmed"),
+      overridden: count("overridden"),
+    },
+    needs_attention: facts.filter((f) => f.status === "proposed" && f.flags.length > 0).length,
+  };
+}
+
+beforeEach(() => {
+  facts = initialFacts.map((f) => ({ ...f }));
+  actions = ACTIONS;
+  posts = [];
+  session.set("test-token");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input), "http://localhost").pathname.replace("/api", "");
+      const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+      if (init?.method === "POST") {
+        const body: unknown = init.body ? JSON.parse(String(init.body)) : null;
+        posts.push({ path, body });
+        const confirm = /^\/facts\/(.+)\/confirm$/.exec(path);
+        const override = /^\/facts\/(.+)\/override$/.exec(path);
+        if (confirm) {
+          facts = facts.map((f) =>
+            f.id === confirm[1]
+              ? { ...f, status: "confirmed", reviewed_by: "Priya V", reviewed_at: "2026-11-14T11:00:00Z" }
+              : f,
+          ); // prettier-ignore
+        } else if (override) {
+          const sent = body as { value: string; reason: string };
+          facts = facts.map((f) =>
+            f.id === override[1]
+              ? { ...f, status: "overridden", original_value: f.value, value: sent.value, override_reason: sent.reason }
+              : f,
+          ); // prettier-ignore
+        } else if (path === "/submissions/s1/facts/confirm") {
+          const ids = (body as { fact_ids: string[] }).fact_ids;
+          facts = facts.map((f) => (ids.includes(f.id) ? { ...f, status: "confirmed" } : f));
+        }
+        return json(factList());
+      }
+      if (path === "/submissions/s1") {
+        return json({
+          id: "s1",
+          reference: "SUB-2026-00051",
+          insured: { id: "i1", legal_name: "Acme Print LLC" },
+          stage: "extracted",
+          stage_label: "Extracted",
+          attention: [
+            {
+              code: "insured_name_differs",
+              severity: "error",
+              message: "Across documents: The named insured differs",
+              fields: ["insured.legal_name"],
+            },
+          ],
+          allowed_actions: actions,
+        } as Partial<SubmissionDetail>);
+      }
+      if (path === "/submissions/s1/documents") return json(documents);
+      if (path === "/submissions/s1/facts") return json(factList());
+      if (path === "/documents/d-loss/sheets") return json(sheets);
+      if (path === "/documents/d-app/content") return new Response(new ArrayBuffer(8));
+      return new Response("{}", { status: 404 });
+    }),
+  );
+});
+
+function renderReview() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={["/submissions/s1/review"]}>
+        <Routes>
+          <Route path="/submissions/:id/review" element={<ReviewPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+const values = () => screen.getByRole("region", { name: "Extracted values" });
+const row = (name: RegExp) => within(values()).getByRole("button", { name });
+
+describe("ReviewPage", () => {
+  it("shows the document beside its values, grouped by record", async () => {
+    renderReview();
+    expect(await screen.findByText("Federal tax ID")).toBeInTheDocument();
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual([
+      "Applicationacme_application.pdf",
+      "Loss runacme_loss_runs.xlsx",
+    ]);
+    expect(within(values()).getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(
+      ["Insured", "Claim LAR-23-39389"],
+    );
+    expect(row(/Annual revenue/)).toHaveTextContent("$1,250,000");
+    expect(row(/Federal tax ID/)).toHaveTextContent("Source not found");
+    expect(screen.getByLabelText("Review progress")).toHaveTextContent(
+      "0 of 5 values reviewed · 1 need attention",
+    );
+    expect(screen.getByText("Across documents: The named insured differs")).toBeInTheDocument();
+    expect(await screen.findByTestId("pdf")).toHaveTextContent("no highlight");
+    expect(screen.getByText(/Read by/)).toHaveTextContent("builtin 1.0.0+claude-opus-5-5 · 3 values");
+  });
+
+  it("highlights a value's source when it is clicked", async () => {
+    const user = userEvent.setup();
+    renderReview();
+    await user.click(await screen.findByRole("button", { name: /Annual revenue/ }));
+    // The page and quote go to the viewer, with the record's other quotes as anchors.
+    expect(await screen.findByTestId("pdf")).toHaveTextContent(
+      "page 1: $1,250,000 [Acme Print LLC|00-0000001]",
+    );
+    expect(screen.getByText("acme_application.pdf, page 1")).toBeInTheDocument();
+    expect(screen.getByText(/confidence 97%/)).toBeInTheDocument();
+  });
+
+  it("switches to the spreadsheet and marks the cell a value was read from", async () => {
+    const user = userEvent.setup();
+    renderReview();
+    await user.click(await screen.findByRole("button", { name: /^Paid/ }));
+    const cell = await screen.findByTestId("source-highlight");
+    expect(cell).toHaveTextContent("4600");
+    expect(screen.getByRole("tab", { name: /Loss run/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("acme_loss_runs.xlsx, cell Claims!I2")).toBeInTheDocument();
+    // What the checks found for this document is shown above it.
+    expect(within(screen.getByLabelText("Check results")).getByRole("listitem")).toHaveTextContent(
+      "Claims add up to 4,600.00 paid, but the loss run states 5,000.00",
+    );
+    await user.click(screen.getByRole("button", { name: /^Status/ }));
+    expect(await screen.findByTestId("source-highlight")).toHaveTextContent("Closed");
+  });
+
+  it("confirms a value", async () => {
+    const user = userEvent.setup();
+    renderReview();
+    await user.click(await screen.findByRole("button", { name: /Legal name/ }));
+    await user.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(row(/Legal name/)).toHaveTextContent("Confirmed"));
+    expect(posts).toEqual([{ path: "/facts/f-name/confirm", body: null }]);
+    expect(screen.getByText("Priya V, Nov 14, 11:00 AM")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Confirm" })).not.toBeInTheDocument();
+  });
+
+  it("corrects a value only with a reason", async () => {
+    const user = userEvent.setup();
+    renderReview();
+    await user.click(await screen.findByRole("button", { name: /Federal tax ID/ }));
+    expect(within(screen.getByLabelText("Flags")).getByRole("listitem")).toHaveTextContent(
+      "The quoted text was not found at page 1",
+    );
+    await user.click(screen.getByRole("button", { name: "Correct" }));
+    const save = screen.getByRole("button", { name: "Save correction" });
+    await user.clear(screen.getByLabelText("Correct value"));
+    await user.type(screen.getByLabelText("Correct value"), "00-5033840");
+    expect(save).toBeDisabled();
+    await user.type(screen.getByLabelText("Reason for the correction"), "Misread; see page 1");
+    await user.click(save);
+
+    await waitFor(() => expect(row(/Federal tax ID/)).toHaveTextContent("Corrected"));
+    expect(posts).toEqual([
+      { path: "/facts/f-tax/override", body: { value: "00-5033840", reason: "Misread; see page 1" } },
+    ]); // prettier-ignore
+    expect(row(/Federal tax ID/)).toHaveTextContent("00-5033840");
+    expect(screen.getByText(/Misread; see page 1/)).toBeInTheDocument();
+  });
+
+  it("confirms every verified, unflagged value at once, leaving flagged ones", async () => {
+    const user = userEvent.setup();
+    renderReview();
+    await user.click(await screen.findByRole("button", { name: "Confirm 4 verified, unflagged" }));
+    await waitFor(() => expect(row(/Legal name/)).toHaveTextContent("Confirmed"));
+    expect(posts[0]).toEqual({
+      path: "/submissions/s1/facts/confirm",
+      body: { fact_ids: ["f-name", "f-revenue", "f-paid", "f-status"] },
+    });
+    expect(row(/Federal tax ID/)).toHaveTextContent("Source not found");
+  });
+
+  it("filters to the values that need attention", async () => {
+    const user = userEvent.setup();
+    renderReview();
+    await user.click(await screen.findByRole("button", { name: "Needs attention (1)" }));
+    expect(within(values()).getAllByRole("button", { expanded: false })).toHaveLength(1);
+    expect(row(/Federal tax ID/)).toBeInTheDocument();
+  });
+
+  it("offers no review or document actions unless the API allows them", async () => {
+    actions = ACTIONS.map((a) => ({ ...a, allowed: false, reason: "Your role does not allow this" }));
+    const user = userEvent.setup();
+    renderReview();
+    await user.click(await screen.findByRole("button", { name: /Legal name/ }));
+    expect(screen.getByText("acme_application.pdf, page 1")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Confirm" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Correct" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /verified, unflagged/ })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Document type")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Read again" })).not.toBeInTheDocument();
+  });
+});

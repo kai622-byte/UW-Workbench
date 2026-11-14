@@ -130,8 +130,10 @@ def set_document_type(
         pipeline.set_document_type(db, document, body.type, user)
         db.flush()
         if document.submission_id is not None and is_extractable(document):
+            db.commit()
             schedule.document(document.id)
         elif document.inbound_email_id is not None:
+            db.commit()
             schedule.email(document.inbound_email_id)
     return document_out(document)
 
@@ -147,5 +149,6 @@ def reread_document(
         raise HTTPException(
             status.HTTP_409_CONFLICT, "Documents of this type are not read for values"
         )
+    db.commit()
     schedule.document(document.id)
     return document_out(document)

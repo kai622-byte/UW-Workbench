@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, FileText, TriangleAlert } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 
@@ -49,6 +49,7 @@ export function SubmissionPage() {
     void queryClient.invalidateQueries({ queryKey: ["activity", id] });
     void queryClient.invalidateQueries({ queryKey: ["submissions"] });
   }
+  const documents = useQuery({ queryKey: ["documents", id], queryFn: () => api.documents(id) });
   const claim = useMutation({ mutationFn: () => api.claim(id), onSuccess: changed });
   const assign = useMutation({
     mutationFn: (underwriterId: string | null) => api.assign(id, underwriterId),
@@ -156,10 +157,12 @@ export function SubmissionPage() {
             </Field>
             <Field name="Prior carrier">{s.prior_carrier ?? "-"}</Field>
             <Field name="Insured address">
-              {s.insured.street}
-              <span className="block">
-                {s.insured.city}, {s.insured.state} {s.insured.postal_code}
-              </span>
+              {s.insured.street ?? <span className="text-muted-foreground">Not yet read</span>}
+              {s.insured.city && (
+                <span className="block">
+                  {s.insured.city}, {s.insured.state} {s.insured.postal_code}
+                </span>
+              )}
             </Field>
             <Field name="Annual revenue">{formatMoney(s.insured.annual_revenue)}</Field>
             {hasProperty && (
@@ -182,6 +185,66 @@ export function SubmissionPage() {
               </Field>
             )}
           </dl>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Documents and extracted values</CardTitle>
+          <Link
+            to={`/submissions/${id}/review`}
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-primary underline-offset-4 hover:underline"
+          >
+            <FileText className="size-4" aria-hidden />
+            Review values against their source
+          </Link>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <p>
+            {s.fact_counts.proposed} proposed, {s.fact_counts.confirmed} confirmed and{" "}
+            {s.fact_counts.overridden} corrected values.{" "}
+            <span className="text-muted-foreground">
+              {s.document_count === 0
+                ? "No documents: this submission did not come in through intake."
+                : `${s.document_count} document${s.document_count === 1 ? "" : "s"}.`}
+            </span>
+          </p>
+          {documents.data && documents.data.length > 0 && (
+            <ul className="space-y-1">
+              {documents.data.map((document) => {
+                const run = document.latest_run;
+                const failed = run?.findings.filter((f) => f.severity === "error").length ?? 0;
+                return (
+                  <li key={document.id} className="flex flex-wrap items-center gap-2">
+                    <Badge variant="outline">{label(document.type)}</Badge>
+                    {document.filename}
+                    <span className="text-xs text-muted-foreground">
+                      {!run
+                        ? "not read"
+                        : run.status === "succeeded"
+                          ? `${run.value_count} values read by ${run.provider}`
+                          : `not read: ${run.error}`}
+                    </span>
+                    {failed > 0 && (
+                      <Badge variant="danger">
+                        {failed} check{failed === 1 ? "" : "s"} failed
+                      </Badge>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {s.attention.length > 0 && (
+            <ul aria-label="Disagreements between documents" className="space-y-0.5 text-destructive">
+              {s.attention.map((item, index) => (
+                <li key={index}>
+                  <TriangleAlert className="mr-1 inline size-3.5" aria-hidden />
+                  {item.message}
+                </li>
+              ))}
+            </ul>
+          )}
         </CardContent>
       </Card>
 
@@ -289,6 +352,7 @@ export function SubmissionPage() {
             <TableHeader>
               <TableRow className="hover:bg-transparent">
                 <TableHead>Date of loss</TableHead>
+                <TableHead>Reported</TableHead>
                 <TableHead>Line</TableHead>
                 <TableHead>Description</TableHead>
                 <TableHead>Claim</TableHead>
@@ -301,6 +365,7 @@ export function SubmissionPage() {
               {s.losses.map((loss) => (
                 <TableRow key={loss.id}>
                   <TableCell className="tabular-nums">{formatDate(loss.date_of_loss)}</TableCell>
+                  <TableCell className="tabular-nums">{formatDate(loss.date_reported)}</TableCell>
                   <TableCell>{label(loss.line)}</TableCell>
                   <TableCell>{loss.description ?? "-"}</TableCell>
                   <TableCell className="tabular-nums">{loss.claim_number ?? "-"}</TableCell>

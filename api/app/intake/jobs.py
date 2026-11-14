@@ -13,6 +13,8 @@ import uuid
 from typing import Annotated
 
 from fastapi import BackgroundTasks, Depends
+from sqlalchemy import text
+from sqlalchemy.orm import Session
 
 from app.db import get_sessionmaker
 from app.enums import EmailStatus
@@ -22,10 +24,24 @@ from app.models import Document, InboundEmail
 log = logging.getLogger(__name__)
 
 
+def _one_at_a_time(db: Session, organisation_id: uuid.UUID) -> None:
+    """Hold the organisation's intake lock until this transaction ends.
+
+    Two emails worked at once could take the same submission reference, and a follow-up
+    could be read before the email it replies to has opened its submission. Working one
+    organisation's intake in order avoids both, across every API process.
+    """
+    db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtext(:key))"), {"key": f"intake:{organisation_id}"}
+    )
+    db.expire_all()
+
+
 def process_in_new_session(email_id: uuid.UUID) -> None:
     with get_sessionmaker()() as db:
         try:
             email = db.get_one(InboundEmail, email_id)
+            _one_at_a_time(db, email.organisation_id)
             pipeline.process_email(db, email)
             db.commit()
         except Exception as exc:
@@ -42,7 +58,9 @@ def process_in_new_session(email_id: uuid.UUID) -> None:
 def reread_in_new_session(document_id: uuid.UUID) -> None:
     with get_sessionmaker()() as db:
         try:
-            pipeline.reread_document(db, db.get_one(Document, document_id))
+            document = db.get_one(Document, document_id)
+            _one_at_a_time(db, document.organisation_id)
+            pipeline.reread_document(db, document)
             db.commit()
         except Exception:
             log.exception("re-reading document %s failed", document_id)
@@ -50,7 +68,11 @@ def reread_in_new_session(document_id: uuid.UUID) -> None:
 
 
 class Scheduler:
-    """Schedules intake work to run after the response. Tests replace it to run inline."""
+    """Schedules intake work to run after the response. Tests replace it to run inline.
+
+    The work runs in a session of its own, so an endpoint commits what it has written
+    before it schedules anything.
+    """
 
     def __init__(self, background: BackgroundTasks) -> None:
         self._background = background

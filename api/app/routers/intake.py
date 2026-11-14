@@ -119,6 +119,7 @@ async def upload_email(
     except NotAnEmail as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     if created:
+        db.commit()
         schedule.email(email.id)
     return _detail(email, duplicate=not created)
 
@@ -180,6 +181,7 @@ def retry_email(
     email = _get_email(db, user, email_id)
     email.status = EmailStatus.RECEIVED
     db.flush()
+    db.commit()
     schedule.email(email.id)
     return _detail(email)
 
@@ -240,5 +242,6 @@ def resolve_email(
     )
     email.status = EmailStatus.RECEIVED
     db.flush()
+    db.commit()
     schedule.email(email.id)
     return _detail(email)

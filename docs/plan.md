@@ -134,7 +134,7 @@ The platform is Azure, because most carriers run on Microsoft. Each service has 
 | API | Python, FastAPI, Pydantic, SQLAlchemy, Alembic | Azure Container Apps, images in Azure Container Registry | Docker Compose |
 | Database | PostgreSQL with PostGIS | Azure Database for PostgreSQL flexible server, PostGIS extension enabled | PostGIS container |
 | Files | Azure Blob Storage. Original documents are kept unchanged | Storage account, reached with a managed identity | Azurite emulator |
-| Background jobs | A Postgres-backed queue (Procrastinate) | Same database. Move to Azure Service Bus only if volume demands it | Same |
+| Background jobs | A Postgres-backed queue (Procrastinate). Until mailbox polling goes live, intake runs in the API process with idempotent, retryable steps | Same database. Move to Azure Service Bus only if volume demands it | Same |
 | Extraction | A provider per document type, called as a Python function. A built-in provider attempts every document; the organisation's own tuned extraction capability, built separately, plugs into the same place (section 9) | The chosen provider | Built-in provider |
 | Rating | An adapter that calls the carrier's rating system. No rating logic of our own (section 10) | The carrier's rater, over its API | A rating simulator used only for development and tests |
 | AI | Claude through the Anthropic Python SDK, with the owner's own Anthropic API key during testing | Key held in Azure Key Vault. Claude through Microsoft Foundry is the alternative if a carrier requires model traffic to stay inside its Azure tenant | Key in `.env` |
@@ -163,11 +163,12 @@ docs/       This plan and the research
 | Insured | Legal name, tax ID, industry code, addresses; the target of duplicate matching |
 | Submission | New business or renewal, lines requested, effective date, stage, assigned underwriter, originating email, the expiring policy it renews |
 | Document | Stored file, type, page text |
-| Fact | Field, value, source, confidence, status, and which extraction provider and version produced it |
-| Extraction run | Document, provider and version, status, the provider's output as received |
+| Fact | Field, value, source (document, page or cell, quote), confidence, status, which extraction provider and version produced it, whether its evidence was verified, and what the checks flagged |
+| Extraction run | Document, slot, provider and version, status, the provider's output as received, what the checks found |
 | Location, building | Address, coordinates, construction, occupancy, protection, values |
 | Liability exposure | Class code, exposure basis and amount |
-| Loss | One row per claim: policy year, claim number, dates of loss and report, line, status, paid, reserved, description, valuation date, carrier |
+| Loss | One row per claim: policy period, claim number, dates of loss and report, line, status (open, closed, reopened), paid, reserved, description, valuation date, carrier |
+| Inbound email | The email as received, kept unchanged; what it was read as; why it is waiting for a person; the submissions it opened or followed up |
 | Enrichment result | Provider, response, date retrieved |
 | Score | Kind, value, reasons, rule version |
 | Rule set | Appetite, guideline and authority rules, versioned |
@@ -337,6 +338,23 @@ Built. Decisions taken while building it, which later milestones inherit:
 Done when a synthetic broker email becomes a structured submission with no manual keying, loss runs arrive as claims with a status, accuracy per field is reported in CI, and switching a slot from the built-in function to the placeholder needs configuration only.
 
 Accuracy targets are set after the first baseline. Where the built-in provider falls short of them, that is the work for the internally built capability.
+
+Built, except where noted. Decisions taken while building it, which later milestones inherit:
+
+- **No accuracy baseline yet.** No Anthropic API key was available while this milestone was built, so the built-in provider has not run against the live API. Everything it needs is in place and tested with a stand-in model that answers from the answer key; the report shows the built-in provider as not measured until `make eval-record` is run with a key. This is the first thing to do before milestone 2.
+- **Recorded responses make accuracy reportable in CI.** The model client has three modes: live, record and replay. CI replays recorded responses, so the report is the same on every run and costs nothing. A recording is keyed by task, prompt version, model, instructions, schema and document bytes; change any of them and the document shows as not measured until it is recorded again.
+- **The extraction schema is one list of field paths** (`insured.legal_name`, `claims[3].paid`), each with a type. The model returns values as text with a page and quote; code turns them into typed values. Providers that return values in their own shape map them to these paths.
+- **The provider's values are text, evidence is per value.** A value whose quote is not on its page is still stored, marked "source not found" with its confidence capped, so the reviewer sees it instead of losing it.
+- **Facts: one current fact per record and field.** A document's reading replaces a proposed value that came from the email or the seed. It does not replace a value from another document or one a person has reviewed: the disagreement is added to that fact as a flag.
+- **The email's own reading is a fact too** (source `email-reading`), until a document says the same thing with evidence.
+- **Follow-ups by reply header first.** A reply in a thread whose email opened exactly one submission is attached without a model call. Everything else is read by the model against the broker's open submissions.
+- **Insureds and brokers are not matched yet.** Intake opens a new insured for each new submission; matching to existing records is clearance (milestone 2). The broker is found from the sender's address or domain; an unknown sender waits for a person.
+- **A submission moves to "extracted"** when every document that can be read has been read with at least one value. Review of facts happens in that stage.
+- **Provider configuration is per deployment, not yet per organisation**: two environment variables. A per-organisation setting arrives with the second tenant (milestone 8).
+- **Background work runs in the API process**, not in Procrastinate. Each step records what it has done and `process_email` can be run again, so a retry picks up where it stopped. One organisation's intake is worked one email at a time. A durable queue is needed before mailbox polling goes live.
+- **Mailbox polling is built against an interface with a folder as the stand-in.** The Microsoft Graph implementation is outlined in code and left for milestone 8, when a tenant and mailbox exist.
+- **Not built:** running a candidate provider in the background beside the current one (the accuracy report compares providers instead); the batch interface for backfills; splitting PDFs over 32 MB; scanned or contradictory synthetic documents (section 12). Direct upload of a single document to a submission, outside an email, is also left out.
+- **Loss, line, policy year and status can be empty** on a claim when a loss run does not give them; the checks then send the claim to a person. A claim without a claim number is not stored.
 
 **M2. Clearance and triage**
 - Insured and broker matching, duplicate and competing-broker detection, appointed-producer check, sanctions screening against the public OFAC list, completeness check with a drafted email

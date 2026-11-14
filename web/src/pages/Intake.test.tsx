@@ -1,0 +1,204 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { EmailListItem, EmailPage, IntakeConfig, Me } from "@/lib/api";
+import { session } from "@/lib/api";
+import { AuthProvider } from "@/lib/auth";
+import { IntakePage } from "@/pages/Intake";
+
+const me: Me = {
+  id: "u1",
+  name: "Dexter Lindgren",
+  title: "Underwriting Assistant",
+  email: "dexter@example.test",
+  roles: [{ key: "underwriting_assistant", name: "Underwriting assistant" }],
+  authority_limits: [],
+  organisation: { id: "o1", name: "Test Carrier" },
+  permissions: ["submission:read", "intake:manage", "fact:review"],
+};
+
+function email(n: number, overrides: Partial<EmailListItem> = {}): EmailListItem {
+  return {
+    id: `e${n}`,
+    source: "upload",
+    sender: "tamsin@hollowell-brokers.example",
+    sender_name: "Tamsin Abernathy",
+    subject: `New submission: Insured ${n} LLC`,
+    received_at: "2026-11-10T09:00:00Z",
+    status: "processed",
+    kind: "new_submission",
+    attention: [],
+    attachment_count: 3,
+    submissions: [
+      {
+        id: `s${n}`,
+        reference: `SUB-2026-0005${n}`,
+        insured_name: `Insured ${n} LLC`,
+        role: "origin",
+        stage: "extracted",
+        stage_label: "Extracted",
+      },
+    ],
+    ...overrides,
+  };
+}
+
+const waiting = email(2, {
+  status: "needs_review",
+  kind: "unknown",
+  submissions: [],
+  attention: [
+    { code: "unknown_sender", severity: "error", message: "x@y.example is not a known broker contact", fields: [] },
+  ],
+}); // prettier-ignore
+
+let config: IntakeConfig;
+let permissions: string[];
+let requests: { method: string; path: string; search: string; body: unknown }[];
+
+beforeEach(() => {
+  config = {
+    slots: [
+      { slot: "submission_documents", provider: "builtin", available: ["builtin", "in-house"] },
+      { slot: "loss_runs", provider: "in-house", available: ["builtin", "in-house"] },
+    ],
+    model: "configured",
+    model_name: "claude-opus-5-5",
+  };
+  permissions = me.permissions;
+  requests = [];
+  session.set("test-token");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      const path = url.pathname.replace("/api", "");
+      const method = init?.method ?? "GET";
+      const body: unknown =
+        init?.body instanceof FormData
+          ? (init.body.get("file") as File).name
+          : init?.body
+            ? JSON.parse(String(init.body))
+            : null;
+      requests.push({ method, path, search: url.search, body });
+      const json = (value: unknown, status = 200) =>
+        new Response(JSON.stringify(value), { status });
+      if (path === "/me") return json({ ...me, permissions });
+      if (path === "/intake/config") return json(config);
+      if (path === "/submissions/filters") {
+        return json({ stages: [], lines: [], underwriters: [], brokers: [{ id: "b1", name: "Hollowell Insurance Agency" }] });
+      } // prettier-ignore
+      if (path === "/intake/emails" && method === "POST") {
+        return json({ ...email(3), body: "", reading: null, documents: [], duplicate: false }, 201);
+      }
+      if (path === "/intake/emails") {
+        const only = url.searchParams.getAll("status");
+        const items = [email(1), waiting].filter((e) => only.length === 0 || only.includes(e.status));
+        return json({ items, total: items.length, page: 1, page_size: 50, needs_review: 1 } satisfies EmailPage);
+      } // prettier-ignore
+      if (path === "/intake/emails/e2") {
+        return json({
+          ...waiting,
+          body: "",
+          documents: [],
+          duplicate: false,
+          reading: { reason: "A new account", submissions: [{ insured_name: "Insured 2 LLC" }] },
+        });
+      }
+      return json({ ...waiting, body: "", reading: null, documents: [], duplicate: false });
+    }),
+  );
+});
+
+function renderIntake() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={["/intake"]}>
+        <AuthProvider>
+          <IntakePage />
+        </AuthProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+describe("IntakePage", () => {
+  it("lists emails with what they became and why any is waiting", async () => {
+    renderIntake();
+    expect(await screen.findByText("New submission: Insured 1 LLC")).toBeInTheDocument();
+    expect(screen.getByText("2 emails")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Insured 1 LLC/ })).toHaveAttribute(
+      "href",
+      "/submissions/s1/review",
+    );
+    expect(screen.getByText("Needs a person")).toBeInTheDocument();
+    expect(screen.getByText("x@y.example is not a known broker contact")).toBeInTheDocument();
+    // Which provider reads each kind of document is stated, slot by slot.
+    expect(screen.getByText("Submission documents read by")).toBeInTheDocument();
+    expect(screen.getByText("in-house")).toBeInTheDocument();
+  });
+
+  it("says plainly when no language model is configured", async () => {
+    config = { ...config, model: "not_configured" };
+    renderIntake();
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "No language model is configured",
+    );
+  });
+
+  it("uploads an .eml file", async () => {
+    const user = userEvent.setup();
+    renderIntake();
+    await screen.findByText("New submission: Insured 1 LLC");
+    const file = new File(["From: a@b.example\n\nhello"], "broker.eml", { type: "message/rfc822" });
+    await user.upload(screen.getByLabelText("Email files to upload"), file);
+    await waitFor(() =>
+      expect(requests).toContainEqual({
+        method: "POST",
+        path: "/intake/emails",
+        search: "",
+        body: "broker.eml",
+      }),
+    );
+  });
+
+  it("filters to the queue and resolves an email", async () => {
+    const user = userEvent.setup();
+    renderIntake();
+    await screen.findByText("New submission: Insured 1 LLC");
+    await user.click(screen.getByLabelText(/Only those that need a person/));
+    await waitFor(() =>
+      expect(requests.at(-1)?.search).toBe("?status=needs_review&status=failed"),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText("New submission: Insured 1 LLC")).not.toBeInTheDocument(),
+    );
+
+    await user.click(screen.getByRole("button", { name: "Resolve" }));
+    const form = within(await screen.findByRole("form", { name: "Resolve email" }));
+    expect(await form.findByText("The reading suggested: A new account")).toBeInTheDocument();
+    await user.selectOptions(form.getByLabelText("Broker"), "Hollowell Insurance Agency");
+    await user.click(form.getByRole("button", { name: "Save decision" }));
+    await waitFor(() =>
+      expect(requests).toContainEqual({
+        method: "POST",
+        path: "/intake/emails/e2/resolve",
+        search: "",
+        body: { kind: "new_submission", broker_id: "b1" },
+      }),
+    );
+  });
+
+  it("offers no upload or resolve without the permission", async () => {
+    permissions = ["submission:read"];
+    renderIntake();
+    await screen.findByText("New submission: Insured 1 LLC");
+    expect(screen.queryByRole("button", { name: /Upload email/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Resolve" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Try again/ })).not.toBeInTheDocument();
+  });
+});
