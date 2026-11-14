@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -20,10 +21,14 @@ log = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    try:
-        storage.ensure_bucket()
-    except Exception:  # storage is not needed until M1; do not block start-up on it
-        log.warning("object storage is not reachable; continuing without it", exc_info=True)
+    # Storage may still be starting. It is not needed until M1, so never block on it.
+    for attempt in range(5):
+        try:
+            await asyncio.to_thread(storage.ensure_bucket)
+            break
+        except Exception as exc:
+            log.warning("object storage not ready (attempt %d): %s", attempt + 1, exc)
+            await asyncio.sleep(1)
     yield
 
 

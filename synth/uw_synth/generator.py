@@ -301,8 +301,8 @@ class _Generator:
         ]
         lines = rng.choices(line_options, weights=[5, 3, 2])[0]
 
-        # Received between yesterday and three weeks ago, for cover starting in 3 to 10 weeks.
-        received_day = self.as_of - timedelta(days=rng.randint(1, 21))
+        # Received between yesterday and two weeks ago, for cover starting in 3 to 10 weeks.
+        received_day = self.as_of - timedelta(days=rng.randint(1, 14))
         received_at = datetime.combine(
             received_day, time(rng.randint(7, 17), rng.randint(0, 59)), tzinfo=UTC
         )
