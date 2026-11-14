@@ -52,7 +52,7 @@ This is an original product in the same category. It borrows the ideas above, no
 | Stage | The system does | A person does |
 |---|---|---|
 | Received | Captures the email, takes the attachments out of it and stores each one unchanged. Decides whether it is a new submission, a follow-up to an existing one or unrelated. Splits an email that carries several submissions. Classifies each document | Nothing |
-| Extracted | Hands each document to the extraction provider configured for its type: the built-in one or a connected third party (section 9). Checks what comes back and stores named insured, locations, values, exposures, claims and requested coverage, each value with its evidence | Confirms or corrects low-confidence values |
+| Extracted | Hands each document to the extraction provider configured for its type: the built-in one or the separately built, tuned one (section 9). Checks what comes back and stores named insured, locations, values, exposures, claims and requested coverage, each value with its evidence | Confirms or corrects low-confidence values |
 | Cleared | Matches the insured and broker to existing records; checks for duplicates, a competing broker, sanctions hits and missing documents; drafts the missing-information email | Resolves conflicts, sends the email |
 | Triaged | Scores appetite fit, winnability and priority, with reasons. Winnability shows how often past quotes to this broker were bound. Shows an indicative price; assigns an underwriter | Reorders or reassigns if they disagree |
 | In review | Looks up hazard and public data, analyses losses, checks guidelines, writes a cited risk summary | Reviews, asks questions, adds notes |
@@ -108,7 +108,7 @@ Intake, clearance and triage stay separate steps with separate queues. Merging t
 ```mermaid
 flowchart LR
   EM["Broker email, upload, API"] --> ING["Ingest and classify"]
-  ING --> EXT["Extract facts with evidence: built-in or third-party provider"]
+  ING --> EXT["Extract facts with evidence: built-in or plugged-in provider"]
   EXT --> CLR["Clearance"]
   CLR --> TRI["Triage and scoring"]
   TRI --> ENR["Enrichment"]
@@ -135,7 +135,7 @@ The platform is Azure, because most carriers run on Microsoft. Each service has 
 | Database | PostgreSQL with PostGIS | Azure Database for PostgreSQL flexible server, PostGIS extension enabled | PostGIS container |
 | Files | Azure Blob Storage. Original documents are kept unchanged | Storage account, reached with a managed identity | Azurite emulator |
 | Background jobs | A Postgres-backed queue (Procrastinate) | Same database. Move to Azure Service Bus only if volume demands it | Same |
-| Extraction | An adapter per document type. A built-in provider attempts every document; a third-party extraction service can be connected in its place (section 9) | The chosen provider, over its API | Built-in provider |
+| Extraction | A provider per document type, called as a Python function. A built-in provider attempts every document; the organisation's own tuned extraction capability, built separately, plugs into the same place (section 9) | The chosen provider | Built-in provider |
 | Rating | An adapter that calls the carrier's rating system. No rating logic of our own (section 10) | The carrier's rater, over its API | A rating simulator used only for development and tests |
 | AI | Claude through the Anthropic Python SDK, with the owner's own Anthropic API key during testing | Key held in Azure Key Vault. Claude through Microsoft Foundry is the alternative if a carrier requires model traffic to stay inside its Azure tenant | Key in `.env` |
 | Sign-in | OpenID Connect with Microsoft Entra ID, roles, authority limits | Entra ID app registration | Development login |
@@ -205,15 +205,19 @@ Reading individual values out of a broker's documents has to be tuned, document 
 | Submission documents | Application, statement of values, schedules, in PDF or Excel | Named insured, locations, buildings, values, exposures, requested coverage |
 | Loss runs | Loss runs in PDF or Excel, in any carrier's layout | One record per claim: claim number, policy period, date of loss, date reported, line, status (open, closed, reopened), paid, reserved, description; plus the valuation date, carrier and any stated totals |
 
-Each slot is filled by the built-in provider or by a connected third party. The built-in provider is the workbench's own attempt, described in the table above. It ships first, it is measured, and it is good enough to demonstrate the product. A specialist service that has been tuned on real documents is expected to beat it, loss runs above all, and can be connected without changing anything else.
+Each slot is filled by the built-in provider or by a plugged-in one. The built-in provider is the workbench's own attempt, described in the table above. It ships first, it is measured, and it is good enough to demonstrate the product. The plugged-in provider is a tuned extraction capability that the owner's organisation builds itself, outside this product. It is expected to beat the built-in attempt, loss runs above all, and takes over a slot without anything else changing.
+
+For now a provider is simply a Python function with the signature below, registered under a name and chosen per slot in configuration. The built-in provider is one such function. The place for the internally built capability is held by a placeholder function until that capability exists; when it does, it is either imported as a function or wrapped in one that calls it. No network service, queue or plug-in framework is built for this yet.
 
 The interface is the same for both:
 
 ```python
-class ExtractionProvider(Protocol):
-    name: str
+def extract(document: StoredDocument, kind: DocumentType) -> ExtractionResult: ...
+
+class ExtractionResult(BaseModel):
+    provider: str              # name the function is registered under
     version: str
-    def extract(self, document: StoredDocument, kind: DocumentType) -> ExtractionResult: ...
+    values: list[ExtractedValue]
 
 class ExtractedValue(BaseModel):
     field: str                 # a path in the workbench schema, e.g. "claims[3].paid"
@@ -227,7 +231,7 @@ class ExtractedValue(BaseModel):
 Whatever the provider, the workbench treats its output the same way:
 
 - **It is checked, not trusted.** The quoted text must appear on the stated page or cell. Values must agree across documents. For loss runs, claims must add up to any stated totals, and every claim needs a status and a date. Failures go to a person.
-- **It becomes proposed facts.** Each fact records which provider and version produced it, alongside its page and quote. A third party that cannot supply a page or quote still works, but its values are marked as unevidenced and reviewed more closely.
+- **It becomes proposed facts.** Each fact records which provider and version produced it, alongside its page and quote. A provider that cannot supply a page or quote still works, but its values are marked as unevidenced and reviewed more closely.
 - **It is measured.** The labelled test set scores any provider, per field. A candidate provider can run in the background beside the current one on the same documents, so the two are compared on evidence before switching.
 - **It is logged.** Every run keeps the provider's raw output.
 
@@ -235,13 +239,13 @@ Whatever the provider, the workbench treats its output the same way:
 
 Triage tells the underwriter how likely a submission is to be won, using what actually happened to earlier ones.
 
-- **What is counted.** Every submission that reaches a quote ends as bound, lost or withdrawn, with a reason. From those the workbench works out the share of quotes that were bound, for the broker, the producer, the class of business, the line and the size of account, over a rolling period.
+- **What is counted.** Every submission that reaches a quote ends as bound, lost or withdrawn, with a reason. From those the workbench works out the share of quotes that were bound, for the broker, the producer, the class of business, the line and the size of account, over a rolling period. The default is the last 24 months, and a manager can lengthen it.
 - **What the underwriter sees.** The numbers, not only a score: for example "Bound 7 of 31 quotes from this broker in the last 24 months (23%). Book average 18%." The count is always shown, so a rate based on three quotes does not read like one based on three hundred.
 - **Small samples.** A rate is pulled toward the book average in proportion to how little history there is. A broker with one quote and one bind is not shown as certain to bind.
 - **How it feeds the ranking.** Winnability is one input to the priority score, beside appetite fit and size, with a weight a manager can see and change. A change is tested against past submissions before it goes live, like any other rule.
 - **The loop.** Each recorded outcome updates the rates, so the ranking shifts as the record grows without anyone retuning it. Once there is enough history, a model trained on outcomes can replace the simple rates, judged by whether it predicts binds better on held-back data.
 - **Guard against a closed loop.** If a broker is ranked low, fewer of its submissions are quoted, and its rate never gets the chance to recover. So the effect of winnability on priority is capped, the reason for a low rank is always shown, and a manager can see which brokers the ranking is holding down and how thin the evidence is.
-- **Before there is history.** A new carrier has no record in the workbench. Past quote and bind outcomes can be loaded from the carrier's existing systems. For demonstration, the synthetic generator produces a history of closed submissions in which brokers have different true win rates.
+- **Before there is history.** A new carrier has no record in the workbench, but its existing system can export past quote and bind outcomes. The workbench imports that export (a file of past submissions with broker, class, line, size, dates and outcome), so win rates are meaningful from the first day. For demonstration, the synthetic generator produces a history of closed submissions in which brokers have different true win rates.
 
 Notes for implementation:
 
@@ -326,18 +330,19 @@ Built. Decisions taken while building it, which later milestones inherit:
 - Built-in provider for submission documents: PDF extraction with evidence, spreadsheet column mapping
 - Built-in provider for loss runs: one record per claim with status, dates, paid and reserved, from PDF and Excel
 - Checks applied to any provider's output: evidence on the page, agreement across documents, loss-run totals, and the judging pass on critical fields
-- A reference third-party connection, proven against a stand-in service, so the plug-in path is tested and not only designed
+- A placeholder function in the plugged-in position for each slot, so switching providers is tested and not only designed
 - Review screen: document beside fields, click to source, confirm or override
 - Labelled test set and per-field accuracy report, per provider
 
-Done when a synthetic broker email becomes a structured submission with no manual keying, loss runs arrive as claims with a status, accuracy per field is reported in CI, and switching a slot to the stand-in third-party provider needs configuration only.
+Done when a synthetic broker email becomes a structured submission with no manual keying, loss runs arrive as claims with a status, accuracy per field is reported in CI, and switching a slot from the built-in function to the placeholder needs configuration only.
 
-Accuracy targets are set after the first baseline. Where the built-in provider falls short of them, that is the case for connecting a specialist.
+Accuracy targets are set after the first baseline. Where the built-in provider falls short of them, that is the work for the internally built capability.
 
 **M2. Clearance and triage**
 - Insured and broker matching, duplicate and competing-broker detection, appointed-producer check, sanctions screening against the public OFAC list, completeness check with a drafted email
 - Outcome records (bound, lost, withdrawn, declined, with reasons), and a synthetic history of closed submissions with different win rates by broker
-- Win rates by broker, producer, class, line and account size, with counts, adjusted for small samples
+- Import of past quote and bind outcomes exported from the carrier's existing system
+- Win rates by broker, producer, class, line and account size over the last 24 months by default, with counts, adjusted for small samples
 - Versioned appetite rules, winnability from those win rates, priority score with reasons, assignment rules
 - Firing rate for each rule, score distribution, and a test run of any rule change against past submissions
 - First-draft rules proposed from uploaded guideline documents, for a person to review
@@ -404,10 +409,10 @@ Done when the share of test-set files the agent prepares without correction is m
 | Risk | Response |
 |---|---|
 | Extraction errors on messy documents, loss runs above all, since every carrier formats them differently | Labelled test set from the first milestone, evidence check in code, second-pass verification on price-driving fields, human review below a confidence threshold |
-| No outcome history for winnability at a new carrier | Load past quote and bind outcomes from the carrier's systems. Show counts beside every rate and pull thin samples toward the book average. Record every outcome and reason from day one, declines included |
+| No outcome history for winnability at a new carrier | Import past quote and bind outcomes exported from the carrier's existing system. Show counts beside every rate and pull thin samples toward the book average. Record every outcome and reason from day one, declines included |
 | Winnability reinforces itself: brokers ranked low get fewer quotes and never recover | Cap its weight in the priority score, always show the reason, report which brokers are being held down and on how much evidence |
-| The built-in extraction is not reliable enough on real documents | It is one provider behind an interface. A tuned third-party service takes over a slot by configuration, and both are scored on the same test set first |
-| A third-party extractor returns values without evidence, or in its own shape | The adapter maps its output to the workbench schema. Values without a page and quote are marked unevidenced and reviewed more closely |
+| The built-in extraction is not reliable enough on real documents | It is one provider behind an interface. The internally built, tuned capability takes over a slot by configuration, and both are scored on the same test set first |
+| The plugged-in extractor returns values without evidence, or in its own shape | Its wrapping function maps its output to the workbench schema. Values without a page and quote are marked unevidenced and reviewed more closely |
 | Appetite rules that do not separate a good risk from a better one. Guidelines usually document the hard declines and little else | Firing rates and score distributions on the rules screen, test runs before a change goes live, a reason captured on every override |
 | Cost of commercial data | Free public sources first, behind a connector interface that paid providers can plug into later |
 | Regulation of AI in underwriting. The NAIC's 2023 model bulletin expects governance, documentation and human oversight | Premiums only from the carrier's rating system, logged AI outputs with model and prompt versions, underwriter decides, sampled audits for anything automated |
@@ -428,5 +433,5 @@ These are the defaults this plan assumes. Those marked confirmed were settled by
 5. **Name:** "underwriting-workbench" is a placeholder.
 6. **Rating:** external only. Confirmed. Still open: which rating system to connect first, and whether it can rate unconfirmed inputs for an indicative price.
 7. **Renewals:** in scope. Confirmed. Still open: how expiring policies arrive from the policy admin system, and how many days before expiry a renewal opens.
-8. **Extraction:** built in, with a third-party provider connectable per slot. Confirmed. Still open: which third-party services to connect first for submission documents and for loss runs.
-9. **Winnability:** from the historical share of quotes bound, by broker and other cuts. Confirmed. Still open: the period to look back over, and whether past outcomes can be exported from an existing system.
+8. **Extraction:** built in, with a place per slot for the organisation's own tuned capability, which is built separately. For now providers are plain Python functions and that place holds a placeholder. Confirmed.
+9. **Winnability:** from the historical share of quotes bound, by broker and other cuts, over 24 months by default. Past outcomes are imported from an export of the existing system. Confirmed. Still open: the layout of that export.
