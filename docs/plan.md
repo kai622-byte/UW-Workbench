@@ -94,7 +94,7 @@ Intake, clearance and triage stay separate steps with separate queues. Merging t
 5. **Pricing is versioned code plus versioned tables.** A stored quote names the model version, the table version and the exact inputs, so it can be reproduced to the cent.
 6. **API first.** Every screen action is an API call, and every submission reports which actions are allowed next and which need a person. The agent in milestone 6 uses the same API, under the same authority limits as the role it runs for.
 7. **A workbench, not a policy system.** It ends at bind with a clean hand-off. Kalepa and hyperexponential both stay in front of the policy system. Only Federato chose to become one.
-8. **Everything is logged.** One append-only activity log records human and machine actions, including which model and prompt version produced each AI output. Anyone should be able to reconstruct a decision from it: data used, model version, output, review and override.
+8. **Everything is logged.** One append-only activity log records human and machine actions, including which model and prompt version produced each AI output. Anyone should be able to reconstruct a decision from it: data used, model version, output, review and override. An override is recorded as data with a reason, and a declined or deprioritised submission always shows why.
 9. **Rules are tested before they go live.** Each rule shows how often it fires, and a change is run against past submissions first. Kalepa reports rules that flagged most submissions or almost none, and scores that all fell in one narrow band. Those do not help anyone rank work.
 10. **Autonomy is a setting per task.** Each task has a level: inform, recommend, act with override, or act alone. Levels are set by line of business and size, and enforced in code.
 
@@ -230,6 +230,8 @@ The two reference models follow the factor structure in hyperexponential's publi
 
 Each milestone ends with something that can be demonstrated. Milestones 0 to 4 are the minimum useful product. Milestone 5 is what separates it from a document-reading tool.
 
+The standing test, borrowed from hyperexponential's advice to buyers, is to watch one submission move from broker email as far as the product reaches, and count the manual handoffs. The count should fall with every milestone.
+
 **M0. Foundations**
 - Repository scaffold, Docker Compose, CI
 - Core schema and migrations, sign-in with seeded users and roles, activity log
@@ -253,6 +255,7 @@ Done when a synthetic broker email becomes a structured submission with no manua
 - Versioned appetite rules, winnability heuristic, priority score with reasons, assignment rules
 - Firing rate for each rule, score distribution, and a test run of any rule change against past submissions
 - First-draft rules proposed from uploaded guideline documents, for a person to review
+- A drafted decline for submissions clearly outside appetite, so brokers get a fast answer
 - Ranked work queue and clearance queue
 
 Done when seeded duplicates are caught, every score shows its reasons, changing an appetite rule reorders the queue, and the scores spread across the bands instead of bunching in one.
@@ -295,6 +298,7 @@ Done when the share of test-set files the agent prepares without correction is m
 
 **M7. Production readiness**
 - Single sign-on, tenant isolation, secrets, handling of personal data, backup
+- A model inventory: every AI model, prompt and pricing model in use, with its version and owner
 - Live connections: Microsoft 365 and Gmail mailboxes, a policy admin system, paid data providers
 - Renewals, broker analytics, further lines of business
 

@@ -2,7 +2,7 @@
 
 Second pass, 14 November 2026. It informs the [build plan](plan.md).
 
-**How this was done.** About 40 pages were read directly on the three vendors' websites: every product page, the how-it-works and engineering articles, and recent announcements. They are listed at the end. The first pass relied on search excerpts because the sites were blocked; this version replaces it.
+**How this was done.** About 40 pages were read directly on the three vendors' websites: every product page, the how-it-works and engineering articles, and recent announcements. They are listed at the end. The first pass relied on search excerpts because the sites were blocked; this version replaces it. Every page that failed to load in the first pass has since been read. Two of them now redirect: Federato's RiskOps page goes to its platform overview, and hx Renew goes to hx's pricing and rating page.
 
 **Limits.** "Hypoexponential" in the original request is taken to mean hyperexponential (hx). Feature descriptions are the vendors' own. Performance figures are vendor-reported and unverified. Nobody here has used the products, and the only views of their screens are the fragments shown on marketing pages.
 
@@ -106,6 +106,20 @@ Federato's May 2025 article gives the sequence:
 
 hx lists five components of a workbench: intake, triage and appetite matching, workflow orchestration, pricing and rating, and portfolio intelligence. It names three capabilities few vendors have in production: agent-led submission-to-quote, continuous underwriting (re-triage when something material changes), and closed-loop feedback from claims and billing. It notes that the NAIC model bulletin on AI has been adopted by more than 20 states, and that an audit record should let anyone reconstruct a decision: data sources, model version, outputs, review actions and overrides.
 
+Its workbench guide describes three generations:
+
+1. **Legacy workbenches** centralise intake, cases and task queues. The price, the appetite check and the judgment still happen elsewhere.
+2. **AI-assisted workbenches** read emails, extract data and summarise. Most of that value sits before the decision, and the underwriter still assembles it by hand if pricing and appetite live in other tools.
+3. **Agentic workbenches** connect submission data, enrichment, pricing, appetite, authority and audit in one governed process. Routine steps advance on their own and judgment points pause for a person, who remains the underwriter of record.
+
+The same guide adds several specifics:
+
+- Each workflow stage runs in one of three modes: straight-through, human-in-the-loop, or human-over-the-loop. Thresholds are set by stage, line of business, appetite and authority.
+- Governance has to shape the workflow from the start: decision logs, escalation triggers, confidence thresholds, a model inventory, human review points and reasoning that can be replayed. Manual overrides are captured as structured data. A declined or deprioritised submission must show a visible reason.
+- Underwriters reach the system from several places: a desk agent, an email inbox for forwarded submissions, a laptop for deep review, a phone for an indicative price.
+- Adding lines of business should add logic, not screens. The view adapts to the risk: a fast path for a simple submission, deeper checks for a borderline one.
+- Its advice to buyers is to ignore feature lists and watch one real submission move from broker email to portfolio review, counting the manual handoffs.
+
 ### Pricing references
 
 hx publishes pricing guides by line of business. Two matter for our reference models:
@@ -139,6 +153,9 @@ They differ on the policy system. Federato has become one. Kalepa and hx stay in
 | Levels of automation (Kalepa, hx) | Autonomy is set per task, by line and size, with override rate as the main measure |
 | Forms logic (Kalepa, Federato) | A forms library with rules for which forms attach to a quote |
 | Reference pricing factors (hx) | Property and liability reference models follow the factor structure above |
+| Governance list (hx) | Overrides recorded as data with a reason; a model inventory with versions and owners |
+| Fast answers for brokers (hx, Federato) | A drafted decline for submissions clearly outside appetite |
+| "Watch one submission end to end" (hx) | Adopted as the standing acceptance test for every milestone |
 
 ## Sources
 
@@ -175,6 +192,7 @@ hyperexponential
 - [hyperoperator announcement](https://www.hyperexponential.com/newsroom/hyperexponential-introduces-hyperoperator)
 - [The autonomy decision](https://www.hyperexponential.com/blog/the-autonomy-decision-where-underwriters-judge-and-where-agents-execute)
 - [What to look for in a commercial underwriting workbench](https://www.hyperexponential.com/blog/what-to-look-for-in-commercial-insurance-underwriting-workbench)
+- [Underwriting workbench guide](https://www.hyperexponential.com/blog/underwriting-workbench)
 - Pricing guides: [commercial property](https://www.hyperexponential.com/lob-pricing-factors/commercial-property), [general liability](https://www.hyperexponential.com/lob-pricing-factors/general-liability)
 
 Press and industry, found by search in the first pass
