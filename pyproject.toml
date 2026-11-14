@@ -17,6 +17,8 @@ dev = [
     "mypy>=1.13",
     "pytest>=8.3",
     "httpx>=0.28",
+    "types-openpyxl>=3.1.5.20261017",
+    "types-reportlab>=5.1.0.20261104",
 ]
 
 [tool.ruff]

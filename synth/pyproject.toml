@@ -3,10 +3,15 @@ name = "uw-synth"
 version = "0.1.0"
 description = "Synthetic commercial P&C submission generator"
 requires-python = ">=3.13"
-dependencies = ["pydantic>=2.10"]
+dependencies = [
+    "openpyxl>=3.1.5",
+    "pydantic>=2.10",
+    "reportlab>=5.1.0",
+]
 
 [project.scripts]
 uw-synth = "uw_synth.cli:main"
+uw-synth-docs = "uw_synth.cli:docs_main"
 
 [build-system]
 requires = ["hatchling"]

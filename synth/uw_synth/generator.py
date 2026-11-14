@@ -26,6 +26,7 @@ from uw_synth.models import (
     Line,
     Location,
     Loss,
+    LossStatus,
     Producer,
     PropertyCoverage,
     RequestedCoverage,
@@ -33,7 +34,7 @@ from uw_synth.models import (
 )
 from uw_synth.vocab import IndustryProfile
 
-GENERATOR_VERSION = "0.1.0"
+GENERATOR_VERSION = "0.2.0"
 _NAMESPACE = UUID("6f0c8a52-3d1e-4c7b-9a40-5b1d2e7f9c11")
 INBOX = "submissions@workbench.example"
 
@@ -226,18 +227,33 @@ class _Generator:
                     reserved = incurred - paid
                 else:
                     paid, reserved = incurred, 0.0
+                prefix = f"{_slug(carrier)[:3].upper()}-{policy_year % 100:02d}"
+                claim_number = f"{prefix}-{rng.randint(10000, 99999)}"
+                # Details added for milestone 1 come from a generator of their own, keyed by
+                # the claim, so the main sequence (and everything seeded from it) is unchanged.
+                extra = random.Random(f"{self.seed}:claim:{claim_number}")
+                reported = min(
+                    loss_date + timedelta(days=int(extra.expovariate(1 / 12))),
+                    self.as_of - timedelta(days=1),
+                )
+                status: LossStatus = "open" if still_open else "closed"
+                if status == "closed" and extra.random() < 0.08:
+                    status = "reopened"
+                    reserved = incurred * extra.uniform(0.1, 0.4)
                 losses.append(
                     Loss(
                         line=line,
                         policy_year=policy_year,
                         carrier=carrier,
-                        claim_number=f"{_slug(carrier)[:3].upper()}-{policy_year % 100:02d}-"
-                        f"{rng.randint(10000, 99999)}",
+                        claim_number=claim_number,
+                        policy_period_start=year_start,
+                        policy_period_end=year_start.replace(year=policy_year + 1),
                         date_of_loss=loss_date,
+                        date_reported=reported,
                         description=rng.choice(descriptions),
                         paid=_money(paid, 100),
                         reserved=_money(reserved, 100),
-                        status="open" if still_open else "closed",
+                        status=status,
                     )
                 )
         return losses

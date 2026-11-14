@@ -1,12 +1,21 @@
-"""Command line: write the ground-truth dataset as JSON."""
+"""Command line: write the ground-truth dataset as JSON, or render broker emails."""
 
 from __future__ import annotations
 
 import argparse
+import json
 from datetime import date
 from pathlib import Path
 
+from uw_synth.documents import (
+    RenderedEmail,
+    render_combined,
+    render_email,
+    render_late_loss_run,
+    render_unrelated,
+)
 from uw_synth.generator import generate
+from uw_synth.models import Dataset
 
 
 def main() -> None:
@@ -25,3 +34,68 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+
+def sample_inbox(dataset: Dataset, start: int) -> list[RenderedEmail]:
+    """Broker emails for the submissions from `start` on: mostly complete packages, plus
+    one with late loss runs, one carrying two submissions and one that is not a submission."""
+    fresh = list(dataset.submissions[start:])
+    emails: list[RenderedEmail] = []
+    # Two from the same broker travel in one email, if there are two.
+    pair = next(
+        (
+            (a, b)
+            for i, a in enumerate(fresh)
+            for b in fresh[i + 1 :]
+            if a.producer_id == b.producer_id or a.broker_id == b.broker_id
+        ),
+        None,
+    )
+    if pair and len(fresh) >= 4:
+        emails.append(render_combined(dataset, *pair))
+        fresh = [s for s in fresh if s not in pair]
+    if len(fresh) >= 2:
+        late = fresh.pop()
+        emails.extend(render_late_loss_run(dataset, late))
+    emails.extend(render_email(dataset, submission) for submission in fresh)
+    emails.append(render_unrelated(dataset))
+    return emails
+
+
+def docs_main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Render broker emails with attached documents for submissions that are "
+        "not in the seeded book, ready to upload to intake."
+    )
+    parser.add_argument("--seed", type=int, default=20261114)
+    parser.add_argument("--as-of", type=date.fromisoformat, default=None, help="YYYY-MM-DD")
+    parser.add_argument("--skip", type=int, default=50, help="submissions already seeded")
+    parser.add_argument("--count", type=int, default=8, help="submissions to render")
+    parser.add_argument("--out", type=Path, default=Path("synth/out/inbox"))
+    args = parser.parse_args()
+
+    dataset = generate(seed=args.seed, as_of=args.as_of, count=args.skip + args.count)
+    emails = sample_inbox(dataset, args.skip)
+    args.out.mkdir(parents=True, exist_ok=True)
+    answer_key = []
+    for email in emails:
+        (args.out / email.filename).write_bytes(email.data)
+        answer_key.append(
+            {
+                "email": email.filename,
+                "expected": email.expected,
+                "submissions": email.submission_references,
+                "documents": [
+                    {
+                        "filename": d.filename,
+                        "kind": d.kind,
+                        "layout": d.layout,
+                        "submission": d.submission_reference,
+                        "labels": [label.model_dump() for label in d.labels],
+                    }
+                    for d in email.documents
+                ],
+            }
+        )
+    (args.out / "answer_key.json").write_text(json.dumps(answer_key, indent=2) + "\n")
+    print(f"Wrote {len(emails)} emails and answer_key.json to {args.out}")
