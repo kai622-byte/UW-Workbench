@@ -240,6 +240,16 @@ The standing test, borrowed from hyperexponential's advice to buyers, is to watc
 
 Done when one command starts the stack, the queue shows 50 seeded submissions and CI passes.
 
+Built. Decisions taken while building it, which later milestones inherit:
+
+- **Facts and typed tables.** Section 8 lists both a fact record and typed records such as building and loss. The typed tables hold the current value for querying; a fact for the same record and field holds its source, confidence and status. Whatever writes a value writes its fact.
+- **Seeded facts name the generator as their source.** Until milestone 1 renders documents, seeded facts have the provider source `synthetic-seed`. They are proposed for submissions that have not cleared and confirmed for those that have.
+- **Seeded submissions stop at "in review".** Later stages need quotes and decisions, which arrive in milestone 4.
+- **Three actions so far:** assign, assign to me, and add a note. Each is checked against the caller's role in the API and reported in the submission's allowed actions.
+- **Liability class codes are our own** (`GL-nnnn`). Bureau classification codes are licensed content, like bureau loss costs.
+- **Object storage image.** The official MinIO image is no longer published, so Docker Compose uses the community build (`pgsty/minio`). The API speaks only the S3 protocol, so any compatible store works.
+- **Activity log is append-only in the database**, by trigger, and a submission with history cannot be deleted. Removing a tenant's data in milestone 7 will need a deliberate, logged path.
+
 **M1. Intake and extraction**
 - Upload of emails, PDFs and spreadsheets; mailbox polling
 - Email reading: new submission, follow-up or unrelated; splitting of emails that carry several submissions; late documents attach and rework only the affected stages

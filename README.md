@@ -2,19 +2,103 @@
 
 A workbench for commercial property and casualty underwriting: it takes a broker's submission from the inbox to a bindable quote.
 
-**Status:** planning. No code yet.
+**Status:** milestone 0 (foundations) is built. The stack runs, the database is seeded with 50 synthetic submissions, and the work queue lists them. Intake and extraction (milestone 1) come next.
+
+![Work queue](docs/screenshots/m0-work-queue.png)
 
 ## Read first
 
 - [Build plan](docs/plan.md): scope, screens, architecture, data model and milestones.
 - [Competitive research](docs/research.md): what Kalepa, Federato and hyperexponential built, and what this project takes from each.
 
+## Run it
+
+You need Docker.
+
+```sh
+docker compose up --build
+```
+
+Then open <http://localhost:5173> and pick a user to sign in as. The first start creates the database, applies the migrations and seeds 50 submissions. Later starts keep the data.
+
+| What | Where |
+|---|---|
+| Web app | <http://localhost:5173> |
+| API, with interactive docs | <http://localhost:8000/docs> |
+| PostgreSQL with PostGIS | `localhost:5432`, user, password and database all `workbench` |
+| MinIO console (document storage) | <http://localhost:9001>, user `workbench`, password `workbench-secret` |
+
+To stop: `docker compose down`. To delete the data as well: `docker compose down --volumes`.
+
+If a port is taken, set `WEB_PORT`, `API_PORT`, `DB_PORT`, `MINIO_PORT` or `MINIO_CONSOLE_PORT` before starting.
+
+### Who you can sign in as
+
+Sign-in is a development login with no password. It is replaced by OpenID Connect in milestone 7.
+
+| User | Role | Can |
+|---|---|---|
+| Priya Venkataraman, Tobias Ferreira, Halima Osei | Underwriter | Read, assign work to themselves, add notes |
+| Dexter Lindgren | Underwriting assistant | Read, add notes |
+| Constance Achterberg | Underwriting manager | Read, assign to any underwriter, add notes, list users |
+| Ignatius Bello | Pricing actuary | Read |
+| Rowan Castellane | Administrator | Read, list users |
+
+The API enforces these, not the screens. The organisation, people, brokers and insureds are all invented.
+
+## Seed data
+
+Seeding is deterministic: the same seed and as-of date always give the same 50 submissions. The first start seeds as of today, so times in stage look current.
+
+The generated data is also saved as JSON in `synth/out/ground_truth.json`. That file is the answer key the extraction tests in milestone 1 will be scored against.
+
+```sh
+make reseed                          # delete everything and seed again (code on your machine)
+docker compose down --volumes        # same, for the Docker stack: the next start seeds again
+
+uv run uw-synth --seed 7 --count 200 --out synth/out/sample.json   # just generate JSON
+cd api && uv run python -m app.seed --reset --seed 7 --count 200 --as-of 2026-11-16
+```
+
+## Develop
+
+You need [uv](https://docs.astral.sh/uv/), Node 22 and [pnpm](https://pnpm.io). Run `make` to list every command.
+
+```sh
+make install     # Python and web dependencies
+make services    # PostgreSQL and MinIO in Docker
+cp .env.example .env
+make seed        # migrate, and seed if the database is empty
+make api         # API with reload, http://localhost:8000/docs
+make web         # web app, http://localhost:5173 (in a second terminal)
+```
+
+Without Docker, `scripts/local-postgres.sh start` runs a PostgreSQL 16 that is installed on the machine (it needs PostGIS). Leave `S3_ENDPOINT_URL` empty to run without document storage.
+
+## Test
+
+```sh
+make check       # lint, type-check and test, the same as CI
+make lint
+make typecheck
+make test
+```
+
+The Python tests need PostgreSQL running (`make services`). They use a separate `workbench_test` database and never touch development data. GitHub Actions runs the same checks on every push and pull request.
+
+## Layout
+
+```
+api/        FastAPI service: models, migrations, sign-in, permissions, seeding
+web/        React application
+synth/      Synthetic data generator
+docs/       The plan and the research
+```
+
+`pricing/` and `evals/` arrive with their milestones.
+
 ## The idea in three lines
 
 - **Evidence.** Every value extracted from a submission links to the page it came from.
 - **Portfolio steering.** Submissions are ranked, and quotes are checked, against the current book and its targets.
 - **Pricing as code.** Prices come from versioned Python models and rate tables, so any quote can be reproduced.
-
-## First version
-
-US commercial property and general liability, new business, synthetic data only. Milestones 0 to 4 in the plan cover intake, clearance, triage, risk review, pricing and quote.
