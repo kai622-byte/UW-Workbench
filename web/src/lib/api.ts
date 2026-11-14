@@ -2,7 +2,7 @@
 
 export type Line = "property" | "general_liability";
 export type Stage =
-  | "received" | "extracted" | "cleared" | "triaged" | "in_review" | "priced"
+  | "received" | "extracted" | "cleared" | "triaged" | "in_review" | "rated"
   | "quoted" | "bound" | "blocked" | "declined" | "lost" | "withdrawn"; // prettier-ignore
 
 export interface Role {

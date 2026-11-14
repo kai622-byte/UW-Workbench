@@ -21,19 +21,15 @@ services:
       timeout: 3s
       retries: 40
 
-  # S3-compatible storage for original documents. This is the community build of
-  # MinIO; any S3-compatible service works, since the API only uses the S3 protocol.
-  minio:
-    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
-    command: server /data --console-address ":9001"
-    environment:
-      MINIO_ROOT_USER: workbench
-      MINIO_ROOT_PASSWORD: workbench-secret
+  # Azurite: Microsoft's local emulator for Azure Blob Storage, where original
+  # documents are kept. Production uses a real storage account.
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite:3.37.0
+    command: azurite-blob --blobHost 0.0.0.0 --location /data --skipApiVersionCheck
     ports:
-      - "${MINIO_PORT:-9000}:9000"
-      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+      - "${BLOB_PORT:-10000}:10000"
     volumes:
-      - minio-data:/data
+      - blob-data:/data
 
   api:
     build:
@@ -41,14 +37,13 @@ services:
       dockerfile: api/Dockerfile
     environment:
       DATABASE_URL: postgresql+psycopg://workbench:workbench@db:5432/workbench
-      S3_ENDPOINT_URL: http://minio:9000
-      S3_ACCESS_KEY: workbench
-      S3_SECRET_KEY: workbench-secret
-      S3_BUCKET: documents
+      # Azurite's fixed, publicly documented development account. Not a secret.
+      AZURE_STORAGE_CONNECTION_STRING: >-
+        DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;
     depends_on:
       db:
         condition: service_healthy
-      minio:
+      azurite:
         condition: service_started
     ports:
       - "${API_PORT:-8000}:8000"
@@ -77,4 +72,4 @@ services:
 
 volumes:
   db-data:
-  minio-data:
+  blob-data:

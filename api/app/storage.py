@@ -1,60 +1,52 @@
-"""S3-compatible object storage for original documents (MinIO in development).
+"""Object storage for original documents: Azure Blob Storage (Azurite in development).
 
-M0 only makes sure the bucket exists and reports whether storage is reachable.
+M0 only makes sure the container exists and reports whether storage is reachable.
 Uploads arrive with intake in M1.
 """
 
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
 
-import boto3
-from botocore.config import Config
-from botocore.exceptions import BotoCoreError, ClientError
+from azure.core.exceptions import AzureError, ResourceExistsError
+from azure.storage.blob import BlobServiceClient, ContainerClient
 
 from app.config import get_settings
-
-if TYPE_CHECKING:
-    from mypy_boto3_s3 import S3Client
 
 log = logging.getLogger(__name__)
 
 
-def get_client() -> S3Client | None:
+def get_container() -> ContainerClient | None:
     settings = get_settings()
-    if not settings.s3_endpoint_url:
+    if not settings.azure_storage_connection_string:
         return None
-    return boto3.client(
-        "s3",
-        endpoint_url=settings.s3_endpoint_url,
-        aws_access_key_id=settings.s3_access_key,
-        aws_secret_access_key=settings.s3_secret_key,
-        region_name=settings.s3_region,
-        config=Config(connect_timeout=3, read_timeout=5, retries={"max_attempts": 2}),
+    service = BlobServiceClient.from_connection_string(
+        settings.azure_storage_connection_string,
+        connection_timeout=3,
+        read_timeout=5,
+        retry_total=1,
     )
+    return service.get_container_client(settings.azure_storage_container)
 
 
-def ensure_bucket() -> None:
-    """Create the documents bucket if it is missing. Safe to call on every start."""
-    client = get_client()
-    if client is None:
+def ensure_container() -> None:
+    """Create the documents container if it is missing. Safe to call on every start."""
+    container = get_container()
+    if container is None:
         return
-    bucket = get_settings().s3_bucket
     try:
-        client.head_bucket(Bucket=bucket)
-    except ClientError:
-        client.create_bucket(Bucket=bucket)
-        log.info("created bucket %s", bucket)
+        container.create_container()
+        log.info("created storage container %s", container.container_name)
+    except ResourceExistsError:
+        pass
 
 
 def status() -> str:
     """ "ok", "unavailable" or "not_configured", for the health endpoint."""
-    client = get_client()
-    if client is None:
+    container = get_container()
+    if container is None:
         return "not_configured"
     try:
-        client.head_bucket(Bucket=get_settings().s3_bucket)
-    except (BotoCoreError, ClientError):
+        return "ok" if container.exists() else "unavailable"
+    except AzureError:
         return "unavailable"
-    return "ok"

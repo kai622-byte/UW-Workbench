@@ -59,7 +59,7 @@ ROLES: list[tuple[RoleKey, str, str]] = [
     (RoleKey.UNDERWRITING_MANAGER, "Underwriting manager",
      "Approves referrals, sets appetite and portfolio targets, watches the book"),
     (RoleKey.PRICING_ACTUARY, "Pricing actuary",
-     "Maintains pricing models and rate tables, runs rate-change studies"),
+     "Reviews rating results and rate adequacy, owns the mapping to the rating system"),
     (RoleKey.ADMINISTRATOR, "Administrator", "Users, authority limits, data connections"),
 ]  # fmt: skip
 
@@ -76,7 +76,7 @@ USERS: list[tuple[str, str, RoleKey, tuple[int, int, int] | None]] = [
     ("Rowan Castellane", "Administrator", RoleKey.ADMINISTRATOR, None),
 ]  # fmt: skip
 
-# How far the seeded submissions have got. Later stages need quotes and decisions,
+# How far the seeded submissions have got. Later stages need rating results and decisions,
 # which arrive with their milestones.
 STAGE_WEIGHTS: list[tuple[Stage, int]] = [
     (Stage.RECEIVED, 5),

@@ -14,7 +14,7 @@ from datetime import date
 os.environ["DATABASE_URL"] = os.environ.get(
     "TEST_DATABASE_URL", "postgresql+psycopg://workbench:workbench@localhost:5432/workbench_test"
 )
-os.environ["S3_ENDPOINT_URL"] = ""
+os.environ["AZURE_STORAGE_CONNECTION_STRING"] = ""
 
 import pytest
 from alembic import command

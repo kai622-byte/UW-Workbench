@@ -1,7 +1,7 @@
 """Stages and the actions allowed next (design decision 6).
 
 Every submission response carries the list this module computes. The web app
-and, from M6, the agent read that list instead of guessing from the stage.
+and, from M7, the agent read that list instead of guessing from the stage.
 Each milestone adds its actions here.
 """
 
@@ -19,7 +19,7 @@ OPEN_STAGES: tuple[Stage, ...] = (
     Stage.CLEARED,
     Stage.TRIAGED,
     Stage.IN_REVIEW,
-    Stage.PRICED,
+    Stage.RATED,
     Stage.QUOTED,
 )
 ENDED_STAGES: tuple[Stage, ...] = (
@@ -36,7 +36,7 @@ STAGE_LABELS: dict[Stage, str] = {
     Stage.CLEARED: "Cleared",
     Stage.TRIAGED: "Triaged",
     Stage.IN_REVIEW: "In review",
-    Stage.PRICED: "Priced",
+    Stage.RATED: "Rated",
     Stage.QUOTED: "Quoted",
     Stage.BOUND: "Bound",
     Stage.BLOCKED: "Blocked at clearance",

@@ -23,7 +23,7 @@ class Stage(StrEnum):
     CLEARED = "cleared"
     TRIAGED = "triaged"
     IN_REVIEW = "in_review"
-    PRICED = "priced"
+    RATED = "rated"
     QUOTED = "quoted"
     BOUND = "bound"
     # Endings

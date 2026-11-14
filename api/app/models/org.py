@@ -49,7 +49,7 @@ class User(Base, IdMixin, TenantMixin, TimestampMixin):
     name: Mapped[str] = mapped_column(String(200))
     title: Mapped[str | None] = mapped_column(String(200))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    # Subject claim from the identity provider once OpenID Connect replaces the dev login (M7).
+    # Subject claim from the identity provider once OpenID Connect replaces the dev login (M8).
     external_subject: Mapped[str | None] = mapped_column(String(255), unique=True)
 
     # Read-only: grant a role by adding a UserRole row, which carries the organisation.

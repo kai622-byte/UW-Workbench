@@ -129,7 +129,7 @@ class Location(Base, IdMixin, TenantMixin, TimestampMixin, AddressMixin):
     number: Mapped[int] = mapped_column(Integer)
     latitude: Mapped[float | None] = mapped_column(Float)
     longitude: Mapped[float | None] = mapped_column(Float)
-    # PostGIS point derived from latitude and longitude, for accumulation queries (M5).
+    # PostGIS point derived from latitude and longitude, for accumulation queries (M6).
     geog: Mapped[Any] = deferred(
         mapped_column(
             Geography("POINT", srid=4326, spatial_index=False),

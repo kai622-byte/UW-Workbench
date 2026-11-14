@@ -21,8 +21,8 @@ install: ## Install Python and web dependencies
 	uv sync --all-packages
 	cd web && pnpm install
 
-services: ## Start only PostgreSQL and MinIO in Docker
-	docker compose up -d db minio
+services: ## Start only PostgreSQL and Azurite in Docker
+	docker compose up -d db azurite
 
 api: ## Run the API with reload (http://localhost:8000/docs)
 	cd api && uv run uvicorn app.main:app --reload --port 8000

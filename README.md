@@ -1,6 +1,6 @@
 # Underwriting workbench
 
-A workbench for commercial property and casualty underwriting: it takes a broker's submission from the inbox to a bindable quote.
+A workbench for commercial property and casualty underwriting: it takes a broker's submission, or a renewal, from the inbox to a bindable quote. It stops at bind and hands the bound quote to a policy admin system. It does not rate: premiums come from the carrier's rating system and are stored as received.
 
 **Status:** milestone 0 (foundations) is built. The stack runs, the database is seeded with 50 synthetic submissions, and the work queue lists them. Intake and extraction (milestone 1) come next.
 
@@ -26,15 +26,15 @@ Then open <http://localhost:5173> and pick a user to sign in as. The first start
 | Web app | <http://localhost:5173> |
 | API, with interactive docs | <http://localhost:8000/docs> |
 | PostgreSQL with PostGIS | `localhost:5432`, user, password and database all `workbench` |
-| MinIO console (document storage) | <http://localhost:9001>, user `workbench`, password `workbench-secret` |
+| Azurite (local stand-in for Azure Blob Storage) | `localhost:10000` |
 
 To stop: `docker compose down`. To delete the data as well: `docker compose down --volumes`.
 
-If a port is taken, set `WEB_PORT`, `API_PORT`, `DB_PORT`, `MINIO_PORT` or `MINIO_CONSOLE_PORT` before starting.
+If a port is taken, set `WEB_PORT`, `API_PORT`, `DB_PORT` or `BLOB_PORT` before starting.
 
 ### Who you can sign in as
 
-Sign-in is a development login with no password. It is replaced by OpenID Connect in milestone 7.
+Sign-in is a development login with no password. It is replaced by Microsoft Entra ID sign-in (OpenID Connect) in milestone 8.
 
 | User | Role | Can |
 |---|---|---|
@@ -66,14 +66,14 @@ You need [uv](https://docs.astral.sh/uv/), Node 22 and [pnpm](https://pnpm.io). 
 
 ```sh
 make install     # Python and web dependencies
-make services    # PostgreSQL and MinIO in Docker
+make services    # PostgreSQL and Azurite in Docker
 cp .env.example .env
 make seed        # migrate, and seed if the database is empty
 make api         # API with reload, http://localhost:8000/docs
 make web         # web app, http://localhost:5173 (in a second terminal)
 ```
 
-Without Docker, `scripts/local-postgres.sh start` runs a PostgreSQL 16 that is installed on the machine (it needs PostGIS). Leave `S3_ENDPOINT_URL` empty to run without document storage.
+Without Docker, `scripts/local-postgres.sh start` runs a PostgreSQL 16 that is installed on the machine (it needs PostGIS). Leave `AZURE_STORAGE_CONNECTION_STRING` empty to run without document storage.
 
 ## Test
 
@@ -95,10 +95,14 @@ synth/      Synthetic data generator
 docs/       The plan and the research
 ```
 
-`pricing/` and `evals/` arrive with their milestones.
+`evals/` and `rating-sim/` (a stand-in rating service for development) arrive with their milestones.
+
+## Platform
+
+The target platform is Azure: Container Apps, Azure Database for PostgreSQL, Blob Storage, Entra ID and Key Vault. Locally, Docker Compose stands in for each. Language-model calls start in milestone 1 and use your own Anthropic API key (`ANTHROPIC_API_KEY` in `.env`).
 
 ## The idea in three lines
 
 - **Evidence.** Every value extracted from a submission links to the page it came from.
 - **Portfolio steering.** Submissions are ranked, and quotes are checked, against the current book and its targets.
-- **Pricing as code.** Prices come from versioned Python models and rate tables, so any quote can be reproduced.
+- **A traceable price.** The workbench never rates. Every premium comes from the carrier's rating system and is stored with the request, response and rater version behind it.

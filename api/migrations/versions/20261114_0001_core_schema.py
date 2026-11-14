@@ -326,7 +326,7 @@ def upgrade() -> None:
                 "cleared",
                 "triaged",
                 "in_review",
-                "priced",
+                "rated",
                 "quoted",
                 "bound",
                 "blocked",

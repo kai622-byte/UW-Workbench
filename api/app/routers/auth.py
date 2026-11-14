@@ -1,6 +1,6 @@
 """Sign-in. The development login lives here and nowhere else.
 
-M7 adds OpenID Connect beside it: an endpoint that validates the identity
+M8 adds OpenID Connect (Microsoft Entra ID) beside it: an endpoint that validates the identity
 provider's ID token, finds the user by `external_subject`, and issues the same
 session token. Nothing downstream of `issue_token` changes.
 """

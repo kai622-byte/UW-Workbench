@@ -24,7 +24,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # Storage may still be starting. It is not needed until M1, so never block on it.
     for attempt in range(5):
         try:
-            await asyncio.to_thread(storage.ensure_bucket)
+            await asyncio.to_thread(storage.ensure_container)
             break
         except Exception as exc:
             log.warning("object storage not ready (attempt %d): %s", attempt + 1, exc)

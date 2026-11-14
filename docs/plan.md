@@ -1,10 +1,10 @@
 # Build plan: underwriting workbench for commercial P&C
 
-Proposal, 14 November 2026, revised after reading the three vendors' sites directly. Background: [competitive research](research.md).
+Proposal, 14 November 2026, revised after reading the three vendors' sites directly. Revised again the same day on the owner's direction: renewals are in scope, rating is done by an external rating system and never by the workbench, the platform is Azure, and language-model calls use the owner's own Anthropic API key during testing. Background: [competitive research](research.md).
 
 ## 1. What we are building
 
-A web application that takes a broker's submission from the inbox to a bindable quote. It reads the documents, checks the submission against what is already on the books, ranks it against appetite and portfolio goals, assembles what is known about the risk, prices it and produces the quote. The underwriter decides. The system does the surrounding work and shows its evidence.
+A web application that takes a broker's submission from the inbox to a bindable quote. It reads the documents, checks the submission against what is already on the books, ranks it against appetite and portfolio goals, assembles what is known about the risk, sends it to the carrier's rating system for a price and produces the quote. It does the same for renewals of policies already on the books. The underwriter decides. The system does the surrounding work and shows its evidence.
 
 Each of the three products studied began with one strong idea and is now building toward the other two:
 
@@ -12,7 +12,7 @@ Each of the three products studied began with one strong idea and is now buildin
 |---|---|---|
 | Evidence | Kalepa | Every value the system extracts or infers links to where it came from |
 | Portfolio steering | Federato | Every score and warning is computed against the current book and its targets |
-| Pricing as code | hyperexponential | Prices come from versioned Python models and rate tables, connected to triage and quoting |
+| A traceable price | hyperexponential | The workbench does not rate. Every premium comes from the carrier's rating system and is stored with the exact request, response and rater version, connected to triage and quoting |
 
 Building from scratch, all three can share one record of the submission from the first day. That shared record is the main design constraint in this plan.
 
@@ -24,15 +24,16 @@ This is an original product in the same category. It borrows the ideas above, no
 
 **In scope**
 
-- US commercial lines, new business, sent in by brokers by email.
+- US commercial lines, new business sent in by brokers by email, and renewals of bound policies.
 - Two lines of business: commercial property and general liability. Property brings location data, hazard lookups and accumulation, which is where portfolio steering becomes visible. General liability brings class codes and exposure-based rating. Together they cover the standard submission package: application, statement of values and loss runs.
 - The full path from intake to quote, plus referral and authority, a portfolio view and an audit trail.
+- Renewals: the workbench opens a renewal ahead of expiry, carries forward what is known, and takes it through the same review, rating and quote steps.
 
 **Out of scope for now**
 
 - Policy issuance, endorsements, billing and claims. The workbench stops at bind and hands the bound quote to a policy admin system.
-- Renewals and a broker portal (milestone 7), personal lines, reinsurance.
-- Filed rates for the admitted market. The pricing models shipped here are illustrative. Bureau loss costs are licensed content, and a carrier would bring its own models.
+- **Rating.** The workbench does not calculate premium and does not attempt to. It sends the confirmed risk details to an external rating system and stores what comes back as a third-party result. No rate tables, factors or pricing models live in this product.
+- A broker portal, personal lines, reinsurance.
 
 **Data.** Synthetic only until a carrier is involved. A generator produces brokers, insureds and complete submission packages with known correct answers, which also become the test set for extraction (section 9).
 
@@ -40,10 +41,10 @@ This is an original product in the same category. It borrows the ideas above, no
 
 | Role | Main job in the workbench |
 |---|---|
-| Underwriter | Works the ranked queue, reviews the risk, prices, quotes or declines |
+| Underwriter | Works the ranked queue, reviews the risk, requests rating, quotes or declines; works renewals |
 | Underwriting assistant | Resolves intake and clearance exceptions, chases missing information |
 | Underwriting manager | Approves referrals, sets appetite and portfolio targets, watches the book |
-| Pricing actuary | Maintains pricing models and rate tables, runs rate-change studies |
+| Pricing actuary | Reviews rating results and rate adequacy, owns the mapping between the workbench and the rating system |
 | Administrator | Users, authority limits, data connections |
 
 ## 4. The life of a submission
@@ -55,9 +56,11 @@ This is an original product in the same category. It borrows the ideas above, no
 | Cleared | Matches the insured and broker to existing records; checks for duplicates, a competing broker, sanctions hits and missing documents; drafts the missing-information email | Resolves conflicts, sends the email |
 | Triaged | Scores appetite fit, winnability and priority, with reasons; shows an indicative price; assigns an underwriter | Reorders or reassigns if they disagree |
 | In review | Looks up hazard and public data, analyses losses, checks guidelines, writes a cited risk summary | Reviews, asks questions, adds notes |
-| Priced | Runs the pricing model on confirmed values; shows the breakdown, alternatives and the effect on the portfolio | Adjusts terms, picks an option |
+| Rated | Sends confirmed values to the rating system; shows the returned premium, its breakdown, alternatives and the effect on the portfolio | Adjusts terms, picks an option |
 | Quoted | Checks authority; routes for approval when needed; produces the quote letter | Approves, issues, or declines with a reason |
 | Bound | Sends the bound quote to the policy admin system | Records the outcome |
+
+A renewal enters the same path without a broker email. The workbench opens it ahead of the expiry date from the expiring policy, with last year's confirmed values carried forward, and it starts at clearance. What changed since last year (values, exposures, new losses) is shown first.
 
 A submission can also end as blocked at clearance, declined, lost or withdrawn. Every ending records a reason, because those reasons are the training data for better ranking later.
 
@@ -67,14 +70,15 @@ Intake, clearance and triage stay separate steps with separate queues. Merging t
 
 ## 5. Screens
 
-1. **Work queue.** Ranked list. Each row shows a priority score from 0 to 100, a band (prefer, review, refer, decline), the reasons behind it, an indicative price and time in stage. Filters and saved views.
+1. **Work queue.** Ranked list. Each row shows a priority score from 0 to 100, a band (prefer, review, refer, decline), the reasons behind it, an indicative price and time in stage. Filters and saved views. New business and renewals share the queue and can be filtered apart.
 2. **Submission workspace.** The main screen. A header with insured, broker, lines, effective date, stage and scores, then tabs:
    - Overview: summary, red flags, what is missing, suggested next step
    - Documents: the document beside the extracted fields; clicking a field highlights its source
    - Exposures: locations table and map, construction and protection details, liability classes
    - Losses: loss-run table, frequency and severity by year, large losses
    - Risk: hazard and public-data findings, guideline checks, each with a source
-   - Pricing: inputs, premium breakdown, side-by-side options
+   - Rating: what was sent to the rating system, the premium and breakdown it returned, side-by-side options
+   - Renewal (renewals only): this year against the expiring policy, and what changed
    - Quote: terms, conditions, quote letter, approval status
    - Activity: every change, note and email, in order
    
@@ -82,18 +86,19 @@ Intake, clearance and triage stay separate steps with separate queues. Merging t
 3. **Clearance queue.** Duplicates and conflicts side by side, with one-click resolution.
 4. **Referrals.** The approver's inbox: what was asked, why it exceeded authority, approve or send back.
 5. **Portfolio.** Goals with live progress, funnel from received to bound, hit ratio by broker and class, mix against plan, quoted against technical price, insured value by geography. A what-if view tests an appetite or rate change against the current book.
-6. **Pricing admin.** Model versions, rate tables with change approval, batch re-rating.
+6. **Rating connection.** How workbench fields map to the rating system's inputs, a log of every request and response, connection health, and batch re-rating requests.
 7. **Rules and settings.** Appetite rules, guidelines and authority limits. Each rule shows how often it fires, and a change is run against past submissions before it goes live. Also autonomy levels, connections and users.
+8. **Renewals.** Policies coming up for renewal by expiry date, with the state of each renewal.
 
 ## 6. Design decisions
 
-1. **A fact with provenance is the core record.** Every value has a source (a page and quote in a document, a data provider, or a user), a confidence and a status: proposed, confirmed or overridden. Screens, rules and pricing all read facts. A quote can be issued only on confirmed facts. An indicative price may use proposed facts and is labelled as indicative.
-2. **Deterministic core, AI at the edges.** Clearance, rules, authority and pricing are ordinary tested code. Language models read documents, research, summarise, draft and propose. A model never sets a price.
+1. **A fact with provenance is the core record.** Every value has a source (a page and quote in a document, a data provider, or a user), a confidence and a status: proposed, confirmed or overridden. Screens, rules and pricing all read facts. A quote can be issued only on confirmed facts. An indicative price may be requested on proposed facts and is labelled as indicative.
+2. **Deterministic core, AI at the edges.** Clearance, rules and authority are ordinary tested code. Language models read documents, research, summarise, draft and propose. A model never sets a price, and neither does the workbench.
 3. **Scores come with reasons.** Appetite, winnability and priority each list the rules or factors behind them. Version 1 is transparent rules and weights. A learned model replaces the weights once there is outcome data to train on.
-4. **The portfolio is an input, not a report.** Targets and limits feed the ranking, and the pricing screen shows what a quote would do to the book before it is issued.
-5. **Pricing is versioned code plus versioned tables.** A stored quote names the model version, the table version and the exact inputs, so it can be reproduced to the cent.
-6. **API first.** Every screen action is an API call, and every submission reports which actions are allowed next and which need a person. The agent in milestone 6 uses the same API, under the same authority limits as the role it runs for.
-7. **A workbench, not a policy system.** It ends at bind with a clean hand-off. Kalepa and hyperexponential both stay in front of the policy system. Only Federato chose to become one.
+4. **The portfolio is an input, not a report.** Targets and limits feed the ranking, and the rating screen shows what a quote would do to the book before it is issued.
+5. **Rating is called in, never computed.** The premium comes from an external rating system through one adapter. The workbench builds the request from confirmed facts, and stores the request, the full response, the rater's name and version, and the time, exactly as received. A stored quote can therefore be traced to the rating result behind it. The workbench never adjusts, recomputes or estimates a premium. When the rating system is unavailable, the submission waits and says so.
+6. **API first.** Every screen action is an API call, and every submission reports which actions are allowed next and which need a person. The agent in milestone 7 uses the same API, under the same authority limits as the role it runs for.
+7. **A workbench, not a policy or rating system.** It ends at bind with a clean hand-off, and it asks the rating system for every price. Renewals start from the policy system's record of the expiring policy. Kalepa and hyperexponential both stay in front of the policy system. Only Federato chose to become one.
 8. **Everything is logged.** One append-only activity log records human and machine actions, including which model and prompt version produced each AI output. Anyone should be able to reconstruct a decision from it: data used, model version, output, review and override. An override is recorded as data with a reason, and a declined or deprioritised submission always shows why.
 9. **Rules are tested before they go live.** Each rule shows how often it fires, and a change is run against past submissions first. Kalepa reports rules that flagged most submissions or almost none, and scores that all fell in one narrow band. Those do not help anyone rank work.
 10. **Autonomy is a setting per task.** Each task has a level: inform, recommend, act with override, or act alone. Levels are set by line of business and size, and enforced in code.
@@ -111,7 +116,9 @@ flowchart LR
   ENR --> DB[("PostgreSQL")]
   DB <--> API["API"]
   API <--> WEB["Web app"]
-  API <--> PRC["Pricing engine"]
+  API <--> RAT["Rating adapter"]
+  RAT <--> EXT2["External rating system"]
+  PAS2["Policy admin: expiring policies"] --> API
   API <--> RUL["Rules: appetite, guidelines, authority"]
   API <--> AGT["AI layer"]
   API --> PAS["Bind hand-off to policy admin"]
@@ -119,23 +126,28 @@ flowchart LR
 
 The pipeline stages on the left run as background jobs. Each stage is idempotent and records its result against the submission, so a failed stage can be retried without redoing the others.
 
-| Layer | Choice | Why |
-|---|---|---|
-| Web app | React, TypeScript, Vite, TanStack Query and Table, Tailwind with shadcn/ui, PDF.js, MapLibre | Dense, table-heavy internal tool; needs a document viewer and a map |
-| API | Python, FastAPI, Pydantic, SQLAlchemy, Alembic | Pricing models and document work are Python; one language for actuaries and engineers |
-| Database | PostgreSQL with PostGIS | Relational core; geography for accumulation |
-| Files | S3-compatible object storage (MinIO in development) | Original documents are kept unchanged |
-| Background jobs | A Postgres-backed queue (Procrastinate) | No extra infrastructure. Revisit a workflow engine such as Temporal only if long-running flows demand it |
-| AI | Claude through the Anthropic Python SDK | Section 9 |
-| Sign-in | OpenID Connect, roles, authority limits | Standard for carrier IT |
-| Delivery | Docker Compose locally, GitHub Actions for tests, containers in production | Cloud-neutral |
+The platform is Azure, because most carriers run on Microsoft. Each service has a local stand-in, so the whole stack still starts with one command on a laptop.
+
+| Layer | Choice | In production on Azure | Locally |
+|---|---|---|---|
+| Web app | React, TypeScript, Vite, TanStack Query and Table, Tailwind with shadcn/ui, PDF.js, MapLibre | Azure Container Apps (or Static Web Apps) | Vite dev server |
+| API | Python, FastAPI, Pydantic, SQLAlchemy, Alembic | Azure Container Apps, images in Azure Container Registry | Docker Compose |
+| Database | PostgreSQL with PostGIS | Azure Database for PostgreSQL flexible server, PostGIS extension enabled | PostGIS container |
+| Files | Azure Blob Storage. Original documents are kept unchanged | Storage account, reached with a managed identity | Azurite emulator |
+| Background jobs | A Postgres-backed queue (Procrastinate) | Same database. Move to Azure Service Bus only if volume demands it | Same |
+| Rating | An adapter that calls the carrier's rating system. No rating logic of our own (section 10) | The carrier's rater, over its API | A rating simulator used only for development and tests |
+| AI | Claude through the Anthropic Python SDK, with the owner's own Anthropic API key during testing | Key held in Azure Key Vault. Claude through Microsoft Foundry is the alternative if a carrier requires model traffic to stay inside its Azure tenant | Key in `.env` |
+| Sign-in | OpenID Connect with Microsoft Entra ID, roles, authority limits | Entra ID app registration | Development login |
+| Mail | Microsoft Graph for Microsoft 365 mailboxes | Graph, with a managed identity | Uploaded `.eml` files |
+| Secrets and telemetry | Azure Key Vault, Application Insights | Same | `.env`, console logs |
+| Delivery | Containers, GitHub Actions for tests and deployment | Azure Container Apps | Docker Compose |
 
 Proposed repository layout:
 
 ```
 api/        FastAPI service, database models, pipeline stages, rules
 web/        React application
-pricing/    Pricing model kit and reference models
+rating-sim/ Stand-in rating service for development and tests only
 synth/      Synthetic data generator
 evals/      Labelled test set and scoring for extraction and agents
 docs/       This plan and the research
@@ -148,7 +160,7 @@ docs/       This plan and the research
 | Organisation, user, role, authority limit | Who can do what, up to which limits |
 | Broker, producer | Agency, contact, whether appointed |
 | Insured | Legal name, tax ID, industry code, addresses; the target of duplicate matching |
-| Submission | Lines requested, effective date, stage, assigned underwriter, originating email |
+| Submission | New business or renewal, lines requested, effective date, stage, assigned underwriter, originating email, the expiring policy it renews |
 | Document | Stored file, type, page text |
 | Fact | Field, value, source, confidence, status |
 | Location, building | Address, coordinates, construction, occupancy, protection, values |
@@ -157,8 +169,9 @@ docs/       This plan and the research
 | Enrichment result | Provider, response, date retrieved |
 | Score | Kind, value, reasons, rule version |
 | Rule set | Appetite, guideline and authority rules, versioned |
-| Pricing model, rate table | Versions, approval state |
-| Quote | Version, inputs snapshot, model and table versions, breakdown, terms |
+| Rating request and result | The request sent, the response received, rater name and version, status, when |
+| Quote | Version, the rating result it rests on, terms |
+| Expiring policy | Policy number, term, premium, the values and exposures it was written on; received from the policy admin system |
 | Referral | Reason, approver, decision |
 | Decision | Quote, decline, lost or withdrawn, with reason code |
 | Portfolio target | Limit or goal by class, geography or broker |
@@ -175,10 +188,11 @@ docs/       This plan and the research
 | Extract from spreadsheets | Code reads the cells. The model only maps the broker's column headings to the schema | Numbers are never retyped by a model |
 | Risk summary and questions | Model calls with citations switched on, so each sentence links to its passage | Statements without a citation are marked as such |
 | Research | A tool-using model with access to the enrichment connectors and web search | Sources shown; findings stored as proposed facts |
-| End-to-end agent (milestone 6) | The SDK's tool runner, with the workbench API as its tools | Approval hooks on every action that changes state; authority enforced by the API, not the prompt |
+| End-to-end agent (milestone 7) | The SDK's tool runner, with the workbench API as its tools | Approval hooks on every action that changes state; authority enforced by the API, not the prompt |
 
 Notes for implementation:
 
+- Access: the Anthropic API directly, with the owner's own API key, for testing. The key is read from the environment and never committed. The model client sits behind one small module so a carrier can later switch to Claude through Microsoft Foundry without touching the callers.
 - Model: `claude-opus-5-5` for every step to begin with. Whether a cheaper model or lower effort holds quality on a given step is decided later from eval results and measured cost.
 - The API's built-in citations cannot be combined with schema-constrained output. That is why extraction carries evidence inside the schema and verifies it in code, while free-text summaries use built-in citations.
 - PDFs up to 32 MB and 600 pages can be sent in a single request. Larger packages are split by document.
@@ -186,49 +200,47 @@ Notes for implementation:
 - **Evals come first.** The synthetic generator knows the right answer for every field it writes. Milestone 1 ships a labelled set and reports accuracy per field on every change to a prompt or model.
 - **Quality is also measured in use.** A sample of live submissions, stratified by line of business, document type and difficulty, is judged continuously. Results are reported with confidence intervals and tracked over time. That is how a silent regression, or the real effect of a new model, becomes visible.
 
-## 10. Pricing engine
+## 10. Rating integration
 
-A pricing model is a Python class with typed inputs and a typed, itemised result. Rate tables are data, versioned separately, so the pricing team can change a factor without a code release. A sketch of the shape:
+The workbench does not rate. It prepares the risk, asks the carrier's rating system for a premium, and records the answer as a third-party result. There are no rate tables, factors or pricing models in this product, and nothing in it estimates a premium when the rating system has not answered.
+
+**The adapter.** One interface, implemented once per rating system:
 
 ```python
-class CommercialProperty(PricingModel):
-    id = "commercial_property"
+class RatingAdapter(Protocol):
+    def rate(self, request: RatingRequest) -> RatingResult: ...
 
-    class Inputs(BaseModel):
-        locations: list[Location]      # built from confirmed facts only
-        deductible: Decimal
-        limit: Decimal
+class RatingRequest(BaseModel):
+    submission_id: UUID
+    line: Line
+    indicative: bool               # True when any input fact is still proposed
+    inputs: dict[str, Any]         # built from facts, in the rater's own field names
+    options: list[CoverageOption]  # limit and deductible combinations to rate
 
-    def price(self, x: Inputs, tables: RateTables) -> Breakdown:
-        lines = [
-            Line(f"Base, {loc.address}",
-                 loc.insured_value / 100
-                 * tables.lookup("base_rate", loc.construction, loc.protection_class))
-            for loc in x.locations
-        ]
-        lines.append(Line("Deductible credit", tables.lookup("deductible_factor", x.deductible)))
-        return Breakdown(lines)
+class RatingResult(BaseModel):
+    rater: str                     # which rating system answered
+    rater_version: str             # as reported by the rater
+    reference: str                 # the rater's own id for this run
+    premiums: list[OptionPremium]  # one per option, with the rater's breakdown as given
+    messages: list[str]            # referrals, declines and warnings from the rater
+    raw_response: dict[str, Any]   # stored unchanged
 ```
 
-The engine provides:
+What the workbench does around the call:
 
-- **Reproducibility.** A quote stores the model's git commit, the table version and the inputs. Re-running it returns the same premium.
-- **Options.** Several limit and deductible combinations priced side by side.
-- **Technical against quoted price.** The model's price is kept beside the price the underwriter charged, which is what rate-adequacy reporting needs.
-- **Table changes with approval.** Edit, review, approve, effective date.
-- **Batch rating.** Re-price the in-force book or the open pipeline against a proposed table.
-- **Testing.** Each model has example cases with expected premiums that run in CI.
-- **Indicative pricing.** The same model runs at triage on unconfirmed values, so the queue shows an early price and the ranking can use it.
-- **External raters.** An adapter lets a carrier call an existing rater or spreadsheet model in place of a native one. This comes after the first version.
+- **Builds the request from facts.** A firm rating request uses confirmed facts only. A mapping, owned by the pricing actuary, says which workbench field feeds which rater input. Missing inputs are listed for the underwriter instead of being guessed.
+- **Stores everything.** Request, response, rater version and time are kept unchanged and logged. A quote points at the rating result it rests on.
+- **Shows, does not alter.** The rating screen displays the premium and breakdown as returned. An underwriter's adjustment is recorded as a separate, reasoned change to the quoted price, beside the rater's price, which is what rate-adequacy reporting needs.
+- **Options.** Several limit and deductible combinations are sent and shown side by side.
+- **Indicative rating.** If the rating system accepts unconfirmed inputs, the same call runs at triage and the queue shows an early price, labelled indicative. If it does not, the queue has no price until review.
+- **Batch re-rating.** The open pipeline or the in-force book can be sent again, for example after the carrier changes its rates. The workbench only orchestrates and compares the results.
+- **Failure.** Time-outs and errors are retried, then shown. A submission waiting on the rater says so. Nothing is quoted without a result.
 
-The two reference models follow the factor structure in hyperexponential's public pricing guides:
-
-- **Commercial property.** A base rate per $100 of insured value, multiplied by factors for construction, occupancy and protection. Then a sprinkler credit, a catastrophe load from peril scores, a deductible credit and an adjustment for loss experience. Protection class 10 and long vacancy act as gates, not factors.
-- **General liability.** Classification code and exposure base (payroll, sales or area), then territory, increased-limit factors and loss experience. Premises and operations is rated separately from products and completed operations. High-hazard classes are declined outright.
+**For development and tests** a small rating simulator stands in for the carrier's system. It lives outside the product (`rating-sim/`), answers the same interface with made-up premiums, and is labelled as a simulator wherever its output appears. It exists so the path from email to quote can be demonstrated; it is not a pricing model and is never deployed for a carrier.
 
 ## 11. Milestones
 
-Each milestone ends with something that can be demonstrated. Milestones 0 to 4 are the minimum useful product. Milestone 5 is what separates it from a document-reading tool.
+Each milestone ends with something that can be demonstrated. Milestones 0 to 4 are the minimum useful product. Milestones 5 and 6 are what separate it from a document-reading tool.
 
 The standing test, borrowed from hyperexponential's advice to buyers, is to watch one submission move from broker email as far as the product reaches, and count the manual handoffs. The count should fall with every milestone.
 
@@ -244,11 +256,13 @@ Built. Decisions taken while building it, which later milestones inherit:
 
 - **Facts and typed tables.** Section 8 lists both a fact record and typed records such as building and loss. The typed tables hold the current value for querying; a fact for the same record and field holds its source, confidence and status. Whatever writes a value writes its fact.
 - **Seeded facts name the generator as their source.** Until milestone 1 renders documents, seeded facts have the provider source `synthetic-seed`. They are proposed for submissions that have not cleared and confirmed for those that have.
-- **Seeded submissions stop at "in review".** Later stages need quotes and decisions, which arrive in milestone 4.
+- **Seeded submissions stop at "in review".** Later stages need rating results and decisions, which arrive in milestone 4.
 - **Three actions so far:** assign, assign to me, and add a note. Each is checked against the caller's role in the API and reported in the submission's allowed actions.
 - **Liability class codes are our own** (`GL-nnnn`). Bureau classification codes are licensed content, like bureau loss costs.
-- **Object storage image.** The official MinIO image is no longer published, so Docker Compose uses the community build (`pgsty/minio`). The API speaks only the S3 protocol, so any compatible store works.
-- **Activity log is append-only in the database**, by trigger, and a submission with history cannot be deleted. Removing a tenant's data in milestone 7 will need a deliberate, logged path.
+- **Document storage is Azure Blob Storage**, with the Azurite emulator in Docker Compose. (The first build used MinIO; it was replaced when the platform became Azure.)
+- **The stage after review is called "rated"**, not "priced", because the price comes from the rating system.
+- **Renewals are not in the schema yet.** The submission gains its new-business-or-renewal marker and the expiring policy record in milestone 5.
+- **Activity log is append-only in the database**, by trigger, and a submission with history cannot be deleted. Removing a tenant's data in milestone 8 will need a deliberate, logged path.
 
 **M1. Intake and extraction**
 - Upload of emails, PDFs and spreadsheets; mailbox polling
@@ -277,40 +291,51 @@ Done when seeded duplicates are caught, every score shows its reasons, changing 
 
 Done when an underwriter can see what the risk is, what is wrong with it and what is missing on one screen, with a source behind every statement.
 
-**M4. Pricing, quote and referral**
-- Pricing model kit, reference models for property and general liability, rate tables with approval
-- Pricing screen with breakdown and side-by-side options
-- Indicative price in the work queue, feeding the priority score
+**M4. Rating integration, quote and referral**
+- Rating adapter, field mapping, stored requests and results, the rating simulator for development
+- Rating screen: what was sent, the returned premium and breakdown, side-by-side options, underwriter adjustments recorded beside the rater's price
+- Indicative price in the work queue, feeding the priority score, where the rater supports it
 - Authority limits, referral workflow, decision capture with reason codes
 - Forms library, with rules for which forms and endorsements attach to a quote
 - Quote letter as PDF, bind hand-off as JSON with a webhook
 
-Done when a submission goes from email to quote letter end to end, a stored quote reproduces to the cent, and a quote above the underwriter's authority cannot be issued without approval.
+Done when a submission goes from email to quote letter end to end, every quoted premium traces to a stored rating result, no premium is ever produced inside the workbench, and a quote above the underwriter's authority cannot be issued without approval.
 
-**M5. Portfolio**
-- Dashboards: funnel, hit ratio, mix against plan, quoted against technical price, insured value by geography
+**M5. Renewals**
+- Expiring policies received from the policy admin system (a file or API feed; bound quotes from this workbench count too)
+- A renewal opened automatically a set number of days before expiry, with last year's confirmed values carried forward as facts whose source is the expiring policy
+- What changed: this year against expiring, for values, exposures and losses; updated loss runs requested from the broker with a drafted email
+- The same clearance, triage, review, rating and quote steps, with the renewal rated afresh by the rating system
+- Renewals list by expiry date; new business and renewals filterable in the work queue
+- Retention and renewal rate change reported
+
+Done when a bound policy produces a renewal ahead of its expiry with nothing re-keyed, the underwriter sees what changed, and the renewal quote traces to a new rating result.
+
+**M6. Portfolio**
+- Dashboards: funnel, hit ratio, retention, mix against plan, quoted against rated price, insured value by geography
 - Goals (premium, accumulation, rate change) with live progress. Each submission shows its effect on the goals it touches, so a risk that would overshoot a goal reads as out of appetite
-- Limits that feed the ranking; portfolio effect shown on the pricing screen
-- What-if runs of an appetite or rate change against the current book before it is deployed
-- Batch re-rating; similar-risk lookup
+- Limits that feed the ranking; portfolio effect shown on the rating screen
+- What-if runs of an appetite change against the current book before it is deployed
+- Batch re-rating through the rating system; similar-risk lookup
 
 Done when changing a goal reorders the queue and raises a warning at the point of quote.
 
-**M6. Agent**
-- An agent that takes a submission to a decision-ready file, drafts broker emails and proposes quote or decline with reasons
+**M7. Agent**
+- An agent that takes a submission or renewal to a decision-ready file, drafts broker emails and proposes quote or decline with reasons
 - Autonomy set per task, by line of business and size: inform, recommend, act with override, or act alone. For example, decline what is clearly outside appetite, draft quotes for the mid-range, and escalate anything large. A sampled human audit covers whatever runs alone
 - Every agent action checked in code against appetite rules, authority limits, confidence thresholds and premium bounds before anything reaches a broker
 - A trace of each agent action: what triggered it, the data and rules used, the result
 - Monitoring of throughput, how often underwriters override the agent and why, and consistency
-- Always-on checks for concentration building up and for quoted prices drifting below technical price
+- Always-on checks for concentration building up and for quoted prices drifting below the rated price
 
 Done when the share of test-set files the agent prepares without correction is measured and reported, and tests prove no agent action can exceed the authority of its role.
 
-**M7. Production readiness**
-- Single sign-on, tenant isolation, secrets, handling of personal data, backup
-- A model inventory: every AI model, prompt and pricing model in use, with its version and owner
-- Live connections: Microsoft 365 and Gmail mailboxes, a policy admin system, paid data providers
-- Renewals, broker analytics, further lines of business
+**M8. Production readiness on Azure**
+- Sign-in with Microsoft Entra ID, tenant isolation, secrets in Key Vault, managed identities, handling of personal data, backup
+- Deployment to Azure Container Apps with Azure Database for PostgreSQL and Blob Storage, from GitHub Actions
+- A model inventory: every AI model and prompt in use, and the rating system version behind each quote, with its owner
+- Live connections: Microsoft 365 mailboxes through Microsoft Graph, a policy admin system, the carrier's rating system, paid data providers
+- Broker analytics, further lines of business
 
 ## 12. Risks
 
@@ -320,10 +345,12 @@ Done when the share of test-set files the agent prepares without correction is m
 | No outcome history to train winnability | Start with transparent rules. Record every outcome and reason from day one, declines included |
 | Appetite rules that do not separate a good risk from a better one. Guidelines usually document the hard declines and little else | Firing rates and score distributions on the rules screen, test runs before a change goes live, a reason captured on every override |
 | Cost of commercial data | Free public sources first, behind a connector interface that paid providers can plug into later |
-| Regulation of AI in underwriting. The NAIC's 2023 model bulletin expects governance, documentation and human oversight | Deterministic pricing, logged AI outputs with model and prompt versions, underwriter decides, sampled audits for anything automated |
+| Regulation of AI in underwriting. The NAIC's 2023 model bulletin expects governance, documentation and human oversight | Premiums only from the carrier's rating system, logged AI outputs with model and prompt versions, underwriter decides, sampled audits for anything automated |
 | Synthetic data is cleaner than real submissions | Build noise into the generator: scans, mixed layouts, contradictions between documents. Test on real packages as soon as a carrier provides them |
 | Application forms. ACORD forms are copyrighted | The generator produces applications with equivalent fields in its own layout. Real forms are tested when a licensed user supplies them |
-| Scope drifting into policy administration | Hold the line at bind hand-off |
+| Scope drifting into policy administration or rating | Hold the line at bind hand-off. Every premium comes from the rating system; the simulator stays out of the product |
+| The rating system is slow, unavailable, or cannot rate unconfirmed inputs | Retries and a visible waiting state; indicative price is optional; the queue ranks without a price when there is none |
+| No real rating system or policy feed to build against yet | An adapter interface agreed first, a simulator behind it, and a file-based expiring-policy feed, so a carrier's systems can be connected without changing the workbench |
 
 ## 13. Choices to confirm
 
@@ -331,6 +358,8 @@ These are the defaults this plan assumes. Any of them can change before M0 start
 
 1. **Lines of business:** commercial property and general liability first.
 2. **Purpose:** a demonstrable product on synthetic data, structured so a real carrier can be added as a tenant later.
-3. **Stack:** Python and FastAPI, React and TypeScript, PostgreSQL.
-4. **AI provider:** Claude.
+3. **Stack:** Python and FastAPI, React and TypeScript, PostgreSQL, hosted on Azure. Confirmed.
+4. **AI provider:** Claude, through the owner's own Anthropic API key for testing. Confirmed.
+6. **Rating:** external only. Confirmed. Still open: which rating system to connect first, and whether it can rate unconfirmed inputs for an indicative price.
+7. **Renewals:** in scope. Confirmed. Still open: how expiring policies arrive from the policy admin system, and how many days before expiry a renewal opens.
 5. **Name:** "underwriting-workbench" is a placeholder.

@@ -17,7 +17,7 @@ const badgeVariants = cva(
         cleared: "border-indigo-200 bg-indigo-50 text-indigo-800",
         triaged: "border-violet-200 bg-violet-50 text-violet-800",
         in_review: "border-amber-200 bg-amber-50 text-amber-900",
-        priced: "border-teal-200 bg-teal-50 text-teal-800",
+        rated: "border-teal-200 bg-teal-50 text-teal-800",
         quoted: "border-emerald-200 bg-emerald-50 text-emerald-800",
         bound: "border-emerald-300 bg-emerald-100 text-emerald-900",
         ended: "border-stone-200 bg-stone-100 text-stone-600",

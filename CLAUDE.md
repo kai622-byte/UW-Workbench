@@ -7,7 +7,7 @@
 ```sh
 docker compose up --build   # whole stack; web on :5173, API on :8000
 make install                # uv sync --all-packages; cd web && pnpm install
-make services               # only PostgreSQL and MinIO (scripts/local-postgres.sh start if no Docker)
+make services               # only PostgreSQL and Azurite (scripts/local-postgres.sh start if no Docker)
 make seed | make reseed     # migrate + seed if empty | wipe and seed again
 make api | make web         # run API / web app on the host
 make check                  # lint + typecheck + test for Python and web (what CI runs)
@@ -47,5 +47,8 @@ Python tests need PostgreSQL with PostGIS on localhost:5432 and use the `workben
 
 **General**
 - Do not fake features from later milestones (scores, bands, prices). Leave them out until they are real.
-- No language-model SDK until milestone 1.
+- No language-model SDK until milestone 1. From then, the Anthropic API with the owner's key from `ANTHROPIC_API_KEY`; never commit a key.
+- **The workbench never rates.** No rate tables, factors, pricing models or premium estimates in this codebase. Premiums come only from the external rating system through the rating adapter (plan section 10) and are stored as received. The rating simulator is a development stand-in kept outside the product.
+- **Azure is the platform.** Blob Storage (Azurite locally), Azure Database for PostgreSQL, Entra ID, Key Vault, Container Apps. Do not add AWS or other cloud SDKs. Keep every Azure service behind a small module with a local stand-in so `docker compose up` still works offline.
+- Renewals are in scope (milestone 5). Billing, endorsements, issuance and claims are not.
 - Verify user-facing changes in a real browser against the running stack (Playwright is available), not only with unit tests.
