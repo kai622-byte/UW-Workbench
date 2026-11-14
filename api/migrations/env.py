@@ -17,7 +17,9 @@ def include_object(
 
 def run_migrations() -> None:
     url = context.config.attributes.get("database_url") or get_settings().database_url
-    engine = create_engine(url)
+    # The PostGIS image adds its geocoder schemas to the search path. Migrations only
+    # ever concern the public schema.
+    engine = create_engine(url, connect_args={"options": "-csearch_path=public"})
     with engine.connect() as connection:
         context.configure(
             connection=connection,
