@@ -1,0 +1,69 @@
+from __future__ import annotations
+
+from collections.abc import Callable
+
+import pytest
+from app.auth.tokens import issue_token
+from app.config import get_settings
+from app.enums import RoleKey
+from fastapi.testclient import TestClient
+
+SignIn = Callable[[str], dict[str, str]]
+
+
+def test_health(client: TestClient) -> None:
+    body = client.get("/api/health").json()
+    assert body == {"status": "ok", "database": "ok", "storage": "not_configured"}
+
+
+def test_seeded_users_cover_the_five_roles(client: TestClient) -> None:
+    users = client.get("/api/auth/dev-users").json()
+    assert {role["key"] for user in users for role in user["roles"]} == set(RoleKey)
+
+
+def test_sign_in_returns_the_user_with_roles_and_permissions(
+    client: TestClient, sign_in: SignIn
+) -> None:
+    me = client.get("/api/me", headers=sign_in("priya")).json()
+    assert me["name"] == "Priya Venkataraman"
+    assert [r["key"] for r in me["roles"]] == ["underwriter"]
+    assert me["organisation"]["name"] == "Quillfeather Insurance Company"
+    assert "submission:claim" in me["permissions"]
+    assert "submission:assign" not in me["permissions"]
+    assert len(me["authority_limits"]) == 4
+
+
+def test_unknown_email_cannot_sign_in(client: TestClient) -> None:
+    response = client.post("/api/auth/dev-login", json={"email": "nobody@nowhere.example"})
+    assert response.status_code == 401
+
+
+@pytest.mark.parametrize(
+    "path", ["/api/me", "/api/submissions", "/api/submissions/filters", "/api/users"]
+)
+def test_endpoints_need_a_session(client: TestClient, path: str) -> None:
+    assert client.get(path).status_code == 401
+    assert client.get(path, headers={"Authorization": "Bearer nonsense"}).status_code == 401
+
+
+def test_token_signed_with_another_secret_is_rejected(
+    client: TestClient, sign_in: SignIn, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    me = client.get("/api/me", headers=sign_in("priya")).json()
+    monkeypatch.setattr(get_settings(), "session_secret", "a-different-secret-entirely-0123456789")
+    import uuid
+
+    forged, _ = issue_token(uuid.UUID(me["id"]), uuid.UUID(me["organisation"]["id"]))
+    monkeypatch.undo()
+    response = client.get("/api/me", headers={"Authorization": f"Bearer {forged}"})
+    assert response.status_code == 401
+
+
+@pytest.mark.parametrize(
+    ("who", "expected"),
+    [("constance", 200), ("rowan", 200), ("priya", 403), ("dexter", 403), ("ignatius", 403)],
+)
+def test_user_list_is_limited_by_role(
+    client: TestClient, sign_in: SignIn, who: str, expected: int
+) -> None:
+    assert client.get("/api/users", headers=sign_in(who)).status_code == expected

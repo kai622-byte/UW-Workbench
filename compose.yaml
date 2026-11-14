@@ -1,0 +1,75 @@
+# The whole stack for local development:  docker compose up --build
+# Then open http://localhost:5173
+name: uw-workbench
+
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_USER: workbench
+      POSTGRES_PASSWORD: workbench
+      POSTGRES_DB: workbench
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./scripts/init-test-db.sql:/docker-entrypoint-initdb.d/20-test-db.sql:ro
+    healthcheck:
+      # Over TCP, so it only passes once first-run initialisation has finished.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U workbench -d workbench"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  # Azurite: Microsoft's local emulator for Azure Blob Storage, where original
+  # documents are kept. Production uses a real storage account.
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite:3.37.0
+    command: azurite-blob --blobHost 0.0.0.0 --location /data --skipApiVersionCheck
+    ports:
+      - "${BLOB_PORT:-10000}:10000"
+    volumes:
+      - blob-data:/data
+
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    environment:
+      DATABASE_URL: postgresql+psycopg://workbench:workbench@db:5432/workbench
+      # Azurite's fixed, publicly documented development account. Not a secret.
+      AZURE_STORAGE_CONNECTION_STRING: >-
+        DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;
+    depends_on:
+      db:
+        condition: service_healthy
+      azurite:
+        condition: service_started
+    ports:
+      - "${API_PORT:-8000}:8000"
+    volumes:
+      # The seed's ground truth lands here, where you can read it.
+      - ./synth/out:/app/synth/out
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
+  web:
+    build: ./web
+    environment:
+      API_PROXY_TARGET: http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${WEB_PORT:-5173}:5173"
+
+volumes:
+  db-data:
+  blob-data:

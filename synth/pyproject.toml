@@ -1,0 +1,16 @@
+[project]
+name = "uw-synth"
+version = "0.1.0"
+description = "Synthetic commercial P&C submission generator"
+requires-python = ">=3.13"
+dependencies = ["pydantic>=2.10"]
+
+[project.scripts]
+uw-synth = "uw_synth.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["uw_synth"]

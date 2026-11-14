@@ -1,0 +1,46 @@
+[project]
+name = "uw-workbench"
+version = "0.1.0"
+description = "Underwriting workbench for commercial P&C (workspace root)"
+requires-python = ">=3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["api", "synth"]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "pytest>=8.3",
+    "httpx>=0.28",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+extend-exclude = ["web", "docs", "*.md"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "C4", "RUF"]
+ignore = ["B008"]  # FastAPI's Depends() in argument defaults
+
+[tool.ruff.lint.per-file-ignores]
+"api/migrations/versions/*" = ["E501"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+plugins = ["pydantic.mypy"]
+files = ["api/app", "api/tests", "api/migrations", "synth/uw_synth", "synth/tests"]
+
+[[tool.mypy.overrides]]
+module = ["geoalchemy2.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["api/tests", "synth/tests"]
+addopts = "-q --import-mode=importlib"

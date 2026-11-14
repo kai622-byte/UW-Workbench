@@ -1,0 +1,517 @@
+"""Word lists and industry profiles the generator draws from. All invented."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+FIRST_NAMES = [
+    "Adaeze", "Alma", "Anders", "Beatriz", "Callum", "Darius", "Elena", "Farah", "Gideon",
+    "Hana", "Imani", "Jorge", "Keiko", "Lachlan", "Mireille", "Nikhil", "Odette", "Pavel",
+    "Quentin", "Rosalind", "Santiago", "Tamsin", "Ulises", "Verity", "Wendell", "Xiomara",
+    "Yusuf", "Zelda",
+]  # fmt: skip
+LAST_NAMES = [
+    "Abernathy", "Balogun", "Castellanos", "Drummond", "Eklund", "Fairweather", "Galloway",
+    "Hartigan", "Ibarra", "Jaramillo", "Kowalczyk", "Lindqvist", "Mbeki", "Nakagawa",
+    "Okonkwo", "Pemberton", "Quillen", "Rasmussen", "Szymanski", "Thackeray", "Underhill",
+    "Varga", "Whitlock", "Yamamoto", "Zielinski",
+]  # fmt: skip
+
+NAME_STEMS = [
+    "Brindlewood", "Copperleaf", "Dunmarrow", "Elkwater", "Fennimoor", "Gallowick",
+    "Harrowgate", "Ironvale", "Juniper Fork", "Kestrel Point", "Larchmere", "Mossbank",
+    "Netherby", "Oxbow Reach", "Pinecastle", "Quarrystone", "Redfern Hollow", "Saltmarsh",
+    "Tamarack", "Umberfield", "Vesperhill", "Wrenfield", "Yarrowdale", "Zephyr Ridge",
+    "Ashgrove", "Bellhaven", "Cinderford", "Driftwood Bay", "Emberton", "Foxglove",
+]  # fmt: skip
+ENTITY_SUFFIXES = ["LLC", "Inc.", "Co.", "Corp.", "Ltd.", "Group LLC"]
+
+BROKER_STEMS = [
+    "Aldergate", "Birchline", "Cobaltshore", "Dovetail", "Eastmark", "Fathom & Lyle",
+    "Greywether", "Hollowell", "Inchmarlo", "Jessamine", "Kingsmere", "Lodestar Row",
+]  # fmt: skip
+BROKER_SUFFIXES = [
+    "Insurance Brokers",
+    "Risk Partners",
+    "Insurance Agency",
+    "Commercial Insurance Services",
+]
+
+PRIOR_CARRIERS = [
+    "Larkmoor Casualty",
+    "Thistledown Mutual",
+    "Greyfriars Indemnity",
+    "Windlass Specialty",
+    "Orchard & Vane Insurance",
+    "Stonechat Assurance",
+]
+
+STREET_NAMES = [
+    "Alder", "Cannery", "Depot", "Foundry", "Granary", "Harbor", "Industrial", "Juniper",
+    "Kiln", "Mill", "Orchard", "Quarry", "Railroad", "Sawmill", "Tannery", "Wharf",
+    "Commerce", "Market", "Meridian", "Prospect",
+]  # fmt: skip
+STREET_TYPES = ["St", "Ave", "Rd", "Blvd", "Way", "Pkwy", "Dr"]
+
+# Real US cities (public geography) so later hazard lookups have something to find.
+# (city, state, county, postal code, latitude, longitude, typical protection class)
+CITIES: list[tuple[str, str, str, str, float, float, int]] = [
+    ("Tulsa", "OK", "Tulsa", "74103", 36.154, -95.993, 3),
+    ("Spokane", "WA", "Spokane", "99201", 47.659, -117.426, 3),
+    ("Chattanooga", "TN", "Hamilton", "37402", 35.046, -85.309, 3),
+    ("Des Moines", "IA", "Polk", "50309", 41.587, -93.625, 3),
+    ("Fresno", "CA", "Fresno", "93721", 36.737, -119.787, 3),
+    ("Baton Rouge", "LA", "East Baton Rouge", "70801", 30.451, -91.187, 2),
+    ("Wilmington", "NC", "New Hanover", "28401", 34.226, -77.945, 3),
+    ("Boise", "ID", "Ada", "83702", 43.615, -116.202, 3),
+    ("Albuquerque", "NM", "Bernalillo", "87102", 35.084, -106.650, 2),
+    ("Grand Rapids", "MI", "Kent", "49503", 42.963, -85.668, 3),
+    ("Savannah", "GA", "Chatham", "31401", 32.081, -81.091, 3),
+    ("Rochester", "NY", "Monroe", "14604", 43.157, -77.609, 2),
+    ("Corpus Christi", "TX", "Nueces", "78401", 27.800, -97.396, 2),
+    ("Lexington", "KY", "Fayette", "40507", 38.041, -84.504, 3),
+    ("Reno", "NV", "Washoe", "89501", 39.530, -119.814, 3),
+    ("Duluth", "MN", "St. Louis", "55802", 46.787, -92.100, 4),
+    ("Mobile", "AL", "Mobile", "36602", 30.694, -88.043, 3),
+    ("Bend", "OR", "Deschutes", "97701", 44.058, -121.315, 4),
+    ("Harrisburg", "PA", "Dauphin", "17101", 40.264, -76.884, 4),
+    ("Fort Collins", "CO", "Larimer", "80524", 40.585, -105.084, 3),
+    ("Pensacola", "FL", "Escambia", "32502", 30.421, -87.217, 3),
+    ("Springfield", "MO", "Greene", "65806", 37.209, -93.292, 3),
+    ("Billings", "MT", "Yellowstone", "59101", 45.783, -108.501, 4),
+    ("Toledo", "OH", "Lucas", "43604", 41.653, -83.538, 3),
+]  # fmt: skip
+
+
+@dataclass(frozen=True)
+class GLClass:
+    code: str
+    description: str
+    basis: str  # payroll | sales | area
+
+
+@dataclass(frozen=True)
+class IndustryProfile:
+    key: str
+    naics: str
+    naics_description: str
+    name_words: tuple[str, ...]  # appended to a stem to make a business name
+    occupancies: tuple[str, ...]
+    constructions: tuple[str, ...]  # likely construction types, most likely first
+    sqft: tuple[int, int]
+    building_cost_per_sqft: tuple[int, int]
+    contents_ratio: tuple[float, float]  # contents value as a share of building value
+    revenue_per_sqft: tuple[int, int]
+    payroll_ratio: tuple[float, float]  # payroll as a share of revenue
+    max_locations: int
+    sprinkler_chance: float
+    gl_classes: tuple[GLClass, ...]
+    property_claims: tuple[str, ...]
+    liability_claims: tuple[str, ...]
+    claim_frequency: float  # expected claims per year, all lines
+
+
+FR = "fire_resistive"
+MFR = "modified_fire_resistive"
+MNC = "masonry_non_combustible"
+NC = "non_combustible"
+JM = "joisted_masonry"
+FRAME = "frame"
+
+PROFILES: tuple[IndustryProfile, ...] = (
+    IndustryProfile(
+        "restaurant",
+        "722511",
+        "Full-service restaurants",
+        ("Kitchen", "Grill", "Tavern", "Bistro", "Chophouse"),
+        ("Restaurant with commercial cooking",),
+        (JM, FRAME, MNC),
+        (2_500, 9_000),
+        (160, 260),
+        (0.25, 0.5),
+        (250, 600),
+        (0.28, 0.36),
+        3,
+        0.45,
+        (
+            GLClass(
+                "GL-2110", "Restaurants, table service, with alcohol under 30% of sales", "sales"
+            ),
+        ),
+        (
+            "Kitchen hood fire",
+            "Walk-in cooler failure, spoiled stock",
+            "Burst pipe in dining room",
+            "Wind damage to patio awning",
+        ),
+        (
+            "Customer slipped on wet floor near entrance",
+            "Alleged foodborne illness",
+            "Customer burned by hot plate",
+            "Trip over uneven patio paving",
+        ),
+        1.1,
+    ),
+    IndustryProfile(
+        "grocery",
+        "445110",
+        "Supermarkets and other grocery retailers",
+        ("Market", "Grocers", "Food Mart", "Provisions"),
+        ("Grocery store",),
+        (MNC, NC, JM),
+        (12_000, 45_000),
+        (130, 200),
+        (0.35, 0.6),
+        (300, 550),
+        (0.10, 0.14),
+        4,
+        0.7,
+        (GLClass("GL-1310", "Grocery stores, no fuel sales", "sales"),),
+        (
+            "Refrigeration compressor failure, spoiled stock",
+            "Roof leak over produce section",
+            "Vehicle struck storefront",
+            "Hail damage to rooftop units",
+        ),
+        (
+            "Customer slipped on spilled liquid in aisle",
+            "Shopping cart struck parked vehicle",
+            "Customer struck by falling stock",
+            "Alleged foreign object in prepared food",
+        ),
+        1.4,
+    ),
+    IndustryProfile(
+        "machine_shop",
+        "332710",
+        "Machine shops",
+        ("Machine Works", "Precision Machining", "Tool & Die", "Metalcraft"),
+        ("Metalworking shop",),
+        (NC, MNC, JM),
+        (8_000, 40_000),
+        (110, 180),
+        (0.6, 1.2),
+        (150, 320),
+        (0.26, 0.38),
+        2,
+        0.5,
+        (
+            GLClass("GL-3420", "Machine shops, job work", "payroll"),
+            GLClass("GL-3421", "Metal goods manufacturing, products", "sales"),
+        ),
+        (
+            "Electrical fire in control cabinet",
+            "Lightning damage to CNC equipment",
+            "Theft of copper stock",
+            "Sprinkler line freeze and discharge",
+        ),
+        (
+            "Delivery driver injured on loading dock",
+            "Alleged defective machined part",
+            "Visitor struck by forklift",
+        ),
+        0.6,
+    ),
+    IndustryProfile(
+        "warehouse",
+        "493110",
+        "General warehousing and storage",
+        ("Logistics", "Warehousing", "Distribution", "Storage & Transfer"),
+        ("Warehouse, general merchandise",),
+        (NC, MNC, MFR),
+        (30_000, 180_000),
+        (70, 130),
+        (0.3, 0.9),
+        (40, 110),
+        (0.22, 0.32),
+        4,
+        0.8,
+        (GLClass("GL-5210", "Warehouses, general merchandise, for others", "area"),),
+        (
+            "Roof collapse under snow load",
+            "Forklift struck racking, stock collapse",
+            "Water damage from roof drain backup",
+            "Wind damage to overhead doors",
+        ),
+        (
+            "Truck driver fell from dock plate",
+            "Damage to customer goods in storage",
+            "Visitor tripped over pallet",
+        ),
+        0.7,
+    ),
+    IndustryProfile(
+        "office",
+        "541211",
+        "Offices of certified public accountants",
+        ("Advisors", "Accounting Group", "Associates", "Partners"),
+        ("Professional office",),
+        (FR, MFR, MNC),
+        (3_000, 25_000),
+        (190, 320),
+        (0.1, 0.25),
+        (180, 400),
+        (0.45, 0.6),
+        2,
+        0.75,
+        (GLClass("GL-6110", "Offices, professional and clerical", "area"),),
+        ("Water damage from tenant above", "Theft of laptops", "Power surge damage to servers"),
+        ("Visitor slipped on icy walkway", "Client tripped on loose carpet"),
+        0.25,
+    ),
+    IndustryProfile(
+        "hardware_store",
+        "444140",
+        "Hardware retailers",
+        ("Hardware", "Supply", "Home & Farm", "Building Supply"),
+        ("Retail store, hardware",),
+        (JM, MNC, FRAME),
+        (6_000, 30_000),
+        (110, 180),
+        (0.5, 0.9),
+        (180, 380),
+        (0.13, 0.19),
+        3,
+        0.4,
+        (GLClass("GL-1420", "Hardware and tool stores", "sales"),),
+        (
+            "Hail damage to roof",
+            "Break-in, theft of power tools",
+            "Fire in paint storage area",
+            "Frozen pipe burst in stockroom",
+        ),
+        (
+            "Customer struck by falling merchandise",
+            "Customer slipped in garden centre",
+            "Alleged defective ladder sold",
+        ),
+        0.7,
+    ),
+    IndustryProfile(
+        "hotel",
+        "721110",
+        "Hotels and motels",
+        ("Inn", "Lodge", "Suites", "Motor Hotel"),
+        ("Hotel, limited service",),
+        (MFR, FR, FRAME, JM),
+        (25_000, 90_000),
+        (150, 260),
+        (0.12, 0.25),
+        (60, 140),
+        (0.24, 0.33),
+        3,
+        0.85,
+        (
+            GLClass("GL-4510", "Hotels and motels, fewer than four storeys, no pool", "sales"),
+            GLClass("GL-4511", "Hotels and motels, with pool", "sales"),
+        ),
+        (
+            "Guest room fire",
+            "Water damage from failed supply line",
+            "Wind damage to roof membrane",
+            "Vandalism to lobby",
+        ),
+        (
+            "Guest slipped in bathtub",
+            "Guest fell on stairs",
+            "Alleged bed bug exposure",
+            "Guest property stolen from room",
+        ),
+        1.3,
+    ),
+    IndustryProfile(
+        "apartments",
+        "531110",
+        "Lessors of residential buildings and dwellings",
+        ("Properties", "Residential Holdings", "Apartments", "Realty Partners"),
+        ("Apartment building",),
+        (FRAME, JM, MNC),
+        (18_000, 120_000),
+        (140, 230),
+        (0.01, 0.04),
+        (14, 26),
+        (0.06, 0.12),
+        5,
+        0.55,
+        (GLClass("GL-6410", "Apartment buildings, lessor's risk", "area"),),
+        (
+            "Unit kitchen fire",
+            "Burst pipe, multiple units affected",
+            "Hail damage to roofs",
+            "Tree fell on carport",
+        ),
+        (
+            "Tenant fell on icy stairs",
+            "Visitor bitten by tenant's dog",
+            "Child injured on playground",
+            "Tenant alleges mould exposure",
+        ),
+        1.2,
+    ),
+    IndustryProfile(
+        "auto_repair",
+        "811111",
+        "General automotive repair",
+        ("Auto Care", "Garage", "Automotive", "Motor Works"),
+        ("Automobile repair shop",),
+        (NC, JM, MNC),
+        (4_000, 14_000),
+        (110, 170),
+        (0.3, 0.6),
+        (140, 300),
+        (0.30, 0.40),
+        3,
+        0.2,
+        (GLClass("GL-7310", "Automobile repair shops, no body work", "payroll"),),
+        (
+            "Fire from welding sparks",
+            "Theft of diagnostic equipment",
+            "Vehicle struck bay door",
+            "Compressor failure",
+        ),
+        (
+            "Customer slipped on oil in service bay",
+            "Alleged faulty brake repair",
+            "Customer vehicle damaged on lift",
+        ),
+        0.8,
+    ),
+    IndustryProfile(
+        "bakery",
+        "311812",
+        "Commercial bakeries",
+        ("Baking", "Bakehouse", "Bread Works", "Bakery"),
+        ("Food manufacturing, bakery",),
+        (MNC, NC, JM),
+        (10_000, 60_000),
+        (130, 210),
+        (0.5, 1.0),
+        (160, 330),
+        (0.20, 0.30),
+        2,
+        0.7,
+        (GLClass("GL-3110", "Bakery goods manufacturing", "sales"),),
+        (
+            "Oven fire",
+            "Flour dust ignition in ductwork",
+            "Refrigeration breakdown",
+            "Water damage from sprinkler discharge",
+        ),
+        (
+            "Alleged undeclared allergen in product",
+            "Alleged foreign object in bread",
+            "Vendor fell in loading area",
+        ),
+        0.7,
+    ),
+    IndustryProfile(
+        "woodworking",
+        "337110",
+        "Wood kitchen cabinet and countertop manufacturing",
+        ("Cabinetry", "Millwork", "Woodcraft", "Joinery"),
+        ("Woodworking shop",),
+        (FRAME, JM, NC),
+        (8_000, 35_000),
+        (95, 160),
+        (0.5, 1.0),
+        (120, 260),
+        (0.27, 0.37),
+        2,
+        0.5,
+        (
+            GLClass("GL-3610", "Cabinet and millwork manufacturing", "payroll"),
+            GLClass("GL-3611", "Cabinet installation at customer premises", "payroll"),
+        ),
+        (
+            "Dust collector fire",
+            "Finishing booth fire",
+            "Theft of hardwood stock",
+            "Roof leak damaged finished goods",
+        ),
+        (
+            "Cabinet fell from wall at customer home",
+            "Damage to customer flooring during install",
+            "Visitor injured in showroom",
+        ),
+        0.8,
+    ),
+    IndustryProfile(
+        "self_storage",
+        "531130",
+        "Lessors of miniwarehouses and self-storage units",
+        ("Self Storage", "Storage Centers", "Mini Storage", "Lock & Store"),
+        ("Self-storage facility",),
+        (NC, MNC),
+        (30_000, 110_000),
+        (55, 100),
+        (0.01, 0.03),
+        (10, 20),
+        (0.08, 0.14),
+        5,
+        0.3,
+        (GLClass("GL-5310", "Self-storage facilities", "area"),),
+        (
+            "Hail damage to metal roofs",
+            "Vehicle struck unit doors",
+            "Break-in to multiple units",
+            "Wind damage to perimeter fence",
+        ),
+        ("Customer injured by roll-up door", "Customer slipped on ice in drive aisle"),
+        0.5,
+    ),
+    IndustryProfile(
+        "brewery",
+        "312120",
+        "Breweries",
+        ("Brewing", "Brewworks", "Ales", "Fermentory"),
+        ("Brewery with taproom",),
+        (JM, MNC, NC),
+        (6_000, 28_000),
+        (140, 230),
+        (0.5, 0.9),
+        (150, 380),
+        (0.22, 0.32),
+        2,
+        0.55,
+        (
+            GLClass("GL-3150", "Breweries", "sales"),
+            GLClass("GL-2120", "Taprooms, on-premises consumption", "sales"),
+        ),
+        (
+            "Glycol chiller failure, lost batch",
+            "Boiler malfunction",
+            "Roof leak over taproom",
+            "Keg theft",
+        ),
+        (
+            "Patron fell from taproom stool",
+            "Alleged contaminated product",
+            "Patron slipped on spilled beer",
+        ),
+        0.8,
+    ),
+    IndustryProfile(
+        "print_shop",
+        "323111",
+        "Commercial printing (except screen and books)",
+        ("Printing", "Press", "Print & Graphics", "Litho"),
+        ("Printing plant",),
+        (MNC, NC, JM),
+        (7_000, 30_000),
+        (110, 170),
+        (0.7, 1.3),
+        (130, 280),
+        (0.28, 0.38),
+        2,
+        0.6,
+        (GLClass("GL-3810", "Printing, commercial", "payroll"),),
+        (
+            "Solvent rag fire",
+            "Press damaged by power surge",
+            "Paper stock water damage",
+            "Forklift struck sprinkler head",
+        ),
+        ("Courier fell at dock", "Alleged copyright dispute over printed material"),
+        0.5,
+    ),
+)
