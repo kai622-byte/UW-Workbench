@@ -1,6 +1,6 @@
 # Build plan: underwriting workbench for commercial P&C
 
-Proposal, 14 November 2026, revised after reading the three vendors' sites directly. Revised again the same day on the owner's direction: renewals are in scope, rating is done by an external rating system and never by the workbench, the platform is Azure, and language-model calls use the owner's own Anthropic API key during testing. A third revision the same day: document and loss-run extraction are built in but replaceable by a third-party capability, and triage uses the historical record of what was quoted and bound. Background: [competitive research](research.md).
+Proposal, 14 November 2026, revised after reading the three vendors' sites directly. Revised again the same day on the owner's direction: renewals are in scope, rating is done by an external rating system and never by the workbench, the platform is Azure, and language-model calls use the owner's own Anthropic API key during testing. A third revision the same day: document and loss-run extraction are built in but replaceable by a separately built, tuned capability, and triage uses the historical record of what was quoted and bound. Background: [competitive research](research.md).
 
 ## 1. What we are building
 
