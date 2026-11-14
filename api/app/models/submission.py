@@ -27,7 +27,20 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, deferred, mapped_column, relationship
 
-from app.enums import ConstructionType, DocumentType, ExposureBasis, Line, LossStatus, Stage
+from app.enums import (
+    ConstructionType,
+    DocumentType,
+    EmailKind,
+    EmailLinkRole,
+    EmailSource,
+    EmailStatus,
+    ExposureBasis,
+    ExtractionSlot,
+    Line,
+    LossStatus,
+    RunStatus,
+    Stage,
+)
 from app.models.base import Base, IdMixin, TenantMixin, TimestampMixin, text_enum
 from app.models.market import AddressMixin, Broker, Insured, Producer
 from app.models.org import User
@@ -67,6 +80,11 @@ class Submission(Base, IdMixin, TenantMixin, TimestampMixin):
     originating_email: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     # Limits and deductibles the broker asked for, by line.
     requested_coverage: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    # What the checks across its documents found for a person to look at:
+    # a list of {code, message, fields}. Rewritten each time intake works the submission.
+    attention: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, default=list, server_default="[]"
+    )
 
     insured: Mapped[Insured] = relationship(lazy="joined")
     broker: Mapped[Broker] = relationship(lazy="joined")
@@ -79,7 +97,67 @@ class Submission(Base, IdMixin, TenantMixin, TimestampMixin):
         order_by="LiabilityExposure.class_code"
     )
     losses: Mapped[list[Loss]] = relationship(order_by="Loss.date_of_loss.desc()")
-    documents: Mapped[list[Document]] = relationship(order_by="Document.created_at")
+    documents: Mapped[list[Document]] = relationship(
+        order_by="Document.created_at, Document.filename"
+    )
+
+
+class InboundEmail(Base, IdMixin, TenantMixin, TimestampMixin):
+    """An email as it arrived. The .eml is kept unchanged in object storage."""
+
+    __tablename__ = "inbound_email"
+    __table_args__ = (UniqueConstraint("organisation_id", "sha256"),)
+
+    source: Mapped[EmailSource] = mapped_column(text_enum(EmailSource, "email_source"))
+    message_id: Mapped[str | None] = mapped_column(String(500), index=True)
+    in_reply_to: Mapped[str | None] = mapped_column(String(500))
+    references: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    sender: Mapped[str] = mapped_column(String(320))
+    sender_name: Mapped[str | None] = mapped_column(String(200))
+    recipient: Mapped[str | None] = mapped_column(String(320))
+    subject: Mapped[str] = mapped_column(Text)
+    body: Mapped[str] = mapped_column(Text)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    storage_key: Mapped[str] = mapped_column(String(500))
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    sha256: Mapped[str] = mapped_column(String(64))
+    uploaded_by_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id"))
+
+    status: Mapped[EmailStatus] = mapped_column(
+        text_enum(EmailStatus, "email_status"), default=EmailStatus.RECEIVED
+    )
+    kind: Mapped[EmailKind] = mapped_column(
+        text_enum(EmailKind, "email_kind"), default=EmailKind.UNKNOWN
+    )
+    # How the kind was decided: by a reply header, the model's reading, or a person.
+    reading: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # Why it is in the intake queue: a list of {code, message}.
+    attention: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, default=list, server_default="[]"
+    )
+
+    documents: Mapped[list[Document]] = relationship(
+        order_by="Document.created_at, Document.filename", back_populates="inbound_email"
+    )
+    links: Mapped[list[EmailSubmission]] = relationship(back_populates="inbound_email")
+
+
+class EmailSubmission(Base, IdMixin, TenantMixin):
+    """Which submissions an email started or followed up. One email can carry several."""
+
+    __tablename__ = "email_submission"
+    __table_args__ = (UniqueConstraint("inbound_email_id", "submission_id"),)
+
+    inbound_email_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("inbound_email.id", ondelete="CASCADE"), index=True
+    )
+    submission_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("submission.id", ondelete="CASCADE"), index=True
+    )
+    role: Mapped[EmailLinkRole] = mapped_column(text_enum(EmailLinkRole, "email_link_role"))
+
+    inbound_email: Mapped[InboundEmail] = relationship(back_populates="links")
+    submission: Mapped[Submission] = relationship()
 
 
 class Document(Base, IdMixin, TenantMixin, TimestampMixin):
@@ -87,9 +165,15 @@ class Document(Base, IdMixin, TenantMixin, TimestampMixin):
 
     __tablename__ = "document"
 
-    submission_id: Mapped[uuid.UUID] = mapped_column(
+    # Empty until intake has decided which submission the document belongs to.
+    submission_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("submission.id", ondelete="CASCADE"), index=True
     )
+    inbound_email_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("inbound_email.id", ondelete="SET NULL"), index=True
+    )
+    # How the type was decided: {by: "model" | "user", confidence, reason, model, ...}.
+    classification: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     type: Mapped[DocumentType] = mapped_column(
         text_enum(DocumentType, "document_type"), default=DocumentType.UNKNOWN
     )
@@ -101,6 +185,38 @@ class Document(Base, IdMixin, TenantMixin, TimestampMixin):
     page_count: Mapped[int | None] = mapped_column(Integer)
 
     pages: Mapped[list[DocumentPage]] = relationship(order_by="DocumentPage.page_number")
+    inbound_email: Mapped[InboundEmail | None] = relationship(back_populates="documents")
+    runs: Mapped[list[ExtractionRun]] = relationship(
+        order_by="ExtractionRun.started_at", back_populates="document"
+    )
+
+
+class ExtractionRun(Base, IdMixin, TenantMixin):
+    """One call to an extraction provider for one document, with what it returned."""
+
+    __tablename__ = "extraction_run"
+
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("document.id", ondelete="CASCADE"), index=True
+    )
+    submission_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("submission.id", ondelete="CASCADE"), index=True
+    )
+    slot: Mapped[ExtractionSlot] = mapped_column(text_enum(ExtractionSlot, "extraction_slot"))
+    # The name the provider is registered under, and the version it reported.
+    provider: Mapped[str] = mapped_column(String(100))
+    provider_version: Mapped[str | None] = mapped_column(String(100))
+    status: Mapped[RunStatus] = mapped_column(text_enum(RunStatus, "run_status"))
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # The provider's output exactly as received, before any check.
+    raw_output: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    error: Mapped[str | None] = mapped_column(Text)
+    # What the checks found: a list of {code, severity, message, fields}.
+    findings: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    value_count: Mapped[int] = mapped_column(Integer, default=0)
+
+    document: Mapped[Document] = relationship(back_populates="runs")
 
 
 class DocumentPage(Base, IdMixin, TenantMixin):
@@ -201,12 +317,19 @@ class Loss(Base, IdMixin, TenantMixin, TimestampMixin):
     submission_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("submission.id", ondelete="CASCADE"), index=True
     )
-    line: Mapped[Line] = mapped_column(text_enum(Line, "line"))
-    policy_year: Mapped[int] = mapped_column(Integer)
+    # One row per claim. Line, policy year and status are empty when a loss run does not
+    # give them; the checks then send the claim to a person.
+    line: Mapped[Line | None] = mapped_column(text_enum(Line, "line"))
+    policy_year: Mapped[int | None] = mapped_column(Integer)
+    policy_period_start: Mapped[date | None] = mapped_column(Date)
+    policy_period_end: Mapped[date | None] = mapped_column(Date)
     carrier: Mapped[str | None] = mapped_column(String(200))
     claim_number: Mapped[str | None] = mapped_column(String(60))
     date_of_loss: Mapped[date | None] = mapped_column(Date)
+    date_reported: Mapped[date | None] = mapped_column(Date)
     description: Mapped[str | None] = mapped_column(String(500))
     paid: Mapped[Decimal] = mapped_column(Numeric(16, 2), default=Decimal(0))
     reserved: Mapped[Decimal] = mapped_column(Numeric(16, 2), default=Decimal(0))
-    status: Mapped[LossStatus] = mapped_column(text_enum(LossStatus, "loss_status"))
+    status: Mapped[LossStatus | None] = mapped_column(text_enum(LossStatus, "loss_status"))
+    # The date the carrier's figures were valued at.
+    valuation_date: Mapped[date | None] = mapped_column(Date)

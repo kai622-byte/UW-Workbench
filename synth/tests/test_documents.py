@@ -63,8 +63,21 @@ def test_rotation_covers_every_layout() -> None:
     assert {v.loss_run for v in variants} == set(LOSS_RUN_LAYOUTS)
 
 
-def test_rendering_is_deterministic() -> None:
+def test_rendering_is_deterministic(monkeypatch: pytest.MonkeyPatch) -> None:
     again = generate(as_of=AS_OF, count=24)
+    # Not even the clock may leak into a file: render the second set "a year later".
+    import datetime as real
+
+    class Later(real.datetime):
+        @classmethod
+        def now(cls, tz: real.tzinfo | None = None) -> Later:
+            return cls(2031, 5, 4, 3, 2, 1, tzinfo=tz)
+
+        @classmethod
+        def utcnow(cls) -> Later:
+            return cls(2031, 5, 4, 3, 2, 1)
+
+    monkeypatch.setattr(real, "datetime", Later)
     for index in range(6):
         first = render_email(DATASET, DATASET.submissions[index], cycled_variant(index))
         second = render_email(again, again.submissions[index], cycled_variant(index))

@@ -8,6 +8,8 @@ rolled back, so tests cannot see each other's changes.
 from __future__ import annotations
 
 import os
+import tempfile
+import uuid
 from collections.abc import Callable, Iterator
 from datetime import date
 
@@ -15,16 +17,29 @@ os.environ["DATABASE_URL"] = os.environ.get(
     "TEST_DATABASE_URL", "postgresql+psycopg://workbench:workbench@localhost:5432/workbench_test"
 )
 os.environ["AZURE_STORAGE_CONNECTION_STRING"] = ""
+# Files go to a throwaway directory; no model is configured unless a test installs one.
+os.environ["LOCAL_STORAGE_DIR"] = tempfile.mkdtemp(prefix="uw-test-storage-")
+os.environ["ANTHROPIC_API_KEY"] = ""
+os.environ["MODEL_MODE"] = "live"
+os.environ["EXTRACTION_PROVIDER_SUBMISSION_DOCUMENTS"] = "builtin"
+os.environ["EXTRACTION_PROVIDER_LOSS_RUNS"] = "builtin"
 
 import pytest
 from alembic import command
+from app import llm
 from app.db import get_db, get_engine
+from app.intake import pipeline
+from app.intake.jobs import get_scheduler
 from app.main import app
+from app.models import Document, InboundEmail
 from app.seed import EMAIL_DOMAIN, _alembic_config, seed
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
+from uw_evals.answer_key_model import AnswerKeyModel, Tamper
+from uw_evals.dataset import SampleInbox as Inbox
 from uw_synth import Dataset, generate
+from uw_synth.documents import RenderedEmail
 
 AS_OF = date(2026, 11, 16)
 
@@ -61,6 +76,19 @@ def db(engine: Engine) -> Iterator[Session]:
             transaction.rollback()
 
 
+class InlineScheduler:
+    """Runs intake at once on the test's own session, instead of after the response."""
+
+    def __init__(self, db: Session) -> None:
+        self._db = db
+
+    def email(self, email_id: uuid.UUID) -> None:
+        pipeline.process_email(self._db, self._db.get_one(InboundEmail, email_id))
+
+    def document(self, document_id: uuid.UUID) -> None:
+        pipeline.reread_document(self._db, self._db.get_one(Document, document_id))
+
+
 @pytest.fixture
 def client(db: Session) -> Iterator[TestClient]:
     def override() -> Iterator[Session]:
@@ -68,6 +96,7 @@ def client(db: Session) -> Iterator[TestClient]:
         db.flush()
 
     app.dependency_overrides[get_db] = override
+    app.dependency_overrides[get_scheduler] = lambda: InlineScheduler(db)
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
@@ -96,3 +125,47 @@ def sign_in(client: TestClient) -> Callable[[str], dict[str, str]]:
         return {"Authorization": f"Bearer {response.json()['access_token']}"}
 
     return _sign_in
+
+
+# -- intake ----------------------------------------------------------------------
+
+
+@pytest.fixture(scope="session")
+def inbox() -> Inbox:
+    return Inbox(AS_OF)
+
+
+@pytest.fixture
+def use_model(inbox: Inbox, monkeypatch: pytest.MonkeyPatch) -> Callable[..., AnswerKeyModel]:
+    """Install the answer-key stand-in as the language model, optionally tampered with."""
+
+    def install(tamper: Tamper | None = None) -> AnswerKeyModel:
+        model = AnswerKeyModel(inbox.dataset, inbox.emails, tamper)
+        monkeypatch.setattr(llm, "get_client", lambda: model)
+        return model
+
+    return install
+
+
+@pytest.fixture
+def model(use_model: Callable[..., AnswerKeyModel]) -> AnswerKeyModel:
+    return use_model()
+
+
+@pytest.fixture
+def upload(client: TestClient, sign_in: Callable[[str], dict[str, str]]) -> Callable[..., dict]:  # type: ignore[type-arg]
+    """Upload a rendered email as the underwriting assistant; returns the email as JSON."""
+
+    def _upload(email: RenderedEmail, who: str = "dexter", expect: int = 201) -> dict:  # type: ignore[type-arg]
+        response = client.post(
+            "/api/intake/emails",
+            headers=sign_in(who),
+            files={"file": (email.filename, email.data, "message/rfc822")},
+        )
+        assert response.status_code == expect, response.text
+        if expect != 201:
+            return response.json()  # type: ignore[no-any-return]
+        fresh = client.get(f"/api/intake/emails/{response.json()['id']}", headers=sign_in(who))
+        return fresh.json()  # type: ignore[no-any-return]
+
+    return _upload

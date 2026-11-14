@@ -72,6 +72,51 @@ class ExposureBasis(StrEnum):
 class LossStatus(StrEnum):
     OPEN = "open"
     CLOSED = "closed"
+    REOPENED = "reopened"
+
+
+class EmailSource(StrEnum):
+    UPLOAD = "upload"  # a person uploaded the .eml
+    MAILBOX = "mailbox"  # fetched by mailbox polling
+
+
+class EmailKind(StrEnum):
+    NEW_SUBMISSION = "new_submission"
+    FOLLOW_UP = "follow_up"
+    UNRELATED = "unrelated"
+    UNKNOWN = "unknown"  # not read yet, or the reading was not sure
+
+
+class EmailStatus(StrEnum):
+    RECEIVED = "received"  # stored, not yet worked
+    PROCESSED = "processed"
+    NEEDS_REVIEW = "needs_review"  # in the intake queue, waiting for a person
+    UNRELATED = "unrelated"
+    FAILED = "failed"
+
+
+class EmailLinkRole(StrEnum):
+    ORIGIN = "origin"  # the email that started the submission
+    FOLLOW_UP = "follow_up"
+
+
+class ExtractionSlot(StrEnum):
+    """The two places an extraction provider plugs in (plan section 9a)."""
+
+    SUBMISSION_DOCUMENTS = "submission_documents"
+    LOSS_RUNS = "loss_runs"
+
+
+class RunStatus(StrEnum):
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    UNAVAILABLE = "unavailable"  # the provider could not run, e.g. no model configured
+
+
+class Evidence(StrEnum):
+    VERIFIED = "verified"  # the quoted text is on the stated page or cell
+    NOT_FOUND = "not_found"  # a page or cell and quote were given, and do not match
+    UNEVIDENCED = "unevidenced"  # the provider gave no page, cell or quote
 
 
 class AuthorityKind(StrEnum):

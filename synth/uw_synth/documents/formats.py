@@ -10,6 +10,8 @@ from decimal import Decimal
 
 from openpyxl import Workbook
 
+_MODIFIED = re.compile(rb"(<dcterms:(?:modified|created)[^>]*>)[^<]*")
+
 
 def slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")
@@ -76,5 +78,11 @@ def workbook_bytes(workbook: Workbook, stamp: date) -> bytes:
         for name in sorted(source.namelist()):
             info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
             info.compress_type = zipfile.ZIP_DEFLATED
-            target.writestr(info, source.read(name))
+            content = source.read(name)
+            if name == "docProps/core.xml":
+                # The library stamps the time of saving here, whatever was set above.
+                content = _MODIFIED.sub(
+                    rb"\g<1>" + f"{moment:%Y-%m-%dT%H:%M:%SZ}".encode(), content
+                )
+            target.writestr(info, content)
     return out.getvalue()

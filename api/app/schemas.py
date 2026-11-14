@@ -13,10 +13,20 @@ from app.enums import (
     ActorType,
     AuthorityKind,
     ConstructionType,
+    DocumentType,
+    EmailKind,
+    EmailLinkRole,
+    EmailSource,
+    EmailStatus,
+    Evidence,
     ExposureBasis,
+    ExtractionSlot,
+    FactSource,
+    FactStatus,
     Line,
     LossStatus,
     RoleKey,
+    RunStatus,
     Stage,
 )
 
@@ -97,10 +107,10 @@ class InsuredOut(InsuredSummary):
     industry_code: str | None
     industry_description: str | None
     year_established: int | None
-    street: str
-    city: str
-    state: str
-    postal_code: str
+    street: str | None
+    city: str | None
+    state: str | None
+    postal_code: str | None
     annual_revenue: Decimal | None
     annual_payroll: Decimal | None
     employees: int | None
@@ -193,15 +203,26 @@ class LiabilityExposureOut(Out):
 
 class LossOut(Out):
     id: uuid.UUID
-    line: Line
-    policy_year: int
+    line: Line | None
+    policy_year: int | None
+    policy_period_start: date | None
+    policy_period_end: date | None
     carrier: str | None
     claim_number: str | None
     date_of_loss: date | None
+    date_reported: date | None
     description: str | None
     paid: Decimal
     reserved: Decimal
-    status: LossStatus
+    status: LossStatus | None
+    valuation_date: date | None
+
+
+class FindingOut(BaseModel):
+    code: str
+    severity: str = "error"
+    message: str
+    fields: list[str] = []
 
 
 class FactCounts(BaseModel):
@@ -223,6 +244,9 @@ class SubmissionDetail(SubmissionListItem):
     liability_exposures: list[LiabilityExposureOut]
     losses: list[LossOut]
     fact_counts: FactCounts
+    # What the checks across its documents found for a person to look at.
+    attention: list[FindingOut]
+    document_count: int
     allowed_actions: list[AllowedActionOut]
 
 
@@ -263,3 +287,154 @@ class Health(BaseModel):
     status: str
     database: str
     storage: str
+    model: str
+
+
+# -- intake, documents and facts -----------------------------------------------------
+
+
+class RunOut(Out):
+    id: uuid.UUID
+    slot: ExtractionSlot
+    provider: str
+    provider_version: str | None
+    status: RunStatus
+    started_at: datetime
+    finished_at: datetime
+    error: str | None
+    findings: list[FindingOut]
+    value_count: int
+
+
+class DocumentOut(BaseModel):
+    id: uuid.UUID
+    filename: str
+    content_type: str
+    type: DocumentType
+    # How the web app should show it: with the PDF viewer, as a grid, or not at all.
+    format: str
+    size_bytes: int
+    page_count: int | None
+    classification: dict[str, Any] | None
+    submission_id: uuid.UUID | None
+    inbound_email_id: uuid.UUID | None
+    latest_run: RunOut | None
+
+
+class SheetOut(BaseModel):
+    name: str
+    rows: list[list[str]]
+
+
+class FactOut(BaseModel):
+    id: uuid.UUID
+    subject_type: str
+    subject_id: uuid.UUID
+    # The record the fact is about, in words: "Insured", "Claim STO-22-23368".
+    subject_label: str
+    field: str
+    label: str
+    value: Any
+    # How to edit it: text, money, integer, date, boolean, choice or lines.
+    value_type: str
+    choices: list[str]
+    status: FactStatus
+    confidence: Decimal
+    source_type: FactSource
+    document_id: uuid.UUID | None
+    page: int | None
+    cell: str | None
+    quote: str | None
+    provider: str | None
+    provider_version: str | None
+    evidence: Evidence | None
+    flags: list[str]
+    original_value: Any | None
+    override_reason: str | None
+    reviewed_by: str | None
+    reviewed_at: datetime | None
+
+
+class FactList(BaseModel):
+    facts: list[FactOut]
+    counts: FactCounts
+    # Proposed facts with a flag or without verified evidence: look at these first.
+    needs_attention: int
+
+
+class OverrideRequest(BaseModel):
+    value: Any
+    reason: str = Field(min_length=3, max_length=2000)
+
+
+class ConfirmFactsRequest(BaseModel):
+    fact_ids: list[uuid.UUID] = Field(min_length=1, max_length=2000)
+
+
+class SetDocumentTypeRequest(BaseModel):
+    type: DocumentType
+
+
+class EmailSubmissionOut(BaseModel):
+    id: uuid.UUID
+    reference: str
+    insured_name: str
+    role: EmailLinkRole
+    stage: Stage
+    stage_label: str
+
+
+class EmailListItem(BaseModel):
+    id: uuid.UUID
+    source: EmailSource
+    sender: str
+    sender_name: str | None
+    subject: str
+    received_at: datetime
+    status: EmailStatus
+    kind: EmailKind
+    attention: list[FindingOut]
+    attachment_count: int
+    submissions: list[EmailSubmissionOut]
+
+
+class EmailDetail(EmailListItem):
+    body: str
+    reading: dict[str, Any] | None
+    documents: list[DocumentOut]
+    # True when the same email had been received before and was not stored again.
+    duplicate: bool = False
+
+
+class EmailPage(BaseModel):
+    items: list[EmailListItem]
+    total: int
+    page: int
+    page_size: int
+    needs_review: int
+
+
+class ResolveEmailRequest(BaseModel):
+    """A person's decision on an email the pipeline could not place."""
+
+    kind: EmailKind
+    # For a new submission: who sent it (when the sender is not a known contact),
+    # and the insured to open it for.
+    broker_id: uuid.UUID | None = None
+    insured_name: str | None = Field(default=None, max_length=300)
+    lines: list[Line] | None = None
+    effective_date: date | None = None
+    # For a follow-up: the submission it belongs to.
+    submission_id: uuid.UUID | None = None
+
+
+class SlotConfig(BaseModel):
+    slot: ExtractionSlot
+    provider: str
+    available: list[str]
+
+
+class IntakeConfig(BaseModel):
+    slots: list[SlotConfig]
+    model: str  # "configured", "replay" or "not_configured"
+    model_name: str

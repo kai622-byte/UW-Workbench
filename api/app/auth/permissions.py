@@ -24,6 +24,9 @@ class Permission(StrEnum):
     SUBMISSION_CLAIM = "submission:claim"  # assign to yourself
     SUBMISSION_NOTE = "submission:note"
     USER_READ = "user:read"  # full user list with roles and authority limits
+    # Upload emails, resolve the intake queue, reclassify and re-read documents.
+    INTAKE_MANAGE = "intake:manage"
+    FACT_REVIEW = "fact:review"  # confirm or override extracted values
 
 
 GRANTS: dict[Permission, frozenset[RoleKey]] = {
@@ -32,6 +35,8 @@ GRANTS: dict[Permission, frozenset[RoleKey]] = {
     Permission.SUBMISSION_CLAIM: frozenset({_UW}),
     Permission.SUBMISSION_NOTE: frozenset({_UW, _UA, _MGR}),
     Permission.USER_READ: frozenset({_MGR, _ADM}),
+    Permission.INTAKE_MANAGE: frozenset({_UW, _UA, _MGR}),
+    Permission.FACT_REVIEW: frozenset({_UW, _UA, _MGR}),
 }
 
 

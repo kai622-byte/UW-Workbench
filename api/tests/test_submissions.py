@@ -153,11 +153,15 @@ def test_detail_states_stage_and_allowed_actions_per_role(
         assert body["stage"] == row["stage"]
         return {a["name"]: a["allowed"] for a in body["allowed_actions"]}
 
-    assert actions("priya") == {"assign": False, "claim": True, "add_note": True}
-    assert actions("constance") == {"assign": True, "claim": False, "add_note": True}
-    assert actions("dexter") == {"assign": False, "claim": False, "add_note": True}
-    assert actions("ignatius") == {"assign": False, "claim": False, "add_note": False}
-    assert actions("rowan") == {"assign": False, "claim": False, "add_note": False}
+    def names(*allowed: str) -> dict[str, bool]:
+        every = ["assign", "claim", "add_note", "review_facts", "manage_documents"]
+        return {name: name in allowed for name in every}
+
+    assert actions("priya") == names("claim", "add_note", "review_facts", "manage_documents")
+    assert actions("constance") == names("assign", "add_note", "review_facts", "manage_documents")
+    assert actions("dexter") == names("add_note", "review_facts", "manage_documents")
+    assert actions("ignatius") == names()
+    assert actions("rowan") == names()
 
 
 def test_roles_are_enforced_by_the_api_not_the_screen(client: TestClient, sign_in: SignIn) -> None:

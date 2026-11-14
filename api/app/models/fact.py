@@ -18,7 +18,7 @@ from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Integer, Nu
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.enums import FactSource, FactStatus
+from app.enums import Evidence, FactSource, FactStatus
 from app.models.base import Base, IdMixin, TenantMixin, TimestampMixin, text_enum
 
 
@@ -27,8 +27,10 @@ class Fact(Base, IdMixin, TenantMixin, TimestampMixin):
     __table_args__ = (
         # Each kind of source must say exactly where the value came from.
         CheckConstraint(
-            "(source_type = 'document' AND document_id IS NOT NULL AND page IS NOT NULL"
-            " AND quote IS NOT NULL)"
+            # A document fact names the extraction provider that read it. Page, cell and
+            # quote are its evidence; a provider that gives none is marked unevidenced.
+            "(source_type = 'document' AND document_id IS NOT NULL AND provider IS NOT NULL"
+            " AND evidence IS NOT NULL)"
             " OR (source_type = 'provider' AND provider IS NOT NULL)"
             " OR (source_type = 'user' AND source_user_id IS NOT NULL)",
             name="source_complete",
@@ -59,7 +61,19 @@ class Fact(Base, IdMixin, TenantMixin, TimestampMixin):
     document_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("document.id"))
     page: Mapped[int | None] = mapped_column(Integer)
     quote: Mapped[str | None] = mapped_column(Text)
+    # Spreadsheet sources: "Sheet!B7". `page` is then the sheet's position, from 1.
+    cell: Mapped[str | None] = mapped_column(String(120))
+    # A data provider, or for a document fact the extraction provider and its version.
     provider: Mapped[str | None] = mapped_column(String(100))
+    provider_version: Mapped[str | None] = mapped_column(String(100))
+    extraction_run_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("extraction_run.id"), index=True
+    )
+    # The provider's own name for the value, for example "claims[3].paid".
+    source_path: Mapped[str | None] = mapped_column(String(120))
+    evidence: Mapped[Evidence | None] = mapped_column(text_enum(Evidence, "evidence"))
+    # What the checks found wrong with it, in words a reviewer can act on.
+    flags: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
     source_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id"))
 
     confidence: Mapped[Decimal] = mapped_column(Numeric(4, 3))

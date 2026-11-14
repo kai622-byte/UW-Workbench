@@ -45,6 +45,12 @@ class Insured(Base, IdMixin, TenantMixin, TimestampMixin, AddressMixin):
 
     __tablename__ = "insured"
 
+    # Unknown until the application has been read, for a submission that came in by email.
+    street: Mapped[str | None] = mapped_column(String(200))  # type: ignore[assignment]
+    city: Mapped[str | None] = mapped_column(String(100))  # type: ignore[assignment]
+    state: Mapped[str | None] = mapped_column(String(2))  # type: ignore[assignment]
+    postal_code: Mapped[str | None] = mapped_column(String(10))  # type: ignore[assignment]
+
     legal_name: Mapped[str] = mapped_column(String(300), index=True)
     dba: Mapped[str | None] = mapped_column(String(300))
     tax_id: Mapped[str | None] = mapped_column(String(20), index=True)

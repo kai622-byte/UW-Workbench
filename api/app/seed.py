@@ -229,6 +229,7 @@ class _Loader:
                     value=_json(value),
                     source_type=FactSource.PROVIDER,
                     provider=SEED_PROVIDER,
+                    provider_version=self.dataset.generator_version,
                     confidence=Decimal("1.000"),
                     status=FactStatus.CONFIRMED if reviewed_at else FactStatus.PROPOSED,
                     reviewed_by_user_id=self.assistant.id if reviewed_at else None,

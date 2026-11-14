@@ -13,7 +13,12 @@ SignIn = Callable[[str], dict[str, str]]
 
 def test_health(client: TestClient) -> None:
     body = client.get("/api/health").json()
-    assert body == {"status": "ok", "database": "ok", "storage": "not_configured"}
+    assert body == {
+        "status": "ok",
+        "database": "ok",
+        "storage": "local",
+        "model": "not_configured",
+    }
 
 
 def test_seeded_users_cover_the_five_roles(client: TestClient) -> None:

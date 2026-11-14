@@ -10,10 +10,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
-from app import storage
+from app import llm, storage
 from app.config import get_settings
 from app.db import get_engine
-from app.routers import auth, submissions, users
+from app.routers import auth, documents, facts, intake, submissions, users
 from app.schemas import Health
 
 log = logging.getLogger(__name__)
@@ -21,7 +21,7 @@ log = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    # Storage may still be starting. It is not needed until M1, so never block on it.
+    # Storage may still be starting. Do not block start-up on it.
     for attempt in range(5):
         try:
             await asyncio.to_thread(storage.ensure_container)
@@ -55,11 +55,15 @@ def create_app() -> FastAPI:
             status="ok" if database == "ok" else "degraded",
             database=database,
             storage=storage.status(),
+            model=llm.status(),
         )
 
     api.include_router(auth.router)
     api.include_router(users.router)
     api.include_router(submissions.router)
+    api.include_router(intake.router)
+    api.include_router(documents.router)
+    api.include_router(facts.router)
     app.include_router(api)
     return app
 

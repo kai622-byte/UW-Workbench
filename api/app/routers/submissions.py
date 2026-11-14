@@ -184,7 +184,7 @@ def queue_filters(db: DbSession, user: Reader) -> QueueFilters:
     )
 
 
-def _get_submission(db: Session, user: User, submission_id: uuid.UUID) -> Submission:
+def get_submission_or_404(db: Session, user: User, submission_id: uuid.UUID) -> Submission:
     submission = db.scalar(
         select(Submission).where(
             Submission.id == submission_id, Submission.organisation_id == user.organisation_id
@@ -196,7 +196,7 @@ def _get_submission(db: Session, user: User, submission_id: uuid.UUID) -> Submis
     return submission
 
 
-def _detail(db: Session, user: User, submission: Submission) -> SubmissionDetail:
+def submission_detail(db: Session, user: User, submission: Submission) -> SubmissionDetail:
     locations = db.scalars(
         select(Location)
         .where(Location.submission_id == submission.id)
@@ -225,6 +225,8 @@ def _detail(db: Session, user: User, submission: Submission) -> SubmissionDetail
         liability_exposures=submission.liability_exposures,
         losses=submission.losses,
         fact_counts=FactCounts(**{FactStatus(k).value: v for k, v in fact_counts.items()}),
+        attention=submission.attention,
+        document_count=len(submission.documents),
         allowed_actions=[
             AllowedActionOut.model_validate(a) for a in workflow.allowed_actions(submission, user)
         ],
@@ -234,13 +236,13 @@ def _detail(db: Session, user: User, submission: Submission) -> SubmissionDetail
 @router.get("/{submission_id}")
 def get_submission(db: DbSession, user: Reader, submission_id: uuid.UUID) -> SubmissionDetail:
     """One submission, with its stage and the actions allowed next."""
-    return _detail(db, user, _get_submission(db, user, submission_id))
+    return submission_detail(db, user, get_submission_or_404(db, user, submission_id))
 
 
 @router.get("/{submission_id}/activity")
 def get_activity(db: DbSession, user: Reader, submission_id: uuid.UUID) -> list[ActivityEventOut]:
     """Everything that has happened to the submission, newest first."""
-    submission = _get_submission(db, user, submission_id)
+    submission = get_submission_or_404(db, user, submission_id)
     events = db.scalars(
         select(ActivityEvent)
         .where(
@@ -306,7 +308,7 @@ def assign(
     body: AssignRequest,
 ) -> SubmissionDetail:
     """Assign, reassign or unassign the underwriter."""
-    submission = _get_submission(db, user, submission_id)
+    submission = get_submission_or_404(db, user, submission_id)
     _check(submission, user, workflow.ASSIGN)
     underwriter = None
     if body.underwriter_id is not None:
@@ -320,7 +322,7 @@ def assign(
             )
     _set_underwriter(db, submission, user, underwriter)
     db.flush()
-    return _detail(db, user, submission)
+    return submission_detail(db, user, submission)
 
 
 @router.post("/{submission_id}/claim")
@@ -330,11 +332,11 @@ def claim(
     submission_id: uuid.UUID,
 ) -> SubmissionDetail:
     """Assign the submission to yourself."""
-    submission = _get_submission(db, user, submission_id)
+    submission = get_submission_or_404(db, user, submission_id)
     _check(submission, user, workflow.CLAIM)
     _set_underwriter(db, submission, user, user)
     db.flush()
-    return _detail(db, user, submission)
+    return submission_detail(db, user, submission)
 
 
 @router.post("/{submission_id}/notes", status_code=status.HTTP_201_CREATED)
@@ -344,7 +346,7 @@ def add_note(
     submission_id: uuid.UUID,
     body: NoteRequest,
 ) -> ActivityEventOut:
-    submission = _get_submission(db, user, submission_id)
+    submission = get_submission_or_404(db, user, submission_id)
     _check(submission, user, workflow.ADD_NOTE)
     event = activity.record(
         db,

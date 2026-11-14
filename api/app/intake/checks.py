@@ -1,0 +1,450 @@
+"""Checks applied to every extraction provider's output. Nothing is trusted unchecked.
+
+Whatever the provider, built-in or plugged in, its values pass through here
+before they become facts:
+
+- each value names a field the schema has, and can be read as that field's type;
+- the quoted text is on the stated page or in the stated cell;
+- loss-run claims add up to the stated totals, and each has a status and a date;
+- a statement of values adds up to its stated total;
+- values agree across the documents of one submission.
+
+A failed check never drops a value silently. It becomes a finding on the run
+and a flag on the fact, for a person to resolve.
+"""
+
+from __future__ import annotations
+
+import re
+import uuid
+from dataclasses import asdict, dataclass, field
+from decimal import Decimal
+from typing import Any, Literal
+
+from app.enums import DocumentType, Evidence
+from app.extraction import fields, sheets
+from app.extraction.fields import Path
+from app.extraction.interface import ExtractedValue, ExtractionResult, StoredDocument
+
+Severity = Literal["error", "warning", "info"]
+
+DEFAULT_CONFIDENCE = Decimal("0.500")
+UNFOUND_CONFIDENCE = Decimal("0.300")
+CROSS_DOCUMENT_PREFIX = "Across documents: "
+
+
+@dataclass
+class Finding:
+    code: str
+    severity: Severity
+    message: str
+    fields: list[str] = field(default_factory=list)
+
+    def as_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass
+class CheckedValue:
+    path: Path
+    raw: ExtractedValue
+    value: Any  # typed: Decimal, date, int, bool, str or list[str]
+    evidence: Evidence
+    confidence: Decimal
+    flags: list[str] = field(default_factory=list)
+
+
+def _squash(text: str) -> str:
+    """Text with case and all spacing removed, so line breaks in a PDF do not matter."""
+    return re.sub(r"\s+", "", text).lower()
+
+
+def _digits(text: str) -> str:
+    return re.sub(r"\D", "", text)
+
+
+class _Evidence:
+    """Looks up quoted evidence in a document's pages or cells."""
+
+    def __init__(self, document: StoredDocument) -> None:
+        self._document = document
+        self._pages = {page.number: _squash(page.text) for page in document.pages}
+        self._workbook = sheets.open_workbook(document.data) if document.is_spreadsheet else None
+
+    def verify(self, value: ExtractedValue) -> Evidence:
+        quote = (value.quote or "").strip()
+        if not quote or (value.page is None and value.cell is None):
+            return Evidence.UNEVIDENCED
+        if value.cell is not None:
+            if self._workbook is None:
+                return Evidence.NOT_FOUND
+            found = sheets.cell_text(sheets.read_cell(self._workbook, value.cell))
+            return (
+                Evidence.VERIFIED
+                if found and _squash(found) == _squash(quote)
+                else Evidence.NOT_FOUND
+            )
+        page = self._pages.get(value.page or 0)
+        if page is None:
+            return Evidence.NOT_FOUND
+        return Evidence.VERIFIED if _squash(quote) in page else Evidence.NOT_FOUND
+
+
+def _quote_shows_number(value: Decimal | int, quote: str) -> bool:
+    whole = _digits(str(int(Decimal(value))))
+    return whole in _digits(quote)
+
+
+def check_result(
+    document: StoredDocument, kind: DocumentType, result: ExtractionResult
+) -> tuple[list[CheckedValue], list[Finding]]:
+    """Validate one provider result. Returns the usable values and what was found wrong."""
+    findings: list[Finding] = []
+    checked: dict[str, CheckedValue] = {}
+    evidence = _Evidence(document)
+
+    for raw in result.values:
+        path = fields.parse_path(raw.field, kind)
+        if path is None:
+            findings.append(
+                Finding(
+                    "unknown_field",
+                    "warning",
+                    f"The provider returned a field the schema does not have: {raw.field}",
+                )
+            )
+            continue
+        if path.text in checked:
+            findings.append(
+                Finding(
+                    "duplicate_field",
+                    "warning",
+                    f"The provider returned {path.text} more than once; the first is kept",
+                    [path.text],
+                )
+            )
+            continue
+        try:
+            value = fields.coerce(path.spec, raw.value)
+        except ValueError as exc:
+            findings.append(
+                Finding(
+                    "invalid_value",
+                    "error",
+                    f"{path.text}: {raw.value!r} is not a valid {path.spec.label.lower()} ({exc})",
+                    [path.text],
+                )
+            )
+            continue
+
+        found = evidence.verify(raw)
+        confidence = (
+            Decimal(str(round(raw.confidence, 3)))
+            if raw.confidence is not None
+            else DEFAULT_CONFIDENCE
+        )
+        confidence = min(max(confidence, Decimal(0)), Decimal(1))
+        flags: list[str] = []
+        if found == Evidence.NOT_FOUND:
+            where = raw.cell or f"page {raw.page}"
+            flags.append(f"The quoted text was not found at {where}")
+            confidence = min(confidence, UNFOUND_CONFIDENCE)
+        elif found == Evidence.UNEVIDENCED:
+            flags.append("The provider gave no page, cell or quote for this value")
+            confidence = min(confidence, DEFAULT_CONFIDENCE)
+        elif path.spec.type in ("money", "integer") and not _quote_shows_number(
+            value, raw.quote or ""
+        ):
+            flags.append(f"The quoted text {raw.quote!r} does not show this number")
+            confidence = min(confidence, UNFOUND_CONFIDENCE)
+            findings.append(
+                Finding(
+                    "quote_value_mismatch",
+                    "warning",
+                    f"{path.text}: the quote {raw.quote!r} does not show the value "
+                    f"{fields.to_json(value)}",
+                    [path.text],
+                )
+            )
+        checked[path.text] = CheckedValue(path, raw, value, found, confidence, flags)
+
+    values = list(checked.values())
+    if not values:
+        findings.append(
+            Finding(
+                "no_values", "error", "The provider returned no usable values for this document"
+            )
+        )
+    unfound = [v.path.text for v in values if v.evidence == Evidence.NOT_FOUND]
+    if unfound:
+        findings.append(
+            Finding(
+                "evidence_not_found",
+                "error",
+                f"{len(unfound)} value(s) quote text that is not on the stated page or cell",
+                unfound,
+            )
+        )
+    unevidenced = [v.path.text for v in values if v.evidence == Evidence.UNEVIDENCED]
+    if unevidenced:
+        findings.append(
+            Finding(
+                "unevidenced",
+                "warning",
+                f"{len(unevidenced)} value(s) came without a page, cell or quote",
+                unevidenced,
+            )
+        )
+
+    if not values:
+        return values, findings
+    if kind == DocumentType.LOSS_RUN:
+        findings.extend(_loss_run(values))
+    elif kind == DocumentType.STATEMENT_OF_VALUES:
+        findings.extend(_statement_of_values(values))
+
+    # A finding about particular fields is also a flag on each of them.
+    by_path = {v.path.text: v for v in values}
+    for finding in findings:
+        if finding.code in ("evidence_not_found", "unevidenced", "quote_value_mismatch"):
+            continue  # already flagged value by value above
+        for name in finding.fields:
+            if name in by_path and finding.message not in by_path[name].flags:
+                by_path[name].flags.append(finding.message)
+    return values, findings
+
+
+def _items(values: list[CheckedValue], prefix: str) -> dict[int, dict[str, Any]]:
+    items: dict[int, dict[str, Any]] = {}
+    for value in values:
+        if value.path.group.prefix == prefix and value.path.index is not None:
+            items.setdefault(value.path.index, {})[value.path.spec.name] = value.value
+    return dict(sorted(items.items()))
+
+
+def _single(values: list[CheckedValue], prefix: str) -> dict[str, Any]:
+    return {v.path.spec.name: v.value for v in values if v.path.group.prefix == prefix}
+
+
+def _money(amount: Decimal) -> str:
+    return f"{amount:,.2f}"
+
+
+def _loss_run(values: list[CheckedValue]) -> list[Finding]:
+    findings: list[Finding] = []
+    claims = _items(values, "claims")
+    stated = _single(values, "loss_run")
+
+    for index, claim in claims.items():
+        missing = [
+            name for name in ("claim_number", "status", "date_of_loss") if claim.get(name) is None
+        ]
+        if missing:
+            label = claim.get("claim_number") or f"claim {index + 1}"
+            findings.append(
+                Finding(
+                    "claim_incomplete",
+                    "error",
+                    f"{label} has no {' or '.join(m.replace('_', ' ') for m in missing)}",
+                    [f"claims[{index}].{name}" for name in claim],
+                )
+            )
+    numbers = [c["claim_number"] for c in claims.values() if c.get("claim_number")]
+    repeated = sorted({n for n in numbers if numbers.count(n) > 1})
+    if repeated:
+        findings.append(
+            Finding(
+                "claim_repeated",
+                "error",
+                f"Claim number(s) appear more than once: {', '.join(repeated)}",
+                [
+                    f"claims[{i}].claim_number"
+                    for i, c in claims.items()
+                    if c.get("claim_number") in repeated
+                ],
+            )
+        )
+
+    paid = sum((c.get("paid", Decimal(0)) for c in claims.values()), Decimal(0))
+    reserved = sum((c.get("reserved", Decimal(0)) for c in claims.values()), Decimal(0))
+    comparisons = [
+        ("total_paid", "paid", paid),
+        ("total_reserved", "reserved", reserved),
+        ("total_incurred", "incurred", paid + reserved),
+    ]
+    for name, word, added in comparisons:
+        total = stated.get(name)
+        if total is not None and total != added:
+            findings.append(
+                Finding(
+                    "totals_disagree",
+                    "error",
+                    f"Claims add up to {_money(added)} {word}, but the loss run states "
+                    f"{_money(total)}",
+                    [f"loss_run.{name}"],
+                )
+            )
+    count = stated.get("claim_count")
+    if count is not None and count != len(claims):
+        findings.append(
+            Finding(
+                "claim_count_disagrees",
+                "error",
+                f"{len(claims)} claim(s) were read, but the loss run states {count}",
+                ["loss_run.claim_count"],
+            )
+        )
+    if not any(name in stated for name, _, _ in comparisons):
+        findings.append(
+            Finding(
+                "no_stated_totals",
+                "info",
+                "The loss run states no totals, so the claims could not be reconciled",
+            )
+        )
+    return findings
+
+
+def _statement_of_values(values: list[CheckedValue]) -> list[Finding]:
+    buildings = _items(values, "buildings")
+    stated = _single(values, "sov").get("total_insured_value")
+    parts = ("building_value", "contents_value", "business_income_value")
+    added = sum((b.get(name, Decimal(0)) for b in buildings.values() for name in parts), Decimal(0))
+    if stated is None:
+        return [
+            Finding(
+                "no_stated_totals",
+                "info",
+                "The statement of values states no total, so the rows could not be reconciled",
+            )
+        ]
+    if stated != added:
+        return [
+            Finding(
+                "totals_disagree",
+                "error",
+                f"Building rows add up to {_money(added)}, but the stated total insured "
+                f"value is {_money(stated)}",
+                ["sov.total_insured_value"],
+            )
+        ]
+    return []
+
+
+# -- across the documents of one submission --------------------------------------
+
+
+@dataclass
+class DocumentValues:
+    """The typed values one document's latest successful run produced."""
+
+    document_id: uuid.UUID
+    filename: str
+    kind: DocumentType
+    values: dict[str, Any]
+
+    def items(self, prefix: str) -> dict[int, dict[str, Any]]:
+        items: dict[int, dict[str, Any]] = {}
+        for path, value in self.values.items():
+            parsed = fields.parse_path(path, self.kind)
+            if parsed and parsed.group.prefix == prefix and parsed.index is not None:
+                items.setdefault(parsed.index, {})[parsed.spec.name] = value
+        return items
+
+
+def _name_key(name: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", name.lower())
+
+
+def cross_document(
+    documents: list[DocumentValues], email_reading: dict[str, Any] | None = None
+) -> list[Finding]:
+    """Do the documents of one submission say the same thing?"""
+    findings: list[Finding] = []
+
+    def disagreement(code: str, what: str, said: list[tuple[str, Any]], paths: list[str]) -> None:
+        detail = "; ".join(f"{source} says {fields.to_json(value)}" for source, value in said)
+        findings.append(
+            Finding(code, "error", f"{CROSS_DOCUMENT_PREFIX}{what} differs: {detail}", paths)
+        )
+
+    # Named insured: application, statement of values, loss run and the email.
+    names: list[tuple[str, Any]] = []
+    for document in documents:
+        for path in ("insured.legal_name", "sov.insured_name", "loss_run.insured_name"):
+            if path in document.values:
+                names.append((document.filename, document.values[path]))
+    if email_reading and email_reading.get("insured_name"):
+        names.append(("the broker's email", email_reading["insured_name"]))
+    if len({_name_key(str(name)) for _, name in names}) > 1:
+        disagreement("insured_name_differs", "The named insured", names, ["insured.legal_name"])
+
+    application = next((d for d in documents if d.kind == DocumentType.APPLICATION), None)
+
+    # Effective date: the email against the application.
+    if application and email_reading and email_reading.get("effective_date"):
+        stated = application.values.get("submission.effective_date")
+        try:
+            emailed = fields.coerce(
+                fields.SUBMISSION.field("effective_date"),  # type: ignore[arg-type]
+                email_reading["effective_date"],
+            )
+        except ValueError:
+            emailed = None
+        if stated and emailed and stated != emailed:
+            disagreement(
+                "effective_date_differs",
+                "The effective date",
+                [(application.filename, stated), ("the broker's email", emailed)],
+                ["submission.effective_date"],
+            )
+
+    # Current carrier on the application against the carrier that issued the loss run.
+    if application and application.values.get("submission.prior_carrier"):
+        carrier = application.values["submission.prior_carrier"]
+        for document in documents:
+            other = document.values.get("loss_run.carrier")
+            if other and _name_key(str(other)) != _name_key(str(carrier)):
+                disagreement(
+                    "carrier_differs",
+                    "The current carrier",
+                    [(application.filename, carrier), (document.filename, other)],
+                    ["submission.prior_carrier"],
+                )
+
+    # Premises on the application against the rows of the statement of values.
+    if application:
+        premises = {
+            item.get("number", index + 1): item
+            for index, item in application.items("locations").items()
+        }
+        for document in documents:
+            if document.kind != DocumentType.STATEMENT_OF_VALUES:
+                continue
+            seen: set[Any] = set()
+            for index, row in document.items("buildings").items():
+                number = row.get("location_number", 1)
+                listed = premises.get(number)
+                if listed is None:
+                    if premises and number not in seen:
+                        findings.append(
+                            Finding(
+                                "location_not_on_application",
+                                "error",
+                                f"{CROSS_DOCUMENT_PREFIX}location {number} is on "
+                                f"{document.filename} but not on {application.filename}",
+                                [f"buildings[{index}].location_number"],
+                            )
+                        )
+                    seen.add(number)
+                    continue
+                for part in ("street", "city", "state", "postal_code"):
+                    here, there = row.get(part), listed.get(part)
+                    if here and there and _name_key(str(here)) != _name_key(str(there)):
+                        disagreement(
+                            "address_differs",
+                            f"The {part.replace('_', ' ')} of location {number}",
+                            [(application.filename, there), (document.filename, here)],
+                            [f"buildings[{index}].{part}"],
+                        )
+    return findings
