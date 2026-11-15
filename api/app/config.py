@@ -55,6 +55,11 @@ class Settings(BaseSettings):
 
     # Local stand-in for a mailbox: .eml files dropped here are taken in by `app.intake.poll`.
     mailbox_dir: str = str(ROOT / ".local" / "mailbox")
+    # The central submissions mailbox, read through Microsoft Graph. Empty: use the folder.
+    intake_mailbox: str = ""
+    graph_tenant_id: str = ""
+    graph_client_id: str = ""
+    graph_client_secret: str = ""
 
     cors_origins: list[str] = ["http://localhost:5173"]
 

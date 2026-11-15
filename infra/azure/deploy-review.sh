@@ -79,6 +79,20 @@ if [ -n "$ANTHROPIC_API_KEY" ]; then echo "::add-mask::$ANTHROPIC_API_KEY"; fi
 # not, so the browser tests start from the seeded book alone.
 SAMPLE_INBOX=true
 if [ "$TWIN" = true ]; then SAMPLE_INBOX=false; fi
+# The central mailbox (setup-mailbox.sh) is watched by one milestone's link only, so
+# two links never take the same email. Never by the test twin.
+MAILBOX=""
+GRAPH_SECRET=""
+if [ "$TWIN" = false ] && [ -n "${INTAKE_MAILBOX:-}" ] &&
+  [ "${INTAKE_MAILBOX_MILESTONE:-}" = "$MILESTONE" ]; then
+  GRAPH_SECRET=$(kv_secret graph-client-secret)
+  if [ -n "$GRAPH_SECRET" ] && [ -n "${GRAPH_TENANT_ID:-}" ] && [ -n "${GRAPH_CLIENT_ID:-}" ]; then
+    echo "::add-mask::$GRAPH_SECRET"
+    MAILBOX="$INTAKE_MAILBOX"
+  else
+    echo "INTAKE_MAILBOX is set but its sign-in is incomplete; run setup-mailbox.sh again." >&2
+  fi
+fi
 
 step "Document folder $DOCUMENTS"
 STORAGE_URL=$(az storage account show -n "$AZURE_STORAGE_ACCOUNT" -g "$RG" \
@@ -118,7 +132,7 @@ jq -n \
   --arg databaseUrl "$DATABASE_URL" --arg sessionSecret "$SESSION_SECRET" \
   --arg anthropicKey "$ANTHROPIC_API_KEY" \
   --arg storageUrl "$STORAGE_URL" --arg documents "$DOCUMENTS" \
-  --arg sampleInbox "$SAMPLE_INBOX" '
+  --arg sampleInbox "$SAMPLE_INBOX" --arg mailbox "$MAILBOX" '
   {
     location: $location,
     identity: { type: "UserAssigned", userAssignedIdentities: { ($identity): {} } },
@@ -162,7 +176,9 @@ jq -n \
               { name: "MODEL_MODE", value: "live" },
               { name: "INTAKE_RESUME_ON_START", value: "true" },
               { name: "SAMPLE_INBOX_ON_FIRST_START", value: $sampleInbox }
-            ] + (if $anthropicKey == "" then [] else [ { name: "ANTHROPIC_API_KEY", secretRef: "anthropic-api-key" } ] end))
+            ] + (if $anthropicKey == "" then [] else [ { name: "ANTHROPIC_API_KEY", secretRef: "anthropic-api-key" } ] end)
+              # The app only shows the mailbox and its last check; the job reads it.
+              + (if $mailbox == "" then [] else [ { name: "INTAKE_MAILBOX", value: $mailbox } ] end))
           }
         ],
         # Sleeps when nobody is using it; wakes on the next visit.
@@ -231,6 +247,68 @@ if [ "$SIGN_IN" != "200" ]; then
   exit 1
 fi
 echo "The app answers, its database and storage work, and a demo account signs in."
+
+# The continuous inbox: a scheduled job checks the central mailbox every two minutes,
+# even while the app sleeps, takes in what has arrived and reads it. Made after the
+# app has started, so the database is migrated before the first check.
+JOB="uw-workbench-${MILESTONE}-mailbox"
+JOB_URI="https://management.azure.com/subscriptions/$SUBSCRIPTION_ID/resourceGroups/$RG/providers/Microsoft.App/jobs/$JOB?api-version=2024-03-01"
+if [ -n "$MAILBOX" ]; then
+  step "Mailbox check every 2 minutes: $MAILBOX"
+  JOB_SPEC=$(mktemp "${RUNNER_TEMP:-/tmp}/uw-workbench-job-XXXXXX.json")
+  trap 'rm -f "$SPEC" "$JOB_SPEC"' EXIT
+  jq -n \
+    --arg location "$LOCATION" --arg envId "$ENV_ID" --arg identity "$IDENTITY_ID" \
+    --arg identityClientId "$IDENTITY_CLIENT_ID" --arg registry "$REGISTRY" \
+    --arg apiImage "$API_IMAGE" --arg databaseUrl "$DATABASE_URL" \
+    --arg anthropicKey "$ANTHROPIC_API_KEY" --arg graphSecret "$GRAPH_SECRET" \
+    --arg storageUrl "$STORAGE_URL" --arg documents "$DOCUMENTS" --arg mailbox "$MAILBOX" \
+    --arg tenant "$GRAPH_TENANT_ID" --arg client "$GRAPH_CLIENT_ID" '
+  {
+    location: $location,
+    identity: { type: "UserAssigned", userAssignedIdentities: { ($identity): {} } },
+    properties: {
+      environmentId: $envId,
+      configuration: {
+        triggerType: "Schedule",
+        scheduleTriggerConfig: { cronExpression: "*/2 * * * *", parallelism: 1, replicaCompletionCount: 1 },
+        # A check that reads many new emails can take a while; the next one waits for it.
+        replicaTimeout: 1800,
+        replicaRetryLimit: 0,
+        registries: [ { server: $registry, identity: $identity } ],
+        secrets: ([
+          { name: "database-url", value: $databaseUrl },
+          { name: "graph-client-secret", value: $graphSecret }
+        ] + (if $anthropicKey == "" then [] else [ { name: "anthropic-api-key", value: $anthropicKey } ] end))
+      },
+      template: {
+        containers: [ {
+          name: "check", image: $apiImage,
+          command: [ "python", "-m", "app.intake.poll" ],
+          resources: { cpu: 0.5, memory: "1Gi" },
+          env: ([
+            { name: "DATABASE_URL", secretRef: "database-url" },
+            { name: "AZURE_STORAGE_ACCOUNT_URL", value: $storageUrl },
+            { name: "AZURE_STORAGE_CONTAINER", value: $documents },
+            { name: "AZURE_CLIENT_ID", value: $identityClientId },
+            { name: "MODEL_MODE", value: "live" },
+            { name: "INTAKE_MAILBOX", value: $mailbox },
+            { name: "GRAPH_TENANT_ID", value: $tenant },
+            { name: "GRAPH_CLIENT_ID", value: $client },
+            { name: "GRAPH_CLIENT_SECRET", secretRef: "graph-client-secret" }
+          ] + (if $anthropicKey == "" then [] else [ { name: "ANTHROPIC_API_KEY", secretRef: "anthropic-api-key" } ] end))
+        } ]
+      }
+    }
+  }' >"$JOB_SPEC"
+  az rest --method put --uri "$JOB_URI" --body "@$JOB_SPEC" \
+    --headers "Content-Type=application/json" --only-show-errors >/dev/null
+  echo "Checking $MAILBOX every 2 minutes."
+elif az rest --method get --uri "$JOB_URI" >/dev/null 2>&1; then
+  # This link no longer watches the mailbox (another milestone does, or it was removed).
+  az rest --method delete --uri "$JOB_URI" --only-show-errors >/dev/null
+  echo "Stopped checking the mailbox from $APP."
+fi
 if [ -n "${GITHUB_OUTPUT:-}" ]; then echo "url=$URL" >>"$GITHUB_OUTPUT"; fi
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ "$TWIN" = false ]; then
   if [ "$MODEL" = "configured" ]; then
@@ -246,5 +324,9 @@ if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ "$TWIN" = false ]; then
     echo "Built from commit \`$SHA\`. Pick any of the synthetic demo users to sign in (no password); the README lists what each role can do. It sleeps when unused and wakes on the next visit, which takes up to a minute."
     echo
     echo "$READING"
+    if [ -n "$MAILBOX" ]; then
+      echo
+      echo "Watches **$MAILBOX**: email sent or forwarded there shows up on the Intake page within about 2 minutes."
+    fi
   } >>"$GITHUB_STEP_SUMMARY"
 fi

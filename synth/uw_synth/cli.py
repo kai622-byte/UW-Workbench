@@ -36,10 +36,10 @@ if __name__ == "__main__":
     main()
 
 
-def sample_inbox(dataset: Dataset, start: int) -> list[RenderedEmail]:
+def sample_inbox(dataset: Dataset, start: int, end: int | None = None) -> list[RenderedEmail]:
     """Broker emails for the submissions from `start` on: mostly complete packages, plus
     one with late loss runs, one carrying two submissions and one that is not a submission."""
-    fresh = list(dataset.submissions[start:])
+    fresh = list(dataset.submissions[start:end])
     emails: list[RenderedEmail] = []
     # Two from the same broker travel in one email, if there are two.
     pair = next(

@@ -13,6 +13,7 @@ from app.models.submission import (
     LiabilityExposure,
     Location,
     Loss,
+    MailboxStatus,
     Submission,
 )
 
@@ -32,6 +33,7 @@ __all__ = [
     "LiabilityExposure",
     "Location",
     "Loss",
+    "MailboxStatus",
     "Organisation",
     "Producer",
     "Role",

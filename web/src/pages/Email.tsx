@@ -78,6 +78,7 @@ export function EmailPage() {
         <p className="mt-1 text-muted-foreground">
           From {e.sender_name ? `${e.sender_name} <${e.sender}>` : e.sender} ·{" "}
           {formatDateTime(e.received_at)}
+          {e.forwarded_by && <> · forwarded by {e.forwarded_by}</>}
           {e.uploaded_by && <> · uploaded by {e.uploaded_by}</>}
           {e.kind !== "unknown" && (
             <> · read as {label(e.kind).toLowerCase()}</>

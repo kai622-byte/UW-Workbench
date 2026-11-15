@@ -108,9 +108,12 @@ Each is `builtin` (the default) or `in-house`.
 
 Switching a slot is that one setting and a restart. Every run records the provider, its version and its output as received, so both stay on the record.
 
-### Mailbox polling
+### The central mailbox (continuous inbox)
 
-A real Microsoft 365 mailbox is not connected. Polling is built against a small interface with a folder as the local stand-in: drop `.eml` files into `.local/mailbox/` and run `make poll`. The Microsoft Graph implementation is outlined in `api/app/intake/mailbox.py` and left for milestone 8.
+Brokers' emails are sent, or forwarded, to one submissions mailbox, which intake checks continuously. Each email is read as a new submission, unrelated, or an update to an open submission: from the reply chain when there is one, and otherwise from its content, comparing the insured, the effective date or year, the broker and how close its date is to the submission's earlier emails. A forwarded email is read as the original (its broker, date and subject), and the Intake page shows who forwarded it.
+
+- **On a review link:** `infra/azure/setup-mailbox.sh` connects a shared mailbox in your Microsoft 365 developer tenant (see "Review links" below). A scheduled check every 2 minutes takes in what has arrived, even while the link sleeps, and moves each message to a "Taken in" folder. The Intake page shows the mailbox and when it was last checked.
+- **On your computer:** without a mailbox the stand-in is a folder: drop `.eml` files into `.local/mailbox/` and run `make poll` (once) or `cd api && uv run python -m app.intake.poll --every 60` (keeps checking). Set `INTAKE_MAILBOX`, `GRAPH_TENANT_ID`, `GRAPH_CLIENT_ID` and `GRAPH_CLIENT_SECRET` to read the real one instead.
 
 ## Extraction accuracy
 
@@ -123,7 +126,7 @@ make eval          # score from the saved responses: no key, no cost, same resul
 
 The test set is 72 documents from 24 synthetic submissions (2,710 labelled values), with every layout in rotation. The report (`evals/out/report.md`) gives accuracy per field for each provider and document type, by layout, how much evidence was verified, and the first mistakes. CI runs `make eval` on every push and puts the report in the run summary.
 
-**No baseline has been measured yet.** Building this milestone had no API key, so no model responses are recorded. Until `make eval-record` is run, the report shows the built-in provider as "not measured" (it never guesses) and the placeholder at 0%. Recording the full set is roughly 150 model calls. Commit the files it writes under `evals/recordings/` and CI reports the same numbers from then on.
+**No baseline has been measured yet, on purpose.** Measuring and tuning extraction is saved for a later milestone, once the provider for each slot is settled (it may be a third-party one). Until then the report shows the built-in provider as "not measured" (it never guesses) and the placeholder at 0%. When the time comes, GitHub Actions → "Measure extraction accuracy" → Run workflow, naming the providers to measure: it takes your key from Key Vault, runs the test set (about $25–45 for the built-in provider's first full run, 30–60 minutes), commits the responses under `evals/recordings/`, and CI reports the same numbers from then on. `make eval-record` does the same on your computer with your key.
 
 ## Review links
 
@@ -151,6 +154,10 @@ The script is safe to run again: it reuses what exists. It handles a new Azure a
 
 **Shared with Build-Mode-Messenger.** Your subscription may hold only one Container Apps environment (the space the apps run in), and Build-Mode-Messenger's already uses it. So this project's apps run in Messenger's environment, in East US 2. Everything else is this project's own, in `uw-workbench-review`: database, documents, secrets, images and the apps themselves. This project's GitHub Actions may only place apps in Messenger's environment and read it; it cannot change or delete the environment or anything of Messenger's. App logs go to Messenger's log workspace. If Azure later allows a second environment, running the setup again moves the links to their own, and their addresses change once.
 
+### Connecting the central mailbox (optional)
+
+After the setup above, run `infra/azure/setup-mailbox.sh` in Cloud Shell, the same way. It asks for your Microsoft 365 developer tenant (for example `contoso.onmicrosoft.com`), the mailbox address (default `submissions@` that tenant) and which milestone's link should watch it, and has you sign in to the tenant as its admin twice (once for Microsoft Entra, once for Exchange). It creates the shared mailbox (no licence needed), an app that can read and move mail in that one mailbox and nothing else, and saves the app's secret in Key Vault. The next publish starts the check every 2 minutes. The secret lasts 6 months; run the script again to renew it. **Send or forward synthetic emails only.**
+
 ### What it costs
 
 | Part | Cost |
@@ -159,6 +166,7 @@ The script is safe to run again: it reuses what exists. It handles a new Azure a
 | Database (PostgreSQL, smallest size) | About $16 a month, from the first day: Azure's 12-month free allowance covers one such server, and Build-Mode-Messenger's already uses it |
 | Image registry (Basic) | About $5 a month |
 | Document storage, Key Vault, logs | A few cents a month |
+| Mailbox check every 2 minutes, if connected | About $0–2 a month (a 2-minute check, mostly within the free allowance) |
 | Anthropic, if a key is saved | Very roughly $5 to $10 once per milestone for the sample emails, and $0.50 to $1 per email you upload. Not yet measured |
 
 So about $21 a month for Azure, whatever the number of milestones. Delete the resource group `uw-workbench-review` to stop all of it.
@@ -166,11 +174,12 @@ So about $21 a month for Azure, whatever the number of milestones. Delete the re
 ### How it is protected
 
 - GitHub Actions signs in to Azure through a trust link (workload identity federation): no Azure password or key is stored in GitHub. It can change only the `uw-workbench-review` resource group; on Messenger's environment it may only place apps.
+- The mailbox app can read and move mail in the one submissions mailbox only, and has no permission anywhere else in the tenant; its secret is in Key Vault and only the scheduled check receives it.
 - The database password, the sign-in signing secret and the Anthropic key live in Azure Key Vault and reach the app as Container Apps secrets. They are never committed, and the build masks them in its logs.
 - Documents are kept in Azure Blob Storage, which the app reaches as its own Azure identity. Storage keys are switched off, so none exists to leak.
 - Anyone who has a link can open it and act as any demo user. The data is synthetic; the Anthropic key's spending limit bounds the cost. Restricting links to invited people comes with proper sign-in in milestone 8.
 
-Files: `infra/azure/setup-review-links.sh` (one-time setup), `infra/azure/deploy-review.sh` (publish one milestone), `infra/azure/remove-review.sh` (delete a throwaway copy), `.github/workflows/review-link.yml` (runs on every milestone push; skipped until setup has run), `web/Dockerfile.static` and `web/nginx.conf` (the web app as the link serves it).
+Files: `infra/azure/setup-review-links.sh` (one-time setup), `infra/azure/setup-mailbox.sh` (connect the central mailbox), `infra/azure/deploy-review.sh` (publish one milestone), `infra/azure/remove-review.sh` (delete a throwaway copy), `.github/workflows/review-link.yml` (runs on every milestone push; skipped until setup has run), `web/Dockerfile.static` and `web/nginx.conf` (the web app as the link serves it).
 
 ## Seed data
 

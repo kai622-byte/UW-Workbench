@@ -37,6 +37,7 @@ const base: EmailDetail = {
   source: "upload",
   sender: "tamsin@hollowell-brokers.example",
   sender_name: "Tamsin Abernathy",
+  forwarded_by: null,
   subject: "New submission: Acme Print LLC",
   received_at: "2026-11-10T09:00:00Z",
   status: "processed",

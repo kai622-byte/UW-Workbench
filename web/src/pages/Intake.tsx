@@ -15,9 +15,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { api, type EmailListItem, type EmailStatus } from "@/lib/api";
+import { api, type EmailListItem, type EmailStatus, type MailboxInfo } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatDateTime, label } from "@/lib/format";
+import { formatDateTime, formatDuration, label } from "@/lib/format";
 import { canCorrect } from "@/lib/intake";
 
 const STATUS_VARIANT: Record<EmailStatus, "outline" | "success" | "warning" | "danger" | "secondary"> = {
@@ -41,7 +41,12 @@ export function IntakePage() {
     deleted ? "The email was deleted, with everything read from it." : null,
   );
 
-  const config = useQuery({ queryKey: ["intake-config"], queryFn: api.intakeConfig });
+  const config = useQuery({
+    queryKey: ["intake-config"],
+    queryFn: api.intakeConfig,
+    // The mailbox is checked every couple of minutes; keep "checked … ago" current.
+    refetchInterval: 60_000,
+  });
   const emails = useQuery({
     queryKey: ["emails", onlyQueue],
     queryFn: () => api.emails(onlyQueue ? ["needs_review", "failed"] : undefined),
@@ -131,6 +136,7 @@ export function IntakePage() {
                 {config.data.model === "replay" && " (recorded responses only)"}
               </span>
             )}
+            {config.data.mailbox && <MailboxLine mailbox={config.data.mailbox} />}
           </CardContent>
         </Card>
       )}
@@ -225,6 +231,11 @@ function EmailRow(props: {
         <TableCell>
           {email.sender_name ?? email.sender}
           <span className="block text-xs text-muted-foreground">{email.sender}</span>
+          {email.forwarded_by && (
+            <span className="block text-xs text-muted-foreground">
+              forwarded by {email.forwarded_by}
+            </span>
+          )}
         </TableCell>
         <TableCell className="max-w-md">
           <Link
@@ -296,5 +307,27 @@ function EmailRow(props: {
         </TableRow>
       )}
     </>
+  );
+}
+
+function MailboxLine({ mailbox }: { mailbox: MailboxInfo }) {
+  if (mailbox.error) {
+    return (
+      <span aria-label="Mailbox" className="flex items-center gap-1.5 text-destructive">
+        <TriangleAlert className="size-3.5" aria-hidden />
+        Checking {mailbox.address} failed{" "}
+        {mailbox.checked_at && `${formatDuration(mailbox.checked_at)} ago`}: {mailbox.error}
+      </span>
+    );
+  }
+  return (
+    <span aria-label="Mailbox" className="text-muted-foreground">
+      Watching <span className="font-medium text-foreground">{mailbox.address}</span>
+      {mailbox.checked_at
+        ? ` · checked ${formatDuration(mailbox.checked_at)} ago`
+        : " · not checked yet"}
+      {mailbox.last_taken_at &&
+        ` · last email taken in ${formatDuration(mailbox.last_taken_at)} ago`}
+    </span>
   );
 }

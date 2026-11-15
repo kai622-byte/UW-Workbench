@@ -95,6 +95,7 @@ def run_steps(test_set: TestSet) -> list[StepScore]:
         try:
             answer_email = reading.read_email(
                 sender=str(message["From"]),
+                received=str(message["Date"]),
                 subject=str(message["Subject"]),
                 body=body.get_content() if body else "",
                 attachments=[(d.filename, stored(d).pages[0].text) for d in email.documents],

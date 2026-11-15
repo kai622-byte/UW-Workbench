@@ -114,6 +114,8 @@ class InboundEmail(Base, IdMixin, TenantMixin, TimestampMixin):
     references: Mapped[list[str]] = mapped_column(JSONB, default=list)
     sender: Mapped[str] = mapped_column(String(320))
     sender_name: Mapped[str | None] = mapped_column(String(200))
+    # Who forwarded it to the mailbox, when it was forwarded; sender is then the original's.
+    forwarded_by: Mapped[str | None] = mapped_column(String(320))
     recipient: Mapped[str | None] = mapped_column(String(320))
     subject: Mapped[str] = mapped_column(Text)
     body: Mapped[str] = mapped_column(Text)
@@ -141,6 +143,21 @@ class InboundEmail(Base, IdMixin, TenantMixin, TimestampMixin):
         order_by="Document.created_at, Document.filename", back_populates="inbound_email"
     )
     links: Mapped[list[EmailSubmission]] = relationship(back_populates="inbound_email")
+
+
+class MailboxStatus(Base, IdMixin, TenantMixin, TimestampMixin):
+    """The last check of a mailbox that intake watches, so people can see it is working."""
+
+    __tablename__ = "mailbox_status"
+    __table_args__ = (UniqueConstraint("organisation_id", "address"),)
+
+    address: Mapped[str] = mapped_column(String(320))
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Emails taken in on that check, and the last time any were.
+    taken: Mapped[int] = mapped_column(Integer, default=0)
+    last_taken_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Why the check failed, or None when it worked.
+    error: Mapped[str | None] = mapped_column(Text)
 
 
 class EmailSubmission(Base, IdMixin, TenantMixin):

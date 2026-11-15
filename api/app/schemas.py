@@ -401,6 +401,8 @@ class EmailListItem(BaseModel):
     source: EmailSource
     sender: str
     sender_name: str | None
+    # Who forwarded it to the mailbox; the sender is then the original's.
+    forwarded_by: str | None = None
     subject: str
     received_at: datetime
     status: EmailStatus
@@ -476,7 +478,19 @@ class SlotConfig(BaseModel):
     available: list[str]
 
 
+class MailboxOut(BaseModel):
+    """The central mailbox intake watches, and how its last check went."""
+
+    address: str
+    checked_at: datetime | None
+    taken: int
+    last_taken_at: datetime | None
+    error: str | None
+
+
 class IntakeConfig(BaseModel):
     slots: list[SlotConfig]
     model: str  # "configured", "replay" or "not_configured"
     model_name: str
+    # None when no mailbox is connected and none has been checked.
+    mailbox: MailboxOut | None = None

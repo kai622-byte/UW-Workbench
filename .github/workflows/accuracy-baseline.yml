@@ -5,9 +5,17 @@ name: Measure extraction accuracy
 # evals/recordings on the branch it ran on, and shows accuracy per field in the run
 # summary. From then on CI replays those responses, so the report costs nothing.
 # Documents already recorded are not sent again; a new prompt version or model
-# makes them count as new. See docs/plan.md, "Accuracy baseline".
+# makes them count as new. Kept for a later milestone: the owner runs it when tuning
+# extraction or comparing providers, not routinely. See docs/plan.md, "Accuracy baseline".
 on:
   workflow_dispatch:
+    inputs:
+      providers:
+        description: >-
+          Which extraction providers to measure, comma-separated, as registered in
+          app/extraction/registry.py (builtin, in-house, or a plugged-in one)
+        default: builtin
+        required: true
 
 permissions:
   # To save the recorded responses to the branch.
@@ -27,6 +35,7 @@ jobs:
     timeout-minutes: 120
     env:
       AZURE_KEY_VAULT: ${{ vars.AZURE_KEY_VAULT }}
+      PROVIDERS: ${{ inputs.providers }}
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v5

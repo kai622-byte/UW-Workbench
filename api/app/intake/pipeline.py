@@ -93,6 +93,7 @@ def receive_email(
         references=parsed.references,
         sender=parsed.sender,
         sender_name=parsed.sender_name,
+        forwarded_by=parsed.forwarded_by,
         recipient=parsed.recipient,
         subject=parsed.subject,
         body=parsed.body.replace("\x00", ""),
@@ -147,7 +148,8 @@ def receive_email(
         action="email.received",
         subject_type="inbound_email",
         subject_id=email.id,
-        summary=f"Email from {email.sender} stored with {count} attachment(s)",
+        summary=f"Email from {email.sender} stored with {count} attachment(s)"
+        + (f", forwarded by {email.forwarded_by}" if email.forwarded_by else ""),
         user=user,
         actor_type=None if user else ActorType.SYSTEM,
         actor_label=None if user else ACTOR,
@@ -196,6 +198,23 @@ def _thread_submissions(db: Session, email: InboundEmail) -> list[uuid.UUID]:
     )
 
 
+def _email_dates(db: Session, submission_ids: list[uuid.UUID]) -> dict[uuid.UUID, tuple[str, str]]:
+    """The dates of the first and last email on each submission, as YYYY-MM-DD."""
+    if not submission_ids:
+        return {}
+    rows = db.execute(
+        select(
+            EmailSubmission.submission_id,
+            func.min(InboundEmail.received_at),
+            func.max(InboundEmail.received_at),
+        )
+        .join(InboundEmail, InboundEmail.id == EmailSubmission.inbound_email_id)
+        .where(EmailSubmission.submission_id.in_(submission_ids))
+        .group_by(EmailSubmission.submission_id)
+    )
+    return {row[0]: (row[1].date().isoformat(), row[2].date().isoformat()) for row in rows}
+
+
 def _read(db: Session, email: InboundEmail, attention: list[dict[str, str]]) -> None:
     """Decide what kind of email this is. A reply to a known thread about one submission
     is a follow-up without asking the model; everything else is read by the model."""
@@ -232,9 +251,12 @@ def _read(db: Session, email: InboundEmail, attention: list[dict[str, str]]) -> 
     candidates = db.scalars(
         select(Submission).where(*conditions).order_by(Submission.received_at.desc()).limit(25)
     ).all()
+    dates = _email_dates(db, [s.id for s in candidates])
     try:
         result = reading.read_email(
             sender=f"{email.sender_name or ''} <{email.sender}>".strip(),
+            received=email.received_at.date().isoformat(),
+            forwarded_by=email.forwarded_by,
             subject=email.subject,
             body=email.body,
             attachments=[(d.filename, d.pages[0].text if d.pages else "") for d in email.documents],
@@ -243,6 +265,9 @@ def _read(db: Session, email: InboundEmail, attention: list[dict[str, str]]) -> 
                     "reference": s.reference,
                     "insured_name": s.insured.legal_name,
                     "effective_date": s.effective_date.isoformat() if s.effective_date else None,
+                    "broker": s.broker.name if s.broker else None,
+                    "first_email": dates.get(s.id, (None, None))[0],
+                    "last_email": dates.get(s.id, (None, None))[1],
                 }
                 for s in candidates
             ],

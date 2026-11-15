@@ -15,6 +15,7 @@ from uw_synth.documents.model import (
 from uw_synth.documents.package import (
     cycled_variant,
     default_variant,
+    forward,
     render_combined,
     render_documents,
     render_email,
@@ -32,6 +33,7 @@ __all__ = [
     "Variant",
     "cycled_variant",
     "default_variant",
+    "forward",
     "render_combined",
     "render_documents",
     "render_email",

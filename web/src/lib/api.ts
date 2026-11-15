@@ -288,6 +288,8 @@ export interface EmailListItem {
   source: "upload" | "mailbox";
   sender: string;
   sender_name: string | null;
+  /** Who forwarded it to the mailbox; the sender is then the original's. */
+  forwarded_by: string | null;
   subject: string;
   received_at: string;
   status: EmailStatus;
@@ -351,10 +353,18 @@ export interface ResolveEmail {
   insured_name?: string;
   submission_id?: string;
 }
+export interface MailboxInfo {
+  address: string;
+  checked_at: string | null;
+  taken: number;
+  last_taken_at: string | null;
+  error: string | null;
+}
 export interface IntakeConfig {
   slots: { slot: string; provider: string; available: string[] }[];
   model: "configured" | "replay" | "not_configured";
   model_name: string;
+  mailbox: MailboxInfo | null;
 }
 export interface ActivityEvent {
   id: string;

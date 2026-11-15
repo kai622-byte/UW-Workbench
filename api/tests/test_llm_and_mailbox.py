@@ -4,17 +4,28 @@ from __future__ import annotations
 
 import base64
 import json
+import uuid
+from collections.abc import Callable, Iterator
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import httpx
 import pytest
 from app import llm
 from app.config import get_settings
 from app.enums import EmailKind, EmailSource, EmailStatus
-from app.intake import poll
-from app.intake.mailbox import DirectoryMailbox, GraphMailbox
-from app.models import InboundEmail, Organisation
+from app.intake import pipeline, poll
+from app.intake.mailbox import (
+    DirectoryMailbox,
+    GraphMailbox,
+    Mailbox,
+    MailboxError,
+    MailboxMessage,
+)
+from app.models import InboundEmail, MailboxStatus
+from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from uw_evals.answer_key_model import AnswerKeyModel
@@ -181,6 +192,14 @@ def test_the_key_is_read_from_the_environment(monkeypatch: pytest.MonkeyPatch) -
 # -- mailbox ---------------------------------------------------------------------
 
 
+def _check(db: Session, mailbox: Mailbox) -> int:
+    def work(email_id: uuid.UUID) -> None:
+        pipeline.process_email(db, db.get_one(InboundEmail, email_id))
+        db.commit()  # as process_in_new_session does
+
+    return poll.check(mailbox=mailbox, sessions=lambda: nullcontext(db), work=work)
+
+
 def test_polling_a_mailbox_takes_in_what_is_waiting_once(
     tmp_path: Path, inbox: Inbox, model: AnswerKeyModel, db: Session
 ) -> None:
@@ -189,9 +208,8 @@ def test_polling_a_mailbox_takes_in_what_is_waiting_once(
     (tmp_path / "junk.eml").write_bytes(b"this is not an email\n")
     (tmp_path / "ignored.txt").write_text("not an .eml file")
     mailbox = DirectoryMailbox(tmp_path)
-    organisation = db.scalars(select(Organisation)).one()
 
-    assert poll.poll_once(db, mailbox, organisation) == 1
+    assert _check(db, mailbox) == 1
     email = db.scalars(select(InboundEmail)).one()
     assert email.source == EmailSource.MAILBOX and email.uploaded_by_user_id is None
     assert email.status == EmailStatus.PROCESSED and email.kind == EmailKind.NEW_SUBMISSION
@@ -202,14 +220,102 @@ def test_polling_a_mailbox_takes_in_what_is_waiting_once(
         "junk.eml",
         rendered.filename,
     ]
-    assert poll.poll_once(db, mailbox, organisation) == 0
+    assert _check(db, mailbox) == 0
     assert db.scalar(select(func.count()).select_from(InboundEmail)) == 1
+
+    # Each check is recorded, so people can see the mailbox is being watched.
+    status = db.scalars(select(MailboxStatus)).one()
+    assert status.address == f"folder {tmp_path}"
+    assert status.taken == 0 and status.last_taken_at is not None and status.error is None
+
+
+def test_a_failed_check_is_recorded_with_its_reason(db: Session) -> None:
+    class Broken:
+        address = "submissions@quillfeather.example"
+
+        def fetch(self) -> Iterator[MailboxMessage]:
+            raise MailboxError("Microsoft Graph answered 401: token expired")
+
+        def acknowledge(self, message: MailboxMessage) -> None:
+            raise AssertionError
+
+    with pytest.raises(MailboxError):
+        _check(db, Broken())
+    status = db.scalars(select(MailboxStatus)).one()
+    assert status.error == "MailboxError: Microsoft Graph answered 401: token expired"
 
 
 def test_an_empty_or_missing_mailbox_folder_is_not_an_error(tmp_path: Path) -> None:
     assert list(DirectoryMailbox(tmp_path / "nowhere").fetch()) == []
 
 
-def test_the_graph_mailbox_says_plainly_that_it_is_not_built() -> None:
-    with pytest.raises(NotImplementedError, match="not built yet"):
-        list(GraphMailbox("submissions@quillfeather.example").fetch())
+def _graph(handler: Callable[[httpx.Request], httpx.Response]) -> GraphMailbox:
+    return GraphMailbox(
+        "submissions@quillfeather.example",
+        token=lambda: "token",
+        transport=httpx.MockTransport(handler),
+    )
+
+
+def test_the_graph_mailbox_reads_the_inbox_and_moves_what_it_took_in(inbox: Inbox) -> None:
+    raw = inbox.standard.data
+    moved: list[tuple[str, str]] = []
+    folders: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.headers["Authorization"] == "Bearer token"
+        path = request.url.path
+        assert path.startswith("/v1.0/users/submissions@quillfeather.example/")
+        if path.endswith("/mailFolders/inbox/messages"):
+            if "skiptoken" in str(request.url):
+                return httpx.Response(200, json={"value": [{"id": "m2"}]})
+            assert request.url.params["$orderby"] == "receivedDateTime asc"
+            return httpx.Response(
+                200,
+                json={
+                    "value": [{"id": "m1"}],
+                    "@odata.nextLink": "https://graph.microsoft.com/v1.0/users/"
+                    "submissions%40quillfeather.example/mailFolders/inbox/messages?$skiptoken=x",
+                },
+            )
+        if path.endswith("/$value"):
+            return httpx.Response(200, content=raw)
+        if path.endswith("/mailFolders") and request.method == "GET":
+            return httpx.Response(200, json={"value": []})
+        if path.endswith("/mailFolders") and request.method == "POST":
+            folders.append(json.loads(request.content)["displayName"])
+            return httpx.Response(201, json={"id": "done"})
+        if path.endswith("/move"):
+            moved.append((path.split("/")[-2], json.loads(request.content)["destinationId"]))
+            return httpx.Response(201, json={})
+        raise AssertionError(path)
+
+    mailbox = _graph(handler)
+    messages = list(mailbox.fetch())
+    assert [m.key for m in messages] == ["m1", "m2"]
+    assert all(m.raw == raw for m in messages)
+    for message in messages:
+        mailbox.acknowledge(message)
+    assert folders == ["Taken in"]  # made once, then reused
+    assert moved == [("m1", "done"), ("m2", "done")]
+
+
+def test_the_graph_mailbox_says_why_it_cannot_read() -> None:
+    mailbox = _graph(lambda request: httpx.Response(403, json={"error": "Access denied"}))
+    with pytest.raises(MailboxError, match="403"):
+        list(mailbox.fetch())
+
+
+def test_the_intake_page_shows_the_last_mailbox_check(
+    tmp_path: Path,
+    db: Session,
+    client: TestClient,
+    sign_in: Callable[[str], dict[str, str]],
+) -> None:
+    config = client.get("/api/intake/config", headers=sign_in("priya")).json()
+    assert config["mailbox"] is None  # nothing connected, nothing checked
+
+    _check(db, DirectoryMailbox(tmp_path))
+    mailbox = client.get("/api/intake/config", headers=sign_in("priya")).json()["mailbox"]
+    assert mailbox["address"] == f"folder {tmp_path}"
+    assert mailbox["checked_at"] and mailbox["error"] is None and mailbox["taken"] == 0

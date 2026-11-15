@@ -142,7 +142,7 @@ def use_model(inbox: Inbox, monkeypatch: pytest.MonkeyPatch) -> Callable[..., An
     """Install the answer-key stand-in as the language model, optionally tampered with."""
 
     def install(tamper: Tamper | None = None) -> AnswerKeyModel:
-        model = AnswerKeyModel(inbox.dataset, inbox.emails, tamper)
+        model = AnswerKeyModel(inbox.dataset, inbox.emails + inbox.extra, tamper)
         monkeypatch.setattr(llm, "get_client", lambda: model)
         return model
 

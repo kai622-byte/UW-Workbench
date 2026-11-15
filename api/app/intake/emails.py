@@ -36,6 +36,9 @@ class ParsedEmail:
     body: str
     received_at: datetime
     attachments: list[Attachment] = field(default_factory=list)
+    # Set when someone forwarded the email to the mailbox: sender and subject are then
+    # the original's, read from inside the forward, and this is who forwarded it.
+    forwarded_by: str | None = None
 
 
 class NotAnEmail(ValueError):
@@ -56,6 +59,87 @@ def _body(message: EmailMessage) -> str:
     if part.get_content_subtype() == "html":
         text = unescape(re.sub(r"<[^>]+>", " ", re.sub(r"(?i)<br\s*/?>|</p>", "\n", text)))
     return text.strip()
+
+
+_FORWARD_SUBJECT = re.compile(r"^\s*(?:fwd?|fw)\s*:\s*", re.IGNORECASE)
+_FORWARD_MARKER = re.compile(
+    r"^\s*(?:-{2,}\s*(?:Original Message|Forwarded message)\s*-{2,}|Begin forwarded message:"
+    r"|_{10,})\s*$",
+    re.IGNORECASE | re.MULTILINE,
+)
+# Words only a forward writes. Replies also quote earlier mail under a line of
+# underscores or "Original Message", so those count only when the subject says FW.
+_FORWARD_WORDS = re.compile(
+    r"^\s*(?:-{2,}\s*Forwarded message\s*-{2,}|Begin forwarded message:)\s*$",
+    re.IGNORECASE | re.MULTILINE,
+)
+_HEADER_LINE = re.compile(r"^\s*\*?(From|Sent|Date|To|Cc|Subject)\*?:\s*(.*)$", re.IGNORECASE)
+_ADDRESS = re.compile(r"[\w.+'-]+@[\w-]+(?:\.[\w-]+)+")
+
+
+def _strip_forward_prefix(subject: str) -> str:
+    while _FORWARD_SUBJECT.match(subject):
+        subject = _FORWARD_SUBJECT.sub("", subject, count=1)
+    return subject.strip()
+
+
+def _forwarded_headers(body: str) -> dict[str, str] | None:
+    """The first block of From:/Subject: lines that an email client writes above a
+    forwarded message, or None. Looked for only after a forward marker, or at the top
+    of a message whose subject says it is forwarded."""
+    marker = _FORWARD_MARKER.search(body)
+    lines = body[marker.end() :].splitlines() if marker else body.splitlines()
+    headers: dict[str, str] = {}
+    for line in lines[:40]:
+        found = _HEADER_LINE.match(line)
+        if found:
+            name = found.group(1).lower()
+            headers.setdefault("date" if name == "sent" else name, found.group(2).strip())
+        elif headers and line.strip():
+            break  # the header block has ended
+    if "from" in headers and _ADDRESS.search(headers["from"]):
+        return headers
+    return None
+
+
+def _apply_forward(parsed: ParsedEmail) -> ParsedEmail:
+    """If the email is a forward, take the sender and subject from the original."""
+    looks_forwarded = bool(_FORWARD_SUBJECT.match(parsed.subject))
+    # Forwarded as an attachment: the original travels whole, with its own headers.
+    inner = [a for a in parsed.attachments if a.content_type == "message/rfc822"]
+    if looks_forwarded and len(inner) == 1:
+        original = parse_eml(inner[0].data)
+        original.forwarded_by = parsed.sender
+        original.received_at = parsed.received_at
+        original.message_id = parsed.message_id or original.message_id
+        original.recipient = parsed.recipient
+        original.body = (parsed.body + "\n\n" + original.body).strip()
+        original.attachments = [a for a in parsed.attachments if a is not inner[0]] + list(
+            original.attachments
+        )
+        return original
+    # Forwarded inline: the client wrote the original's headers into the body.
+    if not (looks_forwarded or _FORWARD_WORDS.search(parsed.body)):
+        return parsed
+    headers = _forwarded_headers(parsed.body)
+    if headers is None:
+        return parsed
+    name, address = parseaddr(headers["from"])
+    if not address or "@" not in address:
+        found = _ADDRESS.search(headers["from"])
+        address = found.group(0) if found else ""
+        name = headers["from"].replace(address, "").strip(" <>\"'") or name
+    if not address or address.lower() == parsed.sender:
+        return parsed
+    parsed.forwarded_by = parsed.sender
+    parsed.sender = address.lower()
+    parsed.sender_name = name or None
+    parsed.subject = headers.get("subject") or _strip_forward_prefix(parsed.subject)
+    # The original's reply headers are lost in an inline forward; the thread is read
+    # from the content instead.
+    parsed.in_reply_to = None
+    parsed.references = []
+    return parsed
 
 
 def parse_eml(raw: bytes) -> ParsedEmail:
@@ -90,7 +174,7 @@ def parse_eml(raw: bytes) -> ParsedEmail:
         )
     message_ids = _ids(str(message.get("Message-ID", "")))
     reply_ids = _ids(str(message.get("In-Reply-To", "")))
-    return ParsedEmail(
+    parsed = ParsedEmail(
         message_id=message_ids[0] if message_ids else None,
         in_reply_to=reply_ids[0] if reply_ids else None,
         references=_ids(str(message.get("References", ""))),
@@ -102,3 +186,4 @@ def parse_eml(raw: bytes) -> ParsedEmail:
         received_at=received_at,
         attachments=attachments,
     )
+    return _apply_forward(parsed)

@@ -19,7 +19,14 @@ from app.extraction import registry
 from app.intake import deletion, pipeline
 from app.intake.emails import NotAnEmail
 from app.intake.jobs import IntakeScheduler
-from app.models import Broker, EmailSubmission, InboundEmail, Submission, User
+from app.models import (
+    Broker,
+    EmailSubmission,
+    InboundEmail,
+    MailboxStatus,
+    Submission,
+    User,
+)
 from app.routers.documents import document_out
 from app.schemas import (
     DeleteEmailRequest,
@@ -31,6 +38,7 @@ from app.schemas import (
     EmailSubmissionOut,
     FindingOut,
     IntakeConfig,
+    MailboxOut,
     ResolveEmailRequest,
     SlotConfig,
     SubmissionRef,
@@ -63,6 +71,7 @@ def _list_item(email: InboundEmail) -> EmailListItem:
         source=email.source,
         sender=email.sender,
         sender_name=email.sender_name,
+        forwarded_by=email.forwarded_by,
         subject=email.subject,
         received_at=email.received_at,
         status=email.status,
@@ -115,10 +124,33 @@ def _detail(db: Session, user: User, email: InboundEmail, duplicate: bool = Fals
     )
 
 
+def _mailbox(db: Session, user: User) -> MailboxOut | None:
+    configured = get_settings().intake_mailbox
+    query = select(MailboxStatus).where(MailboxStatus.organisation_id == user.organisation_id)
+    if configured:
+        query = query.where(MailboxStatus.address == configured)
+    status = db.scalars(query.order_by(MailboxStatus.checked_at.desc())).first()
+    if status is None:
+        if not configured:
+            return None
+        return MailboxOut(
+            address=configured, checked_at=None, taken=0, last_taken_at=None, error=None
+        )
+    return MailboxOut(
+        address=status.address,
+        checked_at=status.checked_at,
+        taken=status.taken,
+        last_taken_at=status.last_taken_at,
+        error=status.error,
+    )
+
+
 @router.get("/config")
-def intake_config(user: Reader) -> IntakeConfig:
-    """Which provider fills each extraction slot, and whether a model is configured."""
+def intake_config(db: DbSession, user: Reader) -> IntakeConfig:
+    """Which provider fills each extraction slot, whether a model is configured, and the
+    mailbox intake watches."""
     return IntakeConfig(
+        mailbox=_mailbox(db, user),
         slots=[
             SlotConfig(
                 slot=slot,

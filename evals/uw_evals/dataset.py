@@ -10,12 +10,20 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 from datetime import date
+from functools import cached_property
 
 from app.extraction.interface import PageText, StoredDocument
 from app.intake import text
 from uw_synth import Dataset, generate
 from uw_synth.cli import sample_inbox
-from uw_synth.documents import RenderedDocument, RenderedEmail, cycled_variant, render_documents
+from uw_synth.documents import (
+    RenderedDocument,
+    RenderedEmail,
+    cycled_variant,
+    forward,
+    render_documents,
+    render_late_loss_run,
+)
 from uw_synth.models import Insured, Submission
 
 SEED = 20261114
@@ -60,8 +68,10 @@ class SampleInbox:
     the ground truth behind each. Tests upload these."""
 
     def __init__(self, as_of: date = AS_OF, seeded: int = 50, fresh: int = 8) -> None:
-        self.dataset = generate(as_of=as_of, count=seeded + fresh)
-        self.emails = sample_inbox(self.dataset, seeded)
+        # One submission more than the sample inbox uses, for the new-thread follow-up.
+        self.dataset = generate(as_of=as_of, count=seeded + fresh + 1)
+        self.emails = sample_inbox(self.dataset, seeded, seeded + fresh)
+        self._extra_submission = self.dataset.submissions[seeded + fresh]
 
     def one(self, expected: str, submissions: int = 1) -> RenderedEmail:
         return next(
@@ -91,6 +101,23 @@ class SampleInbox:
             and e.submission_references == follow_up.submission_references
         )
         return first, follow_up
+
+    @cached_property
+    def forwarded(self) -> dict[str, RenderedEmail]:
+        """The standard email as someone forwarded it to the inbox, by style."""
+        return {
+            style: forward(self.standard, style) for style in ("outlook", "gmail", "attachment")
+        }
+
+    @cached_property
+    def new_thread_pair(self) -> tuple[RenderedEmail, RenderedEmail]:
+        """A submission without loss runs, then the loss runs in a new email, not a reply."""
+        return render_late_loss_run(self.dataset, self._extra_submission, threaded=False)
+
+    @property
+    def extra(self) -> list[RenderedEmail]:
+        """Emails tests use beyond the sample inbox; the stand-in model knows them too."""
+        return [*self.forwarded.values(), *self.new_thread_pair]
 
     def truth(self, reference: str) -> tuple[Submission, Insured]:
         submission = next(s for s in self.dataset.submissions if s.reference == reference)

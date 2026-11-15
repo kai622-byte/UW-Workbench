@@ -18,7 +18,7 @@ from app.extraction import fields
 from app.extraction.interface import StoredDocument
 from app.intake.checks import CheckedValue, Finding
 
-EMAIL_PROMPT_VERSION = "email-read-1"
+EMAIL_PROMPT_VERSION = "email-read-2"
 CLASSIFY_PROMPT_VERSION = "document-classify-1"
 JUDGE_PROMPT_VERSION = "judge-critical-1"
 
@@ -81,6 +81,19 @@ several separate submissions; give each its own entry. For each entry:
 - attachments: the file names, exactly as listed, that belong to this insured.
 - existing_reference: for a follow-up, the reference of the open submission it belongs to, \
 copied from the list; otherwise "".
+
+How to tell a follow-up from a new submission when the email is not a reply in the same \
+thread (many arrive forwarded to this inbox, which loses the thread):
+
+- It is about the same insured as an open submission: the same business, allowing for \
+small differences in how the name is written (Inc. or LLC, "and" or "&", abbreviations).
+- The effective date matches, or at least the policy year does. The same insured with an \
+effective date a year later is next year's renewal: a new submission, not a follow-up.
+- It arrives close in time to the submission's earlier emails: days or weeks, not months. \
+Each open submission is listed with its broker and the dates its emails arrived; this \
+email's date is given too. A long gap makes a follow-up less likely, not impossible.
+- An email forwarded to this inbox shows the original sender and date in its text; judge \
+by those, not by who forwarded it.
 
 For an unrelated email return no entries. Give your confidence in the kind from 0 to 1, and \
 one sentence of reason. If you cannot tell which open submission a follow-up belongs to, say \
@@ -181,6 +194,8 @@ def _clip(text: str, limit: int) -> str:
 def read_email(
     *,
     sender: str,
+    received: str,
+    forwarded_by: str | None = None,
     subject: str,
     body: str,
     attachments: list[tuple[str, str]],
@@ -190,6 +205,13 @@ def read_email(
     `attachments` are (file name, start of the text). Raises llm.ModelUnavailable."""
     listed = "\n".join(
         f"- {s['reference']}: {s['insured_name']}, effective {s['effective_date'] or 'unknown'}"
+        f", broker {s.get('broker') or 'unknown'}"
+        f", emails received {s.get('first_email') or 'unknown'}"
+        + (
+            f" to {s['last_email']}"
+            if s.get("last_email") not in (None, s.get("first_email"))
+            else ""
+        )
         for s in open_submissions
     )
     files = "\n\n".join(
@@ -201,8 +223,10 @@ def read_email(
         system=EMAIL_SYSTEM,
         parts=[
             llm.Part.of_text(
-                f"Open submissions from this broker:\n{listed or '(none)'}\n\n"
-                f"From: {sender}\nSubject: {subject}\n\n{_clip(body, 8000)}\n\n"
+                f"Open submissions:\n{listed or '(none)'}\n\n"
+                f"From: {sender}\n"
+                + (f"Forwarded to the inbox by: {forwarded_by}\n" if forwarded_by else "")
+                + f"Received: {received}\nSubject: {subject}\n\n{_clip(body, 8000)}\n\n"
                 f"{files or '(no attachments)'}"
             )
         ],

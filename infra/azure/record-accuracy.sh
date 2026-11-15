@@ -20,4 +20,7 @@ if [[ -z "$key" ]]; then
 fi
 echo "::add-mask::$key"
 
-ANTHROPIC_API_KEY="$key" MODEL_MODE=record uv run uw-eval --out evals/out
+# Which providers to measure (app/extraction/registry.py); a provider that calls no
+# model, such as a plugged-in external one, is measured without the key being used.
+ANTHROPIC_API_KEY="$key" MODEL_MODE=record \
+  uv run uw-eval --providers "${PROVIDERS:-builtin}" --out evals/out

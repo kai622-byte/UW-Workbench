@@ -26,6 +26,7 @@ function email(n: number, overrides: Partial<EmailListItem> = {}): EmailListItem
     source: "upload",
     sender: "tamsin@hollowell-brokers.example",
     sender_name: "Tamsin Abernathy",
+    forwarded_by: null,
     subject: `New submission: Insured ${n} LLC`,
     received_at: "2026-11-10T09:00:00Z",
     status: "processed",
@@ -56,6 +57,7 @@ const waiting = email(2, {
 }); // prettier-ignore
 
 let config: IntakeConfig;
+let listed: EmailListItem[];
 let permissions: string[];
 let requests: { method: string; path: string; search: string; body: unknown }[];
 
@@ -67,8 +69,10 @@ beforeEach(() => {
     ],
     model: "configured",
     model_name: "claude-opus-5-5",
+    mailbox: null,
   };
   permissions = me.permissions;
+  listed = [email(1), waiting];
   requests = [];
   session.set("test-token");
   vi.stubGlobal(
@@ -96,7 +100,7 @@ beforeEach(() => {
       }
       if (path === "/intake/emails") {
         const only = url.searchParams.getAll("status");
-        const items = [email(1), waiting].filter((e) => only.length === 0 || only.includes(e.status));
+        const items = listed.filter((e) => only.length === 0 || only.includes(e.status));
         return json({ items, total: items.length, page: 1, page_size: 50, needs_review: 1 } satisfies EmailPage);
       } // prettier-ignore
       if (path === "/intake/emails/e2") {
@@ -152,6 +156,44 @@ describe("IntakePage", () => {
     renderIntake();
     expect(await screen.findByRole("status")).toHaveTextContent(
       "No language model is configured",
+    );
+  });
+
+  it("shows the mailbox it watches, when it was last checked, and who forwarded an email", async () => {
+    vi.useFakeTimers({ now: new Date("2026-11-15T12:00:00Z"), shouldAdvanceTime: true });
+    config = {
+      ...config,
+      mailbox: {
+        address: "submissions@quillfeather.example",
+        checked_at: "2026-11-15T11:58:00Z",
+        taken: 0,
+        last_taken_at: "2026-11-15T09:00:00Z",
+        error: null,
+      },
+    };
+    listed = [email(1, { source: "mailbox", forwarded_by: "odile@quillfeather.example" })];
+    renderIntake();
+    expect(await screen.findByLabelText("Mailbox")).toHaveTextContent(
+      "Watching submissions@quillfeather.example · checked 2m ago · last email taken in 3h ago",
+    );
+    expect(screen.getByText("forwarded by odile@quillfeather.example")).toBeInTheDocument();
+    vi.useRealTimers();
+  });
+
+  it("says when checking the mailbox failed, and why", async () => {
+    config = {
+      ...config,
+      mailbox: {
+        address: "submissions@quillfeather.example",
+        checked_at: new Date().toISOString(),
+        taken: 0,
+        last_taken_at: null,
+        error: "MailboxError: Microsoft Graph answered 401",
+      },
+    };
+    renderIntake();
+    expect(await screen.findByLabelText("Mailbox")).toHaveTextContent(
+      "Checking submissions@quillfeather.example failed 0m ago: MailboxError: Microsoft Graph answered 401",
     );
   });
 

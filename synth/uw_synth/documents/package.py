@@ -16,6 +16,7 @@ import random
 from datetime import timedelta
 from email.message import EmailMessage
 from email.utils import format_datetime
+from typing import Literal
 
 from uw_synth.documents.application import render_application
 from uw_synth.documents.formats import slug
@@ -145,9 +146,15 @@ def render_email(
 
 
 def render_late_loss_run(
-    dataset: Dataset, submission: Submission, variant: Variant | None = None
+    dataset: Dataset,
+    submission: Submission,
+    variant: Variant | None = None,
+    *,
+    threaded: bool = True,
 ) -> tuple[RenderedEmail, RenderedEmail]:
-    """The submission without its loss runs, then the reply that brings them."""
+    """The submission without its loss runs, then the reply that brings them. With
+    `threaded` false the loss runs come in a new email, not a reply, so only its content
+    ties it to the submission."""
     insured, _, producer = _parties(dataset, submission)
     documents = render_documents(dataset, submission, variant)
     first_documents = [d for d in documents if d.kind != "loss_run"]
@@ -173,12 +180,14 @@ def render_late_loss_run(
         submission_references=[submission.reference],
         documents=first_documents,
     )
-    follow_id = email.message_id.replace("<", "<followup-")
+    follow_id = email.message_id.replace("<", "<followup-" if threaded else "<lossruns-")
     follow_up = RenderedEmail(
-        filename=f"{submission.reference.lower()}_follow_up.eml",
+        filename=f"{submission.reference.lower()}_follow_up"
+        + ("" if threaded else "_new_thread")
+        + ".eml",
         data=_eml(
             sender=(producer.name, email.sender),
-            subject=f"RE: {email.subject}",
+            subject=f"RE: {email.subject}" if threaded else f"Loss runs - {insured.legal_name}",
             body=(
                 f"Hello,\n\nThe loss runs for {insured.legal_name} came in from "
                 f"{submission.prior_carrier} this morning. They are attached.\n\n"
@@ -187,7 +196,7 @@ def render_late_loss_run(
             message_id=follow_id,
             sent=email.received_at + timedelta(days=2, hours=3),
             documents=late_documents,
-            in_reply_to=email.message_id,
+            in_reply_to=email.message_id if threaded else None,
         ),
         message_id=follow_id,
         expected="follow_up",
@@ -256,4 +265,71 @@ def render_unrelated(dataset: Dataset) -> RenderedEmail:
         expected="unrelated",
         submission_references=[],
         documents=[],
+    )
+
+
+FORWARDER = ("Odile Fairweather", "odile.fairweather@quillfeather.example")
+
+
+def forward(
+    original: RenderedEmail,
+    style: Literal["outlook", "gmail", "attachment"],
+    forwarder: tuple[str, str] = FORWARDER,
+) -> RenderedEmail:
+    """`original` as someone forwarded it to the submissions inbox an hour after it came:
+    inline, the way Outlook or Gmail writes a forward, or attached whole."""
+    import email as email_package
+    from email import policy
+    from email.utils import parsedate_to_datetime
+
+    message = email_package.message_from_bytes(original.data, policy=policy.default)
+    assert isinstance(message, EmailMessage)
+    sent = parsedate_to_datetime(str(message["Date"]))
+    subject = str(message["Subject"])
+    body_part = message.get_body(preferencelist=("plain",))
+    body = str(body_part.get_content()) if body_part else ""
+    note = "Forwarding this to the submissions inbox.\n\n"
+    if style == "outlook":
+        header = (
+            "________________________________\n"
+            f"From: {message['From']}\n"
+            f"Sent: {sent:%A, %B} {sent.day}, {sent:%Y %I:%M %p}\n"
+            f"To: {message['To']}\n"
+            f"Subject: {subject}\n"
+        )
+        prefix = "FW: "
+    else:
+        header = (
+            "---------- Forwarded message ---------\n"
+            f"From: {message['From']}\n"
+            f"Date: {sent:%a, %b} {sent.day}, {sent:%Y at %I:%M %p}\n"
+            f"Subject: {subject}\n"
+            f"To: {message['To']}\n"
+        )
+        prefix = "Fwd: "
+    message_id = original.message_id.replace("<", f"<fwd-{style}-")
+    outer = EmailMessage()
+    outer["From"] = f"{forwarder[0]} <{forwarder[1]}>"
+    outer["To"] = INBOX
+    outer["Subject"] = ("FW: " if style == "attachment" else prefix) + subject
+    outer["Date"] = format_datetime(sent + timedelta(hours=1))
+    outer["Message-ID"] = message_id
+    if style == "attachment":
+        outer.set_content(note.strip())
+        outer.add_attachment(message)
+    else:
+        outer.set_content(note + header + "\n" + body)
+        for document in original.documents:
+            maintype, subtype = document.content_type.split("/", 1)
+            outer.add_attachment(
+                document.data, maintype=maintype, subtype=subtype, filename=document.filename
+            )
+    outer.set_boundary(f"=={slug(message_id)[:40]}==")
+    return RenderedEmail(
+        filename=original.filename.replace(".eml", f"_forwarded_{style}.eml"),
+        data=outer.as_bytes(),
+        message_id=message_id,
+        expected=original.expected,
+        submission_references=original.submission_references,
+        documents=original.documents,
     )

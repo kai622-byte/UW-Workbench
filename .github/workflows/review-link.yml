@@ -26,6 +26,12 @@ env:
   AZURE_KEY_VAULT: ${{ vars.AZURE_KEY_VAULT }}
   AZURE_APPS_IDENTITY: ${{ vars.AZURE_APPS_IDENTITY }}
   AZURE_STORAGE_ACCOUNT: ${{ vars.AZURE_STORAGE_ACCOUNT }}
+  # The central submissions mailbox (infra/azure/setup-mailbox.sh); empty until set up.
+  # Names only: the mailbox's secret is read from Key Vault by deploy-review.sh.
+  INTAKE_MAILBOX: ${{ vars.INTAKE_MAILBOX }}
+  INTAKE_MAILBOX_MILESTONE: ${{ vars.INTAKE_MAILBOX_MILESTONE }}
+  GRAPH_TENANT_ID: ${{ vars.GRAPH_TENANT_ID }}
+  GRAPH_CLIENT_ID: ${{ vars.GRAPH_CLIENT_ID }}
 
 jobs:
   publish:

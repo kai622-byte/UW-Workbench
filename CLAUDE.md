@@ -11,7 +11,7 @@ make services               # only PostgreSQL and Azurite (scripts/local-postgre
 make seed | make reseed     # migrate + seed if empty | wipe and seed again
 make api | make web         # run API / web app on the host
 make inbox                  # render sample broker emails to synth/out/inbox, to upload on the Intake page
-make poll                   # take in .eml files waiting in .local/mailbox (stand-in for the mailbox)
+make poll                   # check the mailbox once: INTAKE_MAILBOX through Graph, else .local/mailbox
 make eval                   # accuracy per field from recorded model responses (CI runs this)
 make eval-record            # same, calling the model for anything not recorded (needs ANTHROPIC_API_KEY)
                             # or GitHub Actions, "Measure extraction accuracy" (key from Key Vault)
@@ -70,4 +70,4 @@ Python tests need PostgreSQL with PostGIS on localhost:5432 and use the `workben
 - **Winnability comes from recorded outcomes** (plan section 9b): quoted and bound counts by broker and other cuts, over the last 24 months by default, shown with their counts and adjusted for small samples. Past outcomes are imported from the carrier's existing system. Do not invent a win probability from anything else.
 - Renewals are in scope (milestone 5). Billing, endorsements, issuance and claims are not.
 - Verify user-facing changes in a real browser against the running stack (Playwright is available), not only with unit tests.
-- **Review links** (README, "Review links"): every push to a milestone branch (`m<N>-…`) publishes `uw-workbench-m<N>` on Azure through `.github/workflows/review-link.yml`, and its browser tests (`web/e2e`) run against a throwaway twin with no API key. Post the link from the run summary to the owner. Anything a review link needs at start-up is a setting with an off default (`INTAKE_RESUME_ON_START`, `SAMPLE_INBOX_ON_FIRST_START`), switched on in `infra/azure/deploy-review.sh`. Secrets come only from Key Vault through that script; never put one in the workflow or a repository variable.
+- **Review links** (README, "Review links"): every push to a milestone branch (`m<N>-…`) publishes `uw-workbench-m<N>` on Azure through `.github/workflows/review-link.yml`, and its browser tests (`web/e2e`) run against a throwaway twin with no API key. Post the link from the run summary to the owner. Anything a review link needs at start-up is a setting with an off default (`INTAKE_RESUME_ON_START`, `SAMPLE_INBOX_ON_FIRST_START`), switched on in `infra/azure/deploy-review.sh`. Secrets come only from Key Vault through that script; never put one in the workflow or a repository variable. The central mailbox (`infra/azure/setup-mailbox.sh`) is watched by a scheduled Container Apps job from one milestone's link only (`INTAKE_MAILBOX_MILESTONE`); synthetic email only.
