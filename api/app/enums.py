@@ -129,3 +129,11 @@ class ActorType(StrEnum):
     USER = "user"
     SYSTEM = "system"  # deterministic code: pipeline stages, rules, seeding
     MODEL = "model"  # a language model; details carry model and prompt version
+
+
+class Theme(StrEnum):
+    """How a person wants the screens shown. Saved on their account."""
+
+    LIGHT = "light"
+    DARK = "dark"
+    DEVICE = "device"  # match the light or dark setting of the device in use

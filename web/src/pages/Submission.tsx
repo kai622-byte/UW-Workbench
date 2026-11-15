@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, FileText, TriangleAlert } from "lucide-react";
+import { ArrowLeft, FileText } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 
 import { StageBadge } from "@/components/StageBadge";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Marked, Notice, NoticeList, Tag, Working } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
   Table,
@@ -25,11 +25,12 @@ import {
   formatNumber,
   label,
 } from "@/lib/format";
+import { attentionMark, runMark } from "@/lib/status";
 
 function Field({ name, children }: { name: string; children: ReactNode }) {
   return (
     <div>
-      <dt className="text-xs text-muted-foreground">{name}</dt>
+      <dt className="text-xs text-faint">{name}</dt>
       <dd className="mt-0.5">{children}</dd>
     </div>
   );
@@ -56,14 +57,20 @@ export function SubmissionPage() {
     onSuccess: changed,
   });
 
-  if (submission.isPending) return <p className="text-muted-foreground">Loading…</p>;
+  if (submission.isPending) {
+    return (
+      <p className="text-muted-foreground">
+        <Working>Loading…</Working>
+      </p>
+    );
+  }
   if (submission.isError) {
     return (
       <div>
         <BackLink />
-        <p role="alert" className="mt-4 text-destructive">
+        <Notice kind="failed" role="alert" className="mt-4">
           {submission.error.message}
-        </p>
+        </Notice>
       </div>
     );
   }
@@ -82,14 +89,14 @@ export function SubmissionPage() {
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-semibold tracking-tight">{s.insured.legal_name}</h1>
+            <h1 className="text-xl font-medium tracking-tight">{s.insured.legal_name}</h1>
             <StageBadge stage={s.stage} label={s.stage_label} />
           </div>
           <p className="mt-1 text-muted-foreground">
             {s.reference} · in this stage for {formatDuration(s.stage_entered_at)}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {can("claim") && (
             <Button onClick={() => claim.mutate()} disabled={claim.isPending}>
               Assign to me
@@ -105,9 +112,9 @@ export function SubmissionPage() {
         </div>
       </header>
       {actionError && (
-        <p role="alert" className="text-destructive">
+        <Notice kind="failed" role="alert">
           {actionError.message}
-        </p>
+        </Notice>
       )}
 
       <Card>
@@ -116,9 +123,7 @@ export function SubmissionPage() {
             <Field name="Lines">
               <div className="flex flex-wrap gap-1">
                 {s.lines.map((line) => (
-                  <Badge key={line} variant="outline">
-                    {label(line)}
-                  </Badge>
+                  <Tag key={line}>{label(line)}</Tag>
                 ))}
               </div>
             </Field>
@@ -127,23 +132,21 @@ export function SubmissionPage() {
             </Field>
             <Field name="Assigned underwriter">
               {s.assigned_underwriter?.name ?? (
-                <span className="text-muted-foreground">Unassigned</span>
+                <span className="text-faint">Unassigned</span>
               )}
             </Field>
             <Field name="Received">{formatDateTime(s.received_at)}</Field>
             <Field name="Broker">
               {s.broker.name}
               {!s.broker.appointed && (
-                <Badge variant="secondary" className="ml-2">
-                  Not appointed
-                </Badge>
+                <Tag className="ml-2">Not appointed</Tag>
               )}
             </Field>
             <Field name="Producer">
               {s.producer ? (
                 <>
                   {s.producer.name}
-                  <span className="block text-xs text-muted-foreground">{s.producer.email}</span>
+                  <span className="block text-xs text-faint">{s.producer.email}</span>
                 </>
               ) : (
                 "-"
@@ -151,13 +154,13 @@ export function SubmissionPage() {
             </Field>
             <Field name="Industry">
               {s.insured.industry_description ?? "-"}
-              <span className="block text-xs text-muted-foreground">
+              <span className="block text-xs text-faint">
                 NAICS {s.insured.industry_code ?? "-"}
               </span>
             </Field>
             <Field name="Prior carrier">{s.prior_carrier ?? "-"}</Field>
             <Field name="Insured address">
-              {s.insured.street ?? <span className="text-muted-foreground">Not yet read</span>}
+              {s.insured.street ?? <span className="text-faint">Not yet read</span>}
               {s.insured.city && (
                 <span className="block">
                   {s.insured.city}, {s.insured.state} {s.insured.postal_code}
@@ -171,7 +174,7 @@ export function SubmissionPage() {
             {coverage.property && (
               <Field name="Property deductible">
                 {formatMoney(coverage.property.deductible)}
-                <span className="block text-xs text-muted-foreground">
+                <span className="block text-xs text-faint">
                   {label(coverage.property.valuation)}
                 </span>
               </Field>
@@ -179,7 +182,7 @@ export function SubmissionPage() {
             {coverage.general_liability && (
               <Field name="Liability limits requested">
                 {formatMoney(coverage.general_liability.each_occurrence)} each occurrence
-                <span className="block text-xs text-muted-foreground">
+                <span className="block text-xs text-faint">
                   {formatMoney(coverage.general_liability.general_aggregate)} aggregate
                 </span>
               </Field>
@@ -193,7 +196,7 @@ export function SubmissionPage() {
           <CardTitle>Documents and extracted values</CardTitle>
           <Link
             to={`/submissions/${id}/review`}
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-primary underline-offset-4 hover:underline"
+            className="link inline-flex items-center gap-1.5"
           >
             <FileText className="size-4" aria-hidden />
             Review values against their source
@@ -216,19 +219,21 @@ export function SubmissionPage() {
                 const failed = run?.findings.filter((f) => f.severity === "error").length ?? 0;
                 return (
                   <li key={document.id} className="flex flex-wrap items-center gap-2">
-                    <Badge variant="outline">{label(document.type)}</Badge>
-                    {document.filename}
+                    <Tag>{label(document.type)}</Tag>
+                    <span className="min-w-0 break-all">{document.filename}</span>
                     <span className="text-xs text-muted-foreground">
-                      {!run
-                        ? "not read"
-                        : run.status === "succeeded"
-                          ? `${run.value_count} values read by ${run.provider}`
-                          : `not read: ${run.error}`}
+                      {!run ? (
+                        "not read"
+                      ) : run.status === "succeeded" ? (
+                        `${run.value_count} values read by ${run.provider}`
+                      ) : (
+                        <Marked kind={runMark(run)}>not read: {run.error}</Marked>
+                      )}
                     </span>
                     {failed > 0 && (
-                      <Badge variant="danger">
+                      <Tag kind="failed">
                         {failed} check{failed === 1 ? "" : "s"} failed
-                      </Badge>
+                      </Tag>
                     )}
                   </li>
                 );
@@ -236,14 +241,11 @@ export function SubmissionPage() {
             </ul>
           )}
           {s.attention.length > 0 && (
-            <ul aria-label="Disagreements between documents" className="space-y-0.5 text-destructive">
-              {s.attention.map((item, index) => (
-                <li key={index}>
-                  <TriangleAlert className="mr-1 inline size-3.5" aria-hidden />
-                  {item.message}
-                </li>
-              ))}
-            </ul>
+            <NoticeList
+              aria-label="Disagreements between documents"
+              className="space-y-0.5"
+              items={s.attention.map((item) => ({ kind: attentionMark(item), text: item.message }))}
+            />
           )}
         </CardContent>
       </Card>
@@ -280,7 +282,7 @@ export function SubmissionPage() {
                   </TableCell>
                   <TableCell>
                     {location.street}
-                    <span className="block text-xs text-muted-foreground">
+                    <span className="block text-xs text-faint">
                       {location.city}, {location.state} {location.postal_code}
                     </span>
                   </TableCell>
@@ -385,7 +387,11 @@ export function SubmissionPage() {
         </CardHeader>
         <CardContent className="space-y-4">
           {can("add_note") && <NoteForm submissionId={id} onAdded={() => changed()} />}
-          {activity.isPending && <p className="text-muted-foreground">Loading…</p>}
+          {activity.isPending && (
+            <p className="text-muted-foreground">
+              <Working>Loading…</Working>
+            </p>
+          )}
           <ol className="space-y-3">
             {activity.data?.map((event) => (
               <ActivityItem key={event.id} event={event} />
@@ -446,22 +452,22 @@ function NoteForm({ submissionId, onAdded }: { submissionId: string; onAdded: ()
     if (text.trim()) add.mutate();
   }
   return (
-    <form onSubmit={submit} className="flex items-start gap-2">
+    <form onSubmit={submit} className="flex flex-wrap items-start gap-2">
       <textarea
         aria-label="Note"
         placeholder="Add a note to the file"
         rows={2}
         value={text}
         onChange={(event) => setText(event.target.value)}
-        className="min-h-9 flex-1 rounded-md border border-input bg-card px-3 py-2 text-sm shadow-xs outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        className="min-h-9 flex-1 rounded-md border border-input bg-card px-3 py-2 text-sm outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ring"
       />
       <Button type="submit" variant="outline" disabled={!text.trim() || add.isPending}>
         Add note
       </Button>
       {add.error && (
-        <p role="alert" className="text-destructive">
+        <Notice kind="failed" role="alert">
           {add.error.message}
-        </p>
+        </Notice>
       )}
     </form>
   );
@@ -470,22 +476,22 @@ function NoteForm({ submissionId, onAdded }: { submissionId: string; onAdded: ()
 function ActivityItem({ event }: { event: ActivityEvent }) {
   const note = typeof event.details.note === "string" ? event.details.note : null;
   return (
-    <li className="flex gap-3">
+    <li className="flex gap-3 animate-enter">
       <span
         aria-hidden
         className={
           event.actor_type === "user"
-            ? "mt-1.5 size-2 shrink-0 rounded-full bg-primary"
+            ? "mt-1.5 size-2 shrink-0 rounded-full bg-foreground"
             : "mt-1.5 size-2 shrink-0 rounded-full border border-muted-foreground"
         }
       />
       <div className="min-w-0">
         <p>
-          <span className="font-medium">{event.actor_name}</span>
+          <span>{event.actor_name}</span>
           {event.actor_type !== "user" && (
-            <span className="text-muted-foreground"> ({event.actor_type})</span>
+            <span className="text-faint"> ({event.actor_type})</span>
           )}
-          <span className="text-muted-foreground"> · {formatDateTime(event.occurred_at)}</span>
+          <span className="text-faint"> · {formatDateTime(event.occurred_at)}</span>
         </p>
         <p className="text-muted-foreground">{event.summary}</p>
         {note && <p className="mt-1 rounded-md bg-muted px-3 py-2">{note}</p>}

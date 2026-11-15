@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
+import { Notice } from "@/components/ui/marks";
 import type { Sheet } from "@/lib/api";
 import { columnLetter, parseCell } from "@/lib/locate";
 import { cn } from "@/lib/utils";
@@ -38,7 +39,7 @@ export function SheetViewer({ sheets, cell }: { sheets: Sheet[]; cell: string | 
             className={cn(
               "rounded-md border px-2 py-1 text-xs",
               sheet.name === active.name
-                ? "border-primary bg-primary text-primary-foreground"
+                ? "border-transparent bg-accent text-foreground"
                 : "bg-card hover:bg-accent",
             )}
           >
@@ -76,7 +77,7 @@ export function SheetViewer({ sheets, cell }: { sheets: Sheet[]; cell: string | 
                       data-testid={here ? "source-highlight" : undefined}
                       className={cn(
                         "border-t border-l px-2 py-1 whitespace-nowrap",
-                        here && "bg-highlight/45 font-medium ring-2 ring-highlight ring-inset",
+                        here && "bg-highlight/45 ring-2 ring-highlight ring-inset",
                       )}
                     >
                       {row[column] ?? ""}
@@ -89,7 +90,9 @@ export function SheetViewer({ sheets, cell }: { sheets: Sheet[]; cell: string | 
         </table>
       </div>
       {target && !marked && (
-        <p className="mt-2 text-xs text-destructive">Sheet {target.sheet} was not found.</p>
+        <Notice kind="failed" className="mt-2 text-xs">
+          Sheet {target.sheet} was not found.
+        </Notice>
       )}
     </div>
   );

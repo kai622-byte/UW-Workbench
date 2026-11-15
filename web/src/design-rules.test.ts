@@ -1,0 +1,198 @@
+/*
+ * The design rules, checked on every build (make check, CI). See CLAUDE.md, "Web", and
+ * plan section 11, M1b. It fails when a screen uses:
+ *   - a colour, shadow or gradient outside the theme in src/index.css;
+ *   - one of the four mark colours outside the shared marks (src/components/ui/marks.tsx);
+ *   - bold text;
+ *   - text or marks below WCAG AA contrast, in the light or the dark theme.
+ */
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
+
+import { describe, expect, it } from "vitest";
+
+const SRC = join(__dirname);
+const CSS = readFileSync(join(SRC, "index.css"), "utf8");
+const MARKS_FILE = "components/ui/marks.tsx";
+
+function sourceFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return sourceFiles(path);
+    if (!/\.(ts|tsx)$/.test(entry.name) || /\.test\.tsx?$/.test(entry.name)) return [];
+    return [path];
+  });
+}
+const FILES = sourceFiles(SRC).map((path) => ({
+  name: relative(SRC, path),
+  text: readFileSync(path, "utf8"),
+}));
+
+// -- the rules, as detectors over source text ---------------------------------------
+
+const PALETTE_NAMES =
+  "slate|gray|grey|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|white|black";
+const UTILITIES = "bg|text|border|ring|outline|fill|stroke|divide|decoration|placeholder|caret|accent|from|via|to";
+
+const RULES: { name: string; pattern: RegExp; allowedIn?: string[] }[] = [
+  { name: "a colour written out (use a theme token)", pattern: /#[0-9a-fA-F]{3,8}\b|\b(rgba?|hsla?|oklch|oklab|lab|lch|color-mix)\(/ },
+  { name: "a Tailwind palette colour (use a theme token)", pattern: new RegExp(`\\b(${UTILITIES})-(${PALETTE_NAMES})(-\\d+)?\\b`) },
+  { name: "an arbitrary colour value", pattern: /-\[(#|rgb|hsl|oklch|color:|var\()/ },
+  { name: "a colour in an inline style", pattern: /style=\{\{[^}]*\b(color|background\w*|fill|stroke|borderColor)\s*:/ },
+  { name: "a retired colour token", pattern: /\b(text|bg|border|ring|fill|stroke)-(destructive|warning|success|sidebar[\w-]*)\b/ },
+  { name: "a shadow", pattern: /(^|[\s"'`:])(drop-)?shadow(-[\w-]+)?(?=[\s"'`]|$)|boxShadow|box-shadow/m },
+  { name: "a gradient", pattern: /\bbg-(linear|radial|conic|gradient)|gradient\(/ },
+  { name: "bold text", pattern: /\bfont-(semibold|bold|extrabold|black)\b|<(b|strong)[\s>]|fontWeight/ },
+  {
+    name: "a mark colour outside the shared marks",
+    pattern: /mark-(ochre|ultramarine|sienna|vermilion)/,
+    allowedIn: [MARKS_FILE],
+  },
+];
+
+function breaches(text: string, name = "sample"): string[] {
+  return RULES.filter((rule) => !rule.allowedIn?.includes(name) && rule.pattern.test(text)).map(
+    (rule) => rule.name,
+  );
+}
+
+describe("design rules in the source", () => {
+  it("catch what they are meant to catch", () => {
+    // So a broken pattern cannot let everything through.
+    expect(breaches('className="text-[#ff0000]"')).toContain("a colour written out (use a theme token)");
+    expect(breaches('className="bg-amber-50 text-amber-900"')).toContain("a Tailwind palette colour (use a theme token)");
+    expect(breaches('className="text-white"')).toContain("a Tailwind palette colour (use a theme token)");
+    expect(breaches('style={{ color: "red" }}')).toContain("a colour in an inline style");
+    expect(breaches('className="text-destructive"')).toContain("a retired colour token");
+    expect(breaches('className="rounded-lg shadow-xs"')).toContain("a shadow");
+    expect(breaches('className="shadow"')).toContain("a shadow");
+    expect(breaches('className="bg-linear-to-r"')).toContain("a gradient");
+    expect(breaches('className="font-semibold"')).toContain("bold text");
+    expect(breaches("<strong>x</strong>")).toContain("bold text");
+    expect(breaches('className="fill-mark-ochre"')).toContain("a mark colour outside the shared marks");
+    expect(breaches('className="fill-mark-ochre"', MARKS_FILE)).toEqual([]);
+    // Ordinary utilities pass.
+    expect(breaches('className="text-xs text-muted-foreground border-b bg-accent ring-2 font-medium"')).toEqual([]);
+  });
+
+  it.each(FILES.map((file) => [file.name, file.text]))("%s follows them", (name, text) => {
+    const found = text
+      .split("\n")
+      .flatMap((line, index) =>
+        breaches(line, name).map((rule) => `line ${index + 1}: ${rule}: ${line.trim()}`),
+      );
+    expect(found).toEqual([]);
+  });
+
+  it("keep shadows, gradients and bold out of the stylesheet", () => {
+    expect(CSS).not.toMatch(/box-shadow|gradient\(/);
+    expect(CSS).not.toMatch(/font-weight:\s*(bold|[6-9]00)/);
+  });
+});
+
+// -- the palettes and their contrast --------------------------------------------------
+
+type Palette = { [token: string]: string };
+
+function block(selector: string): Palette {
+  const start = CSS.indexOf(selector);
+  expect(start, `${selector} in index.css`).toBeGreaterThanOrEqual(0);
+  const body = CSS.slice(CSS.indexOf("{", start) + 1, CSS.indexOf("}", start));
+  const raw: Palette = {};
+  for (const [, name = "", value = ""] of body.matchAll(/--([\w-]+):\s*([^;]+);/g)) raw[name] = value.trim();
+  return raw;
+}
+
+function resolve(raw: Palette): Palette {
+  const out: Palette = {};
+  for (const [name, value] of Object.entries(raw)) {
+    const reference = /^var\(--([\w-]+)\)$/.exec(value);
+    out[name] = reference ? (raw[reference[1] ?? ""] ?? value) : value;
+  }
+  return out;
+}
+
+const THEMES: Record<string, Palette> = {
+  light: resolve(block(':root[data-theme="light"]')),
+  dark: resolve(block(':root[data-theme="dark"]')),
+};
+
+function rgb(hex: string | undefined): [number, number, number] {
+  const match = /^#([0-9a-f]{6})$/i.exec(hex ?? "");
+  if (!match) throw new Error(`not a six-digit colour: ${hex}`);
+  const n = parseInt(match[1] ?? "", 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function luminance([r, g, b]: [number, number, number]): number {
+  const channel = (value: number) => {
+    const c = value / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+}
+
+function contrast(a: [number, number, number], b: [number, number, number]): number {
+  const [x, y] = [luminance(a), luminance(b)];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+
+type Rgb = [number, number, number];
+
+function blend(top: string | undefined, alpha: number, under: string | undefined): Rgb {
+  const [t, u] = [rgb(top), rgb(under)];
+  const mix = (a: number, b: number) => Math.round(a * alpha + b * (1 - alpha));
+  return [mix(t[0], u[0]), mix(t[1], u[1]), mix(t[2], u[2])];
+}
+
+const COLOUR_TOKENS = [
+  "background", "foreground", "muted-foreground", "faint", "card", "muted", "accent",
+  "border", "input", "primary", "primary-foreground", "ring", "paper", "highlight",
+  "mark-ochre", "mark-ultramarine", "mark-sienna", "mark-vermilion",
+]; // prettier-ignore
+const MARKS = ["mark-ochre", "mark-ultramarine", "mark-sienna", "mark-vermilion"];
+const TEXT = ["foreground", "muted-foreground", "faint"];
+const SURFACES = ["background", "card", "muted", "accent"];
+
+describe.each(Object.entries(THEMES))("the %s theme", (_, theme) => {
+  const ratio = (a: string, b: string) => contrast(rgb(theme[a]), rgb(theme[b]));
+
+  it("defines every colour token as a plain colour", () => {
+    for (const token of COLOUR_TOKENS) expect(theme[token], token).toMatch(/^#[0-9a-f]{6}$/i);
+  });
+
+  it("is monochrome apart from the marks and the source highlight", () => {
+    for (const token of COLOUR_TOKENS.filter((t) => !MARKS.includes(t) && t !== "highlight")) {
+      const [r, g, b] = rgb(theme[token]);
+      // Warm greys are allowed a slight tint.
+      expect(Math.max(r, g, b) - Math.min(r, g, b), token).toBeLessThanOrEqual(16);
+    }
+  });
+
+  it.each(TEXT.flatMap((text) => SURFACES.map((surface) => [text, surface])))(
+    "%s text reads on %s (4.5:1)",
+    (text, surface) => expect(ratio(text, surface)).toBeGreaterThanOrEqual(4.5),
+  );
+
+  it("the dark button's text reads on it (4.5:1)", () => {
+    expect(ratio("primary-foreground", "primary")).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(MARKS.flatMap((mark) => SURFACES.map((surface) => [mark, surface])))(
+    "the %s mark stands out on %s (3:1)",
+    (mark, surface) => expect(ratio(mark, surface)).toBeGreaterThanOrEqual(3),
+  );
+
+  it("field borders stand out (3:1)", () => {
+    for (const surface of ["background", "card"]) {
+      expect(ratio("input", surface), surface).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("text over the source highlight still reads (4.5:1)", () => {
+    for (const surface of ["card", "accent"]) {
+      const under = blend(theme["highlight"], 0.45, theme[surface]);
+      expect(contrast(rgb(theme["foreground"]), under), surface).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+});

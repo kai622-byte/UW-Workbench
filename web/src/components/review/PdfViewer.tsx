@@ -2,6 +2,7 @@ import { getDocument, GlobalWorkerOptions, Util, type PDFDocumentProxy } from "p
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { Marked, Notice, Working } from "@/components/ui/marks";
 import { locate, type Box, type TextRun } from "@/lib/locate";
 
 GlobalWorkerOptions.workerSrc = workerUrl;
@@ -35,12 +36,18 @@ export function PdfViewer({ data, highlight }: { data: ArrayBuffer; highlight: P
 
   if (error) {
     return (
-      <p role="alert" className="p-4 text-destructive">
+      <Notice kind="failed" role="alert" className="p-4">
         This PDF could not be displayed: {error}
+      </Notice>
+    );
+  }
+  if (!pdf) {
+    return (
+      <p className="p-4 text-muted-foreground">
+        <Working>Loading document…</Working>
       </p>
     );
   }
-  if (!pdf) return <p className="p-4 text-muted-foreground">Loading document…</p>;
   const shown = Math.min(pdf.numPages, MAX_PAGES);
   return (
     <div className="space-y-3 p-3">
@@ -137,7 +144,7 @@ function PdfPage(props: { pdf: PDFDocumentProxy; number: number; highlight: PdfH
   return (
     <div ref={frame} data-page={number}>
       <div
-        className="relative mx-auto bg-white shadow-sm ring-1 ring-border"
+        className="relative mx-auto bg-paper ring-1 ring-border"
         style={rendered ? { width: rendered.width, height: rendered.height } : undefined}
       >
         <canvas ref={canvas} aria-label={`Page ${number}`} />
@@ -159,7 +166,10 @@ function PdfPage(props: { pdf: PDFDocumentProxy; number: number; highlight: PdfH
       <p className="mt-1 text-center text-xs text-muted-foreground">
         Page {number} of {pdf.numPages}
         {highlight && rendered && boxes.length === 0 && (
-          <span className="text-destructive"> · the quoted text was not found on this page</span>
+          <>
+            {" · "}
+            <Marked kind="failed">the quoted text was not found on this page</Marked>
+          </>
         )}
       </p>
     </div>

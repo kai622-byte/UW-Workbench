@@ -25,7 +25,10 @@ export interface Me extends UserSummary {
   authority_limits: AuthorityLimit[];
   organisation: { id: string; name: string };
   permissions: string[];
+  /** Light, dark or match the device; saved on the account. Absent from older answers. */
+  theme?: ThemeChoice;
 }
+export type ThemeChoice = "light" | "dark" | "device";
 export interface DevUser {
   email: string;
   name: string;
@@ -473,6 +476,8 @@ export const api = {
   devUsers: () => request<DevUser[]>("/auth/dev-users"),
   devLogin: (email: string) => post<Session>("/auth/dev-login", { email }),
   me: () => request<Me>("/me"),
+  updateMe: (changes: { theme: ThemeChoice }) =>
+    request<Me>("/me", { method: "PATCH", body: JSON.stringify(changes) }),
   submissions: (query: QueueQuery) =>
     request<SubmissionPage>(`/submissions${queryString(query)}`),
   queueFilters: () => request<QueueFilters>("/submissions/filters"),

@@ -15,7 +15,7 @@ from app.auth.permissions import permissions_for
 from app.auth.tokens import issue_token
 from app.config import get_settings
 from app.models import Organisation, User
-from app.schemas import AuthConfig, DevLoginRequest, DevUser, Me, TokenResponse
+from app.schemas import AuthConfig, DevLoginRequest, DevUser, Me, MeUpdate, TokenResponse
 
 router = APIRouter(tags=["auth"])
 
@@ -31,6 +31,7 @@ def _me(db: DbSession, user: User) -> Me:
         authority_limits=user.authority_limits,
         organisation=organisation,
         permissions=[p.value for p in permissions_for(user.role_keys)],
+        theme=user.theme,
     )
 
 
@@ -65,4 +66,13 @@ def dev_login(body: DevLoginRequest, db: DbSession) -> TokenResponse:
 
 @router.get("/me")
 def me(db: DbSession, user: CurrentUser) -> Me:
+    return _me(db, user)
+
+
+@router.patch("/me")
+def update_me(body: MeUpdate, db: DbSession, user: CurrentUser) -> Me:
+    """Change your own display setting: light, dark or match the device. A preference
+    about how screens look, not a change to any record, so it is not in the activity log."""
+    user.theme = body.theme
+    db.commit()
     return _me(db, user)

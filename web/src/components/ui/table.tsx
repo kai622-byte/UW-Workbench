@@ -20,7 +20,7 @@ function TableBody({ className, ...props }: ComponentProps<"tbody">) {
 
 function TableRow({ className, ...props }: ComponentProps<"tr">) {
   return (
-    <tr className={cn("border-b transition-colors hover:bg-muted/60", className)} {...props} />
+    <tr className={cn("border-b transition-colors hover:bg-muted/60 animate-enter", className)} {...props} />
   );
 }
 
@@ -28,7 +28,7 @@ function TableHead({ className, ...props }: ComponentProps<"th">) {
   return (
     <th
       className={cn(
-        "h-9 px-3 text-left align-middle text-xs font-medium whitespace-nowrap text-muted-foreground",
+        "h-9 px-3 text-left align-middle text-xs font-normal whitespace-nowrap text-muted-foreground",
         className,
       )}
       {...props}

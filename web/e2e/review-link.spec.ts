@@ -182,3 +182,38 @@ test("an uploaded email is stored and, with no model, waits for a person", async
     page.getByRole("row").filter({ hasText: "Netherby Supply Co." }),
   ).toHaveCount(0);
 });
+
+test("light or dark is saved on the account and kept for the sign-in page", async ({
+  page,
+}) => {
+  const theme = () =>
+    page.evaluate(() => document.documentElement.dataset.theme);
+  await page.emulateMedia({ colorScheme: "light" });
+  await signIn(page, "Halima Osei");
+  const choice = page.getByLabel("Theme");
+  await choice.selectOption({ label: "Light" });
+  await expect.poll(theme).toBe("light");
+
+  const saved = page.waitForResponse(
+    (response) => response.url().endsWith("/api/me") && response.request().method() === "PATCH",
+  );
+  await choice.selectOption({ label: "Dark" });
+  await expect.poll(theme).toBe("dark");
+  expect((await saved).ok()).toBe(true);
+  // It is on the account, not only in this browser.
+  await page.evaluate(() => localStorage.removeItem("uw-theme"));
+  await page.reload();
+  await expect(page.getByLabel("Theme")).toHaveValue("dark");
+  await expect.poll(theme).toBe("dark");
+
+  // Signed out, the sign-in page keeps the last choice made in this browser.
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByText(/Development sign-in/)).toBeVisible();
+  await expect.poll(theme).toBe("dark");
+
+  // Leave the account as it was.
+  await page.getByText("Halima Osei", { exact: true }).click();
+  await page.getByLabel("Theme").selectOption({ label: "Match my device" });
+  await expect(page.getByLabel("Theme")).toHaveValue("device");
+  await expect.poll(theme).toBe("light");
+});

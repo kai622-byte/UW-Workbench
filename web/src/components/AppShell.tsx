@@ -2,8 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 import { Inbox, ListChecks, LogOut } from "lucide-react";
 import { NavLink, Outlet } from "react-router";
 
-import { api } from "@/lib/api";
+import { MarkIcon, Marked } from "@/components/ui/marks";
+import { NativeSelect } from "@/components/ui/native-select";
+import { api, type ThemeChoice } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { THEME_CHOICES, useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
 // Screens are added here as their milestones land (clearance, referrals, portfolio…).
@@ -14,6 +17,7 @@ const NAVIGATION = [
 
 export function AppShell() {
   const { user, signOut } = useAuth();
+  const theme = useTheme();
   // How many emails are waiting for a person, shown beside the intake link.
   const waiting = useQuery({
     queryKey: ["emails", "waiting"],
@@ -24,53 +28,76 @@ export function AppShell() {
   if (!user) return null;
   const counts: Record<string, number | undefined> = { "/intake": waiting.data?.needs_review };
   return (
-    <div className="flex min-h-screen">
-      <aside className="sticky top-0 flex h-screen w-56 shrink-0 flex-col bg-sidebar text-sidebar-foreground">
-        <div className="px-4 py-5">
-          <p className="text-sm font-semibold tracking-tight">Underwriting workbench</p>
-          <p className="mt-0.5 text-xs text-sidebar-muted">{user.organisation.name}</p>
+    <div className="flex min-h-screen flex-col md:flex-row">
+      {/* A sidebar on a wide screen; on a phone, a bar on top and the account at the foot. */}
+      <aside className="contents md:sticky md:top-0 md:flex md:h-screen md:w-56 md:shrink-0 md:flex-col md:border-r">
+        <div className="border-b md:flex md:flex-1 md:flex-col md:border-b-0">
+          <div className="px-4 pt-4 pb-2 md:pt-5 md:pb-4">
+            <p className="font-medium">Underwriting workbench</p>
+            <p className="mt-0.5 text-xs text-faint">{user.organisation.name}</p>
+          </div>
+          <nav aria-label="Main" className="flex gap-1 px-2 pb-2 md:flex-col md:gap-0.5">
+            {NAVIGATION.map(({ to, label, icon: Icon }) => (
+              <NavLink
+                key={to}
+                to={to}
+                className={({ isActive }) =>
+                  cn(
+                    "flex items-center gap-2 rounded-md px-2 py-1.5 text-muted-foreground hover:bg-accent hover:text-foreground",
+                    isActive && "bg-accent text-foreground",
+                  )
+                }
+              >
+                <Icon className="size-4" aria-hidden />
+                {label}
+                {counts[to] ? (
+                  <span
+                    aria-label={`${counts[to]} waiting`}
+                    className="ml-auto inline-flex items-center gap-1.5 pl-1 text-xs"
+                  >
+                    <MarkIcon kind="waiting" className="size-2.5" />
+                    {counts[to]}
+                  </span>
+                ) : null}
+              </NavLink>
+            ))}
+          </nav>
         </div>
-        <nav aria-label="Main" className="flex-1 px-2">
-          {NAVIGATION.map(({ to, label, icon: Icon }) => (
-            <NavLink
-              key={to}
-              to={to}
-              className={({ isActive }) =>
-                cn(
-                  "flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-sidebar-muted hover:bg-sidebar-accent hover:text-sidebar-foreground",
-                  isActive && "bg-sidebar-accent text-sidebar-foreground",
-                )
-              }
-            >
-              <Icon className="size-4" aria-hidden />
-              {label}
-              {counts[to] ? (
-                <span
-                  aria-label={`${counts[to]} waiting`}
-                  className="ml-auto rounded-full bg-sidebar-accent px-1.5 text-xs text-sidebar-foreground"
-                >
-                  {counts[to]}
-                </span>
-              ) : null}
-            </NavLink>
-          ))}
-        </nav>
-        <div className="border-t border-white/10 p-3">
-          <p className="truncate text-sm font-medium">{user.name}</p>
-          <p className="truncate text-xs text-sidebar-muted">
+        <div className="order-last border-t p-3 md:order-none">
+          <p className="truncate">{user.name}</p>
+          <p className="truncate text-xs text-faint">
             {user.roles.map((role) => role.name).join(", ")}
           </p>
+          <label className="mt-3 block text-xs">
+            <span className="mb-1 block text-faint">Theme</span>
+            <NativeSelect
+              aria-label="Theme"
+              value={theme.choice}
+              onChange={(event) => theme.setChoice(event.target.value as ThemeChoice)}
+            >
+              {THEME_CHOICES.map((choice) => (
+                <option key={choice.value} value={choice.value}>
+                  {choice.label}
+                </option>
+              ))}
+            </NativeSelect>
+          </label>
+          {theme.error && (
+            <p role="alert" className="mt-1 text-xs">
+              <Marked kind="failed">The theme was not saved: {theme.error.message}</Marked>
+            </p>
+          )}
           <button
             type="button"
             onClick={signOut}
-            className="mt-2 flex items-center gap-1.5 rounded text-xs text-sidebar-muted hover:text-sidebar-foreground"
+            className="mt-3 flex items-center gap-1.5 rounded text-xs text-muted-foreground hover:text-foreground"
           >
             <LogOut className="size-3.5" aria-hidden />
             Sign out
           </button>
         </div>
       </aside>
-      <main className="min-w-0 flex-1 px-6 py-5">
+      <main className="min-w-0 flex-1 px-4 py-5 md:px-6">
         <Outlet />
       </main>
     </div>

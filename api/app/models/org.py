@@ -8,7 +8,7 @@ from decimal import Decimal
 from sqlalchemy import Boolean, ForeignKey, Numeric, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.enums import AuthorityKind, Line, RoleKey
+from app.enums import AuthorityKind, Line, RoleKey, Theme
 from app.models.base import Base, IdMixin, TenantMixin, TimestampMixin, text_enum
 
 
@@ -51,6 +51,10 @@ class User(Base, IdMixin, TenantMixin, TimestampMixin):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     # Subject claim from the identity provider once OpenID Connect replaces the dev login (M8).
     external_subject: Mapped[str | None] = mapped_column(String(255), unique=True)
+    # Light, dark or whatever the device is set to; follows the person to any device.
+    theme: Mapped[Theme] = mapped_column(
+        text_enum(Theme, "theme"), default=Theme.DEVICE, server_default=Theme.DEVICE.value
+    )
 
     # Read-only: grant a role by adding a UserRole row, which carries the organisation.
     roles: Mapped[list[Role]] = relationship(secondary="user_role", lazy="selectin", viewonly=True)

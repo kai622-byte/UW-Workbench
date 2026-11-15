@@ -1,32 +1,72 @@
 @import "tailwindcss";
 
-/* Design tokens, in the shape shadcn/ui components expect. */
-:root {
-  --background: oklch(0.985 0.003 200);
-  --foreground: oklch(0.24 0.02 220);
-  --card: oklch(1 0 0);
+/*
+ * The theme. Every colour on every screen comes from here (src/design-rules.test.ts
+ * fails the build otherwise).
+ *
+ * Monochrome by default: black, white and greys, three text shades (foreground,
+ * muted-foreground, faint), flat surfaces with thin borders, no shadows or gradients.
+ * The four mark colours are Le Corbusier's: they mean "look here", appear only on the
+ * shaped icons in src/components/ui/marks.tsx, and always have words beside them.
+ *   ochre dot         waits on the reader
+ *   ultramarine ring  in progress
+ *   sienna diamond    held
+ *   vermilion triangle failed
+ *
+ * <html data-theme="light|dark"> is set before the first paint (index.html) from the
+ * person's choice: light, dark or match the device (src/lib/theme.tsx).
+ */
+:root,
+:root[data-theme="light"] {
+  color-scheme: light;
+  --background: #ffffff;
+  --foreground: #161616;
+  --muted-foreground: #575757;
+  --faint: #656565;
+  --card: #ffffff;
   --card-foreground: var(--foreground);
-  --muted: oklch(0.96 0.006 200);
-  --muted-foreground: oklch(0.5 0.02 220);
-  --border: oklch(0.91 0.008 200);
-  --input: oklch(0.86 0.01 200);
-  --primary: oklch(0.38 0.06 200);
-  --primary-foreground: oklch(0.985 0.003 200);
-  --secondary: oklch(0.95 0.01 200);
-  --secondary-foreground: var(--foreground);
-  --accent: oklch(0.95 0.02 195);
-  --accent-foreground: oklch(0.3 0.06 200);
-  --destructive: oklch(0.52 0.19 27);
-  --warning: oklch(0.55 0.13 70);
-  --success: oklch(0.5 0.11 155);
+  --muted: #f4f4f2;
+  --accent: #ebebe8;
+  --accent-foreground: var(--foreground);
+  --border: #e2e2df;
+  --input: #8a8a86;
+  --primary: #161616;
+  --primary-foreground: #ffffff;
+  --ring: #161616;
+  /* Documents are shown as printed, on white paper, in both themes. */
+  --paper: #ffffff;
   /* The marker over the text a value was read from. */
-  --highlight: oklch(0.86 0.17 95);
-  --ring: oklch(0.55 0.08 200);
-  --sidebar: oklch(0.27 0.035 205);
-  --sidebar-foreground: oklch(0.93 0.01 200);
-  --sidebar-muted: oklch(0.72 0.02 200);
-  --sidebar-accent: oklch(0.34 0.045 203);
-  --radius: 0.5rem;
+  --highlight: #f2cf6b;
+  --mark-ochre: #a8750c;
+  --mark-ultramarine: #2a48b5;
+  --mark-sienna: #994727;
+  --mark-vermilion: #d1361a;
+  --radius: 0.375rem;
+}
+
+/* Warm charcoal, warm off-white text, the marks retuned to glow. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #1d1c1a;
+  --foreground: #f1ede6;
+  --muted-foreground: #c4beb4;
+  --faint: #a29c92;
+  --card: #232220;
+  --card-foreground: var(--foreground);
+  --muted: #2a2926;
+  --accent: #35332f;
+  --accent-foreground: var(--foreground);
+  --border: #3a3834;
+  --input: #7a756d;
+  --primary: #f1ede6;
+  --primary-foreground: #1d1c1a;
+  --ring: #f1ede6;
+  --paper: #ffffff;
+  --highlight: #b8862a;
+  --mark-ochre: #e6b44c;
+  --mark-ultramarine: #8ea5ff;
+  --mark-sienna: #e2906b;
+  --mark-vermilion: #ff6f50;
 }
 
 @theme inline {
@@ -36,34 +76,91 @@
   --color-card-foreground: var(--card-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
+  --color-faint: var(--faint);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-warning: var(--warning);
-  --color-success: var(--success);
+  --color-paper: var(--paper);
   --color-highlight: var(--highlight);
   --color-ring: var(--ring);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-muted: var(--sidebar-muted);
-  --color-sidebar-accent: var(--sidebar-accent);
+  --color-mark-ochre: var(--mark-ochre);
+  --color-mark-ultramarine: var(--mark-ultramarine);
+  --color-mark-sienna: var(--mark-sienna);
+  --color-mark-vermilion: var(--mark-vermilion);
   --radius-sm: calc(var(--radius) - 2px);
   --radius-md: var(--radius);
   --radius-lg: calc(var(--radius) + 2px);
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --animate-enter: enter 180ms ease-in both;
+  --animate-rise: rise 1.2s ease-in-out infinite;
+
+  @keyframes enter {
+    from {
+      opacity: 0;
+      transform: translateY(-2px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes rise {
+    0%,
+    60%,
+    100% {
+      transform: none;
+      opacity: 0.45;
+    }
+    30% {
+      transform: translateY(-3px);
+      opacity: 1;
+    }
+  }
+}
+
+/* Links are underlined, never coloured. */
+@utility link {
+  text-decoration-line: underline;
+  text-decoration-color: var(--faint);
+  text-underline-offset: 4px;
+  &:hover {
+    text-decoration-color: var(--foreground);
+  }
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
+  html {
+    background-color: var(--background);
+  }
   body {
     @apply bg-background text-foreground text-sm antialiased;
+  }
+  /* No bold anywhere: headings, table headers and <b> stay at the body weight or medium. */
+  h1,
+  h2,
+  h3,
+  th,
+  b,
+  strong {
+    font-weight: 500;
+  }
+  input[type="checkbox"] {
+    accent-color: var(--foreground);
+  }
+}
+
+/* With "reduce motion" set on the device, nothing moves. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
   }
 }
