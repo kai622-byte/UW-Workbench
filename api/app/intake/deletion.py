@@ -70,12 +70,20 @@ class Plan:
 
 def refusal(user: User, email: InboundEmail) -> str | None:
     """Why `user` may not delete `email`, or None if they may."""
-    if not has_permission(user.role_keys, Permission.INTAKE_MANAGE):
-        return "Your role does not allow this"
-    if email.uploaded_by_user_id != user.id and not has_permission(
-        user.role_keys, Permission.INTAKE_DELETE_ANY
-    ):
-        return "Only the person who uploaded this email, or a manager, can delete it"
+    if has_permission(user.role_keys, Permission.INTAKE_DELETE_ANY):
+        return None
+    uploader = email.uploaded_by_user_id == user.id
+    if uploader and not has_permission(user.role_keys, Permission.INTAKE_MANAGE):
+        return "Your role no longer allows you to delete emails"
+    if not uploader:
+        if email.uploaded_by is None:
+            return (
+                "Only an underwriting manager can delete an email that was not uploaded by a person"
+            )
+        return (
+            f"Only {email.uploaded_by.name}, who uploaded this email, "
+            "or an underwriting manager can delete it"
+        )
     return None
 
 

@@ -122,6 +122,7 @@ class InboundEmail(Base, IdMixin, TenantMixin, TimestampMixin):
     size_bytes: Mapped[int] = mapped_column(Integer)
     sha256: Mapped[str] = mapped_column(String(64))
     uploaded_by_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id"))
+    uploaded_by: Mapped[User | None] = relationship()
 
     status: Mapped[EmailStatus] = mapped_column(
         text_enum(EmailStatus, "email_status"), default=EmailStatus.RECEIVED

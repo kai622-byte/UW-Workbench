@@ -54,6 +54,7 @@ const base: EmailDetail = {
     },
   ],
   body: "Please find attached a new submission.",
+  uploaded_by: "Dexter Lindgren",
   reading: null,
   duplicate: false,
   deletion: {
@@ -279,22 +280,30 @@ describe("EmailPage", () => {
     ]);
   });
 
-  it("offers no delete button when the API says this person may not", async () => {
+  it("says who may delete, when someone else presses delete", async () => {
+    const user = userEvent.setup();
     detail = {
       ...base,
+      uploaded_by: "Tamsin Ure",
       deletion: {
         ...base.deletion,
         allowed: false,
-        reason: "Only the uploader",
+        reason:
+          "Only Tamsin Ure, who uploaded this email, or an underwriting manager can delete it",
       },
     };
     renderEmail();
     expect(
-      await screen.findByRole("heading", { level: 1 }),
+      await screen.findByText(/uploaded by Tamsin Ure/),
     ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Delete this email" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "You can't delete this email. Only Tamsin Ure, who uploaded this email, or an underwriting manager can delete it.",
+    );
     expect(
-      screen.queryByRole("button", { name: "Delete this email" }),
+      screen.queryByLabelText("Reason for deleting"),
     ).not.toBeInTheDocument();
+    expect(posts).toEqual([]);
   });
 
   it("previews an attachment on the page, and downloads the original", async () => {

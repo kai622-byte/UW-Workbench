@@ -145,11 +145,27 @@ export interface SubmissionDetail extends SubmissionListItem {
     annual_payroll: string | null;
     employees: number | null;
   };
-  broker: { id: string; name: string; appointed: boolean; city: string; state: string };
-  producer: { id: string; name: string; email: string; phone: string | null } | null;
+  broker: {
+    id: string;
+    name: string;
+    appointed: boolean;
+    city: string;
+    state: string;
+  };
+  producer: {
+    id: string;
+    name: string;
+    email: string;
+    phone: string | null;
+  } | null;
   expiration_date: string | null;
   prior_carrier: string | null;
-  originating_email: { sender: string; subject: string; body: string; received_at: string } | null;
+  originating_email: {
+    sender: string;
+    subject: string;
+    body: string;
+    received_at: string;
+  } | null;
   requested_coverage: {
     property?: { deductible: string; valuation: string };
     general_liability?: {
@@ -216,7 +232,14 @@ export interface Fact {
   field: string;
   label: string;
   value: FactValue;
-  value_type: "text" | "money" | "integer" | "date" | "boolean" | "choice" | "lines";
+  value_type:
+    | "text"
+    | "money"
+    | "integer"
+    | "date"
+    | "boolean"
+    | "choice"
+    | "lines";
   choices: string[];
   status: "proposed" | "confirmed" | "overridden";
   confidence: string;
@@ -239,8 +262,17 @@ export interface FactList {
   counts: FactCounts;
   needs_attention: number;
 }
-export type EmailStatus = "received" | "processed" | "needs_review" | "unrelated" | "failed";
-export type EmailKind = "new_submission" | "follow_up" | "unrelated" | "unknown";
+export type EmailStatus =
+  | "received"
+  | "processed"
+  | "needs_review"
+  | "unrelated"
+  | "failed";
+export type EmailKind =
+  | "new_submission"
+  | "follow_up"
+  | "unrelated"
+  | "unknown";
 export interface EmailListItem {
   id: string;
   source: "upload" | "mailbox";
@@ -262,12 +294,17 @@ export interface EmailListItem {
   }[];
 }
 export interface EmailDetail extends EmailListItem {
+  uploaded_by: string | null;
   body: string;
   reading: {
     by?: string;
     reason?: string;
     confidence?: number;
-    submissions?: { insured_name?: string; lines?: Line[]; effective_date?: string }[];
+    submissions?: {
+      insured_name?: string;
+      lines?: Line[];
+      effective_date?: string;
+    }[];
   } | null;
   documents: DocumentInfo[];
   deletion: EmailDeletion;
@@ -362,7 +399,8 @@ export const session = {
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (session.token) headers.set("Authorization", `Bearer ${session.token}`);
-  if (typeof init.body === "string") headers.set("Content-Type", "application/json");
+  if (typeof init.body === "string")
+    headers.set("Content-Type", "application/json");
   const response = await send(path, { ...init, headers });
   return (await response.json()) as T;
 }
@@ -395,13 +433,17 @@ async function download(path: string): Promise<ArrayBuffer> {
 }
 
 function post<T>(path: string, body?: unknown): Promise<T> {
-  return request<T>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) });
+  return request<T>(path, {
+    method: "POST",
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
 }
 
 function queryString(params: object): string {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== "" && value !== false) search.set(key, String(value));
+    if (value !== undefined && value !== "" && value !== false)
+      search.set(key, String(value));
   }
   const text = search.toString();
   return text ? `?${text}` : "";
@@ -411,14 +453,19 @@ export const api = {
   devUsers: () => request<DevUser[]>("/auth/dev-users"),
   devLogin: (email: string) => post<Session>("/auth/dev-login", { email }),
   me: () => request<Me>("/me"),
-  submissions: (query: QueueQuery) => request<SubmissionPage>(`/submissions${queryString(query)}`),
+  submissions: (query: QueueQuery) =>
+    request<SubmissionPage>(`/submissions${queryString(query)}`),
   queueFilters: () => request<QueueFilters>("/submissions/filters"),
   submission: (id: string) => request<SubmissionDetail>(`/submissions/${id}`),
-  activity: (id: string) => request<ActivityEvent[]>(`/submissions/${id}/activity`),
+  activity: (id: string) =>
+    request<ActivityEvent[]>(`/submissions/${id}/activity`),
   assign: (id: string, underwriterId: string | null) =>
-    post<SubmissionDetail>(`/submissions/${id}/assign`, { underwriter_id: underwriterId }),
+    post<SubmissionDetail>(`/submissions/${id}/assign`, {
+      underwriter_id: underwriterId,
+    }),
   claim: (id: string) => post<SubmissionDetail>(`/submissions/${id}/claim`),
-  addNote: (id: string, text: string) => post<ActivityEvent>(`/submissions/${id}/notes`, { text }),
+  addNote: (id: string, text: string) =>
+    post<ActivityEvent>(`/submissions/${id}/notes`, { text }),
 
   intakeConfig: () => request<IntakeConfig>("/intake/config"),
   emails: (status?: EmailStatus[]) => {
@@ -445,12 +492,16 @@ export const api = {
   documentSheets: (id: string) => request<Sheet[]>(`/documents/${id}/sheets`),
   setDocumentType: (id: string, type: DocumentType) =>
     post<DocumentInfo>(`/documents/${id}/type`, { type }),
-  rereadDocument: (id: string) => post<DocumentInfo>(`/documents/${id}/extract`),
+  rereadDocument: (id: string) =>
+    post<DocumentInfo>(`/documents/${id}/extract`),
 
-  facts: (submissionId: string) => request<FactList>(`/submissions/${submissionId}/facts`),
+  facts: (submissionId: string) =>
+    request<FactList>(`/submissions/${submissionId}/facts`),
   confirmFact: (id: string) => post<FactList>(`/facts/${id}/confirm`),
   confirmFacts: (submissionId: string, factIds: string[]) =>
-    post<FactList>(`/submissions/${submissionId}/facts/confirm`, { fact_ids: factIds }),
+    post<FactList>(`/submissions/${submissionId}/facts/confirm`, {
+      fact_ids: factIds,
+    }),
   overrideFact: (id: string, value: FactValue, reason: string) =>
     post<FactList>(`/facts/${id}/override`, { value, reason }),
 };

@@ -419,6 +419,8 @@ class EmailDetail(EmailListItem):
     body: str
     reading: dict[str, Any] | None
     documents: list[DocumentOut]
+    # Who uploaded it; None when it came from the mailbox or the sample inbox.
+    uploaded_by: str | None = None
     deletion: EmailDeletion
     # True when the same email had been received before and was not stored again.
     duplicate: bool = False

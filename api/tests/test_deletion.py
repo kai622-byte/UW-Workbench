@@ -154,8 +154,9 @@ def test_only_the_uploader_or_a_manager_may_delete(
         assert detail["deletion"]["allowed"] is False
         assert _delete(client, sign_in(who), email["id"]).status_code == 403, who
     priya = client.get(f"/api/intake/emails/{email['id']}", headers=sign_in("priya")).json()
+    assert priya["uploaded_by"] == "Dexter Lindgren"
     assert priya["deletion"]["reason"] == (
-        "Only the person who uploaded this email, or a manager, can delete it"
+        "Only Dexter Lindgren, who uploaded this email, or an underwriting manager can delete it"
     )
     no_reason = client.post(
         f"/api/intake/emails/{email['id']}/delete", headers=sign_in("dexter"), json={"reason": ""}

@@ -91,6 +91,7 @@ test("a reader without the permission sees the evidence but no review actions", 
 
 test("an uploaded email is stored and, with no model, waits for a person", async ({
   page,
+  browser,
 }) => {
   await signIn(page, "Dexter Lindgren");
   await page.getByRole("link", { name: "Intake" }).click();
@@ -156,6 +157,18 @@ test("an uploaded email is stored and, with no model, waits for a person", async
   await expect(
     page.getByText("had been received before and were not stored again"),
   ).toBeVisible();
+
+  // Anyone else who presses delete is told who can.
+  const other = await (await browser.newContext()).newPage();
+  await signIn(other, "Priya Venkataraman");
+  await other.getByRole("link", { name: "Intake" }).click();
+  await other.getByRole("link", { name: /Netherby Supply Co\./ }).click();
+  await expect(other.getByText("uploaded by Dexter Lindgren")).toBeVisible();
+  await other.getByRole("button", { name: "Delete this email" }).click();
+  await expect(other.getByRole("alert")).toContainText(
+    "Only Dexter Lindgren, who uploaded this email, or an underwriting manager can delete it",
+  );
+  await other.context().close();
 
   // Whoever uploaded it can delete it, with a reason; it leaves the list.
   await row.getByRole("link", { name: /Netherby Supply Co\./ }).click();

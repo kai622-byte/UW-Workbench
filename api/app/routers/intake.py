@@ -108,6 +108,7 @@ def _detail(db: Session, user: User, email: InboundEmail, duplicate: bool = Fals
         **_list_item(email).model_dump(),
         body=email.body,
         reading=email.reading,
+        uploaded_by=email.uploaded_by.name if email.uploaded_by else None,
         documents=[document_out(d) for d in email.documents],
         deletion=_deletion(db, user, email),
         duplicate=duplicate,

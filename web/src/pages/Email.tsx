@@ -77,6 +77,7 @@ export function EmailPage() {
         <p className="mt-1 text-muted-foreground">
           From {e.sender_name ? `${e.sender_name} <${e.sender}>` : e.sender} ·{" "}
           {formatDateTime(e.received_at)}
+          {e.uploaded_by && <> · uploaded by {e.uploaded_by}</>}
           {e.kind !== "unknown" && (
             <> · read as {label(e.kind).toLowerCase()}</>
           )}
@@ -193,9 +194,7 @@ export function EmailPage() {
         </CardContent>
       </Card>
 
-      {e.deletion.allowed && (
-        <DeleteEmail emailId={e.id} deletion={e.deletion} />
-      )}
+      <DeleteEmail emailId={e.id} deletion={e.deletion} />
 
       <Card>
         <CardHeader>
@@ -320,6 +319,7 @@ function DeleteEmail({
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
+  const [refused, setRefused] = useState(false);
   const [reason, setReason] = useState("");
   const remove = useMutation({
     mutationFn: () => api.deleteEmail(emailId, reason.trim()),
@@ -334,10 +334,18 @@ function DeleteEmail({
   if (!open) {
     return (
       <div>
-        <Button variant="outline" onClick={() => setOpen(true)}>
+        <Button
+          variant="outline"
+          onClick={() => (deletion.allowed ? setOpen(true) : setRefused(true))}
+        >
           <Trash2 aria-hidden />
           Delete this email
         </Button>
+        {refused && (
+          <p role="alert" className="mt-2 text-destructive">
+            You can't delete this email. {deletion.reason}.
+          </p>
+        )}
       </div>
     );
   }
