@@ -57,7 +57,10 @@ def _body(message: EmailMessage) -> str:
     if not isinstance(text, str):
         return ""
     if part.get_content_subtype() == "html":
-        text = unescape(re.sub(r"<[^>]+>", " ", re.sub(r"(?i)<br\s*/?>|</p>", "\n", text)))
+        # Block-level tags end a line, so header lines a client writes above a forward
+        # ("From: …", "Sent: …") stay on lines of their own.
+        text = re.sub(r"(?i)<br\s*/?>|</(?:p|div|tr|li|h\d)>|<hr[^>]*>", "\n", text)
+        text = unescape(re.sub(r"<[^>]+>", " ", text))
     return text.strip()
 
 
@@ -124,11 +127,13 @@ def _apply_forward(parsed: ParsedEmail) -> ParsedEmail:
     headers = _forwarded_headers(parsed.body)
     if headers is None:
         return parsed
-    name, address = parseaddr(headers["from"])
+    # Older Outlook writes "From: Name [mailto:name@example.com]".
+    written = re.sub(r"\[mailto:([^\]]+)\]", r"<\1>", headers["from"])
+    name, address = parseaddr(written)
     if not address or "@" not in address:
-        found = _ADDRESS.search(headers["from"])
+        found = _ADDRESS.search(written)
         address = found.group(0) if found else ""
-        name = headers["from"].replace(address, "").strip(" <>\"'") or name
+        name = written.replace(address, "").strip(" <>\"'") or name
     if not address or address.lower() == parsed.sender:
         return parsed
     parsed.forwarded_by = parsed.sender
