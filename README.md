@@ -145,7 +145,9 @@ Each milestone can be opened at its own permanent link on Azure, on a phone or l
    It takes about 15 minutes, mostly creating the database. Near the middle it asks for an Anthropic API key: use a separate key with a low monthly spending limit, because anyone with a link can make it read documents. Press Enter to skip; emails are then stored and wait for a person, and you can add a key later with the command the run summary shows.
 3. Tell Claude it has finished. The next push publishes the link.
 
-The script is safe to run again: it reuses what exists. It handles a new Azure account, where the smallest database size is not offered in every region, where a failed attempt can hold a server name for a while, and where a subscription may have only one Container Apps environment per region (Build-Mode-Messenger's already uses East US 2, so this project's goes to the next region that has room).
+The script is safe to run again: it reuses what exists. It handles a new Azure account, where the smallest database size is not offered in every region, and where a failed attempt can hold a server name for a while.
+
+**Shared with Build-Mode-Messenger.** Your subscription may hold only one Container Apps environment (the space the apps run in), and Build-Mode-Messenger's already uses it. So this project's apps run in Messenger's environment, in East US 2. Everything else is this project's own, in `uw-workbench-review`: database, documents, secrets, images and the apps themselves. This project's GitHub Actions may only place apps in Messenger's environment and read it; it cannot change or delete the environment or anything of Messenger's. App logs go to Messenger's log workspace. If Azure later allows a second environment, running the setup again moves the links to their own, and their addresses change once.
 
 ### What it costs
 
@@ -161,7 +163,7 @@ So about $21 a month for Azure, whatever the number of milestones. Delete the re
 
 ### How it is protected
 
-- GitHub Actions signs in to Azure through a trust link (workload identity federation): no Azure password or key is stored in GitHub, and it can change only the `uw-workbench-review` resource group.
+- GitHub Actions signs in to Azure through a trust link (workload identity federation): no Azure password or key is stored in GitHub. It can change only the `uw-workbench-review` resource group; on Messenger's environment it may only place apps.
 - The database password, the sign-in signing secret and the Anthropic key live in Azure Key Vault and reach the app as Container Apps secrets. They are never committed, and the build masks them in its logs.
 - Documents are kept in Azure Blob Storage, which the app reaches as its own Azure identity. Storage keys are switched off, so none exists to leak.
 - Anyone who has a link can open it and act as any demo user. The data is synthetic; the Anthropic key's spending limit bounds the cost. Restricting links to invited people comes with proper sign-in in milestone 8.

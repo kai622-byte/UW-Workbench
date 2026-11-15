@@ -9,7 +9,9 @@
 #
 # It creates, in one resource group:
 #   - a container registry for the app's images;
-#   - a Container Apps environment, where each milestone's app sleeps when unused;
+#   - a Container Apps environment, where each milestone's app sleeps when unused (or,
+#     if the subscription may hold only one and another project's exists, a right to
+#     place apps in that one and nothing more);
 #   - a PostgreSQL server, smallest size, with PostGIS switched on;
 #   - a storage account for uploaded emails and documents, reached with the apps'
 #     identity (shared-key access is switched off, so no storage key exists);
@@ -193,28 +195,32 @@ if ! az storage account show -n "$STORAGE" -g "$RG" >/dev/null 2>&1; then
 fi
 STORAGE_ID=$(az storage account show -n "$STORAGE" -g "$RG" --query id -o tsv)
 
-step "Container Apps environment $ENV_NAME"
-if ! az containerapp env show -n "$ENV_NAME" -g "$RG" >/dev/null 2>&1; then
+step "Container Apps environment"
+# Our own environment if this subscription has room for one. If it may hold only one
+# and another project's already exists, the apps join that one instead: everything
+# else stays in this resource group, and GitHub Actions gets only the right to place
+# apps in it (see the GitHub step). Set SHARED_ENV_ID to choose an environment.
+ENV_ID=""
+if az containerapp env show -n "$ENV_NAME" -g "$RG" >/dev/null 2>&1; then
+  ENV_ID=$(az containerapp env show -n "$ENV_NAME" -g "$RG" --query id -o tsv)
+elif [ -n "${SHARED_ENV_ID:-}" ]; then
+  ENV_ID="$SHARED_ENV_ID"
+else
   # A subscription may hold only one environment per region, and another project's
   # can already use the resource group's region. Try nearby regions in turn, starting
   # with the database's. The apps, the registry and the database needn't share a region.
   PG_REGION=$(az postgres flexible-server show -n "$PG" -g "$RG" --query location -o tsv | tr -d ' ' | tr '[:upper:]' '[:lower:]')
-  ENV_CREATED=""
   for env_location in ${ENV_LOCATIONS:-$PG_REGION $LOCATION centralus eastus westus3 westus2 southcentralus northcentralus canadacentral}; do
     echo "Trying region $env_location"
     if ENV_ERROR=$({ az containerapp env create -n "$ENV_NAME" -g "$RG" -l "$env_location" \
       --only-show-errors >/dev/null; } 2>&1); then
-      ENV_CREATED="$env_location"
+      ENV_ID=$(az containerapp env show -n "$ENV_NAME" -g "$RG" --query id -o tsv)
+      echo "Created in $env_location"
       break
     fi
     if grep -qi 'MaxNumberOfGlobalEnvironments' <<<"$ENV_ERROR"; then
-      echo "" >&2
-      echo "This subscription may hold only one Container Apps environment in total, and" >&2
-      echo "another project already uses it. Ask Azure for a higher limit (Help + support >" >&2
-      echo "Create a support request > Service and subscription limits (quotas) > Container" >&2
-      echo "Apps: managed environments, 2), then run this script again. Nothing made so far" >&2
-      echo "is lost; the next run reuses it." >&2
-      exit 1
+      echo "  This subscription may hold only one environment, and it already has one."
+      break
     fi
     if ! grep -qiE 'MaxNumberOfRegionalEnvironments|not (supported|available)|restricted|LocationIsOfferRestricted|quota' <<<"$ENV_ERROR"; then
       echo "$ENV_ERROR" >&2
@@ -222,12 +228,25 @@ if ! az containerapp env show -n "$ENV_NAME" -g "$RG" >/dev/null 2>&1; then
     fi
     echo "  Not available to this subscription there."
   done
-  if [ -z "$ENV_CREATED" ]; then
-    echo "No region could take another Container Apps environment. Rerun with, for example:" >&2
-    echo "  ENV_LOCATIONS=\"westeurope uksouth\" bash setup-review-links.sh" >&2
-    exit 1
+  if [ -z "$ENV_ID" ]; then
+    EXISTING=$(az containerapp env list --query "[].id" -o tsv)
+    if [ "$(grep -c . <<<"$EXISTING")" != "1" ]; then
+      echo "Couldn't create an environment, and there isn't exactly one to share. Rerun with" >&2
+      echo "SHARED_ENV_ID set to the one to use (az containerapp env list --query [].id)." >&2
+      exit 1
+    fi
+    ENV_ID="$EXISTING"
   fi
-  echo "Created in $ENV_CREATED"
+fi
+ENV_ID=$(az containerapp env show --ids "$ENV_ID" --query id -o tsv)
+SHARED=false
+case "${ENV_ID,,}" in
+  "${RG_ID,,}"/*) ;;
+  *) SHARED=true ;;
+esac
+if [ "$SHARED" = true ]; then
+  echo "Sharing $(basename "$ENV_ID") in resource group $(cut -d/ -f5 <<<"$ENV_ID"), region $(az containerapp env show --ids "$ENV_ID" --query location -o tsv)."
+  echo "The apps run there; everything else stays in $RG."
 fi
 
 step "Identity the apps use to pull their images and keep documents"
@@ -276,6 +295,25 @@ assign_role "$SP_ID" ServicePrincipal AcrPush "$ACR_ID"
 assign_role "$SP_ID" ServicePrincipal "Key Vault Secrets User" "$KV_ID"
 # Creates each milestone's document folder and removes the test twin's.
 assign_role "$SP_ID" ServicePrincipal "Storage Blob Data Contributor" "$STORAGE_ID"
+if [ "$SHARED" = true ]; then
+  # On another project's environment it may only read it and place apps in it: it
+  # cannot change or delete the environment, or anything else of that project.
+  JOIN_ROLE="Container Apps environment joiner (UW-Workbench review links)"
+  if [ -z "$(az role definition list --name "$JOIN_ROLE" --custom-role-only true --query "[].id" -o tsv)" ]; then
+    az role definition create --only-show-errors --role-definition "{
+      \"Name\": \"$JOIN_ROLE\",
+      \"Description\": \"Read a Container Apps environment and place apps in it. Nothing else.\",
+      \"Actions\": [\"Microsoft.App/managedEnvironments/read\", \"Microsoft.App/managedEnvironments/join/action\"],
+      \"AssignableScopes\": [\"$ENV_ID\"]
+    }" >/dev/null
+  fi
+  # A new role takes a minute or two to be usable everywhere.
+  for _ in $(seq 1 20); do
+    if assign_role "$SP_ID" ServicePrincipal "$JOIN_ROLE" "$ENV_ID" 2>/dev/null; then break; fi
+    sleep 15
+  done
+  assign_role "$SP_ID" ServicePrincipal "$JOIN_ROLE" "$ENV_ID"
+fi
 
 step "Saving the names in GitHub (repository variables; none of them is a secret)"
 set_var() { gh variable set "$1" --repo "$REPO" --body "$2" >/dev/null; }
@@ -284,7 +322,7 @@ set_var AZURE_TENANT_ID "$TENANT_ID"
 set_var AZURE_SUBSCRIPTION_ID "$SUBSCRIPTION_ID"
 set_var AZURE_RESOURCE_GROUP "$RG"
 set_var AZURE_REGISTRY "$ACR"
-set_var AZURE_CONTAINERAPPS_ENV "$ENV_NAME"
+set_var AZURE_CONTAINERAPPS_ENV_ID "$ENV_ID"
 set_var AZURE_POSTGRES_SERVER "$PG"
 set_var AZURE_KEY_VAULT "$KV"
 set_var AZURE_APPS_IDENTITY "$IDENTITY"

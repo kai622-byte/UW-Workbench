@@ -12,7 +12,7 @@ set -euo pipefail
 
 MILESTONE="${1:?usage: deploy-review.sh <milestone, e.g. m1> <commit SHA>}"
 SHA="${2:?usage: deploy-review.sh <milestone> <commit SHA>}"
-: "${AZURE_RESOURCE_GROUP:?}" "${AZURE_REGISTRY:?}" "${AZURE_CONTAINERAPPS_ENV:?}"
+: "${AZURE_RESOURCE_GROUP:?}" "${AZURE_REGISTRY:?}" "${AZURE_CONTAINERAPPS_ENV_ID:?}"
 : "${AZURE_POSTGRES_SERVER:?}" "${AZURE_KEY_VAULT:?}" "${AZURE_APPS_IDENTITY:?}"
 : "${AZURE_STORAGE_ACCOUNT:?}"
 
@@ -99,9 +99,11 @@ if [ -z "$CREATED" ]; then
 fi
 
 step "Deploying $APP"
-# An app lives in its environment's region, which can differ from the resource group's.
-LOCATION=$(az containerapp env show -n "$AZURE_CONTAINERAPPS_ENV" -g "$RG" --query location -o tsv)
-ENV_ID=$(az containerapp env show -n "$AZURE_CONTAINERAPPS_ENV" -g "$RG" --query id -o tsv)
+# The environment can be another project's (setup-review-links.sh explains when), in
+# another resource group and region; the app itself always lives in this resource group,
+# in its environment's region.
+ENV_ID="$AZURE_CONTAINERAPPS_ENV_ID"
+LOCATION=$(az containerapp env show --ids "$ENV_ID" --query location -o tsv)
 IDENTITY_ID=$(az identity show -n "$AZURE_APPS_IDENTITY" -g "$RG" --query id -o tsv)
 IDENTITY_CLIENT_ID=$(az identity show -n "$AZURE_APPS_IDENTITY" -g "$RG" --query clientId -o tsv)
 
@@ -170,6 +172,13 @@ jq -n \
   }' >"$SPEC"
 
 SUBSCRIPTION_ID=$(az account show --query id -o tsv)
+# An app cannot move to another environment. If setup has moved the links to a new
+# one, the app is replaced, and its link changes address.
+CURRENT_ENV=$(az containerapp show -n "$APP" -g "$RG" --query properties.managedEnvironmentId -o tsv 2>/dev/null || true)
+if [ -n "$CURRENT_ENV" ] && [ "${CURRENT_ENV,,}" != "${ENV_ID,,}" ]; then
+  echo "Moving $APP to the new environment; its link changes address."
+  az containerapp delete -n "$APP" -g "$RG" --yes --only-show-errors
+fi
 APP_URI="https://management.azure.com/subscriptions/$SUBSCRIPTION_ID/resourceGroups/$RG/providers/Microsoft.App/containerApps/$APP?api-version=2024-03-01"
 az rest --method put --uri "$APP_URI" --body "@$SPEC" --headers "Content-Type=application/json" \
   --only-show-errors >/dev/null
