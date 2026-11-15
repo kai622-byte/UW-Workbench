@@ -3,8 +3,9 @@ import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { DocumentInfo, EmailDetail } from "@/lib/api";
+import type { DocumentInfo, EmailDetail, Me } from "@/lib/api";
 import { session } from "@/lib/api";
+import { AuthProvider } from "@/lib/auth";
 import { EmailPage } from "@/pages/Email";
 
 function document(overrides: Partial<DocumentInfo>): DocumentInfo {
@@ -70,14 +71,33 @@ const base: EmailDetail = {
   ],
 };
 
+const me: Me = {
+  id: "u1",
+  name: "Dexter Lindgren",
+  title: "Underwriting Assistant",
+  email: "dexter@example.test",
+  roles: [{ key: "underwriting_assistant", name: "Underwriting assistant" }],
+  authority_limits: [],
+  organisation: { id: "o1", name: "Test Carrier" },
+  permissions: ["submission:read", "intake:manage"],
+};
+
 let detail: EmailDetail;
+let permissions: string[];
 
 beforeEach(() => {
   detail = base;
+  permissions = me.permissions;
   session.set("test-token");
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => new Response(JSON.stringify(detail), { status: 200 })),
+    vi.fn(async (input: RequestInfo | URL) => {
+      const path = new URL(String(input), "http://localhost").pathname;
+      const body = path === "/api/me" ? { ...me, permissions } : path === "/api/submissions/filters"
+        ? { stages: [], lines: [], brokers: [], underwriters: [] }
+        : detail; // prettier-ignore
+      return new Response(JSON.stringify(body), { status: 200 });
+    }),
   );
 });
 
@@ -86,9 +106,11 @@ function renderEmail() {
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={["/intake/emails/e1"]}>
-        <Routes>
-          <Route path="/intake/emails/:id" element={<EmailPage />} />
-        </Routes>
+        <AuthProvider>
+          <Routes>
+            <Route path="/intake/emails/:id" element={<EmailPage />} />
+          </Routes>
+        </AuthProvider>
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -129,5 +151,29 @@ describe("EmailPage", () => {
         "x@y.example is not a known broker contact",
       ),
     ).toBeInTheDocument();
+  });
+
+  it("shows Claude's reason for reading an email as unrelated, and lets a person overrule it", async () => {
+    detail = {
+      ...base,
+      status: "unrelated",
+      kind: "unrelated",
+      submissions: [],
+      reading: { by: "model", confidence: 0.9, reason: "An internal note, not a broker submission" },
+    };
+    renderEmail();
+    expect(
+      await screen.findByText("Claude's reading (90% sure): An internal note, not a broker submission"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Is this a submission after all?" })).toBeInTheDocument();
+    expect(screen.getByRole("form", { name: "Resolve email" })).toBeInTheDocument();
+  });
+
+  it("offers no correction without the permission", async () => {
+    detail = { ...base, status: "unrelated", kind: "unrelated", submissions: [] };
+    permissions = ["submission:read"];
+    renderEmail();
+    expect(await screen.findByRole("heading", { level: 1 })).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Resolve email" })).not.toBeInTheDocument();
   });
 });

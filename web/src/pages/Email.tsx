@@ -1,10 +1,13 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, TriangleAlert } from "lucide-react";
 import { Link, useParams } from "react-router";
 
+import { ResolveForm } from "@/components/ResolveEmailForm";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { api, type DocumentInfo, type EmailStatus } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { canCorrect } from "@/lib/intake";
 import { formatBytes, formatDateTime, formatDuration, label } from "@/lib/format";
 
 const STATUS_VARIANT: Record<EmailStatus, "outline" | "success" | "warning" | "danger" | "secondary"> = {
@@ -18,6 +21,10 @@ const STATUS_VARIANT: Record<EmailStatus, "outline" | "success" | "warning" | "d
 /** One broker email: what it was read as, its attachments and how far each has got. */
 export function EmailPage() {
   const { id = "" } = useParams();
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  // The API decides who may manage intake; it says so in the user's permissions.
+  const canManage = user?.permissions.includes("intake:manage") ?? false;
   const email = useQuery({
     queryKey: ["email", id],
     queryFn: () => api.email(id),
@@ -56,6 +63,37 @@ export function EmailPage() {
         </p>
       </header>
 
+      {e.reading?.reason && (
+        <p className="text-muted-foreground">
+          {e.reading.by === "user"
+            ? e.reading.reason
+            : e.reading.by === "header"
+              ? `Placed without reading: ${e.reading.reason.toLowerCase()}.`
+              : `Claude's reading${
+                  typeof e.reading.confidence === "number"
+                    ? ` (${Math.round(e.reading.confidence * 100)}% sure)`
+                    : ""
+                }: ${e.reading.reason}`}
+        </p>
+      )}
+      {canManage && canCorrect(e) && (
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              {e.status === "unrelated" ? "Is this a submission after all?" : "Decide what this email is"}
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ResolveForm
+              emailId={e.id}
+              onDone={() => {
+                void queryClient.invalidateQueries({ queryKey: ["email", id] });
+                void queryClient.invalidateQueries({ queryKey: ["emails"] });
+              }}
+            />
+          </CardContent>
+        </Card>
+      )}
       {e.status === "received" && (
         <p role="status" className="text-muted-foreground">
           Being worked: reading the email, classifying the attachments and reading each one.

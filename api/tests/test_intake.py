@@ -476,3 +476,54 @@ def test_another_organisations_emails_documents_and_facts_are_invisible(
     assert client.post(f"/api/facts/{fact.id}/confirm", headers=headers).status_code == 404
     assert client.get("/api/intake/emails", headers=headers).json()["total"] == 0
     assert db.get_one(InboundEmail, uuid.UUID(email["id"])).status == EmailStatus.PROCESSED
+
+
+def test_a_person_can_overrule_a_reading_of_unrelated(
+    upload: Upload,
+    inbox: Inbox,
+    use_model: Callable[..., AnswerKeyModel],
+    db: Session,
+    client: TestClient,
+    sign_in: SignIn,
+) -> None:
+    def wrong(task: str, data: dict[str, Any]) -> dict[str, Any]:
+        if task == "email.read":
+            return {
+                "kind": "unrelated",
+                "confidence": 0.9,
+                "reason": "Looks like a newsletter",
+                "submissions": [],
+            }
+        return data
+
+    use_model(wrong)
+    rendered = inbox.standard
+    email = upload(rendered)
+    # Read as unrelated: nothing else happens, and the reason is kept for a person to see.
+    assert email["status"] == "unrelated" and email["submissions"] == []
+    assert email["reading"]["reason"] == "Looks like a newsletter"
+    assert all(d["type"] == "unknown" for d in email["documents"])
+
+    url = f"/api/intake/emails/{email['id']}/resolve"
+    no_name = client.post(url, headers=sign_in("dexter"), json={"kind": "new_submission"})
+    assert no_name.status_code == 422
+
+    _, insured = inbox.truth(rendered.submission_references[0])
+    response = client.post(
+        url,
+        headers=sign_in("dexter"),
+        json={"kind": "new_submission", "insured_name": insured.legal_name},
+    )
+    assert response.status_code == 200, response.text
+    done = client.get(f"/api/intake/emails/{email['id']}", headers=sign_in("dexter")).json()
+    assert done["status"] == "processed", done["attention"]
+    assert done["reading"]["by"] == "user"
+    assert done["reading"]["previous"]["kind"] == "unrelated"
+    submission = _submission(db, done)
+    assert submission.stage == Stage.EXTRACTED
+    assert submission.insured.legal_name == insured.legal_name
+    assert {d["type"] for d in done["documents"]} == {
+        "application",
+        "statement_of_values",
+        "loss_run",
+    }
