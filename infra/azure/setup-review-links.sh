@@ -207,6 +207,15 @@ if ! az containerapp env show -n "$ENV_NAME" -g "$RG" >/dev/null 2>&1; then
       ENV_CREATED="$env_location"
       break
     fi
+    if grep -qi 'MaxNumberOfGlobalEnvironments' <<<"$ENV_ERROR"; then
+      echo "" >&2
+      echo "This subscription may hold only one Container Apps environment in total, and" >&2
+      echo "another project already uses it. Ask Azure for a higher limit (Help + support >" >&2
+      echo "Create a support request > Service and subscription limits (quotas) > Container" >&2
+      echo "Apps: managed environments, 2), then run this script again. Nothing made so far" >&2
+      echo "is lost; the next run reuses it." >&2
+      exit 1
+    fi
     if ! grep -qiE 'MaxNumberOfRegionalEnvironments|not (supported|available)|restricted|LocationIsOfferRestricted|quota' <<<"$ENV_ERROR"; then
       echo "$ENV_ERROR" >&2
       exit 1
