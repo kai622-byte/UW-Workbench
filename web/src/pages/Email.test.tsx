@@ -9,6 +9,12 @@ import { session } from "@/lib/api";
 import { AuthProvider } from "@/lib/auth";
 import { EmailPage } from "@/pages/Email";
 
+vi.mock("@/components/review/PdfViewer", () => ({
+  PdfViewer: ({ data }: { data: ArrayBuffer }) => (
+    <p>PDF of {data.byteLength} bytes</p>
+  ),
+}));
+
 function document(overrides: Partial<DocumentInfo>): DocumentInfo {
   return {
     id: "d1",
@@ -72,13 +78,23 @@ const base: EmailDetail = {
         finished_at: "2026-11-10T09:02:30Z",
         error: null,
         findings: [
-          { code: "totals_disagree", severity: "error", message: "Totals disagree", fields: [] },
+          {
+            code: "totals_disagree",
+            severity: "error",
+            message: "Totals disagree",
+            fields: [],
+          },
         ],
         value_count: 33,
       },
     }),
     document({ id: "d2", filename: "acme_loss_runs.pdf", type: "loss_run" }),
-    document({ id: "d3", filename: "photo.jpg", type: "unknown", submission_id: null }),
+    document({
+      id: "d3",
+      filename: "photo.jpg",
+      type: "unknown",
+      submission_id: null,
+    }),
   ],
 };
 
@@ -106,6 +122,8 @@ beforeEach(() => {
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const path = new URL(String(input), "http://localhost").pathname;
+      if (path.endsWith("/content"))
+        return new Response(new Uint8Array([37, 80, 68, 70]));
       if (init?.method === "POST") {
         posts.push({ path, body: JSON.parse(String(init.body)) });
         const done = { submissions_deleted: ["SUB-2026-00051"], submissions_changed: [], documents_deleted: 3 };
@@ -120,7 +138,9 @@ beforeEach(() => {
 });
 
 function renderEmail() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={["/intake/emails/e1"]}>
@@ -138,23 +158,34 @@ function renderEmail() {
 describe("EmailPage", () => {
   it("shows each attachment, how far it has got, and the submission to review", async () => {
     renderEmail();
-    expect(await screen.findByRole("heading", { name: "New submission: Acme Print LLC" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Acme Print LLC: review documents/ })).toHaveAttribute(
-      "href",
-      "/submissions/s1/review",
-    );
-    expect(screen.getByText(/33 values read by builtin 1.0.0\+claude-opus-5-5, 1m/)).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", {
+        name: "New submission: Acme Print LLC",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Acme Print LLC: review documents/ }),
+    ).toHaveAttribute("href", "/submissions/s1/review");
+    expect(
+      screen.getByText(/33 values read by builtin 1.0.0\+claude-opus-5-5, 1m/),
+    ).toBeInTheDocument();
     expect(screen.getByText("Totals disagree")).toBeInTheDocument();
     expect(screen.getByText("Waiting to be read")).toBeInTheDocument();
     expect(screen.getByText("Not classified yet")).toBeInTheDocument();
-    expect(screen.getByText("Please find attached a new submission.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Please find attached a new submission."),
+    ).toBeInTheDocument();
   });
 
   it("says when the email is still being worked, and why one waits for a person", async () => {
     detail = { ...base, status: "received", submissions: [], kind: "unknown" };
     renderEmail();
-    expect(await screen.findByRole("status")).toHaveTextContent("one at a time");
-    expect(screen.getByText(/a submission is opened once the email has been read/)).toBeInTheDocument();
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "one at a time",
+    );
+    expect(
+      screen.getByText(/a submission is opened once the email has been read/),
+    ).toBeInTheDocument();
   });
 
   it("lists the reasons an email is waiting for a person", async () => {
@@ -178,47 +209,125 @@ describe("EmailPage", () => {
       status: "unrelated",
       kind: "unrelated",
       submissions: [],
-      reading: { by: "model", confidence: 0.9, reason: "An internal note, not a broker submission" },
+      reading: {
+        by: "model",
+        confidence: 0.9,
+        reason: "An internal note, not a broker submission",
+      },
     };
     renderEmail();
     expect(
-      await screen.findByText("Claude's reading (90% sure): An internal note, not a broker submission"),
+      await screen.findByText(
+        "Claude's reading (90% sure): An internal note, not a broker submission",
+      ),
     ).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Is this a submission after all?" })).toBeInTheDocument();
-    expect(screen.getByRole("form", { name: "Resolve email" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Is this a submission after all?" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("form", { name: "Resolve email" }),
+    ).toBeInTheDocument();
   });
 
   it("offers no correction without the permission", async () => {
-    detail = { ...base, status: "unrelated", kind: "unrelated", submissions: [] };
+    detail = {
+      ...base,
+      status: "unrelated",
+      kind: "unrelated",
+      submissions: [],
+    };
     permissions = ["submission:read"];
     renderEmail();
-    expect(await screen.findByRole("heading", { level: 1 })).toBeInTheDocument();
-    expect(screen.queryByRole("form", { name: "Resolve email" })).not.toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1 }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("form", { name: "Resolve email" }),
+    ).not.toBeInTheDocument();
   });
 
   it("deletes the email, after saying what goes and asking why", async () => {
     const user = userEvent.setup();
     renderEmail();
-    await user.click(await screen.findByRole("button", { name: "Delete this email" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Delete this email" }),
+    );
     const form = within(screen.getByRole("form", { name: "Delete email" }));
-    expect(form.getByText(/the email and its 3 stored documents/)).toBeInTheDocument();
     expect(
-      form.getByText("submission SUB-2026-00051 (Acme Print LLC), with every value read for it;"),
+      form.getByText(/the email and its 3 stored documents/),
+    ).toBeInTheDocument();
+    expect(
+      form.getByText(
+        "submission SUB-2026-00051 (Acme Print LLC), with every value read for it;",
+      ),
     ).toBeInTheDocument();
     const confirm = form.getByRole("button", { name: "Delete for good" });
     expect(confirm).toBeDisabled();
-    await user.type(form.getByLabelText("Reason for deleting"), "Real data, uploaded by mistake");
+    await user.type(
+      form.getByLabelText("Reason for deleting"),
+      "Real data, uploaded by mistake",
+    );
     await user.click(confirm);
-    await waitFor(() => expect(screen.getByText("Intake list")).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByText("Intake list")).toBeInTheDocument(),
+    );
     expect(posts).toEqual([
-      { path: "/api/intake/emails/e1/delete", body: { reason: "Real data, uploaded by mistake" } },
+      {
+        path: "/api/intake/emails/e1/delete",
+        body: { reason: "Real data, uploaded by mistake" },
+      },
     ]);
   });
 
   it("offers no delete button when the API says this person may not", async () => {
-    detail = { ...base, deletion: { ...base.deletion, allowed: false, reason: "Only the uploader" } };
+    detail = {
+      ...base,
+      deletion: {
+        ...base.deletion,
+        allowed: false,
+        reason: "Only the uploader",
+      },
+    };
     renderEmail();
-    expect(await screen.findByRole("heading", { level: 1 })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Delete this email" })).not.toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1 }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Delete this email" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("previews an attachment on the page, and downloads the original", async () => {
+    const user = userEvent.setup();
+    renderEmail();
+    await screen.findByText("acme_application.pdf");
+    const preview = screen.getAllByRole("button", { name: "Preview" })[0]!;
+    await user.click(preview);
+    const region = await screen.findByRole("region", {
+      name: "Preview of acme_application.pdf",
+    });
+    expect(
+      await within(region).findByText("PDF of 4 bytes"),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Hide preview" }));
+    expect(screen.queryByRole("region")).not.toBeInTheDocument();
+
+    const made = vi.fn(() => "blob:file");
+    vi.stubGlobal(
+      "URL",
+      Object.assign(URL, { createObjectURL: made, revokeObjectURL: vi.fn() }),
+    );
+    const clicked: string[] = [];
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(function (this: HTMLAnchorElement) {
+        clicked.push(this.download);
+      });
+    await user.click(
+      screen.getByRole("button", { name: "Download acme_loss_runs.pdf" }),
+    );
+    await waitFor(() => expect(clicked).toEqual(["acme_loss_runs.pdf"]));
+    expect(made).toHaveBeenCalledOnce();
+    click.mockRestore();
   });
 });

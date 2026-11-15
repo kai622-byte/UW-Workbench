@@ -1,17 +1,29 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
-import { ArrowLeft, Trash2, TriangleAlert } from "lucide-react";
+import { ArrowLeft, Download, Eye, Trash2, TriangleAlert } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router";
 
 import { ResolveForm } from "@/components/ResolveEmailForm";
+import { AttachmentPreview } from "@/components/review/AttachmentPreview";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { api, type DocumentInfo, type EmailDeletion, type EmailStatus } from "@/lib/api";
+import { canPreview, downloadDocument } from "@/lib/documents";
+import {
+  api,
+  type DocumentInfo,
+  type EmailDeletion,
+  type EmailStatus,
+} from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { canCorrect } from "@/lib/intake";
-import { formatBytes, formatDateTime, formatDuration, label } from "@/lib/format";
+import {
+  formatBytes,
+  formatDateTime,
+  formatDuration,
+  label,
+} from "@/lib/format";
 
 const STATUS_VARIANT: Record<EmailStatus, "outline" | "success" | "warning" | "danger" | "secondary"> = {
   received: "outline",
@@ -32,7 +44,8 @@ export function EmailPage() {
     queryKey: ["email", id],
     queryFn: () => api.email(id),
     // Reading carries on in the background; follow it until it settles.
-    refetchInterval: (query) => (query.state.data?.status === "received" ? 3000 : false),
+    refetchInterval: (query) =>
+      query.state.data?.status === "received" ? 3000 : false,
   });
 
   if (email.isPending) return <p className="text-muted-foreground">Loading…</p>;
@@ -56,13 +69,17 @@ export function EmailPage() {
 
       <header>
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-xl font-semibold tracking-tight">{e.subject || "(no subject)"}</h1>
+          <h1 className="text-xl font-semibold tracking-tight">
+            {e.subject || "(no subject)"}
+          </h1>
           <Badge variant={STATUS_VARIANT[e.status]}>{label(e.status)}</Badge>
         </div>
         <p className="mt-1 text-muted-foreground">
           From {e.sender_name ? `${e.sender_name} <${e.sender}>` : e.sender} ·{" "}
           {formatDateTime(e.received_at)}
-          {e.kind !== "unknown" && <> · read as {label(e.kind).toLowerCase()}</>}
+          {e.kind !== "unknown" && (
+            <> · read as {label(e.kind).toLowerCase()}</>
+          )}
         </p>
       </header>
 
@@ -83,7 +100,9 @@ export function EmailPage() {
         <Card>
           <CardHeader>
             <CardTitle>
-              {e.status === "unrelated" ? "Is this a submission after all?" : "Decide what this email is"}
+              {e.status === "unrelated"
+                ? "Is this a submission after all?"
+                : "Decide what this email is"}
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -99,13 +118,16 @@ export function EmailPage() {
       )}
       {e.status === "received" && (
         <p role="status" className="text-muted-foreground">
-          Being worked: reading the email, classifying the attachments and reading each one.
-          Emails are worked one at a time, so this one may be waiting for others to finish. This
-          page updates by itself.
+          Being worked: reading the email, classifying the attachments and
+          reading each one. Emails are worked one at a time, so this one may be
+          waiting for others to finish. This page updates by itself.
         </p>
       )}
       {e.attention.length > 0 && (
-        <ul aria-label="Why it needs a person" className="space-y-1 text-warning">
+        <ul
+          aria-label="Why it needs a person"
+          className="space-y-1 text-warning"
+        >
           {e.attention.map((item, index) => (
             <li key={index}>
               <TriangleAlert className="mr-1 inline size-4" aria-hidden />
@@ -158,7 +180,9 @@ export function EmailPage() {
         </CardHeader>
         <CardContent>
           {e.documents.length === 0 ? (
-            <p className="text-muted-foreground">This email has no attachments.</p>
+            <p className="text-muted-foreground">
+              This email has no attachments.
+            </p>
           ) : (
             <ul className="divide-y">
               {e.documents.map((document) => (
@@ -169,7 +193,9 @@ export function EmailPage() {
         </CardContent>
       </Card>
 
-      {e.deletion.allowed && <DeleteEmail emailId={e.id} deletion={e.deletion} />}
+      {e.deletion.allowed && (
+        <DeleteEmail emailId={e.id} deletion={e.deletion} />
+      )}
 
       <Card>
         <CardHeader>
@@ -184,8 +210,12 @@ export function EmailPage() {
 }
 
 function Attachment({ document }: { document: DocumentInfo }) {
+  const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const run = document.latest_run;
-  const problems = run?.findings.filter((finding) => finding.severity === "error") ?? [];
+  const problems =
+    run?.findings.filter((finding) => finding.severity === "error") ?? [];
   let progress: string;
   if (document.type === "unknown") progress = "Not classified yet";
   else if (!run) {
@@ -202,12 +232,60 @@ function Attachment({ document }: { document: DocumentInfo }) {
     <li className="py-2">
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant="outline">{label(document.type)}</Badge>
-        <span className="font-medium">{document.filename}</span>
-        <span className="text-xs text-muted-foreground">{formatBytes(document.size_bytes)}</span>
+        {canPreview(document) ? (
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+            className="font-medium text-primary underline-offset-4 hover:underline"
+          >
+            {document.filename}
+          </button>
+        ) : (
+          <span className="font-medium">{document.filename}</span>
+        )}
+        <span className="text-xs text-muted-foreground">
+          {formatBytes(document.size_bytes)}
+        </span>
+        <span className="ml-auto flex gap-1">
+          {canPreview(document) && (
+            <Button size="sm" variant="ghost" onClick={() => setOpen(!open)}>
+              <Eye aria-hidden />
+              {open ? "Hide preview" : "Preview"}
+            </Button>
+          )}
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={saving}
+            aria-label={`Download ${document.filename}`}
+            onClick={() => {
+              setSaving(true);
+              setFailed(null);
+              downloadDocument(document)
+                .catch((error: unknown) =>
+                  setFailed(
+                    error instanceof Error ? error.message : String(error),
+                  ),
+                )
+                .finally(() => setSaving(false));
+            }}
+          >
+            <Download aria-hidden />
+            Download
+          </Button>
+        </span>
       </div>
+      {failed && (
+        <p role="alert" className="mt-1 text-destructive">
+          {failed}
+        </p>
+      )}
       <p
         className={
-          run && run.status !== "succeeded" ? "mt-1 text-destructive" : "mt-1 text-muted-foreground"
+          run && run.status !== "succeeded"
+            ? "mt-1 text-destructive"
+            : "mt-1 text-muted-foreground"
         }
       >
         {progress}
@@ -219,11 +297,26 @@ function Attachment({ document }: { document: DocumentInfo }) {
           ))}
         </ul>
       )}
+      {open && (
+        <div
+          aria-label={`Preview of ${document.filename}`}
+          role="region"
+          className="mt-2 max-h-[75vh] overflow-auto rounded-md border bg-muted/40"
+        >
+          <AttachmentPreview document={document} />
+        </div>
+      )}
     </li>
   );
 }
 
-function DeleteEmail({ emailId, deletion }: { emailId: string; deletion: EmailDeletion }) {
+function DeleteEmail({
+  emailId,
+  deletion,
+}: {
+  emailId: string;
+  deletion: EmailDeletion;
+}) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -267,24 +360,26 @@ function DeleteEmail({ emailId, deletion }: { emailId: string; deletion: EmailDe
             </li>
             {deletion.submissions_deleted.map((s) => (
               <li key={s.id}>
-                submission {s.reference} ({s.insured_name}), with every value read for it;
+                submission {s.reference} ({s.insured_name}), with every value
+                read for it;
               </li>
             ))}
             {deletion.submissions_changed.map((s) => (
               <li key={s.id}>
-                from submission {s.reference} ({s.insured_name}): the documents this email added
-                and the values read from them;
+                from submission {s.reference} ({s.insured_name}): the documents
+                this email added and the values read from them;
               </li>
             ))}
             {deletion.other_emails > 0 && (
               <li>
                 the documents {deletion.other_emails} other email
-                {deletion.other_emails === 1 ? "" : "s"} added to that submission;
+                {deletion.other_emails === 1 ? "" : "s"} added to that
+                submission;
               </li>
             )}
             <li>
-              what the activity history says about them. The history keeps who did what and
-              when, and records this deletion with your reason.
+              what the activity history says about them. The history keeps who
+              did what and when, and records this deletion with your reason.
             </li>
           </ul>
           <Input
@@ -301,7 +396,11 @@ function DeleteEmail({ emailId, deletion }: { emailId: string; deletion: EmailDe
             >
               Delete for good
             </Button>
-            <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setOpen(false)}
+            >
               Cancel
             </Button>
           </div>
