@@ -103,7 +103,7 @@ step "Deploying $APP"
 # another resource group and region; the app itself always lives in this resource group,
 # in its environment's region.
 ENV_ID="$AZURE_CONTAINERAPPS_ENV_ID"
-LOCATION=$(az containerapp env show --ids "$ENV_ID" --query location -o tsv)
+LOCATION=$(az containerapp env show --ids "$ENV_ID" --query location -o tsv --only-show-errors)
 IDENTITY_ID=$(az identity show -n "$AZURE_APPS_IDENTITY" -g "$RG" --query id -o tsv)
 IDENTITY_CLIENT_ID=$(az identity show -n "$AZURE_APPS_IDENTITY" -g "$RG" --query clientId -o tsv)
 

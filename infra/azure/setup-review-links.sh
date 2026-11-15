@@ -31,16 +31,23 @@ PG_ADMIN="uwwbadmin"
 
 step() { printf '\n== %s\n' "$*"; }
 
-# Gives an identity a role on a resource, unless it already has it.
+# Gives an identity a role on a resource, unless it already has it. Looks the identity
+# up by its ID, not through the directory, and retries: a just-created identity takes
+# a minute or two to be known everywhere.
 assign_role() {
-  local principal="$1" type="$2" role="$3" scope="$4"
-  local existing
-  existing=$(az role assignment list --assignee "$principal" --role "$role" --scope "$scope" \
-    --query "length(@)" -o tsv)
-  if [ "$existing" = "0" ]; then
-    az role assignment create --assignee-object-id "$principal" --assignee-principal-type "$type" \
-      --role "$role" --scope "$scope" --only-show-errors >/dev/null
-  fi
+  local principal="$1" type="$2" role="$3" scope="$4" existing
+  for _ in $(seq 1 20); do
+    existing=$(az role assignment list --scope "$scope" --role "$role" \
+      --query "[?principalId=='$principal'] | length(@)" -o tsv 2>/dev/null || echo "")
+    if [ "$existing" = "1" ] || [ "$existing" = "2" ]; then return 0; fi
+    if az role assignment create --assignee-object-id "$principal" --assignee-principal-type "$type" \
+      --role "$role" --scope "$scope" --only-show-errors >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 15
+  done
+  az role assignment create --assignee-object-id "$principal" --assignee-principal-type "$type" \
+    --role "$role" --scope "$scope" --only-show-errors >/dev/null
 }
 
 # Role assignments take a minute or two to apply; retry a command until they have.
@@ -202,7 +209,7 @@ step "Container Apps environment"
 # apps in it (see the GitHub step). Set SHARED_ENV_ID to choose an environment.
 ENV_ID=""
 if az containerapp env show -n "$ENV_NAME" -g "$RG" >/dev/null 2>&1; then
-  ENV_ID=$(az containerapp env show -n "$ENV_NAME" -g "$RG" --query id -o tsv)
+  ENV_ID=$(az containerapp env show -n "$ENV_NAME" -g "$RG" --query id -o tsv --only-show-errors)
 elif [ -n "${SHARED_ENV_ID:-}" ]; then
   ENV_ID="$SHARED_ENV_ID"
 else
@@ -229,7 +236,7 @@ else
     echo "  Not available to this subscription there."
   done
   if [ -z "$ENV_ID" ]; then
-    EXISTING=$(az containerapp env list --query "[].id" -o tsv)
+    EXISTING=$(az containerapp env list --query "[].id" -o tsv --only-show-errors)
     if [ "$(grep -c . <<<"$EXISTING")" != "1" ]; then
       echo "Couldn't create an environment, and there isn't exactly one to share. Rerun with" >&2
       echo "SHARED_ENV_ID set to the one to use (az containerapp env list --query [].id)." >&2
@@ -238,14 +245,14 @@ else
     ENV_ID="$EXISTING"
   fi
 fi
-ENV_ID=$(az containerapp env show --ids "$ENV_ID" --query id -o tsv)
+ENV_ID=$(az containerapp env show --ids "$ENV_ID" --query id -o tsv --only-show-errors)
 SHARED=false
 case "${ENV_ID,,}" in
   "${RG_ID,,}"/*) ;;
   *) SHARED=true ;;
 esac
 if [ "$SHARED" = true ]; then
-  echo "Sharing $(basename "$ENV_ID") in resource group $(cut -d/ -f5 <<<"$ENV_ID"), region $(az containerapp env show --ids "$ENV_ID" --query location -o tsv)."
+  echo "Sharing $(basename "$ENV_ID") in resource group $(cut -d/ -f5 <<<"$ENV_ID"), region $(az containerapp env show --ids "$ENV_ID" --query location -o tsv --only-show-errors)."
   echo "The apps run there; everything else stays in $RG."
 fi
 
@@ -307,11 +314,7 @@ if [ "$SHARED" = true ]; then
       \"AssignableScopes\": [\"$ENV_ID\"]
     }" >/dev/null
   fi
-  # A new role takes a minute or two to be usable everywhere.
-  for _ in $(seq 1 20); do
-    if assign_role "$SP_ID" ServicePrincipal "$JOIN_ROLE" "$ENV_ID" 2>/dev/null; then break; fi
-    sleep 15
-  done
+  # A new role takes a minute or two to be usable; assign_role waits for it.
   assign_role "$SP_ID" ServicePrincipal "$JOIN_ROLE" "$ENV_ID"
 fi
 
