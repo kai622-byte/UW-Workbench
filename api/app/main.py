@@ -13,6 +13,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app import llm, storage
 from app.config import get_settings
 from app.db import get_engine
+from app.intake import startup as intake_startup
 from app.routers import auth, documents, facts, intake, submissions, users
 from app.schemas import Health
 
@@ -29,6 +30,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         except Exception as exc:
             log.warning("object storage not ready (attempt %d): %s", attempt + 1, exc)
             await asyncio.sleep(1)
+    intake_startup.start_in_background()
     yield
 
 

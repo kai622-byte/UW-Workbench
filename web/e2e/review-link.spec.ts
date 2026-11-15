@@ -1,0 +1,89 @@
+import { fileURLToPath } from "node:url";
+
+import { expect, test, type Page } from "@playwright/test";
+
+/*
+ * Runs against a freshly deployed app with the seeded synthetic book and no language
+ * model (the review link's test twin is never given an API key). It checks what a
+ * reviewer relies on: signing in, the work queue, the submission and review screens,
+ * the permissions the API reports, and that an uploaded email is stored and waits for
+ * a person instead of being guessed at. Reading documents needs a model and is
+ * measured by the accuracy report (make eval), not here.
+ */
+
+const EMAIL = fileURLToPath(new URL("./fixtures/broker-email.eml", import.meta.url));
+
+async function signIn(page: Page, name: string) {
+  await page.goto("/");
+  await page.getByText(name, { exact: true }).click();
+  await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+}
+
+test("the API answers with its database and document storage", async ({ request }) => {
+  const response = await request.get("/api/health");
+  expect(response.ok()).toBeTruthy();
+  const health = await response.json();
+  expect(health).toMatchObject({ status: "ok", database: "ok" });
+  // "ok" is Blob Storage on Azure; "local" is a folder, when rehearsing on a laptop.
+  expect(["ok", "local"]).toContain(health.storage);
+});
+
+test("an underwriter sees the seeded work queue and a submission", async ({ page }) => {
+  await signIn(page, "Priya Venkataraman");
+  await page.getByRole("link", { name: "Work queue" }).click();
+  await expect(page.getByText("50 submissions")).toBeVisible();
+  await page.getByRole("row").nth(1).getByRole("link").first().click();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByText("Documents and extracted values")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Assign to me" })).toBeVisible();
+});
+
+test("a value is confirmed on the review screen", async ({ page }) => {
+  await signIn(page, "Dexter Lindgren");
+  await page.getByRole("link", { name: "Work queue" }).click();
+  await page.getByRole("row").nth(1).getByRole("link").first().click();
+  await page.getByRole("link", { name: "Review values against their source" }).click();
+  const values = page.getByRole("region", { name: "Extracted values" });
+  await expect(values).toBeVisible();
+
+  const proposed = values.getByRole("button", { name: /Proposed$/ }).first();
+  await proposed.click();
+  await values.getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect(values.getByText("Confirmed").first()).toBeVisible();
+});
+
+test("a reader without the permission sees the evidence but no review actions", async ({
+  page,
+}) => {
+  await signIn(page, "Ignatius Bello");
+  await page.getByRole("link", { name: "Work queue" }).click();
+  await page.getByRole("row").nth(1).getByRole("link").first().click();
+  await page.getByRole("link", { name: "Review values against their source" }).click();
+  const values = page.getByRole("region", { name: "Extracted values" });
+  await values.getByRole("button", { name: /Proposed$|Confirmed$/ }).first().click();
+  await expect(values.getByText("Read by")).toBeVisible();
+  await expect(values.getByRole("button", { name: "Confirm", exact: true })).toHaveCount(0);
+  await expect(values.getByRole("button", { name: "Correct" })).toHaveCount(0);
+
+  await page.getByRole("link", { name: "Intake" }).click();
+  await expect(page.getByRole("heading", { name: "Intake" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Upload email/ })).toHaveCount(0);
+});
+
+test("an uploaded email is stored and, with no model, waits for a person", async ({ page }) => {
+  await signIn(page, "Dexter Lindgren");
+  await page.getByRole("link", { name: "Intake" }).click();
+  await expect(page.getByRole("status")).toContainText("No language model is configured");
+
+  await page.getByLabel("Email files to upload").setInputFiles(EMAIL);
+  const row = page.getByRole("row").filter({ hasText: "Netherby Supply Co." });
+  await expect(row.getByText("Needs a person")).toBeVisible();
+  await expect(row).toContainText("3 attachments");
+  await expect(
+    page.getByText("The email has not been read: No language model is configured"),
+  ).toBeVisible();
+
+  // The same email again is recognised and not stored twice.
+  await page.getByLabel("Email files to upload").setInputFiles(EMAIL);
+  await expect(page.getByText("had been received before and were not stored again")).toBeVisible();
+});

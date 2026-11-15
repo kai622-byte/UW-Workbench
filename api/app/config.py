@@ -22,9 +22,14 @@ class Settings(BaseSettings):
     session_ttl_minutes: int = 12 * 60
 
     # Azure Blob Storage for original documents (the Azurite emulator in development).
-    # With no connection string, files are kept in a local directory instead.
+    # Either a connection string (Azurite in development), or an account URL reached with
+    # the app's own managed identity, so no storage key exists (review links, production).
+    # With neither, files are kept in a local directory instead.
     azure_storage_connection_string: str = ""
+    azure_storage_account_url: str = ""
     azure_storage_container: str = "documents"
+    # Which user-assigned managed identity to use, when the app has one.
+    azure_client_id: str = ""
     local_storage_dir: str = str(ROOT / ".local" / "documents")
 
     # Language model (plan section 9). The key is the owner's own and is never committed.
@@ -41,6 +46,12 @@ class Settings(BaseSettings):
     # organisation's separately built, tuned capability.
     extraction_provider_submission_documents: str = "builtin"
     extraction_provider_loss_runs: str = "builtin"
+
+    # On start, carry on with emails a restart or a sleeping app left half-worked.
+    intake_resume_on_start: bool = False
+    # On the first start of an empty intake, take in the synthetic sample inbox (the
+    # emails `make inbox` renders), so a review link opens with read documents.
+    sample_inbox_on_first_start: bool = False
 
     # Local stand-in for a mailbox: .eml files dropped here are taken in by `app.intake.poll`.
     mailbox_dir: str = str(ROOT / ".local" / "mailbox")

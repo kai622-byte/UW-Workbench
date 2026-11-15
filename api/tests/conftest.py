@@ -21,6 +21,8 @@ os.environ["AZURE_STORAGE_CONNECTION_STRING"] = ""
 os.environ["LOCAL_STORAGE_DIR"] = tempfile.mkdtemp(prefix="uw-test-storage-")
 os.environ["ANTHROPIC_API_KEY"] = ""
 os.environ["MODEL_MODE"] = "live"
+os.environ["INTAKE_RESUME_ON_START"] = "false"
+os.environ["SAMPLE_INBOX_ON_FIRST_START"] = "false"
 os.environ["EXTRACTION_PROVIDER_SUBMISSION_DOCUMENTS"] = "builtin"
 os.environ["EXTRACTION_PROVIDER_LOSS_RUNS"] = "builtin"
 

@@ -12,3 +12,4 @@ synth/out/
 *.log
 web/test-results/
 evals/out/
+web/playwright-report/

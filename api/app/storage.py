@@ -10,9 +10,10 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 from azure.core.exceptions import AzureError, ResourceExistsError
+from azure.identity import ManagedIdentityCredential
 from azure.storage.blob import BlobServiceClient, ContainerClient, ContentSettings
 
 from app.config import get_settings
@@ -65,14 +66,19 @@ class LocalStore:
 
 def get_container() -> ContainerClient | None:
     settings = get_settings()
-    if not settings.azure_storage_connection_string:
+    options: dict[str, Any] = {"connection_timeout": 3, "read_timeout": 30, "retry_total": 1}
+    if settings.azure_storage_connection_string:
+        service = BlobServiceClient.from_connection_string(
+            settings.azure_storage_connection_string, **options
+        )
+    elif settings.azure_storage_account_url:
+        # The app signs in as its own managed identity: no storage key anywhere.
+        credential = ManagedIdentityCredential(client_id=settings.azure_client_id or None)
+        service = BlobServiceClient(
+            settings.azure_storage_account_url, credential=credential, **options
+        )
+    else:
         return None
-    service = BlobServiceClient.from_connection_string(
-        settings.azure_storage_connection_string,
-        connection_timeout=3,
-        read_timeout=30,
-        retry_total=1,
-    )
     return service.get_container_client(settings.azure_storage_container)
 
 

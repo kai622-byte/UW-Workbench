@@ -1,0 +1,109 @@
+name: Review link
+
+# Publishes each milestone of the workbench as a link on Azure that anyone reviewing
+# it can open ("Review links" in docs/plan.md). Every push to a milestone branch
+# (m1-intake-extraction, or claude/milestone-3-…) updates that milestone's link.
+# Skipped until infra/azure/setup-review-links.sh has been run once.
+on:
+  push:
+    branches: ['m[0-9]*', 'claude/milestone-*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # Lets GitHub Actions sign in to Azure without a stored password.
+  id-token: write
+
+concurrency:
+  group: review-link-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+  AZURE_REGISTRY: ${{ vars.AZURE_REGISTRY }}
+  AZURE_CONTAINERAPPS_ENV: ${{ vars.AZURE_CONTAINERAPPS_ENV }}
+  AZURE_POSTGRES_SERVER: ${{ vars.AZURE_POSTGRES_SERVER }}
+  AZURE_KEY_VAULT: ${{ vars.AZURE_KEY_VAULT }}
+  AZURE_APPS_IDENTITY: ${{ vars.AZURE_APPS_IDENTITY }}
+  AZURE_STORAGE_ACCOUNT: ${{ vars.AZURE_STORAGE_ACCOUNT }}
+
+jobs:
+  publish:
+    name: Publish the review link
+    if: vars.AZURE_CLIENT_ID != ''
+    runs-on: ubuntu-latest
+    outputs:
+      milestone: ${{ steps.milestone.outputs.name }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Find the milestone from the branch name
+        id: milestone
+        run: |
+          # m1-intake-extraction -> m1; claude/milestone-3b-x -> m3b
+          name=$(printf '%s' "$GITHUB_REF_NAME" | sed -nE 's#^(.*/)?(milestone-|m)([0-9]+[a-z]?)(-.*)?$#m\3#p')
+          if [ -z "$name" ]; then
+            echo "The branch name has no milestone number (expected m1-… or …milestone-1-…)." >&2
+            exit 1
+          fi
+          echo "name=$name" >>"$GITHUB_OUTPUT"
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Build and deploy
+        run: infra/azure/deploy-review.sh "${{ steps.milestone.outputs.name }}" "$GITHUB_SHA"
+
+  # Runs the browser tests against a throwaway twin of the review link (same images,
+  # same Azure setup, its own database and document folder, no API key), then deletes
+  # the twin, so the tests never touch what reviewers see.
+  verify:
+    name: Browser tests on Azure
+    needs: publish
+    runs-on: ubuntu-latest
+    env:
+      TWIN: ${{ needs.publish.outputs.milestone }}-verify
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Install the browser
+        run: pnpm exec playwright install --with-deps chromium
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Start a throwaway twin
+        id: twin
+        working-directory: .
+        run: |
+          infra/azure/remove-review.sh "$TWIN" >/dev/null 2>&1 || true
+          infra/azure/deploy-review.sh "$TWIN" "$GITHUB_SHA"
+      - name: Browser tests
+        run: pnpm test:e2e
+        env:
+          E2E_BASE_URL: ${{ steps.twin.outputs.url }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report-azure
+          path: web/playwright-report/
+          retention-days: 7
+      - name: Delete the twin
+        if: always()
+        working-directory: .
+        run: infra/azure/remove-review.sh "$TWIN"
