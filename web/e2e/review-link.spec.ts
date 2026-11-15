@@ -96,4 +96,12 @@ test("an uploaded email is stored and, with no model, waits for a person", async
   // The same email again is recognised and not stored twice.
   await page.getByLabel("Email files to upload").setInputFiles(EMAIL);
   await expect(page.getByText("had been received before and were not stored again")).toBeVisible();
+
+  // Whoever uploaded it can delete it, with a reason; it leaves the list.
+  await row.getByRole("link", { name: /Netherby Supply Co\./ }).click();
+  await page.getByRole("button", { name: "Delete this email" }).click();
+  await page.getByLabel("Reason for deleting").fill("Browser test clean-up");
+  await page.getByRole("button", { name: "Delete for good" }).click();
+  await expect(page.getByText("The email was deleted, with everything read from it.")).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: "Netherby Supply Co." })).toHaveCount(0);
 });

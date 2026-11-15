@@ -6,6 +6,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.enums import ActorType
@@ -48,3 +49,34 @@ def record(
     )
     db.add(event)
     return event
+
+
+REDACTED_SUMMARY = "Removed when the email it concerned was deleted"
+
+
+def redact(
+    db: Session,
+    events: list[ActivityEvent],
+    *,
+    deletion_event_id: uuid.UUID,
+    clear_submission: set[uuid.UUID] | None = None,
+) -> None:
+    """Blank what `events` say, keeping who did what, when and to which record.
+
+    The one exception to the append-only log (migration 0003): only for deleting a
+    received email, and only these columns. The database refuses anything else.
+    """
+    if not events:
+        return
+    clear_submission = clear_submission or set()
+    db.flush()
+    db.execute(text("SELECT set_config('workbench.redacting', 'on', true)"))
+    try:
+        for event in events:
+            event.summary = REDACTED_SUMMARY
+            event.details = {"redacted": True, "deletion_event_id": str(deletion_event_id)}
+            if event.submission_id in clear_submission:
+                event.submission_id = None
+        db.flush()
+    finally:
+        db.execute(text("SELECT set_config('workbench.redacting', 'off', true)"))

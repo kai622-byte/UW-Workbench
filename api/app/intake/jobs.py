@@ -40,14 +40,21 @@ def _one_at_a_time(db: Session, organisation_id: uuid.UUID) -> None:
 def process_in_new_session(email_id: uuid.UUID) -> None:
     with get_sessionmaker()() as db:
         try:
-            email = db.get_one(InboundEmail, email_id)
-            _one_at_a_time(db, email.organisation_id)
+            found = db.get(InboundEmail, email_id)
+            if found is None:
+                return  # deleted before its turn came
+            _one_at_a_time(db, found.organisation_id)
+            email = db.get(InboundEmail, email_id)
+            if email is None:
+                return  # deleted while waiting for the lock
             pipeline.process_email(db, email)
             db.commit()
         except Exception as exc:
             log.exception("intake failed for email %s", email_id)
             db.rollback()
-            email = db.get_one(InboundEmail, email_id)
+            email = db.get(InboundEmail, email_id)
+            if email is None:
+                return
             email.status = EmailStatus.FAILED
             email.attention = [
                 {"code": "failed", "message": f"Intake stopped unexpectedly: {type(exc).__name__}"}
@@ -58,8 +65,13 @@ def process_in_new_session(email_id: uuid.UUID) -> None:
 def reread_in_new_session(document_id: uuid.UUID) -> None:
     with get_sessionmaker()() as db:
         try:
-            document = db.get_one(Document, document_id)
-            _one_at_a_time(db, document.organisation_id)
+            found = db.get(Document, document_id)
+            if found is None:
+                return
+            _one_at_a_time(db, found.organisation_id)
+            document = db.get(Document, document_id)
+            if document is None:
+                return
             pipeline.reread_document(db, document)
             db.commit()
         except Exception:

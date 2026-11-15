@@ -398,10 +398,28 @@ class EmailListItem(BaseModel):
     submissions: list[EmailSubmissionOut]
 
 
+class SubmissionRef(BaseModel):
+    id: uuid.UUID
+    reference: str
+    insured_name: str
+
+
+class EmailDeletion(BaseModel):
+    """Whether the person asking may delete the email, and what it would remove."""
+
+    allowed: bool
+    reason: str | None  # why not, when not allowed
+    submissions_deleted: list[SubmissionRef]
+    submissions_changed: list[SubmissionRef]
+    documents: int
+    other_emails: int  # emails whose documents go with a deleted submission
+
+
 class EmailDetail(EmailListItem):
     body: str
     reading: dict[str, Any] | None
     documents: list[DocumentOut]
+    deletion: EmailDeletion
     # True when the same email had been received before and was not stored again.
     duplicate: bool = False
 
@@ -412,6 +430,16 @@ class EmailPage(BaseModel):
     page: int
     page_size: int
     needs_review: int
+
+
+class DeleteEmailRequest(BaseModel):
+    reason: str = Field(min_length=3, max_length=2000)
+
+
+class EmailDeleted(BaseModel):
+    submissions_deleted: list[str]
+    submissions_changed: list[str]
+    documents_deleted: int
 
 
 class ResolveEmailRequest(BaseModel):

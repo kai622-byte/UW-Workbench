@@ -52,7 +52,7 @@ Sign-in is a development login with no password. It is replaced by Microsoft Ent
 |---|---|---|
 | Priya Venkataraman, Tobias Ferreira, Halima Osei | Underwriter | Read, assign work to themselves, add notes, upload and resolve emails, confirm or correct extracted values |
 | Dexter Lindgren | Underwriting assistant | Read, add notes, upload and resolve emails, confirm or correct extracted values |
-| Constance Achterberg | Underwriting manager | All of the assistant's, plus assign to any underwriter and list users |
+| Constance Achterberg | Underwriting manager | All of the assistant's, plus assign to any underwriter, delete anyone's uploaded email, and list users |
 | Ignatius Bello | Pricing actuary | Read |
 | Rowan Castellane | Administrator | Read, list users |
 
@@ -68,6 +68,8 @@ The API enforces these, not the screens. The organisation, people, brokers and i
    - hands each document to the extraction provider configured for its type;
    - checks what comes back (below) and writes proposed facts, each with its document, page or cell, quote, and the provider and version that read it.
 4. **Review** on the submission's "Documents and extracted values" screen: the document on the left, values on the right. Click a value to highlight where it was read. Confirm it, or correct it with a reason; the value first proposed is kept. Values the checks flagged are marked and can be filtered.
+
+Clicking an email's subject on the Intake page opens it: what it was read as and why, its attachments and how far each has got, and the submission it became. An email read as unrelated can be overruled there. Whoever uploaded an email, or a manager, can also delete it with a reason, for example one that carried real data: it goes with everything read from it, and what the activity history said about it is blanked, while the history keeps who did what and when.
 
 Anything uncertain waits on the Intake page for a person, with the reason: an unsure reading, an unknown sender, a document that could not be classified, a provider that read nothing. Nothing is dropped silently.
 

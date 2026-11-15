@@ -1,0 +1,263 @@
+"""Deleting a received email, at a person's request, with everything read from it.
+
+For an email that should never have been taken in, for example one carrying real
+data. The person who uploaded it may delete it, and so may a manager.
+
+What goes:
+- the email and every attachment, from the database and from object storage;
+- a submission the email opened, with all its records and facts, and the documents
+  other emails added to it;
+- from a submission the email only followed up: the documents it brought, the facts
+  read from them, and records that only those documents described;
+- what the activity log says about all of these. The events stay, so the trail of
+  who did what and when survives, but their summaries and details are redacted
+  (`app.activity.redact`, the one exception to the append-only log).
+
+A new event records the deletion, who made it and why, without repeating the
+email's sender, subject or contents.
+"""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass, field
+
+from sqlalchemy import delete, func, or_, select, text, update
+from sqlalchemy.orm import Session
+
+from app import activity
+from app.auth.permissions import Permission, has_permission
+from app.enums import EmailLinkRole, EmailStatus
+from app.intake.extraction_runs import refresh_submission
+from app.models import (
+    ActivityEvent,
+    Building,
+    Document,
+    Fact,
+    InboundEmail,
+    Insured,
+    LiabilityExposure,
+    Location,
+    Loss,
+    Submission,
+    User,
+)
+
+# Records a document can create, which go when no fact describes them any more.
+# Buildings before locations, so a location is judged after its buildings.
+_RECORDS: dict[str, type[Building] | type[Location] | type[Loss] | type[LiabilityExposure]] = {
+    "building": Building,
+    "loss": Loss,
+    "liability_exposure": LiabilityExposure,
+    "location": Location,
+}
+
+
+@dataclass
+class Plan:
+    """What deleting an email would remove."""
+
+    opened: list[Submission] = field(default_factory=list)
+    followed_up: list[Submission] = field(default_factory=list)
+    documents: list[Document] = field(default_factory=list)
+    # Documents other emails added to a submission this email opened.
+    other_documents: list[Document] = field(default_factory=list)
+
+    @property
+    def other_email_ids(self) -> set[uuid.UUID]:
+        return {d.inbound_email_id for d in self.other_documents if d.inbound_email_id}
+
+
+def refusal(user: User, email: InboundEmail) -> str | None:
+    """Why `user` may not delete `email`, or None if they may."""
+    if not has_permission(user.role_keys, Permission.INTAKE_MANAGE):
+        return "Your role does not allow this"
+    if email.uploaded_by_user_id != user.id and not has_permission(
+        user.role_keys, Permission.INTAKE_DELETE_ANY
+    ):
+        return "Only the person who uploaded this email, or a manager, can delete it"
+    return None
+
+
+def plan(db: Session, email: InboundEmail) -> Plan:
+    result = Plan(documents=list(email.documents))
+    for link in email.links:
+        if link.role == EmailLinkRole.ORIGIN:
+            result.opened.append(link.submission)
+    opened = {s.id for s in result.opened}
+    for link in email.links:
+        if link.role == EmailLinkRole.FOLLOW_UP and link.submission_id not in opened:
+            result.followed_up.append(link.submission)
+    if opened:
+        result.other_documents = list(
+            db.scalars(
+                select(Document).where(
+                    Document.submission_id.in_(opened),
+                    or_(
+                        Document.inbound_email_id.is_(None),
+                        Document.inbound_email_id != email.id,
+                    ),
+                )
+            )
+        )
+    return result
+
+
+def try_lock(db: Session, organisation_id: uuid.UUID) -> bool:
+    """Take the organisation's intake lock (see app.intake.jobs) without waiting."""
+    return bool(
+        db.scalar(
+            text("SELECT pg_try_advisory_xact_lock(hashtext(:key))"),
+            {"key": f"intake:{organisation_id}"},
+        )
+    )
+
+
+def delete_email(db: Session, email: InboundEmail, user: User, reason: str) -> list[str]:
+    """Delete `email` and what it brought. Returns the storage keys of the files to
+    remove once the transaction has committed."""
+    removal = plan(db, email)
+    opened = {s.id for s in removal.opened}
+    kept = removal.followed_up
+    own_documents = {d.id for d in removal.documents}
+    all_documents = own_documents | {d.id for d in removal.other_documents}
+    keys = [email.storage_key] + [
+        d.storage_key for d in [*removal.documents, *removal.other_documents]
+    ]
+    removed_facts = set(
+        db.scalars(
+            select(Fact.id).where(
+                or_(Fact.submission_id.in_(opened), Fact.document_id.in_(own_documents))
+            )
+        )
+    )
+
+    # The record of the deletion. It names nothing the email said.
+    event = activity.record(
+        db,
+        organisation_id=email.organisation_id,
+        action="email.deleted",
+        subject_type="inbound_email",
+        subject_id=email.id,
+        submission_id=kept[0].id if len(kept) == 1 else None,
+        summary=(
+            "Deleted a received email"
+            + (f" and the {len(opened)} submission(s) it opened" if opened else "")
+            + (" and the documents it added" if kept else "")
+        ),
+        user=user,
+        details={
+            "reason": reason,
+            "submissions_deleted": [s.reference for s in removal.opened],
+            "submissions_changed": [s.reference for s in kept],
+            "documents_deleted": len(all_documents),
+            "facts_deleted": len(removed_facts),
+        },
+    )
+    db.flush()
+
+    # What the log already says about them is redacted; the events themselves stay.
+    events = db.scalars(
+        select(ActivityEvent).where(
+            ActivityEvent.organisation_id == email.organisation_id,
+            ActivityEvent.id != event.id,
+            or_(
+                (ActivityEvent.subject_type == "inbound_email")
+                & (ActivityEvent.subject_id == email.id),
+                (ActivityEvent.subject_type == "document")
+                & ActivityEvent.subject_id.in_(all_documents),
+                (ActivityEvent.subject_type == "fact")
+                & ActivityEvent.subject_id.in_(removed_facts),
+                ActivityEvent.submission_id.in_(opened),
+                ActivityEvent.details["inbound_email_id"].astext == str(email.id),
+            ),
+        )
+    ).all()
+    activity.redact(db, list(events), deletion_event_id=event.id, clear_submission=opened)
+
+    filenames = [d.filename for d in removal.documents]
+    for submission in kept:
+        _remove_documents(db, submission, own_documents, filenames)
+
+    # Database cascades remove each submission's records, facts, documents and runs.
+    insured_ids = {s.insured_id for s in removal.opened}
+    db.execute(delete(Fact).where(Fact.document_id.in_(own_documents)))
+    db.execute(delete(Submission).where(Submission.id.in_(opened)))
+    db.execute(delete(Document).where(Document.id.in_(own_documents)))
+    for insured_id in insured_ids:
+        in_use = db.scalar(
+            select(func.count()).select_from(Submission).where(Submission.insured_id == insured_id)
+        )
+        if not in_use:
+            db.execute(delete(Insured).where(Insured.id == insured_id))
+    db.execute(
+        update(InboundEmail)
+        .where(InboundEmail.id.in_(removal.other_email_ids))
+        .values(
+            status=EmailStatus.NEEDS_REVIEW,
+            attention=[
+                {
+                    "code": "submission_deleted",
+                    "message": "The submission this email added to was deleted with another email",
+                }
+            ],
+        )
+    )
+    db.execute(delete(InboundEmail).where(InboundEmail.id == email.id))
+    db.expire_all()
+
+    for submission in kept:
+        refresh_submission(db, db.get_one(Submission, submission.id))
+    return keys
+
+
+def _remove_documents(
+    db: Session, submission: Submission, documents: set[uuid.UUID], filenames: list[str]
+) -> None:
+    """Take out of a submission that stays what the deleted documents put into it."""
+    facts = db.scalars(
+        select(Fact).where(Fact.submission_id == submission.id, Fact.document_id.in_(documents))
+    ).all()
+    touched: dict[str, set[uuid.UUID]] = {}
+    for fact in facts:
+        touched.setdefault(fact.subject_type, set()).add(fact.subject_id)
+        if fact.subject_type in ("insured", "submission"):
+            _clear_value(db, submission, fact)
+    db.execute(
+        delete(Fact).where(Fact.submission_id == submission.id, Fact.document_id.in_(documents))
+    )
+    db.flush()
+
+    # A record goes when the deleted documents were all that described it.
+    for subject_type, model in _RECORDS.items():
+        for record_id in touched.get(subject_type, set()):
+            described = db.scalar(
+                select(func.count())
+                .select_from(Fact)
+                .where(Fact.subject_type == subject_type, Fact.subject_id == record_id)
+            )
+            if not described:
+                db.execute(delete(model).where(model.id == record_id))
+
+    # Notes on other facts that quote what a deleted document said.
+    if filenames:
+        for fact in db.scalars(select(Fact).where(Fact.submission_id == submission.id)):
+            kept_flags = [f for f in fact.flags if not any(name in f for name in filenames)]
+            if kept_flags != fact.flags:
+                fact.flags = kept_flags
+    db.flush()
+
+
+def _clear_value(db: Session, submission: Submission, fact: Fact) -> None:
+    """Blank a value a deleted document set on the insured or the submission, where the
+    record allows it to be empty. Required values (the insured's name, the lines) stay."""
+    if fact.subject_type == "submission" and fact.field.startswith("requested_coverage."):
+        _, line, name = fact.field.split(".", 2)
+        coverage = {k: dict(v) for k, v in (submission.requested_coverage or {}).items()}
+        coverage.get(line, {}).pop(name, None)
+        submission.requested_coverage = {k: v for k, v in coverage.items() if v}
+        return
+    record = submission.insured if fact.subject_type == "insured" else submission
+    column = type(record).__table__.columns.get(fact.field)
+    if column is not None and column.nullable:
+        setattr(record, fact.field, None)

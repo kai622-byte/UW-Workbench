@@ -8,11 +8,12 @@ tests run without any storage service.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 from pathlib import Path
 from typing import Any, Protocol
 
-from azure.core.exceptions import AzureError, ResourceExistsError
+from azure.core.exceptions import AzureError, ResourceExistsError, ResourceNotFoundError
 from azure.identity import ManagedIdentityCredential
 from azure.storage.blob import BlobServiceClient, ContainerClient, ContentSettings
 
@@ -24,6 +25,8 @@ log = logging.getLogger(__name__)
 class Store(Protocol):
     def put(self, key: str, data: bytes, content_type: str) -> None: ...
     def get(self, key: str) -> bytes: ...
+    # Only for deleting a received email at a person's request (app.intake.deletion).
+    def delete(self, key: str) -> None: ...
 
 
 class BlobStore:
@@ -41,6 +44,10 @@ class BlobStore:
 
     def get(self, key: str) -> bytes:
         return self._container.download_blob(key).readall()
+
+    def delete(self, key: str) -> None:
+        with contextlib.suppress(ResourceNotFoundError):
+            self._container.delete_blob(key, delete_snapshots="include")
 
 
 class LocalStore:
@@ -62,6 +69,9 @@ class LocalStore:
 
     def get(self, key: str) -> bytes:
         return self._path(key).read_bytes()
+
+    def delete(self, key: str) -> None:
+        self._path(key).unlink(missing_ok=True)
 
 
 def get_container() -> ContainerClient | None:

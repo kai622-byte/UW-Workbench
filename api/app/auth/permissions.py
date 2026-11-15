@@ -27,6 +27,8 @@ class Permission(StrEnum):
     # Upload emails, resolve the intake queue, reclassify and re-read documents.
     INTAKE_MANAGE = "intake:manage"
     FACT_REVIEW = "fact:review"  # confirm or override extracted values
+    # Delete any received email, not only one you uploaded yourself.
+    INTAKE_DELETE_ANY = "intake:delete_any"
 
 
 GRANTS: dict[Permission, frozenset[RoleKey]] = {
@@ -37,6 +39,7 @@ GRANTS: dict[Permission, frozenset[RoleKey]] = {
     Permission.USER_READ: frozenset({_MGR, _ADM}),
     Permission.INTAKE_MANAGE: frozenset({_UW, _UA, _MGR}),
     Permission.FACT_REVIEW: frozenset({_UW, _UA, _MGR}),
+    Permission.INTAKE_DELETE_ANY: frozenset({_MGR}),
 }
 
 

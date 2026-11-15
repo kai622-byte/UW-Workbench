@@ -1,11 +1,14 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, TriangleAlert } from "lucide-react";
-import { Link, useParams } from "react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState, type FormEvent } from "react";
+import { ArrowLeft, Trash2, TriangleAlert } from "lucide-react";
+import { Link, useNavigate, useParams } from "react-router";
 
 import { ResolveForm } from "@/components/ResolveEmailForm";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { api, type DocumentInfo, type EmailStatus } from "@/lib/api";
+import { Input } from "@/components/ui/input";
+import { api, type DocumentInfo, type EmailDeletion, type EmailStatus } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { canCorrect } from "@/lib/intake";
 import { formatBytes, formatDateTime, formatDuration, label } from "@/lib/format";
@@ -166,6 +169,8 @@ export function EmailPage() {
         </CardContent>
       </Card>
 
+      {e.deletion.allowed && <DeleteEmail emailId={e.id} deletion={e.deletion} />}
+
       <Card>
         <CardHeader>
           <CardTitle>Message</CardTitle>
@@ -215,5 +220,98 @@ function Attachment({ document }: { document: DocumentInfo }) {
         </ul>
       )}
     </li>
+  );
+}
+
+function DeleteEmail({ emailId, deletion }: { emailId: string; deletion: EmailDeletion }) {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const remove = useMutation({
+    mutationFn: () => api.deleteEmail(emailId, reason.trim()),
+    onSuccess: () => {
+      queryClient.removeQueries({ queryKey: ["email", emailId] });
+      void queryClient.invalidateQueries({ queryKey: ["emails"] });
+      void queryClient.invalidateQueries({ queryKey: ["submissions"] });
+      void queryClient.invalidateQueries({ queryKey: ["submission"] });
+      navigate("/intake", { state: { deleted: true } });
+    },
+  });
+  if (!open) {
+    return (
+      <div>
+        <Button variant="outline" onClick={() => setOpen(true)}>
+          <Trash2 aria-hidden />
+          Delete this email
+        </Button>
+      </div>
+    );
+  }
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (reason.trim().length >= 3) remove.mutate();
+  }
+  return (
+    <Card className="border-destructive/40">
+      <CardHeader>
+        <CardTitle>Delete this email?</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <form onSubmit={submit} aria-label="Delete email" className="space-y-3">
+          <p>This removes, for good:</p>
+          <ul className="list-disc space-y-1 pl-5">
+            <li>
+              the email and its {deletion.documents} stored document
+              {deletion.documents === 1 ? "" : "s"};
+            </li>
+            {deletion.submissions_deleted.map((s) => (
+              <li key={s.id}>
+                submission {s.reference} ({s.insured_name}), with every value read for it;
+              </li>
+            ))}
+            {deletion.submissions_changed.map((s) => (
+              <li key={s.id}>
+                from submission {s.reference} ({s.insured_name}): the documents this email added
+                and the values read from them;
+              </li>
+            ))}
+            {deletion.other_emails > 0 && (
+              <li>
+                the documents {deletion.other_emails} other email
+                {deletion.other_emails === 1 ? "" : "s"} added to that submission;
+              </li>
+            )}
+            <li>
+              what the activity history says about them. The history keeps who did what and
+              when, and records this deletion with your reason.
+            </li>
+          </ul>
+          <Input
+            aria-label="Reason for deleting"
+            placeholder="Why is it being deleted? (required)"
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+          />
+          <div className="flex gap-2">
+            <Button
+              type="submit"
+              className="bg-destructive text-white hover:bg-destructive/90"
+              disabled={reason.trim().length < 3 || remove.isPending}
+            >
+              Delete for good
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+          </div>
+          {remove.error && (
+            <p role="alert" className="text-destructive">
+              {remove.error.message}
+            </p>
+          )}
+        </form>
+      </CardContent>
+    </Card>
   );
 }

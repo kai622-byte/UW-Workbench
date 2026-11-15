@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 from typing import Annotated
 
@@ -9,18 +10,21 @@ from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
-from app import llm, workflow
+from app import llm, storage, workflow
 from app.auth.deps import DbSession, require
 from app.auth.permissions import Permission
 from app.config import get_settings
 from app.enums import EmailKind, EmailSource, EmailStatus, ExtractionSlot
 from app.extraction import registry
-from app.intake import pipeline
+from app.intake import deletion, pipeline
 from app.intake.emails import NotAnEmail
 from app.intake.jobs import IntakeScheduler
 from app.models import Broker, EmailSubmission, InboundEmail, Submission, User
 from app.routers.documents import document_out
 from app.schemas import (
+    DeleteEmailRequest,
+    EmailDeleted,
+    EmailDeletion,
     EmailDetail,
     EmailListItem,
     EmailPage,
@@ -29,7 +33,10 @@ from app.schemas import (
     IntakeConfig,
     ResolveEmailRequest,
     SlotConfig,
+    SubmissionRef,
 )
+
+log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/intake", tags=["intake"])
 
@@ -76,12 +83,33 @@ def _list_item(email: InboundEmail) -> EmailListItem:
     )
 
 
-def _detail(email: InboundEmail, duplicate: bool = False) -> EmailDetail:
+def _deletion(db: Session, user: User, email: InboundEmail) -> EmailDeletion:
+    removal = deletion.plan(db, email)
+
+    def refs(submissions: list[Submission]) -> list[SubmissionRef]:
+        return [
+            SubmissionRef(id=s.id, reference=s.reference, insured_name=s.insured.legal_name)
+            for s in submissions
+        ]
+
+    reason = deletion.refusal(user, email)
+    return EmailDeletion(
+        allowed=reason is None,
+        reason=reason,
+        submissions_deleted=refs(removal.opened),
+        submissions_changed=refs(removal.followed_up),
+        documents=len(removal.documents) + len(removal.other_documents),
+        other_emails=len(removal.other_email_ids),
+    )
+
+
+def _detail(db: Session, user: User, email: InboundEmail, duplicate: bool = False) -> EmailDetail:
     return EmailDetail(
         **_list_item(email).model_dump(),
         body=email.body,
         reading=email.reading,
         documents=[document_out(d) for d in email.documents],
+        deletion=_deletion(db, user, email),
         duplicate=duplicate,
     )
 
@@ -121,7 +149,7 @@ async def upload_email(
     if created:
         db.commit()
         schedule.email(email.id)
-    return _detail(email, duplicate=not created)
+    return _detail(db, user, email, duplicate=not created)
 
 
 @router.get("/emails")
@@ -170,7 +198,7 @@ def list_emails(
 
 @router.get("/emails/{email_id}")
 def get_email(db: DbSession, user: Reader, email_id: uuid.UUID) -> EmailDetail:
-    return _detail(_get_email(db, user, email_id))
+    return _detail(db, user, _get_email(db, user, email_id))
 
 
 @router.post("/emails/{email_id}/retry")
@@ -183,7 +211,7 @@ def retry_email(
     db.flush()
     db.commit()
     schedule.email(email.id)
-    return _detail(email)
+    return _detail(db, user, email)
 
 
 @router.post("/emails/{email_id}/resolve")
@@ -244,4 +272,38 @@ def resolve_email(
     db.flush()
     db.commit()
     schedule.email(email.id)
-    return _detail(email)
+    return _detail(db, user, email)
+
+
+@router.post("/emails/{email_id}/delete")
+def delete_email(
+    db: DbSession, user: Manager, email_id: uuid.UUID, body: DeleteEmailRequest
+) -> EmailDeleted:
+    """Delete an email and everything read from it, for example one that carried real
+    data. Whoever uploaded it may, and a manager may delete any. What the activity log
+    says about it is redacted; the deletion itself is logged with its reason."""
+    email = _get_email(db, user, email_id)
+    refused = deletion.refusal(user, email)
+    if refused is not None:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, refused)
+    if not deletion.try_lock(db, user.organisation_id):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Intake is reading an email right now. Try again in a minute.",
+        )
+    removal = deletion.plan(db, email)
+    result = EmailDeleted(
+        submissions_deleted=[s.reference for s in removal.opened],
+        submissions_changed=[s.reference for s in removal.followed_up],
+        documents_deleted=len(removal.documents) + len(removal.other_documents),
+    )
+    keys = deletion.delete_email(db, email, user, body.reason.strip())
+    db.commit()
+    # Files go once the records are gone; one that fails to go is reported, not retried.
+    store = storage.get_store()
+    for key in keys:
+        try:
+            store.delete(key)
+        except Exception:
+            log.exception("could not delete stored file %s", key)
+    return result

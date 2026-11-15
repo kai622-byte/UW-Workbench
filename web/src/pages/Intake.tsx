@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw, TriangleAlert, Upload } from "lucide-react";
 import { useRef, useState } from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 
 import { ResolveForm } from "@/components/ResolveEmailForm";
 import { Badge } from "@/components/ui/badge";
@@ -35,7 +35,11 @@ export function IntakePage() {
   const input = useRef<HTMLInputElement>(null);
   const [onlyQueue, setOnlyQueue] = useState(false);
   const [resolving, setResolving] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  // Arriving from a deleted email's page.
+  const deleted = (useLocation().state as { deleted?: boolean } | null)?.deleted ?? false;
+  const [notice, setNotice] = useState<string | null>(
+    deleted ? "The email was deleted, with everything read from it." : null,
+  );
 
   const config = useQuery({ queryKey: ["intake-config"], queryFn: api.intakeConfig });
   const emails = useQuery({

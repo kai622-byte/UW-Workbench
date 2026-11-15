@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -49,6 +50,16 @@ const base: EmailDetail = {
   body: "Please find attached a new submission.",
   reading: null,
   duplicate: false,
+  deletion: {
+    allowed: true,
+    reason: null,
+    submissions_deleted: [
+      { id: "s1", reference: "SUB-2026-00051", insured_name: "Acme Print LLC" },
+    ],
+    submissions_changed: [],
+    documents: 3,
+    other_emails: 0,
+  },
   documents: [
     document({
       latest_run: {
@@ -84,15 +95,22 @@ const me: Me = {
 
 let detail: EmailDetail;
 let permissions: string[];
+let posts: { path: string; body: unknown }[];
 
 beforeEach(() => {
   detail = base;
   permissions = me.permissions;
+  posts = [];
   session.set("test-token");
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (input: RequestInfo | URL) => {
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const path = new URL(String(input), "http://localhost").pathname;
+      if (init?.method === "POST") {
+        posts.push({ path, body: JSON.parse(String(init.body)) });
+        const done = { submissions_deleted: ["SUB-2026-00051"], submissions_changed: [], documents_deleted: 3 };
+        return new Response(JSON.stringify(done), { status: 200 });
+      } // prettier-ignore
       const body = path === "/api/me" ? { ...me, permissions } : path === "/api/submissions/filters"
         ? { stages: [], lines: [], brokers: [], underwriters: [] }
         : detail; // prettier-ignore
@@ -109,6 +127,7 @@ function renderEmail() {
         <AuthProvider>
           <Routes>
             <Route path="/intake/emails/:id" element={<EmailPage />} />
+            <Route path="/intake" element={<p>Intake list</p>} />
           </Routes>
         </AuthProvider>
       </MemoryRouter>
@@ -175,5 +194,31 @@ describe("EmailPage", () => {
     renderEmail();
     expect(await screen.findByRole("heading", { level: 1 })).toBeInTheDocument();
     expect(screen.queryByRole("form", { name: "Resolve email" })).not.toBeInTheDocument();
+  });
+
+  it("deletes the email, after saying what goes and asking why", async () => {
+    const user = userEvent.setup();
+    renderEmail();
+    await user.click(await screen.findByRole("button", { name: "Delete this email" }));
+    const form = within(screen.getByRole("form", { name: "Delete email" }));
+    expect(form.getByText(/the email and its 3 stored documents/)).toBeInTheDocument();
+    expect(
+      form.getByText("submission SUB-2026-00051 (Acme Print LLC), with every value read for it;"),
+    ).toBeInTheDocument();
+    const confirm = form.getByRole("button", { name: "Delete for good" });
+    expect(confirm).toBeDisabled();
+    await user.type(form.getByLabelText("Reason for deleting"), "Real data, uploaded by mistake");
+    await user.click(confirm);
+    await waitFor(() => expect(screen.getByText("Intake list")).toBeInTheDocument());
+    expect(posts).toEqual([
+      { path: "/api/intake/emails/e1/delete", body: { reason: "Real data, uploaded by mistake" } },
+    ]);
+  });
+
+  it("offers no delete button when the API says this person may not", async () => {
+    detail = { ...base, deletion: { ...base.deletion, allowed: false, reason: "Only the uploader" } };
+    renderEmail();
+    expect(await screen.findByRole("heading", { level: 1 })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete this email" })).not.toBeInTheDocument();
   });
 });

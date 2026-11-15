@@ -270,7 +270,26 @@ export interface EmailDetail extends EmailListItem {
     submissions?: { insured_name?: string; lines?: Line[]; effective_date?: string }[];
   } | null;
   documents: DocumentInfo[];
+  deletion: EmailDeletion;
   duplicate: boolean;
+}
+export interface SubmissionRef {
+  id: string;
+  reference: string;
+  insured_name: string;
+}
+export interface EmailDeletion {
+  allowed: boolean;
+  reason: string | null;
+  submissions_deleted: SubmissionRef[];
+  submissions_changed: SubmissionRef[];
+  documents: number;
+  other_emails: number;
+}
+export interface EmailDeleted {
+  submissions_deleted: string[];
+  submissions_changed: string[];
+  documents_deleted: number;
 }
 export interface EmailPage {
   items: EmailListItem[];
@@ -415,6 +434,8 @@ export const api = {
     return request<EmailDetail>("/intake/emails", { method: "POST", body });
   },
   retryEmail: (id: string) => post<EmailDetail>(`/intake/emails/${id}/retry`),
+  deleteEmail: (id: string, reason: string) =>
+    post<EmailDeleted>(`/intake/emails/${id}/delete`, { reason }),
   resolveEmail: (id: string, decision: ResolveEmail) =>
     post<EmailDetail>(`/intake/emails/${id}/resolve`, decision),
 
