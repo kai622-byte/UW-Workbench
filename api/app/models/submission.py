@@ -216,6 +216,10 @@ class ExtractionRun(Base, IdMixin, TenantMixin):
     # What the checks found: a list of {code, severity, message, fields}.
     findings: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
     value_count: Mapped[int] = mapped_column(Integer, default=0)
+    # Average confidence of the values read, and how many fell below 70%
+    # (app.extraction.confidence). None when no values were read.
+    confidence: Mapped[Decimal | None] = mapped_column(Numeric(4, 3))
+    low_confidence_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
     document: Mapped[Document] = relationship(back_populates="runs")
 

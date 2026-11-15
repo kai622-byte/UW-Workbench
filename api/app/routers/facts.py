@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, date, datetime
+from decimal import Decimal
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -13,10 +14,11 @@ from sqlalchemy.orm import Session, selectinload
 from app import activity, workflow
 from app.auth.deps import DbSession, require
 from app.auth.permissions import Permission
-from app.enums import Evidence, FactSource, FactStatus
-from app.extraction import fields
+from app.enums import Evidence, ExtractionSlot, FactSource, FactStatus
+from app.extraction import confidence, fields
 from app.models import (
     Building,
+    ExtractionRun,
     Fact,
     Insured,
     LiabilityExposure,
@@ -26,7 +28,14 @@ from app.models import (
     User,
 )
 from app.routers.submissions import get_submission_or_404
-from app.schemas import ConfirmFactsRequest, FactCounts, FactList, FactOut, OverrideRequest
+from app.schemas import (
+    ConfirmFactsRequest,
+    FactCounts,
+    FactList,
+    FactOut,
+    OverrideRequest,
+    SlotConfidence,
+)
 
 router = APIRouter(tags=["facts"])
 
@@ -144,7 +153,33 @@ def _fact_list(db: Session, submission: Submission) -> FactList:
         facts=[_fact_out(f, labels, reviewers) for f in facts],
         counts=counts,
         needs_attention=sum(1 for f in facts if _needs_attention(f)),
+        confidence=_confidence_by_slot(db, facts),
     )
+
+
+def _confidence_by_slot(db: Session, facts: list[Fact]) -> list[SlotConfidence]:
+    """How sure the readings were of the values now on the submission, per slot: as
+    read, whatever a person has since confirmed or overridden."""
+    run_ids = {f.extraction_run_id for f in facts if f.extraction_run_id}
+    if not run_ids:
+        return []
+    rows = db.execute(
+        select(ExtractionRun.id, ExtractionRun.slot).where(ExtractionRun.id.in_(run_ids))
+    )
+    slots: dict[uuid.UUID, ExtractionSlot] = {row.id: row.slot for row in rows}
+    by_slot: dict[ExtractionSlot, list[Decimal]] = {}
+    for fact in facts:
+        if fact.extraction_run_id in slots:
+            by_slot.setdefault(slots[fact.extraction_run_id], []).append(fact.confidence)
+    out = []
+    for slot in ExtractionSlot:
+        if summary := confidence.summarise(by_slot.get(slot, [])):
+            out.append(
+                SlotConfidence(
+                    slot=slot, confidence=summary.average, values=summary.values, low=summary.low
+                )
+            )
+    return out
 
 
 def _get_fact(db: Session, user: User, fact_id: uuid.UUID) -> tuple[Fact, Submission]:

@@ -11,4 +11,6 @@ old recording no longer matches: the report shows the document as not measured
 until it is recorded again. That is deliberate. A prompt or model change must
 be measured, not assumed.
 
-No recordings are committed yet: none could be made without an API key.
+To record without a key on your computer, start the "Measure extraction accuracy"
+workflow in GitHub Actions. It reads the key from the review links' Key Vault and
+commits the new responses here.

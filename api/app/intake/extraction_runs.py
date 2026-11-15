@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app import activity, storage, workflow
 from app.enums import ActorType, DocumentType, EmailLinkRole, RunStatus, Stage
-from app.extraction import fields, registry
+from app.extraction import confidence, fields, registry
 from app.extraction.interface import (
     ExtractionResult,
     PageText,
@@ -96,6 +96,10 @@ def run_extraction(
         if values:
             findings.extend(reading.judge(stored, document.type, values, email_body))
         run.value_count = len(values)
+        # After the checks and the judging pass, which lower doubtful values.
+        if sure := confidence.summarise(v.confidence for v in values):
+            run.confidence = sure.average
+            run.low_confidence_count = sure.low
         if document.submission_id is not None:
             submission = db.get_one(Submission, document.submission_id)
             written = apply.apply(db, submission, document, run, values)

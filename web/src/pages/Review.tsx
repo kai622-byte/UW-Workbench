@@ -18,6 +18,7 @@ import {
   type FactValue,
   type Finding,
 } from "@/lib/api";
+import { CONFIDENCE_HELP, lowNote, percent, SLOT_NAMES } from "@/lib/confidence";
 import { formatDateTime, formatValue, label } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -167,10 +168,23 @@ export function ReviewPage() {
             <StageBadge stage={s.stage} label={s.stage_label} />
           </div>
         </div>
-        <p className="text-xs text-muted-foreground" aria-label="Review progress">
-          {facts.data.counts.confirmed + facts.data.counts.overridden} of {all.length} values
-          reviewed · {facts.data.needs_attention} need attention
-        </p>
+        <div className="text-right text-xs text-muted-foreground">
+          <p aria-label="Review progress">
+            {facts.data.counts.confirmed + facts.data.counts.overridden} of {all.length} values
+            reviewed · {facts.data.needs_attention} need attention
+          </p>
+          {facts.data.confidence.length > 0 && (
+            <ul aria-label="Extraction confidence" title={CONFIDENCE_HELP} className="mt-0.5">
+              {facts.data.confidence.map((c) => (
+                <li key={c.slot}>
+                  {SLOT_NAMES[c.slot]}:{" "}
+                  <span className="font-medium text-foreground">{percent(c.confidence)}</span>{" "}
+                  confidence · {c.values} value{c.values === 1 ? "" : "s"}, {lowNote(c.low)}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </header>
 
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-3">

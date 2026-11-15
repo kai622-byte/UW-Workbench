@@ -172,6 +172,10 @@ def test_every_fact_names_its_document_evidence_and_provider(
         assert run.raw_output is not None
         assert run.raw_output["provider"] == "builtin"
         assert len(run.raw_output["values"]) >= run.value_count > 0
+        # How sure the reading was: the average of its values' confidence.
+        mine = [f.confidence for f in facts if f.extraction_run_id == run.id]
+        assert run.confidence is not None and 0 < run.confidence <= 1
+        assert run.low_confidence_count == sum(1 for c in mine if c < Decimal("0.7"))
 
 
 def test_attachments_are_stored_unchanged(

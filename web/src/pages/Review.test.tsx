@@ -39,6 +39,8 @@ const run = (provider: string, findings: DocumentInfo["latest_run"] = null) =>
     error: null,
     findings: [],
     value_count: 3,
+    confidence: "0.900",
+    low_confidence_count: 0,
   };
 
 const documents: DocumentInfo[] = [
@@ -189,6 +191,10 @@ function factList(): FactList {
       confirmed: count("confirmed"),
       overridden: count("overridden"),
     },
+    confidence: [
+      { slot: "submission_documents", confidence: "0.912", values: 4, low: 1 },
+      { slot: "loss_runs", confidence: "0.880", values: 1, low: 0 },
+    ],
     needs_attention: facts.filter((f) => f.status === "proposed" && f.flags.length > 0).length,
   };
 }
@@ -285,6 +291,10 @@ describe("ReviewPage", () => {
     expect(row(/Federal tax ID/)).toHaveTextContent("Source not found");
     expect(screen.getByLabelText("Review progress")).toHaveTextContent(
       "0 of 5 values reviewed · 1 need attention",
+    );
+    expect(screen.getByLabelText("Extraction confidence")).toHaveTextContent(
+      "Submission documents: 91% confidence · 4 values, 1 value under 70%" +
+        "Loss runs: 88% confidence · 1 value, none under 70%",
     );
     expect(screen.getByText("Across documents: The named insured differs")).toBeInTheDocument();
     expect(await screen.findByTestId("pdf")).toHaveTextContent("no highlight");

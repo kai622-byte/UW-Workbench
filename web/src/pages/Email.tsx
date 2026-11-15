@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { CONFIDENCE_HELP, lowNote, percent } from "@/lib/confidence";
 import { canPreview, downloadDocument } from "@/lib/documents";
 import {
   api,
@@ -224,6 +225,9 @@ function Attachment({ document }: { document: DocumentInfo }) {
         : "Waiting to be read";
   } else if (run.status === "succeeded") {
     progress = `${run.value_count} values read by ${run.provider} ${run.provider_version ?? ""}, ${formatDuration(run.started_at, new Date(run.finished_at))}`;
+    if (run.confidence !== null) {
+      progress += ` · ${percent(run.confidence)} confidence, ${lowNote(run.low_confidence_count)}`;
+    }
   } else {
     progress = `Not read by ${run.provider}: ${run.error ?? run.status}`;
   }
@@ -286,6 +290,7 @@ function Attachment({ document }: { document: DocumentInfo }) {
             ? "mt-1 text-destructive"
             : "mt-1 text-muted-foreground"
         }
+        title={run?.confidence != null ? CONFIDENCE_HELP : undefined}
       >
         {progress}
       </p>

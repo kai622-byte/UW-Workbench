@@ -14,6 +14,7 @@ make inbox                  # render sample broker emails to synth/out/inbox, to
 make poll                   # take in .eml files waiting in .local/mailbox (stand-in for the mailbox)
 make eval                   # accuracy per field from recorded model responses (CI runs this)
 make eval-record            # same, calling the model for anything not recorded (needs ANTHROPIC_API_KEY)
+                            # or GitHub Actions, "Measure extraction accuracy" (key from Key Vault)
 make check                  # lint + typecheck + test for Python and web (what CI runs)
 make fmt                    # ruff format and autofix
 cd web && E2E_BASE_URL=http://localhost:8080 pnpm test:e2e   # browser tests against a running link

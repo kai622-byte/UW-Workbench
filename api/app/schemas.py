@@ -304,6 +304,8 @@ class RunOut(Out):
     error: str | None
     findings: list[FindingOut]
     value_count: int
+    confidence: Decimal | None
+    low_confidence_count: int
 
 
 class DocumentOut(BaseModel):
@@ -355,9 +357,19 @@ class FactOut(BaseModel):
     reviewed_at: datetime | None
 
 
+class SlotConfidence(BaseModel):
+    """How sure the readings were, over the values now on the submission from one slot."""
+
+    slot: ExtractionSlot
+    confidence: Decimal
+    values: int
+    low: int  # values below 70%
+
+
 class FactList(BaseModel):
     facts: list[FactOut]
     counts: FactCounts
+    confidence: list[SlotConfidence] = []
     # Proposed facts with a flag or without verified evidence: look at these first.
     needs_attention: int
 

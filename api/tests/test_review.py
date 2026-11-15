@@ -41,6 +41,14 @@ def test_facts_are_listed_with_their_source(
     body = _facts(client, sign_in("ignatius"), submission_id)  # anyone who can read
     assert body["counts"] == {"proposed": len(body["facts"]), "confirmed": 0, "overridden": 0}
     assert body["needs_attention"] == 0
+    # One confidence figure per kind of reading, over the values it read.
+    sure = {c["slot"]: c for c in body["confidence"]}
+    assert set(sure) == {"submission_documents", "loss_runs"}
+    for summary in sure.values():
+        assert 0 < Decimal(summary["confidence"]) <= 1
+        assert 0 <= summary["low"] <= summary["values"]
+    read = [f for f in body["facts"] if f["provider"] == "builtin"]
+    assert sum(c["values"] for c in sure.values()) == len(read)
 
     documents = client.get(
         f"/api/submissions/{submission_id}/documents", headers=sign_in("ignatius")

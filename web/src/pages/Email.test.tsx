@@ -87,6 +87,8 @@ const base: EmailDetail = {
           },
         ],
         value_count: 33,
+        confidence: "0.914",
+        low_confidence_count: 2,
       },
     }),
     document({ id: "d2", filename: "acme_loss_runs.pdf", type: "loss_run" }),
@@ -168,7 +170,9 @@ describe("EmailPage", () => {
       screen.getByRole("link", { name: /Acme Print LLC: review documents/ }),
     ).toHaveAttribute("href", "/submissions/s1/review");
     expect(
-      screen.getByText(/33 values read by builtin 1.0.0\+claude-opus-5-5, 1m/),
+      screen.getByText(
+        /33 values read by builtin 1.0.0\+claude-opus-5-5, 1m.* · 91% confidence, 2 values under 70%/,
+      ),
     ).toBeInTheDocument();
     expect(screen.getByText("Totals disagree")).toBeInTheDocument();
     expect(screen.getByText("Waiting to be read")).toBeInTheDocument();

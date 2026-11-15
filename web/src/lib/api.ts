@@ -205,6 +205,9 @@ export interface ExtractionRun {
   error: string | null;
   findings: Finding[];
   value_count: number;
+  /** Average confidence of the values read, 0 to 1, as a decimal string. */
+  confidence: string | null;
+  low_confidence_count: number;
 }
 export interface DocumentInfo {
   id: string;
@@ -257,10 +260,17 @@ export interface Fact {
   reviewed_by: string | null;
   reviewed_at: string | null;
 }
+export interface SlotConfidence {
+  slot: "submission_documents" | "loss_runs";
+  confidence: string;
+  values: number;
+  low: number;
+}
 export interface FactList {
   facts: Fact[];
   counts: FactCounts;
   needs_attention: number;
+  confidence: SlotConfidence[];
 }
 export type EmailStatus =
   | "received"
