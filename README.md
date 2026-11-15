@@ -145,7 +145,7 @@ Each milestone can be opened at its own permanent link on Azure, on a phone or l
    It takes about 15 minutes, mostly creating the database. Near the middle it asks for an Anthropic API key: use a separate key with a low monthly spending limit, because anyone with a link can make it read documents. Press Enter to skip; emails are then stored and wait for a person, and you can add a key later with the command the run summary shows.
 3. Tell Claude it has finished. The next push publishes the link.
 
-The script is safe to run again: it reuses what exists. It handles a new Azure account, where the smallest database size is not offered in every region, and where a failed attempt can hold a server name for a while.
+The script is safe to run again: it reuses what exists. It handles a new Azure account, where the smallest database size is not offered in every region, where a failed attempt can hold a server name for a while, and where a subscription may have only one Container Apps environment per region (Build-Mode-Messenger's already uses East US 2, so this project's goes to the next region that has room).
 
 ### What it costs
 

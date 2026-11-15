@@ -195,7 +195,30 @@ STORAGE_ID=$(az storage account show -n "$STORAGE" -g "$RG" --query id -o tsv)
 
 step "Container Apps environment $ENV_NAME"
 if ! az containerapp env show -n "$ENV_NAME" -g "$RG" >/dev/null 2>&1; then
-  az containerapp env create -n "$ENV_NAME" -g "$RG" -l "$LOCATION" --only-show-errors >/dev/null
+  # A subscription may hold only one environment per region, and another project's
+  # can already use the resource group's region. Try nearby regions in turn, starting
+  # with the database's. The apps, the registry and the database needn't share a region.
+  PG_REGION=$(az postgres flexible-server show -n "$PG" -g "$RG" --query location -o tsv | tr -d ' ' | tr '[:upper:]' '[:lower:]')
+  ENV_CREATED=""
+  for env_location in ${ENV_LOCATIONS:-$PG_REGION $LOCATION centralus eastus westus3 westus2 southcentralus northcentralus canadacentral}; do
+    echo "Trying region $env_location"
+    if ENV_ERROR=$({ az containerapp env create -n "$ENV_NAME" -g "$RG" -l "$env_location" \
+      --only-show-errors >/dev/null; } 2>&1); then
+      ENV_CREATED="$env_location"
+      break
+    fi
+    if ! grep -qiE 'MaxNumberOfRegionalEnvironments|not (supported|available)|restricted|LocationIsOfferRestricted|quota' <<<"$ENV_ERROR"; then
+      echo "$ENV_ERROR" >&2
+      exit 1
+    fi
+    echo "  Not available to this subscription there."
+  done
+  if [ -z "$ENV_CREATED" ]; then
+    echo "No region could take another Container Apps environment. Rerun with, for example:" >&2
+    echo "  ENV_LOCATIONS=\"westeurope uksouth\" bash setup-review-links.sh" >&2
+    exit 1
+  fi
+  echo "Created in $ENV_CREATED"
 fi
 
 step "Identity the apps use to pull their images and keep documents"

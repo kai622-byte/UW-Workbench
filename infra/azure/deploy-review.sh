@@ -99,7 +99,8 @@ if [ -z "$CREATED" ]; then
 fi
 
 step "Deploying $APP"
-LOCATION=$(az group show -n "$RG" --query location -o tsv)
+# An app lives in its environment's region, which can differ from the resource group's.
+LOCATION=$(az containerapp env show -n "$AZURE_CONTAINERAPPS_ENV" -g "$RG" --query location -o tsv)
 ENV_ID=$(az containerapp env show -n "$AZURE_CONTAINERAPPS_ENV" -g "$RG" --query id -o tsv)
 IDENTITY_ID=$(az identity show -n "$AZURE_APPS_IDENTITY" -g "$RG" --query id -o tsv)
 IDENTITY_CLIENT_ID=$(az identity show -n "$AZURE_APPS_IDENTITY" -g "$RG" --query clientId -o tsv)
