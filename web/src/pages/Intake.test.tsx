@@ -131,7 +131,12 @@ describe("IntakePage", () => {
     renderIntake();
     expect(await screen.findByText("New submission: Insured 1 LLC")).toBeInTheDocument();
     expect(screen.getByText("2 emails")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Insured 1 LLC/ })).toHaveAttribute(
+    // The subject opens the email; the submission it became opens its review screen.
+    expect(screen.getByRole("link", { name: "New submission: Insured 1 LLC" })).toHaveAttribute(
+      "href",
+      "/intake/emails/e1",
+    );
+    expect(screen.getByRole("link", { name: /^Insured 1 LLC/ })).toHaveAttribute(
       "href",
       "/submissions/s1/review",
     );

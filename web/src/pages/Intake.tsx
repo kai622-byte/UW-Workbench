@@ -224,7 +224,12 @@ function EmailRow(props: {
           <span className="block text-xs text-muted-foreground">{email.sender}</span>
         </TableCell>
         <TableCell className="max-w-md">
-          {email.subject || "(no subject)"}
+          <Link
+            to={`/intake/emails/${email.id}`}
+            className="font-medium text-primary underline-offset-4 hover:underline"
+          >
+            {email.subject || "(no subject)"}
+          </Link>
           <span className="block text-xs text-muted-foreground">
             {email.attachment_count} attachment{email.attachment_count === 1 ? "" : "s"}
           </span>

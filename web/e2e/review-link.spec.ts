@@ -83,6 +83,16 @@ test("an uploaded email is stored and, with no model, waits for a person", async
     page.getByText("The email has not been read: No language model is configured"),
   ).toBeVisible();
 
+  // The email has its own page: its attachments, stored but not read, and why it waits.
+  await row.getByRole("link", { name: /Netherby Supply Co\./ }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Netherby Supply Co.");
+  await expect(page.getByText("3 stored unchanged")).toBeVisible();
+  await expect(page.getByText("Not classified yet")).toHaveCount(3);
+  await expect(page.getByLabel("Why it needs a person")).toContainText(
+    "No language model is configured",
+  );
+  await page.getByRole("link", { name: "Intake" }).first().click();
+
   // The same email again is recognised and not stored twice.
   await page.getByLabel("Email files to upload").setInputFiles(EMAIL);
   await expect(page.getByText("had been received before and were not stored again")).toBeVisible();
