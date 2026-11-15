@@ -167,7 +167,7 @@ export function ReviewPage() {
             {s.reference}
           </Link>
           <div className="mt-1 flex flex-wrap items-center gap-2">
-            <h1 className="text-lg font-medium tracking-tight">
+            <h1 className="text-lg tracking-tight">
               Documents and extracted values: {s.insured.legal_name}
             </h1>
             <StageBadge stage={s.stage} label={s.stage_label} />
@@ -311,7 +311,7 @@ export function ReviewPage() {
             )}
             {groups.map((group, index) => (
               <div key={`${group.name}-${index}`}>
-                <h2 className="sticky top-0 z-10 border-b bg-muted px-3 py-1.5 text-xs font-medium">
+                <h2 className="sticky top-0 z-10 border-b bg-muted px-3 py-1.5 text-xs text-muted-foreground">
                   {group.name}
                 </h2>
                 <ul>
@@ -339,7 +339,7 @@ export function ReviewPage() {
 function Findings({ title, items }: { title: string; items: Finding[] }) {
   return (
     <div className="border-b bg-muted px-3 py-2">
-      <p className="text-xs font-medium">{title}</p>
+      <p className="text-xs text-muted-foreground">{title}</p>
       <NoticeList
         className="mt-1 space-y-0.5 text-xs"
         items={items.map((item) => ({ kind: attentionMark(item), text: item.message }))}

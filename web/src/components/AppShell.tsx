@@ -33,7 +33,7 @@ export function AppShell() {
       <aside className="contents md:sticky md:top-0 md:flex md:h-screen md:w-56 md:shrink-0 md:flex-col md:border-r">
         <div className="border-b md:flex md:flex-1 md:flex-col md:border-b-0">
           <div className="px-4 pt-4 pb-2 md:pt-5 md:pb-4">
-            <p className="font-medium">Underwriting workbench</p>
+            <p>Underwriting workbench</p>
             <p className="mt-0.5 text-xs text-faint">{user.organisation.name}</p>
           </div>
           <nav aria-label="Main" className="flex gap-1 px-2 pb-2 md:flex-col md:gap-0.5">

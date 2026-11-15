@@ -89,7 +89,7 @@ export function SubmissionPage() {
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-medium tracking-tight">{s.insured.legal_name}</h1>
+            <h1 className="text-xl tracking-tight">{s.insured.legal_name}</h1>
             <StageBadge stage={s.stage} label={s.stage_label} />
           </div>
           <p className="mt-1 text-muted-foreground">

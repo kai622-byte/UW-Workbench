@@ -42,7 +42,8 @@ const RULES: { name: string; pattern: RegExp; allowedIn?: string[] }[] = [
   { name: "a retired colour token", pattern: /\b(text|bg|border|ring|fill|stroke)-(destructive|warning|success|sidebar[\w-]*)\b/ },
   { name: "a shadow", pattern: /(^|[\s"'`:])(drop-)?shadow(-[\w-]+)?(?=[\s"'`]|$)|boxShadow|box-shadow/m },
   { name: "a gradient", pattern: /\bbg-(linear|radial|conic|gradient)|gradient\(/ },
-  { name: "bold text", pattern: /\bfont-(semibold|bold|extrabold|black)\b|<(b|strong)[\s>]|fontWeight/ },
+  // One weight: hierarchy is shown by size and shade, never by weight.
+  { name: "bold text", pattern: /\bfont-(medium|semibold|bold|extrabold|black)\b|<(b|strong)[\s>]|fontWeight/ },
   {
     name: "a mark colour outside the shared marks",
     pattern: /mark-(ochre|ultramarine|sienna|vermilion)/,
@@ -68,11 +69,12 @@ describe("design rules in the source", () => {
     expect(breaches('className="shadow"')).toContain("a shadow");
     expect(breaches('className="bg-linear-to-r"')).toContain("a gradient");
     expect(breaches('className="font-semibold"')).toContain("bold text");
+    expect(breaches('className="font-medium"')).toContain("bold text");
     expect(breaches("<strong>x</strong>")).toContain("bold text");
     expect(breaches('className="fill-mark-ochre"')).toContain("a mark colour outside the shared marks");
     expect(breaches('className="fill-mark-ochre"', MARKS_FILE)).toEqual([]);
     // Ordinary utilities pass.
-    expect(breaches('className="text-xs text-muted-foreground border-b bg-accent ring-2 font-medium"')).toEqual([]);
+    expect(breaches('className="text-xs text-muted-foreground border-b bg-accent ring-2 font-normal"')).toEqual([]);
   });
 
   it.each(FILES.map((file) => [file.name, file.text]))("%s follows them", (name, text) => {
@@ -86,7 +88,7 @@ describe("design rules in the source", () => {
 
   it("keep shadows, gradients and bold out of the stylesheet", () => {
     expect(CSS).not.toMatch(/box-shadow|gradient\(/);
-    expect(CSS).not.toMatch(/font-weight:\s*(bold|[6-9]00)/);
+    expect(CSS).not.toMatch(/font-weight:\s*(bold|bolder|[5-9]00)/);
   });
 });
 

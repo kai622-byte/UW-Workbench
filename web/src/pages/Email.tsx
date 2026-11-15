@@ -71,7 +71,7 @@ export function EmailPage() {
 
       <header>
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-xl font-medium tracking-tight">
+          <h1 className="text-xl tracking-tight">
             {e.subject || "(no subject)"}
           </h1>
           <Tag kind={EMAIL_STATUS_MARK[e.status]}>{label(e.status)}</Tag>

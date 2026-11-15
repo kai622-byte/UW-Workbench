@@ -26,7 +26,7 @@ export function SignInPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-background p-4 sm:p-6">
       <div className="w-full max-w-md rounded-lg border bg-card p-6">
-        <h1 className="text-lg font-medium tracking-tight">Underwriting workbench</h1>
+        <h1 className="text-lg tracking-tight">Underwriting workbench</h1>
         <p className="mt-1 text-muted-foreground">
           Development sign-in. Choose who to work as; there is no password.
         </p>

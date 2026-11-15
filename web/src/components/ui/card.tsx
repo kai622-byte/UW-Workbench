@@ -21,7 +21,7 @@ function CardHeader({ className, ...props }: ComponentProps<"div">) {
 }
 
 function CardTitle({ className, ...props }: ComponentProps<"h2">) {
-  return <h2 className={cn("text-sm font-medium", className)} {...props} />;
+  return <h2 className={cn("text-sm", className)} {...props} />;
 }
 
 function CardContent({ className, ...props }: ComponentProps<"div">) {

@@ -55,7 +55,7 @@ export function SheetViewer({ sheets, cell }: { sheets: Sheet[]; cell: string | 
               {Array.from({ length: width }, (_, column) => (
                 <th
                   key={column}
-                  className="border-b border-l bg-muted px-2 py-1 font-medium text-muted-foreground"
+                  className="border-b border-l bg-muted px-2 py-1 text-muted-foreground"
                 >
                   {columnLetter(column)}
                 </th>
@@ -65,7 +65,7 @@ export function SheetViewer({ sheets, cell }: { sheets: Sheet[]; cell: string | 
           <tbody>
             {active.rows.map((row, rowIndex) => (
               <tr key={rowIndex}>
-                <th className="sticky left-0 border-t bg-muted px-2 py-1 text-right font-medium text-muted-foreground">
+                <th className="sticky left-0 border-t bg-muted px-2 py-1 text-right text-muted-foreground">
                   {rowIndex + 1}
                 </th>
                 {Array.from({ length: width }, (_, column) => {

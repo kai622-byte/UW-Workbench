@@ -166,7 +166,7 @@ export function WorkQueuePage() {
   return (
     <div>
       <header className="flex items-baseline justify-between gap-4">
-        <h1 className="text-xl font-medium tracking-tight">Work queue</h1>
+        <h1 className="text-xl tracking-tight">Work queue</h1>
         <p className="text-muted-foreground" aria-live="polite">
           {total === undefined
             ? "Loading…"

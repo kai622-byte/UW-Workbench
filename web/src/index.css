@@ -141,14 +141,17 @@
   body {
     @apply bg-background text-foreground text-sm antialiased;
   }
-  /* No bold anywhere: headings, table headers and <b> stay at the body weight or medium. */
+  /* One weight everywhere. Hierarchy comes from size and the three text shades. */
   h1,
   h2,
   h3,
+  h4,
   th,
   b,
-  strong {
-    font-weight: 500;
+  strong,
+  legend,
+  optgroup {
+    font-weight: 400;
   }
   input[type="checkbox"] {
     accent-color: var(--foreground);

@@ -80,7 +80,7 @@ export function IntakePage() {
     <div className="space-y-4">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-xl font-medium tracking-tight">Intake</h1>
+          <h1 className="text-xl tracking-tight">Intake</h1>
           <p className="mt-1 text-muted-foreground">
             Broker emails. Attachments are stored unchanged, classified and read; anything
             uncertain waits here for a person.
