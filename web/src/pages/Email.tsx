@@ -360,7 +360,7 @@ function DeleteEmail({
     if (reason.trim().length >= 3) remove.mutate();
   }
   return (
-    <Card className="animate-enter border-foreground">
+    <Card className="animate-enter">
       <CardHeader>
         <CardTitle>Delete this email?</CardTitle>
       </CardHeader>

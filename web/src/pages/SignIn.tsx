@@ -47,14 +47,14 @@ export function SignInPage() {
           </p>
         )}
 
-        <ul className="mt-5 divide-y rounded-md border">
+        <ul className="mt-5 divide-y">
           {users.data?.map((user) => (
             <li key={user.email}>
               <button
                 type="button"
                 disabled={pending !== null}
                 onClick={() => choose(user)}
-                className="flex w-full flex-col gap-1 px-3 py-2.5 text-left hover:bg-accent disabled:opacity-60 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
+                className="-mx-3 flex w-[calc(100%+1.5rem)] flex-col gap-1 rounded-md px-3 py-2.5 text-left hover:bg-accent disabled:opacity-60 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
               >
                 <span className="min-w-0">
                   <span className="block">{user.name}</span>

@@ -5,7 +5,10 @@
  * fails the build otherwise).
  *
  * Monochrome by default: black, white and greys, three text shades (foreground,
- * muted-foreground, faint), flat surfaces with thin borders, no shadows or gradients.
+ * muted-foreground, faint), no shadows or gradients. Panels sit on the page in the
+ * page's own colour, outlined by a hairline that is only just there (--border, kept
+ * under 1.25:1 against the page by the check); only form fields get a firmer edge,
+ * so they can be found (--input, 3:1).
  * The four mark colours are Le Corbusier's: they mean "look here", appear only on the
  * shaped icons in src/components/ui/marks.tsx, and always have words beside them.
  *   ochre dot         waits on the reader
@@ -19,17 +22,17 @@
 :root,
 :root[data-theme="light"] {
   color-scheme: light;
-  --background: #ffffff;
+  --background: #f9f9f8;
   --foreground: #161616;
   --muted-foreground: #575757;
-  --faint: #656565;
-  --card: #ffffff;
+  --faint: #636363;
+  --card: #f9f9f8;
   --card-foreground: var(--foreground);
-  --muted: #f4f4f2;
+  --muted: #f2f2f0;
   --accent: #ebebe8;
   --accent-foreground: var(--foreground);
-  --border: #e2e2df;
-  --input: #8a8a86;
+  --border: #ebebe8;
+  --input: #8f8f8b;
   --primary: #161616;
   --primary-foreground: #ffffff;
   --ring: #161616;
@@ -47,19 +50,19 @@
 /* Warm charcoal, warm off-white text, the marks retuned to glow. */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --background: #1d1c1a;
+  --background: #1c1b19;
   --foreground: #f1ede6;
   --muted-foreground: #c4beb4;
   --faint: #a29c92;
-  --card: #232220;
+  --card: #1c1b19;
   --card-foreground: var(--foreground);
-  --muted: #2a2926;
-  --accent: #35332f;
+  --muted: #232220;
+  --accent: #2e2d29;
   --accent-foreground: var(--foreground);
-  --border: #3a3834;
+  --border: #2c2b27;
   --input: #7a756d;
   --primary: #f1ede6;
-  --primary-foreground: #1d1c1a;
+  --primary-foreground: #1c1b19;
   --ring: #f1ede6;
   --paper: #ffffff;
   --highlight: #b8862a;

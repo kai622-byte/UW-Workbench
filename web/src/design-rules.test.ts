@@ -185,6 +185,13 @@ describe.each(Object.entries(THEMES))("the %s theme", (_, theme) => {
     (mark, surface) => expect(ratio(mark, surface)).toBeGreaterThanOrEqual(3),
   );
 
+  it("box outlines and dividers stay faint (no more than 1.25:1)", () => {
+    // The owner's call (2026-11-15): panels should barely show their edges.
+    for (const surface of ["background", "card"]) {
+      expect(ratio("border", surface), surface).toBeLessThanOrEqual(1.25);
+    }
+  });
+
   it("field borders stand out (3:1)", () => {
     for (const surface of ["background", "card"]) {
       expect(ratio("input", surface), surface).toBeGreaterThanOrEqual(3);

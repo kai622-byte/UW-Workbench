@@ -31,7 +31,9 @@ beside it, so the screens still read in black and white.
 
 Text has one weight, never bold: a heading is larger, and labels and secondary lines
 are a lighter grey. Everything else is grey: one dark button per screen for its main action, underlined
-links, a grey fill for the selected item, thin borders and no shadows. The dark theme
+links, a grey fill for the selected item, and no shadows. Panels are the same colour
+as the page, with outlines and dividers that barely show; only form fields have a
+firmer edge, so they are easy to find. The dark theme
 is warm charcoal with warm off-white text, and the marks brightened to glow.
 
 A check that runs with every build (`web/src/design-rules.test.ts`) fails if a screen
