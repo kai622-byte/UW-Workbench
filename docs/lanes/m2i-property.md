@@ -15,10 +15,10 @@ Open a property submission in review. **Insured values:** the total with its par
 
 ## The thin slice
 
-- **Insured values.** From the buildings read off the statement of values. The measure can be switched between total, building, contents and business income; shown as a sum, an average and by premises, with a table. Totals follow contract decision P31: a missing value is "unknown" and is counted, never added as zero.
+- **Insured values.** From the buildings read off the statement of values. The measure can be switched between total, building, contents and business income; shown as a sum, an average and by premises, with a table. Totals follow contract decision P31 exactly: a building's total is known only when all three values are given; otherwise it is unknown and the sum of what is given is shown as "at least"; a submission's total is unknown if any building's is. Averages are over buildings with a known total, and say how many were left out.
 - **Construction, occupancy and protection.** Counts and insured value by construction type, by decade built, by occupancy, by protection class; sprinklered yes, no and unknown; average building area.
 - **The Premises topic.** On the shared table component: address, insured value and its parts, building area, year built, stories, construction, sprinklered; filters by state, city, sprinklered and a value range; a premises row opens to its buildings. View and edit: a value is corrected through the existing review of facts. It replaces the contract's display-only Premises topic.
-- **Grades.** A second source, `location_grades`, registered with `m2d-risk`'s connector in one line. At home a deterministic stand-in grades each location from its place, on the six perils and three kinds of crime of the contract, and every result is stored and shown as synthetic. `request_location_grades` fetches and stores them; the topic shows one card per peril and per kind of crime with the highest grade and the spread across premises, the time of the last fetch and a refresh.
+- **Grades.** A second source, `location_grades`, registered in the contract's `SOURCES` (`app/outside/__init__.py`) with one line. At home a deterministic stand-in grades each location from its place, on the six perils and three kinds of crime of the contract, and every result is stored and shown as synthetic. `request_location_grades` fetches and stores them; the topic shows one card per peril and per kind of crime with the highest grade and the spread across premises, the time of the last fetch and a refresh.
 - **Overview card.** Total insured value, the number of premises and buildings, and the perils graded high or very high with the number of premises affected.
 - **Seed step.** Requests grades for the seeded property submissions in review, through this lane's own code.
 
@@ -32,7 +32,8 @@ The per-premises profile of class-specific attributes with a likelihood for each
 
 | Owns | What for |
 |---|---|
-| `api/app/property/` | Values, distributions, the premises list, the grades source and its stand-in |
+| `api/app/property/` | Values, distributions, the premises list |
+| `api/app/outside/location_grades.py` | The grades source and its stand-in; one line in `SOURCES` |
 | `api/app/workflow/property.py` | `request_location_grades`; one line in `STAGE_FILES` |
 | `api/app/routers/property.py` | Its routes; one line in `main.py` |
 | `api/app/seed/property.py` | Its seed step; one line in `STEPS`, after risk |
@@ -40,7 +41,7 @@ The per-premises profile of class-specific attributes with a likelihood for each
 | `web/src/lib/api/property.ts` | Its calls |
 | `web/src/pages/submission/property.tsx` | The Insured values, Construction and protection, Premises and Grades topics and the overview card; lines in `TOPICS` and `OVERVIEW_CARDS` |
 
-Uses, does not change: `app/risk/` (the connector and its registry, one line added), the shared table component, `app/enums.py`, `app/schemas.py`, `app/auth/permissions.py`, the models and migrations.
+Uses, does not change: `app/outside/` (one line added to `SOURCES`), the shared table component, `app/enums.py`, `app/schemas.py`, `app/auth/permissions.py`, the models and migrations.
 
 ## Contract it relies on
 

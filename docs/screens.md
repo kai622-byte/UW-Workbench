@@ -170,8 +170,8 @@ Headed with that role's title. Panels down the side; lanes add theirs.
 ```
 Rules   v3 (current)   [Search…] [Set ▾] [Tier ▾] [Line ▾]   [Columns ▾] [Export]            [Add a rule]  (in a draft)     m2b
  Name                      Set               Line   In plain words                               Result      Points   Fired on
- HVAC: general liability   Appetite grid     GL     When the industry type is HVAC               Adverse     −15      4
- Old buildings             My rules          Prop   When a building was built before 1950        Caution     −10      2
+ HVAC: general liability   Appetite grid     GL     When the industry type is HVAC               Adverse     15 off   4
+ Old buildings             My rules          Prop   When a building was built before 1950        Caution     10 off   2
 
 Add a rule     Name [        ]  Set [        ]  Applies to [Building ▾]  Line [Property]
                When  [Year built ▾] [is less than ▾] [1950]   [+ condition]      all conditions must hold
@@ -180,7 +180,7 @@ Add a rule     Name [        ]  Set [        ]  Applies to [Building ▾]  Line 
 
 ```
 Score settings  v2 (current)  ·  draft                                                                             m2c
- Weights   Appetite fit [50]  Profitability [30]  Hit ratio [20]        Points   Attractive [+10]  Caution / Adverse [−15]
+ Weights   Appetite fit [50]  Profitability [30]  Hit ratio [20]        Points   Attractive [10] added   Caution / Adverse [15] taken off
  Tier points   1 [90]  2 [65]  3 [40]  4 [15]                          Hit ratio   k [10]   minimum quotes [10]
  [Submit for approval]
 ```

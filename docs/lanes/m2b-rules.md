@@ -24,7 +24,7 @@ Sign in as the CUO and open the CUO view. Load the expected appetite rules file:
 - **A rule by hand.** In a draft, add, edit or remove a rule with a form: name, set, what it applies to, the line, conditions one per row (field, comparison, value, each offered from the catalogue), outcome, message, points. The same validation as the loader. A rule made this way is `manual` and undecided until confirmed, like any other.
 - **Versions.** Draft, submitted, approved, superseded, discarded. A draft's rules are decided one at a time or all at once; submitting is refused while any rule, note or uncovered passage is undecided.
 - **Approval.** Submit, approve, return with a comment, one `approval` row per round, the list of what waits. The same three functions serve `score_settings` versions (`m2c-triage`) and endorsement versions (`m2e-handoff`).
-- **The CUO view shell.** The page, its heading taken from the configuration owner role's title, and a list `CUO_PANELS` that later lanes add to with one line. This lane's panels: appetite rule versions with their rules; added fields. And the Approvals page.
+- **The CUO view shell.** The page, its heading taken from the configuration owner role's title, and a list `CUO_PANELS` that later lanes add to with one line. This lane's panels: appetite rule versions with their rules; added fields; feedback (what people said about scores, summaries and findings, read-only). And the Approvals page.
 - **Added fields.** Add, change the label or choices, retire. A field in use by a rule of the current version cannot be retired.
 - **Seed step.** Loads the expected appetite rules file as the CUO, submits it, and approves it as the head of the profit centre, through this lane's own functions.
 

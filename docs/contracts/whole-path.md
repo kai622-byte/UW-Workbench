@@ -41,7 +41,7 @@ Each row is a decision the lanes build on. "Confirmed" rows carry the owner's an
 | P5 | Industry type | The sub-industry (15 of them), with its segment (5) above it. The profitability table, endorsement rules and portfolio mix use the same key | |
 | P6 | SIC code only | No SIC code, or one that is not in the mapping, means the industry type is missing: the submission shows "needs information" and a person enters or corrects the code. There is no fallback from the NAICS code | Keep a NAICS table, which would have to be invented |
 | P7 | The SIC mapping belongs to the appetite guide version | The mapping sheet is part of the guide. A new upload can add a sub-industry or move a code, and that takes effect only when the version is approved | A separate table the CUO edits directly |
-| P8 | How appetite moves the score | Each Attractive line adds points and each Adverse or Caution line takes points off, so a submission with more Attractive lines scores higher. The points are the defaults in the score settings unless the rule carries its own | Average over the requested lines, so the number of lines does not matter |
+| P8 | How appetite moves the score | Each passage whose rules fired counts once: a prefer adds points, a flag or a decline on a line takes points off. In the owner's grid every cell is its own passage, so a submission with more Attractive lines scores higher. Points are stored as positive numbers; the outcome gives the sign. The points are the defaults in the score settings unless the rule carries its own; rules that share a passage must have the same outcome and points | Average over the requested lines, so the number of lines does not matter |
 | P9 | State for a line | Each requested line has its own governing state. The profitability table uses it. A missing governing state means "no tier"; the mailing address is not used in its place | The state of the mailing address |
 | P10 | Vehicle types and radius are held although no rule uses them | Commercial auto submissions carry groups of vehicles (type, truck size, radius band, count), shown on the submission and available to rules the CUO adds later. A list cannot be added by the CUO, so it is built now | Leave them out until a rule needs them |
 | P11 | Fields the CUO can add | One value per submission or per line; values from a person or an outside delivery; the built-in reader does not read them | Fields fixed in code |
@@ -62,7 +62,7 @@ Each row is a decision the lanes build on. "Confirmed" rows carry the owner's an
 | P28 | Hazard and crime grades | A grade per location for six perils and three kinds of crime, from a second outside source that is a deterministic stand-in at home, labelled synthetic. The per-premises profile of class-specific attributes waits for real sources | Leave grades for depth |
 | P29 | When the summary is written | When a submission enters review and when a person asks again. A value that changes afterwards marks the summary as written before the change; it is not rewritten silently. A sentence whose citation does not resolve is not shown | Only on request |
 | P30 | Two shared routes in the contract's code | Saved views and feedback are used by several lanes, so the contract's code builds their routes once. Every other route arrives with its lane | A lane owns each |
-| P31 | Total insured value | A building's is the sum of the values given for it, unknown when none is given; a submission's is unknown if any building's is. Never a sum that treats a missing value as zero | |
+| P31 | Total insured value | A building's total is known only when its building, contents and business income values are all given (a value of zero counts as given). Otherwise the total is unknown, and the screen shows the sum of what is given as "at least". A submission's total is unknown if any building's is, shown the same way. Never a sum that treats a missing value as zero | Sum whatever is given |
 
 ## 2. Roles and permissions
 
@@ -113,7 +113,7 @@ The delivery route (`POST /api/ingestion/deliveries`) takes no session. It is si
 
 Stages after the contract: received, extracted, cleared, triaged, in review, ready for rating; endings blocked, declined, withdrawn, lost, bound. "Rated" and "quoted" are retired; the migration turns any row in either into "ready for rating".
 
-Every stage change goes through one function the contract's code adds, `app.workflow.moves.move_stage`, which sets the stage and logs it in the caller's transaction. Once that transaction has committed, each lane listed in `STAGE_LISTENERS` (one line per lane) is run for the submission in its own session, the way intake's background work runs today. A listener must be safe to run again and do only what is missing, like `process_email`; one that fails leaves the submission where it was, with an attention item saying what failed. The seed switches listeners off and runs each stage's own step instead, in a fixed order of `STEPS`: intake, rules, clearance, triage, risk, hand-off, ingestion, portfolio. That is how one stage starts the next without a lane editing another lane's file.
+Every stage change goes through one function the contract's code adds, `app.workflow.moves.move_stage`, which sets the stage and logs it in the caller's transaction. Once that transaction has committed, each lane listed in `STAGE_LISTENERS` (one line per lane) is run for the submission in its own session, the way intake's background work runs today. A listener must be safe to run again and do only what is missing, like `process_email`; one that fails leaves the submission where it was, with an attention item saying what failed. The seed switches listeners off and runs each stage's own step instead, in a fixed order of `STEPS`: intake, rules, ingestion, clearance, triage, risk, property, hand-off, portfolio. Each step does all of its stage's work on the seeded book, as its listener would have (the risk step writes summaries, the hand-off step recommends endorsements). That is how one stage starts the next without a lane editing another lane's file.
 
 Each row is one action or move, who may do it and the lane that builds it. Actions in the first table appear in a submission's `allowed_actions`. Nothing appears until its lane has merged.
 
@@ -155,7 +155,7 @@ Actions that are not on a submission (routes with a permission, each with a row 
 | Add, change or retire an added field | `config:edit` | `m2b-rules` |
 | Add, edit or remove a rule by hand in a draft | `config:edit` | `m2b-rules` |
 | Draft a rule from a plain instruction in the chat | `config:edit` | `m2h-appetite-upload` |
-| Give feedback; read it | `feedback:give`; `config:read` | The contract's code (P30) |
+| Give feedback; read it | `feedback:give`; `config:read` | The contract's code (P30); the Feedback panel of the CUO view is `m2b-rules`' |
 | Save, list and delete your own views of a table | signed in | The contract's code (P30) |
 | Upload an appetite guide; draft; decide each rule, note and passage; the walk-through; the chat | `config:edit` | `m2h-appetite-upload` |
 | Edit a draft of the score settings; load the profitability table | `config:edit` | `m2c-triage` |
@@ -182,7 +182,7 @@ Conventions, as built: every table has `id`, a non-null `organisation_id` and ti
 | `submission` | `is_renewal` (yes/no, default no). `renewal_of_submission_id` → submission. `custom_values` (JSON): current values of the fields the CUO added. `waiting_on_broker_since` (a time, empty when not waiting) and `waiting_reason`. `requested_coverage` gains a block per new line and a governing state for every line (4.3) |
 | `fact` | `delivery_id` → ingestion_delivery. The "source is complete" rule gains: a delivery fact names its delivery and the product |
 | `document` | `delivery_id` → ingestion_delivery, for a file a delivery carried |
-| `loss` | `paid` and `reserved` may be empty, with no default: an amount the loss run did not give is missing, not zero. `line` takes the new lines. `excluded` (yes/no, default no), `excluded_reason`, `excluded_by_user_id` →, `excluded_at`: a claim a person has taken out of the loss history; it stays on screen, marked, and leaves the calculated values |
+| `loss` | `paid` and `reserved` may be empty, with no default: an amount the loss run did not give is missing, not zero. `line` takes the new lines. `excluded` (yes/no, default no), `excluded_reason`, `excluded_by_user_id` →, `excluded_at`: a claim a person has taken out of the loss history; it stays on screen, marked, and leaves the calculated values. Excluding or including a claim writes a fact for `excluded` naming the person, so it goes through `fact_changed` and its listeners like any other changed value: rules re-run, decisions are flagged, summaries are marked stale |
 | `location`, `building` | No change to their columns. They are records a rule can test (4.4), and `location` gains grades from outside data (`location_grade`, 4.2) |
 | `role` | No change: `name` is already the title. The seed gives the two new roles their titles and one user each |
 
@@ -244,7 +244,8 @@ Conventions, as built: every table has `id`, a non-null `organisation_id` and ti
 
 | Record | Fields | Notes |
 |---|---|---|
-| `profitability_row` | `line`; `state`; `industry_type_key`; `tier` (text); `note` | A lookup: a tier label and a note. Never a premium. Replaced as a whole when the CUO loads a table; the load is logged |
+| `profitability_load` | `filename`; `loaded_by_user_id` → (empty for the seed); `synthetic` (yes/no); `row_count`; `is_current` | One load of the table. The current load's rows are the table; the screen says whether it is synthetic |
+| `profitability_row` | `load_id` →; `line`; `state`; `industry_type_key`; `tier` (text); `note` | A lookup: a tier label and a note. Never a premium |
 | `score_settings` | `version_id` → (one per version); `weight_appetite`; `weight_profitability`; `weight_hit_ratio`; `points_prefer`; `points_flag`; `tier_points` (JSON: tier → points); `hit_ratio_k`; `hit_ratio_min_quotes` | The numbers the CUO sets (section 6) |
 | `score` | `submission_id` →; `evaluation_id` →; `settings_version_id` →; `state` (`scored`, `needs_information`, `decline_suggested`); `value` (0 to 100, empty unless scored); `tier` (`attractive`, `caution`, `adverse`, `none`); `factors` (JSON, section 6); `computed_at`; `is_current` | Every score names the appetite version (through its evaluation) and the settings version it used. Earlier scores are kept |
 
@@ -260,7 +261,7 @@ Conventions, as built: every table has `id`, a non-null `organisation_id` and ti
 | Record | Fields | Notes |
 |---|---|---|
 | `outcome` | `submission_id` →; `kind` (`quoted`, `bound`, `lost`, `withdrawn`); `occurred_on`; `premium` (may be empty); `source` (`person`, `import`, `synthetic_history`); `recorded_by_user_id` →; `note` | At most one quoted outcome and one ending per submission. A premium is stored only here, exactly as reported. The hand-off itself is a stage change in the activity log and needs no record |
-| `outside_data_result` | `submission_id` →; `insured_id` →; `source` (`workplace_safety`); `connector`; `connector_version`; `requested_by_user_id` →; `requested_at`; `status` (`returned`, `no_match`, `failed`); `payload` (JSON: the answer as received); `synthetic` (yes/no) | One answer from an outside source, with when it was fetched. `source` is `workplace_safety` or `location_grades`. At home each source is a stand-in and every result is marked synthetic |
+| `outside_data_result` | `submission_id` →; `insured_id` →; `source` (`workplace_safety`); `connector`; `connector_version`; `requested_by_user_id` →; `requested_at`; `status` (`returned`, `no_match`, `failed`); `payload` (JSON: the answer as received); `synthetic` (yes/no) | One answer from an outside source, with when it was fetched. `source` is `workplace_safety` or `location_grades`, both in the vocabulary from the contract's migration. Sources are registered in `app/outside/__init__.py`, written by the contract's code with a `SOURCES` list a lane adds to with one line; `m2d-risk` and `m2i-property` each own their source's module under `app/outside/`. At home each source is a stand-in and every result is marked synthetic |
 | `outside_finding` | `result_id` →; `kind` (for workplace safety: `inspection`); `occurred_on`; `summary`; `details` (JSON: for an inspection, its kind, violations and penalties); `source_reference`; `matched_name`; `matched_is_insured` (yes/no); `hidden` (yes/no); `hidden_reason`; `hidden_by_user_id` → | One thing an outside source reported, with where it came from and which name it was matched to. A person can hide one that is not about this insured |
 | `location_grade` | `location_id` →; `result_id` →; `kind` (`hazard`, `crime`); `subject` (hazard: `flood`, `hail`, `lightning`, `tornado`, `storm_surge`, `earthquake`; crime: `burglary`, `theft`, `vandalism`); `grade` (`very_low`, `low`, `moderate`, `high`, `very_high`) | A grade for one location from the `location_grades` source. Synthetic at home |
 | `submission_summary` | `submission_id` →; `sections` (JSON: an opening, then exposure, financials, claims and flags for each line; each sentence with the facts, rule results, claims or findings it cites; and what is missing); `model`; `prompt_version`; `written_at`; `requested_by_user_id` → (empty when the system asked); `is_current`; `stale_since` (set when a cited value changes) | The summary written by a model. A sentence with no citation that resolves is not stored. Earlier summaries are kept |
@@ -327,6 +328,8 @@ One catalogue, `app/rules/catalogue.py`, written by the contract's code as decla
 | A building | `construction_type`, `occupancy`, `year_built`, `stories`, `square_feet`, `protection_class`, `sprinklered`, `building_value`, `contents_value`, `business_income_value`, `total_insured_value` |
 | A claim | `line`, `status`, `date_of_loss`, `paid`, `reserved`, `incurred` |
 
+A field of a requested line exists only for the lines named beside it: `limit_requested` for general liability, commercial auto, workers compensation and excess; `general_aggregate` for general liability; `governing_state` and the two claim values for every line. A rule naming a line may test only that line's fields, and the loader refuses any other combination. A rule on every requested line may test only fields every line has.
+
 A rule on a line, a vehicle group, an exposure or a claim can also test the submission's fields. That is how one cell of the grid is written: it applies to the general liability line, and its condition is "industry type equals HVAC". Which line a rule is about is part of the rule, not a condition, so the evaluator can tell "this line is not requested" (not applicable) from "the condition is false" (did not fire). A rule on a vehicle group belongs to the commercial auto line, one on a liability exposure to the general liability line, and one on a location or a building to the property line, in the same way. A rule on a building names the building it fired on, so the reasons can say where on the schedule a condition was met. Grades from outside data are not rule fields in the first iteration.
 
 ## 5. The rule format
@@ -388,7 +391,7 @@ The contract's code adds the shapes below to `app/schemas.py` and the matching t
 | Shape | Carries |
 |---|---|
 | `VersionOut`, `ApprovalOut` | A version with its kind, number, status, origin, who and when; its approval rounds |
-| `RuleOut`, `RuleIn`, `ConditionOut` | A rule with its conditions, outcome, message, passage, decision and its plain wording |
+| `RuleOut`, `RuleIn`, `ConditionOut` | A rule with its name, set, what it applies to, its line, conditions, outcome, message, points, endorsement, passage, origin, decision and its plain wording |
 | `PassageOut`, `NoteOut`, `GuideDocumentOut` | A passage with how it is covered; a note; the uploaded file |
 | `ThreadOut`, `MessageOut`, `MessageIn` | The conversation on a draft |
 | `CustomFieldOut`, `CustomFieldIn` | An added field |

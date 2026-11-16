@@ -17,12 +17,12 @@ Open a submission in review. **Loss runs:** the claims as a table beside the los
 
 **First half**
 
-- **The Loss runs topic.** The claims table on the shared table component (search, columns, export), with each claim's source file. Selecting a row shows its place in the source, using the review screen's own document view and `web/src/lib/locate.ts`. View and edit: correct a value (the existing review of facts), `exclude_claim` or include again with a reason, `add_claim` by hand through the contract's `add_record`. An excluded claim stays in the table, marked, and leaves every total. Long descriptions are cut short with a way to read the whole.
+- **The Loss runs topic.** The claims table on the shared table component (search, columns, export), with each claim's source file. Selecting a row shows its place in the source, using the shared document view (`web/src/components/DocumentView.tsx`) and `web/src/lib/locate.ts`. View and edit: correct a value (the existing review of facts), `exclude_claim` or include again with a reason, written as a fact so rules, decisions and the summary follow, `add_claim` by hand through the contract's `add_record`. An excluded claim stays in the table, marked, and leaves every total. Long descriptions are cut short with a way to read the whole.
 - **The loss grid.** Line by policy year for the five years before the effective date: claim count, paid, reserved, incurred. A year no loss run covers says "no loss run"; a total that includes a claim without an amount says "unknown".
 - **The Findings topic.** The current appetite results that fired or could not be evaluated, the class's commentary and the guide's notes, read from `m2b-rules` and `m2c-triage`; this lane evaluates nothing itself. What is missing: fields the rules needed and did not find, lines with no governing state, years with no loss run, values still proposed. Missing documents: for each requested line, the documents a submission normally carries (an application; loss runs; for property a statement of values) that have not arrived. The list of expected documents is a constant in this lane, by line.
 - **Waiting on the broker.** `mark_waiting` with a reason and `mark_replied`. The contract's code already clears the mark when a follow-up email arrives and counts the tab.
-- **Outside data.** A connector interface and a registry of sources (one line per source), with the first source, workplace safety inspection history. At home a deterministic stand-in answers from the synthetic world and every result is stored and shown as synthetic. `request_outside_data` fetches and stores a result and its findings; the topic shows each finding with its date, what was found, its source reference and the name it matched, the time of the last fetch, and a refresh. `hide_finding` with a reason. The shared feedback control on each finding. The topic is greyed until something has been fetched.
-- **Seed step.** Requests outside data for the seeded submissions in review, and marks one as waiting on the broker, through this lane's own code.
+- **Outside data.** The first source in the contract's registry (`app/outside/__init__.py`, one line), workplace safety inspection history. At home a deterministic stand-in answers from the synthetic world and every result is stored and shown as synthetic. `request_outside_data` fetches and stores a result and its findings; the topic shows each finding with its date, what was found, its source reference and the name it matched, the time of the last fetch, and a refresh. `hide_finding` with a reason. The shared feedback control on each finding. The topic is greyed until something has been fetched.
+- **Seed step.** Requests outside data for the seeded submissions in review, writes their summaries from recorded responses (or none without a model), and marks one as waiting on the broker, through this lane's own code.
 
 **Second half: the summary**
 
@@ -40,7 +40,8 @@ Replying to the broker from the submission, with templates; marking large losses
 
 | Owns | What for |
 |---|---|
-| `api/app/risk/` | The loss grid, claims actions, what is missing, missing documents, waiting on the broker, the connector, its registry and the workplace safety stand-in |
+| `api/app/risk/` | The loss grid, claims actions, what is missing, missing documents, waiting on the broker |
+| `api/app/outside/workplace_safety.py` | The workplace safety source and its stand-in; one line in `SOURCES` |
 | `api/app/risk/summary.py`, `api/app/risk/prompts.py` | The summary, its checks and its prompt with its version |
 | `api/app/workflow/risk.py` | `request_outside_data`, `hide_finding`, `mark_waiting`, `mark_replied`, `exclude_claim`, `add_claim`, `write_summary`; lines in `STAGE_FILES`, `STAGE_LISTENERS`, `FACT_LISTENERS` |
 | `api/app/routers/risk.py` | Its routes; one line in `main.py` |
