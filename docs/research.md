@@ -140,19 +140,21 @@ They differ on the policy system. Federato has become one. Kalepa and hx stay in
 
 ## What this changes in our plan
 
+Written on 14 November 2026. On 16 November the scope changed: the workbench stops at ready for rating and never rates (plan section 14). Rows marked *superseded* no longer apply.
+
 | Finding | Change |
 |---|---|
-| Indicative pricing at triage (hx, Kalepa) | Show an indicative price in the queue, computed from unconfirmed values and labelled as such |
+| Indicative pricing at triage (hx, Kalepa) | *Superseded.* The workbench shows no price; triage uses the guideline, a profitability tier and the broker's hit ratio |
 | Email handling (Federato) | Classify each email as new, follow-up or unrelated; split emails that carry several submissions; attach late documents and rework only what they affect |
 | Extraction quality as statistics (Kalepa) | Add sampled, stratified quality measurement with confidence intervals, tracked over time |
 | Rules that do not differentiate (Kalepa) | Show how often each rule fires and how scores are distributed; test a rule change on past submissions before it goes live |
 | Guidance documents as a starting point (Federato) | Draft rules and goals from uploaded guidelines for a person to review |
 | Goals with live progress (Federato) | Each submission shows its effect on the goals it touches |
-| What-if on the live book (hx) | Test appetite and rate changes before deploying them |
+| What-if on the live book (hx) | Test appetite changes before deploying them (depth pass). Rate changes are out of scope |
 | Allowed next actions (hx) | The workflow API states what may happen next and where a person is required |
 | Levels of automation (Kalepa, hx) | Autonomy is set per task, by line and size, with override rate as the main measure |
 | Forms logic (Kalepa, Federato) | A forms library with rules for which forms attach to a quote |
-| Reference pricing factors (hx) | Property and liability reference models follow the factor structure above |
+| Reference pricing factors (hx) | *Superseded.* No pricing models of any kind in the workbench |
 | Governance list (hx) | Overrides recorded as data with a reason; a model inventory with versions and owners |
 | Fast answers for brokers (hx, Federato) | A drafted decline for submissions clearly outside appetite |
 | "Watch one submission end to end" (hx) | Adopted as the standing acceptance test for every milestone |

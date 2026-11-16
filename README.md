@@ -1,8 +1,8 @@
 # Underwriting workbench
 
-A workbench for commercial property and casualty underwriting: it takes a broker's submission, or a renewal, from the inbox to a bindable quote. It stops at bind and hands the bound quote to a policy admin system. It does not rate: premiums come from the carrier's rating system and are stored as received.
+A workbench for commercial casualty underwriting (general liability, commercial auto, workers compensation and excess): it takes a broker's submission in, clears it, triages it against the carrier's own guideline, assembles the risk, and hands it off ready for rating with the rating inputs and a recommended endorsement set. It does not rate, quote or bind; existing software does. See the [build plan](docs/plan.md).
 
-**Status:** milestones 0 (foundations) and 1 (intake and extraction) are built. A broker's email, uploaded as an `.eml` file, becomes a structured submission: attachments stored unchanged, each document classified, read by an extraction provider, checked, and put in front of a person beside its source. Clearance and triage (milestone 2) come next.
+**Status:** milestones 0 (foundations), 1 (intake and extraction) and 1b (design refresh) are built. A broker's email, uploaded as an `.eml` file, becomes a structured submission: attachments stored unchanged, each document classified, read by an extraction provider, checked, and put in front of a person beside its source. Next: the foundation step, the whole-path contract, then clearance, triage, risk, hand-off and portfolio built in parallel lanes (plan section 11).
 
 The built-in extraction calls Claude and needs your Anthropic API key. **It has not yet been run against the live API**, so there is no accuracy baseline: see [Extraction accuracy](#extraction-accuracy).
 
@@ -46,7 +46,7 @@ If a port is taken, set `WEB_PORT`, `API_PORT`, `DB_PORT` or `BLOB_PORT` before 
 
 ### Who you can sign in as
 
-Sign-in is a development login with no password. It is replaced by Microsoft Entra ID sign-in (OpenID Connect) in milestone 8.
+Sign-in is a development login with no password. It is replaced by Microsoft Entra ID sign-in (OpenID Connect) in production readiness (plan section 12).
 
 | User | Role | Can |
 |---|---|---|
@@ -177,7 +177,7 @@ So about $21 a month for Azure, whatever the number of milestones. Delete the re
 - The mailbox app can read and move mail in the one submissions mailbox only, and has no permission anywhere else in the tenant; its secret is in Key Vault and only the scheduled check receives it.
 - The database password, the sign-in signing secret and the Anthropic key live in Azure Key Vault and reach the app as Container Apps secrets. They are never committed, and the build masks them in its logs.
 - Documents are kept in Azure Blob Storage, which the app reaches as its own Azure identity. Storage keys are switched off, so none exists to leak.
-- Anyone who has a link can open it and act as any demo user. The data is synthetic; the Anthropic key's spending limit bounds the cost. Restricting links to invited people comes with proper sign-in in milestone 8.
+- Anyone who has a link can open it and act as any demo user. The data is synthetic; the Anthropic key's spending limit bounds the cost. Restricting links to named Microsoft accounts comes in the foundation step (plan section 11, Step 1). Until then, public access to a link is switched off when it is not being reviewed.
 
 Files: `infra/azure/setup-review-links.sh` (one-time setup), `infra/azure/setup-mailbox.sh` (connect the central mailbox), `infra/azure/deploy-review.sh` (publish one milestone), `infra/azure/remove-review.sh` (delete a throwaway copy), `.github/workflows/review-link.yml` (runs on every milestone push; skipped until setup has run), `web/Dockerfile.static` and `web/nginx.conf` (the web app as the link serves it).
 
@@ -238,8 +238,6 @@ evals/      Labelled test set, accuracy report, recorded model responses
 docs/       The plan and the research
 ```
 
-`rating-sim/` (a stand-in rating service for development) arrives with its milestone.
-
 ## Platform
 
 The target platform is Azure: Container Apps, Azure Database for PostgreSQL, Blob Storage, Entra ID and Key Vault. Locally, Docker Compose stands in for each. Language-model calls use your own Anthropic API key (`ANTHROPIC_API_KEY` in `.env`) and the model `claude-opus-5-5`.
@@ -247,5 +245,5 @@ The target platform is Azure: Container Apps, Azure Database for PostgreSQL, Blo
 ## The idea in three lines
 
 - **Evidence.** Every value extracted from a submission links to the page it came from.
-- **Portfolio steering.** Submissions are ranked, and quotes are checked, against the current book and its targets.
-- **A traceable price.** The workbench never rates. Every premium comes from the carrier's rating system and is stored with the request, response and rater version behind it.
+- **A guideline the carrier controls.** The chief underwriting officer uploads the guideline; a model drafts rules; only confirmed rules rank submissions.
+- **The workbench never rates.** It stops at ready for rating. A premium appears only inside an outcome someone recorded.
