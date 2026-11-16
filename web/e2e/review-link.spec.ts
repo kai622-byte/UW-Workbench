@@ -195,8 +195,13 @@ test("light or dark is saved on the account and kept for the sign-in page", asyn
   await choice.selectOption({ label: "Light" });
   await expect.poll(theme).toBe("light");
 
+  // Wait for the save of "dark" itself: the save of "light" just before can still be
+  // on its way back on a slow app.
   const saved = page.waitForResponse(
-    (response) => response.url().endsWith("/api/me") && response.request().method() === "PATCH",
+    (response) =>
+      response.url().endsWith("/api/me") &&
+      response.request().method() === "PATCH" &&
+      response.request().postDataJSON()?.theme === "dark",
   );
   await choice.selectOption({ label: "Dark" });
   await expect.poll(theme).toBe("dark");
