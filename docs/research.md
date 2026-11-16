@@ -144,7 +144,7 @@ Written on 14 November 2026. On 16 November the scope changed: the workbench sto
 
 | Finding | Change |
 |---|---|
-| Indicative pricing at triage (hx, Kalepa) | *Superseded.* The workbench shows no price; triage uses the guideline, a profitability tier and the broker's hit ratio |
+| Indicative pricing at triage (hx, Kalepa) | *Superseded.* The workbench shows no price; triage uses the appetite guide, a profitability tier and the broker's hit ratio |
 | Email handling (Federato) | Classify each email as new, follow-up or unrelated; split emails that carry several submissions; attach late documents and rework only what they affect |
 | Extraction quality as statistics (Kalepa) | Add sampled, stratified quality measurement with confidence intervals, tracked over time |
 | Rules that do not differentiate (Kalepa) | Show how often each rule fires and how scores are distributed; test a rule change on past submissions before it goes live |

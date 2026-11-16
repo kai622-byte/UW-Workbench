@@ -2,12 +2,12 @@
 
 These rules apply to every coding agent working in this repository (Claude Code, GitHub Copilot, Codex). `CLAUDE.md` imports this file.
 
-`docs/plan.md` governs the work. Before starting work, read sections 2, 6, 9b and 10, and the part of section 11 for the step you are in. A lane also reads its work order in `docs/lanes/` and the data dictionary in `docs/contracts/whole-path.md` (both written in the contract step). If a choice changes the plan, update the plan in the same branch.
+`docs/plan.md` governs the work. Before starting work, read sections 2, 6, 9b and 10, and the part of section 11 for the step you are in. A lane also reads its work order in `docs/lanes/` and the contract, `docs/contracts/whole-path.md`, which is the authority for records, fields, permissions and the rule format. If a choice changes the plan, update the plan in the same branch.
 
 ## What this product is
 
-- The workbench covers submission ingestion, clearance, triage, risk analysis, the hand-off ready for rating, recorded outcomes and portfolio management, for general liability, commercial auto, workers compensation and excess. Commercial property is parked: keep its code and tests working on their frozen fixture, build nothing new on it.
-- It stops at **ready for rating**. Rating, quoting, binding, the quote letter, issuance, changes after binding, billing and claims are out of scope.
+- The workbench covers submission ingestion, clearance, triage, risk analysis, the hand-off ready for rating, recorded outcomes and portfolio management, for general liability, commercial auto, workers compensation, excess and commercial property.
+- It stops at **ready for rating**. Rating, quoting, binding, the quote letter, issuance, changes after binding, billing and claims are out of scope. So is referral for authority after rating: the carrier's underwriting guideline is a different document from the appetite guide that triage runs on, and the workbench does not load it.
 - Renewals are in scope as submissions marked as renewals. Recommending the endorsement set for a new submission is in scope.
 
 ## Commands
@@ -37,7 +37,7 @@ Python tests need PostgreSQL with PostGIS. They use `TEST_DATABASE_URL`, from th
 - Every table has a non-null `organisation_id` (`TenantMixin`), and every query filters by the signed-in user's organisation. A record in another organisation answers 404. `test_schema.py` fails if a table lacks the column.
 - Fixed vocabularies are `StrEnum`s in `app/enums.py`, stored as text with a CHECK constraint (`text_enum`), never native PostgreSQL enums.
 - Facts (`app/models/fact.py`) carry provenance. The typed tables hold the current value; the fact for (subject_type, subject_id, field) says where it came from (a document, an outside delivery, a data source or a person) and whether it is proposed, confirmed or overridden. Anything that writes a value writes the fact too.
-- **The hand-off rule.** A submission may be handed off ready for rating with proposed or missing inputs, each marked as such in the export, and the hand-off is logged. A field the CUO marked as required must have a value first. Rules read proposed and confirmed facts and say which.
+- **The hand-off is a logged decision by a person**, with the endorsement set. The workbench prepares no rating inputs: it holds the fields clearance and the appetite guide read (the triage fields in the contract), not the variables the rating system needs. Do not add fields, records or readers for rating variables. Rules read proposed and confirmed facts and say which.
 - State changes are logged through `app.activity.record`. `activity_event` is append-only, enforced by a database trigger; never update or delete rows, and never bypass it. The one exception is `app.activity.redact`, used only by `app/intake/deletion.py` when a person deletes a received email: it blanks summary and details (marked redacted) and nothing else, and the trigger refuses anything more (migration 0003).
 - **Migrations are written only in a contract step**, never in a lane. Autogenerate, then review by hand. One migration per change, numbered in sequence. CI fails if Alembic has two heads. A lane that finds the schema missing something asks for a contract amendment on `main`.
 - Money is `Numeric(16, 2)` and `Decimal`, serialised as strings in JSON.
@@ -56,10 +56,13 @@ Python tests need PostgreSQL with PostGIS. They use `TEST_DATABASE_URL`, from th
 
 ## Rules, scores and outcomes
 
-- The guideline is data. Rules come from the CUO's published guideline version or a rules file, in the rule format of plan section 10. A rule holds no code and no expressions. Rule evaluation has one owner (`m2b-rules`); everything else calls it.
-- A rule has four results: fired, did not fire, could not be evaluated (with its missing fields), not applicable. Follow plan section 10 exactly.
-- The guideline clarification chat proposes rules and notes; it never applies one. Every rule, whether drafted, clarified or loaded, is decided by the CUO and applies only from a published version. Store the thread with the version, and let each rule cite the passage and the message behind it.
-- Prefer and flag points count once per guideline passage, however many of its rules fire.
+- The appetite guide is data. Rules come from the CUO's published appetite guide version or a rules file, in the rule format of plan section 10. A rule holds no code and no expressions. Rule evaluation has one owner (`m2b-rules`); everything else calls it.
+- A rule has four results: fired, did not fire, could not be evaluated (with its missing fields), not applicable. Follow section 5 of the contract exactly.
+- The workbench suggests a decline and never declines. Only a person ends a submission.
+- The appetite guide clarification chat proposes rules and notes; it never applies one. Every rule, whether drafted, clarified or loaded, is decided by the CUO and applies only from an approved version. Store the thread with the version, and let each rule cite the passage and the message behind it.
+- A version of the appetite rules, the endorsement rules or the score settings applies only after the CUO submits it and the head of the profit centre approves it. The person who submitted cannot approve, and a model never submits or approves. Approval has one owner (`m2b-rules`); other lanes call it.
+- A rule shown to a person in plain words is worded by code from the rule itself, never by a model.
+- Prefer and flag points count once per appetite guide passage, however many of its rules fire.
 - When a fact that a completed decision rested on changes, raise an attention item naming the decision. Never reverse a decision automatically.
 - The priority score and the hit ratio follow plan section 9b. Every score lists its factors, weights, counts and the factors left out.
 - A premium may be stored only inside a recorded outcome, exactly as the existing system reported it, entered by a named person or an import.
@@ -68,13 +71,17 @@ Python tests need PostgreSQL with PostGIS. They use `TEST_DATABASE_URL`, from th
 
 - The web app talks only to the API (`web/src/lib/api/` is the single client: `client.ts`, then one file per stage joined in `index.ts`). No business rules in the web app.
 - The session token travels in the `X-Workbench-Session` header. `Authorization` belongs to Azure's sign-in layer in front of the review links; the API never reads it.
-- Role checks live in `app/auth/permissions.py` and are applied with `Depends(require(Permission.X))`. Permissions and their grants are declared in contract steps, from the stage and action table; a lane uses them and does not add its own. Never compare roles ad hoc.
+- Role checks live in `app/auth/permissions.py` and are applied with `Depends(require(Permission.X))`. Permissions and their grants are declared in contract steps, from the stage and action table; a lane uses them and does not add its own. Never compare roles ad hoc. A role's title is data on its record and may change: show `role.name` from the API, and never write a title ("CUO", "Head of the profit centre", "Underwriting manager") into a screen, message, export or test of behaviour. The documents say "CUO" for the configuration owner and "head of the profit centre" for the configuration approver.
 - Who may do what is one table, `api/tests/access/`, with a rows file per stage (`rows_<stage>.py`). Every route and every action in `allowed_actions` must have a row; a lane adds its stage's rows file.
 - Each submission response lists `allowed_actions`, computed in `app/workflow/` from stage and permissions: one file per stage, listed in `STAGE_FILES`. A new action is added in its stage's file, enforced in its endpoint with `workflow.ensure_allowed`, and the screen shows it only if the API says it is allowed.
 - Sign-in specifics stay in `app/routers/auth.py`. Everything else works from the session token and `CurrentUser`.
 
 ## Web
 
+- `docs/screens.md` is the wireframe: where each thing goes, the words on screen, and which lane builds it. Use its words (Attractive, Caution, Adverse, Note, likelihood to bind, reasons, conflicts, submission file, topics) and no vendor's.
+- A table is the shared table component (`web/src/components/DataTable.tsx`): search, sort and filters through the API, column chooser, paging, export, saved views. Do not build another.
+- A submission's content is a topic in the submission file, registered in `TOPICS` with whether it has data and whether it needs attention; an overview card goes in `OVERVIEW_CARDS`.
+- Text a model wrote for a person to read sits inside `WrittenByAI`. A missing value is shown as "unknown" and counted, never blank and never zero.
 - Server state through TanStack Query; tables through TanStack Table **v9** (`useTable`, `tableFeatures`; read `web/node_modules/@tanstack/react-table/skills/` before changing table code, the v8 API no longer applies).
 - Sorting and filtering are done by the API. Queue state lives in the URL.
 - UI primitives are shadcn-style components in `web/src/components/ui`, written by hand. Colours come only from the tokens in `src/index.css`, which holds the light and dark palettes (`<html data-theme>`, set from the person's choice by `src/lib/theme.tsx`).
@@ -86,7 +93,7 @@ Python tests need PostgreSQL with PostGIS. They use `TEST_DATABASE_URL`, from th
 
 ## Synthetic data
 
-- Synthetic only. Invented businesses and people, `.example` email domains, `00-` tax IDs, 555-01xx phone numbers. Class codes for every line are our own, not bureau codes. The guideline, profitability table, rating field sets and endorsement sets are invented by the owner. Nothing proprietary to the owner's employer goes in the repository.
+- Synthetic only. Invented businesses and people, `.example` email domains, `00-` tax IDs, 555-01xx phone numbers. Class codes for every line are our own, not bureau codes. The appetite guide and the endorsement recommendations are the owner's invented workbooks in `synth/uw_synth/inputs/`; the rules files beside them are derived from those by `derive.py`, never edited by hand; the profitability table is generated. Endorsements are known by number: their titles are proprietary and are never added here. Nothing proprietary to the owner's employer goes in the repository.
 - `uw_synth.generate(seed, as_of, count)` must stay deterministic: no clock, no global random state. `synth/` describes the outside world; `api/app/seed/` adds workbench state, one step per stage listed in `STEPS`.
 - The seeded open book stops at "extracted". Each stage's seed step runs that stage's own code on the seeded book; never write stage records by hand in the seed. The closed history stands in for an outcome import and is labelled synthetic.
 - Anything synthetic that stands in for the outside world (an outside data source, the closed history) is labelled synthetic on screen.
@@ -94,6 +101,8 @@ Python tests need PostgreSQL with PostGIS. They use `TEST_DATABASE_URL`, from th
 
 ## General
 
+- No rule acts by itself: a rule gives a tier, points and a message. Declining, changing a status, referring and sending an email are a person's.
+- A summary written by a model cites the facts behind every sentence; code drops a sentence whose citation does not resolve or whose figure differs from its source. A model is never asked for a recommendation or a decision.
 - Do not fake features. A score, tier, reason or count appears only when the code that produces it is real. Leave a stage out until its lane has merged.
 - **The workbench never rates.** No rate tables, factors, pricing models or premium estimates, and no rating adapter. The profitability table holds a tier label and a note per line, state and industry type; it is a lookup for triage and never feeds, adjusts or estimates a premium.
 - **Only `app/llm.py` imports a model SDK.** Today that is the Anthropic SDK with the owner's key from `ANTHROPIC_API_KEY`; later also Microsoft Foundry. Never commit a key. Each model task has a prompt version beside its prompt; change the wording, change the version. The answer-key stand-in (`evals/uw_evals/answer_key_model.py`) is for tests only: never wire it into the product, and never report its results as accuracy.

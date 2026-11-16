@@ -33,7 +33,7 @@ The lane owns these files and no others. Index files take one-line additions onl
 | `api/tests/access/rows_<stage>.py` | Who may call each of its routes, and the action the screens offer for it |
 | `api/tests/test_<stage>*.py` | Its tests |
 | `web/src/lib/api/<stage>.ts` | Its types and calls, one line in each list of `web/src/lib/api/index.ts` |
-| `web/src/pages/submission/<stage>.tsx` | Its panels on the submission page, one line in `PANELS` (`web/src/pages/submission/index.tsx`) |
+| `web/src/pages/submission/<stage>.tsx` | Its topics in the submission file, one line each in `TOPICS`, and its cards on the overview in `OVERVIEW_CARDS` (`web/src/pages/submission/index.tsx`) |
 | `web/src/pages/<Screen>.tsx` | Its own screens, one route line in `web/src/App.tsx` |
 
 Uses, does not change: `app/enums.py`, `app/schemas.py`, `app/auth/permissions.py`, the models and migrations (contract steps only; ask for a contract amendment on `main`).

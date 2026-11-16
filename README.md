@@ -1,6 +1,6 @@
 # Underwriting workbench
 
-A workbench for commercial casualty underwriting (general liability, commercial auto, workers compensation and excess): it takes a broker's submission in, clears it, triages it against the carrier's own guideline, assembles the risk, and hands it off ready for rating with the rating inputs and a recommended endorsement set. It does not rate, quote or bind; existing software does. See the [build plan](docs/plan.md).
+A workbench for commercial underwriting (general liability, commercial auto, workers compensation, excess and property): it takes a broker's submission in, clears it, triages it against the carrier's own appetite guide, assembles the risk, and hands it off ready for rating with a recommended endorsement set. It does not rate, quote or bind; existing software does. See the [build plan](docs/plan.md).
 
 **Status:** milestones 0 (foundations), 1 (intake and extraction) and 1b (design refresh) are built. A broker's email, uploaded as an `.eml` file, becomes a structured submission: attachments stored unchanged, each document classified, read by an extraction provider, checked, and put in front of a person beside its source. Next: the foundation step, the whole-path contract, then clearance, triage, risk, hand-off and portfolio built in parallel lanes (plan section 11).
 
@@ -251,5 +251,5 @@ The target platform is Azure: Container Apps, Azure Database for PostgreSQL, Blo
 ## The idea in three lines
 
 - **Evidence.** Every value extracted from a submission links to the page it came from.
-- **A guideline the carrier controls.** The chief underwriting officer uploads the guideline; a model drafts rules; only confirmed rules rank submissions.
+- **An appetite guide the carrier controls.** The chief underwriting officer uploads the appetite guide; a model drafts rules; only confirmed rules rank submissions.
 - **The workbench never rates.** It stops at ready for rating. A premium appears only inside an outcome someone recorded.
