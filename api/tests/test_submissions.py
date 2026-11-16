@@ -35,8 +35,12 @@ def test_queue_lists_the_50_seeded_submissions(client: TestClient, sign_in: Sign
     assert set(row) == {
         "id", "reference", "insured", "broker", "lines", "effective_date", "stage",
         "stage_label", "stage_entered_at", "received_at", "assigned_underwriter",
-        "waiting_on_broker_since", "waiting_reason",
+        "waiting_on_broker_since", "waiting_reason", "is_renewal", "industry_type",
+        "industry_missing", "score", "score_state", "tier", "reasons",
     }  # fmt: skip
+    # Nothing is scored, and no appetite guide is approved, until their lanes run.
+    assert (row["score"], row["score_state"], row["tier"], row["reasons"]) == (None, None, None, [])
+    assert row["industry_type"] is None and row["industry_missing"] == "no_appetite_version"
 
 
 def test_default_order_is_longest_in_stage_first(client: TestClient, sign_in: SignIn) -> None:

@@ -5,31 +5,70 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.enums import (
     ActorType,
+    ApprovalDecision,
     AuthorityKind,
+    ClearanceKind,
+    ClearanceResolution,
+    ConfigKind,
     ConstructionType,
+    CustomFieldOrigin,
+    CustomFieldScope,
+    CustomFieldStatus,
+    CustomFieldType,
+    Decision,
+    DeliveryStatus,
     DocumentType,
     EmailKind,
     EmailLinkRole,
     EmailSource,
     EmailStatus,
+    EvaluationKind,
+    EvaluationTrigger,
     Evidence,
     ExposureBasis,
     ExtractionSlot,
     FactSource,
     FactStatus,
+    FeedbackSubject,
+    FindingStatus,
+    Grade,
+    GradeKind,
+    GradeSubject,
     Line,
+    LinkRelation,
     LossStatus,
+    MessageAuthor,
+    OutcomeKind,
+    OutcomeSource,
+    OutsideSource,
+    OutsideStatus,
+    PassageDisposition,
+    PassageKind,
     QueueTab,
+    RadiusBand,
     RoleKey,
+    RuleOrigin,
+    RuleOutcome,
+    RuleResultKind,
+    RuleSubject,
     RunStatus,
+    ScoreState,
     Stage,
+    TargetDimension,
+    TargetMeasure,
     Theme,
+    Tier,
+    TruckSize,
+    VehicleType,
+    Verdict,
+    VersionOrigin,
+    VersionStatus,
     ViewScreen,
 )
 
@@ -124,6 +163,7 @@ class InsuredOut(InsuredSummary):
     annual_revenue: Decimal | None
     annual_payroll: Decimal | None
     employees: int | None
+    sic_code: str | None
 
 
 class BrokerSummary(Out):
@@ -166,6 +206,15 @@ class SubmissionListItem(Out):
     assigned_underwriter: UserSummary | None
     waiting_on_broker_since: datetime | None
     waiting_reason: str | None
+    is_renewal: bool = False
+    # The industry type under the current appetite version, or why there is none.
+    industry_type: IndustryOut | None = None
+    industry_missing: str | None = None
+    # Empty until triage (`m2c-triage`) has scored the submission.
+    score: Decimal | None = None
+    score_state: ScoreState | None = None
+    tier: Tier | None = None
+    reasons: list[ReasonOut] = []
 
 
 class SubmissionPage(BaseModel):
@@ -225,10 +274,14 @@ class LossOut(Out):
     date_of_loss: date | None
     date_reported: date | None
     description: str | None
-    paid: Decimal
-    reserved: Decimal
+    # Missing when the loss run did not give them: never zero.
+    paid: Decimal | None
+    reserved: Decimal | None
+    incurred: Decimal | None
     status: LossStatus | None
     valuation_date: date | None
+    excluded: bool
+    excluded_reason: str | None
 
 
 class FindingOut(BaseModel):
@@ -259,9 +312,16 @@ class SubmissionDetail(SubmissionListItem):
     locations: list[LocationOut]
     liability_exposures: list[LiabilityExposureOut]
     losses: list[LossOut]
+    vehicle_groups: list[VehicleGroupOut]
+    loss_periods: list[LossPeriodOut]
     fact_counts: FactCounts
     # What the checks across its documents found for a person to look at.
     attention: list[FindingOut]
+    # How many of those are values that disagree across documents.
+    conflict_count: int
+    # Values of the fields the configuration owner added, by key; a line's under the line.
+    custom_values: dict[str, Any]
+    renewal_of_submission_id: uuid.UUID | None
     document_count: int
     allowed_actions: list[AllowedActionOut]
 
@@ -532,3 +592,565 @@ class IntakeConfig(BaseModel):
     model_name: str
     # None when no mailbox is connected and none has been checked.
     mailbox: MailboxOut | None = None
+
+
+# -- the whole-path contract (docs/contracts/whole-path.md, section 7) ----------------
+# Shapes the lanes share. A lane adds routes that use them; a shape only its own routes
+# return may live in its own package. Money is a string in JSON (Decimal).
+
+
+class IndustryOut(BaseModel):
+    key: str
+    name: str
+    segment: str
+
+
+class ReasonOut(BaseModel):
+    """One reason behind a score, worded by code (never by a model)."""
+
+    text: str
+    helps: bool | None = Field(description="true helps, false hurts, null neither")
+    factor: str  # appetite, profitability, hit_ratio
+    link: str | None = None  # what it leads to: a rule, a table row, a broker's record
+
+
+class VehicleGroupOut(Out):
+    id: uuid.UUID
+    vehicle_type: VehicleType
+    truck_size: TruckSize | None
+    radius: RadiusBand | None
+    count: int
+
+
+class LossPeriodOut(Out):
+    id: uuid.UUID
+    line: Line
+    period_start: date
+    period_end: date
+    carrier: str | None
+
+
+# versions and approval
+
+
+class ApprovalOut(Out):
+    id: uuid.UUID
+    round: int
+    submitted_by: UserSummary
+    submitted_at: datetime
+    submitter_note: str | None
+    decision: ApprovalDecision
+    decided_by: UserSummary | None
+    decided_at: datetime | None
+    comment: str | None
+
+
+class VersionOut(Out):
+    id: uuid.UUID
+    kind: ConfigKind
+    number: int
+    status: VersionStatus
+    origin: VersionOrigin
+    based_on_version_id: uuid.UUID | None
+    created_by: UserSummary | None
+    created_at: datetime
+    approved_at: datetime | None
+    approvals: list[ApprovalOut] = []
+
+
+class ApprovalDecisionIn(BaseModel):
+    comment: str | None = Field(default=None, max_length=4000)
+
+
+class SubmitVersionIn(BaseModel):
+    note: str | None = Field(default=None, max_length=4000)
+
+
+# rules, passages, notes, the conversation
+
+
+class ConditionOut(BaseModel):
+    field: str
+    is_: str = Field(alias="is", serialization_alias="is")
+    value: Any = None
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class RuleIn(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    rule_set: str = Field(min_length=1, max_length=120)
+    applies_to: RuleSubject
+    line: Line | None = None
+    conditions: list[ConditionOut]
+    outcome: RuleOutcome
+    message: str = Field(min_length=1, max_length=2000)
+    points: Decimal | None = Field(default=None, ge=0)
+    endorsement_code: str | None = None
+    passage_id: uuid.UUID | None = None
+
+
+class RuleOut(Out):
+    id: uuid.UUID
+    version_id: uuid.UUID
+    ordinal: int
+    name: str
+    rule_set: str
+    applies_to: RuleSubject
+    line: Line | None
+    conditions: list[ConditionOut]
+    outcome: RuleOutcome
+    message: str
+    points: Decimal | None
+    endorsement_code: str | None = None
+    passage_id: uuid.UUID | None
+    origin: RuleOrigin
+    decision: Decision
+    edited: bool
+    decided_by: UserSummary | None = None
+    decided_at: datetime | None
+    # The rule in plain words, written by code from the rule itself.
+    wording: str = ""
+
+
+class GuideDocumentOut(Out):
+    id: uuid.UUID
+    filename: str
+    content_type: str
+    size_bytes: int
+    page_count: int | None
+    created_at: datetime
+
+
+class PassageOut(Out):
+    id: uuid.UUID
+    document_id: uuid.UUID | None
+    ordinal: int
+    kind: PassageKind
+    page: int | None
+    locator: str | None
+    text: str
+    context: str | None
+    disposition: PassageDisposition
+    # How it is covered: by rules, by a note, or not at all.
+    covered_by: Literal["rule", "note", "none"] = "none"
+
+
+class NoteOut(Out):
+    id: uuid.UUID
+    passage_id: uuid.UUID | None
+    text: str
+    origin: RuleOrigin
+    decision: Decision
+
+
+class MessageOut(Out):
+    id: uuid.UUID
+    ordinal: int
+    author: MessageAuthor
+    user: UserSummary | None = None
+    body: str
+    passage_ids: list[str]
+    proposed: dict[str, Any]
+    model: str | None
+    created_at: datetime
+
+
+class MessageIn(BaseModel):
+    body: str = Field(min_length=1, max_length=8000)
+    passage_ids: list[uuid.UUID] = []
+
+
+class ThreadOut(BaseModel):
+    version_id: uuid.UUID
+    messages: list[MessageOut]
+
+
+class CustomFieldIn(BaseModel):
+    key: str = Field(pattern=r"^[a-z][a-z0-9_]{1,79}$")
+    label: str = Field(min_length=1, max_length=200)
+    type: CustomFieldType
+    choices: list[str] = []
+    scope: CustomFieldScope
+    line: Line | None = None
+
+
+class CustomFieldOut(Out):
+    id: uuid.UUID
+    key: str
+    label: str
+    type: CustomFieldType
+    choices: list[str]
+    scope: CustomFieldScope
+    line: Line | None
+    status: CustomFieldStatus
+    origin: CustomFieldOrigin
+
+
+class IndustryTypeOut(Out):
+    key: str
+    name: str
+    segment: str
+
+
+class SicMappingOut(Out):
+    sic_code: str
+    description: str | None
+    industry_type_key: str
+
+
+# rule results and scores
+
+
+class RuleResultOut(Out):
+    id: uuid.UUID
+    rule_id: uuid.UUID
+    result: RuleResultKind
+    subjects: list[dict[str, Any]]
+    missing_fields: list[str]
+    # Each fact read: its field and whether it was proposed or confirmed.
+    facts_read: list[dict[str, Any]]
+
+
+class EvaluationOut(Out):
+    id: uuid.UUID
+    version_id: uuid.UUID
+    kind: EvaluationKind
+    trigger: EvaluationTrigger
+    ran_at: datetime
+    is_current: bool
+    results: list[RuleResultOut] = []
+
+
+class ScoreFactorOut(BaseModel):
+    key: str  # appetite, profitability, hit_ratio
+    label: str
+    value: Decimal | None
+    weight: Decimal
+    weight_used: Decimal
+    left_out_because: str | None = None
+    evidence: dict[str, Any] = {}
+
+
+class ScoreOut(Out):
+    id: uuid.UUID
+    state: ScoreState
+    value: Decimal | None
+    tier: Tier
+    factors: list[ScoreFactorOut] = []
+    reasons: list[ReasonOut] = []
+    appetite_version_id: uuid.UUID | None = None
+    settings_version_id: uuid.UUID
+    computed_at: datetime
+
+
+class ScoreSettingsIn(BaseModel):
+    weight_appetite: Decimal = Field(ge=0)
+    weight_profitability: Decimal = Field(ge=0)
+    weight_hit_ratio: Decimal = Field(ge=0)
+    points_prefer: Decimal = Field(ge=0)
+    points_flag: Decimal = Field(ge=0)
+    tier_points: dict[str, Decimal]
+    hit_ratio_k: Decimal = Field(ge=0)
+    hit_ratio_min_quotes: int = Field(ge=0)
+
+
+class ScoreSettingsOut(ScoreSettingsIn):
+    model_config = ConfigDict(from_attributes=True)
+
+    version_id: uuid.UUID
+
+
+class ProfitabilityRowOut(Out):
+    line: Line
+    state: str
+    industry_type_key: str
+    tier: str
+    note: str | None
+
+
+class HitRatioOut(BaseModel):
+    broker_id: uuid.UUID
+    binds: int
+    quotes: int
+    ratio: Decimal | None
+    adjusted_ratio: Decimal | None
+    book_average: Decimal | None
+    level: str | None  # low, below_average, average, above_average, high
+    enough_history: bool
+
+
+# clearance
+
+
+class ClearanceFindingOut(Out):
+    id: uuid.UUID
+    kind: ClearanceKind
+    other_submission_id: uuid.UUID | None
+    other_insured_id: uuid.UUID | None
+    basis: dict[str, Any]
+    status: FindingStatus
+    resolution: ClearanceResolution | None
+    reason: str | None
+    resolved_by: UserSummary | None = None
+    resolved_at: datetime | None
+
+
+class ClearanceResolutionIn(BaseModel):
+    resolution: ClearanceResolution
+    reason: str = Field(min_length=1, max_length=4000)
+
+
+class SubmissionLinkOut(Out):
+    earlier_submission_id: uuid.UUID
+    relation: LinkRelation
+
+
+class RenewalValueOut(BaseModel):
+    field: str
+    label: str
+    earlier: Any
+    earlier_source: str | None
+    now: Any
+    now_source: str | None
+    differs: bool
+
+
+class RenewalComparisonOut(BaseModel):
+    earlier_submission_id: uuid.UUID
+    values: list[RenewalValueOut]
+    changed: int
+
+
+# endorsements and outcomes
+
+
+class EndorsementOut(Out):
+    id: uuid.UUID
+    code: str
+    # Empty at home: titles are loaded at work. Shown as "Endorsement <code>".
+    title: str | None
+    description: str | None
+
+
+class EndorsementSelectionOut(Out):
+    id: uuid.UUID
+    line: Line
+    endorsement: EndorsementOut
+    recommended: bool
+    rule_result_id: uuid.UUID | None
+    selected: bool
+    change_reason: str | None
+    changed_at: datetime | None
+
+
+class EndorsementChangeIn(BaseModel):
+    line: Line
+    endorsement_code: str
+    selected: bool
+    reason: str = Field(min_length=1, max_length=4000)
+
+
+class OutcomeIn(BaseModel):
+    kind: OutcomeKind
+    occurred_on: date
+    # Exactly as the existing system reported it, if the person has it.
+    premium: Decimal | None = Field(default=None, ge=0)
+    note: str | None = Field(default=None, max_length=4000)
+
+
+class OutcomeOut(Out):
+    id: uuid.UUID
+    kind: OutcomeKind
+    occurred_on: date
+    premium: Decimal | None
+    source: OutcomeSource
+    recorded_by: UserSummary | None = None
+    note: str | None
+
+
+# outside data and the summary
+
+
+class OutsideFindingOut(Out):
+    id: uuid.UUID
+    kind: str
+    occurred_on: date | None
+    summary: str
+    details: dict[str, Any]
+    source_reference: str | None
+    matched_name: str | None
+    matched_is_insured: bool
+    hidden: bool
+    hidden_reason: str | None
+
+
+class OutsideDataResultOut(Out):
+    id: uuid.UUID
+    source: OutsideSource
+    connector: str
+    connector_version: str | None
+    requested_at: datetime
+    status: OutsideStatus
+    synthetic: bool
+    findings: list[OutsideFindingOut] = []
+
+
+class LocationGradeOut(Out):
+    location_id: uuid.UUID
+    kind: GradeKind
+    subject: GradeSubject
+    grade: Grade
+
+
+class SummaryOut(Out):
+    id: uuid.UUID
+    # An opening, then each line's exposure, financials, claims and flags; each sentence
+    # with what it cites; and what is missing.
+    sections: dict[str, Any]
+    model: str
+    prompt_version: str
+    written_at: datetime
+    stale_since: datetime | None
+
+
+class LossGridCell(BaseModel):
+    """A value, or why there is none: "unknown" (an amount missing) or "no_loss_run"."""
+
+    count: int | None
+    paid: Decimal | None
+    reserved: Decimal | None
+    incurred: Decimal | None
+    state: Literal["known", "unknown", "no_loss_run"]
+
+
+class LossGridOut(BaseModel):
+    years: list[int]
+    lines: list[Line]
+    cells: dict[str, dict[str, LossGridCell]]  # line -> policy year -> cell
+
+
+class MissingItemOut(BaseModel):
+    kind: Literal["field", "governing_state", "loss_run_year", "proposed_value", "document"]
+    label: str
+    line: Line | None = None
+    field: str | None = None
+
+
+# deliveries
+
+
+class SenderIn(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    product: str = Field(min_length=1, max_length=200)
+
+
+class SenderOut(Out):
+    id: uuid.UUID
+    name: str
+    product: str
+    key_prefix: str
+    active: bool
+    last_delivery_at: datetime | None
+    created_at: datetime
+    # Shown once, when the key is issued; never stored or shown again.
+    key: str | None = None
+
+
+class DeliveryEvidenceIn(BaseModel):
+    document: str
+    page: int | None = None
+    cell: str | None = None
+    quote: str
+
+
+class DeliveryValueIn(BaseModel):
+    path: str
+    value: Any
+    evidence: DeliveryEvidenceIn | None = None
+
+
+class DeliveryDocumentIn(BaseModel):
+    name: str
+    content_type: str
+    content_base64: str
+
+
+class DeliveryBrokerIn(BaseModel):
+    name: str
+    email: str
+
+
+class DeliveryIn(BaseModel):
+    """The published shape an outside ingestion product delivers (plan section 9a)."""
+
+    external_id: str = Field(min_length=1, max_length=200)
+    product: str = Field(min_length=1, max_length=200)
+    product_version: str | None = None
+    broker: DeliveryBrokerIn
+    documents: list[DeliveryDocumentIn] = []
+    values: list[DeliveryValueIn]
+
+
+class DeliveryOut(Out):
+    id: uuid.UUID
+    external_id: str
+    product: str
+    product_version: str | None
+    received_at: datetime
+    status: DeliveryStatus
+    findings: list[dict[str, Any]]
+    error: str | None
+    value_count: int
+    submission_id: uuid.UUID | None
+
+
+# portfolio, feedback
+
+
+class PortfolioTargetIn(BaseModel):
+    year: int = Field(ge=2000, le=2100)
+    dimension: TargetDimension
+    key: str = Field(min_length=1, max_length=80)
+    measure: TargetMeasure
+    target: int = Field(ge=0)
+
+
+class PortfolioTargetOut(PortfolioTargetIn):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+
+
+class FunnelOut(BaseModel):
+    stages: list[StageCount]
+    quoted: int
+    bound: int
+
+
+class MixRowOut(BaseModel):
+    dimension: TargetDimension
+    key: str
+    label: str
+    submissions: int
+    bound: int
+    target_submissions: int | None
+    target_bound: int | None
+
+
+class FeedbackIn(BaseModel):
+    subject_type: FeedbackSubject
+    subject_id: uuid.UUID
+    verdict: Verdict
+    comment: str | None = Field(default=None, max_length=4000)
+
+
+class FeedbackOut(Out):
+    id: uuid.UUID
+    subject_type: FeedbackSubject
+    subject_id: uuid.UUID
+    submission_id: uuid.UUID | None
+    verdict: Verdict
+    comment: str | None
+    user: UserSummary | None = None
+    updated_at: datetime

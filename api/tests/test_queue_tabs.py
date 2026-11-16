@@ -7,6 +7,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
+import pytest
 from app.enums import EmailLinkRole, EmailSource, Stage
 from app.intake import pipeline
 from app.models import ActivityEvent, InboundEmail, Submission
@@ -109,3 +110,111 @@ def test_a_follow_up_email_clears_the_waiting_mark(db: Session) -> None:
         )
     ).one()
     assert event.actor_label == "intake"
+
+
+def _scored(db: Session) -> list[Submission]:
+    """Three triaged submissions given scores by hand, as `m2c-triage` will."""
+    from decimal import Decimal
+
+    from app.enums import ConfigKind, ScoreState, Tier, VersionOrigin, VersionStatus
+    from app.models import ConfigVersion, IndustryType, Score, SicMapping
+
+    triaged = list(db.scalars(select(Submission).where(Submission.stage == Stage.TRIAGED)))[:3]
+    organisation_id = triaged[0].organisation_id
+    settings = ConfigVersion(
+        organisation_id=organisation_id,
+        kind=ConfigKind.SCORE_SETTINGS,
+        number=1,
+        status=VersionStatus.APPROVED,
+        origin=VersionOrigin.SEED,
+    )
+    appetite = ConfigVersion(
+        organisation_id=organisation_id,
+        kind=ConfigKind.APPETITE_RULES,
+        number=1,
+        status=VersionStatus.APPROVED,
+        origin=VersionOrigin.SEED,
+    )
+    db.add_all([settings, appetite])
+    db.flush()
+    db.add(
+        IndustryType(
+            organisation_id=organisation_id,
+            version_id=appetite.id,
+            key="hvac",
+            name="HVAC",
+            segment="Construction",
+        )
+    )
+    db.add(
+        SicMapping(
+            organisation_id=organisation_id,
+            version_id=appetite.id,
+            sic_code="5715",
+            industry_type_key="hvac",
+        )
+    )
+    states = [
+        (ScoreState.NEEDS_INFORMATION, None, Tier.NONE),
+        (ScoreState.SCORED, Decimal("40"), Tier.CAUTION),
+        (ScoreState.SCORED, Decimal("82"), Tier.ATTRACTIVE),
+    ]
+    for submission, (state, value, tier) in zip(triaged, states, strict=True):
+        db.add(
+            Score(
+                organisation_id=organisation_id,
+                submission_id=submission.id,
+                settings_version_id=settings.id,
+                state=state,
+                value=value,
+                tier=tier,
+                factors={
+                    "reasons": [{"text": "Attractive on GL", "helps": True, "factor": "appetite"}]
+                },
+            )
+        )
+    triaged[2].insured.sic_code = "5715"
+    triaged[1].is_renewal = True
+    db.flush()
+    return triaged
+
+
+def test_priority_puts_the_highest_score_first(
+    client: TestClient, sign_in: SignIn, db: Session
+) -> None:
+    needs, low, high = _scored(db)
+    body = client.get(
+        "/api/submissions",
+        headers=sign_in("priya"),
+        params={"tab": "to_work", "sort": "priority", "order": "desc"},
+    ).json()
+    ids = [row["id"] for row in body["items"]]
+    assert ids[:3] == [str(high.id), str(low.id), str(needs.id)]
+    first = body["items"][0]
+    assert (first["score"], first["score_state"], first["tier"]) == (
+        "82.00",
+        "scored",
+        "attractive",
+    )
+    assert first["industry_type"] == {"key": "hvac", "name": "HVAC", "segment": "Construction"}
+    assert first["reasons"][0]["text"] == "Attractive on GL"
+
+
+@pytest.mark.parametrize(
+    ("params", "expected"),
+    [
+        ({"score_state": "needs_information"}, 0),
+        ({"tier": "caution"}, 1),
+        ({"industry_type": "hvac"}, 2),
+        ({"renewal": "true"}, 1),
+    ],
+)
+def test_the_new_filters(
+    client: TestClient, sign_in: SignIn, db: Session, params: dict[str, str], expected: int
+) -> None:
+    scored = _scored(db)
+    headers = sign_in("priya")
+    body = client.get("/api/submissions", headers=headers, params=params).json()
+    assert [row["id"] for row in body["items"]] == [str(scored[expected].id)]
+    tabs = _tabs(client, headers, **params)
+    assert tabs["to_work"] == 1

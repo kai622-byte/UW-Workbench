@@ -1,37 +1,44 @@
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
 from decimal import Decimal
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import ColumnElement, SQLColumnExpression, case, func, or_, select
+from sqlalchemy import ColumnElement, SQLColumnExpression, and_, case, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from app import activity, queue, workflow
+from app import activity, decisions, queue, workflow
 from app.auth.deps import DbSession, require
 from app.auth.permissions import Permission
-from app.enums import ActorType, FactStatus, Line, QueueTab, RoleKey, Stage
+from app.enums import ActorType, FactStatus, Line, QueueTab, RoleKey, ScoreState, Stage, Tier
 from app.models import (
     ActivityEvent,
     Broker,
     Fact,
+    IndustryType,
     Insured,
     Location,
     Role,
+    Score,
+    SicMapping,
     Submission,
     User,
     UserRole,
 )
+from app.rules.industry import current_appetite_version
 from app.schemas import (
     ActivityEventOut,
     AllowedActionOut,
     AssignRequest,
     BrokerSummary,
     FactCounts,
+    IndustryOut,
     NoteRequest,
     QueueFilters,
     QueueTabCount,
+    ReasonOut,
     StageCount,
     SubmissionDetail,
     SubmissionListItem,
@@ -45,13 +52,36 @@ router = APIRouter(prefix="/submissions", tags=["submissions"])
 Reader = Annotated[User, Depends(require(Permission.SUBMISSION_READ))]
 
 SortKey = Literal[
-    "reference", "insured", "broker", "effective_date", "stage", "underwriter", "time_in_stage"
+    "priority",
+    "reference",
+    "insured",
+    "broker",
+    "effective_date",
+    "stage",
+    "underwriter",
+    "time_in_stage",
 ]
 
 _STAGE_ORDER = case({stage.value: i for i, stage in enumerate(Stage)}, value=Submission.stage)
+# Priority: scored submissions by score, then those that need information, then those
+# whose decline is suggested, then those not yet scored (contract section 7).
+_STATE_ORDER = case(
+    {
+        ScoreState.SCORED.value: 0,
+        ScoreState.NEEDS_INFORMATION.value: 1,
+        ScoreState.DECLINE_SUGGESTED.value: 2,
+    },
+    value=Score.state,
+    else_=3,
+)
 
 
-def _sort_column(key: SortKey) -> SQLColumnExpression[Any]:
+def _sort(key: SortKey, order: Literal["asc", "desc"]) -> list[ColumnElement[Any]]:
+    if key == "priority":
+        # Highest priority first by default; the opposite order lists the least first.
+        if order == "desc":
+            return [_STATE_ORDER.asc(), Score.value.desc().nulls_last()]
+        return [_STATE_ORDER.desc(), Score.value.asc().nulls_first()]
     columns: dict[str, SQLColumnExpression[Any]] = {
         "reference": Submission.reference,
         "insured": func.lower(Insured.legal_name),
@@ -62,34 +92,64 @@ def _sort_column(key: SortKey) -> SQLColumnExpression[Any]:
         # Longest in stage means earliest entry, so the direction is flipped below.
         "time_in_stage": Submission.stage_entered_at,
     }
-    return columns[key]
+    column = columns[key]
+    descending = (order == "desc") != (key == "time_in_stage")
+    return [column.desc().nulls_last() if descending else column.asc().nulls_last()]
 
 
-def _filters(
-    user: User,
-    stage: list[Stage] | None,
-    line: Line | None,
-    broker_id: uuid.UUID | None,
-    underwriter_id: uuid.UUID | None,
-    unassigned: bool,
-    q: str | None,
-) -> list[ColumnElement[bool]]:
+StageFilter = Annotated[list[Stage] | None, Query()]
+SearchText = Annotated[str | None, Query(description="Insured name or reference contains")]
+
+
+@dataclass
+class QueueFilterParams:
+    """The work queue's filters, shared by the list and the tab counts."""
+
+    stage: StageFilter = None
+    line: Line | None = None
+    broker_id: uuid.UUID | None = None
+    underwriter_id: uuid.UUID | None = None
+    unassigned: bool = False
+    q: SearchText = None
+    score_state: ScoreState | None = None
+    tier: Tier | None = None
+    industry_type: Annotated[str | None, Query(description="An industry type's key")] = None
+    renewal: bool | None = None
+
+
+QueueFilterQuery = Annotated[QueueFilterParams, Depends()]
+
+
+def _filters(db: Session, user: User, f: QueueFilterParams) -> list[ColumnElement[bool]]:
     conditions: list[ColumnElement[bool]] = [Submission.organisation_id == user.organisation_id]
-    if stage:
-        conditions.append(Submission.stage.in_(stage))
-    if line:
-        conditions.append(Submission.lines.contains([line.value]))
-    if broker_id:
-        conditions.append(Submission.broker_id == broker_id)
-    if unassigned:
+    if f.stage:
+        conditions.append(Submission.stage.in_(f.stage))
+    if f.line:
+        conditions.append(Submission.lines.contains([f.line.value]))
+    if f.broker_id:
+        conditions.append(Submission.broker_id == f.broker_id)
+    if f.unassigned:
         conditions.append(Submission.assigned_underwriter_id.is_(None))
-    elif underwriter_id:
-        conditions.append(Submission.assigned_underwriter_id == underwriter_id)
-    if q and q.strip():
-        pattern = f"%{q.strip()}%"
+    elif f.underwriter_id:
+        conditions.append(Submission.assigned_underwriter_id == f.underwriter_id)
+    if f.q and f.q.strip():
+        pattern = f"%{f.q.strip()}%"
         conditions.append(
             or_(Insured.legal_name.ilike(pattern), Submission.reference.ilike(pattern))
         )
+    if f.score_state:
+        conditions.append(Score.state == f.score_state)
+    if f.tier:
+        conditions.append(Score.tier == f.tier)
+    if f.renewal is not None:
+        conditions.append(Submission.is_renewal.is_(f.renewal))
+    if f.industry_type:
+        version = current_appetite_version(db, user.organisation_id)
+        codes = select(SicMapping.sic_code).where(
+            SicMapping.version_id == (version.id if version else None),
+            SicMapping.industry_type_key == f.industry_type,
+        )
+        conditions.append(Insured.sic_code.in_(codes))
     return conditions
 
 
@@ -99,46 +159,34 @@ def _joined() -> Any:
         .join(Submission.insured)
         .join(Submission.broker)
         .outerjoin(Submission.assigned_underwriter)
+        .outerjoin(Score, and_(Score.submission_id == Submission.id, Score.is_current))
     )
-
-
-StageFilter = Annotated[list[Stage] | None, Query()]
-SearchText = Annotated[str | None, Query(description="Insured name or reference contains")]
 
 
 @router.get("")
 def list_submissions(
     db: DbSession,
     user: Reader,
+    filters: QueueFilterQuery,
     tab: QueueTab | None = None,
-    stage: StageFilter = None,
-    line: Line | None = None,
-    broker_id: uuid.UUID | None = None,
-    underwriter_id: uuid.UUID | None = None,
-    unassigned: bool = False,
-    q: SearchText = None,
     sort: SortKey = "time_in_stage",
     order: Literal["asc", "desc"] = "desc",
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> SubmissionPage:
     """The work queue, or one of its tabs. Filters combine with AND."""
-    conditions = _filters(user, stage, line, broker_id, underwriter_id, unassigned, q)
+    conditions = _filters(db, user, filters)
     if tab is not None:
         conditions.append(queue.BY_KEY[tab].condition)
     base = _joined().where(*conditions)
     total = db.scalar(select(func.count()).select_from(base.subquery())) or 0
-
-    column = _sort_column(sort)
-    descending = (order == "desc") != (sort == "time_in_stage")
-    ordering = column.desc().nulls_last() if descending else column.asc().nulls_last()
     rows = db.scalars(
-        base.order_by(ordering, Submission.reference)
+        base.order_by(*_sort(sort, order), Submission.reference)
         .limit(page_size)
         .offset((page - 1) * page_size)
     ).all()
     return SubmissionPage(
-        items=[_to_list_item(row) for row in rows],
+        items=_list_items(db, user, list(rows)),
         total=total,
         page=page,
         page_size=page_size,
@@ -146,19 +194,9 @@ def list_submissions(
 
 
 @router.get("/tabs")
-def queue_tabs(
-    db: DbSession,
-    user: Reader,
-    stage: StageFilter = None,
-    line: Line | None = None,
-    broker_id: uuid.UUID | None = None,
-    underwriter_id: uuid.UUID | None = None,
-    unassigned: bool = False,
-    q: SearchText = None,
-) -> list[QueueTabCount]:
+def queue_tabs(db: DbSession, user: Reader, filters: QueueFilterQuery) -> list[QueueTabCount]:
     """Each tab of the work queue with how many submissions it holds under the same filters."""
-    conditions = _filters(user, stage, line, broker_id, underwriter_id, unassigned, q)
-    counted = _joined().where(*conditions).subquery()
+    counted = _joined().where(*_filters(db, user, filters)).subquery()
     columns = [func.count().filter(tab.condition).label(tab.key.value) for tab in queue.TABS]
     # The tab conditions name submission columns; read them from the filtered rows.
     row = db.execute(
@@ -170,7 +208,57 @@ def queue_tabs(
     ]
 
 
-def _to_list_item(submission: Submission) -> SubmissionListItem:
+def _industries(db: Session, organisation_id: uuid.UUID, codes: set[str]) -> dict[str, IndustryOut]:
+    """The industry type of each SIC code under the current appetite version."""
+    version = current_appetite_version(db, organisation_id)
+    if version is None or not codes:
+        return {}
+    rows = db.execute(
+        select(SicMapping.sic_code, IndustryType.key, IndustryType.name, IndustryType.segment)
+        .join(
+            IndustryType,
+            and_(
+                IndustryType.version_id == SicMapping.version_id,
+                IndustryType.key == SicMapping.industry_type_key,
+            ),
+        )
+        .where(SicMapping.version_id == version.id, SicMapping.sic_code.in_(codes))
+    ).all()
+    return {r.sic_code: IndustryOut(key=r.key, name=r.name, segment=r.segment) for r in rows}
+
+
+def _list_items(db: Session, user: User, submissions: list[Submission]) -> list[SubmissionListItem]:
+    ids = [s.id for s in submissions]
+    scores = {
+        score.submission_id: score
+        for score in db.scalars(
+            select(Score).where(Score.submission_id.in_(ids), Score.is_current)
+        )
+    } if ids else {}  # fmt: skip
+    codes = {s.insured.sic_code for s in submissions if s.insured.sic_code}
+    industries = _industries(db, user.organisation_id, codes)
+    has_version = current_appetite_version(db, user.organisation_id) is not None
+    return [_to_list_item(s, scores.get(s.id), industries, has_version) for s in submissions]
+
+
+def _to_list_item(
+    submission: Submission,
+    score: Score | None,
+    industries: dict[str, IndustryOut],
+    has_version: bool,
+) -> SubmissionListItem:
+    code = submission.insured.sic_code
+    industry = industries.get(code) if code else None
+    missing = (
+        None
+        if industry
+        else "no_appetite_version"
+        if not has_version
+        else "no_sic_code"
+        if not code
+        else "not_in_mapping"
+    )
+    factors = (score.factors or {}) if score else {}
     return SubmissionListItem(
         id=submission.id,
         reference=submission.reference,
@@ -185,6 +273,13 @@ def _to_list_item(submission: Submission) -> SubmissionListItem:
         assigned_underwriter=submission.assigned_underwriter,
         waiting_on_broker_since=submission.waiting_on_broker_since,
         waiting_reason=submission.waiting_reason,
+        is_renewal=submission.is_renewal,
+        industry_type=industry,
+        industry_missing=missing,
+        score=score.value if score else None,
+        score_state=score.state if score else None,
+        tier=score.tier if score else None,
+        reasons=[ReasonOut.model_validate(r) for r in factors.get("reasons", [])[:3]],
     )
 
 
@@ -270,7 +365,7 @@ def submission_detail(db: Session, user: User, submission: Submission) -> Submis
         else None
     )
     return SubmissionDetail(
-        **_to_list_item(submission).model_dump(exclude={"insured", "broker"}),
+        **_list_items(db, user, [submission])[0].model_dump(exclude={"insured", "broker"}),
         insured=submission.insured,
         broker=submission.broker,
         producer=submission.producer,
@@ -284,7 +379,18 @@ def submission_detail(db: Session, user: User, submission: Submission) -> Submis
         liability_exposures=submission.liability_exposures,
         losses=submission.losses,
         fact_counts=FactCounts(**{FactStatus(k).value: v for k, v in fact_counts.items()}),
+        vehicle_groups=submission.vehicle_groups,
+        loss_periods=submission.loss_periods,
         attention=submission.attention,
+        # The checks across documents: values that disagree. Other attention items
+        # (a decision that may no longer hold, intake's own notes) are not conflicts.
+        conflict_count=sum(
+            1
+            for a in submission.attention
+            if a.get("code") not in decisions.KEPT_ATTENTION | {"lines_assumed"}
+        ),
+        custom_values=submission.custom_values or {},
+        renewal_of_submission_id=submission.renewal_of_submission_id,
         document_count=len(submission.documents),
         allowed_actions=[
             AllowedActionOut.model_validate(a) for a in workflow.allowed_actions(submission, user)
