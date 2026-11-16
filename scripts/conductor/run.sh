@@ -4,11 +4,17 @@
 source "$(dirname "$0")/common.sh"
 cd "$ROOT"
 ensure_postgres
-# Both stay in this script's process group; stopping the script stops both.
-trap 'trap - EXIT INT TERM; kill 0 2>/dev/null || true' EXIT INT TERM
+# Job control gives each of the two its own process group, so stopping this script
+# stops them and everything they started, and nothing else.
+set -m
 make api &
 api=$!
 make web &
 web=$!
+stop() {
+  trap - EXIT INT TERM
+  kill -TERM -- "-$api" "-$web" 2>/dev/null || true
+}
+trap stop EXIT INT TERM
 # macOS has bash 3.2, without wait -n: stop when either one stops.
 while kill -0 "$api" 2>/dev/null && kill -0 "$web" 2>/dev/null; do sleep 1; done

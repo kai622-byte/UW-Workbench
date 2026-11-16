@@ -31,12 +31,14 @@ PG_DATA="${UW_PGDATA:-$HOME/.local/uw-pgdata}"
 PG_ROLE=workbench
 export PGHOST=localhost PGPORT="$PG_PORT" PGUSER="$PG_ROLE" PGPASSWORD=workbench
 
-# Database names come from the workspace name (sun-valley -> uw_sun_valley_dev and
-# uw_sun_valley_test), or the folder's name outside Conductor.
+# Database names come from the workspace name and a checksum of its folder, so two
+# workspaces never share one, even if their names differ only in punctuation
+# (sun-valley -> uw_sun_valley_<checksum>_dev and uw_sun_valley_<checksum>_test).
 WORKSPACE="${CONDUCTOR_WORKSPACE_NAME:-$(basename "$ROOT")}"
-SLUG="$(printf '%s' "$WORKSPACE" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9\n' '_' | cut -c1-40)"
-DB_DEV="uw_${SLUG}_dev"
-DB_TEST="uw_${SLUG}_test"
+SLUG="$(printf '%s' "$WORKSPACE" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9\n' '_' | cut -c1-30)"
+CHECKSUM="$(printf '%s' "$ROOT" | cksum | cut -d' ' -f1)"
+DB_DEV="uw_${SLUG}_${CHECKSUM}_dev"
+DB_TEST="uw_${SLUG}_${CHECKSUM}_test"
 
 # Ten ports per workspace: the web app on the first, the API on the second. The rest
 # are spare. Outside Conductor, the usual 5173 and 8000.
@@ -64,11 +66,28 @@ ensure_postgres() {
   command -v pg_ctl >/dev/null || fail "PostgreSQL is not installed or not on PATH." \
     "Install PostgreSQL 16 or later with PostGIS, or set PG_BIN to the folder holding pg_ctl."
   if ! pg_running; then
-    say "Starting the shared PostgreSQL server ($PG_DATA, port $PG_PORT)"
-    PG_BIN="$(dirname "$(command -v pg_ctl)")" PGDATA_DIR="$PG_DATA" PGPORT="$PG_PORT" \
-      "$ROOT/scripts/local-postgres.sh" start >/dev/null
+    # Two workspaces set up at once must not both start (or create) the server. mkdir
+    # is atomic, and macOS has no flock.
+    local lock="${TMPDIR:-/tmp}/uw-workbench-pg-$PG_PORT.lock" waited=0
+    until mkdir "$lock" 2>/dev/null; do
+      sleep 1
+      waited=$((waited + 1))
+      if [ "$waited" -ge 120 ]; then fail "another setup has held $lock for 2 minutes." \
+        "If no setup is running, remove it: rmdir $lock"; fi
+    done
+    trap 'rmdir "$lock" 2>/dev/null || true' EXIT
+    if ! pg_running; then
+      say "Starting the shared PostgreSQL server ($PG_DATA, port $PG_PORT)"
+      PG_BIN="$(dirname "$(command -v pg_ctl)")" PGDATA_DIR="$PG_DATA" PGPORT="$PG_PORT" \
+        "$ROOT/scripts/local-postgres.sh" start >/dev/null
+    fi
+    rmdir "$lock" 2>/dev/null || true
+    trap - EXIT
   fi
   pg_running || fail "PostgreSQL did not start on port $PG_PORT." "See $PG_DATA/server.log."
+  local version
+  version="$(psql -X -At -d postgres -c 'SHOW server_version_num')"
+  [ "$version" -ge 160000 ] || fail "the PostgreSQL server on port $PG_PORT is older than 16 ($version)."
 }
 
 psql_admin() { psql -X -q -v ON_ERROR_STOP=1 -d postgres "$@"; }

@@ -54,7 +54,7 @@ done
 say "Writing .env (web app on port $WEB_PORT, API on $API_PORT)"
 # Conductor may copy a .env from the repository's root folder (it copies .env* by
 # default). Lines this script does not manage, such as ANTHROPIC_API_KEY, are kept.
-MANAGED='^(DATABASE_URL|TEST_DATABASE_URL|WEB_PORT|API_PORT|AZURE_STORAGE_CONNECTION_STRING)='
+MANAGED='^[[:space:]]*(export[[:space:]]+)?(DATABASE_URL|TEST_DATABASE_URL|WEB_PORT|API_PORT|AZURE_STORAGE_CONNECTION_STRING)[[:space:]]*='
 kept=""
 if [ -f .env ]; then
   kept="$(grep -vE "$MANAGED" .env | grep -vE '^# (This workspace|Written by)' || true)"
