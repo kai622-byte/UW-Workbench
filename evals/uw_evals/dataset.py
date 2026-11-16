@@ -39,7 +39,8 @@ class TestSet:
 
 
 def build(count: int = 24, seed: int = SEED, as_of: date = AS_OF) -> TestSet:
-    """`count` submissions, three documents each, plus a sample inbox of emails."""
+    """`count` submissions, their documents (a statement of values only with property),
+    plus a sample inbox of emails."""
     dataset = generate(seed=seed, as_of=as_of, count=count)
     documents = [
         document
@@ -67,7 +68,7 @@ class SampleInbox:
     """Broker emails for submissions that are not in the seeded book (51 onwards), with
     the ground truth behind each. Tests upload these."""
 
-    def __init__(self, as_of: date = AS_OF, seeded: int = 50, fresh: int = 8) -> None:
+    def __init__(self, as_of: date = AS_OF, seeded: int = 50, fresh: int = 12) -> None:
         # One submission more than the sample inbox uses, for the new-thread follow-up.
         self.dataset = generate(as_of=as_of, count=seeded + fresh + 1)
         self.emails = sample_inbox(self.dataset, seeded, seeded + fresh)

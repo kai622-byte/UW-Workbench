@@ -69,8 +69,7 @@ def _appetite(db: Session, submission: Submission) -> ConfigVersion:
 
 
 def test_the_industry_type_comes_from_the_sic_code_only(db: Session) -> None:
-    submission = db.scalars(select(Submission).where(Submission.stage == Stage.TRIAGED)).first()
-    assert submission is not None
+    submission = open_submission(db, Stage.TRIAGED)
     assert industry_of(db, submission) == "no_appetite_version"
     _appetite(db, submission)
     submission.insured.sic_code = None
@@ -79,3 +78,19 @@ def test_the_industry_type_comes_from_the_sic_code_only(db: Session) -> None:
     assert industry_of(db, submission) == "not_in_mapping"
     submission.insured.sic_code = "5715"
     assert industry_of(db, submission) == Industry("hvac", "HVAC", "Construction")
+
+
+def open_submission(db: Session, stage: Stage | None = None, index: int = 0) -> Submission:
+    """One of the seeded open book's submissions (which stop at "extracted"), moved to
+    `stage` for a test that needs a later one."""
+    found = db.scalars(
+        select(Submission)
+        .where(Submission.reference.startswith("SUB-"), Submission.stage == Stage.EXTRACTED)
+        .order_by(Submission.reference)
+        .offset(index)
+        .limit(1)
+    ).one()
+    if stage is not None:
+        found.stage = stage
+        db.flush()
+    return found

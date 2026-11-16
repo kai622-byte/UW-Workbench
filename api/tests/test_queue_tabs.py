@@ -49,7 +49,7 @@ def test_each_tab_holds_its_stages(client: TestClient, sign_in: SignIn, db: Sess
     assert counts["to_work"] == stages[Stage.TRIAGED]
     assert counts["in_review"] == stages[Stage.IN_REVIEW]
     assert counts["waiting"] == 0
-    assert sum(counts.values()) == 50
+    assert sum(counts.values()) == sum(stages.values())
     for key, count in counts.items():
         assert _total(client, headers, tab=key) == count
 
@@ -65,9 +65,8 @@ def test_a_waiting_submission_moves_to_the_waiting_tab(
     client: TestClient, sign_in: SignIn, db: Session
 ) -> None:
     headers = sign_in("priya")
+    submission = open_submission(db, Stage.TRIAGED)
     before = _tabs(client, headers)
-    submission = db.scalars(select(Submission).where(Submission.stage == Stage.TRIAGED)).first()
-    assert submission is not None
     submission.waiting_on_broker_since = datetime.now(UTC)
     submission.waiting_reason = "Asked for loss runs"
     db.flush()
@@ -80,8 +79,7 @@ def test_a_waiting_submission_moves_to_the_waiting_tab(
 
 
 def test_a_follow_up_email_clears_the_waiting_mark(db: Session) -> None:
-    submission = db.scalars(select(Submission).where(Submission.stage == Stage.IN_REVIEW)).first()
-    assert submission is not None
+    submission = open_submission(db, Stage.IN_REVIEW)
     email = InboundEmail(
         organisation_id=submission.organisation_id,
         source=EmailSource.UPLOAD,
@@ -119,7 +117,8 @@ def _scored(db: Session) -> list[Submission]:
     from app.enums import ConfigKind, ScoreState, Tier, VersionOrigin, VersionStatus
     from app.models import ConfigVersion, IndustryType, Score, SicMapping
 
-    triaged = list(db.scalars(select(Submission).where(Submission.stage == Stage.TRIAGED)))[:3]
+    # Past the planted repeats (a duplicate shares its insured), so a filter finds one.
+    triaged = [open_submission(db, Stage.TRIAGED, index) for index in range(20, 23)]
     organisation_id = triaged[0].organisation_id
     settings = ConfigVersion(
         organisation_id=organisation_id,
@@ -150,7 +149,8 @@ def _scored(db: Session) -> list[Submission]:
         SicMapping(
             organisation_id=organisation_id,
             version_id=appetite.id,
-            sic_code="5715",
+            # A code no seeded insured has, so the filter finds exactly one.
+            sic_code="8888",
             industry_type_key="hvac",
         )
     )
@@ -173,7 +173,7 @@ def _scored(db: Session) -> list[Submission]:
                 },
             )
         )
-    triaged[2].insured.sic_code = "5715"
+    triaged[2].insured.sic_code = "8888"
     triaged[1].is_renewal = True
     db.flush()
     return triaged
@@ -218,3 +218,19 @@ def test_the_new_filters(
     assert [row["id"] for row in body["items"]] == [str(scored[expected].id)]
     tabs = _tabs(client, headers, **params)
     assert tabs["to_work"] == 1
+
+
+def open_submission(db: Session, stage: Stage | None = None, index: int = 0) -> Submission:
+    """One of the seeded open book's submissions (which stop at "extracted"), moved to
+    `stage` for a test that needs a later one."""
+    found = db.scalars(
+        select(Submission)
+        .where(Submission.reference.startswith("SUB-"), Submission.stage == Stage.EXTRACTED)
+        .order_by(Submission.reference)
+        .offset(index)
+        .limit(1)
+    ).one()
+    if stage is not None:
+        found.stage = stage
+        db.flush()
+    return found

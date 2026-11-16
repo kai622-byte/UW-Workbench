@@ -30,9 +30,10 @@ from app.models import InboundEmail, Organisation
 
 log = logging.getLogger(__name__)
 
-# The seeded book is submissions 1 to 50; the sample inbox brings the next eight.
+# The seeded book is submissions 1 to 50; the sample inbox brings those of the next twelve
+# whose lines come by email (general liability, excess, property).
 SEEDED = 50
-SAMPLE_COUNT = 8
+SAMPLE_COUNT = 12
 
 
 def load_sample_inbox(db: Session, seed: int = 20261114) -> int:

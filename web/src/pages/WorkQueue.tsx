@@ -25,8 +25,10 @@ import { useUrlState } from "@/lib/url-state";
 const helper = columnHelper<SubmissionListItem>();
 const NO_ROWS: SubmissionListItem[] = [];
 const PAGE_SIZE = 50;
-/** An underwriter's home: what is ready to be worked. */
+/** An underwriter's home: what is ready to be worked. When it is empty, the queue opens
+ * on the first tab, in this order, that has something in it. */
 const DEFAULT_TAB: QueueTab = "to_work";
+const OPENING_ORDER: QueueTab[] = ["to_work", "in_review", "arriving", "waiting", "ready_for_rating"];
 
 // Column ids are the API's sort keys. The API sorts; the table only shows the result.
 const columns = helper.columns([
@@ -105,7 +107,7 @@ export function WorkQueuePage() {
   // Tab, filters, sorting, columns and page live in the address bar.
   const url = useUrlState();
   const { get, update } = url;
-  const tab = (get("tab") || DEFAULT_TAB) as QueueTab;
+  const chosenTab = get("tab") as QueueTab | "";
   const page = Math.max(1, Number(get("page")) || 1);
 
   // The search box updates the address a moment after typing stops.
@@ -132,28 +134,37 @@ export function WorkQueuePage() {
   const filter = (changes: Record<string, string>) => update({ ...changes, page: "" });
 
   const underwriter = get("underwriter");
-  const query: QueueQuery = {
-    tab,
+  const filtersOnly: QueueQuery = {
     line: get("line"),
     broker_id: get("broker"),
     underwriter_id: underwriter === "unassigned" ? "" : underwriter,
     unassigned: underwriter === "unassigned",
     q,
+  };
+  const filters = useQuery({ queryKey: ["queue-filters"], queryFn: api.queueFilters });
+  const tabs = useQuery({
+    queryKey: ["submissions", "tabs", filtersOnly],
+    queryFn: () => api.queueTabs(filtersOnly),
+    placeholderData: keepPreviousData,
+  });
+  const opening =
+    OPENING_ORDER.find((key) => (tabs.data?.find((t) => t.key === key)?.count ?? 0) > 0) ??
+    DEFAULT_TAB;
+  const tab: QueueTab = chosenTab || opening;
+  const query: QueueQuery = {
+    ...filtersOnly,
+    tab,
     sort: get("sort") || "time_in_stage",
     order: get("order") === "asc" ? "asc" : "desc",
     page,
     page_size: PAGE_SIZE,
   };
-  const filters = useQuery({ queryKey: ["queue-filters"], queryFn: api.queueFilters });
-  const tabs = useQuery({
-    queryKey: ["submissions", "tabs", { ...query, tab: "", page: 1 }],
-    queryFn: () => api.queueTabs(query),
-    placeholderData: keepPreviousData,
-  });
   const queue = useQuery({
     queryKey: ["submissions", query],
     queryFn: () => api.submissions(query),
     placeholderData: keepPreviousData,
+    // Without a tab in the address, wait for the counts to know which tab to open.
+    enabled: Boolean(chosenTab) || tabs.isSuccess,
   });
 
   const table = useDataTable({
@@ -207,7 +218,7 @@ export function WorkQueuePage() {
             key={t.key}
             type="button"
             aria-current={t.key === tab ? "page" : undefined}
-            onClick={() => update({ tab: t.key === DEFAULT_TAB ? "" : t.key, page: "" })}
+            onClick={() => update({ tab: t.key, page: "" })}
             className={
               t.key === tab
                 ? "-mb-px rounded-t-md border border-b-0 bg-accent px-3 py-1.5 text-foreground"

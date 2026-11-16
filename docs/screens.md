@@ -25,7 +25,7 @@ Monochrome. Three text shades and one weight; size and shade carry the hierarchy
 ```
 ┌──────────────────────────────────────────────────────────────────────────────────────┐
 │ Workbench   Queue  Intake  Clearance  Portfolio  <owner title> view  Approvals        │  each entry appears
-│                                                              Henry · Underwriter  ◐   │  with its lane, and only
+│                                                              Priya · Underwriter  ◐   │  with its lane, and only
 └──────────────────────────────────────────────────────────────────────────────────────┘  for roles allowed
 ```
 

@@ -90,4 +90,15 @@ Test results; screenshots of the queue and the submission file under `.context/`
 
 ## As built (16 November 2026)
 
-Parts 1 and 2 are on the branch `kai622-byte/m2-contract` (pull request #9), each reviewed by Codex and its findings fixed. Part 3 (the synthetic world from the owner's two workbooks, the derived rules files, the five lines and their triage fields in the generator, the closed history, the seed stopping at "extracted") is still to do. Until it is done, the seeded book has no SIC codes, governing states or vehicles, so those show as unknown; and the seed still writes later stages by hand.
+All three parts are on the branch `kai622-byte/m2-contract` (pull request #9).
+
+Part 3, where it differs from or adds to the list above:
+- The generator (0.3.0) draws from the owner's 15 sub-industries and 40 codes (`vocab.SUB_INDUSTRIES`, each borrowing the physical make-up of an earlier profile), keyed by `industry_key(name)`. About 1 in 30 insureds has no SIC code and about 1 in 30 a code the guide does not map (`9999`), so some submissions need information.
+- Planted for clearance: two renewals of bound history submissions, one duplicate (same insured and broker) and one competing broker, marked `planted` in the ground truth.
+- The closed history: 600 submissions, 8 brokers weighted 30:22:15:10:8:7:5:3; four brokers pass ten quotes in 24 months (checked by a test, which allows three or four). No premium is generated.
+- A statement of values comes only with property. The sample inbox carries only submissions whose lines the built-in reader reads (general liability, excess, property); it takes the eligible ones of the twelve after the seeded book.
+- The loss run's table layout says which lines each policy period covers; the detail and workbook layouts do not yet, so periods are read only from that layout.
+- `synth/uw_synth/inputs/derive.py` writes the rules files, the guide's PDF and the profitability table; tests check the committed files are what it writes.
+- The seed: the open book stops at "extracted" with every value proposed and nobody assigned; the step `history` loads the closed history with outcomes marked `synthetic_history`.
+- The queue opens on To work when it has anything, otherwise on the first tab that does.
+

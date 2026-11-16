@@ -69,7 +69,9 @@ def _result(document: RenderedDocument, **changes: dict[str, Any] | None) -> Ext
 
 
 def _documents(inbox: Inbox, variant: Variant) -> list[RenderedDocument]:
-    submission = max(inbox.dataset.submissions, key=lambda s: len(s.losses))
+    # A property submission, so its package has all three documents.
+    with_property = [s for s in inbox.dataset.submissions if "property" in s.lines]
+    submission = max(with_property, key=lambda s: len(s.losses))
     return render_documents(inbox.dataset, submission, variant)
 
 

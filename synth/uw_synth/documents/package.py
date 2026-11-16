@@ -62,23 +62,16 @@ def _parties(dataset: Dataset, submission: Submission) -> tuple[Insured, Broker,
 def render_documents(
     dataset: Dataset, submission: Submission, variant: Variant | None = None
 ) -> list[RenderedDocument]:
-    """Application, statement of values and loss run for one submission."""
+    """The application, a statement of values for property, and the loss run."""
     variant = variant or default_variant(dataset, submission)
     insured, broker, producer = _parties(dataset, submission)
     name = slug(insured.legal_name)
     received = submission.email.received_at.date()
     sov_extension = "pdf" if variant.statement_of_values == "pdf" else "xlsx"
     loss_extension = "pdf" if variant.loss_run.startswith("pdf") else "xlsx"
-    return [
+    documents = [
         render_application(
             submission, insured, broker, producer, variant.application, f"{name}_application.pdf"
-        ),
-        render_statement_of_values(
-            submission,
-            insured,
-            variant.statement_of_values,
-            received,
-            f"{name}_statement_of_values.{sov_extension}",
         ),
         render_loss_run(
             submission,
@@ -89,6 +82,19 @@ def render_documents(
             f"{name}_loss_runs.{loss_extension}",
         ),
     ]
+    # A statement of values comes only with property: it schedules what is insured.
+    if "property" in submission.lines:
+        documents.insert(
+            1,
+            render_statement_of_values(
+                submission,
+                insured,
+                variant.statement_of_values,
+                received,
+                f"{name}_statement_of_values.{sov_extension}",
+            ),
+        )
+    return documents
 
 
 def _eml(

@@ -200,7 +200,9 @@ def test_actions_have_the_rows_permission(db: Session) -> None:
 @pytest.mark.parametrize("role", list(RoleKey), ids=[role.value for role in RoleKey])
 def test_allowed_actions_match_the_rows(client: TestClient, sign_in: SignIn, role: RoleKey) -> None:
     headers = sign_in(USER_FOR_ROLE[role])
-    queue = client.get("/api/submissions", headers=headers, params={"unassigned": True}).json()
+    queue = client.get(
+        "/api/submissions", headers=headers, params={"unassigned": True, "tab": "arriving"}
+    ).json()
     submission = client.get(f"/api/submissions/{queue['items'][0]['id']}", headers=headers).json()
     offered = {a["name"]: a for a in submission["allowed_actions"]}
     rows = {row.action: row for row in ROWS if row.action}

@@ -39,7 +39,10 @@ if __name__ == "__main__":
 def sample_inbox(dataset: Dataset, start: int, end: int | None = None) -> list[RenderedEmail]:
     """Broker emails for the submissions from `start` on: mostly complete packages, plus
     one with late loss runs, one carrying two submissions and one that is not a submission."""
-    fresh = list(dataset.submissions[start:end])
+    # By email come only lines the built-in reader reads: general liability, excess and
+    # property. Commercial auto and workers compensation arrive as outside deliveries.
+    readable = {"general_liability", "excess", "property"}
+    fresh = [s for s in dataset.submissions[start:end] if set(s.lines) <= readable]
     emails: list[RenderedEmail] = []
     # Two from the same broker travel in one email, if there are two.
     pair = next(
@@ -55,7 +58,10 @@ def sample_inbox(dataset: Dataset, start: int, end: int | None = None) -> list[R
         emails.append(render_combined(dataset, *pair))
         fresh = [s for s in fresh if s not in pair]
     if len(fresh) >= 2:
-        late = fresh.pop()
+        # The loss runs that come later belong to a full package: property, with claims.
+        full = [s for s in fresh if "property" in s.lines and s.losses]
+        late = full[-1] if full else fresh[-1]
+        fresh.remove(late)
         emails.extend(render_late_loss_run(dataset, late))
     emails.extend(render_email(dataset, submission) for submission in fresh)
     emails.append(render_unrelated(dataset))

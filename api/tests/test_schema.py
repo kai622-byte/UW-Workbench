@@ -111,10 +111,8 @@ def test_seeded_fact_status_follows_the_stage(db: Session) -> None:
         .group_by(Submission.stage, Fact.status)
     ).all()
     by_stage = {(stage.value, status.value) for stage, status, _ in rows}
-    assert ("received", "proposed") in by_stage
-    assert ("in_review", "confirmed") in by_stage
-    assert ("received", "confirmed") not in by_stage
-    assert ("in_review", "proposed") not in by_stage
+    # The seeded book stops at "extracted": everything read is still proposed.
+    assert by_stage == {("received", "proposed"), ("extracted", "proposed")}
 
 
 # -- activity log --------------------------------------------------------------

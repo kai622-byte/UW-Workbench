@@ -24,6 +24,7 @@ from app.seed.organisation import EMAIL_DOMAIN, seed_organisation
 
 STEPS = (
     "intake",  # the synthetic book, as received and read
+    "history",  # the closed history, standing in for an outcome import
 )
 
 

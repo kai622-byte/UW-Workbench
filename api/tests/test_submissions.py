@@ -16,6 +16,9 @@ SignIn = Callable[[str], dict[str, str]]
 
 
 def _queue(client: TestClient, headers: dict[str, str], **params: Any) -> dict[str, Any]:
+    # The open book: the seed stops at "extracted", so all 50 are on the Arriving tab.
+    # (Without a tab the queue also lists the 600 closed submissions of the history.)
+    params.setdefault("tab", "arriving")
     response = client.get("/api/submissions", headers=headers, params=params)
     assert response.status_code == 200, response.text
     body: dict[str, Any] = response.json()
@@ -72,20 +75,22 @@ def test_sorting_by_stage_follows_the_pipeline(client: TestClient, sign_in: Sign
     ]
     order = [s.value for s in Stage]
     assert stages == sorted(stages, key=order.index)
-    assert stages[0] == "received" and stages[-1] == "in_review"
+    # The seeded open book stops at "extracted".
+    assert stages[0] == "received" and stages[-1] == "extracted"
 
 
 def test_filters(client: TestClient, sign_in: SignIn, dataset: Dataset) -> None:
     headers = sign_in("priya")
     filters = client.get("/api/submissions/filters", headers=headers).json()
-    assert sum(s["count"] for s in filters["stages"]) == 50
+    # The open book and the closed history.
+    assert sum(s["count"] for s in filters["stages"]) == 50 + len(dataset.history)
     assert len(filters["underwriters"]) == 3
 
-    triaged = _queue(client, headers, stage="triaged")
-    assert triaged["total"] == next(
-        s["count"] for s in filters["stages"] if s["stage"] == "triaged"
+    extracted = _queue(client, headers, stage="extracted")
+    assert extracted["total"] == next(
+        s["count"] for s in filters["stages"] if s["stage"] == "extracted"
     )
-    assert {r["stage"] for r in triaged["items"]} == {"triaged"}
+    assert {r["stage"] for r in extracted["items"]} == {"extracted"}
 
     two_stages = _queue(client, headers, stage=["received", "extracted"])
     assert {r["stage"] for r in two_stages["items"]} == {"received", "extracted"}
@@ -101,7 +106,7 @@ def test_filters(client: TestClient, sign_in: SignIn, dataset: Dataset) -> None:
 
     underwriter = filters["underwriters"][0]
     mine = _queue(client, headers, underwriter_id=underwriter["id"])
-    assert {r["assigned_underwriter"]["id"] for r in mine["items"]} == {underwriter["id"]}
+    assert all(r["assigned_underwriter"]["id"] == underwriter["id"] for r in mine["items"])
 
     unassigned = _queue(client, headers, unassigned=True)
     assert unassigned["total"] > 0
@@ -111,9 +116,9 @@ def test_filters(client: TestClient, sign_in: SignIn, dataset: Dataset) -> None:
     found = _queue(client, headers, q=name.split(" ")[0].lower())
     assert name in [r["insured"]["legal_name"] for r in found["items"]]
 
-    combined = _queue(client, headers, stage="triaged", line="property", page_size=5)
+    combined = _queue(client, headers, stage="extracted", line="property", page_size=5)
     assert len(combined["items"]) <= 5
-    assert all(r["stage"] == "triaged" and "property" in r["lines"] for r in combined["items"])
+    assert all(r["stage"] == "extracted" and "property" in r["lines"] for r in combined["items"])
 
 
 def test_paging(client: TestClient, sign_in: SignIn) -> None:

@@ -37,8 +37,10 @@ test("an underwriter sees the seeded work queue and a submission", async ({
 }) => {
   await signIn(page, "Priya Venkataraman");
   await page.getByRole("link", { name: "Work queue" }).click();
-  // The queue opens on what is ready to work; every tab says how many it holds.
-  await expect(page.getByRole("button", { name: /^To work \d+$/ })).toHaveAttribute(
+  // Every tab says how many it holds. Until triage is built, nothing is ready to work,
+  // so the queue opens on what has arrived.
+  await expect(page.getByRole("button", { name: /^To work \d+$/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Arriving \d+$/ })).toHaveAttribute(
     "aria-current",
     "page",
   );

@@ -15,8 +15,7 @@ SignIn = Callable[[str], dict[str, str]]
 
 
 def _score(db: Session) -> Score:
-    submission = db.scalars(select(Submission).where(Submission.stage == Stage.TRIAGED)).first()
-    assert submission is not None
+    submission = open_submission(db, Stage.TRIAGED)
     settings = ConfigVersion(
         organisation_id=submission.organisation_id,
         kind=ConfigKind.SCORE_SETTINGS,
@@ -84,3 +83,19 @@ def test_a_submission_has_one_current_score(db: Session) -> None:
     )
     with pytest.raises(IntegrityError):
         db.flush()
+
+
+def open_submission(db: Session, stage: Stage | None = None, index: int = 0) -> Submission:
+    """One of the seeded open book's submissions (which stop at "extracted"), moved to
+    `stage` for a test that needs a later one."""
+    found = db.scalars(
+        select(Submission)
+        .where(Submission.reference.startswith("SUB-"), Submission.stage == Stage.EXTRACTED)
+        .order_by(Submission.reference)
+        .offset(index)
+        .limit(1)
+    ).one()
+    if stage is not None:
+        found.stage = stage
+        db.flush()
+    return found

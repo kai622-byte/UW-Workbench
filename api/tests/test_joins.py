@@ -33,9 +33,7 @@ from sqlalchemy.orm import Session
 
 
 def _submission(db: Session, stage: Stage = Stage.EXTRACTED) -> Submission:
-    found = db.scalars(select(Submission).where(Submission.stage == stage)).first()
-    assert found is not None
-    return found
+    return open_submission(db, None if stage == Stage.EXTRACTED else stage)
 
 
 def _user(db: Session, email_start: str = "priya") -> User:
@@ -179,6 +177,11 @@ def test_a_value_with_no_decision_resting_on_it_raises_nothing(db: Session) -> N
 def test_a_person_enters_a_missing_sic_code(db: Session) -> None:
     submission = _submission(db)
     submission.insured.sic_code = None
+    for seeded in db.scalars(
+        select(Fact).where(Fact.submission_id == submission.id, Fact.field == "sic_code")
+    ):
+        db.delete(seeded)
+    db.flush()
     fact = facts.enter_value(db, submission, "insured.sic_code", "5715", _user(db))
     assert submission.insured.sic_code == "5715"
     assert fact.source_type == FactSource.USER and fact.status == FactStatus.CONFIRMED
@@ -313,3 +316,19 @@ def test_facts_removed_in_bulk_unsettle_decisions_too(db: Session) -> None:
     db.flush()
     decisions.facts_removed(db, [fact])
     assert [a["decision"] for a in submission.attention if a["code"] == "decision_may_not_hold"]
+
+
+def open_submission(db: Session, stage: Stage | None = None, index: int = 0) -> Submission:
+    """One of the seeded open book's submissions (which stop at "extracted"), moved to
+    `stage` for a test that needs a later one."""
+    found = db.scalars(
+        select(Submission)
+        .where(Submission.reference.startswith("SUB-"), Submission.stage == Stage.EXTRACTED)
+        .order_by(Submission.reference)
+        .offset(index)
+        .limit(1)
+    ).one()
+    if stage is not None:
+        found.stage = stage
+        db.flush()
+    return found

@@ -80,7 +80,7 @@ const TAB_ROWS: Record<string, (r: SubmissionListItem) => boolean> = {
   to_work: (r) => r.stage === "triaged",
   waiting: (r) => r.waiting_on_broker_since !== null,
 };
-const tabs: QueueTabCount[] = [
+let tabs: QueueTabCount[] = [
   { key: "arriving", label: "Arriving", count: 1 },
   { key: "to_work", label: "To work", count: 2 },
   { key: "in_review", label: "In review", count: 0 },
@@ -177,6 +177,22 @@ describe("WorkQueuePage", () => {
 
     await user.click(screen.getByRole("button", { name: "Insured" }));
     await waitFor(() => expect(lastQueueRequest().get("order")).toBe("desc"));
+  });
+
+  it("opens on the first tab with work when To work is empty", async () => {
+    const before = tabs;
+    tabs = tabs.map((t) => (t.key === "to_work" ? { ...t, count: 0 } : t));
+    try {
+      renderQueue();
+      expect(await screen.findByText("Insured 3 LLC")).toBeInTheDocument();
+      expect(lastQueueRequest().get("tab")).toBe("arriving");
+      expect(screen.getByRole("button", { name: "Arriving 1" })).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+    } finally {
+      tabs = before;
+    }
   });
 
   it("moves between tabs through the API", async () => {

@@ -9,7 +9,20 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
-Line = Literal["property", "general_liability"]
+Line = Literal["general_liability", "commercial_auto", "workers_compensation", "excess", "property"]
+LINE_ORDER: tuple[Line, ...] = (
+    "general_liability",
+    "commercial_auto",
+    "workers_compensation",
+    "excess",
+    "property",
+)
+VehicleType = Literal[
+    "trucks_tractors_trailers", "private_passenger", "public", "special", "dealers_garages"
+]
+TruckSize = Literal["light", "medium", "heavy", "extra_heavy"]
+Radius = Literal["local", "intermediate", "long_distance"]
+Ending = Literal["declined", "withdrawn", "lost", "bound"]
 ConstructionType = Literal[
     "frame",
     "joisted_masonry",
@@ -57,6 +70,8 @@ class Insured(Model):
     tax_id: str
     industry_code: str  # NAICS 2022
     industry_description: str
+    # The owner's fictional SIC codes (synth/uw_synth/inputs); None when the broker gave none.
+    sic_code: str | None
     year_established: int
     mailing_address: Address
     annual_revenue: Decimal
@@ -110,20 +125,58 @@ class Loss(Model):
 
 
 class PropertyCoverage(Model):
+    governing_state: str
     deductible: Decimal
     valuation: Literal["replacement_cost", "actual_cash_value"]
 
 
 class LiabilityCoverage(Model):
+    governing_state: str
     each_occurrence: Decimal
     general_aggregate: Decimal
     products_aggregate: Decimal
     deductible: Decimal
 
 
+class AutoCoverage(Model):
+    governing_state: str
+    liability_limit: Decimal
+
+
+class WorkersCompensationCoverage(Model):
+    governing_state: str
+    employers_liability_limit: Decimal
+
+
+class ExcessCoverage(Model):
+    governing_state: str
+    limit: Decimal
+
+
 class RequestedCoverage(Model):
-    property: PropertyCoverage | None = None
     general_liability: LiabilityCoverage | None = None
+    commercial_auto: AutoCoverage | None = None
+    workers_compensation: WorkersCompensationCoverage | None = None
+    excess: ExcessCoverage | None = None
+    property: PropertyCoverage | None = None
+
+
+class VehicleGroup(Model):
+    """One kind of vehicle on a commercial auto submission. Labels only."""
+
+    vehicle_type: VehicleType
+    truck_size: TruckSize | None
+    radius: Radius
+    count: int
+
+
+class LossPeriod(Model):
+    """A policy period the prior carrier's loss run covers for one line."""
+
+    line: Line
+    period_start: date
+    period_end: date
+    carrier: str
 
 
 class Email(Model):
@@ -150,6 +203,29 @@ class Submission(Model):
     locations: list[Location]
     liability_exposures: list[LiabilityExposure]
     losses: list[Loss]
+    vehicle_groups: list[VehicleGroup] = []
+    loss_periods: list[LossPeriod] = []
+    # What clearance should find (contract, m2a-clearance): a renewal of a bound history
+    # submission, or the same insured as another open submission, from the same broker
+    # (a duplicate) or another (a competing broker).
+    planted: Literal["renewal", "duplicate", "competing_broker"] | None = None
+    planted_with: UUID | None = None
+
+
+class ClosedSubmission(Model):
+    """A closed submission in the synthetic history, standing in for an outcome import."""
+
+    id: UUID
+    reference: str
+    insured_id: UUID
+    broker_id: UUID
+    producer_id: UUID
+    lines: list[Line]
+    received_on: date
+    effective_date: date
+    quoted_on: date | None
+    ending: Ending
+    ended_on: date
 
 
 class Dataset(Model):
@@ -159,3 +235,5 @@ class Dataset(Model):
     brokers: list[Broker]
     insureds: list[Insured]
     submissions: list[Submission]
+    # About 600 closed submissions over the 36 months before `as_of` (synthetic).
+    history: list[ClosedSubmission] = []
