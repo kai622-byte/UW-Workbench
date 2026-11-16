@@ -19,6 +19,7 @@ from app.intake.jobs import IntakeScheduler
 from app.models import Document, Submission, User
 from app.routers.submissions import get_submission_or_404
 from app.schemas import DocumentOut, RunOut, SetDocumentTypeRequest, SheetOut
+from app.workflow import intake as intake_actions
 
 router = APIRouter(tags=["documents"])
 
@@ -65,7 +66,7 @@ def _check_manage(db: Session, user: User, document: Document) -> None:
     if document.submission_id is None:
         return
     submission = db.get_one(Submission, document.submission_id)
-    reason = workflow.ensure_allowed(submission, user, workflow.MANAGE_DOCUMENTS)
+    reason = workflow.ensure_allowed(submission, user, intake_actions.MANAGE_DOCUMENTS)
     if reason is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, reason)
 

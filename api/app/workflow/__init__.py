@@ -1,0 +1,53 @@
+"""Stages and the actions allowed next (design decision 7).
+
+Each stage's actions live in their own file in this package. `STAGE_FILES` lists
+them in the order their actions are shown; a lane adds its stage's file with one
+line there. Everything else is in `core.py`.
+"""
+
+from __future__ import annotations
+
+from importlib import import_module
+
+from app.models import Submission, User
+from app.workflow import core
+from app.workflow.core import (
+    ENDED_STAGES,
+    OPEN_STAGES,
+    STAGE_LABELS,
+    Action,
+    AllowedAction,
+    StageActions,
+)
+
+STAGE_FILES = (
+    "submission",  # assign, claim, notes: any stage
+    "intake",  # review what was read, manage documents
+)
+
+STAGES: tuple[StageActions, ...] = tuple(
+    import_module(f"app.workflow.{name}").actions for name in STAGE_FILES
+)
+
+
+def allowed_actions(submission: Submission, user: User) -> list[AllowedAction]:
+    return core.allowed_actions(STAGES, submission, user)
+
+
+def ensure_allowed(submission: Submission, user: User, action: Action) -> str | None:
+    """Return None if `user` may take `action` now, otherwise the reason they may not."""
+    for candidate in allowed_actions(submission, user):
+        if candidate.name == action.name:
+            return candidate.reason
+    return f"Not available while the submission is {STAGE_LABELS[submission.stage].lower()}"
+
+
+__all__ = [
+    "ENDED_STAGES",
+    "OPEN_STAGES",
+    "STAGE_LABELS",
+    "Action",
+    "AllowedAction",
+    "allowed_actions",
+    "ensure_allowed",
+]

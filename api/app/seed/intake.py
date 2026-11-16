@@ -1,36 +1,27 @@
-"""Seed the database: the carrier's own people, then a synthetic book of submissions.
+"""Seed step: the synthetic book of submissions, as intake would have received them.
 
-    python -m app.seed                 # seed if the database is empty
-    python -m app.seed --reset         # drop everything, migrate, seed again
+The generator (`uw_synth`) invents the outside world: brokers, insureds and what each
+submission package says. This step loads it and adds the workbench's own state: how
+far each submission has got, who it is assigned to, and its history.
 
-The generator (`uw_synth`) invents the outside world: brokers, insureds and
-what each submission package says. This module adds the workbench's own state:
-how far each submission has got, who it is assigned to, and its history.
-Both are deterministic for a given seed and as-of date.
+It still places submissions at later stages (cleared, triaged, in review) itself. The
+contract step stops the seeded book at "extracted" and gives each stage its own seed
+step that runs that stage's code (AGENTS.md, "Synthetic data").
 """
 
 from __future__ import annotations
 
-import argparse
 import random
 import uuid
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
-from pathlib import Path
 from typing import Any
 
-from alembic import command
-from alembic.config import Config
-from sqlalchemy import select
-from sqlalchemy.orm import Session
-from uw_synth import Dataset, generate
 from uw_synth import models as synth
 
 from app import activity, workflow
-from app.db import get_sessionmaker
-from app.enums import ActorType, AuthorityKind, FactSource, FactStatus, Line, RoleKey, Stage
+from app.enums import ActorType, FactSource, FactStatus, RoleKey, Stage
 from app.models import (
-    AuthorityLimit,
     Broker,
     Building,
     Fact,
@@ -38,43 +29,13 @@ from app.models import (
     LiabilityExposure,
     Location,
     Loss,
-    Organisation,
     Producer,
-    Role,
     Submission,
-    User,
-    UserRole,
 )
+from app.seed.context import SeedContext
 
-ORGANISATION = ("Quillfeather Insurance Company", "quillfeather")
-EMAIL_DOMAIN = "quillfeather.example"
 SEED_ACTOR = "seed"
 SEED_PROVIDER = "synthetic-seed"
-
-ROLES: list[tuple[RoleKey, str, str]] = [
-    (RoleKey.UNDERWRITER, "Underwriter",
-     "Works the ranked queue, reviews the risk, prices, quotes or declines"),
-    (RoleKey.UNDERWRITING_ASSISTANT, "Underwriting assistant",
-     "Resolves intake and clearance exceptions, chases missing information"),
-    (RoleKey.UNDERWRITING_MANAGER, "Underwriting manager",
-     "Approves referrals, sets appetite and portfolio targets, watches the book"),
-    (RoleKey.PRICING_ACTUARY, "Pricing actuary",
-     "Reviews rating results and rate adequacy, owns the mapping to the rating system"),
-    (RoleKey.ADMINISTRATOR, "Administrator", "Users, authority limits, data connections"),
-]  # fmt: skip
-
-# (name, title, role, authority: max insured value, max liability limit, max premium)
-USERS: list[tuple[str, str, RoleKey, tuple[int, int, int] | None]] = [
-    ("Priya Venkataraman", "Senior Underwriter", RoleKey.UNDERWRITER,
-     (15_000_000, 2_000_000, 250_000)),
-    ("Tobias Ferreira", "Underwriter", RoleKey.UNDERWRITER, (7_500_000, 1_000_000, 100_000)),
-    ("Halima Osei", "Underwriter", RoleKey.UNDERWRITER, (7_500_000, 1_000_000, 100_000)),
-    ("Dexter Lindgren", "Underwriting Assistant", RoleKey.UNDERWRITING_ASSISTANT, None),
-    ("Constance Achterberg", "Underwriting Manager", RoleKey.UNDERWRITING_MANAGER,
-     (50_000_000, 5_000_000, 1_000_000)),
-    ("Ignatius Bello", "Pricing Actuary", RoleKey.PRICING_ACTUARY, None),
-    ("Rowan Castellane", "Administrator", RoleKey.ADMINISTRATOR, None),
-]  # fmt: skip
 
 # How far the seeded submissions have got. Later stages need rating results and decisions,
 # which arrive with their milestones.
@@ -95,55 +56,6 @@ NOTES = [
 ]
 
 
-def _email(name: str) -> str:
-    return f"{name.lower().replace(' ', '.')}@{EMAIL_DOMAIN}"
-
-
-def seed_organisation(db: Session) -> tuple[Organisation, dict[str, User]]:
-    organisation = Organisation(name=ORGANISATION[0], slug=ORGANISATION[1])
-    db.add(organisation)
-    db.flush()
-    roles = {
-        key: Role(organisation_id=organisation.id, key=key, name=name, description=description)
-        for key, name, description in ROLES
-    }
-    db.add_all(roles.values())
-    db.flush()
-    users: dict[str, User] = {}
-    for name, title, role, authority in USERS:
-        user = User(
-            organisation_id=organisation.id,
-            email=_email(name),
-            name=name,
-            title=title,
-        )
-        db.add(user)
-        db.flush()
-        db.add(UserRole(organisation_id=organisation.id, user_id=user.id, role_id=roles[role].id))
-        if authority:
-            tiv, limit, premium = authority
-            for line, kind, amount in [
-                (Line.PROPERTY, AuthorityKind.MAX_TOTAL_INSURED_VALUE, tiv),
-                (Line.PROPERTY, AuthorityKind.MAX_PREMIUM, premium),
-                (Line.GENERAL_LIABILITY, AuthorityKind.MAX_LIABILITY_LIMIT, limit),
-                (Line.GENERAL_LIABILITY, AuthorityKind.MAX_PREMIUM, premium),
-            ]:
-                db.add(
-                    AuthorityLimit(
-                        organisation_id=organisation.id,
-                        user_id=user.id,
-                        line=line,
-                        kind=kind,
-                        amount=Decimal(amount),
-                    )
-                )
-        users[name] = user
-    db.flush()
-    for user in users.values():
-        db.refresh(user)
-    return organisation, users
-
-
 def _address(address: synth.Address) -> dict[str, str]:
     return address.model_dump()
 
@@ -156,12 +68,11 @@ def _json(value: Any) -> Any:
 
 
 class _Loader:
-    def __init__(
-        self, db: Session, organisation: Organisation, users: dict[str, User], dataset: Dataset
-    ) -> None:
-        self.db = db
-        self.org_id = organisation.id
-        self.dataset = dataset
+    def __init__(self, context: SeedContext) -> None:
+        self.db = context.db
+        self.org_id = context.organisation.id
+        self.dataset = dataset = context.dataset
+        users = context.users
         self.rng = random.Random(dataset.seed)
         self.underwriters = [u for u in users.values() if RoleKey.UNDERWRITER in u.role_keys]
         self.assistant = next(
@@ -397,60 +308,5 @@ class _Loader:
             )
 
 
-def seed(db: Session, dataset: Dataset) -> None:
-    """Load the organisation, its users and `dataset` into an empty database."""
-    organisation, users = seed_organisation(db)
-    _Loader(db, organisation, users, dataset).load()
-
-
-def is_seeded(db: Session) -> bool:
-    return db.scalar(select(Organisation.id).limit(1)) is not None
-
-
-def _alembic_config() -> Config:
-    return Config(str(Path(__file__).resolve().parent.parent / "alembic.ini"))
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Seed the workbench database.")
-    parser.add_argument("--seed", type=int, default=20261114)
-    parser.add_argument("--count", type=int, default=50)
-    parser.add_argument(
-        "--as-of",
-        type=date.fromisoformat,
-        default=None,
-        help="'today' for the seeded book, YYYY-MM-DD. Defaults to the current date.",
-    )
-    parser.add_argument("--reset", action="store_true", help="drop all data first")
-    parser.add_argument(
-        "--ground-truth",
-        type=Path,
-        default=Path("synth/out/ground_truth.json"),
-        help="where to save the generated dataset as JSON",
-    )
-    args = parser.parse_args()
-
-    if args.reset:
-        command.downgrade(_alembic_config(), "base")
-    command.upgrade(_alembic_config(), "head")
-
-    with get_sessionmaker()() as db:
-        if is_seeded(db):
-            print("Database already has data; not seeding. Use --reset to start again.")
-            return
-        dataset = generate(
-            seed=args.seed, as_of=args.as_of or datetime.now(UTC).date(), count=args.count
-        )
-        seed(db, dataset)
-        db.commit()
-
-    args.ground_truth.parent.mkdir(parents=True, exist_ok=True)
-    args.ground_truth.write_text(dataset.model_dump_json(indent=2) + "\n")
-    print(
-        f"Seeded {len(dataset.submissions)} submissions (seed {dataset.seed}, "
-        f"as of {dataset.as_of}). Ground truth saved to {args.ground_truth}."
-    )
-
-
-if __name__ == "__main__":
-    main()
+def run(context: SeedContext) -> None:
+    _Loader(context).load()

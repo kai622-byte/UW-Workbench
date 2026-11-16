@@ -37,6 +37,7 @@ from app.schemas import (
     SubmissionPage,
     UserSummary,
 )
+from app.workflow import submission as submission_actions
 
 router = APIRouter(prefix="/submissions", tags=["submissions"])
 
@@ -309,7 +310,7 @@ def assign(
 ) -> SubmissionDetail:
     """Assign, reassign or unassign the underwriter."""
     submission = get_submission_or_404(db, user, submission_id)
-    _check(submission, user, workflow.ASSIGN)
+    _check(submission, user, submission_actions.ASSIGN)
     underwriter = None
     if body.underwriter_id is not None:
         underwriter = next(
@@ -333,7 +334,7 @@ def claim(
 ) -> SubmissionDetail:
     """Assign the submission to yourself."""
     submission = get_submission_or_404(db, user, submission_id)
-    _check(submission, user, workflow.CLAIM)
+    _check(submission, user, submission_actions.CLAIM)
     _set_underwriter(db, submission, user, user)
     db.flush()
     return submission_detail(db, user, submission)
@@ -347,7 +348,7 @@ def add_note(
     body: NoteRequest,
 ) -> ActivityEventOut:
     submission = get_submission_or_404(db, user, submission_id)
-    _check(submission, user, workflow.ADD_NOTE)
+    _check(submission, user, submission_actions.ADD_NOTE)
     event = activity.record(
         db,
         organisation_id=submission.organisation_id,
