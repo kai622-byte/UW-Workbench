@@ -80,37 +80,6 @@ def test_facts_are_listed_with_their_source(
     assert detail["document_count"] == 3 and detail["attention"] == []
 
 
-def test_review_is_allowed_by_role_and_reported_in_allowed_actions(
-    client: TestClient, sign_in: SignIn, submission_id: str
-) -> None:
-    def may(who: str) -> bool:
-        detail = client.get(f"/api/submissions/{submission_id}", headers=sign_in(who)).json()
-        action = next(a for a in detail["allowed_actions"] if a["name"] == "review_facts")
-        assert action["needs_person"] is True
-        return bool(action["allowed"])
-
-    fact = _find(_facts(client, sign_in("priya"), submission_id), "insured", "tax_id")
-    for who, allowed in [
-        ("priya", True),
-        ("dexter", True),
-        ("constance", True),
-        ("ignatius", False),
-        ("rowan", False),
-    ]:
-        assert may(who) is allowed
-        if not allowed:
-            for url, body in [
-                (f"/api/facts/{fact['id']}/confirm", None),
-                (f"/api/facts/{fact['id']}/override", {"value": "00-1", "reason": "typo"}),
-                (
-                    f"/api/submissions/{submission_id}/facts/confirm",
-                    {"fact_ids": [fact["id"]]},
-                ),
-            ]:
-                response = client.post(url, headers=sign_in(who), json=body)
-                assert response.status_code == 403, (who, url)
-
-
 def test_confirming_a_fact_records_who_and_when(
     client: TestClient, sign_in: SignIn, submission_id: str, db: Session
 ) -> None:

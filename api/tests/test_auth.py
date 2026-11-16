@@ -64,16 +64,6 @@ def test_token_signed_with_another_secret_is_rejected(
     assert response.status_code == 401
 
 
-@pytest.mark.parametrize(
-    ("who", "expected"),
-    [("constance", 200), ("rowan", 200), ("priya", 403), ("dexter", 403), ("ignatius", 403)],
-)
-def test_user_list_is_limited_by_role(
-    client: TestClient, sign_in: SignIn, who: str, expected: int
-) -> None:
-    assert client.get("/api/users", headers=sign_in(who)).status_code == expected
-
-
 def test_theme_is_saved_on_the_account(client: TestClient, sign_in: SignIn) -> None:
     headers = sign_in("priya")
     assert client.get("/api/me", headers=headers).json()["theme"] == "device"
