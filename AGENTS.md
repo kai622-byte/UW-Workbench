@@ -15,6 +15,7 @@ These rules apply to every coding agent working in this repository (Claude Code,
 ```sh
 docker compose up --build   # whole stack; web on :5173, API on :8000
 make install                # uv sync --all-packages; cd web && pnpm install
+bash scripts/conductor/setup.sh   # a Conductor workspace's own databases, ports and .env (run by Conductor)
 make services               # only PostgreSQL and Azurite (scripts/local-postgres.sh start if no Docker)
 make seed | make reseed     # migrate + seed if empty | wipe and seed again
 make api | make web         # run API / web app on the host
@@ -29,7 +30,7 @@ cd api && uv run alembic revision --autogenerate -m "..."   # new migration (con
 cd api && uv run alembic check                              # models and migrations agree
 ```
 
-Python tests need PostgreSQL with PostGIS. They use `TEST_DATABASE_URL`, by default the `workbench_test` database on localhost:5432; from the foundation step each Conductor workspace has its own, written to `.env` by its setup script. No test calls a live model: install the answer-key stand-in with the `model` or `use_model` fixture (`api/tests/conftest.py`), or replay recordings.
+Python tests need PostgreSQL with PostGIS. They use `TEST_DATABASE_URL`, from the environment, else `.env`, else the `workbench_test` database on localhost:5432. Each Conductor workspace has its own pair of databases on one shared server, and its own ports, written to `.env` by `scripts/conductor/setup.sh`; archiving the workspace drops them. No test calls a live model: install the answer-key stand-in with the `model` or `use_model` fixture (`api/tests/conftest.py`), or replay recordings.
 
 ## Data
 
@@ -65,9 +66,11 @@ Python tests need PostgreSQL with PostGIS. They use `TEST_DATABASE_URL`, by defa
 
 ## API
 
-- The web app talks only to the API (`web/src/lib/api.ts` is the single client). No business rules in the web app.
+- The web app talks only to the API (`web/src/lib/api/` is the single client: `client.ts`, then one file per stage joined in `index.ts`). No business rules in the web app.
+- The session token travels in the `X-Workbench-Session` header. `Authorization` belongs to Azure's sign-in layer in front of the review links; the API never reads it.
 - Role checks live in `app/auth/permissions.py` and are applied with `Depends(require(Permission.X))`. Permissions and their grants are declared in contract steps, from the stage and action table; a lane uses them and does not add its own. Never compare roles ad hoc.
-- Each submission response lists `allowed_actions`, computed in `app/workflow.py` (one file per stage from the foundation step) from stage and permissions. A new action is added in its stage's file, enforced in its endpoint with `workflow.ensure_allowed`, and the screen shows it only if the API says it is allowed.
+- Who may do what is one table, `api/tests/access/`, with a rows file per stage (`rows_<stage>.py`). Every route and every action in `allowed_actions` must have a row; a lane adds its stage's rows file.
+- Each submission response lists `allowed_actions`, computed in `app/workflow/` from stage and permissions: one file per stage, listed in `STAGE_FILES`. A new action is added in its stage's file, enforced in its endpoint with `workflow.ensure_allowed`, and the screen shows it only if the API says it is allowed.
 - Sign-in specifics stay in `app/routers/auth.py`. Everything else works from the session token and `CurrentUser`.
 
 ## Web
@@ -84,7 +87,7 @@ Python tests need PostgreSQL with PostGIS. They use `TEST_DATABASE_URL`, by defa
 ## Synthetic data
 
 - Synthetic only. Invented businesses and people, `.example` email domains, `00-` tax IDs, 555-01xx phone numbers. Class codes for every line are our own, not bureau codes. The guideline, profitability table, rating field sets and endorsement sets are invented by the owner. Nothing proprietary to the owner's employer goes in the repository.
-- `uw_synth.generate(seed, as_of, count)` must stay deterministic: no clock, no global random state. `synth/` describes the outside world; `api/app/seed.py` adds workbench state.
+- `uw_synth.generate(seed, as_of, count)` must stay deterministic: no clock, no global random state. `synth/` describes the outside world; `api/app/seed/` adds workbench state, one step per stage listed in `STEPS`.
 - The seeded open book stops at "extracted". Each stage's seed step runs that stage's own code on the seeded book; never write stage records by hand in the seed. The closed history stands in for an outcome import and is labelled synthetic.
 - Anything synthetic that stands in for the outside world (an outside data source, the closed history) is labelled synthetic on screen.
 - Do not reproduce ACORD forms or any vendor's screens, names or wording.
@@ -107,8 +110,8 @@ Python tests need PostgreSQL with PostGIS. They use `TEST_DATABASE_URL`, by defa
 
 ## Review links
 
-- `.github/workflows/review-link.yml` publishes a link per milestone or lane branch through `infra/azure/deploy-review.sh`; browser tests (`web/e2e`) run against a throwaway twin (`-verify`) that never gets a model key. Post the link from the run summary to the owner.
-- Until the foundation step's gate exists, a link has no password: do not attach a model key to one, and do not publish its address anywhere public. Public access to the m1 and m1b links is switched off.
-- Only the `main` link takes in the sample inbox. A lane link gets the model key only when its work order says the lane calls the model.
+- `.github/workflows/review-link.yml` publishes a standing link for `main` and one per lane branch (`m2a-clearance` or `kai622-byte/m2a-clearance` gives `uw-workbench-m2a`) through `infra/azure/deploy-review.sh`; deleting the branch removes the link, its twin, databases, document folders and mailbox job (`remove-review.sh`). Browser tests (`web/e2e`) run against a throwaway twin (`-verify`) that answers only the runner's address and never gets a model key. Post the link from the run summary to the owner.
+- Every link is gated: Azure's sign-in layer in front of both containers lets in only the Microsoft accounts named with `infra/azure/setup-review-gate.sh`, on every path. The build checks a link through the gate with its own token. Do not publish a link's address anywhere public.
+- Only the `main` link takes in the sample inbox. A link gets the model key only if its name is in the `REVIEW_MODEL_KEY_LINKS` repository variable (`main` when unset); a lane is added when its work order says the lane calls the model.
 - Anything a link needs at start-up is a setting with an off default (`INTAKE_RESUME_ON_START`, `SAMPLE_INBOX_ON_FIRST_START`), switched on in `deploy-review.sh`. Secrets come only from Key Vault through that script; never put one in the workflow or a repository variable. Every push replaces the whole app definition, so any setting a link must keep (the gate included) lives in the spec the script writes.
 - The central mailbox (`infra/azure/setup-mailbox.sh`) is watched by a scheduled job from one link only (`INTAKE_MAILBOX_MILESTONE`); synthetic email only.
