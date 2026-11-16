@@ -5,8 +5,18 @@ import { post, queryString, request } from "./client";
 
 export type Line = "property" | "general_liability";
 export type Stage =
-  | "received" | "extracted" | "cleared" | "triaged" | "in_review" | "rated"
-  | "quoted" | "bound" | "blocked" | "declined" | "lost" | "withdrawn"; // prettier-ignore
+  | "received" | "extracted" | "cleared" | "triaged" | "in_review" | "ready_for_rating"
+  | "bound" | "blocked" | "declined" | "lost" | "withdrawn"; // prettier-ignore
+
+/** The work queue's tabs, in the order the API lists them. */
+export type QueueTab =
+  | "arriving" | "to_work" | "in_review" | "waiting" | "ready_for_rating" | "bound"
+  | "closed"; // prettier-ignore
+export interface QueueTabCount {
+  key: QueueTab;
+  label: string;
+  count: number;
+}
 
 export interface SubmissionListItem {
   id: string;
@@ -20,6 +30,9 @@ export interface SubmissionListItem {
   stage_entered_at: string;
   received_at: string;
   assigned_underwriter: UserSummary | null;
+  /** Set while a person waits on the broker for something; cleared by their reply. */
+  waiting_on_broker_since: string | null;
+  waiting_reason: string | null;
 }
 export interface SubmissionPage {
   items: SubmissionListItem[];
@@ -170,6 +183,7 @@ export interface ActivityEvent {
 }
 
 export interface QueueQuery {
+  tab?: string;
   stage?: string;
   line?: string;
   broker_id?: string;
@@ -178,6 +192,7 @@ export interface QueueQuery {
   q?: string;
   sort?: string;
   order?: "asc" | "desc";
+  page?: number;
   page_size?: number;
 }
 
@@ -185,6 +200,13 @@ export const submissionApi = {
   submissions: (query: QueueQuery) =>
     request<SubmissionPage>(`/submissions${queryString(query)}`),
   queueFilters: () => request<QueueFilters>("/submissions/filters"),
+  /** Each tab's count under the same filters as the queue (the tab itself is ignored). */
+  queueTabs: (query: QueueQuery) => {
+    const { line, broker_id, underwriter_id, unassigned, q } = query;
+    return request<QueueTabCount[]>(
+      `/submissions/tabs${queryString({ line, broker_id, underwriter_id, unassigned, q })}`,
+    );
+  },
   submission: (id: string) => request<SubmissionDetail>(`/submissions/${id}`),
   activity: (id: string) =>
     request<ActivityEvent[]>(`/submissions/${id}/activity`),

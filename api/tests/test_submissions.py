@@ -35,6 +35,7 @@ def test_queue_lists_the_50_seeded_submissions(client: TestClient, sign_in: Sign
     assert set(row) == {
         "id", "reference", "insured", "broker", "lines", "effective_date", "stage",
         "stage_label", "stage_entered_at", "received_at", "assigned_underwriter",
+        "waiting_on_broker_since", "waiting_reason",
     }  # fmt: skip
 
 

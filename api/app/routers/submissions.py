@@ -8,10 +8,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import ColumnElement, SQLColumnExpression, case, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from app import activity, workflow
+from app import activity, queue, workflow
 from app.auth.deps import DbSession, require
 from app.auth.permissions import Permission
-from app.enums import ActorType, FactStatus, Line, RoleKey, Stage
+from app.enums import ActorType, FactStatus, Line, QueueTab, RoleKey, Stage
 from app.models import (
     ActivityEvent,
     Broker,
@@ -31,6 +31,7 @@ from app.schemas import (
     FactCounts,
     NoteRequest,
     QueueFilters,
+    QueueTabCount,
     StageCount,
     SubmissionDetail,
     SubmissionListItem,
@@ -64,22 +65,15 @@ def _sort_column(key: SortKey) -> SQLColumnExpression[Any]:
     return columns[key]
 
 
-@router.get("")
-def list_submissions(
-    db: DbSession,
-    user: Reader,
-    stage: Annotated[list[Stage] | None, Query()] = None,
-    line: Line | None = None,
-    broker_id: uuid.UUID | None = None,
-    underwriter_id: uuid.UUID | None = None,
-    unassigned: bool = False,
-    q: Annotated[str | None, Query(description="Insured name or reference contains")] = None,
-    sort: SortKey = "time_in_stage",
-    order: Literal["asc", "desc"] = "desc",
-    page: Annotated[int, Query(ge=1)] = 1,
-    page_size: Annotated[int, Query(ge=1, le=200)] = 50,
-) -> SubmissionPage:
-    """The work queue. Filters combine with AND."""
+def _filters(
+    user: User,
+    stage: list[Stage] | None,
+    line: Line | None,
+    broker_id: uuid.UUID | None,
+    underwriter_id: uuid.UUID | None,
+    unassigned: bool,
+    q: str | None,
+) -> list[ColumnElement[bool]]:
     conditions: list[ColumnElement[bool]] = [Submission.organisation_id == user.organisation_id]
     if stage:
         conditions.append(Submission.stage.in_(stage))
@@ -96,14 +90,43 @@ def list_submissions(
         conditions.append(
             or_(Insured.legal_name.ilike(pattern), Submission.reference.ilike(pattern))
         )
+    return conditions
 
-    base = (
+
+def _joined() -> Any:
+    return (
         select(Submission)
         .join(Submission.insured)
         .join(Submission.broker)
         .outerjoin(Submission.assigned_underwriter)
-        .where(*conditions)
     )
+
+
+StageFilter = Annotated[list[Stage] | None, Query()]
+SearchText = Annotated[str | None, Query(description="Insured name or reference contains")]
+
+
+@router.get("")
+def list_submissions(
+    db: DbSession,
+    user: Reader,
+    tab: QueueTab | None = None,
+    stage: StageFilter = None,
+    line: Line | None = None,
+    broker_id: uuid.UUID | None = None,
+    underwriter_id: uuid.UUID | None = None,
+    unassigned: bool = False,
+    q: SearchText = None,
+    sort: SortKey = "time_in_stage",
+    order: Literal["asc", "desc"] = "desc",
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> SubmissionPage:
+    """The work queue, or one of its tabs. Filters combine with AND."""
+    conditions = _filters(user, stage, line, broker_id, underwriter_id, unassigned, q)
+    if tab is not None:
+        conditions.append(queue.BY_KEY[tab].condition)
+    base = _joined().where(*conditions)
     total = db.scalar(select(func.count()).select_from(base.subquery())) or 0
 
     column = _sort_column(sort)
@@ -122,6 +145,31 @@ def list_submissions(
     )
 
 
+@router.get("/tabs")
+def queue_tabs(
+    db: DbSession,
+    user: Reader,
+    stage: StageFilter = None,
+    line: Line | None = None,
+    broker_id: uuid.UUID | None = None,
+    underwriter_id: uuid.UUID | None = None,
+    unassigned: bool = False,
+    q: SearchText = None,
+) -> list[QueueTabCount]:
+    """Each tab of the work queue with how many submissions it holds under the same filters."""
+    conditions = _filters(user, stage, line, broker_id, underwriter_id, unassigned, q)
+    counted = _joined().where(*conditions).subquery()
+    columns = [func.count().filter(tab.condition).label(tab.key.value) for tab in queue.TABS]
+    # The tab conditions name submission columns; read them from the filtered rows.
+    row = db.execute(
+        select(*columns).select_from(Submission).where(Submission.id.in_(select(counted.c.id)))
+    ).one()
+    return [
+        QueueTabCount(key=tab.key, label=tab.label, count=getattr(row, tab.key.value))
+        for tab in queue.TABS
+    ]
+
+
 def _to_list_item(submission: Submission) -> SubmissionListItem:
     return SubmissionListItem(
         id=submission.id,
@@ -135,6 +183,8 @@ def _to_list_item(submission: Submission) -> SubmissionListItem:
         stage_entered_at=submission.stage_entered_at,
         received_at=submission.received_at,
         assigned_underwriter=submission.assigned_underwriter,
+        waiting_on_broker_since=submission.waiting_on_broker_since,
+        waiting_reason=submission.waiting_reason,
     )
 
 

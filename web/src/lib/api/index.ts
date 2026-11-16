@@ -9,13 +9,16 @@ export * from "./client";
 export * from "./account";
 export * from "./submission";
 export * from "./intake";
+export * from "./views";
 
 import { accountApi } from "./account";
 import { submissionApi } from "./submission";
 import { intakeApi } from "./intake";
+import { viewsApi } from "./views";
 
 export const api = {
   ...accountApi,
   ...submissionApi,
   ...intakeApi,
+  ...viewsApi,
 };

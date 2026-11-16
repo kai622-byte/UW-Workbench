@@ -4,7 +4,13 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Me, QueueFilters, SubmissionListItem, SubmissionPage } from "@/lib/api";
+import type {
+  Me,
+  QueueFilters,
+  QueueTabCount,
+  SubmissionListItem,
+  SubmissionPage,
+} from "@/lib/api";
 import { AuthProvider } from "@/lib/auth";
 import { session } from "@/lib/api";
 import { WorkQueuePage } from "@/pages/WorkQueue";
@@ -33,6 +39,8 @@ function row(n: number, overrides: Partial<SubmissionListItem> = {}): Submission
     stage_entered_at: new Date(Date.now() - 3 * 3_600_000).toISOString(),
     received_at: "2026-11-10T09:00:00Z",
     assigned_underwriter: null,
+    waiting_on_broker_since: null,
+    waiting_reason: null,
     ...overrides,
   };
 }
@@ -51,6 +59,25 @@ const rows = [
   row(1, { assigned_underwriter: { id: "u1", name: "Priya Venkataraman", title: null } }),
   row(2, { lines: ["property", "general_liability"] }),
   row(3, { stage: "received", stage_label: "Received" }),
+  row(4, {
+    stage: "in_review",
+    stage_label: "In review",
+    waiting_on_broker_since: "2026-11-12T09:00:00Z",
+    waiting_reason: "Asked for loss runs",
+  }),
+];
+
+// Which rows each tab holds, as the API decides it.
+const TAB_ROWS: Record<string, (r: SubmissionListItem) => boolean> = {
+  arriving: (r) => r.stage === "received",
+  to_work: (r) => r.stage === "triaged",
+  waiting: (r) => r.waiting_on_broker_since !== null,
+};
+const tabs: QueueTabCount[] = [
+  { key: "arriving", label: "Arriving", count: 1 },
+  { key: "to_work", label: "To work", count: 2 },
+  { key: "in_review", label: "In review", count: 0 },
+  { key: "waiting", label: "Waiting on broker", count: 1 },
 ];
 
 let requests: URL[];
@@ -66,10 +93,13 @@ beforeEach(() => {
       let body: unknown;
       if (url.pathname === "/api/me") body = me;
       else if (url.pathname === "/api/submissions/filters") body = filters;
+      else if (url.pathname === "/api/submissions/tabs") body = tabs;
+      else if (url.pathname === "/api/views") body = [];
       else {
-        const stage = url.searchParams.get("stage");
-        const items = stage ? rows.filter((r) => r.stage === stage) : rows;
-        body = { items, total: items.length, page: 1, page_size: 200 } satisfies SubmissionPage;
+        const inTab = TAB_ROWS[url.searchParams.get("tab") ?? ""] ?? (() => false);
+        const broker = url.searchParams.get("broker_id");
+        const items = rows.filter((r) => inTab(r) && (!broker || r.broker.id === broker));
+        body = { items, total: items.length, page: 1, page_size: 50 } satisfies SubmissionPage;
       }
       return new Response(JSON.stringify(body), { status: 200 });
     }),
@@ -93,14 +123,16 @@ const lastQueueRequest = () =>
   requests.filter((url) => url.pathname === "/api/submissions").at(-1)!.searchParams;
 
 describe("WorkQueuePage", () => {
-  it("lists submissions with every M0 column", async () => {
+  it("opens on the To work tab and lists its submissions with every column", async () => {
     renderQueue();
     expect(await screen.findByText("Insured 1 LLC")).toBeInTheDocument();
-    expect(screen.getByText("3 submissions")).toBeInTheDocument();
+    expect(screen.getByText("2 submissions")).toBeInTheDocument();
+    expect(lastQueueRequest().get("tab")).toBe("to_work");
+    expect(screen.getByRole("tab", { name: "To work 2" })).toHaveAttribute("aria-selected", "true");
 
     const headers = screen.getAllByRole("columnheader").map((h) => h.textContent);
     expect(headers).toEqual([
-      "Insured", "Broker", "Lines", "Effective", "Stage", "Underwriter", "Time in stage",
+      "Insured", "Broker", "Lines", "Effective", "Stage", "Assigned to", "Time in stage",
     ]); // prettier-ignore
 
     const first = within(screen.getAllByRole("row")[1]!);
@@ -140,20 +172,32 @@ describe("WorkQueuePage", () => {
     await waitFor(() => expect(lastQueueRequest().get("order")).toBe("desc"));
   });
 
+  it("moves between tabs through the API", async () => {
+    const user = userEvent.setup();
+    renderQueue();
+    await screen.findByText("Insured 1 LLC");
+
+    await user.click(screen.getByRole("tab", { name: "Arriving 1" }));
+    await waitFor(() => expect(screen.queryByText("Insured 1 LLC")).not.toBeInTheDocument());
+    expect(screen.getByText("Insured 3 LLC")).toBeInTheDocument();
+    expect(lastQueueRequest().get("tab")).toBe("arriving");
+
+    await user.click(screen.getByRole("tab", { name: "Waiting on broker 1" }));
+    expect(await screen.findByText("Insured 4 LLC")).toBeInTheDocument();
+    expect(screen.getByText("Waiting on broker", { selector: "span" })).toBeInTheDocument();
+  });
+
   it("filters through the API and can clear the filters", async () => {
     const user = userEvent.setup();
     renderQueue();
     await screen.findByText("Insured 1 LLC");
 
-    await user.selectOptions(screen.getByLabelText("Stage"), "received");
-    await waitFor(() => expect(screen.queryByText("Insured 1 LLC")).not.toBeInTheDocument());
-    expect(screen.getByText("Insured 3 LLC")).toBeInTheDocument();
-    expect(screen.getByText("1 submission match")).toBeInTheDocument();
-    expect(lastQueueRequest().get("stage")).toBe("received");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Broker" }), "b1");
+    await waitFor(() => expect(lastQueueRequest().get("broker_id")).toBe("b1"));
+    expect(screen.getByText("2 submissions match")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Clear filters" }));
-    expect(await screen.findByText("Insured 1 LLC")).toBeInTheDocument();
-    expect(lastQueueRequest().get("stage")).toBeNull();
+    await waitFor(() => expect(lastQueueRequest().get("broker_id")).toBeNull());
   });
 
   it("does not bring old filters back after clearing them mid-search", async () => {
@@ -161,7 +205,7 @@ describe("WorkQueuePage", () => {
     renderQueue();
     await screen.findByText("Insured 1 LLC");
 
-    await user.selectOptions(screen.getByLabelText("Stage"), "received");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Broker" }), "b1");
     await user.type(screen.getByLabelText("Search insured or reference"), "zz");
     // Clear before the delayed search update has fired, then filter again straight away.
     await user.click(screen.getByRole("button", { name: "Clear filters" }));
@@ -169,9 +213,9 @@ describe("WorkQueuePage", () => {
     await new Promise((resolve) => setTimeout(resolve, 400));
 
     await waitFor(() => expect(lastQueueRequest().get("line")).toBe("property"));
-    expect(lastQueueRequest().get("stage")).toBeNull();
+    expect(lastQueueRequest().get("broker_id")).toBeNull();
     expect(lastQueueRequest().get("q")).toBeNull();
-    expect(screen.getByLabelText("Stage")).toHaveValue("");
+    expect(screen.getByRole("combobox", { name: "Broker" })).toHaveValue("");
     expect(screen.getByLabelText("Search insured or reference")).toHaveValue("");
   });
 
@@ -179,7 +223,7 @@ describe("WorkQueuePage", () => {
     const user = userEvent.setup();
     renderQueue();
     await screen.findByText("Insured 1 LLC");
-    const select = screen.getByLabelText("Underwriter");
+    const select = screen.getByRole("combobox", { name: "Assigned to" });
     expect(within(select).getByRole("option", { name: "Assigned to me" })).toHaveValue("u1");
 
     await user.selectOptions(select, "unassigned");

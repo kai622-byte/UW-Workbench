@@ -376,6 +376,22 @@ def _link(db: Session, email: InboundEmail, submission: Submission, role: EmailL
     )
     email.links.append(link)
     db.add(link)
+    if role == EmailLinkRole.FOLLOW_UP and submission.waiting_on_broker_since is not None:
+        # The broker has answered: the submission goes back to its stage's tab.
+        submission.waiting_on_broker_since = None
+        submission.waiting_reason = None
+        activity.record(
+            db,
+            organisation_id=submission.organisation_id,
+            action="submission.broker_replied",
+            subject_type="submission",
+            subject_id=submission.id,
+            submission_id=submission.id,
+            summary="No longer waiting on the broker: a follow-up email arrived",
+            actor_type=ActorType.SYSTEM,
+            actor_label=ACTOR,
+            details={"inbound_email_id": str(email.id)},
+        )
 
 
 def _assign(

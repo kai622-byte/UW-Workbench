@@ -16,6 +16,7 @@ from app.models.submission import (
     MailboxStatus,
     Submission,
 )
+from app.models.views import SavedView
 
 __all__ = [
     "ActivityEvent",
@@ -37,6 +38,7 @@ __all__ = [
     "Organisation",
     "Producer",
     "Role",
+    "SavedView",
     "Submission",
     "User",
     "UserRole",

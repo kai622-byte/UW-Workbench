@@ -23,8 +23,8 @@ class Stage(StrEnum):
     CLEARED = "cleared"
     TRIAGED = "triaged"
     IN_REVIEW = "in_review"
-    RATED = "rated"
-    QUOTED = "quoted"
+    # The workbench's last stage: handed off to be rated in the existing system.
+    READY_FOR_RATING = "ready_for_rating"
     BOUND = "bound"
     # Endings
     BLOCKED = "blocked"
@@ -137,3 +137,28 @@ class Theme(StrEnum):
     LIGHT = "light"
     DARK = "dark"
     DEVICE = "device"  # match the light or dark setting of the device in use
+
+
+class QueueTab(StrEnum):
+    """The work queue's tabs (contract decision P24). Each groups stages, except
+    "waiting", which holds open submissions marked as waiting on the broker."""
+
+    ARRIVING = "arriving"
+    TO_WORK = "to_work"
+    IN_REVIEW = "in_review"
+    WAITING = "waiting"
+    READY_FOR_RATING = "ready_for_rating"
+    BOUND = "bound"
+    CLOSED = "closed"
+
+
+class ViewScreen(StrEnum):
+    """The screens whose tables a person can save named views of (`saved_view`)."""
+
+    QUEUE = "queue"
+    CLEARANCE = "clearance"
+    RULES = "rules"
+    LOSS_RUNS = "loss_runs"
+    PREMISES = "premises"
+    PORTFOLIO = "portfolio"
+    DELIVERIES = "deliveries"

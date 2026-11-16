@@ -85,6 +85,10 @@ class Submission(Base, IdMixin, TenantMixin, TimestampMixin):
     attention: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, default=list, server_default="[]"
     )
+    # Set when a person asks the broker for something; cleared when the broker's
+    # follow-up email arrives or a person marks it replied.
+    waiting_on_broker_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    waiting_reason: Mapped[str | None] = mapped_column(Text)
 
     insured: Mapped[Insured] = relationship(lazy="joined")
     broker: Mapped[Broker] = relationship(lazy="joined")

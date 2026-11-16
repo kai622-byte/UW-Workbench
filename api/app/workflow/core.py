@@ -21,8 +21,7 @@ OPEN_STAGES: tuple[Stage, ...] = (
     Stage.CLEARED,
     Stage.TRIAGED,
     Stage.IN_REVIEW,
-    Stage.RATED,
-    Stage.QUOTED,
+    Stage.READY_FOR_RATING,
 )
 ENDED_STAGES: tuple[Stage, ...] = (
     Stage.BOUND,
@@ -38,8 +37,7 @@ STAGE_LABELS: dict[Stage, str] = {
     Stage.CLEARED: "Cleared",
     Stage.TRIAGED: "Triaged",
     Stage.IN_REVIEW: "In review",
-    Stage.RATED: "Rated",
-    Stage.QUOTED: "Quoted",
+    Stage.READY_FOR_RATING: "Ready for rating",
     Stage.BOUND: "Bound",
     Stage.BLOCKED: "Blocked at clearance",
     Stage.DECLINED: "Declined",

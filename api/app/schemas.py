@@ -25,10 +25,12 @@ from app.enums import (
     FactStatus,
     Line,
     LossStatus,
+    QueueTab,
     RoleKey,
     RunStatus,
     Stage,
     Theme,
+    ViewScreen,
 )
 
 
@@ -162,6 +164,8 @@ class SubmissionListItem(Out):
     stage_entered_at: datetime
     received_at: datetime
     assigned_underwriter: UserSummary | None
+    waiting_on_broker_since: datetime | None
+    waiting_reason: str | None
 
 
 class SubmissionPage(BaseModel):
@@ -262,6 +266,28 @@ class StageCount(BaseModel):
     stage: Stage
     label: str
     count: int
+
+
+class QueueTabCount(BaseModel):
+    """One tab of the work queue and how many submissions it holds under the filters."""
+
+    key: QueueTab
+    label: str
+    count: int
+
+
+class SavedViewIn(BaseModel):
+    screen: ViewScreen
+    name: str = Field(min_length=1, max_length=80)
+    state: dict[str, str] = Field(description="the screen's address parameters")
+
+
+class SavedViewOut(Out):
+    id: uuid.UUID
+    screen: ViewScreen
+    name: str
+    state: dict[str, str]
+    created_at: datetime
 
 
 class QueueFilters(BaseModel):
