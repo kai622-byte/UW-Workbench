@@ -121,3 +121,63 @@ def test_the_reading_sees_broker_dates_and_who_forwarded(monkeypatch: pytest.Mon
     ) in recorder.text
     assert "Forwarded to the inbox by: odile.fairweather@quillfeather.example" in recorder.text
     assert "Received: 2026-11-12" in recorder.text
+
+
+def _forward(subject: str, *, plain: str | None = None, html: str | None = None) -> bytes:
+    message = EmailMessage()
+    message["From"] = "Odile Fairweather <odile.fairweather@quillfeather.example>"
+    message["To"] = "submissions@workbench.example"
+    message["Subject"] = subject
+    message["Date"] = format_datetime(datetime(2026, 11, 9, 10, 0))
+    if plain is not None:
+        message.set_content(plain)
+    else:
+        message.set_content(html or "", subtype="html")
+    message.add_attachment(
+        b"%PDF-1.4 x", maintype="application", subtype="pdf", filename="application.pdf"
+    )
+    return message.as_bytes()
+
+
+BROKER = "Tamsin Ure <tamsin.ure@hollowell-brokers.example>"
+ORIGINAL_SUBJECT = "New submission: Acme Print LLC"
+
+# Forwards as mail clients write them, beyond the generator's own.
+CLIENT_FORWARDS = {
+    "outlook, HTML only": _forward(
+        f"FW: {ORIGINAL_SUBJECT}",
+        html='<div>See below.</div><hr><div id="divRplyFwdMsg"><font><b>From:</b> Tamsin Ure '
+        "&lt;tamsin.ure@hollowell-brokers.example&gt;<br><b>Sent:</b> Monday, November 9, "
+        f"2026 9:00 AM<br><b>To:</b> Odile<br><b>Subject:</b> {ORIGINAL_SUBJECT}</font></div>"
+        "<div>Please quote.</div>",
+    ),
+    "older outlook, mailto": _forward(
+        f"FW: {ORIGINAL_SUBJECT}",
+        plain="See below.\n\n-----Original Message-----\n"
+        "From: Tamsin Ure [mailto:tamsin.ure@hollowell-brokers.example]\n"
+        f"Sent: Monday, November 9, 2026 9:00 AM\nTo: Odile\nSubject: {ORIGINAL_SUBJECT}\n\n"
+        "Please quote.",
+    ),
+    "gmail, no note": _forward(
+        f"Fwd: {ORIGINAL_SUBJECT}",
+        plain=f"---------- Forwarded message ---------\nFrom: {BROKER}\n"
+        f"Date: Mon, Nov 9, 2026 at 9:00 AM\nSubject: {ORIGINAL_SUBJECT}\n"
+        "To: <odile@quillfeather.example>\n\nPlease quote.",
+    ),
+    "apple mail": _forward(
+        f"Fwd: {ORIGINAL_SUBJECT}",
+        plain=f"Begin forwarded message:\n\nFrom: {BROKER}\nSubject: {ORIGINAL_SUBJECT}\n"
+        "Date: November 9, 2026 at 9:00:00 AM EST\nTo: odile@quillfeather.example\n\n"
+        "Please quote.",
+    ),
+}
+
+
+@pytest.mark.parametrize("client", CLIENT_FORWARDS)
+def test_forwards_from_common_mail_clients_are_read_as_the_original(client: str) -> None:
+    parsed = parse_eml(CLIENT_FORWARDS[client])
+    assert parsed.forwarded_by == "odile.fairweather@quillfeather.example"
+    assert parsed.sender == "tamsin.ure@hollowell-brokers.example"
+    assert parsed.sender_name == "Tamsin Ure"
+    assert parsed.subject == ORIGINAL_SUBJECT
+    assert [a.filename for a in parsed.attachments] == ["application.pdf"]
