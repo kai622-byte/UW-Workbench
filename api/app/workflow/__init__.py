@@ -25,6 +25,11 @@ STAGE_FILES = (
     "intake",  # review what was read, manage documents
 )
 
+# Work a lane does when a submission changes stage, as "module:function"; each is
+# called as function(db, submission, move) after the move has committed
+# (`app.workflow.moves`). A lane adds its listener with one line.
+STAGE_LISTENERS: tuple[str, ...] = ()
+
 STAGES: tuple[StageActions, ...] = tuple(
     import_module(f"app.workflow.{name}").actions for name in STAGE_FILES
 )
@@ -46,6 +51,7 @@ __all__ = [
     "ENDED_STAGES",
     "OPEN_STAGES",
     "STAGE_LABELS",
+    "STAGE_LISTENERS",
     "Action",
     "AllowedAction",
     "allowed_actions",

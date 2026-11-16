@@ -65,6 +65,15 @@ def dataset() -> Dataset:
     return generate(as_of=AS_OF, count=50)
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _no_listeners() -> Iterator[None]:
+    """Stage and fact listeners run only in the tests that ask for them (`app.listeners`)."""
+    from app import listeners
+
+    with listeners.off():
+        yield
+
+
 @pytest.fixture(scope="session")
 def engine(dataset: Dataset) -> Iterator[Engine]:
     config = _alembic_config()

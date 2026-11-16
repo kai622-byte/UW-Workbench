@@ -24,8 +24,10 @@ from app.models import (
     LiabilityExposure,
     Location,
     Loss,
+    LossPeriod,
     Submission,
     User,
+    VehicleGroup,
 )
 from app.routers.submissions import get_submission_or_404
 from app.schemas import (
@@ -50,9 +52,14 @@ _MODELS: dict[str, type[Any]] = {
     "building": Building,
     "liability_exposure": LiabilityExposure,
     "loss": Loss,
+    "vehicle_group": VehicleGroup,
+    "loss_period": LossPeriod,
 }
 # The order records are listed in on the review screen.
-_SUBJECT_ORDER = ["insured", "submission", "location", "building", "liability_exposure", "loss"]
+_SUBJECT_ORDER = [
+    "insured", "submission", "location", "building", "liability_exposure", "vehicle_group",
+    "loss_period", "loss",
+]  # fmt: skip
 
 
 class _Labels:

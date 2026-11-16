@@ -112,3 +112,7 @@ __all__ = [
     "UserRole",
     "VehicleGroup",
 ]
+
+# Every fact written anywhere is watched for decisions it may unsettle (contract P19).
+# Imported last, because it uses the models above.
+from app import decisions as _decisions  # noqa: F401

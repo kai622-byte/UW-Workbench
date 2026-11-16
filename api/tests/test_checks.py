@@ -158,10 +158,24 @@ def test_values_that_are_not_what_the_schema_asks_for_are_rejected(inbox: Inbox)
     assert codes.count("unknown_field") == 2
 
 
-def test_claims_must_add_up_to_the_stated_totals(inbox: Inbox) -> None:
+def test_a_missing_claim_amount_means_the_totals_cannot_be_reconciled(inbox: Inbox) -> None:
+    """Missing is not zero: a claim with no paid amount makes the paid total unknown."""
     for variant in (PDFS, SHEETS):
         loss_run = _documents(inbox, variant)[2]
         result = _result(loss_run, **{"claims[1].paid": None})  # one amount was missed
+        _, findings = checks.check_result(_stored(loss_run), DocumentType.LOSS_RUN, result)
+        assert not [f for f in findings if f.code == "totals_disagree"]
+        unknown = [f for f in findings if f.code == "cannot_reconcile"]
+        assert {f.fields[0] for f in unknown} == {"loss_run.total_paid", "loss_run.total_incurred"}
+
+
+def test_claims_must_add_up_to_the_stated_totals(inbox: Inbox) -> None:
+    for variant in (PDFS, SHEETS):
+        loss_run = _documents(inbox, variant)[2]
+        claim = next(v for v in _result(loss_run).values if v.field == "claims[1].paid")
+        result = _result(
+            loss_run, **{"claims[1].paid": {"value": str(Decimal(str(claim.value)) + 999)}}
+        )
         _, findings = checks.check_result(_stored(loss_run), DocumentType.LOSS_RUN, result)
         disagreements = [f for f in findings if f.code == "totals_disagree"]
         assert {f.fields[0] for f in disagreements} == {

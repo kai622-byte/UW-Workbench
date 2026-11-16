@@ -16,7 +16,16 @@ from decimal import Decimal, InvalidOperation
 from enum import StrEnum
 from typing import Any, Literal
 
-from app.enums import ConstructionType, DocumentType, ExposureBasis, Line, LossStatus
+from app.enums import (
+    ConstructionType,
+    DocumentType,
+    ExposureBasis,
+    Line,
+    LossStatus,
+    RadiusBand,
+    TruckSize,
+    VehicleType,
+)
 
 FieldType = Literal["text", "money", "integer", "date", "boolean", "choice", "lines"]
 
@@ -87,6 +96,7 @@ INSURED = Group(
         *_ADDRESS,
         _text("industry_description", "Nature of business"),
         _text("industry_code", "NAICS code"),
+        _text("sic_code", "SIC code", hint="four digits"),
         _int("year_established", "Year established"),
         _money("annual_revenue", "Annual revenue"),
         _money("annual_payroll", "Annual payroll"),
@@ -110,11 +120,18 @@ SUBMISSION = Group(
         _text("prior_carrier", "Current carrier"),
     ),
 )
+_GOVERNING_STATE = _text(
+    "governing_state",
+    "Governing state",
+    hint="two-letter abbreviation of the state the line is written in",
+)
+
 COVERAGE_PROPERTY = Group(
     "coverage.property",
     "Property coverage requested",
     False,
     (
+        _GOVERNING_STATE,
         _money("deductible", "Deductible"),
         FieldSpec(
             "valuation",
@@ -133,8 +150,30 @@ COVERAGE_LIABILITY = Group(
         _money("general_aggregate", "General aggregate"),
         _money("products_aggregate", "Products and completed operations aggregate"),
         _money("deductible", "Deductible"),
+        _GOVERNING_STATE,
     ),
 )
+COVERAGE_AUTO = Group(
+    "coverage.commercial_auto",
+    "Commercial auto coverage requested",
+    False,
+    (_GOVERNING_STATE, _money("liability_limit", "Liability limit requested")),
+)
+COVERAGE_WORKERS_COMPENSATION = Group(
+    "coverage.workers_compensation",
+    "Workers compensation coverage requested",
+    False,
+    (_GOVERNING_STATE, _money("employers_liability_limit", "Employers liability limit requested")),
+)
+COVERAGE_EXCESS = Group(
+    "coverage.excess",
+    "Excess coverage requested",
+    False,
+    (_GOVERNING_STATE, _money("limit", "Excess limit requested")),
+)
+# The groups of requested coverage, one per line; their values live in
+# `submission.requested_coverage`, keyed by line.
+COVERAGE_GROUPS: tuple[Group, ...] = ()  # filled below, once every group exists
 LOCATIONS = Group(
     "locations",
     "Premises",
@@ -200,6 +239,30 @@ LOSS_RUN = Group(
     ),
     stored=False,
 )
+VEHICLES = Group(
+    "vehicles",
+    "Vehicles",
+    True,
+    (
+        _choice("vehicle_type", "Type of vehicle", VehicleType),
+        _choice("truck_size", "Truck size", TruckSize, hint="trucks, tractors and trailers only"),
+        _choice("radius", "Radius", RadiusBand),
+        _int("count", "Number of vehicles"),
+    ),
+    key=("vehicle_type", "truck_size", "radius"),
+)
+LOSS_PERIODS = Group(
+    "loss_periods",
+    "Policy period covered",
+    True,
+    (
+        _choice("line", "Line", Line),
+        _date("period_start", "Policy period from"),
+        _date("period_end", "Policy period to"),
+        _text("carrier", "Carrier"),
+    ),
+    key=("line", "period_start"),
+)
 CLAIMS = Group(
     "claims",
     "Claim",
@@ -226,14 +289,26 @@ GROUPS: dict[str, Group] = {
         SUBMISSION,
         COVERAGE_PROPERTY,
         COVERAGE_LIABILITY,
+        COVERAGE_AUTO,
+        COVERAGE_WORKERS_COMPENSATION,
+        COVERAGE_EXCESS,
         LOCATIONS,
         EXPOSURES,
         SOV,
         BUILDINGS,
+        VEHICLES,
         LOSS_RUN,
+        LOSS_PERIODS,
         CLAIMS,
     )
 }
+COVERAGE_GROUPS = (
+    COVERAGE_LIABILITY,
+    COVERAGE_AUTO,
+    COVERAGE_WORKERS_COMPENSATION,
+    COVERAGE_EXCESS,
+    COVERAGE_PROPERTY,
+)
 
 # Which records each kind of document can fill.
 DOCUMENT_GROUPS: dict[DocumentType, tuple[Group, ...]] = {
@@ -242,11 +317,12 @@ DOCUMENT_GROUPS: dict[DocumentType, tuple[Group, ...]] = {
         SUBMISSION,
         COVERAGE_PROPERTY,
         COVERAGE_LIABILITY,
+        COVERAGE_EXCESS,
         LOCATIONS,
         EXPOSURES,
     ),
     DocumentType.STATEMENT_OF_VALUES: (SOV, BUILDINGS),
-    DocumentType.LOSS_RUN: (LOSS_RUN, CLAIMS),
+    DocumentType.LOSS_RUN: (LOSS_RUN, LOSS_PERIODS, CLAIMS),
 }
 
 _PATH = re.compile(r"^([a-z_.]+?)(?:\[(\d+)\])?\.([a-z_]+)$")
@@ -302,7 +378,28 @@ _SYNONYMS: dict[str, dict[str, str]] = {
         "prop": "property", "commercial_property": "property", "cp": "property",
         "gl": "general_liability", "cgl": "general_liability", "liability": "general_liability",
         "commercial_general_liability": "general_liability",
+        "auto": "commercial_auto", "ca": "commercial_auto", "business_auto": "commercial_auto",
+        "commercial_automobile": "commercial_auto",
+        "wc": "workers_compensation", "workers_comp": "workers_compensation",
+        "workers_compensation_and_employers_liability": "workers_compensation",
+        "umbrella": "excess", "umbrella_excess": "excess", "excess_liability": "excess",
+        "xs": "excess", "umbrella_liability": "excess",
     },
+    "vehicle_type": {
+        "truck": "trucks_tractors_trailers", "trucks": "trucks_tractors_trailers",
+        "tractor": "trucks_tractors_trailers", "trailer": "trucks_tractors_trailers",
+        "trucks_tractors_and_trailers": "trucks_tractors_trailers",
+        "private_passenger": "private_passenger", "ppt": "private_passenger",
+        "private_passenger_types": "private_passenger",
+        "public_autos": "public", "public_auto": "public",
+        "special_types": "special", "auto_dealers_and_garages": "dealers_garages",
+        "dealers_and_garages": "dealers_garages", "garage": "dealers_garages",
+    },
+    "radius": {
+        "intermediate_radius": "intermediate", "long_haul": "long_distance",
+        "long": "long_distance", "local_radius": "local",
+    },
+    "truck_size": {"extra-heavy": "extra_heavy", "xheavy": "extra_heavy"},
     "construction_type": {
         "fr": "frame", "wood_frame": "frame", "jm": "joisted_masonry",
         "nc": "non_combustible", "mnc": "masonry_non_combustible",
@@ -421,7 +518,30 @@ _SUBJECT_GROUPS: dict[str, tuple[Group, ...]] = {
     "building": (BUILDINGS,),
     "liability_exposure": (EXPOSURES,),
     "loss": (CLAIMS, LOSS_RUN),
+    "vehicle_group": (VEHICLES,),
+    "loss_period": (LOSS_PERIODS,),
 }
+
+
+# -- fields the configuration owner added ------------------------------------------
+
+_CUSTOM = re.compile(r"^custom\.(?:([a-z_]+)\.)?([a-z0-9_]+)$")
+
+
+def parse_custom(path: str) -> tuple[Line | None, str] | None:
+    """The line (or None for the submission) and key of an added field's path:
+    ``custom.<key>`` or ``custom.<line>.<key>``. Whether the field exists is the
+    caller's to check, against `custom_field`."""
+    match = _CUSTOM.match(path.strip())
+    if not match:
+        return None
+    line, key = match.groups()
+    if line is None:
+        return None, key
+    try:
+        return Line(line), key
+    except ValueError:
+        return None
 
 
 def spec_for_fact(subject_type: str, field: str) -> tuple[Group, FieldSpec] | None:

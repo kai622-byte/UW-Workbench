@@ -1,0 +1,130 @@
+"""Work one lane does when another lane's change has been committed.
+
+Two kinds: a submission moved stage (`app.workflow.moves`), and a fact a decision may
+rest on changed (`app.decisions`). The change is noted on the session; once the session
+commits, each listener runs for it in a session of its own, the way intake's background
+work runs. A listener must be safe to run again and do only what is missing. One that
+fails is logged and leaves an attention item on the submission; it undoes nothing.
+
+`mode` decides how listeners run: "background" (the API: a worker thread after the
+response), "inline" (straight after the commit, in the caller's thread) or "off" (the
+seed, which runs each stage's step itself, and most tests).
+"""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from dataclasses import dataclass
+from importlib import import_module
+from typing import Any, Literal
+
+from sqlalchemy import event
+from sqlalchemy.orm import Session
+
+from app.db import get_sessionmaker
+
+log = logging.getLogger(__name__)
+
+Mode = Literal["background", "inline", "off"]
+mode: Mode = "background"
+
+_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="listener")
+_PENDING = "pending_listeners"
+
+
+@dataclass(frozen=True)
+class Pending:
+    """One listener to run for one submission, with what to tell it."""
+
+    target: str  # "package.module:function"
+    submission_id: uuid.UUID
+    organisation_id: uuid.UUID
+    payload: Any
+
+
+def resolve(target: str) -> Callable[..., None]:
+    module, _, name = target.partition(":")
+    function: Callable[..., None] = getattr(import_module(module), name)
+    return function
+
+
+def queue(db: Session, items: list[Pending]) -> None:
+    """Run these listeners once `db` has committed (or never, if it rolls back)."""
+    if mode == "off" or not items:
+        return
+    db.info.setdefault(_PENDING, []).extend(items)
+
+
+@contextmanager
+def off() -> Iterator[None]:
+    """No listener runs inside this block (the seed runs each stage's step itself)."""
+    global mode
+    previous, mode = mode, "off"
+    try:
+        yield
+    finally:
+        mode = previous
+
+
+@event.listens_for(Session, "after_commit")
+def _after_commit(session: Session) -> None:
+    items: list[Pending] = session.info.pop(_PENDING, [])
+    for item in items:
+        if mode == "inline":
+            run(item)
+        elif mode == "background":
+            _executor.submit(run, item)
+
+
+@event.listens_for(Session, "after_rollback")
+def _after_rollback(session: Session) -> None:
+    session.info.pop(_PENDING, None)
+
+
+def run(item: Pending) -> None:
+    """Run one listener in a session of its own; on failure, say so on the submission."""
+    from app import activity
+    from app.enums import ActorType
+    from app.models import Submission
+
+    with get_sessionmaker()() as db:
+        try:
+            submission = db.get(Submission, item.submission_id)
+            if submission is None:
+                return  # deleted since
+            resolve(item.target)(db, submission, item.payload)
+            db.commit()
+        except Exception as exc:
+            log.exception("listener %s failed for submission %s", item.target, item.submission_id)
+            db.rollback()
+            submission = db.get(Submission, item.submission_id)
+            if submission is None:
+                return
+            message = (
+                f"Work that should have followed did not finish ({type(exc).__name__});"
+                " a person may need to retry it"
+            )
+            note = {
+                "code": "listener_failed",
+                "severity": "error",
+                "message": message,
+                "fields": [],
+            }
+            submission.attention = [*submission.attention, note]
+            activity.record(
+                db,
+                organisation_id=item.organisation_id,
+                action="submission.follow_up_failed",
+                subject_type="submission",
+                subject_id=submission.id,
+                submission_id=submission.id,
+                summary=message,
+                actor_type=ActorType.SYSTEM,
+                actor_label="listeners",
+                details={"listener": item.target, "error": type(exc).__name__},
+            )
+            db.commit()

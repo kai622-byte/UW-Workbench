@@ -1,0 +1,244 @@
+"""A person supplies a value the workbench does not have (contract section 3).
+
+`enter_value` fills a field that has no value yet: a SIC code the application did not
+give, a line's governing state, an added field's value. `add_record` adds a record by
+hand: a claim, a vehicle group, a policy period a loss run covers. Both write the typed
+value and its fact together, the fact naming the person; a value that already exists
+is corrected on the review screen instead (`app.routers.facts`). Functions only: the
+lanes give them routes (`m2c-triage`, `m2d-risk`).
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app import activity
+from app.enums import CustomFieldStatus, CustomFieldType, FactSource, FactStatus, Line
+from app.extraction import fields
+from app.models import CustomField, Fact, Loss, LossPeriod, Submission, User, VehicleGroup
+
+
+class ValueRefused(ValueError):
+    """Why a value cannot be entered, in words for the person who tried."""
+
+
+# Records a person may add by hand: the schema group and the model behind it.
+_RECORDS: dict[str, tuple[fields.Group, type[Any], str]] = {
+    "claims": (fields.CLAIMS, Loss, "loss"),
+    "vehicles": (fields.VEHICLES, VehicleGroup, "vehicle_group"),
+    "loss_periods": (fields.LOSS_PERIODS, LossPeriod, "loss_period"),
+}
+
+_CUSTOM_TYPES: dict[CustomFieldType, fields.FieldType] = {
+    CustomFieldType.TEXT: "text",
+    CustomFieldType.NUMBER: "integer",
+    CustomFieldType.MONEY: "money",
+    CustomFieldType.YES_NO: "boolean",
+    CustomFieldType.DATE: "date",
+    CustomFieldType.CHOICE: "choice",
+}
+
+
+def _existing(db: Session, submission: Submission, subject: str, subject_id: uuid.UUID,
+              field: str) -> Fact | None:  # fmt: skip
+    return db.scalar(
+        select(Fact).where(
+            Fact.submission_id == submission.id,
+            Fact.subject_type == subject,
+            Fact.subject_id == subject_id,
+            Fact.field == field,
+        )
+    )
+
+
+def _fact(
+    db: Session, submission: Submission, subject: str, subject_id: uuid.UUID, field: str,
+    value: Any, user: User,
+) -> Fact:  # fmt: skip
+    now = datetime.now(UTC)
+    fact = Fact(
+        organisation_id=submission.organisation_id,
+        submission_id=submission.id,
+        subject_type=subject,
+        subject_id=subject_id,
+        field=field,
+        value=fields.to_json(value),
+        source_type=FactSource.USER,
+        source_user_id=user.id,
+        confidence=Decimal(1),
+        status=FactStatus.CONFIRMED,
+        reviewed_by_user_id=user.id,
+        reviewed_at=now,
+        flags=[],
+    )
+    db.add(fact)
+    return fact
+
+
+def enter_value(db: Session, submission: Submission, path: str, value: Any, user: User) -> Fact:
+    """Give a field that has no value one, as `user`. Raises `ValueRefused` if the path
+    is not a single field this submission can hold, the value cannot be read as its type,
+    or the field already has a value."""
+    custom = fields.parse_custom(path)
+    if custom is not None:
+        return _enter_custom(db, submission, custom, value, user)
+    parsed = fields.parse_path(path)
+    if parsed is None:
+        raise ValueRefused(f"No such field: {path}")
+    if parsed.group.repeated:
+        raise ValueRefused(f"{parsed.group.label} is a list: add a record instead")
+    try:
+        typed = fields.coerce(parsed.spec, value)
+    except ValueError as exc:
+        raise ValueRefused(f"Not a valid {parsed.spec.label.lower()}: {exc}") from exc
+    group, name = parsed.group, parsed.spec.name
+    record: Any
+    if group is fields.INSURED:
+        subject, record, field = "insured", submission.insured, name
+    elif group is fields.SUBMISSION:
+        subject, record, field = "submission", submission, name
+    elif group in fields.COVERAGE_GROUPS:
+        line = group.prefix.split(".", 1)[1]
+        subject, record, field = "submission", submission, f"requested_coverage.{line}.{name}"
+    else:
+        raise ValueRefused(f"{group.label} values come from documents, not by hand")
+    existing = _existing(db, submission, subject, record.id, field)
+    if existing is not None:
+        raise ValueRefused("This field already has a value: correct it on the review screen")
+
+    if field.startswith("requested_coverage."):
+        line = field.split(".")[1]
+        coverage = {k: dict(v) for k, v in (submission.requested_coverage or {}).items()}
+        coverage.setdefault(line, {})[name] = fields.to_json(typed)
+        submission.requested_coverage = coverage
+        if line == Line.EXCESS.value and name == "limit" and line not in submission.lines:
+            order = [x.value for x in Line]
+            submission.lines = sorted([*submission.lines, line], key=order.index)
+    else:
+        setattr(record, name, typed)
+    fact = _fact(db, submission, subject, record.id, field, typed, user)
+    _log(db, submission, user, "fact.entered", f"Entered {parsed.spec.label.lower()}", fact)
+    return fact
+
+
+def _enter_custom(
+    db: Session, submission: Submission, custom: tuple[Line | None, str], value: Any, user: User
+) -> Fact:
+    line, key = custom
+    field_def = db.scalar(
+        select(CustomField).where(
+            CustomField.organisation_id == submission.organisation_id,
+            CustomField.key == key,
+            CustomField.status == CustomFieldStatus.ACTIVE,
+        )
+    )
+    if field_def is None:
+        raise ValueRefused(f"No active added field called {key}")
+    on_a_line = field_def.scope == "line"
+    if on_a_line != (line is not None) or (field_def.line and field_def.line != line):
+        raise ValueRefused(f"{field_def.label} does not belong there")
+    if line is not None and line.value not in submission.lines:
+        raise ValueRefused(f"This submission does not request {line.value.replace('_', ' ')}")
+    spec = fields.FieldSpec(
+        key, _CUSTOM_TYPES[CustomFieldType(field_def.type)], field_def.label,
+        choices=tuple(field_def.choices or ()),
+    )  # fmt: skip
+    try:
+        typed = fields.coerce(spec, value)
+    except ValueError as exc:
+        raise ValueRefused(f"Not a valid {field_def.label.lower()}: {exc}") from exc
+    field = f"custom.{line.value}.{key}" if line else f"custom.{key}"
+    if _existing(db, submission, "submission", submission.id, field) is not None:
+        raise ValueRefused("This field already has a value: correct it on the review screen")
+    values = {
+        k: (dict(v) if isinstance(v, dict) else v) for k, v in submission.custom_values.items()
+    }
+    if line:
+        values.setdefault(line.value, {})[key] = fields.to_json(typed)
+    else:
+        values[key] = fields.to_json(typed)
+    submission.custom_values = values
+    fact = _fact(db, submission, "submission", submission.id, field, typed, user)
+    _log(db, submission, user, "fact.entered", f"Entered {field_def.label.lower()}", fact)
+    return fact
+
+
+def add_record(
+    db: Session, submission: Submission, group: str, values: dict[str, Any], user: User
+) -> Any:
+    """Add a claim, a vehicle group or a covered policy period by hand, as `user`, with a
+    fact for each value given. Raises `ValueRefused` for anything it cannot take."""
+    if group not in _RECORDS:
+        raise ValueRefused(f"Records of that kind are not added by hand: {group}")
+    schema, model, subject = _RECORDS[group]
+    typed: dict[str, Any] = {}
+    for name, raw in values.items():
+        spec = schema.field(name)
+        if spec is None:
+            raise ValueRefused(f"{schema.label} has no field {name}")
+        if raw is None or raw == "":
+            continue  # left out: missing, not zero
+        try:
+            typed[name] = fields.coerce(spec, raw)
+        except ValueError as exc:
+            raise ValueRefused(f"Not a valid {spec.label.lower()}: {exc}") from exc
+    required = {
+        "claims": ("claim_number",),
+        "vehicles": ("vehicle_type", "count"),
+        "loss_periods": ("line", "period_start", "period_end"),
+    }[group]
+    missing = [schema.field(n).label.lower() for n in required if n not in typed]  # type: ignore[union-attr]
+    if missing:
+        raise ValueRefused(f"{schema.label} needs {' and '.join(missing)}")
+    if group == "vehicles":
+        if typed.get("truck_size") and typed["vehicle_type"] != "trucks_tractors_trailers":
+            raise ValueRefused("Only trucks, tractors and trailers have a truck size")
+        if typed["count"] < 1:
+            raise ValueRefused("The number of vehicles must be at least one")
+
+    record = model(
+        id=uuid.uuid4(),
+        organisation_id=submission.organisation_id,
+        submission_id=submission.id,
+        **typed,
+    )
+    if isinstance(record, Loss) and record.policy_period_start is not None:
+        record.policy_year = record.policy_period_start.year
+    db.add(record)
+    db.flush()
+    for name, value in typed.items():
+        _fact(db, submission, subject, record.id, name, value, user)
+    activity.record(
+        db,
+        organisation_id=submission.organisation_id,
+        action="record.added",
+        subject_type=subject,
+        subject_id=record.id,
+        submission_id=submission.id,
+        summary=f"Added {schema.label.lower()} by hand",
+        user=user,
+        details={"group": group, "values": {k: fields.to_json(v) for k, v in typed.items()}},
+    )
+    return record
+
+
+def _log(db: Session, submission: Submission, user: User, action: str, summary: str,
+         fact: Fact) -> None:  # fmt: skip
+    db.flush()
+    activity.record(
+        db,
+        organisation_id=submission.organisation_id,
+        action=action,
+        subject_type="fact",
+        subject_id=fact.id,
+        submission_id=submission.id,
+        summary=summary,
+        user=user,
+        details={"field": fact.field, "value": fact.value},
+    )

@@ -11,7 +11,7 @@ from typing import Any
 from app.enums import DocumentType
 from app.extraction.fields import DOCUMENT_GROUPS, FieldSpec, Group
 
-PDF_PROMPT_VERSION = "pdf-extract-1"
+PDF_PROMPT_VERSION = "pdf-extract-2"  # SIC code, governing states, excess, periods
 SHEET_PROMPT_VERSION = "sheet-map-1"
 
 DOCUMENT_NAMES = {
@@ -156,8 +156,16 @@ TOTAL_COLUMNS = {
 }
 
 
+def sheet_groups(kind: DocumentType) -> tuple[Group, Group]:
+    """A workbook is read as one set of single cells and one table: the document's first
+    group and its main table (the last repeated group: claims, buildings)."""
+    groups = DOCUMENT_GROUPS[kind]
+    table = [g for g in groups if g.repeated][-1]
+    return groups[0], table
+
+
 def sheet_system(kind: DocumentType) -> str:
-    single, table = DOCUMENT_GROUPS[kind]
+    single, table = sheet_groups(kind)
     columns = "\n".join(f"  {spec.name}: {_describe(spec)}" for spec in table.fields)
     extras = "\n".join(f"  {name}: {text}" for name, text in TOTAL_COLUMNS[kind].items())
     cells = "\n".join(
