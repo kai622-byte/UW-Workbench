@@ -1,6 +1,6 @@
 # The whole-path contract
 
-Draft for the owner's review, written on 16 November 2026 in the first half of Step 2 (plan section 11), and revised the same day after the owner's functional requirements arrived (property back in scope, the submission file, tiers, feedback, the summary; see `docs/screens.md` for the layout of each screen). It fixes the shape of every stage before any lane starts: the decisions, the roles and permissions, the stage and action table, every new record and field, the rule format and the score. After the owner's review an Opus session writes the code described in `docs/lanes/m2-contract.md`, and the lanes then build from the work orders in `docs/lanes/`.
+Approved by the owner on 16 November 2026 (every decision below, C1 to C16 and P2 to P31). Written on 16 November 2026 in the first half of Step 2 (plan section 11), and revised the same day after the owner's functional requirements arrived (property back in scope, the submission file, tiers, feedback, the summary; see `docs/screens.md` for the layout of each screen). It fixes the shape of every stage before any lane starts: the decisions, the roles and permissions, the stage and action table, every new record and field, the rule format and the score. After the owner's review an Opus session writes the code described in `docs/lanes/m2-contract.md`, and the lanes then build from the work orders in `docs/lanes/`.
 
 This document is the authority for records and fields. Where it and `docs/plan.md` differ on a record or a field, this document is right and the plan is corrected. A lane that finds something missing asks for an amendment here on `main`; it does not work around it.
 
@@ -8,7 +8,7 @@ Words used here: **CUO** is short for the configuration owner role and **head of
 
 ## 1. Decisions
 
-Each row is a decision the lanes build on. "Confirmed" rows carry the owner's answer of 16 November 2026. "Proposed" rows are defaults for the owner to confirm or change in this review.
+Each row is a decision the lanes build on. "Confirmed" rows carry the owner's answers of 16 November 2026. The "P" rows were proposed as defaults and the owner approved all of them, as written, the same day; the alternative beside each is kept as the record of what was not chosen.
 
 ### Confirmed by the owner
 
@@ -31,7 +31,7 @@ Each row is a decision the lanes build on. "Confirmed" rows carry the owner's an
 | C15 | The sub-industry names are kept as the owner wrote them | Including the one named for a golf programme |
 | C16 | Our own words | The workbench borrows what the requirements document asks for, not its wording. Tiers, levels and screen names are those of this contract and `docs/screens.md` |
 
-### Proposed, for the owner to confirm or change
+### Proposed as defaults, approved by the owner (16 November 2026)
 
 | # | Decision | Default | The alternative |
 |---|---|---|---|

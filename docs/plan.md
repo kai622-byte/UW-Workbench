@@ -258,7 +258,7 @@ When a factor is left out, its weight is shared among the others and the score s
 
 ## 10. Contract decisions and the rule format
 
-Each decision is a proposed default. The owner confirms or changes it when reviewing the data dictionary, before any lane starts. Rows marked *(confirmed)* were confirmed by the owner on 16 November, after the engineering review.
+The owner approved every decision in this section, and every decision in the contract (`docs/contracts/whole-path.md`, section 1), on 16 November 2026. Where the contract states a decision more precisely, the contract governs. Rows marked *(confirmed)* were confirmed by the owner on 16 November, after the engineering review.
 
 | Question | Default |
 |---|---|
@@ -498,7 +498,7 @@ What changed at the start of the contract step (16 November 2026), on the owner'
 | Rating inputs per line prepared for hand-off: field sets the CUO edits, required fields, an export to key from | Dropped. Rating variables are keyed in the rating system from the documents, as today. Reading them from documents is a later, pluggable capability (sections 2 and 12) |
 | Records for vehicles, drivers, payroll by class and underlying policies | Not built. Each line carries only its triage fields: governing state, limits requested, types of vehicle for commercial auto, and whatever else the appetite guide tests. The appetite guide decides the field list |
 | The hand-off rule: proposed and missing inputs marked in the export, required fields first | The hand-off is a logged decision by a person, with the endorsement set (design decision 2) |
-| Profitability looked up by the insured's home state | By each line's governing state (section 10); for the owner to confirm |
+| Profitability looked up by the insured's home state | By each line's governing state (section 10); approved |
 | The owner supplies rating fields for each line | Not needed |
 | The CUO publishes a version alone | The CUO submits; the head of the profit centre, a new role, approves or returns. Covers the appetite rules, the endorsement rules and the score settings (design decision 12) |
 | Screens "Guideline" and "Settings for the CUO" | One CUO view, with a walk-through of the drafted rules, and an approvals screen |

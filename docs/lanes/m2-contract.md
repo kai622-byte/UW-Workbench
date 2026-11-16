@@ -5,7 +5,7 @@
 | Branch | `m2-contract` (Conductor prefixes it with `kai622-byte/`), the branch that carries `docs/contracts/whole-path.md` |
 | Review link | `uw-workbench-m2`, published on each push, so the owner can see the new layout before the contract merges; removed when the branch is deleted |
 | Model and effort | Opus 5.5, high |
-| Starts after | The owner has reviewed `docs/contracts/whole-path.md` and its decisions |
+| Starts after | The owner's approval of `docs/contracts/whole-path.md` and its decisions (given 16 November 2026) |
 | Its link gets the model key | Not applicable |
 | Cut line if it must split | (1) the shared screen pieces and what they need underneath (queue tabs and search, stage changes, saved views, the submission file), pushed first so the owner sees the layout while reviewing the decisions; (2) schema, vocabularies, permissions, shapes, the joins between lanes; (3) the synthetic world, the inputs and the seed |
 
