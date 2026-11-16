@@ -213,7 +213,18 @@ function InsuredValuesCard({ submission: s }: PanelProps) {
         <CardTitle>Insured values</CardTitle>
       </CardHeader>
       <CardContent className="space-y-1">
-        <p className="text-lg tabular-nums">{formatMoney(s.total_insured_value)}</p>
+        {s.total_insured_value !== null ? (
+          <p className="text-lg tabular-nums">{formatMoney(s.total_insured_value)}</p>
+        ) : (
+          <>
+            <p className="text-lg">Unknown</p>
+            {Number(s.known_insured_value) > 0 && (
+              <Marked kind="waiting" className="text-muted-foreground">
+                At least {formatMoney(s.known_insured_value)}: some values were not given
+              </Marked>
+            )}
+          </>
+        )}
         <p className="text-muted-foreground">
           {s.locations.length} premises, {buildings} building{buildings === 1 ? "" : "s"}
         </p>

@@ -31,17 +31,19 @@ _NEW_STAGES = (
 )  # fmt: skip
 
 
-def _stage_check(stages: Sequence[str]) -> None:
+def _restage(stages: Sequence[str], update: str) -> None:
+    """Move rows to new stage values with the check off, then check against the new list."""
     op.drop_constraint(op.f("ck_submission_stage"), "submission", type_="check")
+    op.execute(update)
     listed = ", ".join(f"'{s}'" for s in stages)
     op.create_check_constraint(op.f("ck_submission_stage"), "submission", f"stage IN ({listed})")
 
 
 def upgrade() -> None:
-    op.execute(
-        "UPDATE submission SET stage = 'ready_for_rating' WHERE stage IN ('rated', 'quoted')"
+    _restage(
+        _NEW_STAGES,
+        "UPDATE submission SET stage = 'ready_for_rating' WHERE stage IN ('rated', 'quoted')",
     )
-    _stage_check(_NEW_STAGES)
 
     op.add_column("submission", sa.Column("waiting_on_broker_since", sa.DateTime(timezone=True)))
     op.add_column("submission", sa.Column("waiting_reason", sa.Text()))
@@ -108,5 +110,4 @@ def downgrade() -> None:
     op.drop_column("submission", "waiting_reason")
     op.drop_column("submission", "waiting_on_broker_since")
     # Nothing records whether a submission was rated or quoted, so both come back as quoted.
-    _stage_check(_OLD_STAGES)
-    op.execute("UPDATE submission SET stage = 'quoted' WHERE stage = 'ready_for_rating'")
+    _restage(_OLD_STAGES, "UPDATE submission SET stage = 'quoted' WHERE stage = 'ready_for_rating'")

@@ -61,7 +61,10 @@ export interface Building {
   building_value: string | null;
   contents_value: string | null;
   business_income_value: string | null;
-  total_insured_value: string;
+  /** Null when any of its three values is unknown (never counted as zero). */
+  total_insured_value: string | null;
+  /** What the values that were given add up to. */
+  known_insured_value: string;
 }
 export interface Location {
   id: string;
@@ -158,7 +161,10 @@ export interface SubmissionDetail extends SubmissionListItem {
       deductible: string;
     };
   };
-  total_insured_value: string;
+  /** Null when there are no buildings or any building's total is unknown. */
+  total_insured_value: string | null;
+  /** What the values that were given add up to: shown as "at least". */
+  known_insured_value: string;
   locations: Location[];
   liability_exposures: LiabilityExposure[];
   losses: Loss[];

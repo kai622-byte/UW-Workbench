@@ -261,7 +261,14 @@ def submission_detail(db: Session, user: User, submission: Submission) -> Submis
             .group_by(Fact.status)
         ).all()
     )
-    tiv = sum((b.total_insured_value for loc in locations for b in loc.buildings), Decimal(0))
+    buildings = [b for loc in locations for b in loc.buildings]
+    totals = [b.total_insured_value for b in buildings]
+    known = sum((b.known_insured_value for b in buildings), Decimal(0))
+    tiv = (
+        sum((t for t in totals if t is not None), Decimal(0))
+        if buildings and all(t is not None for t in totals)
+        else None
+    )
     return SubmissionDetail(
         **_to_list_item(submission).model_dump(exclude={"insured", "broker"}),
         insured=submission.insured,
@@ -272,6 +279,7 @@ def submission_detail(db: Session, user: User, submission: Submission) -> Submis
         originating_email=submission.originating_email,
         requested_coverage=submission.requested_coverage,
         total_insured_value=tiv,
+        known_insured_value=known,
         locations=locations,
         liability_exposures=submission.liability_exposures,
         losses=submission.losses,

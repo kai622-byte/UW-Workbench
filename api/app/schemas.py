@@ -189,7 +189,8 @@ class BuildingOut(Out):
     building_value: Decimal | None
     contents_value: Decimal | None
     business_income_value: Decimal | None
-    total_insured_value: Decimal
+    total_insured_value: Decimal | None
+    known_insured_value: Decimal
 
 
 class LocationOut(Out):
@@ -251,7 +252,10 @@ class SubmissionDetail(SubmissionListItem):
     prior_carrier: str | None
     originating_email: dict[str, Any] | None
     requested_coverage: dict[str, Any]
-    total_insured_value: Decimal
+    # Unknown when there are no buildings or any building's total is unknown (P31);
+    # the known part is what the given values add up to.
+    total_insured_value: Decimal | None
+    known_insured_value: Decimal
     locations: list[LocationOut]
     liability_exposures: list[LiabilityExposureOut]
     losses: list[LossOut]

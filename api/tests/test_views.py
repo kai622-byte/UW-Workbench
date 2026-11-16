@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
 
 SignIn = Callable[[str], dict[str, str]]
 
@@ -50,3 +51,18 @@ def test_views_are_private_to_their_owner(client: TestClient, sign_in: SignIn) -
 def test_a_view_needs_a_name(client: TestClient, sign_in: SignIn) -> None:
     response = client.post("/api/views", headers=sign_in("priya"), json={**VIEW, "name": "  "})
     assert response.status_code == 422
+
+
+def test_saving_and_deleting_a_view_is_logged(
+    client: TestClient, sign_in: SignIn, db: Session
+) -> None:
+    from app.models import ActivityEvent
+    from sqlalchemy import select
+
+    headers = sign_in("priya")
+    saved = client.post("/api/views", headers=headers, json=VIEW).json()
+    client.delete(f"/api/views/{saved['id']}", headers=headers)
+    actions = db.scalars(
+        select(ActivityEvent.action).where(ActivityEvent.subject_id == saved["id"])
+    ).all()
+    assert sorted(actions) == ["view.deleted", "view.saved"]

@@ -128,7 +128,7 @@ describe("WorkQueuePage", () => {
     expect(await screen.findByText("Insured 1 LLC")).toBeInTheDocument();
     expect(screen.getByText("2 submissions")).toBeInTheDocument();
     expect(lastQueueRequest().get("tab")).toBe("to_work");
-    expect(screen.getByRole("tab", { name: "To work 2" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("button", { name: "To work 2" })).toHaveAttribute("aria-current", "page");
 
     const headers = screen.getAllByRole("columnheader").map((h) => h.textContent);
     expect(headers).toEqual([
@@ -177,12 +177,12 @@ describe("WorkQueuePage", () => {
     renderQueue();
     await screen.findByText("Insured 1 LLC");
 
-    await user.click(screen.getByRole("tab", { name: "Arriving 1" }));
+    await user.click(screen.getByRole("button", { name: "Arriving 1" }));
     await waitFor(() => expect(screen.queryByText("Insured 1 LLC")).not.toBeInTheDocument());
     expect(screen.getByText("Insured 3 LLC")).toBeInTheDocument();
     expect(lastQueueRequest().get("tab")).toBe("arriving");
 
-    await user.click(screen.getByRole("tab", { name: "Waiting on broker 1" }));
+    await user.click(screen.getByRole("button", { name: "Waiting on broker 1" }));
     expect(await screen.findByText("Insured 4 LLC")).toBeInTheDocument();
     expect(screen.getByText("Waiting on broker", { selector: "span" })).toBeInTheDocument();
   });

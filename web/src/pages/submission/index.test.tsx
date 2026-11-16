@@ -50,7 +50,8 @@ const submission: SubmissionDetail = {
       deductible: "0",
     },
   },
-  total_insured_value: "0",
+  total_insured_value: null,
+  known_insured_value: "0",
   locations: [],
   liability_exposures: [],
   losses: [],
@@ -124,6 +125,23 @@ describe("the submission file", () => {
     expect(await screen.findByRole("region", { name: "Coverages" })).toHaveTextContent(
       "$1,000,000 each occurrence",
     );
+  });
+});
+
+describe("insured values", () => {
+  it("shows an unknown total as unknown, with what is known", async () => {
+    Object.assign(submission, {
+      lines: ["property"],
+      total_insured_value: null,
+      known_insured_value: "2500000",
+    });
+    renderFile();
+    await screen.findByRole("heading", { name: "Larchmere Kitchen LLC" });
+    const card = screen.getByText("Insured values").closest("section")!;
+    expect(card).toHaveTextContent("Unknown");
+    expect(card).toHaveTextContent("At least $2,500,000: some values were not given");
+    expect(card).not.toHaveTextContent("$0");
+    Object.assign(submission, { lines: ["general_liability"], known_insured_value: "0" });
   });
 });
 

@@ -9,6 +9,9 @@ import { useSearchParams } from "react-router";
 export function useUrlState() {
   const [params, setParams] = useSearchParams();
   const latest = useRef(params);
+  // How many times the whole state was replaced (a saved view applied), so delayed
+  // updates scheduled before it can tell they are out of date.
+  const replacements = useRef(0);
   useEffect(() => {
     latest.current = params;
   }, [params]);
@@ -26,6 +29,7 @@ export function useUrlState() {
   /** Replace every parameter at once (applying a saved view). */
   function replace(state: Record<string, string>) {
     const next = new URLSearchParams(state);
+    replacements.current += 1;
     latest.current = next;
     setParams(next, { replace: true });
   }
@@ -35,6 +39,8 @@ export function useUrlState() {
     get: (key: string) => params.get(key) ?? "",
     update,
     replace,
+    /** A number that changes whenever the whole state is replaced. */
+    replacements: () => replacements.current,
     /** Every parameter, for saving as a view. */
     all: (): Record<string, string> => Object.fromEntries(params.entries()),
   };

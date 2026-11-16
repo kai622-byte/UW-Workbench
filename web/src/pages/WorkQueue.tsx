@@ -122,7 +122,11 @@ export function WorkQueuePage() {
   function onSearch(value: string) {
     setSearch(value);
     clearTimeout(searchTimer.current);
-    searchTimer.current = setTimeout(() => update({ q: value.trim(), page: "" }), 250);
+    // A saved view applied while typing wins: the pending search is then out of date.
+    const replacedAt = url.replacements();
+    searchTimer.current = setTimeout(() => {
+      if (url.replacements() === replacedAt) update({ q: value.trim(), page: "" });
+    }, 250);
   }
   // Any change of filter starts again from the first page.
   const filter = (changes: Record<string, string>) => update({ ...changes, page: "" });
@@ -197,13 +201,12 @@ export function WorkQueuePage() {
         </p>
       </header>
 
-      <div role="tablist" aria-label="Queue" className="mt-4 flex flex-wrap gap-1 border-b">
+      <nav aria-label="Queue tabs" className="mt-4 flex flex-wrap gap-1 border-b">
         {tabs.data?.map((t) => (
           <button
             key={t.key}
             type="button"
-            role="tab"
-            aria-selected={t.key === tab}
+            aria-current={t.key === tab ? "page" : undefined}
             onClick={() => update({ tab: t.key === DEFAULT_TAB ? "" : t.key, page: "" })}
             className={
               t.key === tab
@@ -214,7 +217,7 @@ export function WorkQueuePage() {
             {t.label} <span className="text-faint tabular-nums">{t.count}</span>
           </button>
         ))}
-      </div>
+      </nav>
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <div className="relative w-full sm:w-64">

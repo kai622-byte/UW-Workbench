@@ -21,7 +21,7 @@ import {
   type SortingState,
 } from "@tanstack/react-table";
 import { ArrowDown, ArrowUp, ArrowUpDown, Columns3, Download, X } from "lucide-react";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -241,7 +241,7 @@ export function SavedViews({ screen, url }: { screen: ViewScreen; url: UrlState 
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState("");
   const save = useMutation({
-    mutationFn: () => api.saveView(screen, name.trim(), url.all()),
+    mutationFn: () => api.saveView(screen, name.trim(), viewState(url.all())),
     onSuccess: () => {
       setNaming(false);
       setName("");
@@ -249,7 +249,7 @@ export function SavedViews({ screen, url }: { screen: ViewScreen; url: UrlState 
     },
   });
   const remove = useMutation({ mutationFn: api.deleteView, onSuccess: () => void refresh() });
-  const current = views.data?.find((view) => sameState(view.state, url.all()));
+  const current = views.data?.find((view) => sameState(view.state, viewState(url.all())));
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -315,6 +315,13 @@ export function SavedViews({ screen, url }: { screen: ViewScreen; url: UrlState 
   );
 }
 
+/** What a view keeps: everything but the page, which belongs to the moment, not the view. */
+function viewState(state: Record<string, string>): Record<string, string> {
+  const { page: _page, ...kept } = state;
+  void _page;
+  return kept;
+}
+
 function sameState(a: Record<string, string>, b: Record<string, string>): boolean {
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
   return [...keys].every((key) => (a[key] ?? "") === (b[key] ?? ""));
@@ -333,6 +340,10 @@ export function Pager({
   onPage: (page: number) => void;
 }) {
   const pages = Math.max(1, Math.ceil(total / pageSize));
+  // The list may have shrunk under a page that no longer exists: go to the last one.
+  useEffect(() => {
+    if (page > pages) onPage(pages);
+  }, [page, pages, onPage]);
   if (pages === 1) return null;
   const first = (page - 1) * pageSize + 1;
   const last = Math.min(total, page * pageSize);

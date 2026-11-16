@@ -140,6 +140,7 @@ def test_detail_matches_the_ground_truth(
         for b in loc.buildings
     )
     assert float(body["total_insured_value"]) == float(tiv)
+    assert float(body["known_insured_value"]) == float(tiv)
     assert sum(body["fact_counts"].values()) > 0
 
 
@@ -242,3 +243,40 @@ def test_another_organisations_submission_is_invisible(
 def test_unknown_submission_is_404(client: TestClient, sign_in: SignIn) -> None:
     response = client.get(f"/api/submissions/{uuid.uuid4()}", headers=sign_in("priya"))
     assert response.status_code == 404
+
+
+def test_an_unknown_building_value_makes_the_total_unknown(
+    client: TestClient, sign_in: SignIn, db: Session
+) -> None:
+    """Contract decision P31: a missing value is never added as zero."""
+    from app.models import Building, Location
+
+    building = db.scalars(select(Building).join(Location)).first()
+    assert building is not None
+    known = building.known_insured_value - (building.contents_value or 0)
+    building.contents_value = None
+    db.flush()
+    submission_id = db.get_one(Location, building.location_id).submission_id
+    body = client.get(f"/api/submissions/{submission_id}", headers=sign_in("priya")).json()
+    assert body["total_insured_value"] is None
+    assert float(body["known_insured_value"]) >= float(known)
+    shown = next(
+        b for loc in body["locations"] for b in loc["buildings"] if b["id"] == str(building.id)
+    )
+    assert shown["total_insured_value"] is None
+    assert float(shown["known_insured_value"]) == float(known)
+
+
+def test_a_submission_without_buildings_has_no_insured_value(
+    client: TestClient, sign_in: SignIn, db: Session
+) -> None:
+    from app.models import Location
+    from sqlalchemy import delete
+
+    submission = db.scalars(select(Submission)).first()
+    assert submission is not None
+    db.execute(delete(Location).where(Location.submission_id == submission.id))
+    db.flush()
+    body = client.get(f"/api/submissions/{submission.id}", headers=sign_in("priya")).json()
+    assert body["total_insured_value"] is None
+    assert body["known_insured_value"] == "0"

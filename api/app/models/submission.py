@@ -315,12 +315,19 @@ class Building(Base, IdMixin, TenantMixin, TimestampMixin):
     location: Mapped[Location] = relationship(back_populates="buildings")
 
     @property
-    def total_insured_value(self) -> Decimal:
-        return (
-            (self.building_value or Decimal(0))
-            + (self.contents_value or Decimal(0))
-            + (self.business_income_value or Decimal(0))
-        )
+    def total_insured_value(self) -> Decimal | None:
+        """Known only when all three values are given (contract decision P31); a value
+        that was not given is unknown, never zero."""
+        parts = (self.building_value, self.contents_value, self.business_income_value)
+        if any(part is None for part in parts):
+            return None
+        return sum((part for part in parts if part is not None), Decimal(0))
+
+    @property
+    def known_insured_value(self) -> Decimal:
+        """The sum of the values that were given: shown as "at least" when one is missing."""
+        parts = (self.building_value, self.contents_value, self.business_income_value)
+        return sum((part for part in parts if part is not None), Decimal(0))
 
 
 class LiabilityExposure(Base, IdMixin, TenantMixin, TimestampMixin):

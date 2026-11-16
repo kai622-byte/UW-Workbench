@@ -38,9 +38,9 @@ test("an underwriter sees the seeded work queue and a submission", async ({
   await signIn(page, "Priya Venkataraman");
   await page.getByRole("link", { name: "Work queue" }).click();
   // The queue opens on what is ready to work; every tab says how many it holds.
-  await expect(page.getByRole("tab", { name: /^To work \d+$/ })).toHaveAttribute(
-    "aria-selected",
-    "true",
+  await expect(page.getByRole("button", { name: /^To work \d+$/ })).toHaveAttribute(
+    "aria-current",
+    "page",
   );
   await page.getByRole("row").nth(1).getByRole("link").first().click();
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
@@ -63,7 +63,7 @@ test("a value is confirmed on the review screen", async ({ page }) => {
   await signIn(page, "Dexter Lindgren");
   await page.getByRole("link", { name: "Work queue" }).click();
   // Newly arrived submissions still have values waiting to be confirmed.
-  await page.getByRole("tab", { name: /^Arriving \d+$/ }).click();
+  await page.getByRole("button", { name: /^Arriving \d+$/ }).click();
   await page.getByRole("row").nth(1).getByRole("link").first().click();
   await page
     .getByRole("link", { name: "Review values against their source" })

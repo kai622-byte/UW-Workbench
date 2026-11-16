@@ -182,8 +182,8 @@ export function SubmissionPage() {
                   >
                     <span>{topic.label}</span>
                     {why && (
-                      <Marked kind="waiting" className="text-xs">
-                        <span className="sr-only">{why}</span>
+                      <Marked kind="waiting" className="text-xs text-muted-foreground">
+                        {why}
                       </Marked>
                     )}
                   </button>
