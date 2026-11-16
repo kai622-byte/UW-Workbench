@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Check, Pencil, RefreshCw } from "lucide-react";
-import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
 
-import { SheetViewer } from "@/components/review/SheetViewer";
+import { DocumentView } from "@/components/DocumentView";
 import { StageBadge } from "@/components/StageBadge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,11 +22,6 @@ import { CONFIDENCE_HELP, lowNote, percent, SLOT_NAMES } from "@/lib/confidence"
 import { formatDateTime, formatValue, label } from "@/lib/format";
 import { attentionMark, findingMark, runMark } from "@/lib/status";
 import { cn } from "@/lib/utils";
-
-// The PDF renderer is large; load it only when a PDF is opened.
-const PdfViewer = lazy(() =>
-  import("@/components/review/PdfViewer").then((module) => ({ default: module.PdfViewer })),
-);
 
 type Filter = "all" | "attention" | "document";
 const DOCUMENT_TYPES: DocumentType[] = ["application", "statement_of_values", "loss_run", "other"];
@@ -243,10 +238,10 @@ export function ReviewPage() {
               )}
               <div className="min-h-0 flex-1 overflow-auto border-t">
                 {active && (
-                  <DocumentBody
+                  <DocumentView
                     key={active.id}
                     document={active}
-                    fact={pointsAtActive}
+                    place={pointsAtActive}
                     anchors={anchors}
                   />
                 )}
@@ -434,58 +429,6 @@ function DocumentBar(props: {
         />
       )}
     </div>
-  );
-}
-
-function DocumentBody(props: { document: DocumentInfo; fact: Fact | null; anchors: string[] }) {
-  const { document, fact, anchors } = props;
-  const content = useQuery({
-    queryKey: ["document-content", document.id],
-    queryFn: () => api.documentContent(document.id),
-    enabled: document.format === "pdf",
-    staleTime: Infinity,
-  });
-  const sheets = useQuery({
-    queryKey: ["document-sheets", document.id],
-    queryFn: () => api.documentSheets(document.id),
-    enabled: document.format === "spreadsheet",
-    staleTime: Infinity,
-  });
-  const highlight = useMemo(
-    () =>
-      fact?.page && fact.quote ? { page: fact.page, quote: fact.quote, anchors } : null,
-    [fact, anchors],
-  );
-  const error = content.error ?? sheets.error;
-  if (error) {
-    return (
-      <Notice kind="failed" role="alert" className="p-4">
-        {error.message}
-      </Notice>
-    );
-  }
-  if (document.format === "pdf") {
-    if (!content.data) return <p className="p-4 text-muted-foreground">
-        <Working>Loading document…</Working>
-      </p>;
-    return (
-      <Suspense fallback={<p className="p-4 text-muted-foreground">
-        <Working>Loading document…</Working>
-      </p>}>
-        <PdfViewer data={content.data} highlight={highlight} />
-      </Suspense>
-    );
-  }
-  if (document.format === "spreadsheet") {
-    if (!sheets.data) return <p className="p-4 text-muted-foreground">
-        <Working>Loading workbook…</Working>
-      </p>;
-    return <SheetViewer sheets={sheets.data} cell={fact?.cell ?? null} />;
-  }
-  return (
-    <p className="p-4 text-muted-foreground">
-      {document.filename} is stored unchanged, but files of this kind cannot be shown here.
-    </p>
   );
 }
 

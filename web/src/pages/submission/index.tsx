@@ -3,14 +3,14 @@ import { FileText } from "lucide-react";
 import { Link, useParams } from "react-router";
 
 import { StageBadge } from "@/components/StageBadge";
-import { Marked, Notice, Working } from "@/components/ui/marks";
+import { Marked, Notice, Tag, Working } from "@/components/ui/marks";
 import { api, type SubmissionDetail } from "@/lib/api";
 import { formatDate, formatDuration, label } from "@/lib/format";
 import { useUrlState } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 
 import { useAssignment } from "./assignment";
-import { address, CoveragesTopic, FILE_CARDS, InsuredTopic } from "./file";
+import { address, CoveragesTopic, FILE_CARDS, InsuredTopic, VehiclesTopic } from "./file";
 import { DocumentsPanel, ExposuresPanel, LocationsPanel, LossesPanel } from "./intake";
 import { BackLink, byKey, type OverviewCard, type PanelProps, type Topic } from "./shared";
 import { ActivityPanel } from "./submission";
@@ -42,6 +42,12 @@ const TOPICS: Topic[] = byKey([
   { key: "overview", label: "Overview", content: Overview },
   { key: "insured", label: "Insured", content: InsuredTopic },
   { key: "coverages", label: "Coverages", content: CoveragesTopic },
+  {
+    key: "vehicles",
+    label: "Vehicles",
+    content: VehiclesTopic,
+    hasData: (s) => s.vehicle_groups.length > 0,
+  },
   {
     key: "liability_classes",
     label: "Liability classes",
@@ -121,6 +127,7 @@ export function SubmissionPage() {
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-xl tracking-tight">{s.insured.legal_name}</h1>
             <StageBadge stage={s.stage} label={s.stage_label} />
+            {s.is_renewal && <Tag>Renewal</Tag>}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Link

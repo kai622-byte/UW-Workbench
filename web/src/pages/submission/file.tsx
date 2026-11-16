@@ -9,7 +9,7 @@ import { Link } from "react-router";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Marked, NoticeList, Tag } from "@/components/ui/marks";
-import type { SubmissionDetail } from "@/lib/api";
+import type { Line, SubmissionDetail } from "@/lib/api";
 import { formatDate, formatDateTime, formatMoney, label } from "@/lib/format";
 import { attentionMark } from "@/lib/status";
 
@@ -24,6 +24,25 @@ export function address(s: SubmissionDetail): string | null {
     .join(", ");
 }
 
+const INDUSTRY_MISSING: Record<NonNullable<SubmissionDetail["industry_missing"]>, string> = {
+  no_sic_code: "Unknown: no SIC code",
+  not_in_mapping: "Unknown: the SIC code is not in the appetite guide",
+  no_appetite_version: "Not known until an appetite guide is approved",
+};
+
+/** The industry type the SIC code maps to, with its segment, or why there is none. */
+function IndustryWords({ submission: s }: { submission: SubmissionDetail }) {
+  if (s.industry_type) {
+    return (
+      <>
+        {s.industry_type.name}
+        <span className="text-faint"> · {s.industry_type.segment}</span>
+      </>
+    );
+  }
+  return <span className="text-faint">{INDUSTRY_MISSING[s.industry_missing ?? "no_sic_code"]}</span>;
+}
+
 function InsuredFields({ submission: s }: { submission: SubmissionDetail }) {
   const where = address(s);
   return (
@@ -33,7 +52,11 @@ function InsuredFields({ submission: s }: { submission: SubmissionDetail }) {
         {s.insured.dba && <span className="block text-xs text-faint">doing business as {s.insured.dba}</span>}
       </Field>
       <Field name="Address">{where ?? <span className="text-faint">Not yet read</span>}</Field>
-      <Field name="Industry">
+      <Field name="Industry type">
+        <IndustryWords submission={s} />
+      </Field>
+      <Field name="SIC code">{s.insured.sic_code ?? <span className="text-faint">Unknown</span>}</Field>
+      <Field name="Nature of business">
         {s.insured.industry_description ?? <span className="text-faint">Unknown</span>}
         <span className="block text-xs text-faint">NAICS {s.insured.industry_code ?? "unknown"}</span>
       </Field>
@@ -66,33 +89,58 @@ export function InsuredTopic({ submission }: PanelProps) {
   );
 }
 
-/** Each requested line with what the broker asked for on it. */
+/** What the broker asked for on one line, in words; "not given" where a value is absent. */
+function coverageWords(s: SubmissionDetail, line: Line): string[] {
+  const c = s.requested_coverage;
+  const money = (value: string | undefined, what: string) =>
+    value ? `${formatMoney(value)} ${what}` : null;
+  const parts: (string | null)[] =
+    line === "general_liability"
+      ? [
+          money(c.general_liability?.each_occurrence, "each occurrence"),
+          money(c.general_liability?.general_aggregate, "aggregate"),
+          money(c.general_liability?.products_aggregate, "products"),
+          money(c.general_liability?.deductible, "deductible"),
+        ]
+      : line === "commercial_auto"
+        ? [money(c.commercial_auto?.liability_limit, "liability limit")]
+        : line === "workers_compensation"
+          ? [money(c.workers_compensation?.employers_liability_limit, "employers liability")]
+          : line === "excess"
+            ? [money(c.excess?.limit, "excess limit")]
+            : [
+                money(c.property?.deductible, "deductible"),
+                c.property?.valuation ? label(c.property.valuation).toLowerCase() : null,
+              ];
+  return parts.filter((p): p is string => p !== null);
+}
+
+function governingState(s: SubmissionDetail, line: Line): string | undefined {
+  return s.requested_coverage[line]?.governing_state;
+}
+
+/** Each requested line with what the broker asked for on it and its governing state. */
 function CoverageList({ submission: s }: { submission: SubmissionDetail }) {
-  const coverage = s.requested_coverage;
   return (
     <ul className="space-y-3">
-      {s.lines.map((line) => (
-        <li key={line}>
-          <p>{label(line)}</p>
-          <p className="text-muted-foreground">
-            {line === "general_liability" && coverage.general_liability ? (
-              <>
-                {formatMoney(coverage.general_liability.each_occurrence)} each occurrence,{" "}
-                {formatMoney(coverage.general_liability.general_aggregate)} aggregate,{" "}
-                {formatMoney(coverage.general_liability.products_aggregate)} products,{" "}
-                {formatMoney(coverage.general_liability.deductible)} deductible
-              </>
-            ) : line === "property" && coverage.property ? (
-              <>
-                {formatMoney(coverage.property.deductible)} deductible,{" "}
-                {label(coverage.property.valuation).toLowerCase()}
-              </>
-            ) : (
-              <span className="text-faint">Limits not yet read</span>
-            )}
-          </p>
-        </li>
-      ))}
+      {s.lines.map((line) => {
+        const words = coverageWords(s, line);
+        const state = governingState(s, line);
+        return (
+          <li key={line}>
+            <p>
+              {label(line)}
+              <span className="text-faint">
+                {" "}
+                · governing state {state ?? <span>unknown</span>}
+              </span>
+            </p>
+            <p className="text-muted-foreground">
+              {words.length ? words.join(", ") : <span className="text-faint">Limits unknown</span>}
+            </p>
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -142,8 +190,8 @@ function InsuredCard({ submission: s }: PanelProps) {
         <p>{s.insured.legal_name}</p>
         <p className="text-muted-foreground">{address(s) ?? "Address not yet read"}</p>
         <p className="text-muted-foreground">
-          {s.insured.industry_description ?? "Industry unknown"}
-          <span className="text-faint"> · NAICS {s.insured.industry_code ?? "unknown"}</span>
+          <IndustryWords submission={s} />
+          <span className="text-faint"> · SIC {s.insured.sic_code ?? "unknown"}</span>
         </p>
         <p className="text-muted-foreground">
           Revenue{" "}
@@ -169,7 +217,7 @@ function CoveragesCard({ submission }: PanelProps) {
 
 /** What the checks across documents found: values that disagree, totals that do not add up. */
 function ConflictsCard({ submission: s }: PanelProps) {
-  const count = s.attention.length;
+  const count = s.conflict_count;
   return (
     <Card>
       <CardHeader>
@@ -228,6 +276,37 @@ function InsuredValuesCard({ submission: s }: PanelProps) {
         <p className="text-muted-foreground">
           {s.locations.length} premises, {buildings} building{buildings === 1 ? "" : "s"}
         </p>
+      </CardContent>
+    </Card>
+  );
+}
+
+export function VehiclesTopic({ submission: s }: PanelProps) {
+  const total = s.vehicle_groups.reduce((n, g) => n + g.count, 0);
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Vehicles</CardTitle>
+        <span className="text-xs text-muted-foreground">
+          {total} vehicle{total === 1 ? "" : "s"} in {s.vehicle_groups.length} group
+          {s.vehicle_groups.length === 1 ? "" : "s"}
+        </span>
+      </CardHeader>
+      <CardContent>
+        <ul className="space-y-2">
+          {s.vehicle_groups.map((g) => (
+            <li key={g.id} className="flex flex-wrap items-baseline justify-between gap-2">
+              <span>
+                {label(g.vehicle_type)}
+                {g.truck_size && <span className="text-muted-foreground"> · {label(g.truck_size)}</span>}
+              </span>
+              <span className="text-muted-foreground">
+                {g.radius ? `${label(g.radius)} radius` : <span className="text-faint">Radius unknown</span>}
+                <span className="ml-3 tabular-nums text-foreground">{g.count}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
       </CardContent>
     </Card>
   );

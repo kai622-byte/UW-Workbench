@@ -16,7 +16,7 @@ export const EMAIL_STATUS_MARK: Record<EmailStatus, MarkKind | null> = {
 
 // Things that stop work until something changes, rather than wait on a decision.
 const HELD = new Set(["model_unavailable", "extraction_unavailable", "uncertain_reading"]);
-const FAILED = new Set(["model_error", "extraction_failed"]);
+const FAILED = new Set(["model_error", "extraction_failed", "listener_failed"]);
 
 /** A reason something waits for a person (an email's or a submission's `attention`). */
 export function attentionMark(item: Pick<Finding, "code">): MarkKind {

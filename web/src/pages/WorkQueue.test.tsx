@@ -41,6 +41,13 @@ function row(n: number, overrides: Partial<SubmissionListItem> = {}): Submission
     assigned_underwriter: null,
     waiting_on_broker_since: null,
     waiting_reason: null,
+    is_renewal: false,
+    industry_type: null,
+    industry_missing: "no_appetite_version",
+    score: null,
+    score_state: null,
+    tier: null,
+    reasons: [],
     ...overrides,
   };
 }

@@ -27,6 +27,7 @@ const submission: SubmissionDetail = {
     annual_revenue: "4100000",
     annual_payroll: null,
     employees: 40,
+    sic_code: "7642",
   },
   broker: { id: "b1", name: "Aldergate Risk Partners", appointed: true, city: "Tulsa", state: "OK" },
   producer: null,
@@ -40,6 +41,13 @@ const submission: SubmissionDetail = {
   assigned_underwriter: null,
   waiting_on_broker_since: "2026-11-12T09:00:00Z",
   waiting_reason: "Asked for loss runs",
+  is_renewal: true,
+  industry_type: { key: "restaurants", name: "Restaurants", segment: "Hospitality" },
+  industry_missing: null,
+  score: null,
+  score_state: null,
+  tier: null,
+  reasons: [],
   prior_carrier: null,
   originating_email: null,
   requested_coverage: {
@@ -48,6 +56,7 @@ const submission: SubmissionDetail = {
       general_aggregate: "2000000",
       products_aggregate: "2000000",
       deductible: "0",
+      governing_state: "GA",
     },
   },
   total_insured_value: null,
@@ -55,6 +64,11 @@ const submission: SubmissionDetail = {
   locations: [],
   liability_exposures: [],
   losses: [],
+  vehicle_groups: [],
+  loss_periods: [],
+  conflict_count: 1,
+  custom_values: {},
+  renewal_of_submission_id: null,
   fact_counts: { proposed: 12, confirmed: 0, overridden: 0 },
   attention: [
     { code: "values_disagree", severity: "warning", message: "Revenue differs", fields: [] },
@@ -106,6 +120,8 @@ describe("the submission file", () => {
     const topics = screen.getByRole("navigation", { name: "Topics" });
     expect(screen.getByRole("button", { name: "Premises" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Loss runs" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Vehicles" })).toBeDisabled();
+    expect(screen.getByText("Renewal")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Files/ })).toHaveTextContent("1 thing to check");
     expect(topics).toBeInTheDocument();
   });
@@ -118,13 +134,15 @@ describe("the submission file", () => {
     const region = screen.getByRole("region", { name: "Insured" });
     expect(region).toHaveTextContent("00-1234567");
     expect(region).toHaveTextContent("Annual payrollUnknown");
+    expect(region).toHaveTextContent("Industry typeRestaurants · Hospitality");
+    expect(region).toHaveTextContent("SIC code7642");
   });
 
   it("opens the topic the address names", async () => {
     renderFile("/submissions/s1?topic=coverages");
-    expect(await screen.findByRole("region", { name: "Coverages" })).toHaveTextContent(
-      "$1,000,000 each occurrence",
-    );
+    const region = await screen.findByRole("region", { name: "Coverages" });
+    expect(region).toHaveTextContent("$1,000,000 each occurrence");
+    expect(region).toHaveTextContent("General liability · governing state GA");
   });
 });
 
