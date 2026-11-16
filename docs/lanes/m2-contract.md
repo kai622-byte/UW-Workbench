@@ -18,7 +18,7 @@ The work queue has its tabs with counts and a search. A submission opens as a fi
 ## What it builds
 
 **Schema and vocabularies**
-- One migration (0007) for everything in sections 4.1 and 4.2 of the contract. Autogenerate, then read and edit by hand. Rows in `rated` or `quoted` become `ready_for_rating`. `loss.paid` and `loss.reserved` become nullable; a claim whose fact for the amount is absent gets an empty amount, not zero.
+- Migrations for everything in sections 4.1 and 4.2 of the contract. As built: 0007 (the new stage, waiting on the broker, saved views), 0008 (every other record and the widened vocabularies), 0009 (one current score, evaluation and summary per submission; claim amounts that were a default zero become missing). Autogenerate, then read and edit by hand. Rows in `rated` or `quoted` become `ready_for_rating`. `loss.paid` and `loss.reserved` become nullable; a claim whose fact for the amount is absent gets an empty amount, not zero.
 - The database refuses an `approval` row whose `decided_by_user_id` equals its `submitted_by_user_id`, and a second `approved` version of one kind.
 - Vocabularies in `app/enums.py`. Models in `app/models/`, one file per group in section 4.2. `test_schema.py` keeps passing.
 
@@ -87,3 +87,7 @@ Stage routes, actions, evaluation, scoring, matching, the topics that need them:
 ## Report at the end
 
 Test results; screenshots of the queue and the submission file under `.context/`; what Codex found and what was fixed; anything in the contract document that turned out wrong, corrected in the same branch.
+
+## As built (16 November 2026)
+
+Parts 1 and 2 are on the branch `kai622-byte/m2-contract` (pull request #9), each reviewed by Codex and its findings fixed. Part 3 (the synthetic world from the owner's two workbooks, the derived rules files, the five lines and their triage fields in the generator, the closed history, the seed stopping at "extracted") is still to do. Until it is done, the seeded book has no SIC codes, governing states or vehicles, so those show as unknown; and the seed still writes later stages by hand.
