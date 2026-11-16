@@ -36,7 +36,8 @@ def _log_to_stderr() -> None:
     the container's log at INFO, beside uvicorn's. Without this they were dropped."""
     workbench = logging.getLogger("app")
     workbench.setLevel(logging.INFO)
-    if not workbench.handlers:
+    # Only when nothing else writes them out (pytest, for one, has its own handlers).
+    if not workbench.handlers and not logging.getLogger().handlers:
         handler = logging.StreamHandler()
         handler.setFormatter(logging.Formatter("%(levelname)s:     %(name)s: %(message)s"))
         workbench.addHandler(handler)
