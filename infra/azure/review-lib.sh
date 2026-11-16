@@ -103,10 +103,19 @@ gate_lock() {
   az storage blob upload --account-name "$AZURE_STORAGE_ACCOUNT" --auth-mode login \
     --container-name locks --name gate-return-addresses --data "" --overwrite false \
     --only-show-errors >/dev/null 2>&1 || true
+  local out
   for _ in $(seq 1 60); do
-    if LEASE=$(az storage blob lease acquire --account-name "$AZURE_STORAGE_ACCOUNT" --auth-mode login \
-      --container-name locks --blob-name gate-return-addresses --lease-duration 60 -o tsv 2>/dev/null); then
+    if out=$(az storage blob lease acquire --account-name "$AZURE_STORAGE_ACCOUNT" --auth-mode login \
+      --container-name locks --blob-name gate-return-addresses --lease-duration 60 -o tsv \
+      --only-show-errors 2>&1); then
+      LEASE="$out"
       return 0
+    fi
+    # Wait only while another build holds it; anything else (no permission) is an error.
+    if ! grep -qiE "LeaseAlreadyPresent|already a lease present" <<<"$out"; then
+      echo "Could not take the gate's lock: $out" >&2
+      echo "(Whoever runs this needs Storage Blob Data Contributor on $AZURE_STORAGE_ACCOUNT.)" >&2
+      return 1
     fi
     sleep 5
   done

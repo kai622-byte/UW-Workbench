@@ -130,12 +130,13 @@ The test set is 72 documents from 24 synthetic submissions (2,710 labelled value
 
 ## Review links
 
-Each milestone can be opened at its own permanent link on Azure, on a phone or laptop, with nothing to install. Earlier milestones keep working at their own links, so versions can be compared side by side.
+`main` has a standing link on Azure, and each lane in progress has its own, to open on a phone or laptop with nothing to install. Every link is behind a gate: you sign in with your Microsoft account first, and only the accounts named in `infra/azure/setup-review-gate.sh` get through.
 
-- **What you see.** The workbench with the 50 seeded synthetic submissions. The milestone 1 link also takes in the nine sample broker emails on its first start and reads them with Claude, so the review screen has real extracted documents to look at. Sign in by picking any of the synthetic users above; there is no password. Never real data.
+- **What you see.** After the gate, the workbench with the 50 seeded synthetic submissions. The `main` link also takes in the sample broker emails on its first start and reads them with Claude, so the review screen has real extracted documents to look at. Then pick any of the synthetic users above; there is no second password. Never real data.
 - **It sleeps when nobody uses it.** The first visit after a quiet spell takes up to a minute while it wakes; after that it is quick.
-- **Where the link appears.** Every push to a milestone branch (`m1-intake-extraction`, `m2-…`) publishes that milestone at `uw-workbench-m1`, `uw-workbench-m2` and so on. The link is shown at the top of the GitHub Actions run ("Review link"), and Claude posts it in the conversation.
-- **A green build means a working link.** After publishing, the build wakes the link and checks that it answers, that its database and document storage work, and that a demo user can sign in. Then it starts a throwaway copy (same images, its own empty database, no API key), runs the browser tests in `web/e2e` against it, and deletes it. The tests never touch what you are reviewing.
+- **Where the link appears.** Every push to `main` updates `uw-workbench-main`; every push to a lane's branch (`m2a-clearance`, or `kai622-byte/m2a-clearance` as Conductor names it) updates `uw-workbench-m2a`. Deleting the branch removes its link, database, document folder and any mailbox job. The link is shown in the GitHub Actions run summary ("Review link"), and Claude posts it in the conversation.
+- **The model key** goes only to the links named in the `REVIEW_MODEL_KEY_LINKS` repository variable (`main` when unset; a lane is added when its work order says it calls the model). Test copies never get it.
+- **A green build means a working link behind a working gate.** A new version is started beside the running one, reachable only from the build's own address; the build checks through the gate that it answers, that its database and document storage work and that a demo user can sign in, and that a request without a gate session is refused. Only then does it take the traffic and open to the internet. If a check fails, the previous version keeps running. Then the build starts a throwaway copy (same images, its own empty database, no gate, no API key, reachable only from the build), runs the browser tests in `web/e2e` against it, and deletes it. The tests never touch what you are reviewing.
 
 ### Setting it up, once
 
@@ -148,7 +149,8 @@ Each milestone can be opened at its own permanent link on Azure, on a phone or l
    ```
 
    It takes about 15 minutes, mostly creating the database. Near the middle it asks for an Anthropic API key: use a separate key with a low monthly spending limit, because anyone with a link can make it read documents. Press Enter to skip; emails are then stored and wait for a person, and you can add a key later with the command the run summary shows.
-3. Tell Claude it has finished. The next push publishes the link.
+3. Name who may open the links: `GATE_USERS="you@example.com" infra/azure/setup-review-gate.sh` (signed in to Azure and GitHub as the directory's owner). Run it again to change the list or renew its secret (`ROTATE_SECRET=1`, yearly).
+4. Tell Claude it has finished. The next push publishes the link.
 
 The script is safe to run again: it reuses what exists. It handles a new Azure account, where the smallest database size is not offered in every region, and where a failed attempt can hold a server name for a while.
 
@@ -167,9 +169,9 @@ After the setup above, run `infra/azure/setup-mailbox.sh` in Cloud Shell, the sa
 | Image registry (Basic) | About $5 a month |
 | Document storage, Key Vault, logs | A few cents a month |
 | Mailbox check every 2 minutes, if connected | About $0–2 a month (a 2-minute check, mostly within the free allowance) |
-| Anthropic, if a key is saved | Very roughly $5 to $10 once per milestone for the sample emails, and $0.50 to $1 per email you upload. Not yet measured |
+| Anthropic, if a key is saved | Very roughly $5 to $10 once on the `main` link for the sample emails, and $0.50 to $1 per email you upload. Not yet measured |
 
-So about $21 a month for Azure, whatever the number of milestones. Delete the resource group `uw-workbench-review` to stop all of it.
+So about $21 a month for Azure, whatever the number of links. Delete the resource group `uw-workbench-review` to stop all of it.
 
 ### How it is protected
 
@@ -177,9 +179,9 @@ So about $21 a month for Azure, whatever the number of milestones. Delete the re
 - The mailbox app can read and move mail in the one submissions mailbox only, and has no permission anywhere else in the tenant; its secret is in Key Vault and only the scheduled check receives it.
 - The database password, the sign-in signing secret and the Anthropic key live in Azure Key Vault and reach the app as Container Apps secrets. They are never committed, and the build masks them in its logs.
 - Documents are kept in Azure Blob Storage, which the app reaches as its own Azure identity. Storage keys are switched off, so none exists to leak.
-- Anyone who has a link can open it and act as any demo user. The data is synthetic; the Anthropic key's spending limit bounds the cost. Restricting links to named Microsoft accounts comes in the foundation step (plan section 11, Step 1). Until then, public access to a link is switched off when it is not being reviewed.
+- Every link is gated by Azure's sign-in layer in front of both containers, on every path: only people assigned to the gate's app registration can sign in to it, and the link accepts only the accounts named. The build itself is allowed through with its own token, to check the link. Inside the gate, the workbench's own session travels in the `X-Workbench-Session` header. Test copies have no gate but answer only the build's address.
 
-Files: `infra/azure/setup-review-links.sh` (one-time setup), `infra/azure/setup-mailbox.sh` (connect the central mailbox), `infra/azure/deploy-review.sh` (publish one milestone), `infra/azure/remove-review.sh` (delete a throwaway copy), `.github/workflows/review-link.yml` (runs on every milestone push; skipped until setup has run), `web/Dockerfile.static` and `web/nginx.conf` (the web app as the link serves it).
+Files: `infra/azure/setup-review-links.sh` (one-time setup), `infra/azure/setup-review-gate.sh` (the gate and who may pass it), `infra/azure/setup-mailbox.sh` (connect the central mailbox), `infra/azure/deploy-review.sh` (publish one link), `infra/azure/recover-review.sh` (put a link back after a cancelled build), `infra/azure/remove-review.sh` (remove a lane's link or a throwaway copy), `infra/azure/review-lib.sh` (shared by those three), `.github/workflows/review-link.yml` (runs on pushes to `main` and lane branches, and on branch deletion; skipped until setup has run), `web/Dockerfile.static` and `web/nginx.conf` (the web app as the link serves it).
 
 ## Seed data
 
