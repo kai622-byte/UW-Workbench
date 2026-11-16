@@ -42,6 +42,7 @@ os.environ["EXTRACTION_PROVIDER_LOSS_RUNS"] = "builtin"
 import pytest
 from alembic import command
 from app import llm
+from app.auth.deps import SESSION_HEADER
 from app.db import get_db, get_engine
 from app.intake import pipeline
 from app.intake.jobs import get_scheduler
@@ -132,12 +133,12 @@ def email(first_name: str) -> str:
 
 @pytest.fixture
 def sign_in(client: TestClient) -> Callable[[str], dict[str, str]]:
-    """Sign in as a seeded user by first name; returns the Authorization header."""
+    """Sign in as a seeded user by first name; returns the session header."""
 
     def _sign_in(first_name: str) -> dict[str, str]:
         response = client.post("/api/auth/dev-login", json={"email": email(first_name)})
         assert response.status_code == 200, response.text
-        return {"Authorization": f"Bearer {response.json()['access_token']}"}
+        return {SESSION_HEADER: response.json()["access_token"]}
 
     return _sign_in
 

@@ -187,12 +187,15 @@ describe("WorkQueuePage", () => {
     expect(lastQueueRequest().get("underwriter_id")).toBeNull();
   });
 
-  it("sends the session token with every request", async () => {
+  it("sends the session token with every request, never as Authorization", async () => {
     renderQueue();
     await screen.findByText("Insured 1 LLC");
     const calls = vi.mocked(fetch).mock.calls;
     for (const [, init] of calls) {
-      expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer test-token");
+      const headers = new Headers(init?.headers);
+      expect(headers.get("X-Workbench-Session")).toBe("test-token");
+      // Authorization belongs to Azure's sign-in layer in front of the review links.
+      expect(headers.get("Authorization")).toBeNull();
     }
   });
 });
