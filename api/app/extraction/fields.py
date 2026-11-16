@@ -528,6 +528,13 @@ _SUBJECT_GROUPS: dict[str, tuple[Group, ...]] = {
 _CUSTOM = re.compile(r"^custom\.(?:([a-z_]+)\.)?([a-z0-9_]+)$")
 
 
+def custom_path(line: Line | None, spec: FieldSpec) -> Path:
+    """The schema path of an added field, built from its definition (`custom_field`):
+    ``custom.<key>`` on the submission, ``custom.<line>.<key>`` on a line."""
+    prefix = f"custom.{line.value}" if line else "custom"
+    return Path(Group(prefix, "Added field", False, (spec,)), None, spec)
+
+
 def parse_custom(path: str) -> tuple[Line | None, str] | None:
     """The line (or None for the submission) and key of an added field's path:
     ``custom.<key>`` or ``custom.<line>.<key>``. Whether the field exists is the

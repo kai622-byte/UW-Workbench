@@ -95,3 +95,51 @@ def test_a_delivered_quote_without_its_document_is_not_found(db: Session) -> Non
     values, findings = checks.check_result(None, None, result)
     assert values[0].evidence == Evidence.NOT_FOUND
     assert "evidence_not_found" in [f.code for f in findings]
+
+
+def test_a_delivery_fills_an_added_field_and_raises_its_conflicts(db: Session) -> None:
+    from app import facts
+    from app.enums import CustomFieldOrigin, CustomFieldScope, CustomFieldStatus, CustomFieldType
+    from app.models import CustomField
+
+    submission = db.scalars(select(Submission).where(Submission.stage == Stage.EXTRACTED)).first()
+    assert submission is not None
+    db.add(
+        CustomField(
+            organisation_id=submission.organisation_id,
+            key="liquor_share",
+            label="Share of sales from liquor",
+            type=CustomFieldType.NUMBER,
+            scope=CustomFieldScope.SUBMISSION,
+            status=CustomFieldStatus.ACTIVE,
+            origin=CustomFieldOrigin.MANUAL,
+        )
+    )
+    db.flush()
+    delivery = _delivery(db, submission)
+    name = submission.insured.legal_name
+    result = ExtractionResult(
+        provider="Ingestor",
+        version="2.1",
+        values=[
+            ExtractedValue(field="custom.liquor_share", value="55"),
+            ExtractedValue(field="custom.not_there", value="1"),
+            # The insured's name is already held from a document: this one differs.
+            ExtractedValue(field="insured.legal_name", value=f"{name} Holdings"),
+        ],
+    )
+    values, findings = checks.check_result(
+        None, None, result, lambda path: facts.custom_spec(db, submission.organisation_id, path)
+    )
+    assert "unknown_field" in [f.code for f in findings]
+    apply.apply(db, submission, apply.Source.delivered(delivery), values)
+    assert submission.custom_values["liquor_share"] == 55
+    conflicts = [a for a in submission.attention if a["code"] == "delivery_conflict"]
+    if db.scalar(
+        select(Fact).where(
+            Fact.subject_id == submission.insured_id,
+            Fact.field == "legal_name",
+            Fact.delivery_id.is_(None),
+        )
+    ):
+        assert conflicts and conflicts[0]["fields"] == ["insured.legal_name"]

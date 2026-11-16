@@ -16,6 +16,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import facts
 from app.enums import DocumentType, FactSource, FactStatus, Line
 from app.extraction import fields
 from app.intake.checks import CheckedValue, Finding
@@ -136,6 +137,10 @@ class _Writer:
                     if note not in existing.flags:
                         existing.flags = [*existing.flags, note]
                     self.result.conflicts += 1
+                    if self.source.kind == FactSource.DELIVERY:
+                        # Documents' disagreements are found by the checks across them;
+                        # a delivery's are raised here, for a person to settle.
+                        _delivery_conflict(self.submission, checked.path.text, note)
                 return False
             fact = existing
             self.result.updated += 1
@@ -218,6 +223,10 @@ def apply(
             w.write(submission.insured, "insured", name, name, checked)
         elif group is fields.SUBMISSION:
             w.write(submission, "submission", name, name, checked)
+        elif group.prefix == "custom" or group.prefix.startswith("custom."):
+            # An added field: its value lives in custom_values, its fact on the submission.
+            if w.write(submission, "submission", None, checked.path.text, checked):
+                facts.set_custom_value(submission, checked.path.text, checked.value)
         elif group in fields.COVERAGE_GROUPS:
             line = group.prefix.split(".", 1)[1]
             fact_field = f"requested_coverage.{line}.{name}"
@@ -417,6 +426,17 @@ def apply(
 
     db.flush()
     return w.result
+
+
+def _delivery_conflict(submission: Submission, path: str, note: str) -> None:
+    item = {
+        "code": "delivery_conflict",
+        "severity": "warning",
+        "message": f"{path}: {note}, which differs from the value already held",
+        "fields": [path],
+    }
+    if item not in submission.attention:
+        submission.attention = [*submission.attention, item]
 
 
 def _add_line(submission: Submission, line: Line) -> None:

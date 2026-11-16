@@ -72,6 +72,9 @@ def off() -> Iterator[None]:
 
 @event.listens_for(Session, "after_commit")
 def _after_commit(session: Session) -> None:
+    # A savepoint's commit is not the transaction's: wait for the outermost one.
+    if session.in_nested_transaction():
+        return
     items: list[Pending] = session.info.pop(_PENDING, [])
     for item in items:
         if mode == "inline":
@@ -82,6 +85,10 @@ def _after_commit(session: Session) -> None:
 
 @event.listens_for(Session, "after_rollback")
 def _after_rollback(session: Session) -> None:
+    # A savepoint rolling back keeps what is queued: a listener run for a change that did
+    # not happen finds nothing missing and does nothing; one never run is worse.
+    if session.in_nested_transaction():
+        return
     session.info.pop(_PENDING, None)
 
 

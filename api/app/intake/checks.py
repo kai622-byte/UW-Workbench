@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from decimal import Decimal
 from typing import Any, Literal
@@ -103,19 +104,26 @@ def _quote_shows_number(value: Decimal | int, quote: str) -> bool:
 
 
 def check_result(
-    document: StoredDocument | None, kind: DocumentType | None, result: ExtractionResult
+    document: StoredDocument | None,
+    kind: DocumentType | None,
+    result: ExtractionResult,
+    custom: Callable[[str], Path | None] | None = None,
 ) -> tuple[list[CheckedValue], list[Finding]]:
     """Validate one provider result. Returns the usable values and what was found wrong.
 
     For a document's reading, `document` is the file and `kind` its type, which limits the
     fields it may fill. For an outside delivery's values, both may be None: every field of
-    the schema is then allowed, and a value with no page or quote is unevidenced."""
+    the schema is then allowed, and a value with no page or quote is unevidenced.
+    `custom` resolves an added field's path (``custom.<key>``) to its schema path, so a
+    delivery can supply the fields the configuration owner added."""
     findings: list[Finding] = []
     checked: dict[str, CheckedValue] = {}
     evidence = _Evidence(document)
 
     for raw in result.values:
         path = fields.parse_path(raw.field, kind)
+        if path is None and custom is not None and raw.field.startswith("custom."):
+            path = custom(raw.field)
         if path is None:
             findings.append(
                 Finding(
@@ -337,7 +345,22 @@ def _statement_of_values(values: list[CheckedValue]) -> list[Finding]:
     buildings = _items(values, "buildings")
     stated = _single(values, "sov").get("total_insured_value")
     parts = ("building_value", "contents_value", "business_income_value")
-    added = sum((b.get(name, Decimal(0)) for b in buildings.values() for name in parts), Decimal(0))
+    known = all(b.get(name) is not None for b in buildings.values() for name in parts)
+    added = sum(
+        (b[name] for b in buildings.values() for name in parts if b.get(name) is not None),
+        Decimal(0),
+    )
+    if stated is not None and not known:
+        # Missing is not zero: a building without a value makes the total unknown.
+        return [
+            Finding(
+                "cannot_reconcile",
+                "warning",
+                "A building has no building, contents or business income value, so the stated "
+                "total cannot be reconciled",
+                ["sov.total_insured_value"],
+            )
+        ]
     if stated is None:
         return [
             Finding(

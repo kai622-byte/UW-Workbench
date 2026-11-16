@@ -212,7 +212,9 @@ def test_every_claim_needs_a_status_and_a_date(inbox: Inbox) -> None:
 
 def test_a_statement_of_values_must_add_up_to_its_stated_total(inbox: Inbox) -> None:
     sov = _documents(inbox, SHEETS)[1]
-    result = _result(sov, **{"buildings[0].contents_value": None})
+    contents = next(v for v in _result(sov).values if v.field == "buildings[0].contents_value")
+    wrong = str(Decimal(str(contents.value)) + 999)
+    result = _result(sov, **{"buildings[0].contents_value": {"value": wrong}})
     _, findings = checks.check_result(_stored(sov), DocumentType.STATEMENT_OF_VALUES, result)
     assert [f.code for f in findings if f.severity == "error"] == ["totals_disagree"]
 
@@ -345,3 +347,14 @@ def test_a_loss_run_that_does_not_add_up_is_reported_on_its_run(
     loss_run = next(d for d in email["documents"] if d["type"] == "loss_run")
     codes = {f["code"] for f in loss_run["latest_run"]["findings"]}
     assert "totals_disagree" in codes
+
+
+def test_a_building_without_a_value_means_the_statement_cannot_be_reconciled(
+    inbox: Inbox,
+) -> None:
+    """Missing is not zero: a building with no contents value makes the total unknown."""
+    sov = _documents(inbox, SHEETS)[1]
+    result = _result(sov, **{"buildings[0].contents_value": None})
+    _, findings = checks.check_result(_stored(sov), DocumentType.STATEMENT_OF_VALUES, result)
+    codes = [f.code for f in findings]
+    assert "cannot_reconcile" in codes and "totals_disagree" not in codes

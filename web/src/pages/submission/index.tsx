@@ -60,7 +60,13 @@ const TOPICS: Topic[] = byKey([
     content: LocationsPanel,
     hasData: (s) => s.locations.length > 0,
   },
-  { key: "loss_runs", label: "Loss runs", content: LossesPanel, hasData: (s) => s.losses.length > 0 },
+  {
+    key: "loss_runs",
+    label: "Loss runs",
+    content: LossesPanel,
+    // A loss run with no claims still says which years are covered.
+    hasData: (s) => s.losses.length > 0 || s.loss_periods.length > 0,
+  },
   {
     key: "files",
     label: "Files",

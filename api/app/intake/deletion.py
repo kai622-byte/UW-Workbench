@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.orm import Session
 
-from app import activity
+from app import activity, decisions
 from app.auth.permissions import Permission, has_permission
 from app.enums import EmailLinkRole, EmailStatus
 from app.intake.extraction_runs import refresh_submission
@@ -231,6 +231,8 @@ def _remove_documents(
         touched.setdefault(fact.subject_type, set()).add(fact.subject_id)
         if fact.subject_type in ("insured", "submission"):
             _clear_value(db, submission, fact)
+    # A decision that rested on a value the deleted documents gave may no longer hold.
+    decisions.facts_removed(db, list(facts))
     db.execute(
         delete(Fact).where(Fact.submission_id == submission.id, Fact.document_id.in_(documents))
     )

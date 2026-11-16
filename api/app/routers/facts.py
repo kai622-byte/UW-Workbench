@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app import activity, workflow
+from app import facts as facts_module
 from app.auth.deps import DbSession, require
 from app.auth.permissions import Permission
 from app.enums import Evidence, ExtractionSlot, FactSource, FactStatus
@@ -207,6 +208,9 @@ def _check(submission: Submission, user: User) -> None:
 
 def _set_typed_value(db: Session, fact: Fact, submission: Submission, value: Any) -> None:
     """Write a corrected value to the record the fact is about."""
+    if fact.subject_type == "submission" and fact.field.startswith("custom."):
+        facts_module.set_custom_value(submission, fact.field, value)
+        return
     if fact.subject_type == "submission" and fact.field.startswith("requested_coverage."):
         _, line, name = fact.field.split(".", 2)
         coverage = {k: dict(v) for k, v in (submission.requested_coverage or {}).items()}
@@ -293,6 +297,9 @@ def override_fact(
     fact, submission = _get_fact(db, user, fact_id)
     _check(submission, user)
     found = fields.spec_for_fact(fact.subject_type, fact.field)
+    if found is None and fact.field.startswith("custom."):
+        custom = facts_module.custom_spec(db, submission.organisation_id, fact.field)
+        found = (custom.group, custom.spec) if custom else None
     typed: Any = body.value
     if found is not None:
         try:

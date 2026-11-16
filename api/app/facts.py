@@ -45,6 +45,50 @@ _CUSTOM_TYPES: dict[CustomFieldType, fields.FieldType] = {
 }
 
 
+def custom_spec(db: Session, organisation_id: uuid.UUID, path: str) -> fields.Path | None:
+    """The schema path of an active added field, or None if `path` names none."""
+    parsed = fields.parse_custom(path)
+    if parsed is None:
+        return None
+    line, key = parsed
+    field_def = db.scalar(
+        select(CustomField).where(
+            CustomField.organisation_id == organisation_id,
+            CustomField.key == key,
+            CustomField.status == CustomFieldStatus.ACTIVE,
+        )
+    )
+    if field_def is None:
+        return None
+    if (field_def.scope == "line") != (line is not None):
+        return None
+    if field_def.line is not None and field_def.line != line:
+        return None
+    spec = fields.FieldSpec(
+        key,
+        _CUSTOM_TYPES[CustomFieldType(field_def.type)],
+        field_def.label,
+        choices=tuple(field_def.choices or ()),
+    )
+    return fields.custom_path(line, spec)
+
+
+def set_custom_value(submission: Submission, path: str, value: Any) -> None:
+    """Write an added field's typed value into `submission.custom_values`."""
+    parsed = fields.parse_custom(path)
+    if parsed is None:
+        return
+    line, key = parsed
+    values = {
+        k: (dict(v) if isinstance(v, dict) else v) for k, v in submission.custom_values.items()
+    }
+    if line:
+        values.setdefault(line.value, {})[key] = fields.to_json(value)
+    else:
+        values[key] = fields.to_json(value)
+    submission.custom_values = values
+
+
 def _existing(db: Session, submission: Submission, subject: str, subject_id: uuid.UUID,
               field: str) -> Fact | None:  # fmt: skip
     return db.scalar(

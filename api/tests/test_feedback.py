@@ -65,3 +65,22 @@ def test_feedback_on_nothing_is_refused(client: TestClient, sign_in: SignIn) -> 
         "verdict": "up",
     }
     assert client.put("/api/feedback", headers=sign_in("priya"), json=body).status_code == 404
+
+
+def test_a_submission_has_one_current_score(db: Session) -> None:
+    """The queue joins the current score: two would list the submission twice."""
+    import pytest
+    from sqlalchemy.exc import IntegrityError
+
+    first = _score(db)
+    db.add(
+        Score(
+            organisation_id=first.organisation_id,
+            submission_id=first.submission_id,
+            settings_version_id=first.settings_version_id,
+            state=ScoreState.NEEDS_INFORMATION,
+            tier=Tier.NONE,
+        )
+    )
+    with pytest.raises(IntegrityError):
+        db.flush()

@@ -275,3 +275,41 @@ def test_vehicle_groups_are_checked_when_added_by_hand(db: Session) -> None:
 def test_unknown_records_are_refused(db: Session) -> None:
     with pytest.raises(facts.ValueRefused):
         facts.add_record(db, _submission(db), "buildings", {}, _user(db))
+
+
+def test_a_savepoint_commit_runs_no_listener_until_the_transaction_commits(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ran: list[listeners.Pending] = []
+    monkeypatch.setattr(listeners, "mode", "inline")
+    monkeypatch.setattr(listeners, "run", ran.append)
+    monkeypatch.setattr(workflow, "STAGE_LISTENERS", ("tests.lane:on_stage",))
+    nested = db.begin_nested()
+    moves.move_stage(db, _submission(db), Stage.CLEARED, actor_label="clearance")
+    nested.commit()
+    assert ran == []
+    db.commit()
+    assert len(ran) == 1
+
+
+def test_a_deleted_fact_unsettles_the_decision_that_rested_on_it(db: Session) -> None:
+    submission = _submission(db, Stage.TRIAGED)
+    fact = _fact(db, submission)
+    decisions.record_basis(
+        db, submission, DecisionKind.TRIAGE, [("insured", submission.insured_id, fact.field)]
+    )
+    db.flush()
+    db.delete(fact)
+    db.flush()
+    assert [a["decision"] for a in submission.attention if a["code"] == "decision_may_not_hold"]
+
+
+def test_facts_removed_in_bulk_unsettle_decisions_too(db: Session) -> None:
+    submission = _submission(db, Stage.TRIAGED)
+    fact = _fact(db, submission)
+    decisions.record_basis(
+        db, submission, DecisionKind.CLEARANCE, [("insured", submission.insured_id, fact.field)]
+    )
+    db.flush()
+    decisions.facts_removed(db, [fact])
+    assert [a["decision"] for a in submission.attention if a["code"] == "decision_may_not_hold"]

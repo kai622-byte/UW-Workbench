@@ -67,7 +67,15 @@ class RuleEvaluation(Base, IdMixin, TenantMixin):
     """One run of a version's rules on a submission. Earlier runs are kept."""
 
     __tablename__ = "rule_evaluation"
-    __table_args__ = (Index("ix_rule_evaluation_current", "submission_id", "kind", "is_current"),)
+    __table_args__ = (
+        Index(
+            "uq_rule_evaluation_current",
+            "submission_id",
+            "kind",
+            unique=True,
+            postgresql_where=text("is_current"),
+        ),
+    )
 
     submission_id: Mapped[uuid.UUID] = _submission()
     version_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("config_version.id"))
@@ -103,7 +111,13 @@ class Score(Base, IdMixin, TenantMixin):
 
     __tablename__ = "score"
     __table_args__ = (
-        Index("ix_score_current", "submission_id", "is_current"),
+        # One current score per submission, so the queue lists each submission once.
+        Index(
+            "uq_score_current",
+            "submission_id",
+            unique=True,
+            postgresql_where=text("is_current"),
+        ),
         CheckConstraint("value IS NULL OR (value >= 0 AND value <= 100)", name="value_range"),
         CheckConstraint("(state = 'scored') = (value IS NOT NULL)", name="value_when_scored"),
     )
@@ -345,7 +359,14 @@ class SubmissionSummary(Base, IdMixin, TenantMixin):
     """The summary a model wrote, each sentence with the sources it cites."""
 
     __tablename__ = "submission_summary"
-    __table_args__ = (Index("ix_submission_summary_current", "submission_id", "is_current"),)
+    __table_args__ = (
+        Index(
+            "uq_submission_summary_current",
+            "submission_id",
+            unique=True,
+            postgresql_where=text("is_current"),
+        ),
+    )
 
     submission_id: Mapped[uuid.UUID] = _submission()
     sections: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)

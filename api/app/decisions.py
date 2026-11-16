@@ -39,7 +39,7 @@ DECISION_LABELS = {
 
 # Attention items that are not the checks' own, so intake keeps them when it rewrites
 # the checks' findings on a submission.
-KEPT_ATTENTION = {"decision_may_not_hold", "listener_failed"}
+KEPT_ATTENTION = {"decision_may_not_hold", "listener_failed", "delivery_conflict"}
 
 
 @dataclass(frozen=True)
@@ -187,9 +187,30 @@ def _flag_decisions(submission: Submission, bases: list[DecisionBasis], facts: l
         submission.attention = items
 
 
+class _Removed:
+    """A deleted fact, seen as its value becoming None."""
+
+    def __init__(self, fact: Fact) -> None:
+        self.submission_id = fact.submission_id
+        self.subject_type = fact.subject_type
+        self.subject_id = fact.subject_id
+        self.field = fact.field
+        self.status = fact.status
+        self.value = None
+
+
+def facts_removed(db: Session, facts: list[Fact]) -> None:
+    """Call before deleting facts in bulk (outside the ORM's unit of work), so decisions
+    that rested on them are flagged as for any other change."""
+    fact_changed(db, [(_Removed(f), f.value, False) for f in facts])  # type: ignore[misc]
+
+
 @event.listens_for(Session, "before_flush")
 def _watch_facts(session: Session, _context: Any, _instances: Any) -> None:
     changes: list[tuple[Fact, Any, bool]] = []
+    for fact in session.deleted:
+        if isinstance(fact, Fact):
+            changes.append((_Removed(fact), fact.value, False))  # type: ignore[arg-type]
     for fact in [*session.new, *session.dirty]:
         if not isinstance(fact, Fact):
             continue

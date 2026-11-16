@@ -48,3 +48,30 @@ def test_0007_moves_retired_stages_both_ways(engine: Engine) -> None:
     finally:
         command.upgrade(config, "head")
         set_stage(submission_id, original)
+
+
+def test_0009_makes_a_zero_amount_with_no_fact_missing(engine: Engine) -> None:
+    config = _alembic_config()
+    with engine.connect() as connection:
+        loss_id, paid = connection.execute(
+            text("SELECT id, paid FROM loss ORDER BY claim_number LIMIT 1")
+        ).one()
+    try:
+        command.downgrade(config, "0008")
+        with engine.begin() as connection:
+            connection.execute(text("UPDATE loss SET paid = 0 WHERE id = :id"), {"id": loss_id})
+            connection.execute(
+                text("DELETE FROM fact WHERE subject_id = :id AND field = 'paid'"), {"id": loss_id}
+            )
+        command.upgrade(config, "0009")
+        with engine.connect() as connection:
+            now = connection.execute(
+                text("SELECT paid FROM loss WHERE id = :id"), {"id": loss_id}
+            ).scalar_one()
+        assert now is None
+    finally:
+        command.upgrade(config, "head")
+        with engine.begin() as connection:
+            connection.execute(
+                text("UPDATE loss SET paid = :paid WHERE id = :id"), {"paid": paid, "id": loss_id}
+            )
