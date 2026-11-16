@@ -428,8 +428,9 @@ def _create_submission(
         insured_id=insured.id,
         broker_id=broker.id,
         producer_id=producer.id if producer else None,
-        # Until the application is read, both lines are assumed if the email names none.
-        lines=lines or sorted(valid, key=[x.value for x in Line].index),
+        # Until the application is read, general liability is assumed if the email names
+        # no line; the submission says so, and the application's reading replaces it.
+        lines=lines or [Line.GENERAL_LIABILITY.value],
         effective_date=effective,
         stage=Stage.RECEIVED,
         stage_entered_at=datetime.now(UTC),
@@ -443,7 +444,15 @@ def _create_submission(
             "received_at": email.received_at.isoformat(),
         },
         requested_coverage={},
-        attention=[],
+        attention=[]
+        if lines
+        else [
+            _note(
+                "lines_assumed",
+                "The email does not say which lines are wanted: general liability is assumed"
+                " until the application is read",
+            )
+        ],
     )
     submission.insured = insured
     submission.broker = broker

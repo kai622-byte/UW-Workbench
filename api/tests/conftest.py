@@ -127,6 +127,8 @@ def email(first_name: str) -> str:
         "constance": "constance.achterberg",
         "ignatius": "ignatius.bello",
         "rowan": "rowan.castellane",
+        "margarethe": "margarethe.oyelaran",
+        "silas": "silas.thorvaldsen",
     }
     return f"{names[first_name]}@{EMAIL_DOMAIN}"
 

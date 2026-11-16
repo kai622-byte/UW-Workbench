@@ -11,5 +11,10 @@ ROWS = [
     ("POST", "/api/auth/dev-login", "public"),
     ("GET", "/api/me", "signed in"),
     ("PATCH", "/api/me", "signed in"),
-    ("GET", "/api/users", P.USER_READ, {R.UNDERWRITING_MANAGER, R.ADMINISTRATOR}),
+    (
+        "GET",
+        "/api/users",
+        P.USER_READ,
+        {R.UNDERWRITING_MANAGER, R.ADMINISTRATOR, R.CONFIGURATION_OWNER},
+    ),
 ]

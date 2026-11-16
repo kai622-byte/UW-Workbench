@@ -18,7 +18,7 @@ ROWS = [
         "POST",
         "/api/submissions/{submission_id}/assign",
         P.SUBMISSION_ASSIGN,
-        {R.UNDERWRITING_MANAGER},
+        {R.UNDERWRITING_MANAGER, R.CONFIGURATION_OWNER},
         ("assign", False),
     ),
     (
@@ -32,7 +32,7 @@ ROWS = [
         "POST",
         "/api/submissions/{submission_id}/notes",
         P.SUBMISSION_NOTE,
-        WORKERS,
+        WORKERS | {R.CONFIGURATION_OWNER},
         ("add_note", True),
     ),
 ]

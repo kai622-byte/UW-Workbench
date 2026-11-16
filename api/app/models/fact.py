@@ -32,7 +32,10 @@ class Fact(Base, IdMixin, TenantMixin, TimestampMixin):
             "(source_type = 'document' AND document_id IS NOT NULL AND provider IS NOT NULL"
             " AND evidence IS NOT NULL)"
             " OR (source_type = 'provider' AND provider IS NOT NULL)"
-            " OR (source_type = 'user' AND source_user_id IS NOT NULL)",
+            " OR (source_type = 'user' AND source_user_id IS NOT NULL)"
+            # A delivered value names its delivery and the product that sent it.
+            " OR (source_type = 'delivery' AND delivery_id IS NOT NULL AND provider IS NOT NULL"
+            " AND evidence IS NOT NULL)",
             name="source_complete",
         ),
         CheckConstraint("confidence BETWEEN 0 AND 1", name="confidence_range"),
@@ -59,6 +62,10 @@ class Fact(Base, IdMixin, TenantMixin, TimestampMixin):
 
     source_type: Mapped[FactSource] = mapped_column(text_enum(FactSource, "fact_source"))
     document_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("document.id"))
+    # For a delivered value: the delivery. `provider` is then the product.
+    delivery_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("ingestion_delivery.id"), index=True
+    )
     page: Mapped[int | None] = mapped_column(Integer)
     quote: Mapped[str | None] = mapped_column(Text)
     # Spreadsheet sources: "Sheet!B7". `page` is then the sheet's position, from 1.

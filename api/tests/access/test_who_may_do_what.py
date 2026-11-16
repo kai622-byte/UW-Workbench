@@ -47,6 +47,8 @@ USER_FOR_ROLE: dict[RoleKey, str] = {
     RoleKey.UNDERWRITING_MANAGER: "constance",
     RoleKey.PRICING_ACTUARY: "ignatius",
     RoleKey.ADMINISTRATOR: "rowan",
+    RoleKey.CONFIGURATION_OWNER: "margarethe",
+    RoleKey.CONFIGURATION_APPROVER: "silas",
 }
 
 
