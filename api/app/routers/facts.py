@@ -36,6 +36,7 @@ from app.schemas import (
     OverrideRequest,
     SlotConfidence,
 )
+from app.workflow import intake as intake_actions
 
 router = APIRouter(tags=["facts"])
 
@@ -192,7 +193,7 @@ def _get_fact(db: Session, user: User, fact_id: uuid.UUID) -> tuple[Fact, Submis
 
 
 def _check(submission: Submission, user: User) -> None:
-    reason = workflow.ensure_allowed(submission, user, workflow.REVIEW_FACTS)
+    reason = workflow.ensure_allowed(submission, user, intake_actions.REVIEW_FACTS)
     if reason is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, reason)
 

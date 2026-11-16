@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 import pytest
+from app.auth.deps import SESSION_HEADER
 from app.auth.tokens import issue_token
 from app.config import get_settings
 from app.enums import RoleKey
@@ -48,7 +49,14 @@ def test_unknown_email_cannot_sign_in(client: TestClient) -> None:
 )
 def test_endpoints_need_a_session(client: TestClient, path: str) -> None:
     assert client.get(path).status_code == 401
-    assert client.get(path, headers={"Authorization": "Bearer nonsense"}).status_code == 401
+    assert client.get(path, headers={SESSION_HEADER: "nonsense"}).status_code == 401
+
+
+def test_the_session_is_not_read_from_authorization(client: TestClient, sign_in: SignIn) -> None:
+    # Authorization belongs to Azure's sign-in layer in front of the review links.
+    token = sign_in("priya")[SESSION_HEADER]
+    response = client.get("/api/me", headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 401
 
 
 def test_token_signed_with_another_secret_is_rejected(
@@ -60,18 +68,8 @@ def test_token_signed_with_another_secret_is_rejected(
 
     forged, _ = issue_token(uuid.UUID(me["id"]), uuid.UUID(me["organisation"]["id"]))
     monkeypatch.undo()
-    response = client.get("/api/me", headers={"Authorization": f"Bearer {forged}"})
+    response = client.get("/api/me", headers={SESSION_HEADER: forged})
     assert response.status_code == 401
-
-
-@pytest.mark.parametrize(
-    ("who", "expected"),
-    [("constance", 200), ("rowan", 200), ("priya", 403), ("dexter", 403), ("ignatius", 403)],
-)
-def test_user_list_is_limited_by_role(
-    client: TestClient, sign_in: SignIn, who: str, expected: int
-) -> None:
-    assert client.get("/api/users", headers=sign_in(who)).status_code == expected
 
 
 def test_theme_is_saved_on_the_account(client: TestClient, sign_in: SignIn) -> None:

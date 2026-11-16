@@ -6,7 +6,7 @@ from collections.abc import Callable
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, status
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.security import APIKeyHeader
 from sqlalchemy.orm import Session
 
 from app.auth.permissions import Permission, has_permission
@@ -14,22 +14,27 @@ from app.auth.tokens import InvalidToken, read_token
 from app.db import get_db
 from app.models import User
 
-_bearer = HTTPBearer(auto_error=False)
+# The session token travels in the workbench's own header, not `Authorization`, which
+# belongs to Azure's sign-in layer in front of the review links (plan, Step 1).
+SESSION_HEADER = "X-Workbench-Session"
+_session_header = APIKeyHeader(name=SESSION_HEADER, auto_error=False)
 
 DbSession = Annotated[Session, Depends(get_db)]
 
 
 def get_current_user(
     db: DbSession,
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+    token: Annotated[str | None, Depends(_session_header)],
 ) -> User:
     unauthorised = HTTPException(
-        status.HTTP_401_UNAUTHORIZED, "Not signed in", headers={"WWW-Authenticate": "Bearer"}
+        status.HTTP_401_UNAUTHORIZED,
+        "Not signed in",
+        headers={"WWW-Authenticate": SESSION_HEADER},
     )
-    if credentials is None:
+    if not token:
         raise unauthorised
     try:
-        user_id, organisation_id = read_token(credentials.credentials)
+        user_id, organisation_id = read_token(token)
     except InvalidToken:
         raise unauthorised from None
     user = db.get(User, user_id)

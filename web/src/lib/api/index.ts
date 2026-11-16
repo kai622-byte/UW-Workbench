@@ -1,0 +1,21 @@
+/**
+ * The only place the web app talks to the outside world: the workbench API.
+ *
+ * One file per stage holds its types and calls; this index re-exports them and joins
+ * the calls into `api`. A lane adds its stage's file with one line in each list.
+ */
+
+export * from "./client";
+export * from "./account";
+export * from "./submission";
+export * from "./intake";
+
+import { accountApi } from "./account";
+import { submissionApi } from "./submission";
+import { intakeApi } from "./intake";
+
+export const api = {
+  ...accountApi,
+  ...submissionApi,
+  ...intakeApi,
+};

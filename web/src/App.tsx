@@ -6,7 +6,7 @@ import { EmailPage } from "@/pages/Email";
 import { IntakePage } from "@/pages/Intake";
 import { ReviewPage } from "@/pages/Review";
 import { SignInPage } from "@/pages/SignIn";
-import { SubmissionPage } from "@/pages/Submission";
+import { SubmissionPage } from "@/pages/submission";
 import { WorkQueuePage } from "@/pages/WorkQueue";
 
 export function App() {

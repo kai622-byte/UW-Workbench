@@ -41,6 +41,15 @@ jobs:
           uv run ruff format --check .
       - name: Type-check
         run: uv run mypy
+      - name: Migrations have one head
+        working-directory: api
+        run: |
+          heads=$(uv run alembic heads | grep -c .)
+          if [ "$heads" != 1 ]; then
+            echo "::error::Alembic has $heads heads, so the tests cannot build the schema; migrations are written only in contract steps, one after another (AGENTS.md)."
+            uv run alembic heads
+            exit 1
+          fi
       - name: Test
         run: uv run pytest
       - name: Extraction accuracy per field (recorded model responses)

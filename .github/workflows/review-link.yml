@@ -1,22 +1,20 @@
 name: Review link
 
-# Publishes each milestone of the workbench as a link on Azure that anyone reviewing
-# it can open ("Review links" in docs/plan.md). Every push to a milestone branch
-# (m1-intake-extraction, or claude/milestone-3-…) updates that milestone's link.
-# Skipped until infra/azure/setup-review-links.sh has been run once.
+# Publishes the workbench as a gated link on Azure (plan section 11, Step 1). main has a
+# standing link; each lane's branch (m2a-clearance, or kai622-byte/m2a-clearance as
+# Conductor names it) has its own, named by its lane code (m2a). Deleting the branch
+# removes the link, its database, document folder and any mailbox job.
+# Skipped until infra/azure/setup-review-links.sh and setup-review-gate.sh have run.
 on:
   push:
-    branches: ['m[0-9]*', 'claude/milestone-*']
+    branches: [main, 'm[0-9]*', '*/m[0-9]*']
+  delete:
   workflow_dispatch:
 
 permissions:
   contents: read
   # Lets GitHub Actions sign in to Azure without a stored password.
   id-token: write
-
-concurrency:
-  group: review-link-${{ github.ref }}
-  cancel-in-progress: true
 
 env:
   AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
@@ -26,6 +24,12 @@ env:
   AZURE_KEY_VAULT: ${{ vars.AZURE_KEY_VAULT }}
   AZURE_APPS_IDENTITY: ${{ vars.AZURE_APPS_IDENTITY }}
   AZURE_STORAGE_ACCOUNT: ${{ vars.AZURE_STORAGE_ACCOUNT }}
+  # The gate (infra/azure/setup-review-gate.sh): who may open a link.
+  GATE_CLIENT_ID: ${{ vars.GATE_CLIENT_ID }}
+  GATE_ALLOWED_OBJECT_IDS: ${{ vars.GATE_ALLOWED_OBJECT_IDS }}
+  # Which links get the model key, by name; main unless set. A lane's work order says
+  # whether its link needs it. The key itself is read from Key Vault by deploy-review.sh.
+  REVIEW_MODEL_KEY_LINKS: ${{ vars.REVIEW_MODEL_KEY_LINKS || 'main' }}
   # The central submissions mailbox (infra/azure/setup-mailbox.sh); empty until set up.
   # Names only: the mailbox's secret is read from Key Vault by deploy-review.sh.
   INTAKE_MAILBOX: ${{ vars.INTAKE_MAILBOX }}
@@ -34,44 +38,66 @@ env:
   GRAPH_CLIENT_ID: ${{ vars.GRAPH_CLIENT_ID }}
 
 jobs:
+  name:
+    name: Which link
+    runs-on: ubuntu-latest
+    if: vars.AZURE_CLIENT_ID != '' && (github.event_name != 'delete' || github.event.ref_type == 'branch')
+    outputs:
+      link: ${{ steps.link.outputs.link }}
+    steps:
+      - id: link
+        env:
+          BRANCH: ${{ github.event_name == 'delete' && github.event.ref || github.ref_name }}
+        run: |
+          # main -> main; m2a-clearance or kai622-byte/m2a-clearance -> m2a. Other
+          # branches have no link.
+          if [ "$BRANCH" = main ]; then
+            link=main
+          else
+            link=$(printf '%s' "$BRANCH" | sed -nE 's#^([^/]+/)?(m[0-9]+[a-z]?)(-.*)?$#\2#p')
+          fi
+          echo "Branch $BRANCH: link '${link:-none}'."
+          echo "link=$link" >>"$GITHUB_OUTPUT"
+
   publish:
     name: Publish the review link
-    if: vars.AZURE_CLIENT_ID != ''
+    needs: name
+    if: github.event_name != 'delete' && needs.name.outputs.link != ''
     runs-on: ubuntu-latest
+    # One build per link at a time; a newer push waits rather than cutting one short,
+    # because a build cut short can leave its link reachable only from its runner.
+    concurrency:
+      group: review-link-${{ needs.name.outputs.link }}
+      cancel-in-progress: false
     outputs:
-      milestone: ${{ steps.milestone.outputs.name }}
+      link: ${{ needs.name.outputs.link }}
     steps:
       - uses: actions/checkout@v5
-
-      - name: Find the milestone from the branch name
-        id: milestone
-        run: |
-          # m1-intake-extraction -> m1; claude/milestone-3b-x -> m3b
-          name=$(printf '%s' "$GITHUB_REF_NAME" | sed -nE 's#^(.*/)?(milestone-|m)([0-9]+[a-z]?)(-.*)?$#m\3#p')
-          if [ -z "$name" ]; then
-            echo "The branch name has no milestone number (expected m1-… or …milestone-1-…)." >&2
-            exit 1
-          fi
-          echo "name=$name" >>"$GITHUB_OUTPUT"
-
       - uses: azure/login@v2
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Build and deploy behind the gate
+        run: infra/azure/deploy-review.sh "${{ needs.name.outputs.link }}" "$GITHUB_SHA"
+      # A build cancelled half-way may have left the link reachable only from this
+      # runner, or a new version unchecked; put it back.
+      - name: Put the link back after a cancelled build
+        if: cancelled()
+        run: infra/azure/recover-review.sh "${{ needs.name.outputs.link }}"
 
-      - name: Build and deploy
-        run: infra/azure/deploy-review.sh "${{ steps.milestone.outputs.name }}" "$GITHUB_SHA"
-
-  # Runs the browser tests against a throwaway twin of the review link (same images,
-  # same Azure setup, its own database and document folder, no API key), then deletes
-  # the twin, so the tests never touch what reviewers see.
+  # Runs the browser tests against a throwaway twin of the link (same images, same Azure
+  # setup, its own database and document folder, no gate, no model key, reachable only
+  # from this runner), then deletes the twin, so the tests never touch what reviewers see.
   verify:
     name: Browser tests on Azure
     needs: publish
     runs-on: ubuntu-latest
+    concurrency:
+      group: review-link-${{ needs.publish.outputs.link }}-verify
+      cancel-in-progress: false
     env:
-      TWIN: ${{ needs.publish.outputs.milestone }}-verify
+      TWIN: ${{ needs.publish.outputs.link }}-verify
     defaults:
       run:
         working-directory: web
@@ -113,3 +139,22 @@ jobs:
         if: always()
         working-directory: .
         run: infra/azure/remove-review.sh "$TWIN"
+
+  remove:
+    name: Remove the review link
+    needs: name
+    if: github.event_name == 'delete' && needs.name.outputs.link != '' && needs.name.outputs.link != 'main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: review-link-${{ needs.name.outputs.link }}
+      cancel-in-progress: false
+    steps:
+      # The delete event runs this file from main; the scripts come from there too.
+      - uses: actions/checkout@v5
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Remove the link, its twin, databases, document folders and mailbox job
+        run: infra/azure/remove-review.sh "${{ needs.name.outputs.link }}"

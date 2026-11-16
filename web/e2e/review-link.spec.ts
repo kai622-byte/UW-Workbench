@@ -101,7 +101,8 @@ test("an uploaded email is stored and, with no model, waits for a person", async
 
   await page.getByLabel("Email files to upload").setInputFiles(EMAIL);
   const row = page.getByRole("row").filter({ hasText: "Netherby Supply Co." });
-  await expect(row.getByText("Needs a person")).toBeVisible();
+  // The first email a fresh app reads takes longer while it warms up.
+  await expect(row.getByText("Needs a person")).toBeVisible({ timeout: 90_000 });
   await expect(row).toContainText("3 attachments");
   await expect(
     page.getByText(
