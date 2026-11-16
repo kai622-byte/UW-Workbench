@@ -19,7 +19,7 @@ ConstructionType = Literal[
     "fire_resistive",
 ]
 ExposureBasis = Literal["payroll", "sales", "area"]
-LossStatus = Literal["open", "closed"]
+LossStatus = Literal["open", "closed", "reopened"]
 
 
 class Model(BaseModel):
@@ -99,7 +99,10 @@ class Loss(Model):
     policy_year: int
     carrier: str
     claim_number: str
+    policy_period_start: date
+    policy_period_end: date
     date_of_loss: date
+    date_reported: date
     description: str
     paid: Decimal
     reserved: Decimal

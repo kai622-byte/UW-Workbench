@@ -1,0 +1,83 @@
+"""Reading spreadsheets: one place that says what a cell contains.
+
+The built-in provider, the evidence check, the page text kept for a workbook
+and the review screen's grid all read cells through here, so the text quoted
+as evidence for a value is the text the check finds in the cell.
+"""
+
+from __future__ import annotations
+
+import io
+from datetime import date, datetime, time
+from typing import Any
+
+from openpyxl import load_workbook
+from openpyxl.utils import get_column_letter
+from openpyxl.workbook import Workbook
+from openpyxl.worksheet.worksheet import Worksheet
+
+
+def open_workbook(data: bytes) -> Workbook:
+    # data_only: the values a person sees, not the formulas behind them.
+    return load_workbook(io.BytesIO(data), data_only=True)
+
+
+def cell_text(value: Any) -> str:
+    """A cell's content as text. Whole numbers lose their ".0"; dates are ISO."""
+    if value is None:
+        return ""
+    if isinstance(value, datetime):
+        return value.date().isoformat() if value.time() == time(0) else value.isoformat(sep=" ")
+    if isinstance(value, date):
+        return value.isoformat()
+    if isinstance(value, bool):
+        return "TRUE" if value else "FALSE"
+    if isinstance(value, float):
+        return str(int(value)) if value.is_integer() else repr(value)
+    return str(value).strip()
+
+
+def reference(sheet: str, column: int, row: int) -> str:
+    return f"{sheet}!{get_column_letter(column)}{row}"
+
+
+def read_cell(workbook: Workbook, ref: str) -> Any:
+    """The value at "Sheet!B7", or None if there is no such sheet or cell."""
+    sheet_name, _, address = ref.rpartition("!")
+    if sheet_name not in workbook.sheetnames:
+        return None
+    try:
+        return workbook[sheet_name][address].value
+    except (ValueError, KeyError):
+        return None
+
+
+def grid(sheet: Worksheet, max_rows: int = 2000) -> list[list[str]]:
+    """The sheet's used area as rows of text."""
+    rows = []
+    for row in sheet.iter_rows(min_row=1, max_row=min(sheet.max_row, max_rows), values_only=True):
+        rows.append([cell_text(value) for value in row])
+    while rows and not any(rows[-1]):
+        rows.pop()
+    return rows
+
+
+def sheet_text(sheet: Worksheet) -> str:
+    """Page text for a sheet: one line per row, cells separated by tabs."""
+    return "\n".join("\t".join(row).rstrip("\t") for row in grid(sheet))
+
+
+def preview(sheet: Worksheet, rows: int = 14) -> str:
+    """The top of a sheet with cell addresses, for the model to map the headings."""
+    lines = []
+    for number, row in enumerate(
+        sheet.iter_rows(min_row=1, max_row=min(sheet.max_row, rows), values_only=True), start=1
+    ):
+        cells = [
+            f"{get_column_letter(column)}{number}={cell_text(value)!r}"
+            for column, value in enumerate(row, start=1)
+            if value is not None and cell_text(value)
+        ]
+        if cells:
+            lines.append("  ".join(cells))
+    return "\n".join(lines)

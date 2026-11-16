@@ -66,6 +66,21 @@ const LABELS: Record<string, string> = {
   area: "Area (sq ft)",
   open: "Open",
   closed: "Closed",
+  reopened: "Reopened",
+  application: "Application",
+  statement_of_values: "Statement of values",
+  loss_run: "Loss run",
+  other: "Other",
+  unknown: "Not classified",
+  new_submission: "New submission",
+  follow_up: "Follow-up",
+  unrelated: "Unrelated",
+  needs_review: "Needs a person",
+  received: "Working",
+  processed: "Processed",
+  failed: "Failed",
+  submission_documents: "Submission documents",
+  loss_runs: "Loss runs",
   replacement_cost: "Replacement cost",
   actual_cash_value: "Actual cash value",
 };
@@ -74,4 +89,24 @@ const LABELS: Record<string, string> = {
 export function label(value: string | null | undefined): string {
   if (!value) return "-";
   return LABELS[value] ?? value.replaceAll("_", " ");
+}
+
+/** A fact's value for display, by the type the API says it has. */
+export function formatValue(
+  value: string | number | boolean | string[] | null,
+  type: string,
+): string {
+  if (value === null || value === undefined || value === "") return "-";
+  if (Array.isArray(value)) return value.map((item) => label(item)).join(", ");
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (type === "money") return formatMoney(value);
+  if (type === "date") return formatDate(String(value));
+  if (type === "choice") return label(String(value));
+  return String(value);
+}
+
+export function formatBytes(bytes: number): string {
+  return bytes < 1024 * 1024
+    ? `${Math.max(1, Math.round(bytes / 1024))} KB`
+    : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }

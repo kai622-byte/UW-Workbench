@@ -9,7 +9,7 @@ dependencies = []
 package = false
 
 [tool.uv.workspace]
-members = ["api", "synth"]
+members = ["api", "synth", "evals"]
 
 [dependency-groups]
 dev = [
@@ -17,6 +17,8 @@ dev = [
     "mypy>=1.13",
     "pytest>=8.3",
     "httpx>=0.28",
+    "types-openpyxl>=3.1.5.20261017",
+    "types-reportlab>=5.1.0.20261104",
 ]
 
 [tool.ruff]
@@ -35,12 +37,20 @@ ignore = ["B008"]  # FastAPI's Depends() in argument defaults
 python_version = "3.13"
 strict = true
 plugins = ["pydantic.mypy"]
-files = ["api/app", "api/tests", "api/migrations", "synth/uw_synth", "synth/tests"]
+files = [
+    "api/app",
+    "api/tests",
+    "api/migrations",
+    "synth/uw_synth",
+    "synth/tests",
+    "evals/uw_evals",
+    "evals/tests",
+]
 
 [[tool.mypy.overrides]]
 module = ["geoalchemy2.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
-testpaths = ["api/tests", "synth/tests"]
+testpaths = ["api/tests", "synth/tests", "evals/tests"]
 addopts = "-q --import-mode=importlib"

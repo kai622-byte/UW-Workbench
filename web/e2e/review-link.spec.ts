@@ -1,0 +1,184 @@
+import { fileURLToPath } from "node:url";
+
+import { expect, test, type Page } from "@playwright/test";
+
+/*
+ * Runs against a freshly deployed app with the seeded synthetic book and no language
+ * model (the review link's test twin is never given an API key). It checks what a
+ * reviewer relies on: signing in, the work queue, the submission and review screens,
+ * the permissions the API reports, and that an uploaded email is stored and waits for
+ * a person instead of being guessed at. Reading documents needs a model and is
+ * measured by the accuracy report (make eval), not here.
+ */
+
+const EMAIL = fileURLToPath(
+  new URL("./fixtures/broker-email.eml", import.meta.url),
+);
+
+async function signIn(page: Page, name: string) {
+  await page.goto("/");
+  await page.getByText(name, { exact: true }).click();
+  await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+}
+
+test("the API answers with its database and document storage", async ({
+  request,
+}) => {
+  const response = await request.get("/api/health");
+  expect(response.ok()).toBeTruthy();
+  const health = await response.json();
+  expect(health).toMatchObject({ status: "ok", database: "ok" });
+  // "ok" is Blob Storage on Azure; "local" is a folder, when rehearsing on a laptop.
+  expect(["ok", "local"]).toContain(health.storage);
+});
+
+test("an underwriter sees the seeded work queue and a submission", async ({
+  page,
+}) => {
+  await signIn(page, "Priya Venkataraman");
+  await page.getByRole("link", { name: "Work queue" }).click();
+  await expect(page.getByText("50 submissions")).toBeVisible();
+  await page.getByRole("row").nth(1).getByRole("link").first().click();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByText("Documents and extracted values")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Assign to me" }),
+  ).toBeVisible();
+});
+
+test("a value is confirmed on the review screen", async ({ page }) => {
+  await signIn(page, "Dexter Lindgren");
+  await page.getByRole("link", { name: "Work queue" }).click();
+  await page.getByRole("row").nth(1).getByRole("link").first().click();
+  await page
+    .getByRole("link", { name: "Review values against their source" })
+    .click();
+  const values = page.getByRole("region", { name: "Extracted values" });
+  await expect(values).toBeVisible();
+
+  const proposed = values.getByRole("button", { name: /Proposed$/ }).first();
+  await proposed.click();
+  await values.getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect(values.getByText("Confirmed").first()).toBeVisible();
+});
+
+test("a reader without the permission sees the evidence but no review actions", async ({
+  page,
+}) => {
+  await signIn(page, "Ignatius Bello");
+  await page.getByRole("link", { name: "Work queue" }).click();
+  await page.getByRole("row").nth(1).getByRole("link").first().click();
+  await page
+    .getByRole("link", { name: "Review values against their source" })
+    .click();
+  const values = page.getByRole("region", { name: "Extracted values" });
+  await values
+    .getByRole("button", { name: /Proposed$|Confirmed$/ })
+    .first()
+    .click();
+  await expect(values.getByText("Read by")).toBeVisible();
+  await expect(
+    values.getByRole("button", { name: "Confirm", exact: true }),
+  ).toHaveCount(0);
+  await expect(values.getByRole("button", { name: "Correct" })).toHaveCount(0);
+
+  await page.getByRole("link", { name: "Intake" }).click();
+  await expect(page.getByRole("heading", { name: "Intake" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Upload email/ })).toHaveCount(
+    0,
+  );
+});
+
+test("an uploaded email is stored and, with no model, waits for a person", async ({
+  page,
+  browser,
+}) => {
+  await signIn(page, "Dexter Lindgren");
+  await page.getByRole("link", { name: "Intake" }).click();
+  await expect(page.getByRole("status")).toContainText(
+    "No language model is configured",
+  );
+
+  await page.getByLabel("Email files to upload").setInputFiles(EMAIL);
+  const row = page.getByRole("row").filter({ hasText: "Netherby Supply Co." });
+  await expect(row.getByText("Needs a person")).toBeVisible();
+  await expect(row).toContainText("3 attachments");
+  await expect(
+    page.getByText(
+      "The email has not been read: No language model is configured",
+    ),
+  ).toBeVisible();
+
+  // The email has its own page: its attachments, stored but not read, and why it waits.
+  await row.getByRole("link", { name: /Netherby Supply Co\./ }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(
+    "Netherby Supply Co.",
+  );
+  await expect(page.getByText("3 stored unchanged")).toBeVisible();
+  await expect(page.getByText("Not classified yet")).toHaveCount(3);
+  await expect(page.getByLabel("Why it needs a person")).toContainText(
+    "No language model is configured",
+  );
+
+  // Each attachment can be looked at on the page, or saved unchanged.
+  await page
+    .getByRole("button", {
+      name: "netherby_supply_co_application.pdf",
+      exact: true,
+    })
+    .click();
+  const pdf = page.getByRole("region", {
+    name: "Preview of netherby_supply_co_application.pdf",
+  });
+  await expect(pdf.getByText(/Page 1 of \d+/).first()).toBeVisible();
+  await page.getByRole("button", { name: "Hide preview" }).click();
+  await page
+    .getByRole("button", {
+      name: "netherby_supply_co_statement_of_values.xlsx",
+      exact: true,
+    })
+    .click();
+  await expect(
+    page
+      .getByRole("region", { name: /statement_of_values/ })
+      .getByRole("table"),
+  ).toBeVisible();
+  const saved = page.waitForEvent("download");
+  await page
+    .getByRole("button", { name: "Download netherby_supply_co_loss_runs.pdf" })
+    .click();
+  expect((await saved).suggestedFilename()).toBe(
+    "netherby_supply_co_loss_runs.pdf",
+  );
+  await page.getByRole("link", { name: "Intake" }).first().click();
+
+  // The same email again is recognised and not stored twice.
+  await page.getByLabel("Email files to upload").setInputFiles(EMAIL);
+  await expect(
+    page.getByText("had been received before and were not stored again"),
+  ).toBeVisible();
+
+  // Anyone else who presses delete is told who can.
+  const other = await (await browser.newContext()).newPage();
+  await signIn(other, "Priya Venkataraman");
+  await other.getByRole("link", { name: "Intake" }).click();
+  await other.getByRole("link", { name: /Netherby Supply Co\./ }).click();
+  await expect(other.getByText("uploaded by Dexter Lindgren")).toBeVisible();
+  await other.getByRole("button", { name: "Delete this email" }).click();
+  await expect(other.getByRole("alert")).toContainText(
+    "Only Dexter Lindgren, who uploaded this email, or an underwriting manager can delete it",
+  );
+  await other.context().close();
+
+  // Whoever uploaded it can delete it, with a reason; it leaves the list.
+  await row.getByRole("link", { name: /Netherby Supply Co\./ }).click();
+  await page.getByRole("button", { name: "Delete this email" }).click();
+  await page.getByLabel("Reason for deleting").fill("Browser test clean-up");
+  await page.getByRole("button", { name: "Delete for good" }).click();
+  await expect(
+    page.getByText("The email was deleted, with everything read from it."),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("row").filter({ hasText: "Netherby Supply Co." }),
+  ).toHaveCount(0);
+});

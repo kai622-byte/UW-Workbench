@@ -1,15 +1,28 @@
-import { ListChecks, LogOut } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Inbox, ListChecks, LogOut } from "lucide-react";
 import { NavLink, Outlet } from "react-router";
 
+import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
 // Screens are added here as their milestones land (clearance, referrals, portfolio…).
-const NAVIGATION = [{ to: "/queue", label: "Work queue", icon: ListChecks }];
+const NAVIGATION = [
+  { to: "/queue", label: "Work queue", icon: ListChecks },
+  { to: "/intake", label: "Intake", icon: Inbox },
+];
 
 export function AppShell() {
   const { user, signOut } = useAuth();
+  // How many emails are waiting for a person, shown beside the intake link.
+  const waiting = useQuery({
+    queryKey: ["emails", "waiting"],
+    queryFn: () => api.emails(["needs_review", "failed"]),
+    enabled: user !== null,
+    refetchInterval: 30_000,
+  });
   if (!user) return null;
+  const counts: Record<string, number | undefined> = { "/intake": waiting.data?.needs_review };
   return (
     <div className="flex min-h-screen">
       <aside className="sticky top-0 flex h-screen w-56 shrink-0 flex-col bg-sidebar text-sidebar-foreground">
@@ -31,6 +44,14 @@ export function AppShell() {
             >
               <Icon className="size-4" aria-hidden />
               {label}
+              {counts[to] ? (
+                <span
+                  aria-label={`${counts[to]} waiting`}
+                  className="ml-auto rounded-full bg-sidebar-accent px-1.5 text-xs text-sidebar-foreground"
+                >
+                  {counts[to]}
+                </span>
+              ) : null}
             </NavLink>
           ))}
         </nav>

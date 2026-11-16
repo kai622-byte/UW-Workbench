@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help up down reset install services api web seed reseed lint typecheck test check fmt
+.PHONY: help up down reset install services api web seed reseed inbox poll eval eval-record lint typecheck test check fmt
 
 help: ## List the commands
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
@@ -35,6 +35,20 @@ seed: ## Migrate, then seed the database if it is empty
 
 reseed: ## Delete all data, migrate and seed again
 	cd api && uv run python -m app.seed --reset --ground-truth ../synth/out/ground_truth.json
+
+inbox: ## Render sample broker emails to synth/out/inbox, ready to upload
+	uv run uw-synth-docs --out synth/out/inbox
+
+poll: ## Take in .eml files waiting in the local mailbox folder (.local/mailbox)
+	cd api && uv run python -m app.intake.poll
+
+# -- extraction accuracy ----------------------------------------------------------
+
+eval: ## Accuracy per field, per provider, from recorded model responses (what CI runs)
+	MODEL_MODE=replay uv run uw-eval --out evals/out
+
+eval-record: ## Same, calling the model for anything not recorded yet (needs ANTHROPIC_API_KEY)
+	MODEL_MODE=record uv run uw-eval --out evals/out
 
 # -- checks (the same ones CI runs) ----------------------------------------------
 

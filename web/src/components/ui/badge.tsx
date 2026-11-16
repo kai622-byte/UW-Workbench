@@ -11,6 +11,10 @@ const badgeVariants = cva(
         default: "border-transparent bg-primary text-primary-foreground",
         secondary: "border-transparent bg-secondary text-secondary-foreground",
         outline: "border-border text-foreground",
+        // Review states: accepted, needs a look, wrong.
+        success: "border-success/30 bg-success/10 text-success",
+        warning: "border-warning/30 bg-warning/10 text-warning",
+        danger: "border-destructive/30 bg-destructive/10 text-destructive",
         // One tone per stage of the pipeline, cool to warm as work progresses.
         received: "border-slate-200 bg-slate-100 text-slate-700",
         extracted: "border-sky-200 bg-sky-50 text-sky-800",

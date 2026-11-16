@@ -59,6 +59,16 @@ class Action:
 ASSIGN = Action("assign", "Assign underwriter", Permission.SUBMISSION_ASSIGN, needs_person=False)
 CLAIM = Action("claim", "Assign to me", Permission.SUBMISSION_CLAIM, needs_person=True)
 ADD_NOTE = Action("add_note", "Add note", Permission.SUBMISSION_NOTE, needs_person=True)
+# Confirming or overriding a value is always a person's decision.
+REVIEW_FACTS = Action(
+    "review_facts", "Confirm or correct extracted values", Permission.FACT_REVIEW, needs_person=True
+)
+MANAGE_DOCUMENTS = Action(
+    "manage_documents",
+    "Reclassify or re-read documents",
+    Permission.INTAKE_MANAGE,
+    needs_person=True,
+)
 
 
 @dataclass(frozen=True)
@@ -74,7 +84,7 @@ def _stage_actions(submission: Submission) -> list[Action]:
     """Actions the submission's current state permits, before looking at who is asking."""
     if submission.stage in ENDED_STAGES:
         return [ADD_NOTE]
-    return [ASSIGN, CLAIM, ADD_NOTE]
+    return [ASSIGN, CLAIM, ADD_NOTE, REVIEW_FACTS, MANAGE_DOCUMENTS]
 
 
 def allowed_actions(submission: Submission, user: User) -> list[AllowedAction]:
