@@ -1,7 +1,7 @@
 /** Pieces every stage's panels on the submission page use. */
 
 import { ArrowLeft } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ComponentType, ReactNode } from "react";
 import { Link } from "react-router";
 
 import type { SubmissionDetail } from "@/lib/api";
@@ -14,6 +14,15 @@ export interface PanelProps {
   /** Call after an action, with the updated submission if it answered with one. */
   onChanged: (updated?: SubmissionDetail) => void;
 }
+
+/** A query a panel needs, started by the page together with the submission itself. */
+export interface PanelQuery {
+  queryKey: readonly unknown[];
+  queryFn: () => Promise<unknown>;
+}
+
+/** A panel, and the queries it reads (so the page can start them all at once). */
+export type Panel = ComponentType<PanelProps> & { queries?: (id: string) => PanelQuery[] };
 
 export function Field({ name, children }: { name: string; children: ReactNode }) {
   return (

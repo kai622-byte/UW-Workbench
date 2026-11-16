@@ -20,10 +20,15 @@ import { attentionMark, runMark } from "@/lib/status";
 
 import { numeric, type PanelProps } from "./shared";
 
+const documentsQuery = (id: string) => ({
+  queryKey: ["documents", id],
+  queryFn: () => api.documents(id),
+});
+
 export function DocumentsPanel({ submission }: PanelProps) {
   const s = submission;
   const id = s.id;
-  const documents = useQuery({ queryKey: ["documents", id], queryFn: () => api.documents(id) });
+  const documents = useQuery(documentsQuery(id));
   return (
     <Card>
       <CardHeader>
@@ -230,3 +235,5 @@ export function LossesPanel({ submission }: PanelProps) {
     </Card>
   );
 }
+
+DocumentsPanel.queries = (id: string) => [documentsQuery(id)];

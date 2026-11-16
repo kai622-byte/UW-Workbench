@@ -93,9 +93,14 @@ export function SummaryPanel({ submission }: PanelProps) {
   );
 }
 
+const activityQuery = (id: string) => ({
+  queryKey: ["activity", id],
+  queryFn: () => api.activity(id),
+});
+
 export function ActivityPanel({ submission, can, onChanged }: PanelProps) {
   const id = submission.id;
-  const activity = useQuery({ queryKey: ["activity", id], queryFn: () => api.activity(id) });
+  const activity = useQuery(activityQuery(id));
   return (
     <Card>
       <CardHeader>
@@ -117,6 +122,8 @@ export function ActivityPanel({ submission, can, onChanged }: PanelProps) {
     </Card>
   );
 }
+
+ActivityPanel.queries = (id: string) => [activityQuery(id)];
 
 export function AssignControl(props: {
   current: string;

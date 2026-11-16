@@ -1,22 +1,37 @@
 """Who may do what: the work queue and what can be done to a submission at any stage."""
 
+from app.auth.permissions import Permission as P
 from app.enums import RoleKey as R
 
-EVERYONE = frozenset(R)
-WORKERS = frozenset({R.UNDERWRITER, R.UNDERWRITING_ASSISTANT, R.UNDERWRITING_MANAGER})
+EVERYONE = set(R)
+WORKERS = {R.UNDERWRITER, R.UNDERWRITING_ASSISTANT, R.UNDERWRITING_MANAGER}
+READ = P.SUBMISSION_READ
 
-# method, path, who may, (the action the screens offer for it, needs a person)
+# method, path, permission (or "public", "signed in"), roles, (action, needs a person)
 ROWS = [
-    ("GET", "/api/submissions", EVERYONE),
-    ("GET", "/api/submissions/filters", EVERYONE),
-    ("GET", "/api/submissions/{submission_id}", EVERYONE),
-    ("GET", "/api/submissions/{submission_id}/activity", EVERYONE),
+    ("GET", "/api/submissions", READ, EVERYONE),
+    ("GET", "/api/submissions/filters", READ, EVERYONE),
+    ("GET", "/api/submissions/{submission_id}", READ, EVERYONE),
+    ("GET", "/api/submissions/{submission_id}/activity", READ, EVERYONE),
     (
         "POST",
         "/api/submissions/{submission_id}/assign",
-        frozenset({R.UNDERWRITING_MANAGER}),
+        P.SUBMISSION_ASSIGN,
+        {R.UNDERWRITING_MANAGER},
         ("assign", False),
     ),
-    ("POST", "/api/submissions/{submission_id}/claim", frozenset({R.UNDERWRITER}), ("claim", True)),
-    ("POST", "/api/submissions/{submission_id}/notes", WORKERS, ("add_note", True)),
+    (
+        "POST",
+        "/api/submissions/{submission_id}/claim",
+        P.SUBMISSION_CLAIM,
+        {R.UNDERWRITER},
+        ("claim", True),
+    ),
+    (
+        "POST",
+        "/api/submissions/{submission_id}/notes",
+        P.SUBMISSION_NOTE,
+        WORKERS,
+        ("add_note", True),
+    ),
 ]
