@@ -39,6 +39,9 @@ gone() {
 remove_one() {
   local app="uw-workbench-$1" db="uw_workbench_${1//-/_}" folder="documents-$1"
   local job_uri="https://management.azure.com/subscriptions/$SUBSCRIPTION_ID/resourceGroups/$RG/providers/Microsoft.App/jobs/$app-mailbox?api-version=2024-03-01"
+  local fqdn
+  fqdn=$(az containerapp show -n "$app" -g "$RG" --query properties.configuration.ingress.fqdn \
+    -o tsv --only-show-errors 2>/dev/null || true)
   # Each delete may find nothing to delete; what counts is the check after.
   az containerapp delete -n "$app" -g "$RG" --yes --only-show-errors 2>/dev/null || true
   az rest --method delete --uri "$job_uri" --only-show-errors >/dev/null 2>&1 || true
@@ -46,10 +49,14 @@ remove_one() {
     --name "$db" --yes --only-show-errors 2>/dev/null || true
   az storage container delete --account-name "$AZURE_STORAGE_ACCOUNT" --auth-mode login \
     --name "$folder" --only-show-errors >/dev/null 2>&1 || true
-  # Its sign-in return address on the gate, worked out from its name, so it goes even
-  # if the app was already gone (a twin has none; removing it is then a no-op).
+  # Its sign-in return address on the gate: the app's own, and the one worked out from
+  # its name, so it goes even if the app was already gone or sat in an earlier
+  # environment (a twin has none; removing it is then a no-op).
   if [ -n "${GATE_CLIENT_ID:-}" ]; then
     return_address remove "https://$app.$ENV_DOMAIN/.auth/login/aad/callback"
+    if [ -n "$fqdn" ] && [ "$fqdn" != "$app.$ENV_DOMAIN" ]; then
+      return_address remove "https://$fqdn/.auth/login/aad/callback"
+    fi
   fi
 
   # Some deletes finish in the background; wait up to three minutes for all of them.
