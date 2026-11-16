@@ -310,7 +310,7 @@ Built so far: milestones 0, 1 and 1b. From here the build is trunk and lanes, wh
 ### Step 0. Land what is built (this change)
 
 1. Done: the Outlook forward fix brought into M1b; `m1-intake-extraction` and `m1b-design-refresh` merged into `main` (pull requests #2 and #3).
-2. **Still to do (owner, or an agent with Azure access):** delete the `uw-workbench-m1` and `uw-workbench-m1b` apps, their databases and document folders, and any `uw-workbench-m1-mailbox` or `uw-workbench-m1b-mailbox` job. A mailbox job holds the model key and keeps running when the link's public access is off. If a model key was ever attached to either link, replace it. `remove-review.sh` refuses these names today, so this is done by hand or after its Step 1 change.
+2. Done (16 November 2026, by the foundation agent with the owner's go-ahead): the `uw-workbench-m1` and `uw-workbench-m1b` apps, their databases and document folders were deleted; there were no mailbox jobs. Both links had carried the model key on every version while they were public without a password, so the key is to be replaced (owner).
 3. This rewrite: the plan, `AGENTS.md` (the repository rules, which Copilot reads) and `CLAUDE.md` (imports `AGENTS.md`), and corrections to the research (section 14).
 
 ### Step 1. Foundation (about 2 days, mostly serial; no visible change)
@@ -331,6 +331,16 @@ Done when two Conductor workspaces run the full test suite at the same time and 
 | Instructions | `AGENTS.md` and the lane work-order template in `docs/lanes/` |
 
 Manual check for the gate (no automated test can sign in as a person): sign in through the gate on `main`; the development login works; every `/api` call works; a request without a gate session is refused, `/api` included.
+
+As built (16 November 2026), where it differs from or adds to the table:
+
+- **Workspaces.** Databases are `uw_<workspace>_<checksum>_dev` and `_test` (the checksum is of the workspace folder, so two workspaces never share one). One PostgreSQL server serves every workspace on the machine; the setup script starts it if needed. The Run button starts the API and the web app on the workspace's ports. `run_mode` is concurrent: nothing but the server process is shared.
+- **Shared files.** `app/workflow/` lists its stage files in `STAGE_FILES`, `app/seed/` its steps in `STEPS`, `web/src/lib/api/index.ts` its stage files, and `web/src/pages/submission/index.tsx` its panels in `PANELS`; a lane adds one line to each list it uses. A stage's own refusal rule (for example "already assigned to you") is part of its action.
+- **Who may do what** is `api/tests/access/`: every route, for every role and with no session, and every action in `allowed_actions`, against a rows file per stage. A route or action without a row fails the test.
+- **The gate** is Azure's sign-in layer (Microsoft Entra) on each link, with an app registration made by `infra/azure/setup-review-gate.sh`: only people assigned to it can sign in, and the link accepts only the named accounts. The build itself is also allowed through, with its own token, so it can check a link through the gate; that is why the session moved to its own header. The gate's settings are a separate part of the app in Azure (`authConfigs`), written by `deploy-review.sh` on every push alongside the app definition.
+- **A failed update keeps the previous version running** because a new version is added beside the running one with no traffic, checked at its own address through the gate, and given the traffic only once it passes.
+- **Model key.** The links that get it are named in the `REVIEW_MODEL_KEY_LINKS` repository variable (`main` when unset). The sample inbox goes to `main` only, and only with the key.
+- **Review database server (open question 8).** The smallest server allows 50 connections; each app's pool can open up to 15, and apps sleep when unused, so `main`, three lanes and their twins fit in normal use. If "too many connections" appears, cap each app's pool in a contract step.
 
 ### Step 2. The whole-path contract (about 2 days plus the owner's review)
 
@@ -465,7 +475,7 @@ Open questions:
 5. How outcomes reach the workbench at work: recorded by underwriters, or imported from the CRM, whose export layout is unknown.
 6. Written approval from IT security for Claude or GPT through Foundry on insured and claimant data.
 7. How many hours a week the owner can review; it sets the number of open lanes and the dates.
-8. Whether the smallest review database server holds the `main` link, three lane links and their twins (checked in Step 1).
+8. Whether the smallest review database server holds the `main` link, three lane links and their twins. Checked in Step 1: yes in normal use (Step 1, as built).
 9. A written statement from the employer on ownership before the repository is transferred. No step waits for it. The repository stays private until the build is complete.
 
 Settled since the design: Conductor reads its setup and archive scripts from `.conductor/settings.toml` on `main`, and gives each local workspace ten ports from `CONDUCTOR_PORT`.
