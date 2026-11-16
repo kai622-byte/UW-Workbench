@@ -5,7 +5,8 @@
 #   infra/azure/remove-review.sh m2a-verify   # the throwaway twin the browser tests used
 #   infra/azure/remove-review.sh m2a          # a lane's link, when its branch is deleted
 #
-# The standing main link is never removed by this script.
+# The standing main link is never removed by this script. It fails unless everything
+# is confirmed gone.
 set -euo pipefail
 LINK="${1:?usage: remove-review.sh <lane code, e.g. m2a, or m2a-verify>}"
 : "${AZURE_RESOURCE_GROUP:?}" "${AZURE_POSTGRES_SERVER:?}" "${AZURE_STORAGE_ACCOUNT:?}"
@@ -15,15 +16,29 @@ if ! [[ "$LINK" =~ ^(m[0-9]+[a-z]?|main-verify|m[0-9]+[a-z]?-verify)$ ]]; then
 fi
 RG="$AZURE_RESOURCE_GROUP"
 SUBSCRIPTION_ID=$(az account show --query id -o tsv)
+# shellcheck source=infra/azure/review-lib.sh
+source "$(dirname "$0")/review-lib.sh"
+trap gate_unlock EXIT
 
-exists() { "$@" >/dev/null 2>&1; }
+# gone <command…>: true if the command reports that the thing does not exist, false if
+# it exists; stops the script on any other answer (no permission, throttled, offline),
+# rather than taking it for "gone".
+gone() {
+  local out
+  if out=$("$@" 2>&1); then return 1; fi
+  if grep -qiE "ResourceNotFound|NotFound|was not found|could not be found|does not exist|\(404\)" <<<"$out"; then
+    return 0
+  fi
+  echo "Could not tell whether it is gone: $out" >&2
+  exit 1
+}
 
 remove_one() {
   local app="uw-workbench-$1" db="uw_workbench_${1//-/_}" folder="documents-$1" fqdn
   local job_uri="https://management.azure.com/subscriptions/$SUBSCRIPTION_ID/resourceGroups/$RG/providers/Microsoft.App/jobs/$app-mailbox?api-version=2024-03-01"
   fqdn=$(az containerapp show -n "$app" -g "$RG" --query properties.configuration.ingress.fqdn \
     -o tsv --only-show-errors 2>/dev/null || true)
-  # Each delete may find nothing to delete; what counts is that nothing is left after.
+  # Each delete may find nothing to delete; what counts is the check after.
   az containerapp delete -n "$app" -g "$RG" --yes --only-show-errors 2>/dev/null || true
   az rest --method delete --uri "$job_uri" --only-show-errors >/dev/null 2>&1 || true
   az postgres flexible-server db delete -g "$RG" --server-name "$AZURE_POSTGRES_SERVER" \
@@ -32,31 +47,31 @@ remove_one() {
     --name "$folder" --only-show-errors >/dev/null 2>&1 || true
   # Its sign-in return address on the gate (a twin has none).
   if [ -n "$fqdn" ] && [ -n "${GATE_CLIENT_ID:-}" ]; then
-    local callback="https://$fqdn/.auth/login/aad/callback" object uris
-    object=$(az ad app show --id "$GATE_CLIENT_ID" --query id -o tsv)
-    uris=$(az ad app show --id "$GATE_CLIENT_ID" --query web.redirectUris -o json)
-    if jq -e --arg c "$callback" 'index($c)' <<<"$uris" >/dev/null; then
-      az rest --method patch --uri "https://graph.microsoft.com/v1.0/applications/$object" \
-        --headers "Content-Type=application/json" --only-show-errors \
-        --body "$(jq -c --arg c "$callback" '{web: {redirectUris: map(select(. != $c))}}' <<<"$uris")"
-    fi
+    return_address remove "https://$fqdn/.auth/login/aad/callback"
   fi
 
+  # Some deletes finish in the background; wait up to three minutes for all of them.
   local left=()
-  if exists az containerapp show -n "$app" -g "$RG"; then left+=("app $app"); fi
-  if exists az rest --method get --uri "$job_uri"; then left+=("mailbox job $app-mailbox"); fi
-  if exists az postgres flexible-server db show -g "$RG" --server-name "$AZURE_POSTGRES_SERVER" --name "$db"; then
-    left+=("database $db")
-  fi
-  if [ "$(az storage container exists --account-name "$AZURE_STORAGE_ACCOUNT" --auth-mode login \
-    --name "$folder" --query exists -o tsv 2>/dev/null)" != "false" ]; then
-    left+=("document folder $folder")
-  fi
-  if [ "${#left[@]}" -gt 0 ]; then
-    echo "Could not remove: ${left[*]}. Run this again." >&2
-    return 1
-  fi
-  echo "Removed $app, its database, document folder and any mailbox job."
+  for _ in $(seq 1 18); do
+    left=()
+    gone az containerapp show -n "$app" -g "$RG" --only-show-errors || left+=("app $app")
+    gone az rest --method get --uri "$job_uri" --only-show-errors || left+=("mailbox job $app-mailbox")
+    gone az postgres flexible-server db show -g "$RG" --server-name "$AZURE_POSTGRES_SERVER" \
+      --name "$db" --only-show-errors || left+=("database $db")
+    case "$(az storage container exists --account-name "$AZURE_STORAGE_ACCOUNT" --auth-mode login \
+      --name "$folder" --query exists -o tsv --only-show-errors)" in
+      false) ;;
+      true) left+=("document folder $folder") ;;
+      *) echo "Could not tell whether $folder is gone." >&2; exit 1 ;;
+    esac
+    if [ "${#left[@]}" -eq 0 ]; then
+      echo "Removed $app, its database, document folder and any mailbox job."
+      return 0
+    fi
+    sleep 10
+  done
+  echo "Still there after three minutes: ${left[*]}. Run this again." >&2
+  return 1
 }
 
 remove_one "$LINK"

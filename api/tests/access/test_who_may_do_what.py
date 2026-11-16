@@ -161,9 +161,27 @@ def test_no_session_is_refused(client: TestClient, row: Row) -> None:
     assert _call(client, row) == 401
 
 
+# Routes anyone may call without signing in. Kept here, apart from the rows files, so a
+# route cannot become public by its row alone: adding one is a decision to make on purpose.
+PUBLIC_ROUTES = {
+    ("GET", "/api/health"),
+    ("GET", "/api/auth/config"),
+    ("GET", "/api/auth/dev-users"),
+    ("POST", "/api/auth/dev-login"),
+}
+PUBLIC_BODIES: dict[tuple[str, str], dict[str, str]] = {
+    ("POST", "/api/auth/dev-login"): {"email": "dexter.lindgren@quillfeather.example"},
+}
+
+
+def test_only_the_known_public_routes_are_public() -> None:
+    assert {(row.method, row.path) for row in PUBLIC} == PUBLIC_ROUTES
+
+
 @pytest.mark.parametrize("row", PUBLIC, ids=[row.id for row in PUBLIC])
-def test_a_public_route_needs_no_session(client: TestClient, row: Row) -> None:
-    assert _call(client, row) not in (401, 403)
+def test_a_public_route_answers_without_a_session(client: TestClient, row: Row) -> None:
+    body = PUBLIC_BODIES.get((row.method, row.path))
+    assert client.request(row.method, row.path, json=body).status_code == 200
 
 
 def test_actions_have_the_rows_permission(db: Session) -> None:

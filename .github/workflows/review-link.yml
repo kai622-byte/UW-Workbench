@@ -80,6 +80,11 @@ jobs:
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - name: Build and deploy behind the gate
         run: infra/azure/deploy-review.sh "${{ needs.name.outputs.link }}" "$GITHUB_SHA"
+      # A build cancelled half-way may have left the link reachable only from this
+      # runner, or a new version unchecked; put it back.
+      - name: Put the link back after a cancelled build
+        if: cancelled()
+        run: infra/azure/recover-review.sh "${{ needs.name.outputs.link }}"
 
   # Runs the browser tests against a throwaway twin of the link (same images, same Azure
   # setup, its own database and document folder, no gate, no model key, reachable only

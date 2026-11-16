@@ -153,6 +153,8 @@ TENANT_ID=$(az account show --query tenantId -o tsv)
 APP_URI="https://management.azure.com/subscriptions/$SUBSCRIPTION_ID/resourceGroups/$RG/providers/Microsoft.App/containerApps/$APP"
 API_VERSION="api-version=2024-03-01"
 URL="https://$APP.$ENV_DOMAIN"
+# shellcheck source=infra/azure/review-lib.sh
+source "$(dirname "$0")/review-lib.sh"
 
 # The runner's own address, which alone may reach the app while it is checked.
 RUNNER_IP=$(curl -4 -fsS -m 20 https://api.ipify.org)
@@ -183,11 +185,15 @@ fi
 # Each push makes a new version with its own name.
 SUFFIX="g${SHA:0:7}-$(date +%s | tail -c 7)"
 NEW="$APP--$SUFFIX"
+# Saved so that, if this build is cancelled, the job's next step can put the link back.
+STATE=$(state_file "$LINK")
+printf 'FIRST=%s\nRUNNING=%s\nNEW=%s\nRUNNER_IP=%s\nDONE=false\n' \
+  "$FIRST" "$RUNNING" "$NEW" "$RUNNER_IP" >"$STATE"
 
 # The app definition holds secrets, so it lives only in the runner's temp folder. It
 # goes straight to Azure's API (the CLI's YAML path rejects valid definitions).
 WORK=$(mktemp -d "${RUNNER_TEMP:-/tmp}/uw-workbench-XXXXXX")
-trap 'rm -rf "$WORK"' EXIT  # replaced below by one that also rolls back
+trap 'rm -rf "$WORK"' EXIT  # replaced below by one that also puts the link back
 
 # write_spec <runner-only true|false> <revision taking the traffic, or "latest">
 write_spec() {
@@ -324,27 +330,7 @@ put_gate() {
     --headers "Content-Type=application/json" --only-show-errors >/dev/null
 }
 
-# The link's sign-in return address on the gate. Every link's build edits the same list,
-# so after writing it reads it back a few times, and adds it again if another build's
-# write has just replaced it.
-register_return_address() {
-  local callback="$URL/.auth/login/aad/callback" object uris
-  object=$(az ad app show --id "$GATE_CLIENT_ID" --query id -o tsv)
-  for _ in 1 2 3 4 5; do
-    uris=$(az ad app show --id "$GATE_CLIENT_ID" --query "web.redirectUris" -o json)
-    if jq -e --arg c "$callback" 'index($c)' <<<"$uris" >/dev/null; then
-      sleep $((5 + RANDOM % 10))
-      uris=$(az ad app show --id "$GATE_CLIENT_ID" --query "web.redirectUris" -o json)
-      if jq -e --arg c "$callback" 'index($c)' <<<"$uris" >/dev/null; then return 0; fi
-    fi
-    az rest --method patch --uri "https://graph.microsoft.com/v1.0/applications/$object" \
-      --headers "Content-Type=application/json" --only-show-errors \
-      --body "$(jq -c --arg c "$callback" '{web: {redirectUris: (. + [$c] | unique)}}' <<<"$uris")"
-    echo "Registered $callback with the gate."
-  done
-  echo "Could not keep $callback registered with the gate." >&2
-  return 1
-}
+register_return_address() { return_address add "$URL/.auth/login/aad/callback"; }
 
 # A token that passes the gate, for the build's own checks. The workbench's session
 # travels in X-Workbench-Session, so Authorization is free for it.
@@ -380,78 +366,27 @@ check() {
   echo "$base answers, its database and storage work, and a demo account signs in."
 }
 
-# refused <base URL>: a request without a gate session gets no further than the gate,
-# on the web app and on the API.
-refused() {
-  local path status
-  for path in / /api/health /api/auth/dev-users; do
-    # A gate just written takes a little while to apply.
-    for _ in $(seq 1 12); do
-      status=$(curl -sS -m 20 -o /dev/null -w '%{http_code}' "$1$path" || true)
-      case "$status" in 401 | 302) break ;; esac
-      sleep 10
-    done
-    case "$status" in
-      401 | 302) ;;
-      *) echo "Without a gate session, $1$path answered HTTP $status." >&2; return 1 ;;
-    esac
-  done
-  echo "Without a gate session, $1 is refused."
-}
-
 revision_url() {
   echo "https://$(az containerapp revision show -n "$APP" -g "$RG" --revision "$1" \
     --query properties.fqdn -o tsv --only-show-errors)"
 }
 
-# Ingress changes after the app exists touch nothing else (no new version).
-wait_ready() {
-  local state=""
-  for _ in $(seq 1 60); do
-    state=$(az rest --method get --uri "$APP_URI?$API_VERSION" --query properties.provisioningState -o tsv)
-    case "$state" in Succeeded) return 0 ;; Failed | Canceled) return 1 ;; esac
-    sleep 5
-  done
-  return 1
-}
-restrict() {
-  az containerapp ingress access-restriction set -n "$APP" -g "$RG" --rule-name runner-only \
-    --ip-address "$RUNNER_IP/32" --action Allow --description "Only the build checking this version" \
-    --only-show-errors >/dev/null && wait_ready
-}
-lift() {
-  az containerapp ingress access-restriction remove -n "$APP" -g "$RG" --rule-name runner-only \
-    --only-show-errors >/dev/null && wait_ready
-}
-send_traffic_to() {
-  az containerapp ingress traffic set -n "$APP" -g "$RG" --revision-weight "$1=100" \
-    --only-show-errors >/dev/null && wait_ready
-}
-
-# Until a link is confirmed, a failure (or a cancelled build) puts it back: a new app is
-# deleted; an updated one goes back to the version that was running, and is opened again
-# only if the gate refuses a request without a session; otherwise it stays closed.
+# Until a link is confirmed, a failure puts it back (rollback, in review-lib.sh). A
+# cancelled build stops at once; the job's next step (recover-review.sh) puts it back.
 DONE=false
-rollback() {
-  if [ "$DONE" = true ] || [ "$TWIN" = true ]; then return 0; fi
-  if [ "$FIRST" = true ]; then
-    echo "Deleting $APP: it did not pass its checks." >&2
-    az containerapp delete -n "$APP" -g "$RG" --yes --only-show-errors || true
-    return 0
-  fi
-  echo "The new version did not pass its checks; going back to $RUNNING." >&2
-  restrict || true
-  send_traffic_to "$RUNNING" || true
-  az containerapp revision deactivate -n "$APP" -g "$RG" --revision "$NEW" --only-show-errors >/dev/null 2>&1 || true
-  if lift && refused "$URL"; then
-    echo "$RUNNING keeps running behind the gate." >&2
-  else
-    restrict || true
-    echo "$APP is left reachable only from this build's address; run the build again." >&2
-  fi
+on_exit() {
+  local code=$?
+  gate_unlock
+  if [ "$DONE" = false ] && [ "$TWIN" = false ] && [ "$code" != 0 ]; then rollback || true; fi
+  rm -rf "$WORK"
+  exit "$code"
 }
-# shellcheck disable=SC2154  # code is set inside the trap
-trap 'code=$?; rollback; rm -rf "$WORK"; exit $code' EXIT
+trap on_exit EXIT
+trap 'DONE=cancelled; exit 130' INT TERM
+confirmed() {
+  DONE=true
+  sed -i.bak 's/^DONE=.*/DONE=true/' "$STATE" && rm -f "$STATE.bak"
+}
 
 if [ "$TWIN" = true ]; then
   step "Deploying the test twin $APP (only the runner may reach it; no gate, no model key)"
@@ -472,7 +407,7 @@ elif [ "$FIRST" = true ]; then
   lift
   refused "$URL"
   check "$URL" "$(gate_token)"
-  DONE=true
+  confirmed
 else
   step "Updating $APP: the new version $SUFFIX beside $RUNNING, only the runner may reach either"
   write_spec true "$RUNNING"
@@ -488,7 +423,7 @@ else
   check "$URL" "$(gate_token)"
   lift
   refused "$URL"
-  DONE=true
+  confirmed
   # Earlier versions stop; the new one has all the traffic.
   for old in $(az containerapp revision list -n "$APP" -g "$RG" --query "[?properties.active && name != '$NEW'].name" -o tsv); do
     az containerapp revision deactivate -n "$APP" -g "$RG" --revision "$old" --only-show-errors >/dev/null || true
