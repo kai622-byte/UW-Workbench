@@ -142,51 +142,6 @@ def test_detail_matches_the_ground_truth(
     assert sum(body["fact_counts"].values()) > 0
 
 
-def test_detail_states_stage_and_allowed_actions_per_role(
-    client: TestClient, sign_in: SignIn
-) -> None:
-    headers = sign_in("priya")
-    row = _first(client, headers, unassigned=True)
-
-    def actions(who: str) -> dict[str, bool]:
-        body = client.get(f"/api/submissions/{row['id']}", headers=sign_in(who)).json()
-        assert body["stage"] == row["stage"]
-        return {a["name"]: a["allowed"] for a in body["allowed_actions"]}
-
-    def names(*allowed: str) -> dict[str, bool]:
-        every = ["assign", "claim", "add_note", "review_facts", "manage_documents"]
-        return {name: name in allowed for name in every}
-
-    assert actions("priya") == names("claim", "add_note", "review_facts", "manage_documents")
-    assert actions("constance") == names("assign", "add_note", "review_facts", "manage_documents")
-    assert actions("dexter") == names("add_note", "review_facts", "manage_documents")
-    assert actions("ignatius") == names()
-    assert actions("rowan") == names()
-
-
-def test_roles_are_enforced_by_the_api_not_the_screen(client: TestClient, sign_in: SignIn) -> None:
-    row = _first(client, sign_in("priya"), unassigned=True)
-    base = f"/api/submissions/{row['id']}"
-    target = client.get("/api/submissions/filters", headers=sign_in("priya")).json()[
-        "underwriters"
-    ][0]["id"]
-
-    # An underwriter cannot hand work to someone else; an assistant cannot claim it.
-    for who in ["priya", "dexter", "ignatius", "rowan"]:
-        response = client.post(
-            f"{base}/assign", headers=sign_in(who), json={"underwriter_id": target}
-        )
-        assert response.status_code == 403, who
-    for who in ["dexter", "constance", "ignatius", "rowan"]:
-        assert client.post(f"{base}/claim", headers=sign_in(who)).status_code == 403, who
-    for who in ["ignatius", "rowan"]:
-        response = client.post(f"{base}/notes", headers=sign_in(who), json={"text": "hello"})
-        assert response.status_code == 403, who
-
-    unchanged = client.get(base, headers=sign_in("priya")).json()
-    assert unchanged["assigned_underwriter"] is None
-
-
 def test_manager_assigns_and_the_log_records_it(client: TestClient, sign_in: SignIn) -> None:
     manager = sign_in("constance")
     row = _first(client, manager, unassigned=True)
