@@ -1,11 +1,16 @@
 """Who may do what: one table, held as one rows file per stage (`rows_*.py` here).
 
-Each row is an API route, who may call it, and the action the screens offer for it,
-if any. For every row and every role this signs in as that role's seeded user and
-checks the API lets them through or refuses them (403), and that a request with no
-session is refused (401). It also checks that every route the API has is in a rows
-file, and that every action in `allowed_actions` is too, and that the action is
-offered to exactly the roles the row names.
+Each row is an API route, the permission it needs (or "public", or "signed in"), the
+roles that hold that permission, and the action the screens offer for it, if any.
+The tests check that:
+
+- every route the API has is in a rows file, and every action in `allowed_actions`;
+- each route needs exactly the permission its row names: refused when only that
+  permission is withheld, let through when only that permission is granted;
+- the roles in each row are the ones `permissions.py` grants the permission to, and
+  the API lets through exactly those roles' seeded users;
+- a route that needs a session refuses a request without one; a public one does not;
+- each action is offered to exactly the row's roles, with the row's permission.
 
 A lane adds its stage's rows file. Permissions and their grants change only in
 contract steps (AGENTS.md), so a row that disagrees with `permissions.py` is a
@@ -23,9 +28,15 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from app import workflow
+from app.auth import permissions
+from app.auth.permissions import GRANTS, Permission
 from app.enums import RoleKey
 from app.main import app
+from app.models import Submission
 from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 SignIn = Callable[[str], dict[str, str]]
 
@@ -44,8 +55,8 @@ class Row:
     stage: str  # the rows file it came from
     method: str
     path: str
-    # "public": no sign-in; "signed in": any signed-in person; else the roles allowed.
-    who: str | frozenset[RoleKey]
+    needs: Permission | str  # a permission, "public" or "signed in"
+    roles: frozenset[RoleKey]  # who holds it; everyone for "signed in"
     action: str | None  # the action in allowed_actions that offers this, if any
     needs_person: bool | None
 
@@ -63,14 +74,22 @@ def _load_rows() -> list[Row]:
         spec.loader.exec_module(module)
         stage = path.stem.removeprefix("rows_")
         for entry in module.ROWS:
-            method, route, who, *action = entry
-            name, needs_person = action[0] if action else (None, None)
-            rows.append(Row(stage, method, route, who, name, needs_person))
+            method, route, needs, *rest = entry
+            assert isinstance(needs, Permission) or needs in ("public", "signed in"), entry
+            if isinstance(needs, Permission):
+                roles = frozenset(rest[0])
+                name, needs_person = rest[1] if len(rest) > 1 else (None, None)
+            else:
+                roles = frozenset(RoleKey) if needs == "signed in" else frozenset()
+                name, needs_person = None, None
+            rows.append(Row(stage, method, route, needs, roles, name, needs_person))
     return rows
 
 
 ROWS = _load_rows()
-GUARDED = [row for row in ROWS if row.who != "public"]
+PUBLIC = [row for row in ROWS if row.needs == "public"]
+GUARDED = [row for row in ROWS if row.needs != "public"]
+PERMITTED = [row for row in ROWS if isinstance(row.needs, Permission)]
 
 
 def _url(path: str) -> str:
@@ -79,8 +98,8 @@ def _url(path: str) -> str:
     return re.sub(r"\{[a-z_]+\}", str(uuid.UUID(int=0)), path)
 
 
-def _allowed(row: Row, role: RoleKey) -> bool:
-    return row.who == "signed in" or (isinstance(row.who, frozenset) and role in row.who)
+def _call(client: TestClient, row: Row, headers: dict[str, str] | None = None) -> int:
+    return client.request(row.method, _url(row.path), headers=headers).status_code
 
 
 def test_every_route_is_in_a_rows_file() -> None:
@@ -95,6 +114,31 @@ def test_every_route_is_in_a_rows_file() -> None:
     assert set(listed) - routes == set(), "rows for routes that do not exist"
 
 
+@pytest.mark.parametrize("row", PERMITTED, ids=[row.id for row in PERMITTED])
+def test_the_row_names_the_roles_permissions_py_grants(row: Row) -> None:
+    assert row.roles == GRANTS[Permission(row.needs)]
+
+
+@pytest.mark.parametrize("row", PERMITTED, ids=[row.id for row in PERMITTED])
+def test_the_route_needs_exactly_the_rows_permission(
+    client: TestClient, sign_in: SignIn, row: Row, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    headers = sign_in("constance")
+    everyone = frozenset(RoleKey)
+
+    def grant(only: Permission | None, but: Permission | None) -> None:
+        for permission in Permission:
+            granted = (only is None or permission == only) and permission != but
+            monkeypatch.setitem(
+                permissions.GRANTS, permission, everyone if granted else frozenset()
+            )
+
+    grant(only=None, but=Permission(row.needs))
+    assert _call(client, row, headers) == 403, "still let through without its permission"
+    grant(only=Permission(row.needs), but=None)
+    assert _call(client, row, headers) not in (401, 403), "refused with only its permission"
+
+
 def _cases() -> Iterator[Any]:
     for row in GUARDED:
         for role in RoleKey:
@@ -105,16 +149,32 @@ def _cases() -> Iterator[Any]:
 def test_the_api_lets_through_only_the_roles_in_the_row(
     client: TestClient, sign_in: SignIn, row: Row, role: RoleKey
 ) -> None:
-    response = client.request(row.method, _url(row.path), headers=sign_in(USER_FOR_ROLE[role]))
-    if _allowed(row, role):
-        assert response.status_code not in (401, 403), response.text
+    status = _call(client, row, sign_in(USER_FOR_ROLE[role]))
+    if role in row.roles:
+        assert status not in (401, 403)
     else:
-        assert response.status_code == 403, response.text
+        assert status == 403
 
 
 @pytest.mark.parametrize("row", GUARDED, ids=[row.id for row in GUARDED])
 def test_no_session_is_refused(client: TestClient, row: Row) -> None:
-    assert client.request(row.method, _url(row.path)).status_code == 401
+    assert _call(client, row) == 401
+
+
+@pytest.mark.parametrize("row", PUBLIC, ids=[row.id for row in PUBLIC])
+def test_a_public_route_needs_no_session(client: TestClient, row: Row) -> None:
+    assert _call(client, row) not in (401, 403)
+
+
+def test_actions_have_the_rows_permission(db: Session) -> None:
+    submission = db.scalars(
+        select(Submission).where(Submission.stage.in_(workflow.OPEN_STAGES)).limit(1)
+    ).one()
+    actions = {a.name: a for stage in workflow.STAGES for a in stage(submission)}
+    for row in ROWS:
+        if row.action:
+            assert actions[row.action].permission == row.needs, row.id
+            assert actions[row.action].needs_person is row.needs_person, row.id
 
 
 @pytest.mark.parametrize("role", list(RoleKey), ids=[role.value for role in RoleKey])
@@ -127,8 +187,8 @@ def test_allowed_actions_match_the_rows(client: TestClient, sign_in: SignIn, rol
     for row in ROWS:
         if row.action:
             first = rows[row.action]
-            assert (row.who, row.needs_person) == (first.who, first.needs_person), row.id
+            assert (row.roles, row.needs_person) == (first.roles, first.needs_person), row.id
     assert set(offered) == set(rows), "an action with no row, or a row for no action"
     for name, row in rows.items():
-        assert offered[name]["allowed"] is _allowed(row, role), name
+        assert offered[name]["allowed"] is (role in row.roles), name
         assert offered[name]["needs_person"] is row.needs_person, name

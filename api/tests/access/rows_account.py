@@ -1,7 +1,9 @@
 """Who may do what: signing in, the signed-in person, and the people list."""
 
+from app.auth.permissions import Permission as P
 from app.enums import RoleKey as R
 
+# method, path, permission (or "public", "signed in"), roles, (action, needs a person)
 ROWS = [
     ("GET", "/api/health", "public"),
     ("GET", "/api/auth/config", "public"),
@@ -9,5 +11,5 @@ ROWS = [
     ("POST", "/api/auth/dev-login", "public"),
     ("GET", "/api/me", "signed in"),
     ("PATCH", "/api/me", "signed in"),
-    ("GET", "/api/users", frozenset({R.UNDERWRITING_MANAGER, R.ADMINISTRATOR})),
+    ("GET", "/api/users", P.USER_READ, {R.UNDERWRITING_MANAGER, R.ADMINISTRATOR}),
 ]

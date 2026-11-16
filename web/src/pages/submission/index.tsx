@@ -1,5 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ComponentType } from "react";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "react-router";
 
 import { StageBadge } from "@/components/StageBadge";
@@ -9,14 +8,14 @@ import { formatDuration } from "@/lib/format";
 
 import { useAssignment } from "./assignment";
 import { DocumentsPanel, ExposuresPanel, LocationsPanel, LossesPanel } from "./intake";
-import { BackLink, type PanelProps } from "./shared";
+import { BackLink, type Panel } from "./shared";
 import { ActivityPanel, SummaryPanel } from "./submission";
 
 /**
  * The submission page shows each stage's panels in this order. A lane adds its stage's
  * panel with one line here (and its import); the panel lives in the stage's own file.
  */
-const PANELS: ComponentType<PanelProps>[] = [
+const PANELS: Panel[] = [
   SummaryPanel,
   DocumentsPanel,
   LocationsPanel,
@@ -29,6 +28,8 @@ export function SubmissionPage() {
   const { id = "" } = useParams();
   const queryClient = useQueryClient();
   const submission = useQuery({ queryKey: ["submission", id], queryFn: () => api.submission(id) });
+  // Every panel's own data loads at the same time as the submission, not after it.
+  useQueries({ queries: PANELS.flatMap((panel) => panel.queries?.(id) ?? []) });
 
   // Every action answers with the updated submission; the queue and log are refreshed.
   function changed(updated?: SubmissionDetail) {
@@ -83,9 +84,9 @@ export function SubmissionPage() {
         </Notice>
       )}
 
-      {PANELS.map((Panel, index) => (
+      {PANELS.map((PanelView, index) => (
         // The list never changes while the page is open, so its position is its key.
-        <Panel key={index} submission={s} can={can} onChanged={changed} />
+        <PanelView key={index} submission={s} can={can} onChanged={changed} />
       ))}
     </div>
   );
