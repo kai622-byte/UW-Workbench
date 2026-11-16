@@ -12,9 +12,17 @@ import tempfile
 import uuid
 from collections.abc import Callable, Iterator
 from datetime import date
+from pathlib import Path
 
-os.environ["DATABASE_URL"] = os.environ.get(
-    "TEST_DATABASE_URL", "postgresql+psycopg://workbench:workbench@localhost:5432/workbench_test"
+from dotenv import dotenv_values
+
+# The test database: TEST_DATABASE_URL from the environment (CI), else from the
+# repository's .env (each Conductor workspace's own, written by its setup script),
+# else the shared default.
+os.environ["DATABASE_URL"] = (
+    os.environ.get("TEST_DATABASE_URL")
+    or dotenv_values(Path(__file__).resolve().parents[2] / ".env").get("TEST_DATABASE_URL")
+    or "postgresql+psycopg://workbench:workbench@localhost:5432/workbench_test"
 )
 os.environ["AZURE_STORAGE_CONNECTION_STRING"] = ""
 # Files go to a throwaway directory; no model is configured unless a test installs one.

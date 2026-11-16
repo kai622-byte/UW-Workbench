@@ -211,6 +211,10 @@ make web         # web app, http://localhost:5173 (in a second terminal)
 
 Without Docker, `scripts/local-postgres.sh start` runs a PostgreSQL 16 that is installed on the machine (it needs PostGIS). With `AZURE_STORAGE_CONNECTION_STRING` empty, files are kept in `.local/documents/` instead of Blob Storage.
 
+### Conductor workspaces
+
+`.conductor/settings.toml` gives every Conductor workspace its own databases and ports, so several can run and test at once. Its setup script (`scripts/conductor/setup.sh`, safe to run again) checks for uv, Node 22+, pnpm, PostgreSQL with PostGIS and the Playwright browser, and stops with a message naming what is missing. It installs the dependencies, starts the PostgreSQL server shared by all workspaces if it is not running (`~/.local/uw-pgdata`, port 5432), creates `uw_<workspace>_dev` and `uw_<workspace>_test`, writes `.env` (web app on `CONDUCTOR_PORT`, API on the next port; documents in `.local/documents`, no Azurite) and seeds the development database. Lines in `.env` it does not manage, such as `ANTHROPIC_API_KEY`, are kept. The Run button starts the API and the web app on those ports; archiving the workspace drops its two databases. `PG_BIN`, `UW_PGDATA` and `UW_PGPORT` point it at another PostgreSQL.
+
 ## Test
 
 ```sh

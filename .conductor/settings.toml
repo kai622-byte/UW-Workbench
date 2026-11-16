@@ -1,0 +1,19 @@
+"$schema" = "https://conductor.build/schemas/settings.repo.schema.json"
+
+# Each workspace has its own databases (on one PostgreSQL server shared by all
+# workspaces on the machine), its own ports from CONDUCTOR_PORT and its own document
+# and mailbox folders, so several workspaces can run at once. See scripts/conductor/.
+[scripts]
+setup = "bash scripts/conductor/setup.sh"
+archive = "bash scripts/conductor/archive.sh"
+run_mode = "concurrent"
+
+[scripts.run.stack]
+available_in = [ "local" ]
+command = "bash scripts/conductor/run.sh"
+default = true
+icon = "play"
+
+[scripts.run.check]
+command = "make check"
+icon = "test-tube"

@@ -21,6 +21,8 @@ export default defineConfig({
     environment: "jsdom",
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
+    // Dates are shown in the reader's time zone; tests expect UTC on every machine.
+    env: { TZ: "UTC" },
     // Browser tests in e2e/ run with Playwright against a deployed app.
     include: ["src/**/*.test.{ts,tsx}"],
     css: false,
