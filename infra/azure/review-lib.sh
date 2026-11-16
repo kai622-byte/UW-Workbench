@@ -135,11 +135,25 @@ gate_unlock() {
 # reads it back.
 return_address() {
   local change="$1" callback="$2" object uris filter
+  if [ "$change" = add ]; then filter='. + [$c] | unique'; else filter='map(select(. != $c))'; fi
+  # Nothing to change (most removals of a test twin): no lock needed.
+  uris=$(az ad app show --id "$GATE_CLIENT_ID" --query web.redirectUris -o json)
+  if [ "$(jq -c --arg c "$callback" "$filter" <<<"$uris")" = "$(jq -c . <<<"$uris")" ]; then
+    return 0
+  fi
   object=$(az ad app show --id "$GATE_CLIENT_ID" --query id -o tsv)
   gate_lock || return 1
   uris=$(az ad app show --id "$GATE_CLIENT_ID" --query web.redirectUris -o json)
-  if [ "$change" = add ]; then filter='. + [$c] | unique'; else filter='map(select(. != $c))'; fi
   if [ "$(jq -c --arg c "$callback" "$filter" <<<"$uris")" != "$(jq -c . <<<"$uris")" ]; then
+    # The lease lasts 60 seconds at most; renew it just before writing, so it cannot
+    # lapse between the read above and the write.
+    az storage blob lease renew --account-name "$AZURE_STORAGE_ACCOUNT" --auth-mode login \
+      --container-name locks --blob-name gate-return-addresses --lease-id "$LEASE" \
+      --only-show-errors >/dev/null || {
+      gate_unlock
+      echo "Lost the gate's lock before writing; run this again." >&2
+      return 1
+    }
     az rest --method patch --uri "https://graph.microsoft.com/v1.0/applications/$object" \
       --headers "Content-Type=application/json" --only-show-errors \
       --body "$(jq -c --arg c "$callback" "{web: {redirectUris: ($filter)}}" <<<"$uris")" || {

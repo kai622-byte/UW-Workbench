@@ -162,13 +162,12 @@ RUNNER_IP=$(curl -4 -fsS -m 20 https://api.ipify.org)
 echo "The runner's address is $RUNNER_IP."
 
 # An app cannot move to another environment. If setup has moved the links to a new one,
-# the app is replaced, and its link changes address.
+# the owner removes the old app first (its link changes address); the build never
+# deletes a working link by itself.
 CURRENT_ENV=$(az rest --method get --uri "$APP_URI?$API_VERSION" \
   --query properties.managedEnvironmentId -o tsv 2>/dev/null || true)
 if [ -n "$CURRENT_ENV" ] && [ "${CURRENT_ENV,,}" != "${ENV_ID,,}" ]; then
-  echo "Moving $APP to the new environment; its link changes address."
-  az containerapp delete -n "$APP" -g "$RG" --yes --only-show-errors
-  CURRENT_ENV=""
+  fail "$APP is in another Container Apps environment. Remove it first (remove-review.sh for a lane; az containerapp delete -n $APP -g $RG for main), then run the build again."
 fi
 FIRST=true
 RUNNING=""

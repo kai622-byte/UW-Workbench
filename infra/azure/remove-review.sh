@@ -10,12 +10,15 @@
 set -euo pipefail
 LINK="${1:?usage: remove-review.sh <lane code, e.g. m2a, or m2a-verify>}"
 : "${AZURE_RESOURCE_GROUP:?}" "${AZURE_POSTGRES_SERVER:?}" "${AZURE_STORAGE_ACCOUNT:?}"
+: "${AZURE_CONTAINERAPPS_ENV_ID:?}"
 if ! [[ "$LINK" =~ ^(m[0-9]+[a-z]?|main-verify|m[0-9]+[a-z]?-verify)$ ]]; then
   echo "Only a lane's link (m2a) or a test twin (m2a-verify, main-verify) is removed, not '$LINK'." >&2
   exit 1
 fi
 RG="$AZURE_RESOURCE_GROUP"
 SUBSCRIPTION_ID=$(az account show --query id -o tsv)
+ENV_DOMAIN=$(az containerapp env show --ids "$AZURE_CONTAINERAPPS_ENV_ID" \
+  --query properties.defaultDomain -o tsv --only-show-errors)
 # shellcheck source=infra/azure/review-lib.sh
 source "$(dirname "$0")/review-lib.sh"
 trap gate_unlock EXIT
@@ -34,10 +37,8 @@ gone() {
 }
 
 remove_one() {
-  local app="uw-workbench-$1" db="uw_workbench_${1//-/_}" folder="documents-$1" fqdn
+  local app="uw-workbench-$1" db="uw_workbench_${1//-/_}" folder="documents-$1"
   local job_uri="https://management.azure.com/subscriptions/$SUBSCRIPTION_ID/resourceGroups/$RG/providers/Microsoft.App/jobs/$app-mailbox?api-version=2024-03-01"
-  fqdn=$(az containerapp show -n "$app" -g "$RG" --query properties.configuration.ingress.fqdn \
-    -o tsv --only-show-errors 2>/dev/null || true)
   # Each delete may find nothing to delete; what counts is the check after.
   az containerapp delete -n "$app" -g "$RG" --yes --only-show-errors 2>/dev/null || true
   az rest --method delete --uri "$job_uri" --only-show-errors >/dev/null 2>&1 || true
@@ -45,9 +46,10 @@ remove_one() {
     --name "$db" --yes --only-show-errors 2>/dev/null || true
   az storage container delete --account-name "$AZURE_STORAGE_ACCOUNT" --auth-mode login \
     --name "$folder" --only-show-errors >/dev/null 2>&1 || true
-  # Its sign-in return address on the gate (a twin has none).
-  if [ -n "$fqdn" ] && [ -n "${GATE_CLIENT_ID:-}" ]; then
-    return_address remove "https://$fqdn/.auth/login/aad/callback"
+  # Its sign-in return address on the gate, worked out from its name, so it goes even
+  # if the app was already gone (a twin has none; removing it is then a no-op).
+  if [ -n "${GATE_CLIENT_ID:-}" ]; then
+    return_address remove "https://$app.$ENV_DOMAIN/.auth/login/aad/callback"
   fi
 
   # Some deletes finish in the background; wait up to three minutes for all of them.
