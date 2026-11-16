@@ -72,3 +72,21 @@ def test_user_list_is_limited_by_role(
     client: TestClient, sign_in: SignIn, who: str, expected: int
 ) -> None:
     assert client.get("/api/users", headers=sign_in(who)).status_code == expected
+
+
+def test_theme_is_saved_on_the_account(client: TestClient, sign_in: SignIn) -> None:
+    headers = sign_in("priya")
+    assert client.get("/api/me", headers=headers).json()["theme"] == "device"
+
+    changed = client.patch("/api/me", json={"theme": "dark"}, headers=headers)
+    assert changed.status_code == 200
+    assert changed.json()["theme"] == "dark"
+    # It follows the person to a new session, and is theirs alone.
+    assert client.get("/api/me", headers=sign_in("priya")).json()["theme"] == "dark"
+    assert client.get("/api/me", headers=sign_in("halima")).json()["theme"] == "device"
+
+
+def test_theme_must_be_light_dark_or_device(client: TestClient, sign_in: SignIn) -> None:
+    response = client.patch("/api/me", json={"theme": "purple"}, headers=sign_in("priya"))
+    assert response.status_code == 422
+    assert client.patch("/api/me", json={"theme": "light"}).status_code == 401

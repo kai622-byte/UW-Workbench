@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { Notice, Working } from "@/components/ui/marks";
 import { api, type DevUser } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
@@ -23,18 +24,22 @@ export function SignInPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-muted p-6">
-      <div className="w-full max-w-md rounded-lg border bg-card p-6 shadow-sm">
-        <h1 className="text-lg font-semibold tracking-tight">Underwriting workbench</h1>
+    <div className="flex min-h-screen items-center justify-center bg-background p-4 sm:p-6">
+      <div className="w-full max-w-md rounded-lg border bg-card p-6">
+        <h1 className="text-lg tracking-tight">Underwriting workbench</h1>
         <p className="mt-1 text-muted-foreground">
           Development sign-in. Choose who to work as; there is no password.
         </p>
 
-        {users.isPending && <p className="mt-6 text-muted-foreground">Loading users…</p>}
-        {users.isError && (
-          <p role="alert" className="mt-6 text-destructive">
-            Could not reach the API. Is it running?
+        {users.isPending && (
+          <p className="mt-6 text-muted-foreground">
+            <Working>Loading users…</Working>
           </p>
+        )}
+        {users.isError && (
+          <Notice kind="failed" role="alert" className="mt-6">
+            Could not reach the API. Is it running?
+          </Notice>
         )}
         {users.data?.length === 0 && (
           <p className="mt-6 text-muted-foreground">
@@ -42,30 +47,34 @@ export function SignInPage() {
           </p>
         )}
 
-        <ul className="mt-5 divide-y rounded-md border">
+        <ul className="mt-5 divide-y">
           {users.data?.map((user) => (
             <li key={user.email}>
               <button
                 type="button"
                 disabled={pending !== null}
                 onClick={() => choose(user)}
-                className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left hover:bg-accent disabled:opacity-60"
+                className="-mx-3 flex w-[calc(100%+1.5rem)] flex-col gap-1 rounded-md px-3 py-2.5 text-left hover:bg-accent disabled:opacity-60 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
               >
-                <span>
-                  <span className="block font-medium">{user.name}</span>
-                  <span className="block text-xs text-muted-foreground">{user.email}</span>
+                <span className="min-w-0">
+                  <span className="block">{user.name}</span>
+                  <span className="block text-xs break-all text-faint">{user.email}</span>
                 </span>
-                <span className="shrink-0 text-xs text-muted-foreground">
-                  {pending === user.email ? "Signing in…" : user.roles.map((r) => r.name).join(", ")}
+                <span className="shrink-0 text-xs text-muted-foreground sm:text-right">
+                  {pending === user.email ? (
+                    <Working>Signing in…</Working>
+                  ) : (
+                    user.roles.map((r) => r.name).join(", ")
+                  )}
                 </span>
               </button>
             </li>
           ))}
         </ul>
         {error && (
-          <p role="alert" className="mt-4 text-destructive">
+          <Notice kind="failed" role="alert" className="mt-4">
             {error}
-          </p>
+          </Notice>
         )}
       </div>
     </div>

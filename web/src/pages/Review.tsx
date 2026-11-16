@@ -1,13 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Check, Pencil, RefreshCw, TriangleAlert } from "lucide-react";
+import { ArrowLeft, Check, Pencil, RefreshCw } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
 
 import { SheetViewer } from "@/components/review/SheetViewer";
 import { StageBadge } from "@/components/StageBadge";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Marked, Notice, NoticeList, Tag, Working } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
   api,
@@ -20,6 +20,7 @@ import {
 } from "@/lib/api";
 import { CONFIDENCE_HELP, lowNote, percent, SLOT_NAMES } from "@/lib/confidence";
 import { formatDateTime, formatValue, label } from "@/lib/format";
+import { attentionMark, findingMark, runMark } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
 // The PDF renderer is large; load it only when a PDF is opened.
@@ -128,14 +129,18 @@ export function ReviewPage() {
   );
 
   if (submission.isPending || documents.isPending || facts.isPending) {
-    return <p className="text-muted-foreground">Loading…</p>;
+    return (
+      <p className="text-muted-foreground">
+        <Working>Loading…</Working>
+      </p>
+    );
   }
   const failed = submission.error ?? documents.error ?? facts.error;
   if (failed || !submission.data || !documents.data || !facts.data) {
     return (
-      <p role="alert" className="text-destructive">
+      <Notice kind="failed" role="alert">
         {failed?.message ?? "Could not load the submission"}
-      </p>
+      </Notice>
     );
   }
 
@@ -151,7 +156,7 @@ export function ReviewPage() {
   }
 
   return (
-    <div className="flex h-[calc(100vh-2.5rem)] flex-col gap-3">
+    <div className="flex flex-col gap-3 lg:h-[calc(100vh-2.5rem)]">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <Link
@@ -162,13 +167,13 @@ export function ReviewPage() {
             {s.reference}
           </Link>
           <div className="mt-1 flex flex-wrap items-center gap-2">
-            <h1 className="text-lg font-semibold tracking-tight">
+            <h1 className="text-lg tracking-tight">
               Documents and extracted values: {s.insured.legal_name}
             </h1>
             <StageBadge stage={s.stage} label={s.stage_label} />
           </div>
         </div>
-        <div className="text-right text-xs text-muted-foreground">
+        <div className="text-xs text-muted-foreground lg:text-right">
           <p aria-label="Review progress">
             {facts.data.counts.confirmed + facts.data.counts.overridden} of {all.length} values
             reviewed · {facts.data.needs_attention} need attention
@@ -177,9 +182,12 @@ export function ReviewPage() {
             <ul aria-label="Extraction confidence" title={CONFIDENCE_HELP} className="mt-0.5">
               {facts.data.confidence.map((c) => (
                 <li key={c.slot}>
-                  {SLOT_NAMES[c.slot]}:{" "}
-                  <span className="font-medium text-foreground">{percent(c.confidence)}</span>{" "}
-                  confidence · {c.values} value{c.values === 1 ? "" : "s"}, {lowNote(c.low)}
+                  {/* A reading with values under 70% is held for a closer look. */}
+                  <Marked kind={c.low > 0 ? "held" : null}>
+                    {SLOT_NAMES[c.slot]}:{" "}
+                    <span className="text-foreground">{percent(c.confidence)}</span> confidence
+                    · {c.values} value{c.values === 1 ? "" : "s"}, {lowNote(c.low)}
+                  </Marked>
                 </li>
               ))}
             </ul>
@@ -187,10 +195,13 @@ export function ReviewPage() {
         </div>
       </header>
 
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-3">
+      <div className="grid gap-3 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
         <section
           aria-label="Document"
-          className="flex min-h-0 flex-col rounded-lg border bg-muted/40"
+          className={cn(
+            "flex min-h-0 flex-col rounded-lg border bg-muted lg:h-auto",
+            documents.data.length > 0 && "h-[75vh]",
+          )}
         >
           {documents.data.length === 0 ? (
             <p className="p-4 text-muted-foreground">
@@ -207,13 +218,11 @@ export function ReviewPage() {
                     aria-selected={document.id === active?.id}
                     onClick={() => setDocumentId(document.id)}
                     className={cn(
-                      "rounded-md border px-2.5 py-1.5 text-left text-xs",
-                      document.id === active?.id
-                        ? "border-primary bg-card shadow-xs"
-                        : "border-transparent hover:bg-card",
+                      "rounded-md px-2.5 py-1.5 text-left text-xs",
+                      document.id === active?.id ? "bg-accent" : "hover:bg-accent/60",
                     )}
                   >
-                    <span className="block font-medium">{label(document.type)}</span>
+                    <span className="block">{label(document.type)}</span>
                     <span className="block max-w-56 truncate text-muted-foreground">
                       {document.filename}
                     </span>
@@ -248,7 +257,7 @@ export function ReviewPage() {
 
         <section
           aria-label="Extracted values"
-          className="flex min-h-0 flex-col rounded-lg border bg-card"
+          className="flex h-[75vh] min-h-0 flex-col rounded-lg border bg-card lg:h-auto"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
             <div role="group" aria-label="Show" className="flex gap-1">
@@ -267,8 +276,8 @@ export function ReviewPage() {
                   className={cn(
                     "rounded-md px-2 py-1 text-xs",
                     filter === value
-                      ? "bg-primary text-primary-foreground"
-                      : "text-muted-foreground hover:bg-accent",
+                      ? "bg-accent text-foreground"
+                      : "text-muted-foreground hover:bg-accent/60",
                   )}
                 >
                   {text}
@@ -289,9 +298,9 @@ export function ReviewPage() {
             )}
           </div>
           {confirmAll.error && (
-            <p role="alert" className="px-3 py-2 text-destructive">
+            <Notice kind="failed" role="alert" className="px-3 py-2">
               {confirmAll.error.message}
-            </p>
+            </Notice>
           )}
           <div className="min-h-0 flex-1 overflow-auto">
             {s.attention.length > 0 && <Findings title="Across documents" items={s.attention} />}
@@ -302,7 +311,7 @@ export function ReviewPage() {
             )}
             {groups.map((group, index) => (
               <div key={`${group.name}-${index}`}>
-                <h2 className="sticky top-0 z-10 border-b bg-muted px-3 py-1.5 text-xs font-semibold">
+                <h2 className="sticky top-0 z-10 border-b bg-muted px-3 py-1.5 text-xs text-muted-foreground">
                   {group.name}
                 </h2>
                 <ul>
@@ -329,16 +338,12 @@ export function ReviewPage() {
 
 function Findings({ title, items }: { title: string; items: Finding[] }) {
   return (
-    <div className="border-b bg-destructive/5 px-3 py-2">
-      <p className="flex items-center gap-1.5 text-xs font-semibold text-destructive">
-        <TriangleAlert className="size-3.5" aria-hidden />
-        {title}
-      </p>
-      <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs">
-        {items.map((item, index) => (
-          <li key={index}>{item.message}</li>
-        ))}
-      </ul>
+    <div className="border-b bg-muted px-3 py-2">
+      <p className="text-xs text-muted-foreground">{title}</p>
+      <NoticeList
+        className="mt-1 space-y-0.5 text-xs"
+        items={items.map((item) => ({ kind: attentionMark(item), text: item.message }))}
+      />
     </div>
   );
 }
@@ -367,7 +372,7 @@ function DocumentBar(props: {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-muted-foreground">
           {busy ? (
-            "Reading the document…"
+            <Working>Reading the document…</Working>
           ) : !run ? (
             document.type === "unknown" ? (
               "Not classified yet, so not read."
@@ -376,14 +381,14 @@ function DocumentBar(props: {
             )
           ) : run.status === "succeeded" ? (
             <>
-              Read by <span className="font-medium text-foreground">{run.provider}</span>{" "}
+              Read by <span className="text-foreground">{run.provider}</span>{" "}
               {run.provider_version} · {run.value_count} values ·{" "}
               {formatDateTime(run.finished_at)}
             </>
           ) : (
-            <span className="text-destructive">
+            <Marked kind={runMark(run)} className="text-foreground">
               Not read by {run.provider}: {run.error}
-            </span>
+            </Marked>
           )}
         </p>
         {canManage && (
@@ -417,22 +422,16 @@ function DocumentBar(props: {
         )}
       </div>
       {error && (
-        <p role="alert" className="text-destructive">
+        <Notice kind="failed" role="alert">
           {error.message}
-        </p>
+        </Notice>
       )}
       {problems.length > 0 && (
-        <ul aria-label="Check results" className="space-y-0.5">
-          {problems.map((finding, index) => (
-            <li
-              key={index}
-              className={finding.severity === "error" ? "text-destructive" : "text-warning"}
-            >
-              <TriangleAlert className="mr-1 inline size-3.5" aria-hidden />
-              {finding.message}
-            </li>
-          ))}
-        </ul>
+        <NoticeList
+          aria-label="Check results"
+          className="space-y-0.5"
+          items={problems.map((finding) => ({ kind: findingMark(finding), text: finding.message }))}
+        />
       )}
     </div>
   );
@@ -460,21 +459,27 @@ function DocumentBody(props: { document: DocumentInfo; fact: Fact | null; anchor
   const error = content.error ?? sheets.error;
   if (error) {
     return (
-      <p role="alert" className="p-4 text-destructive">
+      <Notice kind="failed" role="alert" className="p-4">
         {error.message}
-      </p>
+      </Notice>
     );
   }
   if (document.format === "pdf") {
-    if (!content.data) return <p className="p-4 text-muted-foreground">Loading document…</p>;
+    if (!content.data) return <p className="p-4 text-muted-foreground">
+        <Working>Loading document…</Working>
+      </p>;
     return (
-      <Suspense fallback={<p className="p-4 text-muted-foreground">Loading document…</p>}>
+      <Suspense fallback={<p className="p-4 text-muted-foreground">
+        <Working>Loading document…</Working>
+      </p>}>
         <PdfViewer data={content.data} highlight={highlight} />
       </Suspense>
     );
   }
   if (document.format === "spreadsheet") {
-    if (!sheets.data) return <p className="p-4 text-muted-foreground">Loading workbook…</p>;
+    if (!sheets.data) return <p className="p-4 text-muted-foreground">
+        <Working>Loading workbook…</Working>
+      </p>;
     return <SheetViewer sheets={sheets.data} cell={fact?.cell ?? null} />;
   }
   return (
@@ -485,12 +490,12 @@ function DocumentBody(props: { document: DocumentInfo; fact: Fact | null; anchor
 }
 
 function StatusBadge({ fact }: { fact: Fact }) {
-  if (fact.status === "confirmed") return <Badge variant="success">Confirmed</Badge>;
-  if (fact.status === "overridden") return <Badge variant="secondary">Corrected</Badge>;
-  if (fact.evidence === "not_found") return <Badge variant="danger">Source not found</Badge>;
-  if (fact.flags.length > 0) return <Badge variant="warning">Check</Badge>;
-  if (fact.evidence === "unevidenced") return <Badge variant="warning">No source given</Badge>;
-  return <Badge variant="outline">Proposed</Badge>;
+  if (fact.status === "confirmed") return <Tag kind="done">Confirmed</Tag>;
+  if (fact.status === "overridden") return <Tag kind="done">Corrected</Tag>;
+  if (fact.evidence === "not_found") return <Tag kind="failed">Source not found</Tag>;
+  if (fact.flags.length > 0) return <Tag kind="waiting">Check</Tag>;
+  if (fact.evidence === "unevidenced") return <Tag kind="waiting">No source given</Tag>;
+  return <Tag>Proposed</Tag>;
 }
 
 function FactRow(props: {
@@ -515,7 +520,7 @@ function FactRow(props: {
         ? "no page given"
         : null;
   return (
-    <li className={cn("border-b", open && "bg-accent/50")}>
+    <li className={cn("border-b", open && "bg-accent")}>
       <button
         type="button"
         aria-expanded={open}
@@ -524,26 +529,23 @@ function FactRow(props: {
       >
         <span className="min-w-0">
           <span className="block text-xs text-muted-foreground">{fact.label}</span>
-          <span className="block truncate font-medium">
+          <span className="block truncate">
             {formatValue(fact.value, fact.value_type)}
           </span>
         </span>
         <StatusBadge fact={fact} />
       </button>
       {open && (
-        <div className="space-y-2 px-3 pb-3 text-xs">
+        <div className="animate-enter space-y-2 px-3 pb-3 text-xs">
           {fact.flags.length > 0 && (
-            <ul aria-label="Flags" className="space-y-0.5 text-warning">
-              {fact.flags.map((flag, index) => (
-                <li key={index}>
-                  <TriangleAlert className="mr-1 inline size-3.5" aria-hidden />
-                  {flag}
-                </li>
-              ))}
-            </ul>
+            <NoticeList
+              aria-label="Flags"
+              className="space-y-0.5"
+              items={fact.flags.map((flag) => ({ kind: "waiting" as const, text: flag }))}
+            />
           )}
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-            <dt className="text-muted-foreground">Source</dt>
+            <dt className="text-faint">Source</dt>
             <dd>
               {fact.source_type === "document"
                 ? `${document?.filename ?? "A document"}, ${where}`
@@ -553,20 +555,20 @@ function FactRow(props: {
             </dd>
             {fact.quote && (
               <>
-                <dt className="text-muted-foreground">Quote</dt>
+                <dt className="text-faint">Quote</dt>
                 <dd>
                   <q className="rounded-sm bg-highlight/45 px-1">{fact.quote}</q>
                 </dd>
               </>
             )}
-            <dt className="text-muted-foreground">Read by</dt>
+            <dt className="text-faint">Read by</dt>
             <dd>
               {fact.provider ?? "-"} {fact.provider_version} · confidence{" "}
               {Math.round(Number(fact.confidence) * 100)}%
             </dd>
             {fact.status === "overridden" && (
               <>
-                <dt className="text-muted-foreground">Was</dt>
+                <dt className="text-faint">Was</dt>
                 <dd>
                   {formatValue(fact.original_value, fact.value_type)}
                   <span className="text-muted-foreground"> · {fact.override_reason}</span>
@@ -575,7 +577,7 @@ function FactRow(props: {
             )}
             {fact.reviewed_by && fact.reviewed_at && (
               <>
-                <dt className="text-muted-foreground">Reviewed</dt>
+                <dt className="text-faint">Reviewed</dt>
                 <dd>
                   {fact.reviewed_by}, {formatDateTime(fact.reviewed_at)}
                 </dd>
@@ -597,9 +599,9 @@ function FactRow(props: {
             </div>
           )}
           {confirm.error && (
-            <p role="alert" className="text-destructive">
+            <Notice kind="failed" role="alert">
               {confirm.error.message}
-            </p>
+            </Notice>
           )}
           {editing && (
             <OverrideForm
@@ -706,9 +708,9 @@ function OverrideForm(props: {
         </Button>
       </div>
       {override.error && (
-        <p role="alert" className="text-destructive">
+        <Notice kind="failed" role="alert">
           {override.error.message}
-        </p>
+        </Notice>
       )}
     </form>
   );

@@ -1,38 +1,33 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
-import { ArrowLeft, Download, Eye, Trash2, TriangleAlert } from "lucide-react";
+import { ArrowLeft, Download, Eye, Trash2 } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router";
 
 import { ResolveForm } from "@/components/ResolveEmailForm";
 import { AttachmentPreview } from "@/components/review/AttachmentPreview";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import {
+  Marked,
+  Notice,
+  NoticeList,
+  Tag,
+  Working,
+  type MarkKind,
+} from "@/components/ui/marks";
 import { CONFIDENCE_HELP, lowNote, percent } from "@/lib/confidence";
 import { canPreview, downloadDocument } from "@/lib/documents";
-import {
-  api,
-  type DocumentInfo,
-  type EmailDeletion,
-  type EmailStatus,
-} from "@/lib/api";
+import { api, type DocumentInfo, type EmailDeletion } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { canCorrect } from "@/lib/intake";
+import { attentionMark, EMAIL_STATUS_MARK, findingMark, runMark } from "@/lib/status";
 import {
   formatBytes,
   formatDateTime,
   formatDuration,
   label,
 } from "@/lib/format";
-
-const STATUS_VARIANT: Record<EmailStatus, "outline" | "success" | "warning" | "danger" | "secondary"> = {
-  received: "outline",
-  processed: "success",
-  needs_review: "warning",
-  unrelated: "secondary",
-  failed: "danger",
-}; // prettier-ignore
 
 /** One broker email: what it was read as, its attachments and how far each has got. */
 export function EmailPage() {
@@ -49,12 +44,18 @@ export function EmailPage() {
       query.state.data?.status === "received" ? 3000 : false,
   });
 
-  if (email.isPending) return <p className="text-muted-foreground">Loading…</p>;
+  if (email.isPending) {
+    return (
+      <p className="text-muted-foreground">
+        <Working>Loading…</Working>
+      </p>
+    );
+  }
   if (email.isError) {
     return (
-      <p role="alert" className="text-destructive">
+      <Notice kind="failed" role="alert">
         {email.error.message}
-      </p>
+      </Notice>
     );
   }
   const e = email.data;
@@ -70,10 +71,10 @@ export function EmailPage() {
 
       <header>
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-xl font-semibold tracking-tight">
+          <h1 className="text-xl tracking-tight">
             {e.subject || "(no subject)"}
           </h1>
-          <Badge variant={STATUS_VARIANT[e.status]}>{label(e.status)}</Badge>
+          <Tag kind={EMAIL_STATUS_MARK[e.status]}>{label(e.status)}</Tag>
         </div>
         <p className="mt-1 text-muted-foreground">
           From {e.sender_name ? `${e.sender_name} <${e.sender}>` : e.sender} ·{" "}
@@ -87,7 +88,7 @@ export function EmailPage() {
       </header>
 
       {e.reading?.reason && (
-        <p className="text-muted-foreground">
+        <p className="text-muted-foreground animate-enter">
           {e.reading.by === "user"
             ? e.reading.reason
             : e.reading.by === "header"
@@ -120,24 +121,23 @@ export function EmailPage() {
         </Card>
       )}
       {e.status === "received" && (
-        <p role="status" className="text-muted-foreground">
-          Being worked: reading the email, classifying the attachments and
-          reading each one. Emails are worked one at a time, so this one may be
-          waiting for others to finish. This page updates by itself.
+        <p role="status" className="flex items-start gap-2 text-muted-foreground">
+          <Working className="mt-[0.45em]" />
+          <span>
+            Being worked: reading the email, classifying the attachments and
+            reading each one. Emails are worked one at a time, so this one may
+            be waiting for others to finish. This page updates by itself.
+          </span>
         </p>
       )}
       {e.attention.length > 0 && (
-        <ul
+        <NoticeList
           aria-label="Why it needs a person"
-          className="space-y-1 text-warning"
-        >
-          {e.attention.map((item, index) => (
-            <li key={index}>
-              <TriangleAlert className="mr-1 inline size-4" aria-hidden />
-              {item.message}
-            </li>
-          ))}
-        </ul>
+          items={e.attention.map((item) => ({
+            kind: attentionMark(item),
+            text: item.message,
+          }))}
+        />
       )}
 
       <Card>
@@ -159,11 +159,11 @@ export function EmailPage() {
                 <li key={s.id}>
                   <Link
                     to={`/submissions/${s.id}/review`}
-                    className="font-medium text-primary underline-offset-4 hover:underline"
+                    className="link"
                   >
                     {s.insured_name}: review documents and extracted values
                   </Link>
-                  <span className="block text-xs text-muted-foreground">
+                  <span className="block text-xs text-faint">
                     {s.reference} · {s.stage_label}
                     {s.role === "follow_up" && " · this email followed it up"}
                   </span>
@@ -218,6 +218,7 @@ function Attachment({ document }: { document: DocumentInfo }) {
   const problems =
     run?.findings.filter((finding) => finding.severity === "error") ?? [];
   let progress: string;
+  let mark: MarkKind | null = null;
   if (document.type === "unknown") progress = "Not classified yet";
   else if (!run) {
     progress =
@@ -231,24 +232,25 @@ function Attachment({ document }: { document: DocumentInfo }) {
     }
   } else {
     progress = `Not read by ${run.provider}: ${run.error ?? run.status}`;
+    mark = runMark(run);
   }
   return (
     <li className="py-2">
       <div className="flex flex-wrap items-center gap-2">
-        <Badge variant="outline">{label(document.type)}</Badge>
+        <Tag>{label(document.type)}</Tag>
         {canPreview(document) ? (
           <button
             type="button"
             aria-expanded={open}
             onClick={() => setOpen(!open)}
-            className="font-medium text-primary underline-offset-4 hover:underline"
+            className="link min-w-0 break-all text-left"
           >
             {document.filename}
           </button>
         ) : (
-          <span className="font-medium">{document.filename}</span>
+          <span className="min-w-0 break-all">{document.filename}</span>
         )}
-        <span className="text-xs text-muted-foreground">
+        <span className="text-xs text-faint">
           {formatBytes(document.size_bytes)}
         </span>
         <span className="ml-auto flex gap-1">
@@ -281,32 +283,30 @@ function Attachment({ document }: { document: DocumentInfo }) {
         </span>
       </div>
       {failed && (
-        <p role="alert" className="mt-1 text-destructive">
+        <Notice kind="failed" role="alert" className="mt-1">
           {failed}
-        </p>
+        </Notice>
       )}
       <p
-        className={
-          run && run.status !== "succeeded"
-            ? "mt-1 text-destructive"
-            : "mt-1 text-muted-foreground"
-        }
+        className="mt-1 text-muted-foreground"
         title={run?.confidence != null ? CONFIDENCE_HELP : undefined}
       >
-        {progress}
+        <Marked kind={mark}>{progress}</Marked>
       </p>
       {problems.length > 0 && (
-        <ul className="mt-1 space-y-0.5 text-xs text-destructive">
-          {problems.map((finding, index) => (
-            <li key={index}>{finding.message}</li>
-          ))}
-        </ul>
+        <NoticeList
+          className="mt-1 space-y-0.5 text-xs"
+          items={problems.map((finding) => ({
+            kind: findingMark(finding),
+            text: finding.message,
+          }))}
+        />
       )}
       {open && (
         <div
           aria-label={`Preview of ${document.filename}`}
           role="region"
-          className="mt-2 max-h-[75vh] overflow-auto rounded-md border bg-muted/40"
+          className="mt-2 max-h-[75vh] animate-enter overflow-auto rounded-md border bg-muted"
         >
           <AttachmentPreview document={document} />
         </div>
@@ -348,9 +348,9 @@ function DeleteEmail({
           Delete this email
         </Button>
         {refused && (
-          <p role="alert" className="mt-2 text-destructive">
+          <Notice kind="failed" role="alert" className="mt-2">
             You can't delete this email. {deletion.reason}.
-          </p>
+          </Notice>
         )}
       </div>
     );
@@ -360,7 +360,7 @@ function DeleteEmail({
     if (reason.trim().length >= 3) remove.mutate();
   }
   return (
-    <Card className="border-destructive/40">
+    <Card className="animate-enter">
       <CardHeader>
         <CardTitle>Delete this email?</CardTitle>
       </CardHeader>
@@ -405,7 +405,6 @@ function DeleteEmail({
           <div className="flex gap-2">
             <Button
               type="submit"
-              className="bg-destructive text-white hover:bg-destructive/90"
               disabled={reason.trim().length < 3 || remove.isPending}
             >
               Delete for good
@@ -419,9 +418,9 @@ function DeleteEmail({
             </Button>
           </div>
           {remove.error && (
-            <p role="alert" className="text-destructive">
+            <Notice kind="failed" role="alert">
               {remove.error.message}
-            </p>
+            </Notice>
           )}
         </form>
       </CardContent>

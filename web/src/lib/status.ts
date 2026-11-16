@@ -1,0 +1,37 @@
+import type { MarkKind } from "@/components/ui/marks";
+import type { EmailStatus, ExtractionRun, Finding } from "@/lib/api";
+
+/*
+ * Which mark goes beside a status the API reports. Only the choice of mark lives here;
+ * the words always come from the API or the screen, and the colours from the marks.
+ */
+
+export const EMAIL_STATUS_MARK: Record<EmailStatus, MarkKind | null> = {
+  received: "progress", // being read
+  processed: "done",
+  needs_review: "waiting",
+  unrelated: null,
+  failed: "failed",
+};
+
+// Things that stop work until something changes, rather than wait on a decision.
+const HELD = new Set(["model_unavailable", "extraction_unavailable", "uncertain_reading"]);
+const FAILED = new Set(["model_error", "extraction_failed"]);
+
+/** A reason something waits for a person (an email's or a submission's `attention`). */
+export function attentionMark(item: Pick<Finding, "code">): MarkKind {
+  if (HELD.has(item.code)) return "held";
+  if (FAILED.has(item.code)) return "failed";
+  return "waiting";
+}
+
+/** A check result on a document's reading. */
+export function findingMark(finding: Pick<Finding, "code" | "severity">): MarkKind {
+  if (HELD.has(finding.code)) return "held";
+  return finding.severity === "error" ? "failed" : "waiting";
+}
+
+/** A reading that did not finish: held when nothing could run it, else failed. */
+export function runMark(run: Pick<ExtractionRun, "status">): MarkKind {
+  return run.status === "unavailable" ? "held" : run.status === "succeeded" ? "done" : "failed";
+}

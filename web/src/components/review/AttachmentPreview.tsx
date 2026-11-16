@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useMemo } from "react";
 
 import { SheetViewer } from "@/components/review/SheetViewer";
+import { Notice, Working } from "@/components/ui/marks";
 import { api, type DocumentInfo } from "@/lib/api";
 import { isImage } from "@/lib/documents";
 
@@ -30,13 +31,15 @@ export function AttachmentPreview({ document }: { document: DocumentInfo }) {
   const error = content.error ?? sheets.error;
   if (error) {
     return (
-      <p role="alert" className="p-3 text-destructive">
+      <Notice kind="failed" role="alert" className="p-3">
         {error.message}
-      </p>
+      </Notice>
     );
   }
   const loading = (
-    <p className="p-3 text-muted-foreground">Loading {document.filename}…</p>
+    <p className="p-3 text-muted-foreground">
+      <Working>Loading {document.filename}…</Working>
+    </p>
   );
   if (document.format === "pdf") {
     if (!content.data) return loading;

@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Notice } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
 import { api, type ResolveEmail } from "@/lib/api";
 
@@ -35,15 +36,15 @@ export function ResolveForm({ emailId, onDone }: { emailId: string; onDone: () =
     resolve.mutate();
   }
   return (
-    <form onSubmit={submit} aria-label="Resolve email" className="space-y-2 py-2">
+    <form onSubmit={submit} aria-label="Resolve email" className="animate-enter space-y-2 py-2">
       {detail.data?.reading?.reason && (
         <p className="text-xs text-muted-foreground">
           The reading suggested: {detail.data.reading.reason}
         </p>
       )}
       <div className="flex flex-wrap items-end gap-2">
-        <label className="text-xs">
-          <span className="mb-1 block text-muted-foreground">This email is</span>
+        <label className="w-full text-xs sm:w-auto">
+          <span className="mb-1 block text-faint">This email is</span>
           <NativeSelect
             value={kind}
             onChange={(event) => setKind(event.target.value as ResolveEmail["kind"])}
@@ -55,8 +56,8 @@ export function ResolveForm({ emailId, onDone }: { emailId: string; onDone: () =
         </label>
         {kind === "new_submission" && (
           <>
-            <label className="text-xs">
-              <span className="mb-1 block text-muted-foreground">Broker</span>
+            <label className="w-full text-xs sm:w-auto">
+              <span className="mb-1 block text-faint">Broker</span>
               <NativeSelect value={brokerId} onChange={(event) => setBrokerId(event.target.value)}>
                 <option value="">Matched from the sender</option>
                 {filters.data?.brokers.map((broker) => (
@@ -66,10 +67,10 @@ export function ResolveForm({ emailId, onDone }: { emailId: string; onDone: () =
                 ))}
               </NativeSelect>
             </label>
-            <label className="text-xs">
-              <span className="mb-1 block text-muted-foreground">Insured</span>
+            <label className="w-full text-xs sm:w-auto">
+              <span className="mb-1 block text-faint">Insured</span>
               <Input
-                className="w-72"
+                className="w-full sm:w-72"
                 placeholder={suggested || "Legal name of the insured"}
                 value={insuredName}
                 onChange={(event) => setInsuredName(event.target.value)}
@@ -78,10 +79,10 @@ export function ResolveForm({ emailId, onDone }: { emailId: string; onDone: () =
           </>
         )}
         {kind === "follow_up" && (
-          <label className="text-xs">
-            <span className="mb-1 block text-muted-foreground">Submission</span>
+          <label className="w-full text-xs sm:w-auto">
+            <span className="mb-1 block text-faint">Submission</span>
             <NativeSelect
-              className="w-96"
+              className="w-full sm:w-96"
               value={submissionId}
               onChange={(event) => setSubmissionId(event.target.value)}
             >
@@ -102,9 +103,9 @@ export function ResolveForm({ emailId, onDone }: { emailId: string; onDone: () =
         </Button>
       </div>
       {resolve.error && (
-        <p role="alert" className="text-destructive">
+        <Notice kind="failed" role="alert">
           {resolve.error.message}
-        </p>
+        </Notice>
       )}
     </form>
   );

@@ -11,9 +11,9 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import { StageBadge } from "@/components/StageBadge";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Notice, Tag } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
   Table,
@@ -40,11 +40,11 @@ const columns = helper.columns([
       <div>
         <Link
           to={`/submissions/${row.original.id}`}
-          className="font-medium text-foreground hover:text-primary hover:underline"
+          className="link"
         >
           {row.original.insured.legal_name}
         </Link>
-        <div className="text-xs text-muted-foreground">{row.original.reference}</div>
+        <div className="text-xs text-faint">{row.original.reference}</div>
       </div>
     ),
   }),
@@ -55,9 +55,7 @@ const columns = helper.columns([
     cell: ({ getValue }) => (
       <div className="flex gap-1">
         {getValue().map((line) => (
-          <Badge key={line} variant="outline">
-            {label(line)}
-          </Badge>
+          <Tag key={line}>{label(line)}</Tag>
         ))}
       </div>
     ),
@@ -76,7 +74,7 @@ const columns = helper.columns([
     id: "underwriter",
     header: "Underwriter",
     cell: ({ getValue }) =>
-      getValue() || <span className="text-muted-foreground">Unassigned</span>,
+      getValue() || <span className="text-faint">Unassigned</span>,
   }),
   helper.accessor("stage_entered_at", {
     id: "time_in_stage",
@@ -168,7 +166,7 @@ export function WorkQueuePage() {
   return (
     <div>
       <header className="flex items-baseline justify-between gap-4">
-        <h1 className="text-xl font-semibold tracking-tight">Work queue</h1>
+        <h1 className="text-xl tracking-tight">Work queue</h1>
         <p className="text-muted-foreground" aria-live="polite">
           {total === undefined
             ? "Loading…"
@@ -177,7 +175,7 @@ export function WorkQueuePage() {
       </header>
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <div className="relative w-64">
+        <div className="relative w-full sm:w-64">
           <Search
             aria-hidden
             className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
@@ -258,7 +256,7 @@ export function WorkQueuePage() {
         )}
       </div>
 
-      <div className="mt-4 rounded-lg border bg-card shadow-xs">
+      <div className="mt-4 rounded-lg border bg-card">
         <Table>
           <TableHeader>
             {table.getHeaderGroups().map((group) => (
@@ -307,9 +305,9 @@ export function WorkQueuePage() {
           </TableBody>
         </Table>
         {queue.isError && (
-          <p role="alert" className="p-6 text-center text-destructive">
+          <Notice kind="failed" role="alert" className="justify-center p-6">
             Could not load the queue: {queue.error.message}
-          </p>
+          </Notice>
         )}
         {queue.data?.items.length === 0 && (
           <p className="p-6 text-center text-muted-foreground">

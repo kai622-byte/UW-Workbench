@@ -28,6 +28,7 @@ from app.enums import (
     RoleKey,
     RunStatus,
     Stage,
+    Theme,
 )
 
 
@@ -69,6 +70,13 @@ class UserOut(UserSummary):
 class Me(UserOut):
     organisation: OrganisationOut
     permissions: list[str]
+    theme: Theme
+
+
+class MeUpdate(BaseModel):
+    """What a person may change about their own account."""
+
+    theme: Theme
 
 
 class DevUser(Out):

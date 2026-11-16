@@ -17,9 +17,9 @@ export default tseslint.config(
     },
   },
   {
-    // shadcn-style components export variants beside the component; the auth
-    // module exports its hook beside its provider.
-    files: ["src/components/ui/**", "src/lib/auth.tsx"],
+    // shadcn-style components export variants beside the component; the auth and
+    // theme modules export their hooks beside their providers.
+    files: ["src/components/ui/**", "src/lib/auth.tsx", "src/lib/theme.tsx"],
     rules: { "react-refresh/only-export-components": "off" },
   },
 );

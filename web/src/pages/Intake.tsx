@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { RefreshCw, TriangleAlert, Upload } from "lucide-react";
+import { RefreshCw, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 
 import { ResolveForm } from "@/components/ResolveEmailForm";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Marked, Notice, NoticeList, Tag, Working } from "@/components/ui/marks";
 import {
   Table,
   TableBody,
@@ -15,18 +15,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { api, type EmailListItem, type EmailStatus, type MailboxInfo } from "@/lib/api";
+import { api, type EmailListItem, type MailboxInfo } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatDateTime, formatDuration, label } from "@/lib/format";
 import { canCorrect } from "@/lib/intake";
-
-const STATUS_VARIANT: Record<EmailStatus, "outline" | "success" | "warning" | "danger" | "secondary"> = {
-  received: "outline",
-  processed: "success",
-  needs_review: "warning",
-  unrelated: "secondary",
-  failed: "danger",
-}; // prettier-ignore
+import { attentionMark, EMAIL_STATUS_MARK } from "@/lib/status";
 
 /** Broker emails as they arrive: upload one, and resolve the ones that need a person. */
 export function IntakePage() {
@@ -87,7 +80,7 @@ export function IntakePage() {
     <div className="space-y-4">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">Intake</h1>
+          <h1 className="text-xl tracking-tight">Intake</h1>
           <p className="mt-1 text-muted-foreground">
             Broker emails. Attachments are stored unchanged, classified and read; anything
             uncertain waits here for a person.
@@ -121,15 +114,14 @@ export function IntakePage() {
             {config.data.slots.map((slot) => (
               <span key={slot.slot}>
                 <span className="text-muted-foreground">{label(slot.slot)} read by </span>
-                <span className="font-medium">{slot.provider}</span>
+                <span>{slot.provider}</span>
               </span>
             ))}
             {config.data.model === "not_configured" ? (
-              <span role="status" className="flex items-center gap-1.5 text-warning">
-                <TriangleAlert className="size-3.5" aria-hidden />
+              <Marked kind="held" role="status">
                 No language model is configured. Emails are stored, then wait here until
                 ANTHROPIC_API_KEY is set.
-              </span>
+              </Marked>
             ) : (
               <span className="text-muted-foreground">
                 Model {config.data.model_name}
@@ -142,11 +134,15 @@ export function IntakePage() {
       )}
 
       {error && (
-        <p role="alert" className="text-destructive">
+        <Notice kind="failed" role="alert">
           {error.message}
-        </p>
+        </Notice>
       )}
-      {notice && <p role="status">{notice}</p>}
+      {notice && (
+        <Notice kind="done" role="status">
+          {notice}
+        </Notice>
+      )}
 
       <Card>
         <CardHeader>
@@ -166,7 +162,9 @@ export function IntakePage() {
             />
             Only those that need a person
             {emails.data && emails.data.needs_review > 0 && (
-              <Badge variant="warning">{emails.data.needs_review}</Badge>
+              <Marked kind="waiting" className="text-muted-foreground">
+                {emails.data.needs_review}
+              </Marked>
             )}
           </label>
         </CardHeader>
@@ -230,9 +228,9 @@ function EmailRow(props: {
         </TableCell>
         <TableCell>
           {email.sender_name ?? email.sender}
-          <span className="block text-xs text-muted-foreground">{email.sender}</span>
+          <span className="block text-xs text-faint">{email.sender}</span>
           {email.forwarded_by && (
-            <span className="block text-xs text-muted-foreground">
+            <span className="block text-xs text-faint">
               forwarded by {email.forwarded_by}
             </span>
           )}
@@ -240,17 +238,20 @@ function EmailRow(props: {
         <TableCell className="max-w-md">
           <Link
             to={`/intake/emails/${email.id}`}
-            className="font-medium text-primary underline-offset-4 hover:underline"
+            className="link"
           >
             {email.subject || "(no subject)"}
           </Link>
-          <span className="block text-xs text-muted-foreground">
+          <span className="block text-xs text-faint">
             {email.attachment_count} attachment{email.attachment_count === 1 ? "" : "s"}
           </span>
         </TableCell>
         <TableCell>{email.kind === "unknown" ? "-" : label(email.kind)}</TableCell>
         <TableCell>
-          <Badge variant={STATUS_VARIANT[email.status]}>{label(email.status)}</Badge>
+          <span className="inline-flex items-center gap-2">
+            <Tag kind={EMAIL_STATUS_MARK[email.status]}>{label(email.status)}</Tag>
+            {email.status === "received" && <Working />}
+          </span>
         </TableCell>
         <TableCell>
           {email.submissions.length === 0
@@ -259,10 +260,10 @@ function EmailRow(props: {
                 <Link
                   key={submission.id}
                   to={`/submissions/${submission.id}/review`}
-                  className="block text-primary underline-offset-4 hover:underline"
+                  className="link block"
                 >
                   {submission.insured_name}
-                  <span className="block text-xs text-muted-foreground">
+                  <span className="block text-xs text-faint">
                     {submission.reference} · {submission.stage_label}
                     {submission.role === "follow_up" && " · follow-up"}
                   </span>
@@ -286,15 +287,15 @@ function EmailRow(props: {
       {email.attention.length > 0 && (
         <TableRow className="hover:bg-transparent">
           <TableCell />
-          <TableCell colSpan={6} className="pt-0 text-xs text-warning">
-            <ul aria-label={`Why ${email.subject} needs a person`} className="space-y-0.5">
-              {email.attention.map((item, index) => (
-                <li key={index}>
-                  <TriangleAlert className="mr-1 inline size-3.5" aria-hidden />
-                  {item.message}
-                </li>
-              ))}
-            </ul>
+          <TableCell colSpan={6} className="pt-0 text-xs text-muted-foreground">
+            <NoticeList
+              aria-label={`Why ${email.subject} needs a person`}
+              className="space-y-0.5"
+              items={email.attention.map((item) => ({
+                kind: attentionMark(item),
+                text: item.message,
+              }))}
+            />
           </TableCell>
         </TableRow>
       )}
@@ -313,21 +314,24 @@ function EmailRow(props: {
 function MailboxLine({ mailbox }: { mailbox: MailboxInfo }) {
   if (mailbox.error) {
     return (
-      <span aria-label="Mailbox" className="flex items-center gap-1.5 text-destructive">
-        <TriangleAlert className="size-3.5" aria-hidden />
+      <Marked kind="failed" aria-label="Mailbox">
         Checking {mailbox.address} failed{" "}
         {mailbox.checked_at && `${formatDuration(mailbox.checked_at)} ago`}: {mailbox.error}
-      </span>
+      </Marked>
     );
   }
   return (
-    <span aria-label="Mailbox" className="text-muted-foreground">
-      Watching <span className="font-medium text-foreground">{mailbox.address}</span>
+    <Marked
+      kind={mailbox.checked_at ? null : "held"}
+      aria-label="Mailbox"
+      className="text-muted-foreground"
+    >
+      Watching <span className="text-foreground">{mailbox.address}</span>
       {mailbox.checked_at
         ? ` · checked ${formatDuration(mailbox.checked_at)} ago`
         : " · not checked yet"}
       {mailbox.last_taken_at &&
         ` · last email taken in ${formatDuration(mailbox.last_taken_at)} ago`}
-    </span>
+    </Marked>
   );
 }
