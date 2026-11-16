@@ -1,494 +1,471 @@
-# Build plan: underwriting workbench for commercial P&C
+# Build plan: underwriting workbench for commercial casualty
 
-Proposal, 14 November 2026, revised after reading the three vendors' sites directly. Revised again the same day on the owner's direction: renewals are in scope, rating is done by an external rating system and never by the workbench, the platform is Azure, and language-model calls use the owner's own Anthropic API key during testing. A third revision the same day: document and loss-run extraction are built in but replaceable by a separately built, tuned capability, and triage uses the historical record of what was quoted and bound. Background: [competitive research](research.md).
+Rewritten on 16 November 2026 (Step 0 of the roadmap). This plan takes in the approved design "Parallel build roadmap for the underwriting workbench (whole path first)" of 16 November 2026 and the engineering review of that design run against `main` at `08c19b7` (milestones 0, 1 and 1b merged). Where this plan and the design differ, this plan carries the owner's later answers. The plan of 14 and 15 November is in the Git history; section 14 lists what changed and why.
+
+Background: [competitive research](research.md). The scope has moved since that research was written: section 14 says which of its conclusions no longer apply.
 
 ## 1. What we are building
 
-A web application that takes a broker's submission from the inbox to a bindable quote. It reads the documents, checks the submission against what is already on the books, ranks it against appetite and portfolio goals, assembles what is known about the risk, sends it to the carrier's rating system for a price and produces the quote. It does the same for renewals of policies already on the books. The underwriter decides. The system does the surrounding work and shows its evidence.
+A web application for the first half of a commercial underwriting decision. It takes a broker's submission in, checks it against the book, ranks it against the carrier's own guideline, assembles what is known about the risk, and hands it off ready for rating with the inputs the underwriter needs and a recommended set of endorsements. It records what happened afterwards. The underwriter decides; the workbench does the surrounding work and shows its evidence.
 
-Each of the three products studied began with one strong idea and is now building toward the other two:
+The value is the fast first decision. About 700 submissions a month reach the owner's team; about 20% are quoted and about 40% of quotes bind, so roughly 8 in 100 become policies. Today it takes a roundtable of experienced underwriters, checking each submission against the written guideline from memory, to find the 20%, and brokers wait two weeks to two months for an answer. The workbench gives a defensible no on the 80% that will never be quoted, and a ranked, prepared yes on the rest.
 
-| Idea | Strongest in | What it means here |
-|---|---|---|
-| Evidence | Kalepa | Every value the system extracts or infers links to where it came from |
-| Portfolio steering | Federato | Every score and warning is computed against the current book and its targets |
-| A traceable price | hyperexponential | The workbench does not rate. Every premium comes from the carrier's rating system and is stored with the exact request, response and rater version, connected to triage and quoting |
+Three ideas from the research shape it:
 
-Building from scratch, all three can share one record of the submission from the first day. That shared record is the main design constraint in this plan.
+| Idea | What it means here |
+|---|---|
+| Evidence | Every value links to where it came from: a page and quote in a document, an outside delivery, a data source, a named person, a rule, a table row or a recorded outcome |
+| A guideline the carrier controls | The chief underwriting officer uploads the guideline; a model drafts rules; the CUO confirms each one. Changing the guideline changes the ranking with no code change |
+| Steering by the book | Triage reads the carrier's profitability table and the broker's record of quotes and binds; the portfolio view shows the book against targets |
 
-All three vendors now make the same argument about the category: software that only organises underwriting work is the baseline, and the value is in a system that prepares the decision before a person opens the file. This plan takes that as the target.
+This is an original product in the same category as the vendors studied. It borrows ideas, not any vendor's screens, names or content.
 
-This is an original product in the same category. It borrows the ideas above, not any vendor's screens, names or content.
+**Why it is built this way.** The owner is head of pricing and underwriting at a carrier. The carrier looked at buying a workbench and was deterred by the cost and by sending internal data to vendors. IT and the business leader have agreed to let the owner build one. It is built at home on synthetic data, with an invented carrier's guideline, and moves to the employer when it is complete, where the only coding tool is GitHub Copilot. So everything company-specific is data loaded after the move, ingestion is built to be replaced, and the rules for coding agents live in `AGENTS.md`, which Copilot reads.
 
-## 2. Scope of the first version
+## 2. Scope
 
-**In scope**
+**In the workbench**
 
-- US commercial lines, new business sent in by brokers by email, and renewals of bound policies.
-- Two lines of business: commercial property and general liability. Property brings location data, hazard lookups and accumulation, which is where portfolio steering becomes visible. General liability brings class codes and exposure-based rating. Together they cover the standard submission package: application, statement of values and loss runs.
-- The full path from intake to quote, plus referral and authority, a portfolio view and an audit trail.
-- Renewals: the workbench opens a renewal ahead of expiry, carries forward what is known, and takes it through the same review, rating and quote steps.
+- Submission ingestion: broker email, upload and outside delivery. The built-in reader is one choice; an outside ingestion product may replace it (section 9a).
+- Clearance: matching the insured, duplicates, competing brokers, renewals.
+- Triage: the CUO's guideline as rules, the profitability table, the broker's hit ratio, a priority score with its reasons, a suggested decline.
+- Risk analysis: losses, rule findings, what is missing, outside data behind a connector.
+- Hand-off ready for rating: the rating inputs for each line, from the documents and the people who filled them in, and the endorsement set recommended for the type of risk.
+- Outcomes: quoted, bound, lost or withdrawn, recorded after the hand-off.
+- Portfolio management: the funnel, the mix against targets, hit ratio by broker.
+- Renewals: a submission marked as a renewal shows the same insured's earlier values beside the new ones.
 
-**Out of scope for now**
+**Lines of business:** general liability, commercial auto, workers compensation and excess. Commercial property is parked: its records and reader stay, frozen, and nothing new is built on them (section 11, Step 2).
 
-- Policy issuance, endorsements, billing and claims. The workbench stops at bind and hands the bound quote to a policy admin system.
-- **Rating.** The workbench does not calculate premium and does not attempt to. It sends the confirmed risk details to an external rating system and stores what comes back as a third-party result. No rate tables, factors or pricing models live in this product.
+**Not in the workbench**
+
+- **Rating, quoting and binding.** Existing software does them. The workbench stops at "ready for rating" and never calculates, adjusts or estimates a premium. Automatic rating through the carrier's rating system is a possible future feature, not planned work.
+- The quote letter, issuance, changes to a policy after binding, billing and claims.
 - A broker portal, personal lines, reinsurance.
 
-**Data.** Synthetic only until a carrier is involved. A generator produces brokers, insureds and complete submission packages with known correct answers, which also become the test set for extraction (section 9).
+**Data.** Synthetic only. The generator produces brokers, insureds, submission packages and a history of closed submissions with known right answers. Nothing proprietary to the owner's employer enters the repository.
 
 ## 3. Who uses it
 
 | Role | Main job in the workbench |
 |---|---|
-| Underwriter | Works the ranked queue, reviews the risk, requests rating, quotes or declines; works renewals |
+| Chief underwriting officer (CUO) | Owns the guideline, the profitability table, the rating field sets, the endorsement sets, score weights and portfolio targets. Publishes guideline versions |
+| Underwriting manager | Assigns work, approves referrals, re-scores open submissions, sends a "needs information" submission on with a reason |
+| Underwriter | Works the ranked queue, reviews the risk, declines or hands off ready for rating, records outcomes |
 | Underwriting assistant | Resolves intake and clearance exceptions, chases missing information |
-| Underwriting manager | Approves referrals, sets appetite and portfolio targets, watches the book |
-| Pricing actuary | Reviews rating results and rate adequacy, owns the mapping between the workbench and the rating system |
-| Administrator | Users, authority limits, data connections |
+| Pricing actuary | Reads the book, the profitability table and the outcomes. Changes nothing |
+| Administrator | Users and connections |
+
+The CUO role sits above the underwriting manager and is added in the contract step. The pricing actuary used to own the mapping to the rating system; with rating out of scope the role is kept as a reader.
 
 ## 4. The life of a submission
 
+```
+                 outside delivery ─┐
+ broker email ──> received ──> extracted ──> cleared ──> triaged ──> in review ──> ready for rating
+                     │             │            │           │            │              │
+                     │             │            v           v            v              │ outcomes:
+                     │             │         blocked     declined     declined          │ quoted (stays open)
+                     │             │                     withdrawn    withdrawn         ├─> bound
+                     └─────────────┴──> withdrawn                                       ├─> lost
+                                                                                        └─> withdrawn
+```
+
 | Stage | The system does | A person does |
 |---|---|---|
-| Received | Captures the email, takes the attachments out of it and stores each one unchanged. Decides whether it is a new submission, a follow-up to an existing one or unrelated. Splits an email that carries several submissions. Classifies each document | Nothing |
-| Extracted | Hands each document to the extraction provider configured for its type: the built-in one or the separately built, tuned one (section 9). Checks what comes back and stores named insured, locations, values, exposures, claims and requested coverage, each value with its evidence | Confirms or corrects low-confidence values |
-| Cleared | Matches the insured and broker to existing records; checks for duplicates, a competing broker, sanctions hits and missing documents; drafts the missing-information email | Resolves conflicts, sends the email |
-| Triaged | Scores appetite fit, winnability and priority, with reasons. Winnability shows how often past quotes to this broker were bound. Shows an indicative price; assigns an underwriter | Reorders or reassigns if they disagree |
-| In review | Looks up hazard and public data, analyses losses, checks guidelines, writes a cited risk summary | Reviews, asks questions, adds notes |
-| Rated | Sends confirmed values to the rating system; shows the returned premium, its breakdown, alternatives and the effect on the portfolio | Adjusts terms, picks an option |
-| Quoted | Checks authority; routes for approval when needed; produces the quote letter | Approves, issues, or declines with a reason |
-| Bound | Sends the bound quote to the policy admin system | Records the outcome |
+| Received | Captures the email or delivery and stores it unchanged. Decides whether an email is a new submission, a follow-up or unrelated. Classifies each document | Resolves what the system was not sure about |
+| Extracted | Reads values out of each document through the configured reader, or takes the values an outside delivery carries. Checks them and stores them as proposed facts with their evidence | Confirms or corrects values |
+| Cleared | Matches the insured to existing records by name, tax ID and address. Flags a duplicate or a competing broker. Finds the same insured's submissions from the last three years and marks a renewal | Resolves each flag: carry on, block as a duplicate, or choose which broker's submission proceeds |
+| Triaged | Runs the published guideline's rules, looks up the profitability tier, reads the broker's hit ratio, and computes a priority score with its reasons. Suggests a decline when a decline rule fires | Declines, withdraws, or moves it on to review |
+| In review | Shows losses by line and year, the rule findings, the notes that need a person, what is missing, and outside data | Reviews; adds notes |
+| Ready for rating | Lists the rating inputs per line with their source and status, the missing ones, and the recommended endorsement set. Exports them for keying into the rating system | Adjusts endorsements with a reason; hands off; later records quoted, bound, lost or withdrawn |
 
-A renewal enters the same path without a broker email. The workbench opens it ahead of the expiry date from the expiring policy, with last year's confirmed values carried forward, and it starts at clearance. What changed since last year (values, exposures, new losses) is shown first.
+"Rated" and "quoted" are no longer stages. Endings are blocked, declined, withdrawn, lost and bound. An outcome is a record on a submission that is ready for rating: "quoted" leaves it open; bound, lost and withdrawn end it (section 10, outcomes).
 
-A submission can also end as blocked at clearance, declined, lost or withdrawn. Every ending records a reason, because those reasons are the training data for better ranking later.
+A renewal is a submission marked as one at clearance. It shows the same insured's earlier values beside the new ones, with differences flagged. Nothing from an earlier submission is confirmed automatically. There is no expiring-policy feed.
 
-Documents often arrive late or out of order. A late document attaches to its submission, and the system reworks only the stages it affects.
-
-Intake, clearance and triage stay separate steps with separate queues. Merging them into one inbox is the failure hyperexponential warns about, and each has a different owner.
+Intake, clearance and triage stay separate steps with separate queues, because each has a different owner.
 
 ## 5. Screens
 
-1. **Work queue.** Ranked list. Each row shows a priority score from 0 to 100, a band (prefer, review, refer, decline), the reasons behind it, an indicative price and time in stage. Filters and saved views. New business and renewals share the queue and can be filtered apart.
-2. **Submission workspace.** The main screen. A header with insured, broker, lines, effective date, stage and scores, then tabs:
-   - Overview: summary, red flags, what is missing, suggested next step
-   - Documents: the document beside the extracted fields; clicking a field highlights its source
-   - Exposures: locations table and map, construction and protection details, liability classes
-   - Losses: loss-run table, frequency and severity by year, large losses
-   - Risk: hazard and public-data findings, guideline checks, each with a source
-   - Rating: what was sent to the rating system, the premium and breakdown it returned, side-by-side options
-   - Renewal (renewals only): this year against the expiring policy, and what changed
-   - Quote: terms, conditions, quote letter, approval status
-   - Activity: every change, note and email, in order
-   
-   An assistant panel answers questions about the file with citations and proposes actions for the user to confirm.
-3. **Clearance queue.** Duplicates and conflicts side by side, with one-click resolution.
-4. **Referrals.** The approver's inbox: what was asked, why it exceeded authority, approve or send back.
-5. **Portfolio.** Goals with live progress, funnel from received to bound, hit ratio by broker and class, mix against plan, quoted against technical price, insured value by geography. A what-if view tests an appetite or rate change against the current book.
-6. **Rating connection.** How workbench fields map to the rating system's inputs, a log of every request and response, connection health, and batch re-rating requests.
-7. **Rules and settings.** Appetite rules, guidelines and authority limits. Each rule shows how often it fires, and a change is run against past submissions before it goes live. Also autonomy levels, connections and users.
-8. **Renewals.** Policies coming up for renewal by expiry date, with the state of each renewal.
+1. **Work queue.** Ranked by priority score, with the reasons behind it and time in stage. Filters and saved views; renewals filterable. A submission that needs information, or that a decline rule would decline, says so instead of showing a score.
+2. **Submission.** Header with insured, broker, lines, effective date and stage, then the stage's own panels: documents and values (built), clearance findings, triage reasons and score, risk, rating inputs and endorsements, outcomes, activity.
+3. **Intake and email pages.** Built in milestone 1.
+4. **Clearance queue.** Flags waiting for a person, side by side.
+5. **Guideline.** The CUO uploads a PDF or Excel guideline. Beside the drafted rules is a chat in which the model asks about passages it could not draft with confidence and the CUO answers or asks back; the model redrafts from the answers. The CUO sees each drafted rule beside its passage, decides each rule and each uncovered passage, and publishes.
+6. **Settings for the CUO.** Profitability table, rating field sets per line, endorsement sets, score weights, minimum number of quotes for the hit ratio, portfolio targets.
+7. **Portfolio.** Funnel from received to bound, mix by line, industry type and state against targets, hit ratio by broker.
+
+Every screen follows the M1b design rules (section 11, M1b) in light and dark.
 
 ## 6. Design decisions
 
-1. **A fact with provenance is the core record.** Every value has a source (a page and quote in a document, a data provider, or a user), a confidence and a status: proposed, confirmed or overridden. Screens, rules and pricing all read facts. A quote can be issued only on confirmed facts. An indicative price may be requested on proposed facts and is labelled as indicative.
-2. **Deterministic core, AI at the edges.** Clearance, rules and authority are ordinary tested code. Language models read documents, research, summarise, draft and propose. A model never sets a price, and neither does the workbench.
-3. **Scores come with reasons.** Appetite, winnability and priority each list the rules or factors behind them. Winnability rests on the workbench's own record of quotes and binds, and moves as that record grows (section 9b). Version 1 is transparent rules and weights. A learned model replaces the weights once there is outcome data to train on.
-4. **The portfolio is an input, not a report.** Targets and limits feed the ranking, and the rating screen shows what a quote would do to the book before it is issued.
-5. **Rating is called in, never computed.** The premium comes from an external rating system through one adapter. The workbench builds the request from confirmed facts, and stores the request, the full response, the rater's name and version, and the time, exactly as received. A stored quote can therefore be traced to the rating result behind it. The workbench never adjusts, recomputes or estimates a premium. When the rating system is unavailable, the submission waits and says so.
-6. **API first.** Every screen action is an API call, and every submission reports which actions are allowed next and which need a person. The agent in milestone 7 uses the same API, under the same authority limits as the role it runs for.
-7. **A workbench, not a policy or rating system.** It ends at bind with a clean hand-off, and it asks the rating system for every price. Renewals start from the policy system's record of the expiring policy. Kalepa and hyperexponential both stay in front of the policy system. Only Federato chose to become one.
-8. **Everything is logged.** One append-only activity log records human and machine actions, including which model and prompt version produced each AI output. Anyone should be able to reconstruct a decision from it: data used, model version, output, review and override. An override is recorded as data with a reason, and a declined or deprioritised submission always shows why.
-9. **Rules are tested before they go live.** Each rule shows how often it fires, and a change is run against past submissions first. Kalepa reports rules that flagged most submissions or almost none, and scores that all fell in one narrow band. Those do not help anyone rank work.
-10. **Autonomy is a setting per task.** Each task has a level: inform, recommend, act with override, or act alone. Levels are set by line of business and size, and enforced in code.
+1. **A fact with provenance is the core record.** Every value has a source (a page and quote in a document, an outside delivery, a data source, or a named person), a confidence and a status: proposed, confirmed or overridden. Rules read proposed and confirmed facts, and every reason says which.
+2. **The hand-off rule.** A submission may be handed off ready for rating with proposed or missing inputs. Each is marked as such in the export, and the hand-off is logged. The CUO can mark fields in a line's set as required; a required field must have a value first. (This replaces "quotes may only use confirmed facts".)
+3. **Deterministic core, AI at the edges.** Clearance, rule evaluation, scoring and permissions are ordinary tested code. A model reads documents, drafts rules from the guideline and summarises. A model never decides a submission and never sets a price.
+4. **The guideline is data the CUO controls.** Rules are drafted by a model from the uploaded guideline, clarified with the CUO in a chat, or loaded from a file, and apply only once the CUO has confirmed them and published the version. The chat helps draft; it never applies a rule by itself. A rule holds no code (section 10, rule format).
+5. **Scores come with reasons.** The priority score lists every rule, table row and count behind it, and which factors were left out and why.
+6. **The workbench never rates.** No rate tables, factors, pricing models or premium estimates. A premium may be stored only inside a recorded outcome, exactly as the existing system reported it, entered by a named person or an import. The profitability table holds a tier label and a note per line, state and industry type; it never feeds, adjusts or estimates a premium.
+7. **API first.** Every screen action is an API call, and every submission lists which actions are allowed next and which need a person (`allowed_actions`).
+8. **Ingestion is replaceable.** The workbench always stores what arrived, checks it and turns it into facts. Who reads the documents is a choice: the built-in reader, or an outside product delivering structured data in a published shape (section 9a).
+9. **Everything company-specific is data.** The guideline, the profitability table, rating field sets, endorsement sets, score weights, targets and the outcome history are loaded, not coded. At home they are invented; at work the carrier's own are loaded.
+10. **Everything is logged.** One append-only activity log records human and machine actions, including the model and prompt version behind every model output and the guideline version behind every rule result. A declined or deprioritised submission always shows why.
+11. **Stale decisions are shown, not silently kept** (section 10). When a fact that a completed decision rested on changes, the submission says which decision may no longer hold.
 
 ## 7. Architecture
 
-```mermaid
-flowchart LR
-  EM["Broker email, upload, API"] --> ING["Ingest and classify"]
-  ING --> EXT["Extract facts with evidence: built-in or plugged-in provider"]
-  EXT --> CLR["Clearance"]
-  CLR --> TRI["Triage and scoring"]
-  TRI --> ENR["Enrichment"]
-  PUB["Public and third-party data"] --> ENR
-  ENR --> DB[("PostgreSQL")]
-  DB <--> API["API"]
-  API <--> WEB["Web app"]
-  API <--> RAT["Rating adapter"]
-  RAT <--> EXT2["External rating system"]
-  PAS2["Policy admin: expiring policies"] --> API
-  API <--> RUL["Rules: appetite, guidelines, authority"]
-  API <--> AGT["AI layer"]
-  API --> PAS["Bind hand-off to policy admin"]
+```
+  broker email ──> mailbox / upload ─┐
+                                     ├─> intake ──> reader (built-in or outside) ──> checks ──> facts
+  outside product ──> delivery API ──┘                                                          │
+                                                                                                v
+   CUO: guideline PDF/Excel ──> model drafts rules ──> CUO decides ──> published rule set
+                                                                            │
+   facts ──> clearance ──> triage (rules + profitability table + hit ratio) ──> score + reasons
+                                                                            │
+   outside data connector ──> risk ──> hand-off: rating inputs + endorsement set ──> export
+                                                                            │
+                                          outcomes (quoted, bound, lost, withdrawn) ──> hit ratio, portfolio
+
+   PostgreSQL <──> API (FastAPI) <──> web app (React)        Blob Storage: originals, unchanged
 ```
 
-The pipeline stages on the left run as background jobs. Each stage is idempotent and records its result against the submission, so a failed stage can be retried without redoing the others.
+Background work runs in the API process with steps that are safe to run again; a scheduled job checks the mailbox. Each Azure service has a local stand-in.
 
-The platform is Azure, because most carriers run on Microsoft. Each service has a local stand-in, so the whole stack still starts with one command on a laptop.
-
-| Layer | Choice | In production on Azure | Locally |
+| Layer | Choice | On Azure | Locally |
 |---|---|---|---|
-| Web app | React, TypeScript, Vite, TanStack Query and Table, Tailwind with shadcn/ui, PDF.js, MapLibre | Azure Container Apps (or Static Web Apps) | Vite dev server |
-| API | Python, FastAPI, Pydantic, SQLAlchemy, Alembic | Azure Container Apps, images in Azure Container Registry | Docker Compose |
-| Database | PostgreSQL with PostGIS | Azure Database for PostgreSQL flexible server, PostGIS extension enabled | PostGIS container |
-| Files | Azure Blob Storage. Original documents are kept unchanged | Storage account, reached with a managed identity | Azurite emulator |
-| Background jobs | A Postgres-backed queue (Procrastinate). Until mailbox polling goes live, intake runs in the API process with idempotent, retryable steps | Same database. Move to Azure Service Bus only if volume demands it | Same |
-| Extraction | A provider per document type, called as a Python function. A built-in provider attempts every document; the organisation's own tuned extraction capability, built separately, plugs into the same place (section 9) | The chosen provider | Built-in provider |
-| Rating | An adapter that calls the carrier's rating system. No rating logic of our own (section 10) | The carrier's rater, over its API | A rating simulator used only for development and tests |
-| AI | Claude through the Anthropic Python SDK, with the owner's own Anthropic API key during testing | Key held in Azure Key Vault. Claude through Microsoft Foundry is the alternative if a carrier requires model traffic to stay inside its Azure tenant | Key in `.env` |
-| Sign-in | OpenID Connect with Microsoft Entra ID, roles, authority limits | Entra ID app registration | Development login |
-| Mail | Microsoft Graph for Microsoft 365 mailboxes | Graph, with a managed identity | Uploaded `.eml` files |
-| Secrets and telemetry | Azure Key Vault, Application Insights | Same | `.env`, console logs |
-| Delivery | Containers, GitHub Actions for tests and deployment | Azure Container Apps | Docker Compose |
+| Web app | React, TypeScript, Vite, TanStack Query and Table v9, Tailwind with hand-written shadcn-style components | Container Apps (nginx container beside the API) | Vite dev server |
+| API | Python, FastAPI, Pydantic, SQLAlchemy, Alembic | Container Apps, images in Container Registry | uvicorn |
+| Database | PostgreSQL with PostGIS | Azure Database for PostgreSQL flexible server | One database pair per Conductor workspace (section 11, Step 1) or Docker Compose |
+| Files | Blob Storage, originals never changed | Storage account, managed identity | A directory on disk (`LocalStore`), or Azurite in Docker Compose |
+| Model | One module (`app/llm.py`) calls the model. Today Claude through the Anthropic API with the owner's key. Later also Claude or a GPT model through Microsoft Foundry, chosen by configuration | Key in Key Vault | Key in `.env`; tests replay recordings or use the answer-key stand-in |
+| Mail | Microsoft Graph | Shared mailbox in the owner's developer tenant (synthetic email only) | A folder |
+| Sign-in | Development user picker now; Entra ID in production readiness | Review links gated by Azure's sign-in layer (Step 1) | Development login |
+| Delivery | GitHub Actions: CI on every pull request; a review link per lane | Container Apps | Docker Compose or the workspace's own processes |
 
-Proposed repository layout:
+Repository layout:
 
 ```
-api/        FastAPI service, database models, pipeline stages, rules
+api/        FastAPI service, models, intake, extraction, rules, scoring
 web/        React application
-rating-sim/ Stand-in rating service for development and tests only
-synth/      Synthetic data generator
-evals/      Labelled test set and scoring for extraction and agents
-docs/       This plan and the research
+synth/      Synthetic world: insureds, brokers, documents, history, invented guideline
+evals/      Labelled sets and scoring for extraction and rule drafting
+infra/      Azure scripts for review links and the mailbox
+docs/       This plan, the research, the contract and lane work orders (from Step 2)
 ```
 
 ## 8. Data model
 
+Built (milestones 0 and 1):
+
 | Record | Holds |
 |---|---|
-| Organisation, user, role, authority limit | Who can do what, up to which limits |
+| Organisation, user, role, authority limit | Who can do what |
 | Broker, producer | Agency, contact, whether appointed |
-| Insured | Legal name, tax ID, industry code, addresses; the target of duplicate matching |
-| Submission | New business or renewal, lines requested, effective date, stage, assigned underwriter, originating email, the expiring policy it renews |
-| Document | Stored file, type, page text |
-| Fact | Field, value, source (document, page or cell, quote), confidence, status, which extraction provider and version produced it, whether its evidence was verified, and what the checks flagged |
-| Extraction run | Document, slot, provider and version, status, the provider's output as received, what the checks found |
-| Location, building | Address, coordinates, construction, occupancy, protection, values |
-| Liability exposure | Class code, exposure basis and amount |
-| Loss | One row per claim: policy period, claim number, dates of loss and report, line, status (open, closed, reopened), paid, reserved, description, valuation date, carrier |
-| Inbound email | The email as received, kept unchanged; what it was read as; why it is waiting for a person; the submissions it opened or followed up |
-| Enrichment result | Provider, response, date retrieved |
-| Score | Kind, value, reasons, rule version |
-| Rule set | Appetite, guideline and authority rules, versioned |
-| Rating request and result | The request sent, the response received, rater name and version, status, when |
-| Quote | Version, the rating result it rests on, terms |
-| Expiring policy | Policy number, term, premium, the values and exposures it was written on; received from the policy admin system |
-| Referral | Reason, approver, decision |
-| Decision | Quote, decline, lost or withdrawn, with reason code. The source of the win rates used in triage |
-| Portfolio target | Limit or goal by class, geography or broker |
-| Activity event | Who or what did what, when, to which record |
+| Insured | Legal name, tax ID, NAICS code, mailing address; the target of matching |
+| Submission | Lines requested, effective date, stage, assignment, requested coverage by line (JSON), attention items |
+| Inbound email, email link, mailbox status | The email as received and what it was read as |
+| Document, page, extraction run | Stored file, type, text; each reading with its provider, version, output and findings |
+| Fact | Field, value, source, evidence, confidence, status, flags, who reviewed it |
+| Location, building | Parked with property |
+| Liability exposure | Class code (`GL-nnnn`, our own), exposure basis and amount |
+| Loss | One row per claim |
+| Activity event | Who or what did what, when, to which record; append-only |
+
+Added in the contract step (Step 2); the data dictionary in `docs/contracts/whole-path.md` is the authority:
+
+| Record | Holds |
+|---|---|
+| CUO role | Above the underwriting manager |
+| Insured SIC code and industry type | SIC beside NAICS; tables mapping SIC and NAICS to industry types |
+| Line records | Vehicles and drivers (commercial auto), payroll by class (workers compensation, class codes our own), underlying policies (excess) |
+| Guideline document and version, passage | The uploaded file, each passage (a sentence, list item or table row) and how it is covered |
+| Clarification thread | Per guideline draft: each message from the model or the CUO, the passages it is about, and the rules or notes it created or changed. Kept with the version it led to |
+| Rule, note | A rule in the rule format with its passage; a statement that needs a person |
+| Rule result | Per submission and rule: fired, did not fire, could not be evaluated (with missing fields) or not applicable; the guideline version; whether each fact read was proposed or confirmed |
+| Score and its parts | Priority score, each factor, its weight, and which factors were left out |
+| Settings | Score weights, points per prefer and flag, profitability points per tier, the hit-ratio constant and minimum quotes, required rating fields |
+| Profitability table | Tier label and note per line, state and industry type. Never a premium |
+| Clearance finding | Match, duplicate or competing broker, and how a person resolved it |
+| Submission link | A submission and the same insured's earlier ones; renewal mark |
+| Rating field set | Per line, the fields the CUO chose, which are required |
+| Endorsement set, selection | Per industry type; per submission, what was selected and why each change was made |
+| Outcome | Quoted, bound, lost or withdrawn, when, who, the premium as reported if the person has it |
+| Outside data result | What the connector returned, when, labelled synthetic at home |
+| Ingestion sender, delivery | Who may deliver (with a hashed key); each delivery as received, its product and version, status and findings. Facts point at their delivery |
+| Portfolio target | Count of submissions or bound policies by line, industry type or state |
+| Stage changes | "Ready for rating" added; "rated" and "quoted" retired |
 
 ## 9. AI layer
 
 | Step | Approach | Safeguard |
 |---|---|---|
-| Read the email | One model call decides whether it is a new submission, a follow-up or unrelated, and whether it carries more than one submission | Uncertain emails go to the intake queue. Nothing is dropped silently |
-| Classify documents | One model call per document | Unknown types go to the intake queue |
-| Extract from PDFs (built-in provider) | The PDF is sent to the model whole. Output is constrained to the submission schema, and each field carries a page number and a verbatim quote | Code checks that the quote appears on that page and that values agree across documents. An independent judging pass, given more context than the extractor, re-checks the fields that matter most for the line of business (named insured, values, dates, loss totals). Disagreements go to a person |
-| Draft rules from guidelines | A model reads uploaded guideline documents and proposes rules and goals | Nothing takes effect until a person approves it and its test run looks sensible |
-| Extract from spreadsheets (built-in provider) | Code reads the cells. The model only maps the broker's column headings to the schema | Numbers are never retyped by a model |
-| Risk summary and questions | Model calls with citations switched on, so each sentence links to its passage | Statements without a citation are marked as such |
-| Research | A tool-using model with access to the enrichment connectors and web search | Sources shown; findings stored as proposed facts |
-| End-to-end agent (milestone 7) | The SDK's tool runner, with the workbench API as its tools | Approval hooks on every action that changes state; authority enforced by the API, not the prompt |
+| Read the email | One call: new submission, follow-up or unrelated; several submissions in one email | Uncertain emails wait for a person |
+| Classify documents | One call per document | Unknown types wait for a person |
+| Extract from PDFs (built-in reader) | The PDF is sent whole; output constrained to the extraction schema; each value with a page and verbatim quote | Code checks the quote is on the page, values agree across documents, loss runs add up; a judging pass re-checks critical fields |
+| Extract from spreadsheets | Code reads cells; the model maps column headings | Numbers are never retyped by a model |
+| Draft rules from the guideline | The model reads the uploaded PDF or Excel and drafts rules in the rule format, each with its passage, and notes for what the format cannot express | Nothing applies until the CUO decides every rule and every uncovered passage and publishes. Measured against the owner's expected rules file |
+| Clarify the guideline | A chat on the draft. The model asks one question per passage it could not draft with confidence (an unclear threshold, an undefined term, a statement that may need two rules); the CUO answers or asks back; the model proposes new or changed rules and notes from the answers, each citing the passage and the message | A proposal from the chat is a drafted rule like any other: the CUO still decides it. The thread is stored with the version, so every rule shows the passage and the answer behind it |
 
-### 9a. Extraction is attempted here and replaceable
+Implementation notes:
 
-Reading individual values out of a broker's documents has to be tuned, document type by document type, before it is reliable enough to trust. The workbench therefore draws a line through intake:
+- Only `app/llm.py` imports a model SDK. Each model task has a prompt version beside its prompt; recorded responses in `evals/recordings/` are keyed by it, and CI replays them. No test calls a live model.
+- Model: `claude-opus-5-5` for every step to begin with. A cheaper model per step is decided from measured accuracy and cost.
+- The second model route (Claude or GPT through Microsoft Foundry) is a background lane after the demo. It is tried at home only if the owner's own Azure subscription can deploy those models; otherwise it is built at home and first run at work.
 
-**Always done by the workbench.** Capturing the email, taking the attachments out of it, storing each file unchanged, deciding which submission it belongs to, classifying the document, sending it to an extraction provider, checking what comes back, and turning it into facts for a person to review.
+### 9a. Ingestion is replaceable
 
-**Done by an extraction provider.** Reading the values out of a document. There are two slots, each configured separately per organisation:
+Reading values out of broker documents has to be tuned document type by document type before it can be trusted, and only synthetic documents exist at home. So ingestion as a whole can be replaced.
 
-| Slot | Documents | What the provider returns |
-|---|---|---|
-| Submission documents | Application, statement of values, schedules, in PDF or Excel | Named insured, locations, buildings, values, exposures, requested coverage |
-| Loss runs | Loss runs in PDF or Excel, in any carrier's layout | One record per claim: claim number, policy period, date of loss, date reported, line, status (open, closed, reopened), paid, reserved, description; plus the valuation date, carrier and any stated totals |
+**Always done by the workbench:** storing what arrived unchanged, deciding which submission it belongs to, checking every value, turning values into facts, and putting them in front of a person.
 
-Each slot is filled by the built-in provider or by a plugged-in one. The built-in provider is the workbench's own attempt, described in the table above. It ships first, it is measured, and it is good enough to demonstrate the product. The plugged-in provider is a tuned extraction capability that the owner's organisation builds itself, outside this product. It is expected to beat the built-in attempt, loss runs above all, and takes over a slot without anything else changing.
+**Done by the chosen reader:** reading the values. Two choices:
 
-For now a provider is simply a Python function with the signature below, registered under a name and chosen per slot in configuration. The built-in provider is one such function. The place for the internally built capability is held by a placeholder function until that capability exists; when it does, it is either imported as a function or wrapped in one that calls it. No network service, queue or plug-in framework is built for this yet.
+1. **The built-in reader** (milestone 1): a provider function per slot (submission documents, loss runs), chosen in configuration. A placeholder holds the place of an internally built capability.
+2. **An outside ingestion product**, delivering a submission as structured data in a published shape to `POST /api/ingestion/deliveries`. The request is signed with a key belonging to that sender; the key is stored hashed on the sender's record. A delivery carries values and, where the product can supply them, the original documents and the page and quote for each value. A value without evidence is stored as a fact naming the product, its version and the delivery, marked unevidenced and shown that way. The same checks apply as for the built-in reader, except the check of a quote against its page. At home a command posts the synthetic generator's output to the same route, which is how submissions in commercial auto and workers compensation arrive without readers for their documents.
 
-The interface is the same for both:
+Either way the values land through the same writer and the same field schema (`app/extraction/fields.py`, extended in the contract for the new line records), so the review screen, rules and hand-off read them the same way.
 
-```python
-def extract(document: StoredDocument, kind: DocumentType) -> ExtractionResult: ...
+### 9b. Hit ratio and the priority score
 
-class ExtractionResult(BaseModel):
-    provider: str              # name the function is registered under
-    version: str
-    values: list[ExtractedValue]
+**Hit ratio.** Quotes bound divided by quotes issued, per broker, over the last 24 months. A submission counts as quoted when it has a quoted outcome. The adjusted ratio is (binds + k × book average) ÷ (quotes + k), with k = 10 by default, set by the CUO. Below a minimum number of quotes for the broker (10 by default, set by the CUO) the factor is left out and shown as "not enough history". The counts are always shown: "Bound 7 of 31 quotes from this broker in the last 24 months (23%). Book average 18%." Splitting by industry type waits for the depth pass. `m2c-triage` owns the calculation; `m2g-portfolio` reads it.
 
-class ExtractedValue(BaseModel):
-    field: str                 # a path in the workbench schema, e.g. "claims[3].paid"
-    value: Any
-    page: int | None           # PDF page, or
-    cell: str | None           # spreadsheet sheet and cell
-    quote: str | None          # the text the value was read from
-    confidence: float | None   # as reported by the provider
-```
+**Priority score.** A decline rule that fires takes the submission out of the ranking and suggests a decline. Otherwise the score is 0 to 100, a weighted average of three factors, each 0 to 100:
 
-Whatever the provider, the workbench treats its output the same way:
+- **Guideline fit:** starts at 50 and moves by a CUO-set number of points for each prefer and each flag, held between 0 and 100.
+- **Profitability:** a CUO-set number per tier. One tier per line, looked up by line, the insured's home state (the state of its mailing address) and industry type. With no matching row the line shows "no tier". The score uses the lowest tier among the submission's lines.
+- **Hit ratio:** 50 at the book average, moving 2 points for each percentage point above or below, limited to 25 to 75 (the cap). With a book average of 18%, an adjusted ratio of 23% scores 60.
 
-- **It is checked, not trusted.** The quoted text must appear on the stated page or cell. Values must agree across documents. For loss runs, claims must add up to any stated totals, and every claim needs a status and a date. Failures go to a person.
-- **It becomes proposed facts.** Each fact records which provider and version produced it, alongside its page and quote. A provider that cannot supply a page or quote still works, but its values are marked as unevidenced and reviewed more closely.
-- **It is measured.** The labelled test set scores any provider, per field. A candidate provider can run in the background beside the current one on the same documents, so the two are compared on evidence before switching.
-- **It is logged.** Every run keeps the provider's raw output.
+When a factor is left out, its weight is shared among the others and the score says which factors it rests on. "Refer" does not change the score; it marks the submission as needing the manager (enforcing that approval waits for the depth pass). A prefer, flag or refer rule that could not be evaluated leaves the score unchanged and shows its missing fields.
 
-### 9b. Winnability from the workbench's own record
+**Guard against a closed loop.** The cap limits how far a broker's record can move its submissions, the count is always visible, and the portfolio view shows hit ratio by broker with its evidence.
 
-Triage tells the underwriter how likely a submission is to be won, using what actually happened to earlier ones.
+## 10. Contract decisions and the rule format
 
-- **What is counted.** Every submission that reaches a quote ends as bound, lost or withdrawn, with a reason. From those the workbench works out the share of quotes that were bound, for the broker, the producer, the class of business, the line and the size of account, over a rolling period. The default is the last 24 months, and a manager can lengthen it.
-- **What the underwriter sees.** The numbers, not only a score: for example "Bound 7 of 31 quotes from this broker in the last 24 months (23%). Book average 18%." The count is always shown, so a rate based on three quotes does not read like one based on three hundred.
-- **Small samples.** A rate is pulled toward the book average in proportion to how little history there is. A broker with one quote and one bind is not shown as certain to bind.
-- **How it feeds the ranking.** Winnability is one input to the priority score, beside appetite fit and size, with a weight a manager can see and change. A change is tested against past submissions before it goes live, like any other rule.
-- **The loop.** Each recorded outcome updates the rates, so the ranking shifts as the record grows without anyone retuning it. Once there is enough history, a model trained on outcomes can replace the simple rates, judged by whether it predicts binds better on held-back data.
-- **Guard against a closed loop.** If a broker is ranked low, fewer of its submissions are quoted, and its rate never gets the chance to recover. So the effect of winnability on priority is capped, the reason for a low rank is always shown, and a manager can see which brokers the ranking is holding down and how thin the evidence is.
-- **Before there is history.** A new carrier has no record in the workbench, but its existing system can export past quote and bind outcomes. The workbench imports that export (a file of past submissions with broker, class, line, size, dates and outcome), so win rates are meaningful from the first day. For demonstration, the synthetic generator produces a history of closed submissions in which brokers have different true win rates.
+Each decision is a proposed default. The owner confirms or changes it when reviewing the data dictionary, before any lane starts. Rows marked *(confirmed)* were confirmed by the owner on 16 November, after the engineering review.
 
-Notes for implementation:
+| Question | Default |
+|---|---|
+| Key for industry-driven data | Industry type, for the guideline, the profitability table and the endorsement sets alike. The SIC code determines it; without one, a NAICS-to-industry-type table is used; if both are present and disagree, SIC wins and the disagreement is flagged |
+| Excess limit requested | A field of the excess line in the requested coverage (`requested_coverage.excess.limit`). Asking for it puts the excess line on the submission. The demo email is general liability plus excess. Excess inputs that come from underlying policies show as missing at hand-off, which the hand-off rule allows |
+| A rule that cannot be evaluated | Results are fired, did not fire, could not be evaluated (listing the missing fields), and not applicable. A rule with any condition known to be false did not fire, whatever else is missing. A field belonging to a line the submission does not request is not applicable, and a condition on it is false. Only a field that should be present and is absent gives "could not be evaluated". A submission whose decline rule could not be evaluated is not ranked; it shows "needs information" until the field is supplied, or until a manager or the CUO sends it on to review with a logged reason |
+| Incomplete loss history *(confirmed)* | A calculated value over losses (claim count, incurred) is "could not be evaluated" unless loss runs cover every policy year in the period, per requested line. A claim with no paid or reserved amount makes the incurred total unknown, not zero |
+| Guideline version on a re-run | A re-run triggered by a changed fact keeps the version the submission was triaged under. Every result shows its version. The CUO or a manager can re-score one submission or all open ones against the current version |
+| Publishing a version | An upload creates a draft. The CUO decides each drafted rule and each passage the model did not cover. One publish step makes the draft current; it is refused while anything is undecided |
+| Several rules from one statement *(confirmed)* | A guideline statement with "or" becomes several rules that share the passage. Score points for prefer and flag count once per passage, however many of its rules fire |
+| Clearance flags | A person chooses: carry on; mark as a duplicate of an earlier submission and end it as blocked, with a reason; or, for a competing broker, choose which broker's submission proceeds and end the other as blocked, with a reason |
+| Outcomes and stages | An outcome is a record on a submission that is ready for rating. Quoted leaves it open; bound, lost and withdrawn end it. Recording bound or lost creates the quoted outcome if none exists. A withdrawal with no quoted outcome is not a quote. The funnel and the hit ratio count submissions with a quoted outcome |
+| Hand-off | See design decision 2 |
+| Outside delivery | See section 9a |
+| Facts changed after a decision *(confirmed)* | When a fact that a completed clearance, triage, endorsement selection or hand-off rested on is confirmed, corrected or replaced, the submission gets an attention item naming the decision that may no longer hold. Clearance re-runs its matching when the insured's name, tax ID or address changes. Nothing is reversed automatically; a person decides. Rules re-run as below |
+| Home state | The state of the insured's mailing address |
+| Portfolio units (thin slice) | Counts of submissions and of bound policies. A premium-based mix waits for the depth pass |
 
-- Access: the Anthropic API directly, with the owner's own API key, for testing. The key is read from the environment and never committed. The model client sits behind one small module so a carrier can later switch to Claude through Microsoft Foundry without touching the callers.
-- Model: `claude-opus-5-5` for every step to begin with. Whether a cheaper model or lower effort holds quality on a given step is decided later from eval results and measured cost.
-- The API's built-in citations cannot be combined with schema-constrained output. That is why extraction carries evidence inside the schema and verifies it in code, while free-text summaries use built-in citations.
-- PDFs up to 32 MB and 600 pages can be sent in a single request. Larger packages are split by document.
-- The instructions, schema and guidelines form a stable prefix that is cached across calls. Test runs and backfills go through the batch interface at half price.
-- **Evals come first.** The synthetic generator knows the right answer for every field it writes. Milestone 1 ships a labelled set and reports accuracy per field on every change to a prompt or model, for whichever extraction provider is configured.
-- **Quality is also measured in use.** A sample of live submissions, stratified by line of business, document type and difficulty, is judged continuously. Results are reported with confidence intervals and tracked over time. That is how a silent regression, or the real effect of a new model, becomes visible.
+**The rule format.** Rules are data. A model drafts them from the uploaded guideline, and they can be loaded from a file.
 
-## 10. Rating integration
+- **What a rule tests.** A rule names the kind of record it applies to (the submission, the insured, a vehicle, a driver, a payroll class, an underlying policy, a liability exposure or a claim) and one or more conditions. Each condition is a field, a comparison (equals, is not, is one of, is not one of, greater than, less than, is missing) and a value. All conditions must hold, on the same record when the record repeats. There is no "or" inside a rule; that is written as several rules sharing a passage. A rule on the submission can also read the insured's fields. Example: record, the submission; conditions, industry type is one of (contractors) and excess limit requested is greater than 5,000,000; outcome, decline; source, section 3.2 of the guideline.
+- **Which fields.** One catalogue of rule-testable fields, defined in the contract beside `app/extraction/fields.py`, says what each field is and where its value is read. The evaluator, the rules-file loader and the drafting prompt all read that catalogue.
+- **Several records.** A rule on a repeating record fires if any one record matches, and its reason names that record.
+- **Calculated values.** A short list the contract names and defines, for example the number of claims with a date of loss in the last five policy years, and total incurred over the same period. A rule cannot define a new calculation.
+- **What a rule returns.** An outcome (decline, refer, prefer or flag), its passage, and a message.
+- **What it cannot express.** A comparison between two fields, a condition across two different repeating records, and anything that needs judgement. Those become notes shown as "needs a person". To catch what the model skips, the CUO sees the guideline with every passage marked as covered by a rule, covered by a note, or not covered, and must decide each uncovered passage before publishing. Two risks remain, and only the CUO reading each rule beside its passage catches them: a rule can misstate its passage, and a passage can be partly covered.
+- **When rules run.** At triage, and again whenever a fact a rule reads changes. Rules read proposed and confirmed facts, and the reason shows which.
 
-The workbench does not rate. It prepares the risk, asks the carrier's rating system for a premium, and records the answer as a third-party result. There are no rate tables, factors or pricing models in this product, and nothing in it estimates a premium when the rating system has not answered.
+## 11. Roadmap
 
-**The adapter.** One interface, implemented once per rating system:
+Built so far: milestones 0, 1 and 1b. From here the build is trunk and lanes, whole path first: one foundation step, one contract that fixes the shape of every stage, a thin real slice of each stage built in parallel lanes, a demo, then depth passes. Time figures are estimates. The owner's review time is the limit, not agent time.
 
-```python
-class RatingAdapter(Protocol):
-    def rate(self, request: RatingRequest) -> RatingResult: ...
+### Built
 
-class RatingRequest(BaseModel):
-    submission_id: UUID
-    line: Line
-    indicative: bool               # True when any input fact is still proposed
-    inputs: dict[str, Any]         # built from facts, in the rater's own field names
-    options: list[CoverageOption]  # limit and deductible combinations to rate
+**M0. Foundations.** Repository, Docker Compose, CI, core schema, sign-in with seeded users and roles, the activity log, the synthetic generator, and a work queue. Decisions it left that still hold:
 
-class RatingResult(BaseModel):
-    rater: str                     # which rating system answered
-    rater_version: str             # as reported by the rater
-    reference: str                 # the rater's own id for this run
-    premiums: list[OptionPremium]  # one per option, with the rater's breakdown as given
-    messages: list[str]            # referrals, declines and warnings from the rater
-    raw_response: dict[str, Any]   # stored unchanged
-```
+- **Facts and typed tables.** Typed tables hold the current value for querying; the fact for the same record and field holds its source, confidence and status. Whatever writes a value writes its fact.
+- **Liability class codes are our own** (`GL-nnnn`). Bureau codes are licensed content. The same applies to the new lines' class codes.
+- **Document storage is Blob Storage**, Azurite in Docker Compose, a directory when neither is configured.
+- **The activity log is append-only in the database**, by trigger. The one exception is redacting summaries when a received email is deleted (milestone 1).
+- Superseded: "the stage after review is called rated" (now "ready for rating"); "seeded submissions stop at in review" (now "extracted", Step 2).
 
-What the workbench does around the call:
+**M1. Intake and extraction.** A synthetic broker email becomes a structured submission: attachments stored unchanged, documents classified, read by a provider per slot, checked, and put before a person beside its source. Decisions it left that still hold:
 
-- **Builds the request from facts.** A firm rating request uses confirmed facts only. A mapping, owned by the pricing actuary, says which workbench field feeds which rater input. Missing inputs are listed for the underwriter instead of being guessed.
-- **Stores everything.** Request, response, rater version and time are kept unchanged and logged. A quote points at the rating result it rests on.
-- **Shows, does not alter.** The rating screen displays the premium and breakdown as returned. An underwriter's adjustment is recorded as a separate, reasoned change to the quoted price, beside the rater's price, which is what rate-adequacy reporting needs.
-- **Options.** Several limit and deductible combinations are sent and shown side by side.
-- **Indicative rating.** If the rating system accepts unconfirmed inputs, the same call runs at triage and the queue shows an early price, labelled indicative. If it does not, the queue has no price until review.
-- **Batch re-rating.** The open pipeline or the in-force book can be sent again, for example after the carrier changes its rates. The workbench only orchestrates and compares the results.
-- **Failure.** Time-outs and errors are retried, then shown. A submission waiting on the rater says so. Nothing is quoted without a result.
+- **No accuracy baseline yet, by the owner's choice** (2026-11-15). The built-in reader has never run against the live model; `evals/recordings/` is empty. The "Measure extraction accuracy" workflow (started by hand; key from Key Vault through `infra/azure/record-accuracy.sh`) records a baseline when wanted; a full run of the 72-document set was estimated at $25-45. The first live run of the sample inbox moves to the end of the foundation step.
+- **Each reading shows how sure it was** (`app/extraction/confidence.py`): the reading's own estimate, not accuracy.
+- **Recorded responses make accuracy reportable in CI.** The model client has live, record and replay modes; a recording is keyed by task, prompt version, model, instructions, schema and document bytes.
+- **The extraction schema is one list of field paths** (`app/extraction/fields.py`), each with a type. Providers return text with a page and quote; code turns it into typed values.
+- **A value whose quote is not on its page is still stored**, marked "source not found" with its confidence capped.
+- **One current fact per record and field.** A document's reading replaces a proposed value from the email or the seed, not a value from another document or one a person has reviewed; the disagreement becomes a flag.
+- **The email's own reading is a fact** (source `email-reading`) until a document says the same with evidence.
+- **Follow-ups by reply header first**, then by content: the model is given each open submission's insured, effective date, broker and email dates.
+- **Forwarded emails are read as the original** (inline and attached forwards from Outlook, Gmail and Apple Mail, including HTML-only Outlook forwards and the `[mailto:]` sender form). Who forwarded it is kept.
+- **Insureds and brokers are not matched yet.** Intake opens a new insured for each new submission; matching is clearance (`m2a-clearance`). The broker is found from the sender's address or domain.
+- **A submission moves to "extracted"** when every readable document has been read with at least one value.
+- **Provider configuration is per deployment** (two environment variables).
+- **Background work runs in the API process.** `process_email` can be run again and picks up where it stopped.
+- **The central mailbox is read through Microsoft Graph**, a shared mailbox in the owner's Microsoft 365 developer tenant, limited by an Exchange role assignment to that one mailbox. A scheduled Container Apps job checks it every 2 minutes, from one link only (`INTAKE_MAILBOX_MILESTONE`). Synthetic email only.
+- **Deleting a received email.** Whoever uploaded it, or a manager, can delete it with a reason; everything read from it goes, and the activity log redacts its events' summaries (migration 0003).
+- **Claims may lack loss date, line, policy year or status**; the checks send them to a person. A claim with no claim number is not stored. A new claim's paid and reserved start at zero in the typed table (see the "incomplete loss history" decision in section 10).
+- **Review links** (`infra/azure`, README "Review links"): one Container App per link holding nginx and the API, scaling to zero, its own database and document folder in resource group `uw-workbench-review`, in Build-Mode-Messenger's Container Apps environment (one environment per subscription). GitHub Actions signs in with workload identity federation. Each build checks health and a demo sign-in, then runs the browser tests against a throwaway twin (`-verify`) with no model key. Public access to the m1 and m1b links was switched off on 2026-11-16.
 
-**For development and tests** a small rating simulator stands in for the carrier's system. It lives outside the product (`rating-sim/`), answers the same interface with made-up premiums, and is labelled as a simulator wherever its output appears. It exists so the path from email to quote can be demonstrated; it is not a pricing model and is never deployed for a carrier.
+**M1b. Design refresh.** Highly minimal, after Build-Mode-Messenger: monochrome, three text shades, one font weight, panels in the page colour with hairline borders, one dark button per screen; colour only on marks that mean "look here" (ochre dot waits on the reader, ultramarine ring in progress, burnt sienna diamond held, vermilion triangle failed, grey tick done), always with words; three rising dots beside work in progress; light and dark themes saved on the account (`app_user.theme`, migration 0006). `web/src/design-rules.test.ts` enforces the rules on every non-test source file and runs in `pnpm test`, so CI checks every new screen. As built: `docs/demos/m1b.md`.
 
-## 11. Milestones
+### Step 0. Land what is built (this change)
 
-Each milestone ends with something that can be demonstrated. Milestones 0 to 4 are the minimum useful product. Milestones 5 and 6 are what separate it from a document-reading tool.
+1. Done: the Outlook forward fix brought into M1b; `m1-intake-extraction` and `m1b-design-refresh` merged into `main` (pull requests #2 and #3).
+2. **Still to do (owner, or an agent with Azure access):** delete the `uw-workbench-m1` and `uw-workbench-m1b` apps, their databases and document folders, and any `uw-workbench-m1-mailbox` or `uw-workbench-m1b-mailbox` job. A mailbox job holds the model key and keeps running when the link's public access is off. If a model key was ever attached to either link, replace it. `remove-review.sh` refuses these names today, so this is done by hand or after its Step 1 change.
+3. This rewrite: the plan, `AGENTS.md` (the repository rules, which Copilot reads) and `CLAUDE.md` (imports `AGENTS.md`), and corrections to the research (section 14).
 
-The standing test, borrowed from hyperexponential's advice to buyers, is to watch one submission move from broker email as far as the product reaches, and count the manual handoffs. The count should fall with every milestone.
+### Step 1. Foundation (about 2 days, mostly serial; no visible change)
 
-**M0. Foundations**
-- Repository scaffold, Docker Compose, CI
-- Core schema and migrations, sign-in with seeded users and roles, activity log
-- Synthetic data generator, first version
-- Application shell with a work queue over seeded data
+Done when two Conductor workspaces run the full test suite at the same time and both pass, CI fails on a second migration head, and the owner has signed in through the gate on the `main` link.
 
-Done when one command starts the stack, the queue shows 50 seeded submissions and CI passes.
+| Part | What changes |
+|---|---|
+| Workspace setup, merged first | `.conductor/settings.toml` with a setup script and an archive script. Conductor reads it from `main`, so this part merges before the rest of the step is tested. The setup script checks for uv, Node, pnpm, PostgreSQL with PostGIS and the Playwright browser and stops with a clear message if one is missing; installs dependencies; creates the workspace's own development and test databases; and writes `.env` with ports from `CONDUCTOR_PORT` (ten per workspace). The test setup reads that file. Storage uses the local directory stand-in; no Azurite. The archive script drops the databases |
+| Session header | The web app sends its session token in the workbench's own header instead of `Authorization: Bearer`, so it cannot clash with Azure's sign-in layer (`web/src/lib/api.ts`, `api/app/auth/deps.py`) |
+| Shared files | `workflow.py` becomes a package: one file per stage owning its actions, and an index that imports them (one-line additions). `seed.py` becomes a package with one seed step per stage. `web/src/lib/api.ts` and `Submission.tsx` split by stage. `permissions.py`, `enums.py` and `schemas.py` are not split for lanes: only contract steps edit them. No behaviour change |
+| Who may do what | One table-driven test, written first from the role checks now in `test_submissions.py`, `test_review.py` and `test_auth.py`, then held as one rows file per stage |
+| Migrations and dependencies | Migrations are written only in contract steps. CI fails if Alembic has two heads. A dependency known in advance is added in the contract; a lane that needs one later regenerates the lockfile after rebasing and never merges it by hand |
+| Review links per lane | The workflow publishes on pushes to `main`, `m*` and `*/m*` branches (so Conductor's `kai622-byte/` prefix works). `main` gets a standing link. Every lane opens a pull request on its first push so CI runs. Deleting a branch removes its link, database, document folder and any mailbox job (`remove-review.sh` accepts lane names) |
+| The gate | Links are restricted to named Microsoft accounts by Azure's sign-in layer on the Container App, in front of both containers; no path is exempt. Order on first creation: create the app reachable only from the runner's address, run the health and sign-in checks, apply and confirm the sign-in restriction, then lift the address restriction. On every later push: write the spec with the runner-only address restriction, update, check, then restore. The gate's settings live inside the spec the script writes, because every push replaces the whole app definition. A failed first creation deletes the app; a failed update keeps the previous version running. If address restriction cannot be made to work, the fallback is to create the app with outside access off, check it through Azure, apply the sign-in restriction, then switch access on. Test twins are restricted to the runner's address and never get a model key; if that cannot work, browser tests run inside the runner against a local stack |
+| Model key and sample inbox | Only the `main` link gets the model key and takes in the sample inbox. A lane link gets the key only when its work order says the lane calls the model (`m2h-guideline-upload`), and never the sample inbox. The key has a spend limit |
+| First live run | Once the gate holds, one run of the sample inbox on the `main` link with the live model, and time to fix what it shows |
+| Instructions | `AGENTS.md` and the lane work-order template in `docs/lanes/` |
 
-Built. Decisions taken while building it, which later milestones inherit:
+Manual check for the gate (no automated test can sign in as a person): sign in through the gate on `main`; the development login works; every `/api` call works; a request without a gate session is refused, `/api` included.
 
-- **Facts and typed tables.** Section 8 lists both a fact record and typed records such as building and loss. The typed tables hold the current value for querying; a fact for the same record and field holds its source, confidence and status. Whatever writes a value writes its fact.
-- **Seeded facts name the generator as their source.** Until milestone 1 renders documents, seeded facts have the provider source `synthetic-seed`. They are proposed for submissions that have not cleared and confirmed for those that have.
-- **Seeded submissions stop at "in review".** Later stages need rating results and decisions, which arrive in milestone 4.
-- **Three actions so far:** assign, assign to me, and add a note. Each is checked against the caller's role in the API and reported in the submission's allowed actions.
-- **Liability class codes are our own** (`GL-nnnn`). Bureau classification codes are licensed content, like bureau loss costs.
-- **Document storage is Azure Blob Storage**, with the Azurite emulator in Docker Compose. (The first build used MinIO; it was replaced when the platform became Azure.)
-- **The stage after review is called "rated"**, not "priced", because the price comes from the rating system.
-- **Renewals are not in the schema yet.** The submission gains its new-business-or-renewal marker and the expiring policy record in milestone 5.
-- **Activity log is append-only in the database**, by trigger, and a submission with history cannot be deleted. Removing a tenant's data in milestone 8 will need a deliberate, logged path. (Milestone 1 added one such path, for a single email: see "Deleting a received email" below.)
+### Step 2. The whole-path contract (about 2 days plus the owner's review)
 
-**M1. Intake and extraction**
-- Synthetic document packages rendered from the generator: application in our own layout, statement of values, loss runs in several layouts as PDF and Excel, broker email
-- Upload of emails; attachments taken out and stored unchanged in Blob Storage; mailbox polling
-- Continuous inbox (added by the owner on 2026-11-15): brokers' emails are sent or forwarded to one central mailbox, checked continuously; each email is read as a new submission, unrelated, or an update to an existing submission, from the email chain or from its content (insured name, effective date or year, and how close its date is to the submission's earlier emails)
-- Email reading: new submission, follow-up or unrelated; splitting of emails that carry several submissions; late documents attach and rework only the affected stages
-- Document classification
-- The extraction provider interface, with two slots: submission documents and loss runs
-- Built-in provider for submission documents: PDF extraction with evidence, spreadsheet column mapping
-- Built-in provider for loss runs: one record per claim with status, dates, paid and reserved, from PDF and Excel
-- Checks applied to any provider's output: evidence on the page, agreement across documents, loss-run totals, and the judging pass on critical fields
-- A placeholder function in the plugged-in position for each slot, so switching providers is tested and not only designed
-- Review screen: document beside fields, click to source, confirm or override
-- Labelled test set and per-field accuracy report, per provider
+One change to `main` that fixes the shape of every stage before any lane starts. Two sessions: Fable 5.2 writes the data dictionary, the decisions and the work orders; the owner reviews them; Opus 5.5 writes the code.
 
-Done when a synthetic broker email becomes a structured submission with no manual keying, loss runs arrive as claims with a status, accuracy per field is reported in CI, and switching a slot from the built-in function to the placeholder needs configuration only.
+The owner supplies first (the session asks for them at the start): an invented carrier's guideline of two or three pages, keyed on SIC industry type and excess limit, as PDF and Excel; the expected rules for it as a rules file; the rating fields for each of the four lines, written from general knowledge; and endorsement sets for two or three industry types.
 
-Accuracy targets are set after the first baseline. Where the built-in provider falls short of them, that is the work for the internally built capability.
+Documentation:
 
-Built, except where noted. Decisions taken while building it, which later milestones inherit:
+- **`docs/contracts/whole-path.md`:** the data dictionary (every new record and field, section 8), the decisions in section 10 confirmed or changed by the owner, the rule-field catalogue, and the calculated values.
+- **The stage and action table:** each row is one action or move, the role allowed to do it, and the lane that builds it.
+- **A work order per lane** in `docs/lanes/`, naming its branch, model and effort at the top, its cut line if it must split, and whether its link needs the model key.
 
-- **No accuracy baseline yet, by the owner's choice.** No Anthropic API key was available while this milestone was built, so the built-in provider has not run against the live API. Everything it needs is in place and tested with a stand-in model that answers from the answer key; the report shows the built-in provider as not measured until `make eval-record` is run with a key. On 2026-11-15 the owner decided not to run it yet: measuring and tuning extraction is saved for a later milestone, when the provider for each slot is settled, and the owner may plug in a third-party provider. Accuracy targets wait for it too. When the time comes, the owner records it with the "Measure extraction accuracy" workflow, started by hand in GitHub Actions: it reads the key from the review links' Key Vault (`infra/azure/record-accuracy.sh`), runs the test set (72 documents) through the providers named when starting it (the built-in one by default, or a plugged-in one), saves the responses under `evals/recordings` on the branch and shows the report in the run summary. A full run was estimated at $25–45 of API usage; a rerun sends only what is not recorded yet.
-- **Each reading shows how sure it was.** A run's confidence is the average confidence of the values it read, after the checks and the judging pass have lowered doubtful ones, shown with the number of values under 70% (`app/extraction/confidence.py`). The review screen shows one figure for submission documents and one for loss runs, over the values now on the submission; each attachment on the email page shows its own run's. It is the reading's own estimate, not accuracy: the accuracy report measures that.
-- **Recorded responses make accuracy reportable in CI.** The model client has three modes: live, record and replay. CI replays recorded responses, so the report is the same on every run and costs nothing. A recording is keyed by task, prompt version, model, instructions, schema and document bytes; change any of them and the document shows as not measured until it is recorded again.
-- **The extraction schema is one list of field paths** (`insured.legal_name`, `claims[3].paid`), each with a type. The model returns values as text with a page and quote; code turns them into typed values. Providers that return values in their own shape map them to these paths.
-- **The provider's values are text, evidence is per value.** A value whose quote is not on its page is still stored, marked "source not found" with its confidence capped, so the reviewer sees it instead of losing it.
-- **Facts: one current fact per record and field.** A document's reading replaces a proposed value that came from the email or the seed. It does not replace a value from another document or one a person has reviewed: the disagreement is added to that fact as a flag.
-- **The email's own reading is a fact too** (source `email-reading`), until a document says the same thing with evidence.
-- **Follow-ups by reply header first.** A reply in a thread whose email opened exactly one submission is attached without a model call. Everything else is read by the model against the broker's open submissions.
-- **Matching by content** (continuous inbox). The model is given each open submission's insured, effective date, broker and the dates its emails arrived, and this email's date and, if forwarded, who forwarded it; it is told that the same insured with a matching effective date or policy year, arriving days or weeks after the earlier emails, is a follow-up, and the same insured a year later is next year's renewal, a new submission. An uncertain reading still waits for a person.
-- **Forwarded emails are read as the original.** Inline forwards (Outlook, Gmail, Apple Mail) and forwards attached whole are recognised; the sender, name and subject come from the original, and who forwarded it is kept (`forwarded_by`). A reply quoting earlier mail is not mistaken for a forward. An inline forward loses the thread, so its follow-ups are matched by content. The stored .eml is the forward, unchanged.
-- **Insureds and brokers are not matched yet.** Intake opens a new insured for each new submission; matching to existing records is clearance (milestone 2). The broker is found from the sender's address or domain; an unknown sender waits for a person.
-- **A submission moves to "extracted"** when every document that can be read has been read with at least one value. Review of facts happens in that stage.
-- **Provider configuration is per deployment, not yet per organisation**: two environment variables. A per-organisation setting arrives with the second tenant (milestone 8).
-- **Background work runs in the API process**, not in Procrastinate. Each step records what it has done and `process_email` can be run again, so a retry picks up where it stopped. One organisation's intake is worked one email at a time.
-- **The central mailbox is read through Microsoft Graph** (`GraphMailbox`), with a folder as the local stand-in. The owner chose (2026-11-15) a shared mailbox in their personal Microsoft 365 developer tenant for building and review, pulled forward from milestone 8; a carrier's production mailbox is still milestone 8. The app registration has a client secret kept in Key Vault (renewed every 6 months by rerunning `infra/azure/setup-mailbox.sh`) and no tenant-wide Graph permission: an Exchange role assignment limits it to reading and moving mail in that one mailbox. Taken-in messages move to a "Taken in" folder, so the Inbox holds only what is waiting. Synthetic email only.
-- **A scheduled job checks the mailbox every 2 minutes** (owner's choice, about $0–2 a month), so mail is taken in while the review link sleeps: a Container Apps job running `python -m app.intake.poll` once, with the API image. Only one milestone's link watches the mailbox (`INTAKE_MAILBOX_MILESTONE`), so two links never take the same email; the test twin never does. One check runs at a time (an advisory lock); a check stores each message, commits, then moves it, so a crash takes it again and the same bytes are never stored twice; it then works every email still waiting. Each check is recorded (`mailbox_status`), and the Intake page shows the mailbox, when it was last checked and any error. Locally, `python -m app.intake.poll --every 60` does the same. Graph change notifications could replace the schedule later.
-- **Not built:** running a candidate provider in the background beside the current one (the accuracy report compares providers instead); the batch interface for backfills; splitting PDFs over 32 MB; scanned or contradictory synthetic documents (section 12). Direct upload of a single document to a submission, outside an email, is also left out.
-- **Deleting a received email** (added at the owner's request, after a real email was uploaded to a review link by mistake). Whoever uploaded it, or an underwriting manager, can delete it with a reason. Everything goes: the stored files, the documents, the facts read from them, a submission the email opened (with its records), and from a submission it only followed up, the documents it brought and the records only they described. The activity log keeps its events (who did what, when, to which record) but their summaries and details are redacted; this is the one exception to the append-only rule, enforced by the database trigger (migration 0003), and the deletion itself is logged with its reason. Values that a deleted document set on the insured or the submission are cleared where the record allows; required ones (the insured's name, the lines) stay.
-- **Loss, line, policy year and status can be empty** on a claim when a loss run does not give them; the checks then send the claim to a person. A claim without a claim number is not stored.
+Code:
 
-**Review links for each milestone.** Added during milestone 1, at the owner's request, after the setup in Build-Mode-Messenger (its PLAN.md section 18). Reviewing a milestone needs no Docker, Git or terminal: each milestone gets a permanent link on Azure (`uw-workbench-m1`, `uw-workbench-m2`, …), published on every push to its branch, and earlier milestones keep working at theirs. The README's "Review links" section explains it for the reviewer, with costs. Decisions:
+- **Lines of business.** General liability, commercial auto, workers compensation and excess, with their records (section 8) and their fields in the extraction schema and the rule-field catalogue, so a delivery, the review screen and rules all reach them.
+- **Property parked.** Its records, reader and tests stay, tested against a small frozen set of property documents. The generator makes property only for that set; the seeded book and the sample inbox carry the four lines. Fixtures and tests that used property data move to the new lines. Allow time for this: about 8 in 10 generated submissions carry property today.
+- **The built-in reader gains two fields:** SIC code and excess limit requested, in the schema, the synthetic application and the prompt, with a new prompt version. Sample-inbox emails are general liability, some with excess.
+- **Stages, roles, permissions.** "Ready for rating" added; "rated" and "quoted" retired. The CUO role. Every permission in the stage and action table, with its grants, declared in `permissions.py`. An unused permission shows nothing; actions arrive with their lanes.
+- **Records** in section 8, the data shapes the API sends and receives, and the matching TypeScript types.
+- **Seed.** The seeded open book stops at "extracted". Each lane adds a seed step that runs its own stage code on the seeded book, so seeded state comes from the same code as real submissions.
+- **Synthetic inputs.** Submissions in the four lines; about 600 closed submissions over 36 months across 8 brokers of uneven size, with outcomes, so that 3 or 4 brokers pass ten quotes in 24 months and the rest do not (counts checked when written); the owner's guideline as PDF and Excel; an invented profitability table; endorsement sets; rating field sets. The closed history stands in for the outcome import and is labelled synthetic.
 
-- **One resource group, `uw-workbench-review`,** with its own small PostgreSQL server (one database per milestone, PostGIS switched on), a Basic container registry, a Key Vault, a storage account for documents, and the apps; they run on the Consumption profile in a shared environment (below). A server of its own costs about $16 a month from the first day, because the 12-month free allowance is already used by Build-Mode-Messenger; the owner chose separation over sharing that server.
-- **Each app holds two containers:** nginx serving the built web app (`web/Dockerfile.static`) and passing `/api` to the API beside it. It scales to zero and wakes on the next visit. The first start migrates and seeds the synthetic book.
-- **Documents go to Blob Storage, reached with the app's own managed identity;** shared-key access is switched off, so no storage key exists. This is the production design in section 7, arriving early. Each milestone has its own folder.
-- **The milestone link has the owner's Anthropic key, if one is saved,** and takes in the synthetic sample inbox on its first start, so the review screen opens with documents read by Claude. The test twin never gets the key.
-- **Intake resumes on start.** An app that sleeps can be stopped part-way through reading an email; emails left in "received" are worked again on the next start. Every step was already safe to rerun.
-- **Sign-in stays the development user picker on the links.** Anyone with a link can act as any synthetic user; the key's spending limit bounds the cost. Proper sign-in arrives in milestone 8.
-- **Each build checks its own link:** health with database and storage, then a demo sign-in. It then deploys a throwaway twin, runs the browser tests in `web/e2e` against it and deletes it. On the twin the tests cover sign-in, the queue, the review screen on seeded facts, permissions, and an upload being stored and waiting for a person; document reading is measured by the accuracy report, not there.
-- **The Container Apps environment is Build-Mode-Messenger's.** The subscription may hold only one environment, and a second subscription could not be created, so the owner chose to share it. The apps still live in this project's resource group; this project's GitHub identity gets a custom role on Messenger's environment that only reads it and places apps in it. App logs land in Messenger's log workspace. If a second environment becomes possible, rerunning setup creates it and deploy moves each app (its address changes once).
-- **GitHub Actions signs in with workload identity federation** and can change only the review resource group, plus place apps in the shared environment. The workflow is skipped until the one-time setup script has been run.
+Not in the contract: routes and workflow actions. No action appears in `allowed_actions`, and nothing appears on screen, until the lane that builds it has merged. A lane that finds the contract missing something does not change the schema: a small contract amendment goes to `main` on its own, and open lanes pick it up.
 
-**M1b. Design refresh** (added by the owner on 2026-11-15)
+### Step 3. Thin-slice lanes (parallel)
 
-The look of Build-Mode-Messenger (its PLAN.md section 19), brought to the workbench: highly minimal, with Le Corbusier colour used sparingly and a little motion. No change to what any screen does or says.
+Each slice is real end to end or absent. Before the first lane starts: the model key works on the `main` link (the first live run, Step 1), and a second-model code reviewer works. Codex now runs (it reviewed this plan). If it becomes unavailable, the fallback is a fresh Claude session in another workspace, a weaker check of the same model family, and the owner is told so on each lane.
 
-- **Monochrome by default:** page, panels, text, borders, buttons, links and selections in black, white and greys, with three text shades (primary, secondary, faint) and no bold. Flat surfaces with thin borders, no shadows or gradients; the main action is the one dark button.
-- **Colour means "look here", only on an icon, each with its own shape:** an ochre dot when something waits on the reader (an email to resolve, values to review), an ultramarine ring for something in progress (an email being read, a document being extracted), a burnt sienna diamond for something held (no language model configured, a reading not sure enough), a vermilion triangle for something failed. Good news stays grey with a dark tick. Colour is never the only signal: every mark has its shape and words.
-- **Motion where something is happening:** three ultramarine dots rise in turn beside work in progress, and new rows ease in; with "reduce motion" set on the device, nothing moves.
-- **Light and dark themes,** matching Messenger's palettes (dark is warm charcoal, with the accents retuned to glow). Each person chooses Light, Dark or Match my device; the choice is saved on their account (a `theme` column on the user), so it follows them to any device, as in Messenger.
-- **A build check** fails if a screen uses a colour, shadow or gradient outside the theme, an accent outside the shared mark components, bold text, or text below WCAG AA contrast, in either theme.
+| Lane | Starts after | Thin slice | Cut line if it must split | Left for depth |
+|---|---|---|---|---|
+| `m2a-clearance` | The contract | Match the insured by name, tax ID and address. Flag a duplicate and a competing broker for a person. Find the same insured's submissions from the last three years, mark a renewal, show earlier values beside new ones with differences flagged. Moves extracted to cleared | (1) matching and flags, (2) renewals | Sanctions screening, missing-document check, the drafted email |
+| `m2b-rules` | The contract | The rule format, the rule-field catalogue in code, the rules-file loader, the evaluator with its four results, guideline versions, publishing a loaded rules file. The only owner of rule evaluation | (none needed) | Firing rates, test runs against past submissions, comparing versions |
+| `m2c-triage` | `m2b-rules` | Rule results as reasons; a suggested decline. The profitability tier with its row. Broker hit ratio with counts; "not enough history" below the minimum quotes. Priority score with visible weights; ranked queue. Re-score one or all open submissions. Record a decline or withdrawal. Moves cleared to triaged and on to review | (1) rules, tier, score, queue, (2) hit ratio, re-score | Drafted decline, assignment rules, outcome import |
+| `m2h-guideline-upload` | `m2b-rules` | The CUO uploads the guideline as PDF or Excel; the model drafts rules with their passages; the clarification chat on the draft; the CUO confirms, edits or rejects each rule, sees notes and uncovered passages, and publishes the draft when everything is decided. Its link gets the model key | (1) upload, drafting, deciding each rule, (2) clarification chat and coverage view | Test run of a new version against past submissions |
+| `m2d-risk` | `m2b-rules` | One screen: losses by line and year with large losses marked, rule findings and notes that need a person, what is missing, and workplace safety inspection history (inspections, violations, penalties) behind a connector, answered by a synthetic stand-in labelled synthetic | (none needed) | More sources, cited summary, question panel |
+| `m2e-handoff` | The contract | Rating inputs per line with value, source and status, missing ones listed; an export to key from. The CUO edits each line's field set. Endorsement set pre-selected from the industry type with its reason; adjusted with a logged reason. Moves review to ready for rating. Records quoted, bound, lost or withdrawn, with the premium as reported if the person has it | (1) inputs, export, hand-off, (2) endorsements, outcomes | Sending inputs to a rating system, form rules beyond industry |
+| `m2f-ingestion` | The contract | Ingestion as one replaceable stage: the delivery route, sender keys, the published shape, checks, facts marked unevidenced where they arrive without evidence. The generator posts submissions in the new lines through it. Done when a fresh delivery in each of the four lines reaches "ready for rating" | (none needed) | Readers for new document types, accuracy work |
+| `m2g-portfolio` | `m2c-triage` | Funnel counts from received to bound. Mix by line, industry type and state against CUO targets, in counts. Hit ratio by broker. Premium only where an outcome recorded it | (none needed) | Targets feeding the ranking, premium mix, what-if |
 
-Done when every screen follows these rules in light and dark at desktop and phone width, the check runs in CI, and before-and-after screenshots of every screen are in `docs/demos/` for the owner's review on the M1b link.
+**Order.** Start `m2b-rules` and `m2a-clearance`. Until one merges, no third lane opens. After each merge, start lanes in this order until three are open or none is eligible: `m2c-triage`, `m2h-guideline-upload`, `m2e-handoff`, `m2d-risk`, `m2f-ingestion`, `m2g-portfolio`.
 
-As built (`docs/demos/m1b.md`):
-- The palettes and marks are in `web/src/index.css` and `web/src/components/ui/marks.tsx`, the check in `web/src/design-rules.test.ts`. Which mark each status gets is in `web/src/lib/status.ts`: an email being read is in progress; one that needs a person waits on the reader; "no language model", "not read for lack of a model" and "the reading was not sure" are held; a failed reading or check is failed; processed, confirmed and corrected get the tick. Stages, lines and document types are plain grey tags, since they are not calls to look.
-- The account setting is `app_user.theme` (`light`, `dark` or `device`, default `device`; migration 0006), read in `GET /api/me` and changed with `PATCH /api/me`. It is a display preference, not a change to any record, so it is not written to the activity log. The browser keeps a copy (`uw-theme`) that `index.html` applies before the first paint.
-- One font weight throughout (owner, 2026-11-15: "too many bold fonts; reduce the bold formatting to shade difference to signal hierarchy"). Headings differ by size, labels and secondary lines by shade; the check rejects medium as well as bold.
-- Quiet outlines (owner, 2026-11-15, from a picture of the Claude app: "the borders of each box are too obvious"): the page is a warm off-white (charcoal in dark), panels share its colour, and their outlines and dividers are hairlines the check keeps under 1.25:1 against the page. Form fields keep a firmer edge (3:1, WCAG AA) so they can be found.
-- Two allowances in the check: the yellow marker over the quoted source text in a document (`--highlight`, a theme token in both palettes, checked for contrast) and documents themselves, which are shown on white paper in both themes, as printed.
-- On a phone the sidebar becomes a bar at the top and the account and theme move to the foot of the page; the review screen stacks the document above the values.
-- The Messenger repository could not be attached to the session that built this, so the palettes follow this section and Messenger's section 19 as described here, not its `theme.ts` values. Matching them exactly is a token change in `index.css`.
+**Time.** Eight lanes with at most three open take at least three rounds. Each round lasts as long as the owner's reviews take; the agent work in a round is about a day (estimate). With the owner's weekly review hours known (open question 7), this becomes a date.
 
-**M2. Clearance and triage**
-- Insured and broker matching, duplicate and competing-broker detection, appointed-producer check, sanctions screening against the public OFAC list, completeness check with a drafted email
-- Outcome records (bound, lost, withdrawn, declined, with reasons), and a synthetic history of closed submissions with different win rates by broker
-- Import of past quote and bind outcomes exported from the carrier's existing system
-- Win rates by broker, producer, class, line and account size over the last 24 months by default, with counts, adjusted for small samples
-- Versioned appetite rules, winnability from those win rates, priority score with reasons, assignment rules
-- Firing rate for each rule, score distribution, and a test run of any rule change against past submissions
-- First-draft rules proposed from uploaded guideline documents, for a person to review
-- A drafted decline for submissions clearly outside appetite, so brokers get a fast answer
-- Ranked work queue and clearance queue
+### Step 3b. Design pass before the demo
 
-Done when seeded duplicates are caught, every score shows its reasons, the underwriter sees the broker's quoted and bound counts behind the winnability figure, recording new outcomes moves that figure and the ranking, changing an appetite rule reorders the queue, and the scores spread across the bands instead of bunching in one.
+Every lane builds to the M1b design rules. Before the demo, one pass walks the whole path on the `main` link for look and feel, and the owner signs it off.
 
-**M3. Risk workspace**
-- Connectors for free public data: Census geocoding, FEMA flood zones, USGS earthquake hazard, wildfire risk, OSHA inspection history
-- Location map and details, loss analytics, guideline checks
-- Cited risk summary and question-answering panel
+### Step 4. The demo
 
-Done when an underwriter can see what the risk is, what is wrong with it and what is missing on one screen, with a source behind every statement.
+On the `main` link: the CUO uploads the guideline, answers the model's questions about it in the chat, and confirms its rules. A synthetic broker email (general liability with excess) is read, cleared, triaged, reviewed and handed off ready for rating with its endorsement set. A submission above the excess limit is declined with its reason. A renewal shows its earlier values beside the new ones. A delivery in commercial auto arrives from the outside route. The portfolio view shows where the book stands. Every value on screen traces to a document, a delivery, a named person, a rule, a table row or a recorded outcome, and anything synthetic standing in for the outside world is labelled.
 
-**M4. Rating integration, quote and referral**
-- Rating adapter, field mapping, stored requests and results, the rating simulator for development
-- Rating screen: what was sent, the returned premium and breakdown, side-by-side options, underwriter adjustments recorded beside the rater's price
-- Indicative price in the work queue, feeding the priority score, where the rater supports it
-- Authority limits, referral workflow, decision capture with reason codes on real quotes, feeding the win rates from here on
-- Forms library, with rules for which forms and endorsements attach to a quote
-- Quote letter as PDF, bind hand-off as JSON with a webhook
+### Step 5. Depth passes
 
-Done when a submission goes from email to quote letter end to end, every quoted premium traces to a stored rating result, no premium is ever produced inside the workbench, and a quote above the underwriter's authority cannot be issued without approval.
+A depth contract step first (schema for sanctions screening, assignment rules, the outcome import and anything else the depth items need), then one stage per lane in this order: triage, guideline, clearance, risk, hand-off, portfolio. Ingestion depth (readers for new document types, accuracy on real documents) waits for the move to work. Then the remaining work in section 12.
 
-**M5. Renewals**
-- Expiring policies received from the policy admin system (a file or API feed; bound quotes from this workbench count too)
-- A renewal opened automatically a set number of days before expiry, with last year's confirmed values carried forward as facts whose source is the expiring policy
-- What changed: this year against expiring, for values, exposures and losses; updated loss runs requested from the broker with a drafted email
-- The same clearance, triage, review, rating and quote steps, with the renewal rated afresh by the rating system
-- Renewals list by expiry date; new business and renewals filterable in the work queue
-- Retention and renewal rate change reported
+### Background lanes
 
-Done when a bound policy produces a renewal ahead of its expiry with nothing re-keyed, the underwriter sees what changed, and the renewal quote traces to a new rating result.
+After Step 4, at most two at a time:
 
-**M6. Portfolio**
-- Dashboards: funnel, hit ratio, retention, mix against plan, quoted against rated price, insured value by geography
-- Goals (premium, accumulation, rate change) with live progress. Each submission shows its effect on the goals it touches, so a risk that would overshoot a goal reads as out of appetite
-- Limits that feed the ranking; portfolio effect shown on the rating screen
-- What-if runs of an appetite change against the current book before it is deployed
-- Batch re-rating through the rating system; similar-risk lookup
+| Lane | Output |
+|---|---|
+| Second model route | `app/llm.py` gains Claude and a GPT model through Microsoft Foundry, chosen by configuration |
+| Review pack for IT | Data-flow diagram, threat model, software bill of materials in CI, secret scanning, model inventory, decision log |
+| First-day-at-work runbook | Loading the real guideline, tables and sets; choosing the ingestion product; running the accuracy report on real documents; continuing with Copilot |
 
-Done when changing a goal reorders the queue and raises a warning at the point of quote.
+### How a lane runs
 
-**M7. Agent**
-- An agent that takes a submission or renewal to a decision-ready file, drafts broker emails and proposes quote or decline with reasons
-- Autonomy set per task, by line of business and size: inform, recommend, act with override, or act alone. For example, decline what is clearly outside appetite, draft quotes for the mid-range, and escalate anything large. A sampled human audit covers whatever runs alone
-- Every agent action checked in code against appetite rules, authority limits, confidence thresholds and premium bounds before anything reaches a broker
-- A trace of each agent action: what triggered it, the data and rules used, the result
-- Monitoring of throughput, how often underwriters override the agent and why, and consistency
-- Always-on checks for concentration building up and for quoted prices drifting below the rated price
+1. The owner creates a workspace in Conductor from `main` and tells the agent to do the lane's work order. The work order names the branch, model and effort.
+2. The agent builds, runs the tests against its own database, checks its screens in a browser against its own running stack, and opens a pull request. CI runs; the lane's review link updates.
+3. The agent reports: the link, what to click, screenshots, test results and what it did not do.
+4. A second model reviews the code; the agent fixes what it finds.
+5. The owner judges the link as an underwriter would. Comments go back to the agent.
+6. The lane merges into `main` and its branch is deleted, which removes its link. The workspace is archived, which drops its databases.
+7. Open lanes rebase on `main` before their next push.
 
-Done when the share of test-set files the agent prepares without correction is measured and reported, and tests prove no agent action can exceed the authority of its role.
+Rules for every lane: one owner per file, and index files take one-line additions only; no migrations in a lane; no lane open longer than about three days, and if it must split, its halves run one after the other at the cut line its work order gives; never two lanes on the same stage at once; two lanes until the first merge, then up to three.
 
-**M8. Production readiness on Azure**
-- Sign-in with Microsoft Entra ID, tenant isolation, secrets in Key Vault, managed identities, handling of personal data, backup
-- Deployment to Azure Container Apps with Azure Database for PostgreSQL and Blob Storage, from GitHub Actions
-- A model inventory: every AI model and prompt in use, and the rating system version behind each quote, with its owner
-- Live connections: the carrier's Microsoft 365 mailboxes through Microsoft Graph (milestone 1 connects a mailbox in a developer tenant, with synthetic email), a policy admin system, the carrier's rating system, paid data providers
-- Broker analytics, further lines of business
+Which model does what (the owner's rule, 16 November 2026): planning and architecture (plan and design reviews, plan rewrites, the contract's data dictionary and decisions, work orders) on Fable 5.2 at high or extra-high effort; coding (the foundation, the contract's code, every lane, fixes) on Opus 5.5 at high effort. In Conductor the owner chooses the model per workspace.
 
-## 12. Risks
+## 12. After the demo
+
+- Depth passes (Step 5).
+- Production readiness on Azure: sign-in with Entra ID in the app, tenant isolation, secrets in Key Vault, managed identities, personal data handling, backup, a model inventory.
+- The move to work: the repository is transferred; IT reviews it with the review pack; it is deployed in the company's tenant; an ingestion product is chosen; the company's guideline, tables and sets are loaded as data; Copilot continues from `AGENTS.md`.
+- Possible later: automatic rating through the carrier's rating system, commercial property, an agent that prepares a decision-ready file under the same permissions.
+
+## 13. Risks
 
 | Risk | Response |
 |---|---|
-| Extraction errors on messy documents, loss runs above all, since every carrier formats them differently | Labelled test set from the first milestone, evidence check in code, second-pass verification on price-driving fields, human review below a confidence threshold |
-| No outcome history for winnability at a new carrier | Import past quote and bind outcomes exported from the carrier's existing system. Show counts beside every rate and pull thin samples toward the book average. Record every outcome and reason from day one, declines included |
-| Winnability reinforces itself: brokers ranked low get fewer quotes and never recover | Cap its weight in the priority score, always show the reason, report which brokers are being held down and on how much evidence |
-| The built-in extraction is not reliable enough on real documents | It is one provider behind an interface. The internally built, tuned capability takes over a slot by configuration, and both are scored on the same test set first |
-| The plugged-in extractor returns values without evidence, or in its own shape | Its wrapping function maps its output to the workbench schema. Values without a page and quote are marked unevidenced and reviewed more closely |
-| Appetite rules that do not separate a good risk from a better one. Guidelines usually document the hard declines and little else | Firing rates and score distributions on the rules screen, test runs before a change goes live, a reason captured on every override |
-| Cost of commercial data | Free public sources first, behind a connector interface that paid providers can plug into later |
-| Regulation of AI in underwriting. The NAIC's 2023 model bulletin expects governance, documentation and human oversight | Premiums only from the carrier's rating system, logged AI outputs with model and prompt versions, underwriter decides, sampled audits for anything automated |
-| Synthetic data is cleaner than real submissions | Build noise into the generator: scans, mixed layouts, contradictions between documents. Test on real packages as soon as a carrier provides them |
-| Application forms. ACORD forms are copyrighted | The generator produces applications with equivalent fields in its own layout. Real forms are tested when a licensed user supplies them |
-| Scope drifting into policy administration or rating | Hold the line at bind hand-off. Every premium comes from the rating system; the simulator stays out of the product |
-| The rating system is slow, unavailable, or cannot rate unconfirmed inputs | Retries and a visible waiting state; indicative price is optional; the queue ranks without a price when there is none |
-| No real rating system or policy feed to build against yet | An adapter interface agreed first, a simulator behind it, and a file-based expiring-policy feed, so a carrier's systems can be connected without changing the workbench |
+| A wrong merge in a shared file that no one who reads code checks | Shared files split by stage; permissions and schema written only in contract steps; one owner per file; a table-driven test of who may do what; a second-model code review on every lane |
+| A rule misstates or partly covers its passage | The CUO reads each rule beside its passage; uncovered passages must be decided before publishing; drafting is measured against the owner's expected rules |
+| Missing data reads as good news | Four rule results; incomplete loss history is "could not be evaluated"; "needs information" instead of a score |
+| A decision silently outlives the facts it rested on | Changed facts raise an attention item naming the decision (section 10) |
+| Hit ratio reinforces itself | Capped effect, counts always shown, minimum quotes, hit ratio by broker on the portfolio view |
+| Outcome records at the carrier are a weak guide for new types of risk | Guideline and profitability carry the ranking when the hit ratio is left out |
+| The built-in reader is not good enough on real documents | Ingestion is replaceable; an outside product delivers through the same checks |
+| An outside product sends values without evidence | Stored, marked unevidenced and shown that way |
+| Review links exposed | Gate on every link; no key on lane links that do not need it; addresses no longer published while the repository is private |
+| Synthetic data is cleaner than real submissions | Noise in the generator; real documents tested only after the move |
+| Approval to use Claude or GPT on insured and claimant data | Both routes through Foundry; the review pack; the owner expects yes (open question 6) |
+| Scope drifting into rating or policy administration | The workbench stops at ready for rating; premium only inside a recorded outcome |
+| ACORD forms and bureau codes are licensed | Our own application layout and class codes |
 
-## 13. Choices to confirm
+## 14. Changes and open questions
 
-These are the defaults this plan assumes. Those marked confirmed were settled by the owner; the rest can still change.
+What changed on 16 November 2026, from the plan of 14-15 November:
 
-1. **Lines of business:** commercial property and general liability first.
-2. **Purpose:** a demonstrable product on synthetic data, structured so a real carrier can be added as a tenant later.
-3. **Stack:** Python and FastAPI, React and TypeScript, PostgreSQL, hosted on Azure. Confirmed.
-4. **AI provider:** Claude, through the owner's own Anthropic API key for testing. Confirmed.
-5. **Name:** "underwriting-workbench" is a placeholder.
-6. **Rating:** external only. Confirmed. Still open: which rating system to connect first, and whether it can rate unconfirmed inputs for an indicative price.
-7. **Renewals:** in scope. Confirmed. Still open: how expiring policies arrive from the policy admin system, and how many days before expiry a renewal opens.
-8. **Extraction:** built in, with a place per slot for the organisation's own tuned capability, which is built separately. For now providers are plain Python functions and that place holds a placeholder. Confirmed.
-9. **Winnability:** from the historical share of quotes bound, by broker and other cuts, over 24 months by default. Past outcomes are imported from an export of the existing system. Confirmed. Still open: the layout of that export.
+| Before | Now |
+|---|---|
+| Inbox to bindable quote; rating through an adapter; quote letter; bind hand-off | Inbox to ready for rating. No rating adapter, no simulator, no quote letter. Premium only inside a recorded outcome |
+| Lines: commercial property and general liability | General liability, commercial auto, workers compensation, excess. Property parked |
+| Extraction pluggable per document; always from the email | Ingestion as a whole replaceable; an outside product may deliver structured data |
+| Winnability over 24 months, adjusted for small samples | Kept as the hit ratio, with a minimum number of quotes and a stated formula (section 9b) |
+| Endorsements out of scope | Changes after binding stay out; recommending the endorsement set for a new submission is in |
+| Renewals opened from an expiring-policy feed | A renewal is a submission marked as one, shown beside the same insured's earlier values |
+| Quotes may only use confirmed facts | The hand-off rule (design decision 2) |
+| Only one module imports the Anthropic SDK | Only one module imports a model SDK |
+| Appetite rules versioned in code | The CUO's guideline as data: uploaded, drafted, decided, published |
+| Milestones M2 to M8 in order | Foundation, contract, parallel lanes, demo, depth passes (section 11) |
+| Intake, clearance and triage separate "because hyperexponential warns against one inbox" | Kept separate because each has a different owner. A re-check of hyperexponential's pages found they do not say this |
+
+Research corrections: in `docs/research.md`, the conclusions "indicative pricing at triage" and "reference pricing factors" no longer apply, because the workbench does not rate. The vendor pages were not re-read for this rewrite beyond the re-check of 16 November.
+
+Open questions:
+
+1. What must the demo show, and by when, for IT and the business leader to make this the official build? (The owner's assignment: one written question to them this week.)
+2. Model credentials at home: a direct Anthropic key with a spend limit is required (the guideline upload calls a model); Foundry deployments are optional.
+3. Where the SIC code comes from when a broker gives only NAICS or neither: the thin slice reads it from the application or a person enters it.
+4. Which ingestion products the company is likely to consider; check the published shape against one at work.
+5. How outcomes reach the workbench at work: recorded by underwriters, or imported from the CRM, whose export layout is unknown.
+6. Written approval from IT security for Claude or GPT through Foundry on insured and claimant data.
+7. How many hours a week the owner can review; it sets the number of open lanes and the dates.
+8. Whether the smallest review database server holds the `main` link, three lane links and their twins (checked in Step 1).
+9. A written statement from the employer on ownership before the repository is transferred. No step waits for it. The repository stays private until the build is complete.
+
+Settled since the design: Conductor reads its setup and archive scripts from `.conductor/settings.toml` on `main`, and gives each local workspace ten ports from `CONDUCTOR_PORT`.
