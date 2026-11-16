@@ -1,4 +1,10 @@
 .DEFAULT_GOAL := help
+
+# Ports: from the environment, else .env (each Conductor workspace has its own, written
+# by scripts/conductor/setup.sh), else the usual 8000 and 5173.
+dotenv = $(shell sed -n 's/^$(1)=//p' .env 2>/dev/null | tail -1)
+API_PORT ?= $(or $(call dotenv,API_PORT),8000)
+WEB_PORT ?= $(or $(call dotenv,WEB_PORT),5173)
 .PHONY: help up down reset install services api web seed reseed inbox poll eval eval-record lint typecheck test check fmt
 
 help: ## List the commands
@@ -24,11 +30,11 @@ install: ## Install Python and web dependencies
 services: ## Start only PostgreSQL and Azurite in Docker
 	docker compose up -d db azurite
 
-api: ## Run the API with reload (http://localhost:8000/docs)
-	cd api && uv run uvicorn app.main:app --reload --port 8000
+api: ## Run the API with reload (http://localhost:8000/docs, or API_PORT)
+	cd api && uv run uvicorn app.main:app --reload --port $(API_PORT)
 
-web: ## Run the web app (http://localhost:5173)
-	cd web && pnpm dev
+web: ## Run the web app (http://localhost:5173, or WEB_PORT)
+	cd web && API_PROXY_TARGET=http://localhost:$(API_PORT) pnpm dev --port $(WEB_PORT) --strictPort
 
 seed: ## Migrate, then seed the database if it is empty
 	cd api && uv run python -m app.seed --ground-truth ../synth/out/ground_truth.json
