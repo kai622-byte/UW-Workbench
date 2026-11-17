@@ -23,6 +23,7 @@ from app.routers import (
     feedback,
     intake,
     submissions,
+    triage,
     users,
     views,
 )
@@ -94,6 +95,7 @@ def create_app() -> FastAPI:
     api.include_router(feedback.router)
     api.include_router(config.router)
     api.include_router(clearance.router)
+    api.include_router(triage.router)
     app.include_router(api)
     return app
 

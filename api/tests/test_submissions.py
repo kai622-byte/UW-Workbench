@@ -16,9 +16,9 @@ SignIn = Callable[[str], dict[str, str]]
 
 
 def _queue(client: TestClient, headers: dict[str, str], **params: Any) -> dict[str, Any]:
-    # The open book: the seed stops at "extracted", so all 50 are on the Arriving tab.
-    # (Without a tab the queue also lists the 600 closed submissions of the history.)
-    params.setdefault("tab", "arriving")
+    # The open book of 50 (references "SUB-"), wherever triage's seed step left each one.
+    # (Without the search the queue also lists the 600 closed submissions of the history.)
+    params.setdefault("q", "SUB-")
     response = client.get("/api/submissions", headers=headers, params=params)
     assert response.status_code == 200, response.text
     body: dict[str, Any] = response.json()
@@ -41,10 +41,15 @@ def test_queue_lists_the_50_seeded_submissions(client: TestClient, sign_in: Sign
         "waiting_on_broker_since", "waiting_reason", "is_renewal", "industry_type",
         "industry_missing", "score", "score_state", "tier", "reasons",
     }  # fmt: skip
-    # Nothing is scored until triage runs. The seed approves the expected appetite rules
-    # (`m2b-rules`), so each row has an industry type or says why it has none.
-    assert (row["score"], row["score_state"], row["tier"], row["reasons"]) == (None, None, None, [])
+    # Triage's seed step scored every cleared submission (`m2c-triage`); one not yet
+    # cleared has no score. The seed approves the expected appetite rules (`m2b-rules`),
+    # so each row has an industry type or says why it has none.
     rows = page["items"]
+    for r in rows:
+        scored = r["stage"] not in ("received", "extracted")
+        assert (r["score_state"] is not None) is scored, r["reference"]
+        assert (r["score"] is not None) is (r["score_state"] == "scored"), r["reference"]
+        assert bool(r["reasons"]) is scored, r["reference"]
     assert all((r["industry_type"] is None) != (r["industry_missing"] is None) for r in rows)
     assert {r["industry_missing"] for r in rows} <= {None, "no_sic_code", "not_in_mapping"}
     assert any(r["industry_type"] for r in rows)
@@ -79,8 +84,8 @@ def test_sorting_by_stage_follows_the_pipeline(client: TestClient, sign_in: Sign
     ]
     order = [s.value for s in Stage]
     assert stages == sorted(stages, key=order.index)
-    # The seeded open book stops at "extracted", or "cleared" once clearance has run.
-    assert stages[0] == "received" and stages[-1] == "cleared"
+    # The seeded open book runs from "received" to the ends triage's seed step recorded.
+    assert stages[0] == "received" and stages[-1] == "declined"
 
 
 def test_filters(client: TestClient, sign_in: SignIn, dataset: Dataset) -> None:

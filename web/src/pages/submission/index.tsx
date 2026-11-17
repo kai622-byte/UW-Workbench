@@ -15,12 +15,13 @@ import { address, CoveragesTopic, FILE_CARDS, InsuredTopic, VehiclesTopic } from
 import { DocumentsPanel, ExposuresPanel, LocationsPanel, LossesPanel } from "./intake";
 import { BackLink, byKey, type OverviewCard, type PanelProps, type Topic } from "./shared";
 import { ActivityPanel } from "./submission";
+import { SCORE_CARD, TRIAGE_TOPIC } from "./triage";
 
 /**
  * The overview's cards, in order. A lane adds its card with one line here (and its
  * import); the card lives in the stage's own file.
  */
-const OVERVIEW_CARDS: OverviewCard[] = byKey([...FILE_CARDS, RENEWAL_CARD]);
+const OVERVIEW_CARDS: OverviewCard[] = byKey([SCORE_CARD, ...FILE_CARDS, RENEWAL_CARD]);
 
 function Overview(props: PanelProps) {
   const cards = OVERVIEW_CARDS.filter((c) => !c.shows || c.shows(props.submission));
@@ -44,6 +45,7 @@ const TOPICS: Topic[] = byKey([
   { key: "insured", label: "Insured", content: InsuredTopic },
   { key: "coverages", label: "Coverages", content: CoveragesTopic },
   ...CLEARANCE_TOPICS, // m2a: insured with its other submissions, clearance, renewal
+  TRIAGE_TOPIC, // m2c: the score explained, the decisions at triage
   {
     key: "vehicles",
     label: "Vehicles",

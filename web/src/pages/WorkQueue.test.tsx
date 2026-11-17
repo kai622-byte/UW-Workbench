@@ -63,8 +63,26 @@ const filters: QueueFilters = {
 };
 
 const rows = [
-  row(1, { assigned_underwriter: { id: "u1", name: "Priya Venkataraman", title: null } }),
-  row(2, { lines: ["property", "general_liability"] }),
+  row(1, {
+    assigned_underwriter: { id: "u1", name: "Priya Venkataraman", title: null },
+    score: "71.25",
+    score_state: "scored",
+    tier: "adverse",
+    industry_type: { key: "hvac", name: "HVAC", segment: "Construction" },
+    industry_missing: null,
+    reasons: [
+      { text: "Property: Adverse, suggested: decline this line (HVAC: property)", helps: false, factor: "appetite", link: "rule:r1" },
+      { text: "General liability: Attractive (HVAC: general liability)", helps: true, factor: "appetite", link: "rule:r2" },
+      { text: "Likelihood to bind average: bound 3 of 12 quotes", helps: null, factor: "hit_ratio", link: "broker:b1" },
+    ],
+  }),
+  row(2, {
+    lines: ["property", "general_liability"],
+    score_state: "needs_information",
+    tier: "none",
+    industry_missing: "no_sic_code",
+    reasons: [{ text: "Could not be evaluated: 6 rules need Industry type", helps: null, factor: "appetite", link: "missing" }],
+  }),
   row(3, { stage: "received", stage_label: "Received" }),
   row(4, {
     stage: "in_review",
@@ -102,6 +120,8 @@ beforeEach(() => {
       else if (url.pathname === "/api/submissions/filters") body = filters;
       else if (url.pathname === "/api/submissions/tabs") body = tabs;
       else if (url.pathname === "/api/views") body = [];
+      else if (url.pathname === "/api/triage/industry-types")
+        body = { items: [{ key: "hvac", name: "HVAC", segment: "Construction" }] };
       else {
         const inTab = TAB_ROWS[url.searchParams.get("tab") ?? ""] ?? (() => false);
         const broker = url.searchParams.get("broker_id");
@@ -139,7 +159,8 @@ describe("WorkQueuePage", () => {
 
     const headers = screen.getAllByRole("columnheader").map((h) => h.textContent);
     expect(headers).toEqual([
-      "Insured", "Broker", "Lines", "Effective", "Stage", "Assigned to", "Time in stage",
+      "Score", "Tier", "Insured", "Broker", "Lines", "Industry type", "Effective", "Stage",
+      "Assigned to", "Time in stage",
     ]); // prettier-ignore
 
     const first = within(screen.getAllByRole("row")[1]!);
@@ -155,11 +176,49 @@ describe("WorkQueuePage", () => {
     expect(screen.getAllByText("Unassigned").length).toBeGreaterThan(0);
   });
 
-  it("asks the API for longest in stage first by default", async () => {
+  it("orders To work by priority, and every other tab by time in stage", async () => {
+    const user = userEvent.setup();
     renderQueue();
     await screen.findByText("Insured 1 LLC");
+    expect(lastQueueRequest().get("sort")).toBe("priority");
+    expect(lastQueueRequest().get("order")).toBe("desc");
+    await user.click(screen.getByRole("button", { name: "Arriving 1" }));
+    await waitFor(() => expect(lastQueueRequest().get("tab")).toBe("arriving"));
     expect(lastQueueRequest().get("sort")).toBe("time_in_stage");
     expect(lastQueueRequest().get("order")).toBe("desc");
+  });
+
+  it("shows the score and tier, the state in place of a score, and the reasons on hover", async () => {
+    renderQueue();
+    await screen.findByText("Insured 1 LLC");
+    const first = within(screen.getAllByRole("row")[1]!);
+    expect(first.getByText("71")).toBeInTheDocument();
+    expect(first.getByText("Adverse")).toBeInTheDocument();
+    expect(first.getByText("HVAC")).toBeInTheDocument();
+    // Hovering the score shows its reasons in two short lists.
+    await userEvent.setup().hover(first.getByText("71"));
+    const tooltip = await screen.findByRole("tooltip");
+    expect(within(tooltip).getByText("Appetite and book fit")).toBeInTheDocument();
+    expect(within(tooltip).getByText("Likelihood to bind")).toBeInTheDocument();
+    expect(within(tooltip).getByText(/suggested: decline this line/)).toBeInTheDocument();
+    const second = within(screen.getAllByRole("row")[2]!);
+    expect(second.getByText("Needs information")).toBeInTheDocument();
+    expect(second.getByText("Unknown: no SIC code")).toBeInTheDocument();
+  });
+
+  it("filters by industry type, tier, score and renewal through the API", async () => {
+    const user = userEvent.setup();
+    renderQueue();
+    await screen.findByText("Insured 1 LLC");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Tier" }), "adverse");
+    await waitFor(() => expect(lastQueueRequest().get("tier")).toBe("adverse"));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Score" }), "decline_suggested");
+    await waitFor(() => expect(lastQueueRequest().get("score_state")).toBe("decline_suggested"));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Renewal" }), "true");
+    await waitFor(() => expect(lastQueueRequest().get("renewal")).toBe("true"));
+    await screen.findByRole("option", { name: "HVAC" });
+    await user.selectOptions(screen.getByRole("combobox", { name: "Industry type" }), "hvac");
+    await waitFor(() => expect(lastQueueRequest().get("industry_type")).toBe("hvac"));
   });
 
   it("sorts through the API when a column header is clicked", async () => {

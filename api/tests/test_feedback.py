@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from decimal import Decimal
 
-from app.enums import ConfigKind, ScoreState, Stage, Tier, VersionOrigin, VersionStatus
-from app.models import ConfigVersion, Score, Submission
+from app.enums import ScoreState, Stage, Tier
+from app.models import Score, Submission
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -15,26 +14,14 @@ SignIn = Callable[[str], dict[str, str]]
 
 
 def _score(db: Session) -> Score:
-    submission = open_submission(db, Stage.TRIAGED)
-    settings = ConfigVersion(
-        organisation_id=submission.organisation_id,
-        kind=ConfigKind.SCORE_SETTINGS,
-        number=1,
-        status=VersionStatus.APPROVED,
-        origin=VersionOrigin.SEED,
-    )
-    db.add(settings)
-    db.flush()
-    score = Score(
-        organisation_id=submission.organisation_id,
-        submission_id=submission.id,
-        settings_version_id=settings.id,
-        state=ScoreState.SCORED,
-        value=Decimal(70),
-        tier=Tier.ATTRACTIVE,
-    )
-    db.add(score)
-    db.flush()
+    """A score the seed's triage step kept on a triaged submission."""
+    score = db.scalars(
+        select(Score)
+        .join(Submission, Submission.id == Score.submission_id)
+        .where(Score.is_current.is_(True), Submission.stage == Stage.TRIAGED)
+        .order_by(Submission.reference)
+        .limit(1)
+    ).one()
     return score
 
 

@@ -110,129 +110,75 @@ def test_a_follow_up_email_clears_the_waiting_mark(db: Session) -> None:
     assert event.actor_label == "intake"
 
 
-def _scored(db: Session) -> list[Submission]:
-    """Three triaged submissions given scores by hand, as `m2c-triage` will."""
-    from decimal import Decimal
-
-    from app.enums import ConfigKind, ScoreState, Tier, VersionOrigin, VersionStatus
-    from app.models import ConfigVersion, IndustryType, Score, SicMapping
-
-    # Past the planted repeats (a duplicate shares its insured), so a filter finds one.
-    triaged = [open_submission(db, Stage.TRIAGED, index) for index in range(20, 23)]
-    organisation_id = triaged[0].organisation_id
-    # The seed approves the expected appetite rules (`m2b-rules`); this test brings its own.
-    for seeded in db.scalars(select(ConfigVersion).where(ConfigVersion.status == "approved")):
-        seeded.status = VersionStatus.SUPERSEDED
-    db.flush()
-    settings = ConfigVersion(
-        organisation_id=organisation_id,
-        kind=ConfigKind.SCORE_SETTINGS,
-        number=1,
-        status=VersionStatus.APPROVED,
-        origin=VersionOrigin.SEED,
-    )
-    appetite = ConfigVersion(
-        organisation_id=organisation_id,
-        kind=ConfigKind.APPETITE_RULES,
-        number=99,
-        status=VersionStatus.APPROVED,
-        origin=VersionOrigin.SEED,
-    )
-    db.add_all([settings, appetite])
-    db.flush()
-    db.add(
-        IndustryType(
-            organisation_id=organisation_id,
-            version_id=appetite.id,
-            key="hvac",
-            name="HVAC",
-            segment="Construction",
-        )
-    )
-    db.add(
-        SicMapping(
-            organisation_id=organisation_id,
-            version_id=appetite.id,
-            # A code no seeded insured has, so the filter finds exactly one.
-            sic_code="8888",
-            industry_type_key="hvac",
-        )
-    )
-    states = [
-        (ScoreState.NEEDS_INFORMATION, None, Tier.NONE),
-        (ScoreState.SCORED, Decimal("40"), Tier.CAUTION),
-        (ScoreState.SCORED, Decimal("82"), Tier.ATTRACTIVE),
-    ]
-    for submission, (state, value, tier) in zip(triaged, states, strict=True):
-        db.add(
-            Score(
-                organisation_id=organisation_id,
-                submission_id=submission.id,
-                settings_version_id=settings.id,
-                state=state,
-                value=value,
-                tier=tier,
-                factors={
-                    "reasons": [{"text": "Attractive on GL", "helps": True, "factor": "appetite"}]
-                },
-            )
-        )
-    triaged[2].insured.sic_code = "8888"
-    triaged[1].is_renewal = True
-    db.flush()
-    return triaged
-
-
-def test_priority_puts_the_highest_score_first(
-    client: TestClient, sign_in: SignIn, db: Session
-) -> None:
-    needs, low, high = _scored(db)
-    body = client.get(
+def _to_work(client: TestClient, headers: dict[str, str], **params: Any) -> list[dict[str, Any]]:
+    response = client.get(
         "/api/submissions",
-        headers=sign_in("priya"),
-        params={"tab": "to_work", "sort": "priority", "order": "desc"},
-    ).json()
-    ids = [row["id"] for row in body["items"]]
-    assert ids[:3] == [str(high.id), str(low.id), str(needs.id)]
-    first = body["items"][0]
-    assert (first["score"], first["score_state"], first["tier"]) == (
-        "82.00",
-        "scored",
-        "attractive",
+        headers=headers,
+        params={"tab": "to_work", "page_size": 200, **params},
     )
-    assert first["industry_type"] == {"key": "hvac", "name": "HVAC", "segment": "Construction"}
-    assert first["reasons"][0]["text"] == "Attractive on GL"
+    assert response.status_code == 200, response.text
+    items: list[dict[str, Any]] = response.json()["items"]
+    return items
+
+
+def test_priority_puts_the_highest_score_first(client: TestClient, sign_in: SignIn) -> None:
+    """Scored submissions by score, then those that need information, then those whose
+    decline is suggested (contract section 7). The seed's triage step scored them."""
+    rows = _to_work(client, sign_in("priya"), sort="priority", order="desc")
+    states = [r["score_state"] for r in rows]
+    order = ["scored", "needs_information", "decline_suggested"]
+    assert states == sorted(states, key=order.index)
+    assert set(states) == set(order), "the seeded book has each state in To work"
+    values = [float(r["score"]) for r in rows if r["score_state"] == "scored"]
+    assert values == sorted(values, reverse=True)
+    first = rows[0]
+    assert first["tier"] in ("attractive", "caution", "adverse", "none")
+    assert first["reasons"], "the top reasons travel with the row"
+    assert all(r["score"] is None for r in rows if r["score_state"] != "scored")
 
 
 @pytest.mark.parametrize(
-    ("params", "expected"),
+    "params",
     [
-        ({"score_state": "needs_information"}, 0),
-        ({"tier": "caution"}, 1),
-        ({"industry_type": "hvac"}, 2),
-        # Within "to work": the seeded book has renewals of its own, marked by clearance.
-        ({"renewal": "true", "tab": "to_work"}, 1),
+        {"score_state": "needs_information"},
+        {"score_state": "decline_suggested"},
+        {"tier": "adverse"},
+        {"tier": "attractive"},
+        {"renewal": "true"},
+        {"renewal": "false"},
     ],
 )
-def test_the_new_filters(
-    client: TestClient, sign_in: SignIn, db: Session, params: dict[str, str], expected: int
-) -> None:
-    scored = _scored(db)
+def test_the_new_filters(client: TestClient, sign_in: SignIn, params: dict[str, str]) -> None:
     headers = sign_in("priya")
-    body = client.get("/api/submissions", headers=headers, params=params).json()
-    assert [row["id"] for row in body["items"]] == [str(scored[expected].id)]
-    tabs = _tabs(client, headers, **params)
-    assert tabs["to_work"] == 1
+    every = _to_work(client, headers)
+    rows = _to_work(client, headers, **params)
+    key, value = next(iter(params.items()))
+    field = {"renewal": "is_renewal"}.get(key, key)
+    expected = [r["id"] for r in every if str(r[field]).lower() == value]
+    assert sorted(r["id"] for r in rows) == sorted(expected)
+    assert _tabs(client, headers, **params)["to_work"] == len(expected)
+
+
+def test_the_industry_type_filter(client: TestClient, sign_in: SignIn) -> None:
+    headers = sign_in("priya")
+    every = _to_work(client, headers)
+    key = next(r["industry_type"]["key"] for r in every if r["industry_type"])
+    rows = _to_work(client, headers, industry_type=key)
+    assert rows
+    assert sorted(r["id"] for r in rows) == sorted(
+        r["id"] for r in every if r["industry_type"] and r["industry_type"]["key"] == key
+    )
 
 
 def open_submission(db: Session, stage: Stage | None = None, index: int = 0) -> Submission:
-    """One of the seeded open book's read submissions (extracted, or cleared once clearance
-    has run on them), moved to `stage` for a test that needs a later one."""
+    """One of the seeded open book's read submissions (extracted, cleared, triaged or in
+    review, as the seed's stage steps left them), moved to `stage` for a test that needs
+    another one."""
     found = db.scalars(
         select(Submission)
         .where(
             Submission.reference.startswith("SUB-"),
-            Submission.stage.in_((Stage.EXTRACTED, Stage.CLEARED)),
+            Submission.stage.in_((Stage.EXTRACTED, Stage.CLEARED, Stage.TRIAGED, Stage.IN_REVIEW)),
         )
         .order_by(Submission.reference)
         .offset(index)

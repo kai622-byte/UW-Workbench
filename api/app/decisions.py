@@ -30,6 +30,7 @@ from app.models import DecisionBasis, Fact, Submission, User
 # `changes` a list of `FactChange`. A lane adds its listener with one line.
 FACT_LISTENERS: tuple[str, ...] = (
     "app.clearance.engine:on_facts",  # the insured's name, tax ID or address changed
+    "app.triage.run:on_facts",  # a value triage read was entered, corrected or confirmed
 )
 
 DECISION_LABELS = {
@@ -46,6 +47,7 @@ KEPT_ATTENTION = {
     "listener_failed",
     "delivery_conflict",
     "not_qualifying",  # m2a-clearance: what a submission lacks to be cleared
+    "triage_waiting",  # m2c-triage: no approved appetite rules or score settings yet
 }
 
 
