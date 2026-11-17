@@ -122,7 +122,7 @@ Each row is one action or move, who may do it and the lane that builds it. Actio
 | Action | Label | While | Moves to | Permission | Needs a person | Lane |
 |---|---|---|---|---|---|---|
 | (system) | Run clearance | entering extracted | cleared, when no flag is open | | no | `m2a-clearance` |
-| `resolve_clearance` | Resolve clearance flag | extracted, with an open flag | cleared when the last flag is resolved "carry on" or "this one proceeds"; blocked for "duplicate" or "the other proceeds" | `clearance:resolve` | yes | `m2a-clearance` |
+| `resolve_clearance` | Resolve clearance flag | extracted to in review, with an open flag (amendment 1, A-C6: a flag found after clearance is resolved where the submission stands) | from extracted, cleared when the last flag is resolved "carry on" or "this one proceeds"; from any of these stages, blocked for "duplicate" or "the other proceeds" | `clearance:resolve` | yes | `m2a-clearance` |
 | `set_renewal` | Mark or unmark as a renewal | extracted to in review | | `clearance:resolve` | yes | `m2a-clearance` |
 | (system) | Triage: rules, tier, hit ratio, score | entering cleared | triaged | | no | `m2c-triage` |
 | `move_to_review` | Move on to review | triaged, scored or decline suggested | in review | `triage:decide` | yes | `m2c-triage` |
@@ -468,6 +468,9 @@ Confirmed by the owner on 17 November 2026:
 | A-C1 | The timing window is 90 days | A submission is not cleared more than 90 days before its effective date (Part B, B2) |
 | A-C2 | The incumbent is protected by a person, not by the system | The workbench shows "Incumbent protected" on the flag and a person resolves it. Nothing is blocked automatically (as C6: the workbench suggests, a person acts) |
 | A-C3 | Incumbent protection and the qualifying submission are built in `m2a-clearance` now | Part A. The rest waits for the depth contract step |
+| A-C4 | A clearance lasts 60 days without follow-through | Confirmed 17 November 2026 (second round). `cleared_until` is the day of clearance plus 60 days; each follow-through moves it to that day plus 60 (B2) |
+| A-C5 | Any reply from the broker is follow-through, and a hold kept alive without substance can be revoked | Confirmed 17 November 2026 (second round). A follow-up email or a delivery on the submission keeps the clearance. When the replies have been nothing substantial, a person escalates the case, and the CUO or the head of the profit centre may revoke the clearance, with a reason (B2) |
+| A-C6 | A flag found after clearance can be resolved until the hand-off | Confirmed 17 November 2026 (second round). `resolve_clearance` is offered from extracted to in review; not once the submission is ready for rating. Section 3's row is changed to match |
 
 Proposed as defaults and approved by the owner, as written, on 17 November 2026; the alternative beside each is kept as the record of what was not chosen:
 
@@ -516,7 +519,7 @@ Each item needs the migration and is built by the clearance depth lane.
 | # | Item | Records and vocabulary | Behaviour |
 |---|---|---|---|
 | B1 | Broker of record letter | `broker_of_record_letter`: `insured_id` →; `submission_id` →; `from_broker_id` →; `to_broker_id` →; `lines` (the lines it covers); `document_id` → (the letter as received); `on_letterhead` (yes/no); `signed_by`; `signer_title`; `letter_date`; `received_at`; `effective_on` (received plus the rescission days); `status` (`pending`, `effective`, `rescinded`, `rejected`); `rescinding_document_id` →; `recorded_by_user_id` → | The only way to displace the cleared or incumbent broker. A person records the letter and confirms letterhead and signature; a letter missing either is `rejected` with the reason. The existing broker has until `effective_on` to bring a rescinding letter, which makes it `rescinded`. "The new broker proceeds" is offered only with an `effective` letter. Nothing here sends an email |
-| B2 | Timing window and expiry | `ClearanceKind` gains `too_early`. `submission.cleared_until` (a date, empty when not cleared) | A submission received more than 90 days before its effective date is not cleared: it is held with a `too_early` flag saying the day the window opens, and a daily job clears it then if nothing else is open. A clearance lapses on `cleared_until` if the broker has not followed through; the submission then needs clearing again. The number of days and what counts as following through are open (10.5) |
+| B2 | Timing window, expiry and revocation | `ClearanceKind` gains `too_early`. `submission.cleared_until` (a date, empty when not cleared). `submission.clearance_escalated_at`, `clearance_escalated_by_user_id` →, `clearance_escalation_reason`. `submission.clearance_revoked_at`, `clearance_revoked_by_user_id` →, `clearance_revocation_reason`. New permission `clearance:revoke`, granted to the configuration owner and the configuration approver; this is the one clearance decision those roles take (an exception to P18). New actions: `escalate_clearance` (`clearance:resolve`, with a reason, on a cleared submission before the hand-off) and `revoke_clearance` (`clearance:revoke`, with a reason, on an escalated submission) | A submission received more than 90 days before its effective date is not cleared: it is held with a `too_early` flag saying the day the window opens, and a daily job clears it then if nothing else is open. A clearance lasts 60 days (A-C4). Any reply from the broker (a follow-up email or a delivery on the submission) moves `cleared_until` to 60 days from that reply (A-C5). On `cleared_until` with no reply, the clearance lapses: the submission no longer holds the insured, says so, and needs clearing again. When the replies have been nothing substantial, a person with `clearance:resolve` escalates with a reason; the escalation is listed for the roles that hold `clearance:revoke`, who revoke the clearance with a reason or leave it. Whether a reply is substantial is a person's judgement, never the system's. Proposed, for the owner: a revoked or lapsed submission stays open and visible, marked "clearance revoked" or "clearance lapsed", and stops counting as a clash for other brokers' submissions; it is not ended as blocked unless a person ends it |
 | B3 | Scope per term | None | A-P8. No schema: it may be pulled into Part A if the owner prefers |
 | B4 | Wholesale chains | `broker.kind` (`retailer`, `wholesaler`); `submission.retail_broker_id` → broker (empty when the broker is the retailer); `ClearanceKind` gains `second_wholesaler`; the field schema gains the retailer's name on a wholesaler's submission | A-P9. The generator plants a second wholesaler for the same retailer and one for a different retailer |
 | B5 | Clearance settings | `clearance_settings`: `window_days` (90); `rescission_business_days` (5); `renewal_days` (60); `duplicate_days` (60); `expiry_days`; `changed_by_user_id` → | A-P7. Part A's code reads its two 60-day numbers from constants until this record exists |
@@ -530,12 +533,16 @@ Across the carrier's underwriting units: the workbench has one organisation and 
 - Plan section 11, Step 5: the depth contract step names B1 to B5.
 - `docs/screens.md` section 7: the "Not qualifying" tab and the "Incumbent protected" wording.
 
-### 10.5 Open questions for the owner
+### 10.5 Questions for the owner
 
-The defaults above stand until the owner answers otherwise. Questions 2 and 4 have no default and must be answered before the depth contract step.
+Answered on 17 November 2026 (second round):
+
+- **Expiry:** 60 days (A-C4). **Follow-through:** any reply from the broker; a hold kept alive without substance can be escalated and revoked by the CUO or the head of the profit centre (A-C5).
+- **A flag found after clearance:** resolved where the submission stands, from extracted to in review (A-C6).
+
+Still open; the default stands until the owner answers otherwise:
 
 1. **The rescission window.** 5 business days is approved as the default (A-P6); carriers use 5 to 10.
-2. **Expiry.** After how many days does a clearance lapse, and what counts as the broker following through: a complete submission, a reply to a question, reaching review?
-3. **Documents in the minimum.** Should an application, or loss runs, be required to qualify (A-P1)?
-4. **A flag found after clearance.** When a tax ID changes on a cleared submission, the new flag is shown but cannot be resolved, because section 3 allows resolving only at extracted. Allow resolving it later, up to in review?
-5. **A holiday calendar** for business days, or Monday to Friday only (A-P6)?
+2. **Documents in the minimum.** Should an application, or loss runs, be required to qualify (A-P1)?
+3. **A holiday calendar** for business days, or Monday to Friday only (A-P6)?
+4. **After a clearance is revoked or lapses** (B2, proposed): does the submission stay open, marked and no longer a clash for others, or is it ended as blocked?
