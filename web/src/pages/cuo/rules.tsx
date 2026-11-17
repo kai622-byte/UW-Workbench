@@ -7,7 +7,13 @@
  * and how, comes from the API's catalogue. The screen only lays them out.
  */
 
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  type QueryClient,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { Plus, Search, Upload, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
@@ -105,6 +111,22 @@ export function versionName(version: Pick<VersionDetail, "kind" | "number">): st
   return `${kind} v${version.number}`;
 }
 
+const VERSIONS_KEY = ["config", "versions", "appetite_rules"];
+
+/** Put a version the API just returned into the list at once, then re-read the rest:
+ * the screen shows the change without waiting on the re-read, which a slow link can
+ * delay well past the click. */
+function keepVersion(queryClient: QueryClient, version: VersionDetail) {
+  queryClient.setQueryData<VersionDetail[]>(VERSIONS_KEY, (all) =>
+    !all
+      ? [version]
+      : all.some((v) => v.id === version.id)
+        ? all.map((v) => (v.id === version.id ? version : v))
+        : [version, ...all],
+  );
+  void queryClient.invalidateQueries({ queryKey: ["config"] });
+}
+
 /** Which version to open: the one in the address, else a draft, else the current one. */
 function chosenVersion(versions: VersionDetail[], wanted: string): VersionDetail | undefined {
   return (
@@ -121,7 +143,7 @@ export function RulesPanel() {
   const url = useUrlState();
   const canEdit = user?.permissions.includes("config:edit") ?? false;
   const versions = useQuery({
-    queryKey: ["config", "versions", "appetite_rules"],
+    queryKey: VERSIONS_KEY,
     queryFn: () => api.versions("appetite_rules"),
   });
   const version = chosenVersion(versions.data ?? [], url.get("version"));
@@ -176,7 +198,7 @@ function LoadRulesFile({ onLoaded }: { onLoaded: (versionId: string) => void }) 
   const load = useMutation({
     mutationFn: (file: File) => api.loadRulesFile(file, "appetite_rules"),
     onSuccess: (version) => {
-      void queryClient.invalidateQueries({ queryKey: ["config"] });
+      keepVersion(queryClient, version);
       onLoaded(version.id);
     },
   });
@@ -227,7 +249,6 @@ function VersionSummary({
 }) {
   const queryClient = useQueryClient();
   const [note, setNote] = useState("");
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["config"] });
   const act = useMutation({
     mutationFn: (what: "confirm" | "submit" | "discard") =>
       what === "confirm"
@@ -235,9 +256,9 @@ function VersionSummary({
         : what === "submit"
           ? api.submitVersion(version.id, note)
           : api.discardVersion(version.id),
-    onSuccess: () => {
+    onSuccess: (changed) => {
       setNote("");
-      void refresh();
+      keepVersion(queryClient, changed);
     },
   });
   const draft = version.status === "draft";
