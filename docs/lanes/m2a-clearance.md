@@ -33,7 +33,11 @@ Open the clearance queue: submissions waiting on a flag, each beside the submiss
 
 ## Left for depth
 
-Sanctions screening, the missing-document check, the drafted email to the broker. From amendment 1 (contract section 10.3): the broker of record letter and its rescission window, the 90-day timing window and expiry, scope per policy term, wholesale chains, and the clearance settings record.
+Sanctions screening, the missing-document check, the drafted email to the broker. From amendment 1 (contract section 10.3): the broker of record letter and its rescission window, the 90-day timing window, the 60-day expiry with escalation and revocation, scope per policy term, wholesale chains, and the clearance settings record.
+
+## Follow-up after the merge (amendment 1, A-C6)
+
+`resolve_clearance` is offered from extracted to in review, not only at extracted: a small change to `app/workflow/clearance.py` and its tests, on a branch of its own from `main`.
 
 ## Files
 
