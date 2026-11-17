@@ -16,6 +16,9 @@ import { formatDate, formatMoney, formatNumber, label } from "@/lib/format";
 import { percent } from "./filters";
 import { CountLink, Section, SyntheticNote } from "./parts";
 
+/** A word that stands alone in a cell starts with a capital: "Quoted", "Bound". */
+const sentence = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
+
 export function OverviewView({ bar }: { bar: PortfolioQuery }) {
   const overview = useQuery({
     queryKey: ["portfolio", "overview", bar],
@@ -131,7 +134,7 @@ export function OverviewView({ bar }: { bar: PortfolioQuery }) {
                           {p.reference}
                         </Link>
                       </TableCell>
-                      <TableCell>{label(p.kind)}</TableCell>
+                      <TableCell>{sentence(label(p.kind))}</TableCell>
                       <TableCell>{formatDate(p.occurred_on)}</TableCell>
                       <TableCell className="tabular-nums">{formatMoney(p.premium)}</TableCell>
                       <TableCell>

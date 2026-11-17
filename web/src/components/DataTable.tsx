@@ -127,7 +127,7 @@ export function DataTable<Row extends RowData>({
                         <table.FlexRender header={header} />
                         <Icon
                           aria-hidden
-                          className={sorted ? "size-3.5 text-foreground" : "size-3.5 opacity-40"}
+                          className={sorted ? "size-3.5 text-foreground" : "size-3.5 text-faint"}
                         />
                       </button>
                     ) : (

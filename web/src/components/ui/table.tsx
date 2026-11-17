@@ -28,7 +28,7 @@ function TableHead({ className, ...props }: ComponentProps<"th">) {
   return (
     <th
       className={cn(
-        "h-9 px-3 text-left align-middle text-xs font-normal whitespace-nowrap text-muted-foreground",
+        "h-9 px-2.5 text-left align-middle text-xs font-normal whitespace-nowrap text-muted-foreground",
         className,
       )}
       {...props}
@@ -37,7 +37,7 @@ function TableHead({ className, ...props }: ComponentProps<"th">) {
 }
 
 function TableCell({ className, ...props }: ComponentProps<"td">) {
-  return <td className={cn("px-3 py-2 align-middle", className)} {...props} />;
+  return <td className={cn("px-2.5 py-2 align-top", className)} {...props} />;
 }
 
 export { Table, TableBody, TableCell, TableHead, TableHeader, TableRow };

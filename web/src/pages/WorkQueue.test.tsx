@@ -203,7 +203,7 @@ describe("WorkQueuePage", () => {
     expect(within(tooltip).getByText(/suggested: decline this line/)).toBeInTheDocument();
     const second = within(screen.getAllByRole("row")[2]!);
     expect(second.getByText("Needs information")).toBeInTheDocument();
-    expect(second.getByText("Unknown: no SIC code")).toBeInTheDocument();
+    expect(second.getByText("unknown: no SIC code")).toBeInTheDocument();
   });
 
   it("filters by industry type, tier, score and renewal through the API", async () => {

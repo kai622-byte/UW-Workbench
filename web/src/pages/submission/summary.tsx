@@ -179,7 +179,9 @@ function SummaryCard({ submission: s, can }: PanelProps) {
   const canWrite = can("write_summary") && data?.model_configured;
 
   return (
-    <Card className="md:col-span-2">
+    // Two columns wide only when there is a summary to read; otherwise one line of words
+    // in a box as tall as the score beside it (Step 3b).
+    <Card className={summary ? "md:col-span-2" : "self-start"}>
       <CardHeader className="flex flex-row flex-wrap items-baseline justify-between gap-2">
         <CardTitle>Summary</CardTitle>
         {canWrite && (

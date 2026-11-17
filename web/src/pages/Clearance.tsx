@@ -19,6 +19,7 @@ import {
 } from "@/components/DataTable";
 import { Input } from "@/components/ui/input";
 import { Marked } from "@/components/ui/marks";
+import { TabNav } from "@/components/ui/tab-nav";
 import { api, type ClearanceQuery, type ClearanceRow, type ClearanceTab } from "@/lib/api";
 import { formatDateTime, formatDuration, label } from "@/lib/format";
 import { useUrlState } from "@/lib/url-state";
@@ -52,7 +53,7 @@ const clashesWith = helper.display({
     const item = row.original.item;
     if (item?.other) return <Brief submission={item.other} />;
     if (item?.other_insured) return <p>{item.other_insured.legal_name}</p>;
-    return <span className="text-faint">Unknown</span>;
+    return <span className="text-faint">unknown</span>;
   },
 });
 
@@ -270,23 +271,13 @@ export function ClearancePage() {
         </p>
       </header>
 
-      <nav aria-label="Clearance tabs" className="mt-4 flex flex-wrap gap-1 border-b">
-        {queue.data?.tabs.map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            aria-current={t.key === tab ? "page" : undefined}
-            onClick={() => update({ tab: t.key === "waiting" ? "" : t.key, page: "" })}
-            className={
-              t.key === tab
-                ? "-mb-px rounded-t-md border border-b-0 bg-accent px-3 py-1.5 text-foreground"
-                : "-mb-px rounded-t-md px-3 py-1.5 text-muted-foreground hover:text-foreground"
-            }
-          >
-            {t.label} <span className="text-faint tabular-nums">{t.count}</span>
-          </button>
-        ))}
-      </nav>
+      <TabNav
+        label="Clearance tabs"
+        className="mt-4"
+        current={tab}
+        onSelect={(key) => update({ tab: key === "waiting" ? "" : key, page: "" })}
+        items={(queue.data?.tabs ?? []).map((t) => ({ ...t, waiting: t.key === "waiting" }))}
+      />
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <div className="relative w-full sm:w-64">

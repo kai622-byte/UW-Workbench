@@ -148,7 +148,7 @@ describe("IntakePage", () => {
     expect(screen.getByText("x@y.example is not a known broker contact")).toBeInTheDocument();
     // Which provider reads each kind of document is stated, slot by slot.
     expect(screen.getByText("Submission documents read by")).toBeInTheDocument();
-    expect(screen.getByText("in-house")).toBeInTheDocument();
+    expect(screen.getByText("the in-house reader")).toBeInTheDocument();
   });
 
   it("says plainly when no language model is configured", async () => {

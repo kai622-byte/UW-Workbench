@@ -34,7 +34,7 @@ from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from app import activity, decisions
-from app.clearance import matching
+from app.clearance import matching, wording
 from app.enums import (
     ActorType,
     ClearanceKind,
@@ -630,7 +630,7 @@ def _mark_renewal(db: Session, submission: Submission) -> None:
         submission,
         RENEWAL_MARKED,
         f"Marked as a renewal of {earlier.reference}, bound, expiring"
-        f" {earlier.expiration_date:%d %b %Y}",
+        f" {wording.date_words(earlier.expiration_date) if earlier.expiration_date else 'unknown'}",
         None,
         {"renewal_of_submission_id": str(earlier.id)},
     )

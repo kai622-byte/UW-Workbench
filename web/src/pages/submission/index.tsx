@@ -199,9 +199,9 @@ export function SubmissionPage() {
                     title={enabled ? (why ?? undefined) : "Nothing here for this submission"}
                     onClick={() => url.update({ topic: topic.key === "overview" ? "" : topic.key })}
                     className={cn(
-                      "flex w-full items-center justify-between gap-2 rounded-md px-3 py-1.5 text-left",
+                      "flex w-full flex-col items-start gap-0.5 rounded-md px-3 py-1.5 text-left",
                       current ? "bg-accent text-foreground" : "text-muted-foreground",
-                      enabled ? "hover:text-foreground" : "cursor-default text-faint",
+                      "hover:text-foreground disabled:cursor-default disabled:text-disabled",
                     )}
                   >
                     <span>{topic.label}</span>

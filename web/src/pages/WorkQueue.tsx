@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Marked, Tag } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
+import { TabNav } from "@/components/ui/tab-nav";
 import { api, type QueueQuery, type QueueTab, type SubmissionListItem } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatDate, formatDuration, label } from "@/lib/format";
@@ -69,6 +70,8 @@ const PAGE_SIZE = 50;
 /** An underwriter's home: what is ready to be worked. When it is empty, the queue opens
  * on the first tab, in this order, that has something in it. */
 const DEFAULT_TAB: QueueTab = "to_work";
+/** Tabs whose rows wait on a person (the file marks them the same way). */
+const WAITING_TABS: QueueTab[] = ["arriving", "waiting"];
 const OPENING_ORDER: QueueTab[] = [
   "to_work", "in_review", "arriving", "waiting", "ready_for_rating", "bound", "closed",
 ]; // prettier-ignore
@@ -98,7 +101,7 @@ function ScoreCell({ row }: { row: SubmissionListItem }) {
         onBlur={() => setAt(null)}
         className="cursor-default rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <ScoreWords state={row.score_state} value={row.score} className="whitespace-nowrap" />
+        <ScoreWords state={row.score_state} value={row.score} className="max-w-28" />
       </span>
       {hasReasons && (
         <span id={`reasons-${row.id}`} className="sr-only">
@@ -143,7 +146,7 @@ const columns = helper.columns([
     header: "Insured",
     enableHiding: false,
     cell: ({ row }) => (
-      <div className="min-w-44">
+      <div className="min-w-40">
         <Link to={`/submissions/${row.original.id}`} className="link">
           {row.original.insured.legal_name}
         </Link>
@@ -155,7 +158,7 @@ const columns = helper.columns([
   helper.accessor((row) => row.broker.name, {
     id: "broker",
     header: "Broker",
-    cell: ({ getValue }) => <div className="min-w-36">{getValue()}</div>,
+    cell: ({ getValue }) => <div className="min-w-28 max-w-36">{getValue()}</div>,
   }),
   helper.accessor("lines", {
     header: "Lines",
@@ -168,10 +171,10 @@ const columns = helper.columns([
     enableSorting: false,
     cell: ({ row }) =>
       row.original.industry_type ? (
-        row.original.industry_type.name
+        <div className="max-w-32">{row.original.industry_type.name}</div>
       ) : (
         <span className="text-faint">
-          {row.original.industry_missing === "no_sic_code" ? "Unknown: no SIC code" : "Unknown"}
+          {row.original.industry_missing === "no_sic_code" ? "unknown: no SIC code" : "unknown"}
         </span>
       ),
   }),
@@ -215,7 +218,7 @@ function Lines({ lines }: { lines: SubmissionListItem["lines"] }) {
   const shown = lines.slice(0, 2);
   const more = lines.length - shown.length;
   return (
-    <div className="flex gap-1" title={lines.map(label).join(", ")}>
+    <div className="flex max-w-44 flex-wrap gap-1" title={lines.map(label).join(", ")}>
       {shown.map((line) => (
         <Tag key={line}>{label(line)}</Tag>
       ))}
@@ -373,37 +376,18 @@ export function WorkQueuePage() {
         </p>
       </header>
 
-      <nav aria-label="Queue tabs" className="mt-4 flex flex-wrap gap-1 border-b">
-        {tabs.data?.map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            aria-current={t.key === tab ? "page" : undefined}
-            onClick={() => update({ tab: t.key, page: "" })}
-            className={
-              t.key === tab
-                ? "-mb-px rounded-t-md border border-b-0 bg-accent px-3 py-1.5 text-foreground"
-                : "-mb-px rounded-t-md px-3 py-1.5 text-muted-foreground hover:text-foreground"
-            }
-          >
-            {t.label} <span className="text-faint tabular-nums">{t.count}</span>
-          </button>
-        ))}
-        {tabs.data && (
-          <button
-            type="button"
-            aria-current={tab === "all" ? "page" : undefined}
-            onClick={() => update({ tab: "all", page: "" })}
-            className={
-              tab === "all"
-                ? "-mb-px rounded-t-md border border-b-0 bg-accent px-3 py-1.5 text-foreground"
-                : "-mb-px rounded-t-md px-3 py-1.5 text-muted-foreground hover:text-foreground"
-            }
-          >
-            All <span className="text-faint tabular-nums">{allCount}</span>
-          </button>
-        )}
-      </nav>
+      {tabs.data && (
+        <TabNav
+          label="Queue tabs"
+          className="mt-4"
+          current={tab}
+          onSelect={(key) => update({ tab: key, page: "" })}
+          items={[
+            ...tabs.data.map((t) => ({ ...t, waiting: WAITING_TABS.includes(t.key) })),
+            { key: "all", label: "All", count: allCount },
+          ]}
+        />
+      )}
       {portfolioFilters.length > 0 && (
         <p className="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
           <span>From the portfolio:</span>

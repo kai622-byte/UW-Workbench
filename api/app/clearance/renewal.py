@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.enums import FactSource, FactStatus, Line
 from app.extraction import fields
+from app.facts import provider_words
 from app.models import Document, Fact, Submission, User
 from app.schemas import RenewalComparisonOut, RenewalValueOut
 
@@ -57,9 +58,9 @@ def _source(fact: Fact, documents: dict[uuid.UUID, str], people: dict[uuid.UUID,
     elif fact.source_type == FactSource.USER and fact.source_user_id:
         where = f"entered by {people.get(fact.source_user_id, 'a person')}"
     elif fact.source_type == FactSource.DELIVERY:
-        where = f"delivered by {fact.provider}"
+        where = f"delivered by {provider_words(fact.provider)}"
     else:
-        where = f"from {fact.provider}"
+        where = f"from {provider_words(fact.provider)}"
     if fact.status == FactStatus.CONFIRMED:
         where += ", confirmed"
     elif fact.status == FactStatus.OVERRIDDEN:

@@ -54,7 +54,7 @@ export function SignInPage() {
                 type="button"
                 disabled={pending !== null}
                 onClick={() => choose(user)}
-                className="-mx-3 flex w-[calc(100%+1.5rem)] flex-col gap-1 rounded-md px-3 py-2.5 text-left hover:bg-accent disabled:opacity-60 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
+                className="-mx-3 flex w-[calc(100%+1.5rem)] flex-col gap-1 rounded-md px-3 py-2.5 text-left hover:bg-accent disabled:text-disabled sm:flex-row sm:items-center sm:justify-between sm:gap-3"
               >
                 <span className="min-w-0">
                   <span className="block">{user.name}</span>

@@ -7,7 +7,7 @@ function NativeSelect({ className, children, ...props }: ComponentProps<"select"
   return (
     <div className={cn("relative", className)}>
       <select
-        className="h-9 w-full appearance-none rounded-md border border-input bg-card py-1 pr-8 pl-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+        className="h-9 w-full appearance-none rounded-md border border-input bg-card py-1 pr-8 pl-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:border-border disabled:text-disabled"
         {...props}
       >
         {children}

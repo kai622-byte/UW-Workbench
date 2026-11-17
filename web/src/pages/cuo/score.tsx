@@ -26,7 +26,7 @@ const NUMBER_FIELDS: { key: keyof SettingsInput; label: string; group: string }[
   { key: "weight_hit_ratio", label: "Hit ratio", group: "Weights" },
   { key: "points_prefer", label: "Attractive, added", group: "Points per passage" },
   { key: "points_flag", label: "Caution or Adverse, taken off", group: "Points per passage" },
-  { key: "hit_ratio_k", label: "k, quotes at the book average", group: "Hit ratio" },
+  { key: "hit_ratio_k", label: "Pull toward the book average, in quotes", group: "Hit ratio" },
   { key: "hit_ratio_min_quotes", label: "Minimum quotes", group: "Hit ratio" },
 ];
 const GROUPS = ["Weights", "Points per passage", "Hit ratio"];

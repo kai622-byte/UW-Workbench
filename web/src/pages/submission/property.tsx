@@ -1063,7 +1063,7 @@ function InsuredValuesCard({ submission: s }: PanelProps) {
           <p className="text-lg tabular-nums">{formatMoney(s.total_insured_value)}</p>
         ) : (
           <>
-            <p className="text-lg">Unknown</p>
+            <p className="text-lg">unknown</p>
             {/* The topic's own sum knows whether anything was given ("at least $0"). */}
             {(total ? total.given > 0 : Number(s.known_insured_value) > 0) && (
               <Marked kind="waiting" className="text-muted-foreground">

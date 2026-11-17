@@ -467,14 +467,16 @@ function useRuleColumns(version: VersionDetail, canEdit: boolean, onEdit: (rule:
       header: "Name",
       enableHiding: false,
       cell: ({ row }) => (
-        <div>
+        <div className="min-w-32">
           {row.original.name}
           {row.original.origin === "manual" && <div className="text-xs text-faint">By hand</div>}
           {row.original.edited && <div className="text-xs text-faint">Edited</div>}
         </div>
       ),
     }),
-    helper.accessor("rule_set", { header: "Set" }),
+    helper.accessor("rule_set", {
+      header: "Set",
+    }),
     helper.accessor("line", {
       header: "Line",
       cell: ({ getValue }) => {
@@ -485,7 +487,8 @@ function useRuleColumns(version: VersionDetail, canEdit: boolean, onEdit: (rule:
     helper.accessor("wording", {
       header: "In plain words",
       enableSorting: false,
-      cell: ({ getValue }) => <span className="block max-w-md">{getValue()}</span>,
+      // The widest column: the rule itself (Step 3b: it was squeezed to a few words).
+      cell: ({ getValue }) => <span className="block min-w-56 max-w-xl">{getValue()}</span>,
     }),
     helper.accessor("outcome", {
       header: "Result",
