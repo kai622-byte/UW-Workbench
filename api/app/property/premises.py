@@ -53,7 +53,8 @@ def row(location: Location) -> PremisesRow:
     buildings = list(location.buildings)
     years = [b.year_built for b in buildings]
     known_years = [y for y in years if y is not None]
-    stories = [b.stories for b in buildings if b.stories is not None]
+    stories = [b.stories for b in buildings]
+    known_stories = [n for n in stories if n is not None]
     kinds = sorted({str(b.construction_type) for b in buildings if b.construction_type})
     if any(b.construction_type is None for b in buildings):
         kinds.append(UNKNOWN)
@@ -73,6 +74,7 @@ def row(location: Location) -> PremisesRow:
             (
                 Decimal(b.square_feet) if b.square_feet is not None else None,
                 Decimal(b.square_feet or 0),
+                b.square_feet is not None,
             )
             for b in buildings
         ),
@@ -81,7 +83,11 @@ def row(location: Location) -> PremisesRow:
             high=max(known_years) if known_years else None,
             unknown=len(years) - len(known_years),
         ),
-        stories=max(stories) if stories else None,
+        stories=Range(
+            low=min(known_stories) if known_stories else None,
+            high=max(known_stories) if known_stories else None,
+            unknown=len(stories) - len(known_stories),
+        ),
         construction=kinds,
         sprinklered=_sprinklered(location),
         buildings=[BuildingOut.model_validate(b) for b in buildings],
@@ -119,7 +125,7 @@ def _sort_value(r: PremisesRow, sort: PremisesSort) -> Any:
         case "year_built":
             return r.year_built.low
         case "stories":
-            return r.stories
+            return r.stories.high
         case (
             "total"
             | "building_value"

@@ -90,7 +90,7 @@ function Unknown({ children = "unknown" }: { children?: ReactNode }) {
 /** A sum over buildings: the value, or "unknown" with what was given as "at least". */
 function Sum({ sum, compact = false }: { sum: ValueSum; compact?: boolean }) {
   if (sum.value !== null) return <span className="tabular-nums">{formatMoney(sum.value)}</span>;
-  if (Number(sum.at_least) <= 0) return <Unknown />;
+  if (sum.given === 0) return <Unknown />;
   return (
     <span className="tabular-nums">
       <Unknown>{compact ? "≥ " : "at least "}</Unknown>
@@ -101,7 +101,7 @@ function Sum({ sum, compact = false }: { sum: ValueSum; compact?: boolean }) {
 
 function sumText(sum: ValueSum): string {
   if (sum.value !== null) return formatMoney(sum.value);
-  return Number(sum.at_least) > 0 ? `at least ${formatMoney(sum.at_least)}` : "unknown";
+  return sum.given > 0 ? `at least ${formatMoney(sum.at_least)}` : "unknown";
 }
 
 const compact = new Intl.NumberFormat("en-US", {
@@ -114,7 +114,7 @@ const compact = new Intl.NumberFormat("en-US", {
 /** A sum in few characters, for the tip of a bar: "$18.3M", "≥ $6.1M", "unknown". */
 function shortSum(sum: ValueSum): string {
   if (sum.value !== null) return compact.format(Number(sum.value));
-  return Number(sum.at_least) > 0 ? `≥ ${compact.format(Number(sum.at_least))}` : "value unknown";
+  return sum.given > 0 ? `≥ ${compact.format(Number(sum.at_least))}` : "value unknown";
 }
 
 function Loading({ what }: { what: string }) {
@@ -432,7 +432,7 @@ function premisesColumns(open: string, onOpen: (id: string) => void) {
         const v = getValue();
         return (
           <span className="block text-right tabular-nums">
-            {v.value !== null ? formatNumber(v.value) : v.unknown && Number(v.at_least) > 0 ? (
+            {v.value !== null ? formatNumber(v.value) : v.given > 0 ? (
               <>
                 <Unknown>≥ </Unknown>
                 {formatNumber(v.at_least)}
@@ -449,11 +449,17 @@ function premisesColumns(open: string, onOpen: (id: string) => void) {
       header: "Year built",
       cell: ({ row }) => yearText(row.original),
     }),
-    premisesHelper.accessor("stories", {
+    premisesHelper.accessor((r) => r.stories.high, {
+      id: "stories",
       header: "Stories",
-      cell: ({ getValue }) => {
-        const v = getValue();
-        return <span className="block text-right tabular-nums">{v === null ? <Unknown /> : v}</span>;
+      cell: ({ row }) => {
+        const v = row.original.stories;
+        return (
+          <span className="block text-right whitespace-nowrap tabular-nums">
+            {v.high === null ? <Unknown /> : v.high}
+            {v.high !== null && v.unknown > 0 && <Unknown>, {v.unknown} unknown</Unknown>}
+          </span>
+        );
       },
     }),
     premisesHelper.accessor((r) => r.construction.join(","), {
@@ -525,13 +531,19 @@ function PremisesPanel({ submission: s, can, onChanged }: PanelProps) {
   }
 
   async function exportRows(): Promise<string[][]> {
-    const all = await api.premises(s.id, { ...query, page: 1, page_size: 500 });
+    // Every matching premises, a page at a time.
+    const rows: PremisesRow[] = [];
+    for (let next = 1; ; next++) {
+      const part = await api.premises(s.id, { ...query, page: next, page_size: 500 });
+      rows.push(...part.rows);
+      if (part.rows.length === 0 || rows.length >= part.matched) break;
+    }
     const money = (v: ValueSum) => v.value ?? (v.unknown ? "unknown" : "");
     return [
       ["Premises", "Street", "City", "State", "Postal code", "Insured value", "Building", "Contents",
         "Business income", "Area (sq ft)", "Year built", "Stories", "Construction", "Sprinklered",
         "Buildings"], // prettier-ignore
-      ...all.rows.map((r) => [
+      ...rows.map((r) => [
         String(r.number),
         r.street,
         r.city,
@@ -543,7 +555,7 @@ function PremisesPanel({ submission: s, can, onChanged }: PanelProps) {
         money(r.business_income_value),
         money(r.square_feet),
         r.year_built.low === null ? "unknown" : r.year_built.low === r.year_built.high ? String(r.year_built.low) : `${r.year_built.low}-${r.year_built.high}`,
-        r.stories === null ? "unknown" : String(r.stories),
+        r.stories.high === null ? "unknown" : `${r.stories.high}${r.stories.unknown ? ` (${r.stories.unknown} unknown)` : ""}`,
         r.construction.join("; ") || "unknown",
         r.sprinklered,
         String(r.buildings.length),
@@ -734,7 +746,10 @@ function PremisesBuildings({
                   <span className="tabular-nums text-foreground">{formatMoney(b.total_insured_value)}</span>
                 ) : (
                   <Marked kind="waiting">
-                    unknown{Number(b.known_insured_value) > 0 ? `, at least ${formatMoney(b.known_insured_value)}` : ""}
+                    unknown
+                    {[b.building_value, b.contents_value, b.business_income_value].some((v) => v !== null)
+                      ? `, at least ${formatMoney(b.known_insured_value)}`
+                      : ""}
                   </Marked>
                 )}
               </span>
@@ -859,11 +874,8 @@ function BuildingValue({
 
 // -- hazard and crime grades -------------------------------------------------------------------
 
-const atOrAbove = (grade: GradeLevel | null, floor: GradeLevel) =>
-  grade !== null && GRADE_LEVELS.indexOf(grade) >= GRADE_LEVELS.indexOf(floor);
-
 function GradeCardView({ card, grades }: { card: GradeCard; grades: Grades }) {
-  const where = grades.by_premises.filter((p) => card.highest && p.grades[card.subject] === card.highest);
+  const where = grades.by_premises.filter((p) => card.at_highest_premises.includes(p.number));
   return (
     <Card>
       <CardHeader className="flex flex-row items-baseline justify-between gap-2">
@@ -1002,9 +1014,8 @@ GradesPanel.queries = (id: string) => [gradesQuery(id)];
 function InsuredValuesCard({ submission: s }: PanelProps) {
   const found = useQuery(gradesQuery(s.id));
   const buildings = s.locations.reduce((n, l) => n + l.buildings.length, 0);
-  const high = (found.data?.cards ?? []).filter((c) => c.kind === "hazard" && atOrAbove(c.highest, "high"));
-  const affected = (subject: string) =>
-    (found.data?.by_premises ?? []).filter((p) => atOrAbove(p.grades[subject] ?? null, "high")).length;
+  const high = found.data?.high_perils ?? [];
+  const total = useQuery(valuesQuery(s.id)).data?.measures?.total.sum;
   return (
     <Card>
       <CardHeader className="flex flex-row items-baseline justify-between gap-2">
@@ -1019,7 +1030,8 @@ function InsuredValuesCard({ submission: s }: PanelProps) {
         ) : (
           <>
             <p className="text-lg">Unknown</p>
-            {Number(s.known_insured_value) > 0 && (
+            {/* The topic's own sum knows whether anything was given ("at least $0"). */}
+            {(total ? total.given > 0 : Number(s.known_insured_value) > 0) && (
               <Marked kind="waiting" className="text-muted-foreground">
                 At least {formatMoney(s.known_insured_value)}: some values were not given
               </Marked>
@@ -1035,9 +1047,9 @@ function InsuredValuesCard({ submission: s }: PanelProps) {
               {high.map((c) => (
                 <li key={c.subject}>
                   <Link to="?topic=grades" className="link">
-                    {SUBJECT_WORD[c.subject]}: {GRADE_WORD[c.highest!].toLowerCase()}
+                    {SUBJECT_WORD[c.subject]}: {GRADE_WORD[c.highest].toLowerCase()}
                   </Link>{" "}
-                  at {plural(affected(c.subject), "premises", "premises")}
+                  at {plural(c.premises, "premises", "premises")}
                 </li>
               ))}
             </ul>
@@ -1054,7 +1066,7 @@ function InsuredValuesCard({ submission: s }: PanelProps) {
     </Card>
   );
 }
-InsuredValuesCard.queries = (id: string) => [gradesQuery(id)];
+InsuredValuesCard.queries = (id: string) => [gradesQuery(id), valuesQuery(id)];
 
 // -- registration ----------------------------------------------------------------------------
 

@@ -79,24 +79,39 @@ def given_of(building: Building, measure: Measure) -> Decimal:
     return measure_of(building, measure) or Decimal(0)
 
 
-def value_sum(values: Iterable[tuple[Decimal | None, Decimal]]) -> ValueSum:
-    """Sum (value, given) pairs: known only when every value is known."""
+def value_sum(values: Iterable[tuple[Decimal | None, Decimal, bool]]) -> ValueSum:
+    """Sum (value, what was given, whether anything was given) per building: known only
+    when there is at least one building and every value is known."""
     known = True
-    at_least = Decimal(0)
+    count = 0
+    given = 0
     unknown = 0
+    at_least = Decimal(0)
     total = Decimal(0)
-    for value, given in values:
-        at_least += given
+    for value, part, gave in values:
+        count += 1
+        at_least += part
+        given += gave
         if value is None:
             known = False
             unknown += 1
         else:
             total += value
-    return ValueSum(value=total if known else None, at_least=at_least, unknown=unknown)
+    return ValueSum(
+        value=total if known and count else None, at_least=at_least, unknown=unknown, given=given
+    )
+
+
+def gave_any(building: Building, measure: Measure) -> bool:
+    if measure == "total":
+        return any(getattr(building, name) is not None for name in PARTS.values())
+    return measure_of(building, measure) is not None
 
 
 def sum_of(buildings: Iterable[Building], measure: Measure) -> ValueSum:
-    return value_sum((measure_of(b, measure), given_of(b, measure)) for b in buildings)
+    return value_sum(
+        (measure_of(b, measure), given_of(b, measure), gave_any(b, measure)) for b in buildings
+    )
 
 
 def _average(values: list[Decimal | None]) -> tuple[Decimal | None, int, int]:

@@ -14,11 +14,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import activity
-from app.enums import Grade, OutsideSource
+from app.enums import Grade, GradeKind, OutsideSource
 from app.models import LocationGrade, OutsideDataResult, Submission, User
 from app.outside import sources
 from app.outside.location_grades import CRIMES, GRADES, HAZARDS, kind_of
-from app.property.schemas import GradeCard, GradesOut, PremisesGrades
+from app.property.schemas import GradeCard, GradesOut, HighPeril, PremisesGrades
 from app.property.values import address, has_property
 
 SOURCE = OutsideSource.LOCATION_GRADES
@@ -33,10 +33,12 @@ def request(db: Session, submission: Submission, user: User | None) -> OutsideDa
     found = sources().get(SOURCE)
     if found is None:
         raise Refused("The hazard and crime grades source is not connected")
+    if not has_property(submission):
+        raise Refused("The submission has no property line")
     if not submission.locations:
         raise Refused("The submission has no premises to grade")
     result = found.fetch(db, submission, user)
-    graded = len((result.payload or {}).get("locations", []))
+    graded = sum(1 for e in (result.payload or {}).get("locations", []) if e.get("grades"))
     activity.record(
         db,
         organisation_id=submission.organisation_id,
@@ -120,8 +122,25 @@ def grades(db: Session, submission: Submission) -> GradesOut:
                 at_highest=spread[highest] if highest else 0,
                 spread={grade: spread.get(grade, 0) for grade in GRADES},
                 not_graded=len(locations) - len(found),
+                at_highest_premises=[
+                    loc.number
+                    for loc in locations
+                    if highest and by_location.get(loc.id, {}).get(subject) == highest
+                ],
             )
         )
+    high = GRADES.index(Grade.HIGH)
+    high_perils = [
+        HighPeril(
+            subject=card.subject,
+            highest=card.highest,
+            premises=sum(n for grade, n in card.spread.items() if GRADES.index(grade) >= high),
+        )
+        for card in cards
+        if card.kind == GradeKind.HAZARD
+        and card.highest is not None
+        and GRADES.index(card.highest) >= high
+    ]
     requester = (
         db.scalar(
             select(User.name).where(
@@ -140,6 +159,7 @@ def grades(db: Session, submission: Submission) -> GradesOut:
             "requested_by": requester,
             "fetches": _fetches(db, submission),
             "cards": cards,
+            "high_perils": high_perils,
             "by_premises": [
                 PremisesGrades(
                     location_id=loc.id,

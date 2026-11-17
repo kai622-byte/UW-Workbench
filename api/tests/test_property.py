@@ -246,7 +246,9 @@ def test_the_premises_route_filters_through_the_api(
                        headers=headers).json()  # fmt: skip
     assert [r["number"] for r in found["rows"]] == [3, 1]
     # Money travels as strings; an unknown total as null, with what was given.
-    assert found["rows"][1]["total"] == {"value": None, "at_least": "1800000.00", "unknown": 1}
+    assert found["rows"][1]["total"] == {
+        "value": None, "at_least": "1800000.00", "unknown": 1, "given": 2,
+    }  # fmt: skip
 
 
 # -- a submission without property ---------------------------------------------------
@@ -272,7 +274,7 @@ def test_a_submission_without_property_shows_no_values_and_no_error(
     assert values.json()["has_property"] is False
     assert values.json()["buildings"] == 0
     assert values.json()["measures"]["total"]["sum"] == {
-        "value": "0", "at_least": "0", "unknown": 0,
+        "value": None, "at_least": "0", "unknown": 0, "given": 0,
     }  # fmt: skip
     built = client.get(f"{base}/construction", headers=headers).json()
     assert built["buildings"] == 0 and built["construction"] == []
@@ -388,3 +390,89 @@ def test_the_seed_fetched_grades_for_property_in_review(db: Session) -> None:
             )
         ).all()
         assert len(results) == 1 and results[0].synthetic
+
+
+# -- Codex round 1 -----------------------------------------------------------------------
+
+
+def test_a_property_submission_with_no_buildings_has_an_unknown_total(book: Book) -> None:
+    for location in list(book.submission.locations):
+        for building in list(location.buildings):
+            book.db.delete(building)
+        book.db.flush()
+        book.db.delete(location)
+    book.db.flush()
+    book.db.expire(book.submission, ["locations"])
+    out = insured_values(book.submission)
+    assert out.measures["total"].sum.value is None
+    assert out.measures["total"].average is None
+
+
+def test_zero_given_shows_at_least_zero_and_nothing_given_shows_unknown(book: Book) -> None:
+    building = next(
+        b for loc in book.submission.locations if loc.number == 3 for b in loc.buildings
+    )
+    building.building_value, building.contents_value = Decimal(0), Decimal(0)
+    building.business_income_value = None
+    book.db.flush()
+    third = premises(book.submission, Filters(state="FL")).rows[-1]
+    assert third.number == 3
+    assert (third.total.value, third.total.at_least, third.total.given) == (None, Decimal(0), 1)
+    building.building_value = building.contents_value = None
+    book.db.flush()
+    third = premises(book.submission, Filters(state="FL")).rows[-1]
+    assert (third.total.value, third.total.given) == (None, 0)
+
+
+def test_stories_not_given_are_counted(book: Book) -> None:
+    first = premises(book.submission, Filters()).rows[0]
+    assert (first.stories.low, first.stories.high, first.stories.unknown) == (1, 2, 0)
+    third = next(r for r in premises(book.submission, Filters()).rows if r.number == 3)
+    assert (third.stories.high, third.stories.unknown) == (None, 1)
+
+
+def test_an_incomplete_address_gets_no_grade(book: Book) -> None:
+    location = next(loc for loc in book.submission.locations if loc.number == 2)
+    location.street = ""
+    book.db.flush()
+    result = grades.request(book.db, book.submission, _person(book.db, RoleKey.UNDERWRITER))
+    stored = book.db.scalars(
+        select(LocationGrade).where(LocationGrade.result_id == result.id)
+    ).all()
+    assert {g.location_id for g in stored} == {
+        loc.id for loc in book.submission.locations if loc.number != 2
+    }
+    entry = next(e for e in (result.payload or {})["locations"] if e["number"] == 2)
+    assert entry["grades"] == {} and entry["not_graded"] == "address incomplete"
+    out = grades.grades(book.db, book.submission)
+    assert all(card.not_graded == 1 for card in out.cards)
+
+
+def test_a_submission_without_a_property_line_cannot_fetch_grades(
+    book: Book, client: TestClient, sign_in: SignIn
+) -> None:
+    book.submission.lines = [line for line in book.submission.lines if line != Line.PROPERTY]
+    book.db.flush()
+    headers = sign_in("priya")
+    detail = client.get(f"/api/submissions/{book.submission.id}", headers=headers).json()
+    assert "request_location_grades" not in [a["name"] for a in detail["allowed_actions"]]
+    url = f"/api/submissions/{book.submission.id}/property/grades"
+    assert client.post(url, headers=headers).status_code == 409
+    # Its premises are still listed.
+    assert len(client.get(f"/api/submissions/{book.submission.id}/property/premises",
+                          headers=headers).json()["rows"]) == 3  # fmt: skip
+
+
+def test_the_api_names_the_perils_graded_high(book: Book) -> None:
+    grades.request(book.db, book.submission, _person(book.db, RoleKey.UNDERWRITER))
+    out = grades.grades(book.db, book.submission)
+    order = list(Grade)
+    expected = {
+        c.subject: sum(n for g, n in c.spread.items() if order.index(g) >= order.index(Grade.HIGH))
+        for c in out.cards
+        if c.kind == "hazard" and c.highest and order.index(c.highest) >= order.index(Grade.HIGH)
+    }
+    assert {p.subject: p.premises for p in out.high_perils} == expected
+    assert expected, "the Florida premises should lean high on some peril"
+    for card in out.cards:
+        assert len(card.at_highest_premises) == card.at_highest

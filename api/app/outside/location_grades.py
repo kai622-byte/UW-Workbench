@@ -105,6 +105,15 @@ def _grade_location(street: str, city: str, state: str, postal_code: str) -> dic
     }
 
 
+ADDRESS_PARTS = ("street", "city", "state", "postal_code")
+
+
+def complete(location: Location) -> bool:
+    """Whether the address can be graded: every part given. An address read only in part
+    gets no grade, never one made up from what is there."""
+    return all(str(getattr(location, part) or "").strip() for part in ADDRESS_PARTS)
+
+
 def _address(location: Location) -> dict[str, Any]:
     return {
         "number": location.number,
@@ -129,10 +138,14 @@ class LocationGrades:
         answered = [
             {
                 **_address(loc),
-                "grades": _grade_location(loc.street, loc.city, loc.state, loc.postal_code),
+                "grades": _grade_location(loc.street, loc.city, loc.state, loc.postal_code)
+                if complete(loc)
+                else {},
+                **({} if complete(loc) else {"not_graded": "address incomplete"}),
             }
             for loc in locations
         ]
+        graded = any(entry["grades"] for entry in answered)
         result = OutsideDataResult(
             organisation_id=submission.organisation_id,
             submission_id=submission.id,
@@ -142,7 +155,7 @@ class LocationGrades:
             connector_version=self.version,
             requested_by_user_id=user.id if user else None,
             requested_at=datetime.now(UTC),
-            status=OutsideStatus.RETURNED if answered else OutsideStatus.NO_MATCH,
+            status=OutsideStatus.RETURNED if graded else OutsideStatus.NO_MATCH,
             payload={"locations": answered},
             synthetic=self.synthetic,
         )

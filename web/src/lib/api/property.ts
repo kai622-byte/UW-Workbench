@@ -21,6 +21,8 @@ export interface ValueSum {
   value: string | null;
   at_least: string;
   unknown: number;
+  /** Buildings that gave anything towards it: "at least $0" when some gave zero. */
+  given: number;
 }
 
 export interface PremisesValue {
@@ -98,7 +100,8 @@ export interface PremisesRow {
   business_income_value: ValueSum;
   square_feet: ValueSum;
   year_built: Range;
-  stories: number | null;
+  /** Low to high (the tallest is `high`), with how many are unknown. */
+  stories: Range;
   construction: string[];
   sprinklered: Sprinklered;
   buildings: Building[];
@@ -137,6 +140,15 @@ export interface GradeCard {
   at_highest: number;
   spread: Record<GradeLevel, number>;
   not_graded: number;
+  /** The premises at the highest grade, by number. */
+  at_highest_premises: number[];
+}
+
+/** A peril graded high or very high somewhere, as the API works it out. */
+export interface HighPeril {
+  subject: string;
+  highest: GradeLevel;
+  premises: number;
 }
 
 export interface PremisesGrades {
@@ -158,6 +170,7 @@ export interface Grades {
   requested_by: string | null;
   fetches: number;
   cards: GradeCard[];
+  high_perils: HighPeril[];
   by_premises: PremisesGrades[];
 }
 

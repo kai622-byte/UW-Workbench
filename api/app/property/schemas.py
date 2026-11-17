@@ -25,6 +25,9 @@ class ValueSum(BaseModel):
     value: Decimal | None
     at_least: Decimal
     unknown: int
+    # Buildings that gave anything towards it: "at least $0" when some gave zero, plain
+    # "unknown" when none gave anything. A sum over no buildings is unknown, never zero.
+    given: int
 
 
 class PremisesValue(BaseModel):
@@ -108,7 +111,7 @@ class PremisesRow(BaseModel):
     business_income_value: ValueSum
     square_feet: ValueSum
     year_built: Range
-    stories: int | None  # the tallest building, if any gave its stories
+    stories: Range  # low to high (the tallest is `high`), with how many are unknown
     construction: list[str]  # the types among its buildings, "unknown" included
     sprinklered: Sprinklered
     buildings: list[BuildingOut]
@@ -133,6 +136,16 @@ class GradeCard(BaseModel):
     at_highest: int
     spread: dict[Grade, int]
     not_graded: int  # premises with no grade from the latest fetch
+    # The premises at the highest grade, by number.
+    at_highest_premises: list[int]
+
+
+class HighPeril(BaseModel):
+    """A peril graded high or very high somewhere, for the overview."""
+
+    subject: GradeSubject
+    highest: Grade
+    premises: int  # premises graded high or very high for it
 
 
 class PremisesGrades(BaseModel):
@@ -154,4 +167,5 @@ class GradesOut(BaseModel):
     requested_by: str | None = None
     fetches: int = 0
     cards: list[GradeCard] = []
+    high_perils: list[HighPeril] = []
     by_premises: list[PremisesGrades] = []
