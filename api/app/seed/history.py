@@ -106,6 +106,10 @@ def run(context: SeedContext) -> None:
             )
             db.add(location)
             db.flush()
+            values += [
+                ("location", location.id, field, value)
+                for field, value in loc.address.model_dump(exclude_none=True).items()
+            ]
             for b in loc.buildings:
                 building = Building(
                     organisation_id=org_id, location_id=location.id, **b.model_dump()

@@ -83,6 +83,7 @@ export interface ExposureRow {
   value: string;
   lacking: number;
   queue: QueueParams;
+  lacking_queue: QueueParams;
 }
 
 export interface PortfolioExposures {
@@ -92,6 +93,7 @@ export interface PortfolioExposures {
   submissions: number;
   value: string;
   lacking: number;
+  lacking_queue: QueueParams;
   not_applicable: number;
   applies_to: Line | null;
   synthetic: number;
@@ -133,6 +135,7 @@ export interface PortfolioTeam {
 export interface TeamMonth {
   month: string;
   total: number;
+  queue: QueueParams;
   by_tier: PortfolioCount[];
 }
 

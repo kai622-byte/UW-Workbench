@@ -247,6 +247,9 @@ export interface QueueQuery {
   open?: boolean;
   outcome?: string;
   reached?: string;
+  and_line?: string;
+  and_state?: string;
+  lacking?: string;
   sort?: string;
   order?: "asc" | "desc";
   page?: number;

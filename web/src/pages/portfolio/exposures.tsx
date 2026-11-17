@@ -176,7 +176,11 @@ function Breakdown({
                   </TableCell>
                   {counted && (
                     <TableCell className="text-right tabular-nums">
-                      {r.lacking ? formatNumber(r.lacking) : <span className="text-faint">none</span>}
+                      {r.lacking ? (
+                        <CountLink bar={bar} queue={r.lacking_queue} count={r.lacking} label={`lacking ${e.label.toLowerCase()}, ${r.label}`} />
+                      ) : (
+                        <span className="text-faint">none</span>
+                      )}
                     </TableCell>
                   )}
                 </TableRow>

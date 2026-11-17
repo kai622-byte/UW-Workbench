@@ -29,7 +29,7 @@ import { ReasonLists, ScoreWords, TIER_WORDS, TierWords, wholeScore } from "./su
  * with the others. */
 const PORTFOLIO_KEYS = [
   "effective_from", "effective_to", "producer", "segment", "state", "triaged", "open",
-  "outcome", "reached", "stage",
+  "outcome", "reached", "stage", "and_line", "and_state", "lacking",
 ] as const; // prettier-ignore
 
 function portfolioWords(key: (typeof PORTFOLIO_KEYS)[number], value: string): string {
@@ -54,6 +54,12 @@ function portfolioWords(key: (typeof PORTFOLIO_KEYS)[number], value: string): st
       return `Reached ${label(value).toLowerCase()}`;
     case "stage":
       return `Stage: ${label(value).toLowerCase()}`;
+    case "and_line":
+      return `Also requests ${label(value).toLowerCase()}`;
+    case "and_state":
+      return value === "unknown" ? "Governing state unknown" : `Also written in ${value}`;
+    case "lacking":
+      return `Lacking ${label(value).toLowerCase()}`;
   }
 }
 
@@ -278,6 +284,9 @@ export function WorkQueuePage() {
     outcome: get("outcome"),
     reached: get("reached"),
     stage: get("stage"),
+    and_line: get("and_line"),
+    and_state: get("and_state"),
+    lacking: get("lacking"),
   };
   const filters = useQuery({ queryKey: ["queue-filters"], queryFn: api.queueFilters });
   const industries = useQuery({ queryKey: ["industry-types"], queryFn: api.industryTypes });

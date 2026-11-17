@@ -61,6 +61,17 @@ SCORE_STATE_LABELS: dict[str, str] = {
 NOT_TRIAGED: Queue = {"triaged": "false"}
 
 
+def row_queue(f: filters.PortfolioFilters, key: str, value: str) -> Queue:
+    """The queue filter for a row of a breakdown. A submission has several lines and
+    states, so a line or state row narrows the bar's own (`and_line`, `and_state`)
+    rather than replacing it."""
+    if key == "line" and f.line and f.line.value != value:
+        return {"and_line": value}
+    if key == "state" and f.state and f.state != value:
+        return {"and_state": value}
+    return {key: value}
+
+
 def rate(part: int, whole: int) -> Decimal | None:
     if not whole:
         return None
@@ -240,6 +251,8 @@ def exposures(
     entries = read(db, organisation_id, f)
     label, money, line = MEASURES[measure]
     applies = [e for e in entries if line is None or line in e.lines]
+    # Submissions and bound policies are never missing; the other measures can be.
+    lack: Queue = {} if measure in ("submissions", "bound") else {"lacking": measure}
     lacking = [e for e in applies if _value(e, measure) is None]
 
     def rows(keys_of: Callable[[Entry], list[tuple[str, str]]], name: str) -> list[ExposureRow]:
@@ -267,7 +280,8 @@ def exposures(
                         for e in members
                         if (line is None or line in e.lines) and _value(e, measure) is None
                     ),
-                    queue={name: key},
+                    queue=row_queue(f, name, key),
+                    lacking_queue={**row_queue(f, name, key), **lack},
                 )
             )
         # Largest first; "unknown" always last.
@@ -281,6 +295,7 @@ def exposures(
         submissions=len(entries),
         value=sum((v for e in applies for v in [_value(e, measure)] if v is not None), Decimal(0)),
         lacking=len(lacking),
+        lacking_queue=lack,
         not_applicable=len(entries) - len(applies),
         applies_to=line,
         synthetic=sum(1 for e in entries if e.synthetic),
@@ -320,7 +335,7 @@ def targets_view(
     period = {"effective_from": f"{year}-01-01", "effective_to": f"{year}-12-31"}
 
     def row(dimension: TargetDimension, key: str, label: str, members: list[Entry]) -> MixRow:
-        queue = {**period, dimension.value: key}
+        queue = {**period, **row_queue(f, dimension.value, key)}
         return MixRow(
             dimension=dimension,
             key=key,
@@ -443,6 +458,7 @@ def months(db: Session, organisation_id: uuid.UUID, f: filters.PortfolioFilters)
             MonthRow(
                 month=month,
                 total=len(members),
+                queue=period,
                 by_tier=[
                     Count(
                         key=key,

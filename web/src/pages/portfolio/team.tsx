@@ -161,19 +161,22 @@ function Months({ bar, row, name }: { bar: PortfolioQuery; row: TeamRow; name: s
             {months.data.map((m) => (
               <TableRow key={m.month}>
                 <TableCell className="tabular-nums">{m.month}</TableCell>
-                <TableCell className="text-right tabular-nums">{m.total}</TableCell>
+                <TableCell className="text-right">
+                  <CountLink
+                    bar={bar}
+                    queue={{ ...row.queue, ...m.queue }}
+                    count={m.total}
+                    label={`submissions effective in ${m.month} for ${name}`}
+                  />
+                </TableCell>
                 {m.by_tier.map((c) => (
                   <TableCell key={c.key} className="text-right">
-                    {c.count ? (
-                      <CountLink
-                        bar={bar}
-                        queue={{ ...row.queue, ...c.queue }}
-                        count={c.count}
-                        label={`${c.label} in ${m.month} for ${name}`}
-                      />
-                    ) : (
-                      <span className="text-faint">0</span>
-                    )}
+                    <CountLink
+                      bar={bar}
+                      queue={{ ...row.queue, ...c.queue }}
+                      count={c.count}
+                      label={`${c.label} in ${m.month} for ${name}`}
+                    />
                   </TableCell>
                 ))}
               </TableRow>

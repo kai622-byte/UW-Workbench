@@ -29,7 +29,7 @@ from app.models import (
     UserRole,
 )
 from app.portfolio import filters as portfolio_filters
-from app.portfolio.filters import OutcomeFilter
+from app.portfolio.filters import LackingFilter, OutcomeFilter
 from app.rules.industry import current_appetite_version
 from app.schemas import (
     ActivityEventOut,
@@ -133,6 +133,9 @@ class QueueFilterParams:
     open: bool = False
     outcome: OutcomeFilter | None = None
     reached: Stage | None = None
+    and_line: Line | None = None
+    and_state: str | None = None
+    lacking: LackingFilter | None = None
 
 
 QueueFilterQuery = Annotated[QueueFilterParams, Depends()]
@@ -177,6 +180,9 @@ def _filters(db: Session, user: User, f: QueueFilterParams) -> list[ColumnElemen
             open=f.open,
             outcome=f.outcome,
             reached=f.reached,
+            and_line=f.and_line,
+            and_state=f.and_state,
+            lacking=f.lacking,
         ),
     )
     return conditions

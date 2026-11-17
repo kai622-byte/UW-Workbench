@@ -321,31 +321,48 @@ def _queue_total(
     return total
 
 
+BARS: list[dict[str, str]] = [
+    {"effective_from": (TODAY - timedelta(days=365)).isoformat()},
+    # Bar filters that rows of the same kind would otherwise replace (Codex, round 1).
+    {"line": "general_liability", "state": "TX"},
+    {"tier": "attractive", "stage": "triaged"},
+    {"open": "true", "industry_type": "unknown"},
+]
+
+
+@pytest.mark.parametrize("bar", BARS, ids=["period", "line-state", "tier-stage", "open-unknown"])
 def test_every_count_opens_exactly_its_submissions_in_the_queue(
-    client: TestClient, sign_in: SignIn
+    client: TestClient, sign_in: SignIn, bar: dict[str, str]
 ) -> None:
     headers = sign_in("constance")
-    bar = {"effective_from": (TODAY - timedelta(days=365)).isoformat()}
 
     def get(path: str, **more: Any) -> Any:
-        return client.get(f"/api/portfolio/{path}", headers=headers, params={**bar, **more}).json()
+        response = client.get(f"/api/portfolio/{path}", headers=headers, params={**bar, **more})
+        assert response.status_code == 200, response.text
+        return response.json()
 
     checked = 0
 
     def check(count: int, extra: dict[str, str]) -> None:
         nonlocal checked
+        if count == 0:  # a zero is not a link: there is nothing to open
+            return
         assert _queue_total(client, headers, bar, extra) == count, extra
         checked += 1
 
     overview = get("overview")
-    assert overview["total"] > 0 and overview["synthetic"] > 0
     check(overview["total"], {})
     for group in ("flow", "now", "by_tier", "by_score_state"):
         for c in overview[group]:
             check(c["count"], c["queue"])
-    exposures = get("exposures", measure="submissions")
-    for r in exposures["by_state"] + exposures["by_industry_type"]:
-        check(r["submissions"], r["queue"])
+    for measure in ("submissions", "annual_payroll", "total_insured_value", "vehicles"):
+        exposures = get("exposures", measure=measure)
+        if measure != "submissions":
+            check(exposures["lacking"], exposures["lacking_queue"])
+        for r in exposures["by_state"] + exposures["by_industry_type"]:
+            check(r["submissions"], r["queue"])
+            if measure != "submissions":
+                check(r["lacking"], r["lacking_queue"])
     bound = get("exposures", measure="bound")
     for r in bound["by_state"]:
         check(int(Decimal(r["value"])), {**r["queue"], "outcome": "bound"})
@@ -362,11 +379,36 @@ def test_every_count_opens_exactly_its_submissions_in_the_queue(
     for r in get("mix", year=TODAY.year)["rows"]:
         check(r["submissions"], r["submissions_queue"])
         check(r["bound"], r["bound_queue"])
-    first = next(r for r in team["rows"] if r["underwriter"])
-    for month in get("team/months", underwriter_id=first["underwriter"]["id"])[:3]:
-        for c in month["by_tier"]:
-            check(c["count"], {**first["queue"], **c["queue"]})
-    assert checked > 100
+    for row in team["rows"][:2]:
+        own = (
+            {"underwriter_id": row["underwriter"]["id"]}
+            if row["underwriter"]
+            else {"unassigned": "true"}
+        )
+        for month in get("team/months", **own)[:3]:
+            check(month["total"], {**row["queue"], **month["queue"]})
+            for c in month["by_tier"]:
+                check(c["count"], {**row["queue"], **c["queue"]})
+    assert checked > 10
+
+
+def test_lacking_matches_the_constructed_book(
+    client: TestClient, sign_in: SignIn, book: Book
+) -> None:
+    book.add(revenue=None)
+    book.add(lines=(Line.PROPERTY,))  # no buildings: no insured value
+    book.add(lines=(Line.COMMERCIAL_AUTO,))  # no vehicles
+    book.add()
+    headers = sign_in("constance")
+    bar = {"broker_id": str(book.broker.id)}
+    for measure, lacking in (
+        ("annual_revenue", 1), ("total_insured_value", 1), ("vehicles", 1), ("premises", 4),
+    ):  # fmt: skip
+        e = client.get(
+            "/api/portfolio/exposures", headers=headers, params={**bar, "measure": measure}
+        ).json()
+        assert e["lacking"] == lacking, measure
+        assert _queue_total(client, headers, bar, e["lacking_queue"]) == lacking, measure
 
 
 def test_the_cuo_sets_a_target_and_sees_the_mix_against_it(

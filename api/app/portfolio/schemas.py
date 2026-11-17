@@ -82,6 +82,7 @@ class ExposureRow(BaseModel):
     # Submissions in this row the measure applies to but that lack it.
     lacking: int
     queue: Queue
+    lacking_queue: Queue
 
 
 class ExposuresOut(BaseModel):
@@ -92,6 +93,7 @@ class ExposuresOut(BaseModel):
     value: Decimal
     # The measure applies but the value is missing.
     lacking: int
+    lacking_queue: Queue
     # The measure does not apply: the submission does not request the line it belongs to.
     not_applicable: int
     applies_to: Line | None
@@ -135,6 +137,7 @@ class TeamOut(BaseModel):
 class MonthRow(BaseModel):
     month: str  # YYYY-MM, by effective date
     total: int
+    queue: Queue
     by_tier: list[Count]
 
 

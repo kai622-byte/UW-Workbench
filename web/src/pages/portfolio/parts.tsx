@@ -25,6 +25,9 @@ export function CountLink({
   label: string;
   className?: string;
 }) {
+  // Nothing to open. (Under a bar filter that excludes the row, the row's own filter
+  // could otherwise open submissions the bar left out.)
+  if (count === 0) return <span className={cn("tabular-nums text-faint", className)}>0</span>;
   return (
     <Link
       to={queueLink(bar, queue)}

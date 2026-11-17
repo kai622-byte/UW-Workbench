@@ -32,7 +32,17 @@ from sqlalchemy import ColumnElement, and_, cast, exists, false, func, not_, or_
 from sqlalchemy.orm import Session, aliased
 
 from app.enums import Line, OutcomeKind, ScoreState, Stage, Tier
-from app.models import ActivityEvent, Insured, Outcome, Score, SicMapping, Submission
+from app.models import (
+    ActivityEvent,
+    Building,
+    Insured,
+    Location,
+    Outcome,
+    Score,
+    SicMapping,
+    Submission,
+    VehicleGroup,
+)
 from app.rules.industry import current_appetite_version
 from app.workflow import OPEN_STAGES
 
@@ -56,6 +66,9 @@ ENDINGS: tuple[Stage, ...] = (
 )
 
 OutcomeFilter = Literal["quoted", "bound", "lost", "withdrawn"]
+LackingFilter = Literal[
+    "annual_revenue", "annual_payroll", "total_insured_value", "vehicles", "premises"
+]  # fmt: skip
 
 
 @dataclass
@@ -81,9 +94,14 @@ class PortfolioFilters:
     triaged: bool | None = None
     stage: Stage | None = None
     open: bool = False
-    # Not on the bar: the portfolio's links add them to open what a count counted.
+    # Not on the bar: the portfolio's links add them to open what a count counted. A row
+    # for a line or state adds `and_line` or `and_state`, so it narrows the bar's own
+    # line or state instead of replacing it (a submission has several of each).
     outcome: OutcomeFilter | None = None
     reached: Stage | None = None
+    and_line: Line | None = None
+    and_state: str | None = None
+    lacking: LackingFilter | None = None
 
 
 def later_than(stage: Stage) -> tuple[Stage, ...]:
@@ -100,6 +118,7 @@ def reached_condition(stage: Stage) -> ColumnElement[bool]:
     later = [s.value for s in later_than(stage)]
     logged = exists(
         select(ActivityEvent.id).where(
+            ActivityEvent.organisation_id == Submission.organisation_id,
             ActivityEvent.submission_id == Submission.id,
             ActivityEvent.action == "submission.stage_changed",
             ActivityEvent.details["to_stage"].astext.in_(later),
@@ -108,7 +127,14 @@ def reached_condition(stage: Stage) -> ColumnElement[bool]:
     parts = [Submission.stage.in_(later), logged]
     if stage in PIPELINE:
         # Only a submission that was ready for rating has an outcome.
-        parts.append(exists(select(Outcome.id).where(Outcome.submission_id == Submission.id)))
+        parts.append(
+            exists(
+                select(Outcome.id).where(
+                    Outcome.organisation_id == Submission.organisation_id,
+                    Outcome.submission_id == Submission.id,
+                )
+            )
+        )
     return or_(*parts)
 
 
@@ -130,7 +156,11 @@ QUOTED_KINDS = (OutcomeKind.QUOTED, OutcomeKind.BOUND, OutcomeKind.LOST)
 def outcome_condition(kind: OutcomeKind) -> ColumnElement[bool]:
     kinds = QUOTED_KINDS if kind == OutcomeKind.QUOTED else (kind,)
     return exists(
-        select(Outcome.id).where(Outcome.submission_id == Submission.id, Outcome.kind.in_(kinds))
+        select(Outcome.id).where(
+            Outcome.organisation_id == Submission.organisation_id,
+            Outcome.submission_id == Submission.id,
+            Outcome.kind.in_(kinds),
+        )
     )
 
 
@@ -196,7 +226,11 @@ def _codes(db: Session, organisation_id: uuid.UUID, **where: str) -> list[str] |
 def _insured_with(codes: list[str]) -> ColumnElement[bool]:
     # Its own alias: the work queue's select already joins `insured`.
     insured = aliased(Insured)
-    return Submission.insured_id.in_(select(insured.id).where(insured.sic_code.in_(codes)))
+    return Submission.insured_id.in_(
+        select(insured.id).where(
+            insured.organisation_id == Submission.organisation_id, insured.sic_code.in_(codes)
+        )
+    )
 
 
 def industry_condition(db: Session, organisation_id: uuid.UUID, key: str) -> ColumnElement[bool]:
@@ -219,6 +253,7 @@ def _current_score(**where: object) -> ColumnElement[bool]:
     score = aliased(Score)
     return exists(
         select(score.id).where(
+            score.organisation_id == Submission.organisation_id,
             score.submission_id == Submission.id,
             score.is_current,
             *(getattr(score, name) == value for name, value in where.items()),
@@ -271,7 +306,67 @@ def extra_conditions(
         found.append(outcome_condition(OutcomeKind(f.outcome)))
     if f.reached:
         found.append(reached_condition(f.reached))
+    if f.and_line:
+        found.append(_has_line(f.and_line))
+    if f.and_state:
+        found.append(state_condition(f.and_state))
+    if f.lacking:
+        found.append(lacking_condition(f.lacking))
     return found
+
+
+def lacking_condition(measure: str) -> ColumnElement[bool]:
+    """The measure applies to the submission but its value is missing (the same rule as
+    `book.read`): no revenue or payroll on the insured; on property, no building or one
+    without all three values; on commercial auto, no vehicles; no premises at all."""
+    if measure in ("annual_revenue", "annual_payroll"):
+        insured = aliased(Insured)
+        return Submission.insured_id.in_(
+            select(insured.id).where(
+                insured.organisation_id == Submission.organisation_id,
+                getattr(insured, measure).is_(None),
+            )
+        )
+    if measure == "total_insured_value":
+        location, building = aliased(Location), aliased(Building)
+        buildings = (
+            select(building.id)
+            .join(location, location.id == building.location_id)
+            .where(
+                location.organisation_id == Submission.organisation_id,
+                location.submission_id == Submission.id,
+            )
+        )
+        incomplete = buildings.where(
+            or_(
+                building.building_value.is_(None),
+                building.contents_value.is_(None),
+                building.business_income_value.is_(None),
+            )
+        )
+        return and_(_has_line(Line.PROPERTY), or_(not_(exists(buildings)), exists(incomplete)))
+    if measure == "vehicles":
+        group = aliased(VehicleGroup)
+        return and_(
+            _has_line(Line.COMMERCIAL_AUTO),
+            not_(
+                exists(
+                    select(group.id).where(
+                        group.organisation_id == Submission.organisation_id,
+                        group.submission_id == Submission.id,
+                    )
+                )
+            ),
+        )
+    location = aliased(Location)
+    return not_(
+        exists(
+            select(location.id).where(
+                location.organisation_id == Submission.organisation_id,
+                location.submission_id == Submission.id,
+            )
+        )
+    )
 
 
 def _range(start: date | None, end: date | None) -> list[ColumnElement[bool]]:

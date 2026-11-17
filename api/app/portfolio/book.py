@@ -103,7 +103,10 @@ def read(db: Session, organisation_id: uuid.UUID, f: filters.PortfolioFilters) -
             Insured.annual_payroll,
         )
         .join(Insured, Insured.id == Submission.insured_id)
-        .where(*filters.conditions(db, organisation_id, f))
+        .where(
+            Insured.organisation_id == organisation_id,
+            *filters.conditions(db, organisation_id, f),
+        )
         .order_by(Submission.reference)
     ).all()
     ids = [r.id for r in rows]
@@ -112,11 +115,19 @@ def read(db: Session, organisation_id: uuid.UUID, f: filters.PortfolioFilters) -
 
     scores = {
         s.submission_id: s
-        for s in db.scalars(select(Score).where(Score.submission_id.in_(ids), Score.is_current))
+        for s in db.scalars(
+            select(Score).where(
+                Score.organisation_id == organisation_id,
+                Score.submission_id.in_(ids),
+                Score.is_current,
+            )
+        )
     }
     outcomes: dict[uuid.UUID, list[Outcome]] = defaultdict(list)
     for o in db.scalars(
-        select(Outcome).where(Outcome.submission_id.in_(ids)).order_by(Outcome.occurred_on)
+        select(Outcome)
+        .where(Outcome.organisation_id == organisation_id, Outcome.submission_id.in_(ids))
+        .order_by(Outcome.occurred_on)
     ):
         outcomes[o.submission_id].append(o)
     logged: dict[uuid.UUID, set[str]] = defaultdict(set)
@@ -128,6 +139,7 @@ def read(db: Session, organisation_id: uuid.UUID, f: filters.PortfolioFilters) -
             ActivityEvent.details["to_stage"].astext,
             ActivityEvent.details["synthetic"].astext,
         ).where(
+            ActivityEvent.organisation_id == organisation_id,
             ActivityEvent.submission_id.in_(ids),
             ActivityEvent.action.in_(("submission.stage_changed", "submission.imported")),
         )
@@ -139,14 +151,17 @@ def read(db: Session, organisation_id: uuid.UUID, f: filters.PortfolioFilters) -
     premises = dict(
         db.execute(
             select(Location.submission_id, func.count())
-            .where(Location.submission_id.in_(ids))
+            .where(Location.organisation_id == organisation_id, Location.submission_id.in_(ids))
             .group_by(Location.submission_id)
         ).all()
     )
     vehicles = dict(
         db.execute(
             select(VehicleGroup.submission_id, func.sum(VehicleGroup.count))
-            .where(VehicleGroup.submission_id.in_(ids))
+            .where(
+                VehicleGroup.organisation_id == organisation_id,
+                VehicleGroup.submission_id.in_(ids),
+            )
             .group_by(VehicleGroup.submission_id)
         ).all()
     )
@@ -154,7 +169,11 @@ def read(db: Session, organisation_id: uuid.UUID, f: filters.PortfolioFilters) -
     for submission_id, building in db.execute(
         select(Location.submission_id, Building)
         .join(Building, Building.location_id == Location.id)
-        .where(Location.submission_id.in_(ids))
+        .where(
+            Location.organisation_id == organisation_id,
+            Building.organisation_id == organisation_id,
+            Location.submission_id.in_(ids),
+        )
     ):
         values[submission_id].append(building.total_insured_value)
 
