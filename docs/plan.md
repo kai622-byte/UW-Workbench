@@ -340,7 +340,7 @@ Built so far: milestones 0, 1 and 1b. From here the build is trunk and lanes, wh
 - **Navigation entries can carry a permission**, and a label can be a component (the CUO view is named from the role's title). The Approvals list needs `config:approve`.
 - **Left from its QA:** an underwriter who types `/cuo` sees two permission errors rather than a plain "not for your role" (low).
 
-**M2h. The appetite guide uploaded (`m2h-appetite-upload`, pull request #20, both halves, in review).** Upload, passages, drafting, what changed, the walk-through and submit; then the chat, rules from a plain instruction, proposed fields and the coverage view. Decisions it made:
+**M2h. The appetite guide uploaded (`m2h-appetite-upload`, pull request #20, both halves, merged; its branch and review link are removed).** Upload, passages, drafting, what changed, the walk-through and submit; then the chat, rules from a plain instruction, proposed fields and the coverage view. Decisions it made:
 
 - **Passages.** In Excel, a table's columns whose headings name the class (segment, industry, SIC code, description, name) are its row headings; every other cell is a passage. A table with no other columns (the SIC mapping) is a reference: shown to the model, not walked through. In a PDF, each list item and each sentence is a passage, under its headings. A step of the walk-through is a row of a table or the text under a heading.
 - **SIC codes in an uploaded guide** are shown in the walk-through as changes against the base version and are accepted with the version when it is submitted; they have no decision of their own (the owner's choice, 17 November 2026).
