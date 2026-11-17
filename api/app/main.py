@@ -17,6 +17,7 @@ from app.intake import startup as intake_startup
 from app.routers import (
     auth,
     clearance,
+    config,
     documents,
     facts,
     feedback,
@@ -78,6 +79,7 @@ def create_app() -> FastAPI:
     api.include_router(facts.router)
     api.include_router(views.router)
     api.include_router(feedback.router)
+    api.include_router(config.router)
     api.include_router(clearance.router)
     app.include_router(api)
     return app

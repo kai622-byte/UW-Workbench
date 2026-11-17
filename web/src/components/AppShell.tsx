@@ -1,5 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
-import { Inbox, ListChecks, LogOut, ShieldCheck } from "lucide-react";
+import {
+  Inbox,
+  ListChecks,
+  LogOut,
+  ShieldCheck,
+  SlidersHorizontal,
+  Stamp,
+  type LucideIcon,
+} from "lucide-react";
+import type { ReactNode } from "react";
 import { NavLink, Outlet } from "react-router";
 
 import { MarkIcon, Marked } from "@/components/ui/marks";
@@ -8,12 +17,17 @@ import { api, type ThemeChoice } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { THEME_CHOICES, useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
+import { ApprovalsNavLabel } from "@/pages/Approvals";
+import { CuoNavLabel } from "@/pages/cuo";
 
-// Screens are added here as their milestones land (clearance, referrals, portfolio…).
-const NAVIGATION = [
+// Screens are added here as their lanes land (clearance, portfolio…), one line each. An
+// entry with a permission shows only to people whose roles hold it.
+const NAVIGATION: { to: string; label: ReactNode; icon: LucideIcon; permission?: string }[] = [
   { to: "/queue", label: "Work queue", icon: ListChecks },
   { to: "/intake", label: "Intake", icon: Inbox },
   { to: "/clearance", label: "Clearance", icon: ShieldCheck },
+  { to: "/cuo", label: <CuoNavLabel />, icon: SlidersHorizontal, permission: "config:read" },
+  { to: "/approvals", label: <ApprovalsNavLabel />, icon: Stamp, permission: "config:approve" },
 ];
 
 export function AppShell() {
@@ -38,7 +52,9 @@ export function AppShell() {
             <p className="mt-0.5 text-xs text-faint">{user.organisation.name}</p>
           </div>
           <nav aria-label="Main" className="flex gap-1 px-2 pb-2 md:flex-col md:gap-0.5">
-            {NAVIGATION.map(({ to, label, icon: Icon }) => (
+            {NAVIGATION.filter(
+              ({ permission }) => !permission || user.permissions.includes(permission),
+            ).map(({ to, label, icon: Icon }) => (
               <NavLink
                 key={to}
                 to={to}

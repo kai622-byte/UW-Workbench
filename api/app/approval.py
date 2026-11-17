@@ -1,0 +1,185 @@
+"""Two people for a change to the ranking (contract C3, P16, P17).
+
+A version of the appetite rules, the endorsement rules or the score settings applies
+only after the CUO submits it and the head of the profit centre approves it. Approving
+makes it the current version and supersedes the one before; returning it, with a
+comment, makes it a draft again. One `approval` row per round; the person who submitted
+can never decide it (the database refuses that too). A model never submits or approves.
+
+This module is the one owner of approval: the score settings (`m2c-triage`) and the
+endorsement rules (`m2e-handoff`) call the same three functions.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from datetime import UTC, datetime
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app import activity
+from app.enums import ApprovalDecision, ConfigKind, VersionStatus
+from app.models import Approval, ConfigVersion, ScoreSettings, User
+from app.rules import versions
+
+KIND_WORDS = {
+    ConfigKind.APPETITE_RULES: "appetite rules",
+    ConfigKind.ENDORSEMENT_RULES: "endorsement rules",
+    ConfigKind.SCORE_SETTINGS: "score settings",
+}
+
+
+class ApprovalRefused(ValueError):
+    """Why a version cannot be submitted, approved or returned now."""
+
+    def __init__(self, reasons: list[str] | str) -> None:
+        self.reasons = [reasons] if isinstance(reasons, str) else reasons
+        super().__init__("; ".join(self.reasons))
+
+
+def _score_settings_blockers(db: Session, version: ConfigVersion) -> list[str]:
+    found = db.scalar(select(ScoreSettings.id).where(ScoreSettings.version_id == version.id))
+    return [] if found else ["it has no score settings"]
+
+
+# What must hold before a version of each kind can be submitted.
+READY: dict[ConfigKind, Callable[[Session, ConfigVersion], list[str]]] = {
+    ConfigKind.APPETITE_RULES: versions.blockers,
+    ConfigKind.ENDORSEMENT_RULES: versions.blockers,
+    ConfigKind.SCORE_SETTINGS: _score_settings_blockers,
+}
+
+
+def name(version: ConfigVersion) -> str:
+    return f"{KIND_WORDS[ConfigKind(version.kind)]} version {version.number}"
+
+
+def pending(db: Session, version: ConfigVersion) -> Approval | None:
+    found: Approval | None = db.scalar(
+        select(Approval).where(
+            Approval.version_id == version.id, Approval.decision == ApprovalDecision.PENDING
+        )
+    )
+    return found
+
+
+def _log(
+    db: Session, user: User, version: ConfigVersion, action: str, summary: str, comment: str | None
+) -> None:
+    db.flush()
+    activity.record(
+        db,
+        organisation_id=version.organisation_id,
+        action=action,
+        subject_type="config_version",
+        subject_id=version.id,
+        summary=summary,
+        user=user,
+        details={"kind": str(version.kind), "number": version.number, "comment": comment},
+    )
+
+
+def submit(db: Session, user: User, version: ConfigVersion, note: str | None = None) -> Approval:
+    """Send a draft for approval. Refused while anything in it is undecided."""
+    if version.status != VersionStatus.DRAFT:
+        raise ApprovalRefused(f"Only a draft can be submitted; this one is {version.status}")
+    reasons = READY[ConfigKind(version.kind)](db, version)
+    if reasons:
+        raise ApprovalRefused(reasons)
+    last = db.scalar(select(func.max(Approval.round)).where(Approval.version_id == version.id))
+    approval = Approval(
+        organisation_id=version.organisation_id,
+        version_id=version.id,
+        round=(last or 0) + 1,
+        submitted_by_user_id=user.id,
+        submitted_at=datetime.now(UTC),
+        submitter_note=(note or "").strip() or None,
+        decision=ApprovalDecision.PENDING,
+    )
+    db.add(approval)
+    version.status = VersionStatus.SUBMITTED
+    _log(
+        db,
+        user,
+        version,
+        "config.submitted",
+        f"Submitted {name(version)} for approval",
+        approval.submitter_note,
+    )
+    return approval
+
+
+def _decidable(db: Session, user: User, version: ConfigVersion) -> Approval:
+    approval = pending(db, version)
+    if version.status != VersionStatus.SUBMITTED or approval is None:
+        raise ApprovalRefused(f"{name(version).capitalize()} is not waiting for approval")
+    if approval.submitted_by_user_id == user.id:
+        raise ApprovalRefused("You submitted this version, so someone else must decide it")
+    return approval
+
+
+def approve(
+    db: Session, user: User, version: ConfigVersion, comment: str | None = None
+) -> Approval:
+    """Approve a submitted version: it becomes current and the one before is superseded."""
+    approval = _decidable(db, user, version)
+    now = datetime.now(UTC)
+    approval.decision = ApprovalDecision.APPROVED
+    approval.decided_by_user_id = user.id
+    approval.decided_at = now
+    approval.comment = (comment or "").strip() or None
+    current = db.scalar(
+        select(ConfigVersion).where(
+            ConfigVersion.organisation_id == version.organisation_id,
+            ConfigVersion.kind == version.kind,
+            ConfigVersion.status == VersionStatus.APPROVED,
+        )
+    )
+    if current is not None:
+        current.status = VersionStatus.SUPERSEDED
+        db.flush()  # one approved version per kind, so the old one steps down first
+    version.status = VersionStatus.APPROVED
+    version.approved_at = now
+    _log(
+        db,
+        user,
+        version,
+        "config.approved",
+        f"Approved {name(version)}; it is now current",
+        approval.comment,
+    )
+    return approval
+
+
+def return_version(
+    db: Session, user: User, version: ConfigVersion, comment: str | None
+) -> Approval:
+    """Return a submitted version with a comment: it is a draft again."""
+    text = (comment or "").strip()
+    if not text:
+        raise ApprovalRefused("Say why it is returned")
+    approval = _decidable(db, user, version)
+    approval.decision = ApprovalDecision.RETURNED
+    approval.decided_by_user_id = user.id
+    approval.decided_at = datetime.now(UTC)
+    approval.comment = text
+    version.status = VersionStatus.DRAFT
+    _log(db, user, version, "config.returned", f"Returned {name(version)}: {text}", text)
+    return approval
+
+
+def waiting(db: Session, organisation_id: object) -> list[ConfigVersion]:
+    """The versions waiting for approval, oldest submission first."""
+    return list(
+        db.scalars(
+            select(ConfigVersion)
+            .join(Approval, Approval.version_id == ConfigVersion.id)
+            .where(
+                ConfigVersion.organisation_id == organisation_id,
+                ConfigVersion.status == VersionStatus.SUBMITTED,
+                Approval.decision == ApprovalDecision.PENDING,
+            )
+            .order_by(Approval.submitted_at)
+        )
+    )

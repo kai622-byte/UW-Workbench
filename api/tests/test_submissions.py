@@ -41,9 +41,13 @@ def test_queue_lists_the_50_seeded_submissions(client: TestClient, sign_in: Sign
         "waiting_on_broker_since", "waiting_reason", "is_renewal", "industry_type",
         "industry_missing", "score", "score_state", "tier", "reasons",
     }  # fmt: skip
-    # Nothing is scored, and no appetite guide is approved, until their lanes run.
+    # Nothing is scored until triage runs. The seed approves the expected appetite rules
+    # (`m2b-rules`), so each row has an industry type or says why it has none.
     assert (row["score"], row["score_state"], row["tier"], row["reasons"]) == (None, None, None, [])
-    assert row["industry_type"] is None and row["industry_missing"] == "no_appetite_version"
+    rows = page["items"]
+    assert all((r["industry_type"] is None) != (r["industry_missing"] is None) for r in rows)
+    assert {r["industry_missing"] for r in rows} <= {None, "no_sic_code", "not_in_mapping"}
+    assert any(r["industry_type"] for r in rows)
 
 
 def test_default_order_is_longest_in_stage_first(client: TestClient, sign_in: SignIn) -> None:

@@ -120,6 +120,10 @@ def _scored(db: Session) -> list[Submission]:
     # Past the planted repeats (a duplicate shares its insured), so a filter finds one.
     triaged = [open_submission(db, Stage.TRIAGED, index) for index in range(20, 23)]
     organisation_id = triaged[0].organisation_id
+    # The seed approves the expected appetite rules (`m2b-rules`); this test brings its own.
+    for seeded in db.scalars(select(ConfigVersion).where(ConfigVersion.status == "approved")):
+        seeded.status = VersionStatus.SUPERSEDED
+    db.flush()
     settings = ConfigVersion(
         organisation_id=organisation_id,
         kind=ConfigKind.SCORE_SETTINGS,
@@ -130,7 +134,7 @@ def _scored(db: Session) -> list[Submission]:
     appetite = ConfigVersion(
         organisation_id=organisation_id,
         kind=ConfigKind.APPETITE_RULES,
-        number=1,
+        number=99,
         status=VersionStatus.APPROVED,
         origin=VersionOrigin.SEED,
     )
