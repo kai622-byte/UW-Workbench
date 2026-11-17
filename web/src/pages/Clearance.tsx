@@ -22,7 +22,12 @@ import { Marked } from "@/components/ui/marks";
 import { api, type ClearanceQuery, type ClearanceRow, type ClearanceTab } from "@/lib/api";
 import { formatDateTime, formatDuration, label } from "@/lib/format";
 import { useUrlState } from "@/lib/url-state";
-import { Brief, ClearWithoutMinimumForm, ResolveForm } from "@/pages/submission/clearance";
+import {
+  Brief,
+  ClearWithoutMinimumForm,
+  notResolvableWords,
+  ResolveForm,
+} from "@/pages/submission/clearance";
 
 const helper = columnHelper<ClearanceRow>();
 const NO_ROWS: ClearanceRow[] = [];
@@ -67,11 +72,7 @@ function WaitingWhy({ row }: { row: ClearanceRow }) {
         }}
       />
       ) : (
-        <p className="text-xs text-faint">
-          {item.submission.stage === "extracted"
-            ? "Waiting on a person who may resolve clearance flags."
-            : "Found after clearance: the clearance decision may no longer hold."}
-        </p>
+        <p className="text-xs text-faint">{notResolvableWords(item.submission.stage)}</p>
       )}
     </div>
   );

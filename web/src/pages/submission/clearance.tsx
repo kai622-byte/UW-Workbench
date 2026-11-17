@@ -193,12 +193,26 @@ function useRefresh(id: string, onChanged: PanelProps["onChanged"]) {
   };
 }
 
-function Flag({ item, canResolve, onResolved }: {
+const ENDED = new Set(["bound", "blocked", "declined", "lost", "withdrawn"]);
+
+/** Why an open flag cannot be resolved by the person looking, in words. */
+export function notResolvableWords(stage: string): string {
+  if (ENDED.has(stage)) return "This submission has ended: the flag can no longer be resolved here.";
+  if (stage === "ready_for_rating")
+    return "This submission has been handed off: the flag can no longer be resolved here.";
+  return "Waiting on a person who may resolve clearance flags.";
+}
+
+function Flag({ item, canResolve, onResolved, clearedAt }: {
   item: ClearanceItem;
   canResolve: boolean;
   onResolved: (updated: SubmissionDetail) => void;
+  clearedAt?: string | null;
 }) {
   const open = item.finding.status === "open";
+  // Found after clearance only when it was raised after the submission was cleared.
+  const foundLate =
+    open && clearedAt != null && new Date(item.raised_at).getTime() > new Date(clearedAt).getTime();
   return (
     <li className="space-y-3 border-t pt-3 first:border-t-0 first:pt-0">
       {open ? <Marked kind="waiting">{item.why}</Marked> : <p className="text-muted-foreground">{item.why}</p>}
@@ -223,15 +237,16 @@ function Flag({ item, canResolve, onResolved }: {
           )}
         </div>
       </div>
+      {foundLate && (
+        <p className="text-xs text-muted-foreground">
+          Found after the submission was cleared: the clearance decision may no longer hold.
+        </p>
+      )}
       {open ? (
         canResolve ? (
           <ResolveForm item={item} onResolved={onResolved} />
         ) : (
-          <p className="text-xs text-faint">
-            {item.submission.stage === "extracted"
-              ? "Waiting on a person who may resolve clearance flags."
-              : "Found after the submission was cleared: the clearance decision may no longer hold. A flag is resolved only before clearance."}
-          </p>
+          <p className="text-xs text-faint">{notResolvableWords(item.submission.stage)}</p>
         )
       ) : (
         <Resolution item={item} />
@@ -284,6 +299,7 @@ export function ClearanceTopic({ submission: s, can, onChanged }: PanelProps) {
                       item={item}
                       canResolve={item.can_resolve}
                       onResolved={refresh}
+                      clearedAt={c.cleared_at}
                     />
                   ))}
                 </ul>

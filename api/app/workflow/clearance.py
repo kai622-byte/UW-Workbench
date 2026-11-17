@@ -42,12 +42,13 @@ SET_RENEWAL = Action(
     "set_renewal", "Mark or unmark as a renewal", Permission.CLEARANCE_RESOLVE, needs_person=True
 )
 
-# A flag is resolved while the submission is extracted (contract section 3). A flag
-# raised after clearance (the insured's values changed) is shown, beside the attention
-# item that names the clearance decision, and waits for the owner's decision on whether
-# a person may resolve it then. The renewal mark can be changed from extracted to in review.
-_RESOLVABLE = (Stage.EXTRACTED,)
-_RENEWAL_STAGES = (Stage.EXTRACTED, Stage.CLEARED, Stage.TRIAGED, Stage.IN_REVIEW)
+# A flag is resolved where the submission stands, from extracted to in review (contract
+# section 3, amendment 1 A-C6): a flag found after clearance (the insured's values
+# changed) is resolved like any other, beside the attention item that names the
+# clearance decision. Not once the submission is ready for rating. The renewal mark can
+# be changed over the same stages.
+_RESOLVABLE = (Stage.EXTRACTED, Stage.CLEARED, Stage.TRIAGED, Stage.IN_REVIEW)
+_RENEWAL_STAGES = _RESOLVABLE
 
 
 class Refused(ValueError):
