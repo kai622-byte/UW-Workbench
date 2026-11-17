@@ -37,6 +37,13 @@ test("load, confirm and submit as the owner; approve as the approver", async ({ 
   await expect(summary).toBeVisible();
   const name = (await page.getByText(/^Appetite rules v\d+$/).first().textContent()) ?? "";
 
+  // Regression: ISSUE-002 — the version's SIC mapping rows could not be seen, only counted
+  // Found by /qa on 2026-11-17
+  await page.getByRole("button", { name: "Show the SIC codes" }).click();
+  const mapping = page.getByRole("table", { name: /^SIC codes of / });
+  await expect(mapping.getByRole("row")).toHaveCount(41); // the header and 40 codes
+  await page.getByRole("button", { name: "Hide the SIC codes" }).click();
+
   // A rule of one's own, by hand.
   await page.getByRole("button", { name: "Add a rule" }).click();
   const form = page.getByRole("form", { name: "Add a rule" });
@@ -47,6 +54,11 @@ test("load, confirm and submit as the owner; approve as the approver", async ({ 
   await form.getByLabel("Value 1").fill("1950");
   await form.getByLabel("Then").selectOption("flag");
   await form.getByLabel("Message").fill("Built before 1950");
+  // Regression: ISSUE-003 — negative points reached the API and came back as a bare
+  // "Unprocessable Content"; the field now refuses them before the form is sent.
+  // Found by /qa on 2026-11-17
+  await form.getByLabel("Points").fill("-5");
+  expect(await form.getByLabel("Points").evaluate((el: HTMLInputElement) => el.validity.valid)).toBe(false);
   await form.getByLabel("Points").fill("10");
   await form.getByRole("button", { name: "Add the rule" }).click();
   const row = page.getByRole("row", { name: /Old buildings/ });

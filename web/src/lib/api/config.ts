@@ -95,6 +95,18 @@ export interface RuleInput {
   passage_id?: string | null;
 }
 
+export interface SicMappingRow {
+  sic_code: string;
+  description: string | null;
+  industry_type_key: string;
+}
+
+/** An appetite version's industry types and the SIC codes that map to them. */
+export interface VersionMapping {
+  industry_types: IndustryType[];
+  sic_codes: SicMappingRow[];
+}
+
 export interface CustomFieldInput {
   key: string;
   label: string;
@@ -115,6 +127,7 @@ export const configApi = {
     body.append("kind", kind);
     return request<VersionDetail>("/config/versions/load", { method: "POST", body });
   },
+  mapping: (id: string) => request<VersionMapping>(`/config/versions/${id}/mapping`),
   discardVersion: (id: string) => post<VersionDetail>(`/config/versions/${id}/discard`),
   rules: (versionId: string, query: RuleQuery = {}) =>
     request<RulePage>(`/config/versions/${versionId}/rules${queryString(query)}`),

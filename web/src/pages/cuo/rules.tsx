@@ -34,6 +34,7 @@ import {
   type RuleQuery,
   type RuleRow,
   type RuleSubject,
+  type SicMappingRow,
   type VersionDetail,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -262,6 +263,7 @@ function VersionSummary({
         {version.sic_codes > 0 &&
           ` · ${version.industry_types} industry types, ${version.sic_codes} SIC codes`}
       </p>
+      {version.sic_codes > 0 && <SicCodes version={version} />}
       {lastRound && (
         <p className="text-muted-foreground">
           Round {lastRound.round}: submitted by {lastRound.submitted_by.name}{" "}
@@ -309,6 +311,54 @@ function VersionSummary({
         <Notice kind="failed" role="alert">
           {act.error.message}
         </Notice>
+      )}
+    </div>
+  );
+}
+
+// -- the version's SIC mapping: which industry type each code belongs to ------------
+
+const mappingHelper = columnHelper<SicMappingRow & { name: string; segment: string }>();
+const mappingColumns = mappingHelper.columns([
+  mappingHelper.accessor("sic_code", { header: "SIC code", enableSorting: false }),
+  mappingHelper.accessor("description", {
+    header: "Description",
+    enableSorting: false,
+    cell: ({ getValue }) => getValue() ?? <span className="text-faint">None given</span>,
+  }),
+  mappingHelper.accessor("name", { header: "Industry type", enableSorting: false }),
+  mappingHelper.accessor("segment", { header: "Segment", enableSorting: false }),
+]);
+const NO_CODES: (SicMappingRow & { name: string; segment: string })[] = [];
+
+function SicCodes({ version }: { version: VersionDetail }) {
+  const [open, setOpen] = useState(false);
+  const url = useUrlState();
+  const mapping = useQuery({
+    queryKey: ["config", "mapping", version.id],
+    queryFn: () => api.mapping(version.id),
+    enabled: open,
+  });
+  const names = new Map(mapping.data?.industry_types.map((i) => [i.key, i]));
+  const rows =
+    mapping.data?.sic_codes.map((code) => ({
+      ...code,
+      name: names.get(code.industry_type_key)?.name ?? code.industry_type_key,
+      segment: names.get(code.industry_type_key)?.segment ?? "",
+    })) ?? NO_CODES;
+  const table = useDataTable({ columns: mappingColumns, data: rows, url, defaultSort: "sic_code" });
+  return (
+    <div className="space-y-2">
+      <Button variant="ghost" size="sm" onClick={() => setOpen(!open)}>
+        {open ? "Hide the SIC codes" : "Show the SIC codes"}
+      </Button>
+      {open && (
+        <DataTable
+          table={table}
+          label={`SIC codes of ${versionName(version)}`}
+          error={mapping.isError ? `Could not load the SIC codes: ${mapping.error.message}` : null}
+          empty={mapping.isLoading ? "Loading…" : "No SIC codes."}
+        />
       )}
     </div>
   );
@@ -891,7 +941,9 @@ function RuleForm({
           <Labelled text="Points">
             <Input
               aria-label="Points"
-              inputMode="decimal"
+              type="number"
+              min={0}
+              step="any"
               placeholder="Default"
               className="w-28"
               value={points}
