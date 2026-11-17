@@ -25,6 +25,7 @@ STAGE_FILES = (
     "intake",  # review what was read, manage documents
     "clearance",  # resolve a clearance flag, set or clear the renewal mark
     "triage",  # move on to review, send on, enter a value, decline, withdraw, re-score
+    "risk",  # outside data, waiting on the broker, the loss history, the summary
 )
 
 # Work a lane does when a submission changes stage, as "module:function"; each is
@@ -33,6 +34,7 @@ STAGE_FILES = (
 STAGE_LISTENERS: tuple[str, ...] = (
     "app.clearance.engine:on_stage",  # clearance runs on entering extracted
     "app.triage.run:on_stage",  # triage runs on entering cleared
+    "app.risk.summary:on_stage",  # the summary is written on entering in review
 )
 
 STAGES: tuple[StageActions, ...] = tuple(

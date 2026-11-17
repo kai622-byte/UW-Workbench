@@ -31,6 +31,7 @@ from app.models import DecisionBasis, Fact, Submission, User
 FACT_LISTENERS: tuple[str, ...] = (
     "app.clearance.engine:on_facts",  # the insured's name, tax ID or address changed
     "app.triage.run:on_facts",  # a value triage read was entered, corrected or confirmed
+    "app.risk.summary:on_facts",  # a value the summary cites changed: it is marked stale
 )
 
 DECISION_LABELS = {

@@ -1,0 +1,266 @@
+{
+  "data": {
+    "lines": [
+      {
+        "claims": [
+          {
+            "cites": [
+              "L6"
+            ],
+            "text": "The five policy years before 1 January 2027 show 2 claims, paid $22,200, reserved $81,600, incurred $103,800."
+          },
+          {
+            "cites": [
+              "C1"
+            ],
+            "text": "Claim STO-26-53027, dated 14 March 2026, is open with paid $17,500, reserved $81,600 and incurred $99,100: Guest slipped in bathtub."
+          },
+          {
+            "cites": [
+              "C2"
+            ],
+            "text": "Claim STO-24-69404, dated 24 November 2024, is closed with paid $4,700 and incurred $4,700: Guest property stolen from room."
+          }
+        ],
+        "exposure": [
+          {
+            "cites": [
+              "F16",
+              "F17",
+              "F18"
+            ],
+            "text": "Liability class GL-6110 has an exposure amount of $8,603,000 on a sales basis (proposed)."
+          },
+          {
+            "cites": [
+              "F10",
+              "F11",
+              "F13",
+              "F9"
+            ],
+            "text": "Requested limits are $1,000,000 each occurrence, $2,000,000 general aggregate and $2,000,000 products and completed operations aggregate, with a $0 deductible (proposed)."
+          }
+        ],
+        "financials": [
+          {
+            "cites": [
+              "S3"
+            ],
+            "text": "General liability profitability is tier 1."
+          }
+        ],
+        "flags": [
+          {
+            "cites": [
+              "R2"
+            ],
+            "text": "The appetite rule notes general liability as N/A for this class."
+          },
+          {
+            "cites": [
+              "R1"
+            ],
+            "text": "The appetite rule commentary notes: Synthetic example: limited scope."
+          }
+        ],
+        "line": "General liability"
+      },
+      {
+        "claims": [
+          {
+            "cites": [
+              "L12"
+            ],
+            "text": "The five policy years before 1 January 2027 show 3 claims, paid $34,400, reserved $0, incurred $34,400."
+          },
+          {
+            "cites": [
+              "L10",
+              "L11"
+            ],
+            "text": "The policy years from 1 January 2025 and 1 January 2026 show 0 claims."
+          },
+          {
+            "cites": [
+              "C4",
+              "C5"
+            ],
+            "text": "Claim STO-24-91682 (2 February 2024) and claim STO-23-33700 (19 May 2023) are closed, incurred $8,500 and $15,800, both side-swiped on the highway while changing lanes."
+          },
+          {
+            "cites": [
+              "C6"
+            ],
+            "text": "Claim STO-22-85432 (1 September 2022) is closed, incurred $10,100: Delivery van struck a fence post."
+          }
+        ],
+        "exposure": [
+          {
+            "cites": [
+              "F19",
+              "F20",
+              "F21"
+            ],
+            "text": "Vehicle group 1 has 10 private passenger vehicles with local radius (proposed)."
+          },
+          {
+            "cites": [
+              "F22",
+              "F23",
+              "F24"
+            ],
+            "text": "Vehicle group 2 has 5 private passenger vehicles with long distance radius (proposed)."
+          },
+          {
+            "cites": [
+              "F8"
+            ],
+            "text": "The requested liability limit is $2,000,000 (proposed)."
+          }
+        ],
+        "financials": [
+          {
+            "cites": [
+              "S4"
+            ],
+            "text": "Commercial auto profitability is tier 1."
+          }
+        ],
+        "flags": [
+          {
+            "cites": [
+              "R3"
+            ],
+            "text": "The appetite rule notes commercial auto as Considered."
+          }
+        ],
+        "line": "Commercial auto"
+      },
+      {
+        "claims": [
+          {
+            "cites": [
+              "L18"
+            ],
+            "text": "The five policy years before 1 January 2027 show 2 claims, paid $25,000, reserved $0, incurred $25,000."
+          },
+          {
+            "cites": [
+              "C3",
+              "C7"
+            ],
+            "text": "Claim STO-24-98593 (9 November 2024, incurred $2,100) and claim STO-22-61330 (19 March 2022, incurred $22,900) are closed, both an employee cut hand on equipment."
+          }
+        ],
+        "exposure": [
+          {
+            "cites": [
+              "F14"
+            ],
+            "text": "The requested employers liability limit is $1,000,000 (proposed)."
+          }
+        ],
+        "financials": [
+          {
+            "cites": [
+              "S5"
+            ],
+            "text": "Workers compensation profitability is tier 1."
+          }
+        ],
+        "flags": [
+          {
+            "cites": [
+              "R4"
+            ],
+            "text": "The appetite rule rates workers compensation Attractive: Preferred."
+          },
+          {
+            "cites": [
+              "O1"
+            ],
+            "text": "A workplace safety inspection on 16 October 2026 matched to ZEPHYR RIDGE LINKS LLC found no violations and is open."
+          },
+          {
+            "cites": [
+              "O2"
+            ],
+            "text": "A workplace safety inspection on 1 July 2025 found 2 other than serious violations with penalties of $1,800, matched to ZEPHYR RIDGE LINKS OF THE SOUTH LLC, a similar name."
+          }
+        ],
+        "line": "Workers compensation"
+      }
+    ],
+    "missing": [
+      {
+        "cites": [
+          "M2"
+        ],
+        "text": "The application has not been received for any requested line."
+      },
+      {
+        "cites": [
+          "M1",
+          "F4"
+        ],
+        "text": "The SIC code 4753 is proposed, not confirmed."
+      },
+      {
+        "cites": [
+          "F3",
+          "F5",
+          "F6",
+          "F8",
+          "F10",
+          "F11",
+          "F13",
+          "F14",
+          "F17"
+        ],
+        "text": "The legal name, federal tax ID 00-3313482, effective date and all limits and exposures are proposed, not confirmed."
+      },
+      {
+        "cites": [
+          "S6"
+        ],
+        "text": "The likelihood-to-bind figure for Fathom & Lyle Risk Partners, 3 of 8 quotes (38%), rests on fewer than 10 quotes, which the source calls not enough history."
+      }
+    ],
+    "opening": [
+      {
+        "cites": [
+          "F3",
+          "S2",
+          "F2"
+        ],
+        "text": "Zephyr Ridge Links LLC is classed as Golf Courses & Golf Facilities \u2013 Eagle 3SM in the Hospitality segment, with NAICS code 713910 (proposed)."
+      },
+      {
+        "cites": [
+          "F1",
+          "F6",
+          "F7",
+          "F12",
+          "F15"
+        ],
+        "text": "The submission requests general liability, commercial auto and workers compensation, all governed by OR, with a proposed effective date of 1 January 2027."
+      },
+      {
+        "cites": [
+          "S1",
+          "R2"
+        ],
+        "text": "Triage scored the submission 71, tier attractive, but the appetite rule notes general liability as N/A for this class."
+      }
+    ]
+  },
+  "model": "claude-opus-5-5",
+  "prompt_version": "summary-2",
+  "task": "submission-summary",
+  "usage": {
+    "cache_creation_input_tokens": 1738,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 2522,
+    "output_tokens": 2902
+  }
+}
