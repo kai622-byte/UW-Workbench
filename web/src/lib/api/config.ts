@@ -91,6 +91,8 @@ export interface RuleInput {
   message: string;
   points: string | null;
   endorsement_code?: string | null;
+  /** The guide passage the rule stands for; kept when a rule is edited. */
+  passage_id?: string | null;
 }
 
 export interface CustomFieldInput {

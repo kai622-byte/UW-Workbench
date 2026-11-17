@@ -213,6 +213,12 @@ def _rules(
             problems.append(Problem(sheet.title, None, "no rules"))
         return
 
+    beyond = sorted(
+        h
+        for h in header
+        if re.fullmatch(r"(field|comparison|value) ([0-9]+)", h)
+        and int(h.rsplit(" ", 1)[1]) > MAX_CONDITIONS
+    )
     vocab = vocabulary(db, organisation_id)
     if kind == ConfigKind.APPETITE_RULES:
         # The rules name the industry types this same file lists.
@@ -222,6 +228,12 @@ def _rules(
         }
     by_passage: dict[str, tuple[int, str, Decimal | None]] = {}
     for number, row in body:
+        extra = [h for h in beyond if _text(_get(row, header, h))]
+        if extra:
+            problems.append(
+                Problem(sheet.title, number, f"a rule has at most {MAX_CONDITIONS} conditions")
+            )
+            continue
         conditions = []
         for n in range(1, MAX_CONDITIONS + 1):
             parts = [_get(row, header, f"{h} {n}") for h in ("Field", "Comparison", "Value")]

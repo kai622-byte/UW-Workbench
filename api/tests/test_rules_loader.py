@@ -32,6 +32,7 @@ from app.models import (
     Submission,
     User,
 )
+from app.rules import versions
 from app.rules.evaluate import evaluate
 from app.rules.loader import LoadRefused, load_rules_file
 from openpyxl import Workbook, load_workbook
@@ -72,10 +73,17 @@ def cuo(db: Session) -> User:
     return db.scalars(select(User).where(User.email.startswith("margarethe"))).one()
 
 
-def load_expected(db: Session) -> ConfigVersion:
-    return load_rules_file(
+def load_expected(db: Session, *, runnable: bool = False) -> ConfigVersion:
+    """The expected rules as a draft; or, `runnable`, confirmed and set aside as a
+    superseded version so the evaluator runs it beside the seeded current one."""
+    version = load_rules_file(
         db, cuo(db), ConfigKind.APPETITE_RULES, APPETITE_RULES.read_bytes(), APPETITE_RULES.name
     )
+    if runnable:
+        versions.decide_all(db, cuo(db), version, Decision.CONFIRMED)
+        version.status = VersionStatus.SUPERSEDED
+        db.flush()
+    return version
 
 
 def count(db: Session, model: Any, version: ConfigVersion) -> int:
@@ -121,10 +129,15 @@ def _code_for(db: Session, version: ConfigVersion, key: str) -> str:
 
 
 def test_the_expected_rules_on_constructed_submissions(db: Session) -> None:
-    version = load_expected(db)
+    version = load_expected(db, runnable=True)
     by_name = _grid_rules(db, version)
     # Find a sub-industry with a Preferred line and an Undesirable line.
-    prefer = next(r for r in by_name.values() if r.outcome == "prefer")
+    # A sub-industry the grid both prefers on one line and finds undesirable on another.
+    rules = sorted(by_name.values(), key=lambda r: r.ordinal)
+    declined = {r.conditions[0]["value"] for r in rules if r.outcome == "decline"}
+    prefer = next(
+        r for r in rules if r.outcome == "prefer" and r.conditions[0]["value"] in declined
+    )
     key = prefer.conditions[0]["value"]
     decline = next(
         r for r in by_name.values() if r.outcome == "decline" and r.conditions[0]["value"] == key
@@ -165,7 +178,7 @@ def test_the_expected_rules_on_constructed_submissions(db: Session) -> None:
 def test_no_sic_code_or_one_not_in_the_mapping_cannot_be_evaluated(
     db: Session, sic: str | None
 ) -> None:
-    version = load_expected(db)
+    version = load_expected(db, runnable=True)
     submission = make_submission(db, ["general_liability"], sic=sic)
     got = results(db, evaluate(db, submission, version, EvaluationTrigger.TRIAGE))
     on_gl = [r for r in got if r.result != RuleResultKind.NOT_APPLICABLE]
@@ -196,6 +209,10 @@ def _with_row(change: dict[str, Any]) -> bytes:
     workbook = load_workbook(APPETITE_RULES)
     sheet = workbook["Rules"]
     header = [c.value for c in sheet[1]]
+    for name in change:
+        if name not in header:  # a column the expected file does not have
+            header.append(name)
+            sheet.cell(1, len(header)).value = name
     for name, value in change.items():
         sheet.cell(2, header.index(name) + 1).value = value
     out = io.BytesIO()
@@ -232,6 +249,7 @@ def _with_row(change: dict[str, Any]) -> bytes:
         ({"Message": None}, "it has no message"),
         ({"Points": -5, "Outcome": "flag"}, "points are a positive number"),
         ({"Passage": "Synthetic Appetite!F6"}, "shares passage Synthetic Appetite!F6 with row"),
+        ({"Field 5": "employees", "Comparison 5": "is_missing"}, "at most 4 conditions"),
     ],
 )
 def test_a_bad_row_is_refused_and_nothing_is_loaded(

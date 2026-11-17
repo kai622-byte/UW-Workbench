@@ -150,17 +150,23 @@ def _summary(db: Session, user_id: uuid.UUID | None) -> UserSummary | None:
     return UserSummary.model_validate(found) if found else None
 
 
+def _owned(db: Session, user: User, model: Any, record_id: uuid.UUID, what: str) -> Any:
+    """A record of the person's own organisation, or 404: the query is scoped first."""
+    found = db.scalar(
+        select(model).where(model.id == record_id, model.organisation_id == user.organisation_id)
+    )
+    if found is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"No such {what}")
+    return found
+
+
 def _version(db: Session, user: User, version_id: uuid.UUID) -> ConfigVersion:
-    found = db.get(ConfigVersion, version_id)
-    if found is None or found.organisation_id != user.organisation_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such version")
+    found: ConfigVersion = _owned(db, user, ConfigVersion, version_id, "version")
     return found
 
 
 def _rule(db: Session, user: User, rule_id: uuid.UUID) -> Rule:
-    found = db.get(Rule, rule_id)
-    if found is None or found.organisation_id != user.organisation_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such rule")
+    found: Rule = _owned(db, user, Rule, rule_id, "rule")
     return found
 
 
@@ -311,6 +317,7 @@ async def load_version(
                 + [str(p) for p in refused.problems]
             ),
         ) from None
+    db.commit()  # before answering, so the next read sees it
     return _detail(db, version)
 
 
@@ -350,6 +357,7 @@ def discard_version(db: DbSession, user: Editor, version_id: uuid.UUID) -> Versi
         versions.discard(db, user, version)
     except versions.NotADraft as exc:
         raise _conflict(exc) from None
+    db.commit()  # before answering, so the next read sees it
     return _detail(db, version)
 
 
@@ -426,6 +434,7 @@ def add_rule(db: DbSession, user: Editor, version_id: uuid.UUID, body: RuleIn) -
         raise _refused(exc) from None
     except versions.NotADraft as exc:
         raise _conflict(exc) from None
+    db.commit()  # before answering, so the next read sees it
     return _rule_out(db, vocabulary(db, user.organisation_id, version), rule)
 
 
@@ -439,6 +448,7 @@ def edit_rule(db: DbSession, user: Editor, rule_id: uuid.UUID, body: RuleIn) -> 
     except versions.NotADraft as exc:
         raise _conflict(exc) from None
     version = db.get_one(ConfigVersion, rule.version_id)
+    db.commit()  # before answering, so the next read sees it
     return _rule_out(db, vocabulary(db, user.organisation_id, version), rule)
 
 
@@ -449,6 +459,7 @@ def remove_rule(db: DbSession, user: Editor, rule_id: uuid.UUID) -> None:
         versions.remove_rule(db, user, rule)
     except versions.NotADraft as exc:
         raise _conflict(exc) from None
+    db.commit()  # before answering, so the next read sees it
 
 
 @router.post("/rules/{rule_id}/decision")
@@ -460,6 +471,7 @@ def decide_rule(db: DbSession, user: Editor, rule_id: uuid.UUID, body: DecisionI
     except versions.NotADraft as exc:
         raise _conflict(exc) from None
     version = db.get_one(ConfigVersion, rule.version_id)
+    db.commit()  # before answering, so the next read sees it
     return _rule_out(db, vocabulary(db, user.organisation_id, version), rule)
 
 
@@ -473,6 +485,7 @@ def decide_all(
         versions.decide_all(db, user, version, Decision(body.decision))
     except versions.NotADraft as exc:
         raise _conflict(exc) from None
+    db.commit()  # before answering, so the next read sees it
     return _detail(db, version)
 
 
@@ -491,13 +504,12 @@ def list_notes(db: DbSession, user: Reader, version_id: uuid.UUID) -> list[NoteO
 
 @router.post("/notes/{note_id}/decision")
 def decide_note(db: DbSession, user: Editor, note_id: uuid.UUID, body: DecisionIn) -> NoteOut:
-    note = db.get(GuideNote, note_id)
-    if note is None or note.organisation_id != user.organisation_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such note")
+    note: GuideNote = _owned(db, user, GuideNote, note_id, "note")
     try:
         versions.decide_note(db, user, note, Decision(body.decision))
     except versions.NotADraft as exc:
         raise _conflict(exc) from None
+    db.commit()  # before answering, so the next read sees it
     return NoteOut.model_validate(note)
 
 
@@ -567,6 +579,7 @@ def submit_version(
         approval.submit(db, user, version, body.note)
     except approval.ApprovalRefused as exc:
         raise _conflict(exc) from None
+    db.commit()  # before answering, so the next read sees it
     return _detail(db, version)
 
 
@@ -580,6 +593,7 @@ def approve_version(
         approval.approve(db, user, version, body.comment)
     except approval.ApprovalRefused as exc:
         raise _conflict(exc) from None
+    db.commit()  # before answering, so the next read sees it
     return _detail(db, version)
 
 
@@ -593,13 +607,14 @@ def return_version(
         approval.return_version(db, user, version, body.comment)
     except approval.ApprovalRefused as exc:
         raise _conflict(exc) from None
+    db.commit()  # before answering, so the next read sees it
     return _detail(db, version)
 
 
 @router.get("/approvals")
-def list_waiting(db: DbSession, user: Reader) -> list[VersionDetail]:
-    """What waits for approval, oldest first. Everyone who reads the view sees it; only
-    the approver may decide, and never on their own submission."""
+def list_waiting(db: DbSession, user: Approver) -> list[VersionDetail]:
+    """What waits for approval, oldest first (contract section 3: `config:approve`). The
+    owner sees a version's status in the view itself."""
     return [_detail(db, v) for v in approval.waiting(db, user.organisation_id)]
 
 
@@ -636,9 +651,8 @@ def add_field(db: DbSession, user: Editor, body: CustomFieldIn) -> CustomFieldOu
 
 
 def _field(db: Session, user: User, field_id: uuid.UUID) -> CustomField:
-    found = db.get(CustomField, field_id)
-    if found is None or found.organisation_id != user.organisation_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such field")
+    found: CustomField = _owned(db, user, CustomField, field_id, "field")
+    db.commit()  # before answering, so the next read sees it
     return found
 
 
@@ -653,6 +667,7 @@ def change_field(
         )
     except added_fields.FieldRefused as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
+    db.commit()  # before answering, so the next read sees it
     return CustomFieldOut.model_validate(field)
 
 
@@ -665,4 +680,5 @@ def retire_field(db: DbSession, user: Editor, field_id: uuid.UUID) -> CustomFiel
         added_fields.retire(db, user, field)
     except added_fields.FieldRefused as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
+    db.commit()  # before answering, so the next read sees it
     return CustomFieldOut.model_validate(field)

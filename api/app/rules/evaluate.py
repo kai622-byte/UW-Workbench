@@ -35,6 +35,7 @@ from app.enums import (
     Line,
     RuleResultKind,
     RuleSubject,
+    VersionStatus,
 )
 from app.models import ConfigVersion, Rule, RuleEvaluation, RuleResult, Submission, User
 from app.rules.catalogue import SUBJECT_LINE, CatalogueField
@@ -54,6 +55,9 @@ _KINDS = {
     ConfigKind.APPETITE_RULES: EvaluationKind.APPETITE_RULES,
     ConfigKind.ENDORSEMENT_RULES: EvaluationKind.ENDORSEMENT_RULES,
 }
+
+
+RUNNABLE = (VersionStatus.APPROVED, VersionStatus.SUPERSEDED)
 
 
 class NotRules(ValueError):
@@ -173,18 +177,23 @@ def evaluate(
     trigger: EvaluationTrigger,
     user: User | None = None,
 ) -> RuleEvaluation:
-    """Run `version`'s rules on `submission` and keep the run as the current one of its
-    kind; earlier runs are kept. Rejected rules are left out. Logged."""
+    """Run `version`'s confirmed rules on `submission` and keep the run as the current one
+    of its kind; earlier runs are kept. Only an approved (or, for a re-run, superseded)
+    version runs. Logged."""
     if version.kind not in _KINDS:
         raise NotRules(f"A {version.kind} version holds no rules")
     if version.organisation_id != submission.organisation_id:
         raise ValueError("The version belongs to another organisation")
+    if version.status not in RUNNABLE:
+        # Only an approved version applies; a re-run may keep the superseded one the
+        # submission was triaged under (plan section 10). A draft never applies.
+        raise NotRules(f"Version {version.number} is {version.status}; only an approved one runs")
     kind = _KINDS[ConfigKind(version.kind)]
     vocab = vocabulary(db, submission.organisation_id, version)
     reader = Reader(db, submission, version if version.kind == ConfigKind.APPETITE_RULES else None)
     rules = db.scalars(
         select(Rule)
-        .where(Rule.version_id == version.id, Rule.decision != Decision.REJECTED)
+        .where(Rule.version_id == version.id, Rule.decision == Decision.CONFIRMED)
         .order_by(Rule.ordinal)
     ).all()
 

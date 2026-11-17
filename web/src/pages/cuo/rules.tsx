@@ -725,7 +725,9 @@ function RuleForm({
           })),
         outcome,
         message,
-        points: points.trim() || null,
+        // A note does not move the score, so it has no points.
+        points: outcome === "comment" ? null : points.trim() || null,
+        passage_id: rule?.passage_id ?? null,
       };
       return rule ? api.editRule(rule.id, body) : api.addRule(version.id, body);
     },

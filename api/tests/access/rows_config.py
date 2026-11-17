@@ -32,8 +32,7 @@ ROWS = [
     ("POST", "/api/config/versions/{version_id}/submit", P.CONFIG_EDIT, EDITORS),
     ("POST", "/api/config/versions/{version_id}/approve", P.CONFIG_APPROVE, APPROVERS),
     ("POST", "/api/config/versions/{version_id}/return", P.CONFIG_APPROVE, APPROVERS),
-    # Everyone who reads the view sees what waits; only the approver decides (screens 9).
-    ("GET", "/api/config/approvals", P.CONFIG_READ, READERS),
+    ("GET", "/api/config/approvals", P.CONFIG_APPROVE, APPROVERS),
     ("GET", "/api/config/fields", P.CONFIG_READ, READERS),
     ("POST", "/api/config/fields", P.CONFIG_EDIT, EDITORS),
     ("PUT", "/api/config/fields/{field_id}", P.CONFIG_EDIT, EDITORS),

@@ -206,3 +206,43 @@ def test_a_field_of_choices_needs_its_choices(client: TestClient, sign_in: SignI
         },
     )
     assert response.status_code == 422
+
+
+def test_editing_a_loaded_rule_keeps_its_passage(client: TestClient, sign_in: SignIn) -> None:
+    owner = sign_in("margarethe")
+    vid = _draft(client, owner)
+    first = client.get(f"/api/config/versions/{vid}/rules", headers=owner).json()["items"][0]
+    assert first["passage_id"]
+    keys = ("name", "rule_set", "applies_to", "line", "conditions", "outcome", "passage_id")
+    body = {key: first[key] for key in keys}
+    edited = client.put(
+        f"/api/config/rules/{first['id']}",
+        headers=owner,
+        json={**body, "message": "Changed", "points": None},
+    ).json()
+    assert edited["passage_id"] == first["passage_id"] and edited["edited"] is True
+
+
+def test_another_organisations_version_is_not_found(
+    client: TestClient, sign_in: SignIn, db: Session
+) -> None:
+    import uuid
+
+    from app.models import Organisation
+
+    other = Organisation(id=uuid.uuid4(), name="Elsewhere Mutual (synthetic)", slug="elsewhere")
+    db.add(other)
+    db.flush()
+    stranger = ConfigVersion(
+        organisation_id=other.id,
+        kind=ConfigKind.APPETITE_RULES,
+        number=1,
+        status=VersionStatus.DRAFT,
+        origin="manual",
+    )
+    db.add(stranger)
+    db.flush()
+    owner = sign_in("margarethe")
+    assert client.get(f"/api/config/versions/{stranger.id}", headers=owner).status_code == 404
+    discard = client.post(f"/api/config/versions/{stranger.id}/discard", headers=owner)
+    assert discard.status_code == 404

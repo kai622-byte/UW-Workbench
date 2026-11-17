@@ -90,13 +90,14 @@ def make_submission(
 def make_version(
     db: Session, organisation_id: uuid.UUID, kind: ConfigKind = ConfigKind.APPETITE_RULES
 ) -> ConfigVersion:
-    """A draft version with two industry types and their SIC codes."""
+    """A superseded version (it runs, without displacing the seeded current one) with
+    two industry types and their SIC codes."""
     number = 100 + len(db.scalars(select(ConfigVersion.id)).all())
     version = ConfigVersion(
         organisation_id=organisation_id,
         kind=kind,
         number=number,
-        status=VersionStatus.DRAFT,
+        status=VersionStatus.SUPERSEDED,
         origin=VersionOrigin.MANUAL,
     )
     db.add(version)
@@ -146,7 +147,9 @@ def add_rule(
         outcome=outcome,
         message="Test",
         origin=RuleOrigin.MANUAL,
-        decision=Decision.UNDECIDED,
+        decision=Decision.CONFIRMED,
+        decided_by_user_id=db.scalars(select(User.id).limit(1)).one(),
+        decided_at=datetime.now(UTC),
     )
     db.add(rule)
     db.flush()
@@ -597,3 +600,44 @@ def test_a_rejected_rule_is_left_out_and_an_inactive_field_is_not_evaluated(db: 
     assert 1 not in got
     assert got[2].result == RuleResultKind.COULD_NOT_EVALUATE
     assert vocabulary(db, submission.organisation_id).fields.get("custom.liquor_share") is None
+
+
+def test_only_an_approved_or_superseded_version_runs(db: Session) -> None:
+    from app.rules.evaluate import NotRules
+
+    submission = make_submission(db, ["general_liability"])
+    version = make_version(db, submission.organisation_id)
+    version.status = VersionStatus.DRAFT
+    db.flush()
+    with pytest.raises(NotRules, match="only an approved one runs"):
+        evaluate(db, submission, version, EvaluationTrigger.TRIAGE)
+
+
+def test_an_undecided_rule_is_not_run(db: Session) -> None:
+    submission = make_submission(db, ["general_liability"])
+    version = make_version(db, submission.organisation_id)
+    rule = add_rule(db, version, RuleSubject.SUBMISSION, [cond("sic_code", "equals", "1711")])
+    rule.decision, rule.decided_by_user_id, rule.decided_at = Decision.UNDECIDED, None, None
+    db.flush()
+    assert run(db, submission, version) == {}
+
+
+def test_another_lines_claim_without_a_date_does_not_spoil_a_line(db: Session) -> None:
+    submission = make_submission(db, ["general_liability", "commercial_auto"])
+    _loss_runs(db, submission, "general_liability", range(2022, 2027))
+    _claim(db, submission, "general_liability", date(2024, 5, 1), "100", "0", "C1")
+    _claim(db, submission, "commercial_auto", None, "5", "0", "Auto")  # type: ignore[arg-type]
+    db.flush()
+    version = make_version(db, submission.organisation_id)
+    add_rule(
+        db,
+        version,
+        RuleSubject.LINE,
+        [cond("claims_5y_count", "equals", "1")],
+        line=Line.GENERAL_LIABILITY,
+    )
+    add_rule(db, version, RuleSubject.SUBMISSION, [cond("claims_5y_count", "equals", "1")])
+    got = run(db, submission, version)
+    assert got[1].result == RuleResultKind.FIRED
+    # Over the whole submission the undated auto claim (and missing auto loss runs) count.
+    assert got[2].result == RuleResultKind.COULD_NOT_EVALUATE

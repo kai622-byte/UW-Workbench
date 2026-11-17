@@ -18,7 +18,7 @@ const NAVIGATION: { to: string; label: ReactNode; icon: LucideIcon; permission?:
   { to: "/queue", label: "Work queue", icon: ListChecks },
   { to: "/intake", label: "Intake", icon: Inbox },
   { to: "/cuo", label: <CuoNavLabel />, icon: SlidersHorizontal, permission: "config:read" },
-  { to: "/approvals", label: <ApprovalsNavLabel />, icon: Stamp, permission: "config:read" },
+  { to: "/approvals", label: <ApprovalsNavLabel />, icon: Stamp, permission: "config:approve" },
 ];
 
 export function AppShell() {

@@ -330,7 +330,11 @@ class Reader:
         start = five_years_before(end)
         facts = list(effective.facts)
         for line in lines:
-            periods = [(p.period_start, p.period_end) for p in s.loss_periods if p.line == line]
+            covering = [p for p in s.loss_periods if p.line == line]
+            for period in covering:
+                facts += self.fact("loss_period", period.id, "period_start")
+                facts += self.fact("loss_period", period.id, "period_end")
+            periods = [(p.period_start, p.period_end) for p in covering]
             if not _covered(periods, start, end):
                 return Read(None, facts)
         count = 0
@@ -339,18 +343,17 @@ class Reader:
         for claim in s.losses:
             if claim.excluded:
                 continue
+            claim_line = self._attribute(claim, "loss", "line")
+            if not claim_line.missing and Line(claim_line.value) not in lines:
+                continue  # another line's claim
             day = self._attribute(claim, "loss", "date_of_loss")
-            facts += day.facts
+            facts += day.facts + claim_line.facts
             if day.missing:
                 return Read(None, facts)  # cannot tell whether it falls in the period
             if not start <= day.value < end:
                 continue
-            claim_line = self._attribute(claim, "loss", "line")
-            if claim_line.missing:
-                if set(lines) != set(self.lines()):
-                    return Read(None, facts + claim_line.facts)  # cannot tell which line
-            elif Line(claim_line.value) not in lines:
-                continue
+            if claim_line.missing and set(lines) != set(self.lines()):
+                return Read(None, facts)  # cannot tell which line
             count += 1
             incurred = claim.incurred
             facts += self.fact("loss", claim.id, "paid") + self.fact("loss", claim.id, "reserved")
