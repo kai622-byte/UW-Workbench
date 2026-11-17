@@ -230,7 +230,9 @@ def draft(db: Session, version: ConfigVersion) -> None:
     ).all()
     uploaded = db.scalar(
         select(ActivityEvent).where(
-            ActivityEvent.subject_id == version.id, ActivityEvent.action == "guide.uploaded"
+            ActivityEvent.organisation_id == version.organisation_id,
+            ActivityEvent.subject_id == version.id,
+            ActivityEvent.action == "guide.uploaded",
         )
     )
     file_references = list((uploaded.details or {}).get("references") or []) if uploaded else []
@@ -244,6 +246,23 @@ def draft(db: Session, version: ConfigVersion) -> None:
         )
     except (llm.ModelUnavailable, llm.ModelError) as exc:
         _failed(db, version, str(exc))
+        return
+    # The model took a while: the version may have been submitted, discarded or drafted
+    # meanwhile. Hold it until this commits, and store nothing unless it is still waiting.
+    locked = db.scalar(
+        select(ConfigVersion)
+        .where(ConfigVersion.id == version.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if locked is None or locked.status != VersionStatus.DRAFT:
+        _failed(
+            db,
+            version,
+            "The version stopped being a draft while it was drafted; nothing was stored",
+        )
+        return
+    if state(db, version).state == "drafted":
         return
     result = drafting.read(
         reply.data, {ref for ref, _ in refs}, drafting.base_vocabulary(db, version), reply.model

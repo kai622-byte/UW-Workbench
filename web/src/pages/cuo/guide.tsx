@@ -12,21 +12,17 @@ import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { Notice, NoticeList, Tag, Working, type MarkKind } from "@/components/ui/marks";
+import { Notice, NoticeList, Tag, Working } from "@/components/ui/marks";
 import { api, type Guide, type GuideVersion, type VersionDetail } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatBytes, formatDate, formatDateTime } from "@/lib/format";
+import { VERSION_STATUS_MARK } from "@/lib/status";
 import { useUrlState } from "@/lib/url-state";
 
 import { Walkthrough } from "./walkthrough";
 
 const GUIDES_KEY = ["config", "guides"];
 
-const STATUS_MARK: Partial<Record<VersionDetail["status"], MarkKind>> = {
-  draft: "waiting",
-  submitted: "waiting",
-  approved: "done",
-};
 const STATUS_WORDS: Record<VersionDetail["status"], string> = {
   draft: "Draft",
   submitted: "Waiting for approval",
@@ -215,7 +211,7 @@ function Summary({
     <div className="space-y-3 rounded-lg border p-4">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <p className="text-base">Appetite rules v{version.number}</p>
-        <Tag kind={STATUS_MARK[version.status]}>{STATUS_WORDS[version.status]}</Tag>
+        <Tag kind={VERSION_STATUS_MARK[version.status]}>{STATUS_WORDS[version.status]}</Tag>
         {guide.based_on_number != null && (
           <span className="text-muted-foreground">based on v{guide.based_on_number}</span>
         )}

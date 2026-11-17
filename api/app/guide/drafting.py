@@ -213,8 +213,19 @@ def read(data: dict[str, Any], refs: set[str], base: Vocabulary, model: str) -> 
     for item in data.get("notes") or []:
         ref = str(item.get("passage") or "").strip()
         text = " ".join(str(item.get("text") or "").split())
-        if text:
-            draft.notes.append(DraftedNote(ref if ref in refs else None, text))
+        if not text:
+            continue
+        if ref in refs:
+            draft.notes.append(DraftedNote(ref, text))
+        else:
+            draft.notes.append(
+                DraftedNote(
+                    None,
+                    f"Drafted as a note but cites {ref or 'no passage'}, which is not a passage "
+                    f"of the guide: {text}",
+                    refused=True,
+                )
+            )
     return draft
 
 

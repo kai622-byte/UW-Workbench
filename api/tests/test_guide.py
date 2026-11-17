@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 from app import llm
-from app.enums import Decision, PassageKind, RuleOrigin
+from app.enums import Decision, PassageKind, RuleOrigin, VersionStatus
 from app.guide import passages, upload
 from app.main import app
 from app.models import ConfigVersion, GuideNote, Rule
@@ -399,3 +399,59 @@ def test_a_passage_cannot_be_marked_once_the_version_is_not_a_draft(
         json={"disposition": "no_rule_needed"},
     )
     assert refused.status_code == 409
+
+
+# -- found in review ------------------------------------------------------------------------
+
+
+def test_a_version_discarded_while_the_model_drafts_gets_nothing_stored(
+    client: TestClient, sign_in: SignIn, db: Session, drafting: None, stand_in: Callable[..., Any]
+) -> None:
+    def discard_meanwhile(task: str, data: dict[str, Any]) -> dict[str, Any]:
+        version = db.scalars(
+            select(ConfigVersion).order_by(ConfigVersion.number.desc()).limit(1)
+        ).one()
+        version.status = VersionStatus.DISCARDED
+        db.flush()
+        return data
+
+    stand_in(discard_meanwhile)
+    uploaded = _upload(client, sign_in, "appetite-guide.xlsx", APPETITE_GUIDE.read_bytes())
+    version_id = uuid.UUID(uploaded["version_id"])
+    assert db.scalars(select(Rule).where(Rule.version_id == version_id)).all() == []
+    guide = _guide(client, sign_in, uploaded["version_id"])
+    assert guide["drafting"]["state"] == "failed"
+    assert "stopped being a draft" in guide["drafting"]["message"]
+
+
+def test_a_rule_cannot_be_kept_before_the_rules_are_drafted(
+    client: TestClient, sign_in: SignIn, db: Session, drafting: None
+) -> None:
+    uploaded = _upload(client, sign_in, "appetite-guide.xlsx", APPETITE_GUIDE.read_bytes())
+    base = db.get_one(ConfigVersion, uuid.UUID(uploaded["version_id"])).based_on_version_id
+    rule = db.scalars(select(Rule).where(Rule.version_id == base).limit(1)).one()
+    refused = client.post(
+        f"/api/guide/versions/{uploaded['version_id']}/keep",
+        headers=sign_in("margarethe"),
+        json={"rule_id": str(rule.id)},
+    )
+    assert refused.status_code == 409
+
+
+def test_a_note_citing_no_passage_says_so_and_a_changed_description_is_a_change(
+    client: TestClient, sign_in: SignIn, db: Session, drafting: None, stand_in: Callable[..., Any]
+) -> None:
+    def tamper(task: str, data: dict[str, Any]) -> dict[str, Any]:
+        data["notes"].append({"passage": "P999", "text": "Ask about liquor sales."})
+        data["sic_codes"][0]["description"] = "Something else"
+        return data
+
+    stand_in(tamper)
+    uploaded = _upload(client, sign_in, "appetite-guide.xlsx", APPETITE_GUIDE.read_bytes())
+    note = db.scalars(
+        select(GuideNote).where(GuideNote.version_id == uuid.UUID(uploaded["version_id"]))
+    ).one()
+    assert note.passage_id is None and "P999, which is not a passage" in note.text
+    guide = _guide(client, sign_in, uploaded["version_id"])
+    [change] = guide["mapping_changes"]
+    assert change["change"] == "changed" and change["description"].endswith("→ Something else")

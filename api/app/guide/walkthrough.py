@@ -171,7 +171,9 @@ def _note_step(note: GuideNote) -> NoteStep:
         text=note.text,
         origin=note.origin,
         decision=note.decision,
-        by_model=note.origin in (RuleOrigin.DRAFTED, RuleOrigin.CLARIFIED),
+        # Drafted, clarified or carried here: every note of an uploaded guide's draft that
+        # a person did not write came back from the model.
+        by_model=note.origin in (RuleOrigin.DRAFTED, RuleOrigin.CLARIFIED, RuleOrigin.CARRIED),
         created_at=note.created_at,
     )
 
@@ -181,28 +183,50 @@ def _open_rule(rule: RuleStep | NoteStep) -> bool:
 
 
 def build(db: Session, version: ConfigVersion) -> GuideOut:
-    document = db.scalar(select(GuideDocument).where(GuideDocument.version_id == version.id))
+    document = db.scalar(
+        select(GuideDocument).where(
+            GuideDocument.organisation_id == version.organisation_id,
+            GuideDocument.version_id == version.id,
+        )
+    )
     vocab = vocabulary(db, version.organisation_id, version)
     base = (
-        db.get(ConfigVersion, version.based_on_version_id) if version.based_on_version_id else None
+        db.scalar(
+            select(ConfigVersion).where(
+                ConfigVersion.id == version.based_on_version_id,
+                ConfigVersion.organisation_id == version.organisation_id,
+            )
+        )
+        if version.based_on_version_id
+        else None
     )
     base_vocab = vocabulary(db, version.organisation_id, base) if base else vocab
 
     rows = db.scalars(
         select(GuidePassage)
-        .where(GuidePassage.version_id == version.id)
+        .where(
+            GuidePassage.organisation_id == version.organisation_id,
+            GuidePassage.version_id == version.id,
+        )
         .order_by(GuidePassage.ordinal)
     ).all()
     rules = db.scalars(
-        select(Rule).where(Rule.version_id == version.id).order_by(Rule.ordinal)
+        select(Rule)
+        .where(Rule.organisation_id == version.organisation_id, Rule.version_id == version.id)
+        .order_by(Rule.ordinal)
     ).all()
     notes = db.scalars(
-        select(GuideNote).where(GuideNote.version_id == version.id).order_by(GuideNote.created_at)
+        select(GuideNote)
+        .where(
+            GuideNote.organisation_id == version.organisation_id, GuideNote.version_id == version.id
+        )
+        .order_by(GuideNote.created_at)
     ).all()
     users = {
         u.id: UserSummary.model_validate(u)
         for u in db.scalars(
             select(User).where(
+                User.organisation_id == version.organisation_id,
                 User.id.in_(
                     {r.decided_by_user_id for r in rules if r.decided_by_user_id}
                     | (
@@ -210,7 +234,7 @@ def build(db: Session, version: ConfigVersion) -> GuideOut:
                         if document and document.uploaded_by_user_id
                         else set()
                     )
-                )
+                ),
             )
         )
     }
@@ -222,7 +246,11 @@ def build(db: Session, version: ConfigVersion) -> GuideOut:
     was = (
         {
             r.id: word_rule(base_vocab, r)
-            for r in db.scalars(select(Rule).where(Rule.id.in_(was_ids)))
+            for r in db.scalars(
+                select(Rule).where(
+                    Rule.organisation_id == version.organisation_id, Rule.id.in_(was_ids)
+                )
+            )
         }
         if was_ids
         else {}
@@ -318,7 +346,8 @@ def build(db: Session, version: ConfigVersion) -> GuideOut:
             p.id: p
             for p in db.scalars(
                 select(GuidePassage).where(
-                    GuidePassage.id.in_({r.passage_id for r in gone if r.passage_id})
+                    GuidePassage.organisation_id == version.organisation_id,
+                    GuidePassage.id.in_({r.passage_id for r in gone if r.passage_id}),
                 )
             )
         }
@@ -363,7 +392,12 @@ def build(db: Session, version: ConfigVersion) -> GuideOut:
             for c in (changes.mapping_changes(db, version) if drafting.state == "drafted" else [])
         ],
         sic_codes=len(
-            db.scalars(select(SicMapping.id).where(SicMapping.version_id == version.id)).all()
+            db.scalars(
+                select(SicMapping.id).where(
+                    SicMapping.organisation_id == version.organisation_id,
+                    SicMapping.version_id == version.id,
+                )
+            ).all()
         ),
         counts=counts,
     )

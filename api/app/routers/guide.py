@@ -201,6 +201,10 @@ def keep_rule(db: DbSession, user: Editor, version_id: uuid.UUID, body: KeepIn) 
     """Keep a rule of the base version that the new guide no longer has, unchanged."""
     version = _version(db, user, version_id)
     _draft(version)
+    if upload.state(db, version).state != "drafted":
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Not until the rules are drafted: nothing is dropped yet"
+        )
     gone = {r.id: r for r in changes.removed(db, version)}
     old = gone.get(body.rule_id)
     if old is None:

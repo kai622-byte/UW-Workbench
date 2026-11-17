@@ -119,6 +119,7 @@ def base_rules(db: Session, version: ConfigVersion) -> list[Rule]:
         db.scalars(
             select(Rule)
             .where(
+                Rule.organisation_id == version.organisation_id,
                 Rule.version_id == version.based_on_version_id,
                 Rule.decision == Decision.CONFIRMED,
             )
@@ -135,6 +136,7 @@ def load_base(db: Session, version: ConfigVersion) -> Base:
     if version.based_on_version_id is not None:
         for note in db.scalars(
             select(GuideNote).where(
+                GuideNote.organisation_id == version.organisation_id,
                 GuideNote.version_id == version.based_on_version_id,
                 GuideNote.decision == Decision.CONFIRMED,
             )
@@ -146,7 +148,11 @@ def load_base(db: Session, version: ConfigVersion) -> Base:
 def removed(db: Session, version: ConfigVersion) -> list[Rule]:
     """The base version's confirmed rules this draft has nothing for: no rule the same,
     carried from it, or testing the same thing."""
-    rules = db.scalars(select(Rule).where(Rule.version_id == version.id)).all()
+    rules = db.scalars(
+        select(Rule).where(
+            Rule.organisation_id == version.organisation_id, Rule.version_id == version.id
+        )
+    ).all()
     carried = {r.carried_from_rule_id for r in rules if r.carried_from_rule_id}
     fingerprints = {rule_fingerprint(r) for r in rules}
     slots = {rule_slot(r) for r in rules}
@@ -169,56 +175,44 @@ class CodeChange:
 
 
 def mapping_changes(db: Session, version: ConfigVersion) -> list[CodeChange]:
-    """SIC codes added, moved to another industry type, or gone, against the base."""
+    """SIC codes added, gone, or changed against the base: another industry type, another
+    description, or their industry type named or grouped differently."""
 
-    def read(version_id: uuid.UUID | None) -> tuple[dict[str, SicMapping], dict[str, str]]:
+    def read(version_id: uuid.UUID | None) -> dict[str, tuple[str, str | None]]:
+        """Each code as it reads: its industry type (name, segment) and its description."""
         if version_id is None:
-            return {}, {}
-        codes = {
-            m.sic_code: m
-            for m in db.scalars(select(SicMapping).where(SicMapping.version_id == version_id))
+            return {}
+        industries = {
+            i.key: f"{i.name} ({i.segment})"
+            for i in db.scalars(
+                select(IndustryType).where(
+                    IndustryType.organisation_id == version.organisation_id,
+                    IndustryType.version_id == version_id,
+                )
+            )
         }
-        names = {
-            i.key: i.name
-            for i in db.scalars(select(IndustryType).where(IndustryType.version_id == version_id))
+        return {
+            m.sic_code: (industries.get(m.industry_type_key, m.industry_type_key), m.description)
+            for m in db.scalars(
+                select(SicMapping).where(
+                    SicMapping.organisation_id == version.organisation_id,
+                    SicMapping.version_id == version_id,
+                )
+            )
         }
-        return codes, names
 
-    now, now_names = read(version.id)
-    before, before_names = read(version.based_on_version_id)
     if version.based_on_version_id is None:
         return []
+    now = read(version.id)
+    before = read(version.based_on_version_id)
     out: list[CodeChange] = []
     for code in sorted(set(now) | set(before)):
         new, old = now.get(code), before.get(code)
         if new and not old:
-            out.append(
-                CodeChange(
-                    code,
-                    "new",
-                    new.description,
-                    None,
-                    now_names.get(new.industry_type_key, new.industry_type_key),
-                )
-            )
+            out.append(CodeChange(code, "new", new[1], None, new[0]))
         elif old and not new:
-            out.append(
-                CodeChange(
-                    code,
-                    "removed",
-                    old.description,
-                    before_names.get(old.industry_type_key, old.industry_type_key),
-                    None,
-                )
-            )
-        elif new and old and new.industry_type_key != old.industry_type_key:
-            out.append(
-                CodeChange(
-                    code,
-                    "changed",
-                    new.description,
-                    before_names.get(old.industry_type_key, old.industry_type_key),
-                    now_names.get(new.industry_type_key, new.industry_type_key),
-                )
-            )
+            out.append(CodeChange(code, "removed", old[1], old[0], None))
+        elif new and old and new != old:
+            description = new[1] if new[1] == old[1] else f"{old[1] or 'none'} → {new[1] or 'none'}"
+            out.append(CodeChange(code, "changed", description, old[0], new[0]))
     return out
