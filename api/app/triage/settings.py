@@ -95,7 +95,10 @@ class Settings:
 
 def row_of(db: Session, version: ConfigVersion) -> ScoreSettings | None:
     found: ScoreSettings | None = db.scalar(
-        select(ScoreSettings).where(ScoreSettings.version_id == version.id)
+        select(ScoreSettings).where(
+            ScoreSettings.organisation_id == version.organisation_id,
+            ScoreSettings.version_id == version.id,
+        )
     )
     return found
 

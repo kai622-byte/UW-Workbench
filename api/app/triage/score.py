@@ -133,16 +133,38 @@ def work_out(
     """The score of `submission` from `evaluation` (a run of appetite rules) and
     `settings`, with everything behind it. Writes nothing."""
     as_of = as_of or datetime.now(UTC).date()
-    version = db.get_one(ConfigVersion, evaluation.version_id)
+    org = submission.organisation_id
+    if evaluation.organisation_id != org:
+        raise ValueError("The evaluation belongs to another organisation")
+    version = db.scalars(
+        select(ConfigVersion).where(
+            ConfigVersion.id == evaluation.version_id, ConfigVersion.organisation_id == org
+        )
+    ).one()
     vocab = vocabulary(db, submission.organisation_id, version)
     reader = Reader(db, submission, version)
     industry = industry_of(db, submission, version)
     lines = [Line(x) for x in submission.lines]
-    rules = {r.id: r for r in db.scalars(select(Rule).where(Rule.version_id == version.id))}
-    results = list(db.scalars(select(RuleResult).where(RuleResult.evaluation_id == evaluation.id)))
+    rules = {
+        r.id: r
+        for r in db.scalars(
+            select(Rule).where(Rule.version_id == version.id, Rule.organisation_id == org)
+        )
+    }
+    results = list(
+        db.scalars(
+            select(RuleResult).where(
+                RuleResult.evaluation_id == evaluation.id, RuleResult.organisation_id == org
+            )
+        )
+    )
     passages = {
         p.id: p
-        for p in db.scalars(select(GuidePassage).where(GuidePassage.version_id == version.id))
+        for p in db.scalars(
+            select(GuidePassage).where(
+                GuidePassage.version_id == version.id, GuidePassage.organisation_id == org
+            )
+        )
     }
     results.sort(key=lambda r: rules[r.rule_id].ordinal)
 
@@ -422,6 +444,7 @@ def work_out(
         "book_average": _s(record.book_average),
         "level": record.level,
         "enough_history": record.enough_history,
+        "synthetic_quotes": record.book_synthetic,
     }
 
     # -- the state -----------------------------------------------------------------------------
@@ -441,10 +464,12 @@ def work_out(
             found["rules"] += 1
             if item["outcome"] == RuleOutcome.DECLINE.value:
                 found["blocks_decline"] = True
-    if whole_decline or every_line:
-        state = ScoreState.DECLINE_SUGGESTED
-    elif decline_unknown:
+    # Contract section 6: a decline rule that could not be evaluated means needs
+    # information, whatever else applied; only then is a decline suggested.
+    if decline_unknown:
         state = ScoreState.NEEDS_INFORMATION
+    elif whole_decline or every_line:
+        state = ScoreState.DECLINE_SUGGESTED
     elif value is None:
         state = ScoreState.NEEDS_INFORMATION
         missing.append(
@@ -499,7 +524,11 @@ def work_out(
         {"text": n.text, "passage": passage_of_note(passages, n)}
         for n in db.scalars(
             select(GuideNote)
-            .where(GuideNote.version_id == version.id, GuideNote.decision == Decision.CONFIRMED)
+            .where(
+                GuideNote.version_id == version.id,
+                GuideNote.organisation_id == org,
+                GuideNote.decision == Decision.CONFIRMED,
+            )
             .order_by(GuideNote.created_at)
         )
     ]
@@ -697,6 +726,10 @@ def store(
 
 def current_score(db: Session, submission: Submission) -> Score | None:
     found: Score | None = db.scalar(
-        select(Score).where(Score.submission_id == submission.id, Score.is_current.is_(True))
+        select(Score).where(
+            Score.organisation_id == submission.organisation_id,
+            Score.submission_id == submission.id,
+            Score.is_current.is_(True),
+        )
     )
     return found

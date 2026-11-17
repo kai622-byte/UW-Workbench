@@ -26,6 +26,7 @@ from app.auth.deps import DbSession, require
 from app.auth.permissions import Permission, has_permission
 from app.enums import (
     ConfigKind,
+    CustomFieldStatus,
     FeedbackSubject,
     Line,
     VersionStatus,
@@ -34,6 +35,7 @@ from app.extraction import fields as schema_fields
 from app.models import (
     Approval,
     ConfigVersion,
+    CustomField,
     Feedback,
     IndustryType,
     ProfitabilityLoad,
@@ -45,6 +47,7 @@ from app.models import (
 )
 from app.routers.submissions import get_submission_or_404, submission_detail
 from app.rules.catalogue import BY_KEY as CATALOGUE
+from app.rules.catalogue import LIMIT_REQUESTED
 from app.rules.industry import current_appetite_version
 from app.rules.loader import current_version
 from app.rules.versions import NotADraft
@@ -106,8 +109,15 @@ def _not_cached(response: Response) -> None:
 # -- a submission's triage ---------------------------------------------------------------
 
 
-def _summary(db: Session, user_id: uuid.UUID | None) -> UserSummary | None:
-    found = db.get(User, user_id) if user_id else None
+def _owned(db: Session, model: Any, record_id: uuid.UUID | None, org: uuid.UUID) -> Any:
+    """A record of the organisation's own by id, or None: every lookup is scoped."""
+    if record_id is None:
+        return None
+    return db.scalar(select(model).where(model.id == record_id, model.organisation_id == org))
+
+
+def _summary(db: Session, user_id: uuid.UUID | None, org: uuid.UUID) -> UserSummary | None:
+    found = _owned(db, User, user_id, org)
     return UserSummary.model_validate(found) if found else None
 
 
@@ -164,15 +174,81 @@ def _enterable(db: Session, submission: Submission, factors: dict[str, Any]) -> 
                 hint=spec.hint,
             )
         )
-    for key in sorted(keys):
+    # Each missing field with the lines its rules were about (every requested line when a
+    # rule names none), so a line's own value gets that line's path.
+    wanted: list[tuple[str, str | None]] = []
+    for item in factors.get("unevaluated", []):
+        lines = [item["line"]] if item.get("line") else list(submission.lines)
+        for key in item.get("missing_fields", []):
+            wanted += [(key, line) for line in lines] + [(key, None)]
+    labels = {x["line"]: x["label"] for x in factors.get("lines", [])}
+    coverage = submission.requested_coverage or {}
+    paths = {e.path for e in found}
+
+    def add(entry: EnterableOut) -> None:
+        if entry.path not in paths:
+            paths.add(entry.path)
+            found.append(entry)
+
+    for key, line in sorted(set(wanted), key=lambda w: (w[0], w[1] or "")):
         if key.startswith(ADDED_PREFIX):
-            found.append(EnterableOut(path=key, label=key.removeprefix(ADDED_PREFIX), kind="text"))
+            name = key.removeprefix(ADDED_PREFIX)
+            field = db.scalar(
+                select(CustomField).where(
+                    CustomField.organisation_id == submission.organisation_id,
+                    CustomField.key == name,
+                    CustomField.status == CustomFieldStatus.ACTIVE,
+                )
+            )
+            if field is None or (field.scope == "line") != (line is not None):
+                continue
+            if field.line is not None and field.line != line:
+                continue
+            where = f"{labels.get(line, line)}: " if line else ""
+            add(
+                EnterableOut(
+                    path=f"{ADDED_PREFIX}{line}.{name}" if line else key,
+                    label=f"{where}{field.label}",
+                    kind=str(field.type),
+                    choices=list(field.choices or []),
+                )
+            )
+            continue
+        if line is not None and key in ("limit_requested", "general_aggregate"):
+            path = (
+                LIMIT_REQUESTED.get(Line(line))
+                if key == "limit_requested"
+                else "requested_coverage.general_liability.general_aggregate"
+                if line == Line.GENERAL_LIABILITY.value
+                else None
+            )
+            if path is None:
+                continue
+            name = path.rsplit(".", 1)[1]
+            if (coverage.get(line) or {}).get(name) not in (None, ""):
+                continue
+            group = next(
+                (g for g in schema_fields.COVERAGE_GROUPS if g.prefix == f"coverage.{line}"), None
+            )
+            spec = group.field(name) if group else None
+            if spec is None:
+                continue
+            add(
+                EnterableOut(
+                    path=f"coverage.{line}.{name}",
+                    label=f"{labels.get(line, line)}: {spec.label}",
+                    kind=spec.type,
+                    hint=spec.hint,
+                )
+            )
+            continue
+        if line is not None:
             continue
         spec = schema_fields.INSURED.field(key) or schema_fields.SUBMISSION.field(key)
         if spec is None or key == "sic_code" or CATALOGUE.get(key, None) is None:
             continue
         prefix = "insured" if schema_fields.INSURED.field(key) else "submission"
-        found.append(
+        add(
             EnterableOut(
                 path=f"{prefix}.{key}",
                 label=spec.label,
@@ -193,10 +269,11 @@ def triage_out(db: Session, user: User, submission: Submission) -> TriageOut:
     if score is None:
         return TriageOut(score=None, waiting=waiting)
     factors = score.factors or {}
-    evaluation = db.get(RuleEvaluation, score.evaluation_id) if score.evaluation_id else None
+    org = submission.organisation_id
+    evaluation = _owned(db, RuleEvaluation, score.evaluation_id, org)
     appetite_now = current_appetite_version(db, submission.organisation_id)
     settings_now = current_version(db, submission.organisation_id, ConfigKind.SCORE_SETTINGS)
-    settings_version = db.get(ConfigVersion, score.settings_version_id)
+    settings_version = _owned(db, ConfigVersion, score.settings_version_id, org)
     settings_used = score_settings.settings_of(db, settings_version) if settings_version else None
     evidence: dict[str, Any] = next(
         (f.get("evidence", {}) for f in factors.get("factors", []) if f["key"] == "hit_ratio"), {}
@@ -222,8 +299,15 @@ def triage_out(db: Session, user: User, submission: Submission) -> TriageOut:
     earlier_rows = db.execute(
         select(Score, RuleEvaluation)
         .select_from(Score)
-        .outerjoin(RuleEvaluation, RuleEvaluation.id == Score.evaluation_id)
-        .where(Score.submission_id == submission.id, Score.is_current.is_(False))
+        .outerjoin(
+            RuleEvaluation,
+            (RuleEvaluation.id == Score.evaluation_id) & (RuleEvaluation.organisation_id == org),
+        )
+        .where(
+            Score.organisation_id == org,
+            Score.submission_id == submission.id,
+            Score.is_current.is_(False),
+        )
         .order_by(Score.computed_at.desc())
         .limit(10)
     ).all()
@@ -405,7 +489,10 @@ def industry_types(db: DbSession, user: Reader) -> IndustryTypesOut:
         return IndustryTypesOut(items=[])
     rows = db.scalars(
         select(IndustryType)
-        .where(IndustryType.version_id == version.id)
+        .where(
+            IndustryType.version_id == version.id,
+            IndustryType.organisation_id == version.organisation_id,
+        )
         .order_by(IndustryType.segment, IndustryType.name)
     ).all()
     return IndustryTypesOut(
@@ -442,8 +529,11 @@ def broker_hit_ratio(
 
 
 def _version_out(db: Session, version: ConfigVersion) -> VersionOut:
+    org = version.organisation_id
     rounds = db.scalars(
-        select(Approval).where(Approval.version_id == version.id).order_by(Approval.round)
+        select(Approval)
+        .where(Approval.version_id == version.id, Approval.organisation_id == org)
+        .order_by(Approval.round)
     ).all()
     return VersionOut(
         id=version.id,
@@ -452,18 +542,18 @@ def _version_out(db: Session, version: ConfigVersion) -> VersionOut:
         status=version.status,
         origin=version.origin,
         based_on_version_id=version.based_on_version_id,
-        created_by=_summary(db, version.created_by_user_id),
+        created_by=_summary(db, version.created_by_user_id, org),
         created_at=version.created_at,
         approved_at=version.approved_at,
         approvals=[
             ApprovalOut(
                 id=a.id,
                 round=a.round,
-                submitted_by=_summary(db, a.submitted_by_user_id),
+                submitted_by=_summary(db, a.submitted_by_user_id, org),
                 submitted_at=a.submitted_at,
                 submitter_note=a.submitter_note,
                 decision=a.decision,
-                decided_by=_summary(db, a.decided_by_user_id),
+                decided_by=_summary(db, a.decided_by_user_id, org),
                 decided_at=a.decided_at,
                 comment=a.comment,
             )
@@ -568,7 +658,7 @@ def _load_out(db: Session, load: ProfitabilityLoad) -> ProfitabilityLoadOut:
     return ProfitabilityLoadOut(
         id=load.id,
         filename=load.filename,
-        loaded_by=_summary(db, load.loaded_by_user_id),
+        loaded_by=_summary(db, load.loaded_by_user_id, load.organisation_id),
         loaded_at=load.created_at,
         synthetic=load.synthetic,
         row_count=load.row_count,
@@ -598,7 +688,11 @@ def get_profitability(
         return ProfitabilityPage(
             load=None, items=[], total=0, page=page, page_size=page_size, tiers=[], states=[]
         )
-    conditions: list[Any] = [ProfitabilityRow.load_id == load.id]
+    org = user.organisation_id
+    conditions: list[Any] = [
+        ProfitabilityRow.organisation_id == org,
+        ProfitabilityRow.load_id == load.id,
+    ]
     if q and q.strip():
         pattern = f"%{q.strip().lower().replace(' ', '_')}%"
         conditions.append(
@@ -634,23 +728,15 @@ def get_profitability(
         .limit(page_size)
         .offset((page - 1) * page_size)
     ).all()
-    tiers = sorted(
-        db.scalars(
-            select(ProfitabilityRow.tier).where(ProfitabilityRow.load_id == load.id).distinct()
-        )
-    )
-    states = sorted(
-        db.scalars(
-            select(ProfitabilityRow.state).where(ProfitabilityRow.load_id == load.id).distinct()
-        )
-    )
+    tiers = sorted(db.scalars(select(ProfitabilityRow.tier).where(*conditions[:2]).distinct()))
+    states = sorted(db.scalars(select(ProfitabilityRow.state).where(*conditions[:2]).distinct()))
     current = score_settings.current(db, user.organisation_id)
     appetite = current_appetite_version(db, user.organisation_id)
     names = (
         dict(
             db.execute(
                 select(IndustryType.key, IndustryType.name).where(
-                    IndustryType.version_id == appetite.id
+                    IndustryType.version_id == appetite.id, IndustryType.organisation_id == org
                 )
             ).all()
         )

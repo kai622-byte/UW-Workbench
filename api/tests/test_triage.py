@@ -558,3 +558,62 @@ def test_the_profitability_table_is_searched_and_paged_by_the_api(
     hvac = client.get("/api/triage/profitability", headers=headers, params={"q": "hvac"}).json()
     assert hvac["total"] > 0
     assert all(r["industry_type_key"] == "hvac" for r in hvac["items"])
+
+
+def test_confirming_a_governing_state_reruns(db: Session) -> None:
+    """A value no rule result lists (a line's governing state) re-runs when confirmed."""
+    submission = _triaged(db, ScoreState.SCORED)
+    line = submission.lines[0]
+    field = f"requested_coverage.{line}.governing_state"
+    fact = db.scalars(
+        select(Fact).where(Fact.submission_id == submission.id, Fact.field == field)
+    ).first()
+    assert fact is not None
+    before = current_score(db, submission)
+    change = decisions.FactChange(
+        "submission", submission.id, field, fact.value, fact.value, "confirmed", False
+    )
+    run.on_facts(db, submission, [change])
+    assert current_score(db, submission).id != before.id  # type: ignore[union-attr]
+
+
+def test_a_missing_line_value_can_be_entered_on_its_line(
+    client: TestClient, sign_in: SignIn, db: Session
+) -> None:
+    """A rule on a line's limit that cannot be evaluated offers that line's own field."""
+    submission = _triaged(db, ScoreState.SCORED)
+    line = submission.lines[0]
+    score = current_score(db, submission)
+    assert score is not None
+    factors = dict(score.factors)
+    factors["unevaluated"] = [
+        {
+            "rule_id": str(submission.id),
+            "name": "Big limits",
+            "outcome": "flag",
+            "word": "Caution",
+            "line": line,
+            "missing_fields": ["limit_requested"],
+        }
+    ]
+    factors["missing"] = [
+        {
+            "field": "limit_requested",
+            "label": "Limit requested",
+            "rules": 1,
+            "blocks_decline": False,
+        }
+    ]
+    coverage = {k: dict(v) for k, v in submission.requested_coverage.items()}
+    from app.enums import Line
+    from app.rules.catalogue import LIMIT_REQUESTED
+
+    name = LIMIT_REQUESTED[Line(line)].rsplit(".", 1)[1] if Line(line) in LIMIT_REQUESTED else None
+    if name is None:
+        pytest.skip("the first line has no requested limit")
+    coverage[line].pop(name, None)
+    submission.requested_coverage = coverage
+    score.factors = factors
+    db.flush()
+    body = client.get(f"/api/submissions/{submission.id}/triage", headers=sign_in("priya")).json()
+    assert f"coverage.{line}.{name}" in [e["path"] for e in body["enterable"]]

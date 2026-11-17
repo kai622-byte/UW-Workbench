@@ -18,7 +18,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from sqlalchemy import and_, exists, func, select
 from sqlalchemy.orm import Session, aliased
 
-from app.enums import OutcomeKind
+from app.enums import OutcomeKind, OutcomeSource
 from app.models import Outcome, Submission
 from app.triage import settings as score_settings
 
@@ -36,6 +36,8 @@ LEVEL_WORDS = {
 class Counts:
     binds: int
     quotes: int
+    # How many of the quotes come from the synthetic closed history (labelled on screen).
+    synthetic: int = 0
 
     @property
     def ratio(self) -> Decimal | None:
@@ -52,6 +54,8 @@ class HitRatio:
     book_average: Decimal | None
     book_binds: int
     book_quotes: int
+    # Quotes in the book that come from the synthetic closed history.
+    book_synthetic: int
     enough_history: bool
     min_quotes: int
     k: Decimal
@@ -86,6 +90,9 @@ def _quoted(organisation_id: uuid.UUID, since: date, until: date):  # type: igno
             Submission.broker_id,
             func.count().label("quotes"),
             func.count().filter(is_bound).label("binds"),
+            func.count()
+            .filter(Outcome.source == OutcomeSource.SYNTHETIC_HISTORY)
+            .label("synthetic"),
         )
         .select_from(Outcome)
         .join(Submission, Submission.id == Outcome.submission_id)
@@ -105,7 +112,7 @@ def counts_by_broker(
     """Every broker's binds and quotes in the window before `as_of`."""
     since, until = window(as_of)
     return {
-        row.broker_id: Counts(int(row.binds), int(row.quotes))
+        row.broker_id: Counts(int(row.binds), int(row.quotes), int(row.synthetic))
         for row in db.execute(_quoted(organisation_id, since, until))
     }
 
@@ -113,7 +120,11 @@ def counts_by_broker(
 def book(db: Session, organisation_id: uuid.UUID, as_of: date) -> Counts:
     """The whole book's binds and quotes in the window before `as_of`."""
     all_brokers = counts_by_broker(db, organisation_id, as_of).values()
-    return Counts(sum(c.binds for c in all_brokers), sum(c.quotes for c in all_brokers))
+    return Counts(
+        sum(c.binds for c in all_brokers),
+        sum(c.quotes for c in all_brokers),
+        sum(c.synthetic for c in all_brokers),
+    )
 
 
 def level(factor: Decimal | None) -> str | None:
@@ -183,6 +194,7 @@ def hit_ratio(
         book_average=average,
         book_binds=whole.binds,
         book_quotes=whole.quotes,
+        book_synthetic=sum(c.synthetic for c in by_broker.values()),
         enough_history=enough,
         min_quotes=min_quotes,
         k=k,
@@ -215,6 +227,12 @@ def record_words(broker_name: str, h: HitRatio) -> str:
         else "No quotes in the book to compare with"
     )
     text = f"{head}. {book_words}."
+    if h.book_synthetic:
+        text += (
+            " Counted from the synthetic closed history."
+            if h.book_synthetic == h.book_quotes
+            else f" {h.book_synthetic} of the book's quotes are from the synthetic closed history."
+        )
     if not h.enough_history:
         text += f" Not enough history: fewer than {h.min_quotes} quotes."
     elif h.adjusted_ratio is not None:

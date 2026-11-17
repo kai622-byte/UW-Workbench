@@ -173,6 +173,7 @@ def lookup(
         return None
     found: ProfitabilityRow | None = db.scalar(
         select(ProfitabilityRow).where(
+            ProfitabilityRow.organisation_id == load.organisation_id,
             ProfitabilityRow.load_id == load.id,
             ProfitabilityRow.line == line,
             ProfitabilityRow.state == state.upper(),

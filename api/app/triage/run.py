@@ -59,6 +59,15 @@ def _lock(db: Session, submission: Submission) -> None:
     db.refresh(submission)
 
 
+def _version(db: Session, organisation_id: uuid.UUID, version_id: uuid.UUID) -> ConfigVersion:
+    """A version of this organisation's own, by id."""
+    return db.scalars(
+        select(ConfigVersion).where(
+            ConfigVersion.id == version_id, ConfigVersion.organisation_id == organisation_id
+        )
+    ).one()
+
+
 def current_versions(db: Session, organisation_id: uuid.UUID) -> tuple[ConfigVersion, Settings]:
     """The approved appetite rules and score settings; `NotReady` naming what is missing."""
     appetite = current_version(db, organisation_id, ConfigKind.APPETITE_RULES)
@@ -232,10 +241,9 @@ def rerun_kept(
     evaluation = current_evaluation(db, submission, EvaluationKind.APPETITE_RULES)
     if current is None or evaluation is None:
         return None
-    appetite = db.get_one(ConfigVersion, evaluation.version_id)
-    settings = score_settings.settings_of(
-        db, db.get_one(ConfigVersion, current.settings_version_id)
-    )
+    org = submission.organisation_id
+    appetite = _version(db, org, evaluation.version_id)
+    settings = score_settings.settings_of(db, _version(db, org, current.settings_version_id))
     if settings is None:
         return None
     return score_submission(
@@ -275,6 +283,7 @@ def up_to_date(db: Session, submission: Submission, changes: list[decisions.Fact
 
     basis = db.scalar(
         select(DecisionBasis).where(
+            DecisionBasis.organisation_id == submission.organisation_id,
             DecisionBasis.submission_id == submission.id,
             DecisionBasis.decision == DecisionKind.TRIAGE,
             DecisionBasis.current.is_(True),
@@ -287,7 +296,12 @@ def up_to_date(db: Session, submission: Submission, changes: list[decisions.Fact
         _key(r["subject_type"], r["subject_id"], r["field"]): r["value"] for r in basis.facts
     }
     statuses: dict[tuple[str, str, str], str | None] = {}
-    for result in db.scalars(select(RuleResult).where(RuleResult.evaluation_id == evaluation.id)):
+    for result in db.scalars(
+        select(RuleResult).where(
+            RuleResult.organisation_id == submission.organisation_id,
+            RuleResult.evaluation_id == evaluation.id,
+        )
+    ):
         for fact in result.facts_read or []:
             statuses[_key(fact["subject_type"], fact["subject_id"], fact["field"])] = fact.get(
                 "status"
@@ -301,6 +315,10 @@ def up_to_date(db: Session, submission: Submission, changes: list[decisions.Fact
         if key not in recorded:
             return False
         if key in statuses and statuses[key] != change.status:
+            return False
+        if key not in statuses and not change.value_changed:
+            # Confirmed without a change, and no rule result says which status it was read
+            # with (a governing state): score again so it shows as confirmed (P19).
             return False
     return True
 

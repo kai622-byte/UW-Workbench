@@ -26,6 +26,7 @@ import {
   type Triage,
   type TriageLine,
 } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { SCORE_STATE_MARK, TIER_MARK } from "@/lib/status";
 import { cn } from "@/lib/utils";
@@ -81,6 +82,13 @@ export function ScoreWords({
   );
 }
 
+/** Thumbs up or down on a score, for the roles that may give feedback. */
+function ScoreFeedback({ scoreId, given }: { scoreId: string; given: Triage["my_feedback"] }) {
+  const { user } = useAuth();
+  if (!user?.permissions.includes("feedback:give")) return null;
+  return <FeedbackControl subjectType="score" subjectId={scoreId} given={given} className="ml-auto" key={scoreId} />;
+}
+
 /** Where a reason's evidence is on the Triage topic. */
 export function reasonAnchor(link: string | null): string | null {
   if (!link) return null;
@@ -91,6 +99,8 @@ export function reasonAnchor(link: string | null): string | null {
   if (kind === "missing") return "missing";
   return null;
 }
+
+const firstLower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
 const SIGN = (helps: boolean | null) => (helps === true ? "+" : helps === false ? "−" : "·");
 
@@ -203,6 +213,8 @@ function Decisions({ submission: s, can, onChanged }: PanelProps) {
   const done = (updated?: SubmissionDetail) => {
     setOpen(null);
     void queryClient.invalidateQueries({ queryKey: ["triage", s.id] });
+    // A new score can change what may be done next (send on, or move on): ask again.
+    if (!updated) void queryClient.invalidateQueries({ queryKey: ["submission", s.id] });
     onChanged(updated);
   };
   const act = useMutation({
@@ -460,31 +472,26 @@ export function TriagePanel(props: PanelProps) {
           <ScoreWords state={score.state} value={score.value} className="text-3xl tracking-tight" />
           <TierWords tier={score.tier} className="text-lg" />
           <span className="text-muted-foreground">
-            scored under appetite guide v{t.appetite_version} and score settings v{t.settings_version}
+            {score.state === "scored" ? "scored" : "triaged"} under appetite guide v{t.appetite_version} and score
+            settings v{t.settings_version}
             {(!t.appetite_is_current || !t.settings_is_current) && (
               <span className="text-faint"> (newer versions are approved: re-score to use them)</span>
             )}
           </span>
-          <FeedbackControl
-            subjectType="score"
-            subjectId={score.id}
-            given={t.my_feedback}
-            className="ml-auto"
-            key={score.id}
-          />
+          <ScoreFeedback scoreId={score.id} given={t.my_feedback} />
         </div>
         {score.state === "decline_suggested" && (
-          <Notice kind="held">
-            Decline suggested: every requested line is Adverse for this class, or a rule suggests declining the
-            submission. Nothing is declined until a person decides.
-          </Notice>
+          <p className="text-muted-foreground">
+            Every requested line is Adverse for this class, or a rule suggests declining the submission. Nothing is
+            declined until a person decides.
+          </p>
         )}
         {score.state === "needs_information" && (
-          <Notice kind="waiting">
-            Needs information: a rule that could suggest a decline cannot be evaluated until{" "}
-            {t.missing.map((m) => m.label.toLowerCase()).join(", ") || "the missing values"} arrive. It is not
-            ranked until then, or until a manager sends it on with a reason.
-          </Notice>
+          <p className="text-muted-foreground">
+            A rule that could suggest a decline cannot be evaluated until{" "}
+            {t.missing.map((m) => firstLower(m.label)).join(", ") || "the missing values"} arrive. It is not ranked
+            until then, or until a manager sends it on with a reason.
+          </p>
         )}
         <Decisions {...props} />
       </header>
@@ -498,7 +505,7 @@ export function TriagePanel(props: PanelProps) {
                 {t.industry.name} <span className="text-faint">· {t.industry.segment}</span>
               </span>
             ) : (
-              <span className="text-foreground">unknown: {t.industry_missing?.toLowerCase()}</span>
+              <span className="text-foreground">unknown: {firstLower(t.industry_missing ?? "")}</span>
             )}
           </p>
           <div className="overflow-x-auto">
@@ -671,13 +678,7 @@ function ScoreCard({ submission: s }: PanelProps) {
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <ScoreWords state={t.score.state} value={t.score.value} className="text-2xl tracking-tight" />
               <TierWords tier={t.score.tier} />
-              <FeedbackControl
-                subjectType="score"
-                subjectId={t.score.id}
-                given={t.my_feedback}
-                className="ml-auto"
-                key={t.score.id}
-              />
+              <ScoreFeedback scoreId={t.score.id} given={t.my_feedback} />
             </div>
             <ReasonLists reasons={t.score.reasons} submissionId={s.id} />
             {t.likelihood && (

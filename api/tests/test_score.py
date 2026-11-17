@@ -149,6 +149,7 @@ class Book:
         *,
         points: int | None = None,
         passage: str | None = None,
+        conditions: list[dict[str, Any]] | None = None,
     ) -> Rule:
         ordinal = 1 + len(
             self.db.scalars(select(Rule.id).where(Rule.version_id == self.version.id)).all()
@@ -162,7 +163,8 @@ class Book:
             rule_set="Tests",
             applies_to=RuleSubject.LINE if line else RuleSubject.SUBMISSION,
             line=line,
-            conditions=[{"field": "industry_type", "is": "equals", "value": industry}],
+            conditions=conditions
+            or [{"field": "industry_type", "is": "equals", "value": industry}],
             outcome=outcome,
             message={"prefer": "Preferred", "decline": "Undesirable"}.get(outcome.value, "Note"),
             points=Decimal(points) if points is not None else None,
@@ -523,3 +525,23 @@ def test_reasons_are_worded_by_code_and_each_leads_to_its_evidence(book: Book) -
     assert rule["wording"].startswith("On general liability, when the industry type is HVAC")
     assert rule["passage"]["locator"] == "Grid!B2"
     assert rule["facts"] == [] or {f["status"] for f in rule["facts"]} <= {"proposed", "confirmed"}
+
+
+def test_a_decline_rule_that_cannot_be_evaluated_needs_information_first(book: Book) -> None:
+    """Contract section 6: any decline rule that could not be evaluated means needs
+    information, even when known decline rules cover every line."""
+    book.rule(RuleOutcome.DECLINE, GL)
+    unknown = [{"field": "annual_revenue", "is": "greater_than", "value": "1000000"}]
+    book.rule(RuleOutcome.DECLINE, None, conditions=unknown)
+    worked = book.score(book.submission([GL]))
+    assert worked.state == ScoreState.NEEDS_INFORMATION
+    assert [m["field"] for m in worked.factors["missing"]] == ["annual_revenue"]
+
+
+def test_the_record_says_when_it_rests_on_the_synthetic_history(db: Session, book: Book) -> None:
+    book.history(quotes=12, binds=4)
+    record = hr.hit_ratio(
+        db, book.organisation_id, book.broker.id, as_of=AS_OF, k=Decimal(10), min_quotes=10
+    )
+    assert record.book_synthetic == record.book_quotes > 0
+    assert "Counted from the synthetic closed history." in hr.record_words("Testbrook", record)

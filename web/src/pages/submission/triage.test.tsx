@@ -4,7 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { session, type RuleApplied, type SubmissionDetail, type Triage } from "@/lib/api";
+import { session, type Me, type RuleApplied, type SubmissionDetail, type Triage } from "@/lib/api";
+import { AuthProvider } from "@/lib/auth";
 
 import { reasonAnchor, TriagePanel } from "./triage";
 
@@ -100,6 +101,17 @@ const triage: Triage = {
   earlier: [],
 };
 
+const me: Me = {
+  id: "u1",
+  name: "Priya Venkataraman",
+  title: "Senior Underwriter",
+  email: "priya@example.test",
+  roles: [{ key: "underwriter", name: "Underwriter" }],
+  authority_limits: [],
+  organisation: { id: "o1", name: "Test Carrier" },
+  permissions: ["submission:read", "feedback:give"],
+};
+
 const sent: { method: string; url: string; body: unknown }[] = [];
 
 beforeEach(() => {
@@ -110,6 +122,7 @@ beforeEach(() => {
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       sent.push({ method: init?.method ?? "GET", url, body: init?.body ? JSON.parse(String(init.body)) : null });
+      if (url.endsWith("/api/me")) return new Response(JSON.stringify(me), { status: 200 });
       const body = url.endsWith("/triage") ? triage : { ...submission, stage: "declined" };
       return new Response(JSON.stringify(body), { status: 200 });
     }),
@@ -120,7 +133,9 @@ function renderPanel(allowed: string[], onChanged = vi.fn()) {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter>
-        <TriagePanel submission={submission} can={(name) => allowed.includes(name)} onChanged={onChanged} />
+        <AuthProvider>
+          <TriagePanel submission={submission} can={(name) => allowed.includes(name)} onChanged={onChanged} />
+        </AuthProvider>
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -149,6 +164,7 @@ describe("the Triage topic", () => {
     expect(screen.getByText("Values the rules read: 4 proposed, 1 confirmed")).toBeInTheDocument();
     expect(screen.getByText("45 days from receipt to the effective date")).toBeInTheDocument();
     expect(screen.getByText(/synthetic table/)).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Thumbs up" })).toBeInTheDocument();
   });
 
   it("shows only the decisions the API allows, and a decline needs a reason", async () => {
@@ -163,7 +179,7 @@ describe("the Triage topic", () => {
     await user.type(screen.getByPlaceholderText("Why, for the log"), "Outside our appetite");
     await user.click(confirm);
     await vi.waitFor(() => expect(changed).toHaveBeenCalled());
-    expect(sent.find((r) => r.method === "POST")).toEqual({
+    expect(sent.find((r) => r.method === "POST" && !r.url.endsWith("/me"))).toEqual({
       method: "POST",
       url: "/api/submissions/s1/triage/decline",
       body: { reason: "Outside our appetite" },
