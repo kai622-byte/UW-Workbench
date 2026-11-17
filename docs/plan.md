@@ -432,6 +432,8 @@ Each slice is real end to end or absent. Before the first lane starts: the model
 
 **Status, 17 November 2026.** Merged: `m2a-clearance` (pull requests #11 and #15) and `m2b-rules` (#10); their branches and review links are removed. Eligible next, in order: `m2c-triage` (both first lanes merged) and `m2h-appetite-upload`.
 
+**`m2g-portfolio`, choices made in the lane (17 November 2026; the owner approved 1 and 2, 3 and 4 await their review).** (1) The work queue gained the portfolio's filters (effective date range, producer, segment, governing state, "unknown" industry type and state, not yet triaged, open, outcome, stage reached) and an "All" tab, so every portfolio count opens exactly its submissions; the conditions live in `app/portfolio/filters.py` and the queue calls them. (2) Generator 0.4.0: the closed history also carries each line's governing state and limits, premises (with values on property), vehicles, and an assigned underwriter, each with its fact; the history has no tier, since triage never ran on it. (3) The portfolio opens on effective dates from 365 days ago with no end date, so the open book, whose cover starts in the coming weeks, is in it. (4) "Quoted" counts a quoted outcome, or a bound or lost one (recording either creates the quote).
+
 **Time.** Nine lanes with at most three open take at least four rounds, because triage waits for two lanes and risk, hand-off, portfolio and property wait for triage; three lanes (rules, appetite upload, risk) are expected to be built in two halves. Each round lasts as long as the owner's reviews take; the agent work in a round is about a day (estimate). With the owner's weekly review hours known (open question 7), this becomes a date.
 
 ### Step 3b. Design pass before the demo

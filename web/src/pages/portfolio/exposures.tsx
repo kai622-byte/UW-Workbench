@@ -1,0 +1,190 @@
+/**
+ * Exposures: a measure the reader picks, by governing state and by industry type, as
+ * bars with a table beside them. It always says how many submissions lack the measure;
+ * a submission with no state or no industry type is counted under "Unknown".
+ */
+
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+
+import { Notice, Working } from "@/components/ui/marks";
+import { NativeSelect } from "@/components/ui/native-select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  api,
+  type ExposureMeasure,
+  type ExposureRow,
+  type PortfolioExposures,
+  type PortfolioQuery,
+} from "@/lib/api";
+import { formatMoney, formatNumber, label } from "@/lib/format";
+import type { useUrlState } from "@/lib/url-state";
+
+import { Bar, CountLink, Section, SyntheticNote } from "./parts";
+
+const MEASURES: { value: ExposureMeasure; label: string }[] = [
+  { value: "submissions", label: "Submissions" },
+  { value: "bound", label: "Bound policies" },
+  { value: "annual_revenue", label: "Annual revenue" },
+  { value: "annual_payroll", label: "Annual payroll" },
+  { value: "total_insured_value", label: "Total insured value" },
+  { value: "vehicles", label: "Vehicles" },
+  { value: "premises", label: "Premises" },
+];
+
+export function ExposuresView({
+  bar,
+  url,
+}: {
+  bar: PortfolioQuery;
+  url: ReturnType<typeof useUrlState>;
+}) {
+  const measure = (url.get("measure") || "submissions") as ExposureMeasure;
+  const exposures = useQuery({
+    queryKey: ["portfolio", "exposures", bar, measure],
+    queryFn: () => api.portfolioExposures(bar, measure),
+    placeholderData: keepPreviousData,
+  });
+  const e = exposures.data;
+  return (
+    <div className="space-y-6">
+      <label className="flex flex-wrap items-center gap-2">
+        <span className="text-muted-foreground">Measure</span>
+        <NativeSelect
+          aria-label="Measure"
+          value={measure}
+          onChange={(event) => url.update({ measure: event.target.value })}
+        >
+          {MEASURES.map((m) => (
+            <option key={m.value} value={m.value}>
+              {m.label}
+            </option>
+          ))}
+        </NativeSelect>
+      </label>
+      {exposures.isError ? (
+        <Notice kind="failed" role="alert">
+          Could not load the exposures: {exposures.error.message}
+        </Notice>
+      ) : !e ? (
+        <Working>Loading the exposures</Working>
+      ) : (
+        <>
+          <SyntheticNote count={e.synthetic} total={e.submissions} />
+          <Summary e={e} />
+          <div className="grid gap-8 xl:grid-cols-2">
+            <Breakdown title="By governing state" rows={e.by_state} e={e} bar={bar} />
+            <Breakdown title="By industry type" rows={e.by_industry_type} e={e} bar={bar} />
+          </div>
+          {e.by_state.length > 0 && (
+            <p className="text-xs text-faint">
+              A submission whose lines are written in more than one state counts under each of
+              them, so the states can add up to more than the whole.
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function show(e: PortfolioExposures, value: string): string {
+  return e.money ? formatMoney(value) : formatNumber(value);
+}
+
+function Summary({ e }: { e: PortfolioExposures }) {
+  const lacking = e.lacking;
+  const parts: string[] = [];
+  if (e.measure !== "submissions" && e.measure !== "bound") {
+    parts.push(
+      lacking === 0
+        ? `Every submission it applies to has a value.`
+        : `${formatNumber(lacking)} of ${formatNumber(e.submissions - e.not_applicable)} submission${e.submissions - e.not_applicable === 1 ? "" : "s"} it applies to ${lacking === 1 ? "lacks" : "lack"} it, so the total is short of the whole.`,
+    );
+  }
+  if (e.applies_to && e.not_applicable > 0) {
+    parts.push(
+      `${formatNumber(e.not_applicable)} more do not request ${label(e.applies_to).toLowerCase()}, so it does not apply to them.`,
+    );
+  }
+  return (
+    <div className="space-y-1">
+      <p className="text-lg">
+        {e.label}: <span className="tabular-nums">{show(e, e.value)}</span>
+        <span className="ml-2 text-sm text-muted-foreground">
+          across {formatNumber(e.submissions)} submission{e.submissions === 1 ? "" : "s"}
+        </span>
+      </p>
+      {parts.length > 0 && <p className="text-sm text-muted-foreground">{parts.join(" ")}</p>}
+    </div>
+  );
+}
+
+function Breakdown({
+  title,
+  rows,
+  e,
+  bar,
+}: {
+  title: string;
+  rows: ExposureRow[];
+  e: PortfolioExposures;
+  bar: PortfolioQuery;
+}) {
+  const max = Math.max(0, ...rows.map((r) => Number(r.value)));
+  const counted = e.measure !== "submissions" && e.measure !== "bound";
+  return (
+    <Section title={title}>
+      {rows.length === 0 ? (
+        <p className="text-muted-foreground">No submissions match these filters.</p>
+      ) : (
+        <div className="rounded-lg border bg-card">
+          <Table aria-label={`${e.label} ${title.toLowerCase()}`}>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead>{title.replace("By ", "").replace(/^./, (c) => c.toUpperCase())}</TableHead>
+                <TableHead className="w-1/3">
+                  <span className="sr-only">Bar</span>
+                </TableHead>
+                <TableHead className="text-right">{e.label}</TableHead>
+                <TableHead className="text-right">Submissions</TableHead>
+                {counted && <TableHead className="text-right">Lacking it</TableHead>}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((r) => (
+                <TableRow key={r.key}>
+                  <TableCell className={r.key === "unknown" ? "text-faint" : undefined}>{r.label}</TableCell>
+                  <TableCell>
+                    <Bar value={Number(r.value)} max={max} />
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {e.measure === "bound" ? (
+                      <CountLink
+                        bar={bar}
+                        queue={{ ...r.queue, outcome: "bound" }}
+                        count={Number(r.value)}
+                        label={`bound policies, ${r.label}`}
+                      />
+                    ) : e.measure === "submissions" ? (
+                      <CountLink bar={bar} queue={r.queue} count={r.submissions} label={`submissions, ${r.label}`} />
+                    ) : (
+                      show(e, r.value)
+                    )}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <CountLink bar={bar} queue={r.queue} count={r.submissions} label={`submissions, ${r.label}`} />
+                  </TableCell>
+                  {counted && (
+                    <TableCell className="text-right tabular-nums">
+                      {r.lacking ? formatNumber(r.lacking) : <span className="text-faint">none</span>}
+                    </TableCell>
+                  )}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+    </Section>
+  );
+}

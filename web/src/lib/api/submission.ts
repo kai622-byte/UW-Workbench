@@ -237,6 +237,16 @@ export interface QueueQuery {
   underwriter_id?: string;
   unassigned?: boolean;
   q?: string;
+  /** The portfolio's filters (`m2g-portfolio`), so a count there opens what it counted. */
+  effective_from?: string;
+  effective_to?: string;
+  producer_id?: string;
+  segment?: string;
+  state?: string;
+  triaged?: string;
+  open?: boolean;
+  outcome?: string;
+  reached?: string;
   sort?: string;
   order?: "asc" | "desc";
   page?: number;

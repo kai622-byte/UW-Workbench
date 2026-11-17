@@ -1,0 +1,288 @@
+"""The portfolio's filter bar, as SQL conditions on `submission`.
+
+The work queue applies the same conditions (`app/routers/submissions.py`), so a count in
+the portfolio opens the very submissions it counted. Each condition stands alone (it
+joins nothing), so it can be added to any select of submissions.
+
+What the portfolio means by each:
+
+- **Period:** the effective date. A submission without one is in no period.
+- **Governing state:** a submission is in every state one of its requested lines is
+  written in; with no line's state known it is under "unknown".
+- **Industry type:** from the insured's SIC code through the current appetite version's
+  mapping; with no code, an unmapped code or no approved version it is "unknown".
+- **Reached a stage:** its stage is that one or later on the way to ready for rating, the
+  activity log shows it moved there or further, or it has an outcome (only a submission
+  ready for rating gets one). The closed history logs no stage changes, so an ended one
+  without a quote counts only as received.
+- **Outcome:** it has an outcome of that kind. Quoted means a quoted outcome, or a bound or
+  lost one (recording either creates the quote); a withdrawal without one is not a quote
+  (contract C10).
+"""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass
+from datetime import date
+from typing import Annotated, Literal
+
+from fastapi import Query
+from sqlalchemy import ColumnElement, and_, cast, exists, false, func, not_, or_, select
+from sqlalchemy.orm import Session, aliased
+
+from app.enums import Line, OutcomeKind, ScoreState, Stage, Tier
+from app.models import ActivityEvent, Insured, Outcome, Score, SicMapping, Submission
+from app.rules.industry import current_appetite_version
+from app.workflow import OPEN_STAGES
+
+UNKNOWN = "unknown"
+
+# The way to ready for rating, in order. "Bound" is past it.
+PIPELINE: tuple[Stage, ...] = (
+    Stage.RECEIVED,
+    Stage.EXTRACTED,
+    Stage.CLEARED,
+    Stage.TRIAGED,
+    Stage.IN_REVIEW,
+    Stage.READY_FOR_RATING,
+)
+ENDINGS: tuple[Stage, ...] = (
+    Stage.BOUND,
+    Stage.LOST,
+    Stage.WITHDRAWN,
+    Stage.DECLINED,
+    Stage.BLOCKED,
+)
+
+OutcomeFilter = Literal["quoted", "bound", "lost", "withdrawn"]
+
+
+@dataclass
+class PortfolioFilters:
+    """The filter bar. Every field is also a work-queue filter of the same name."""
+
+    effective_from: date | None = None
+    effective_to: date | None = None
+    underwriter_id: uuid.UUID | None = None
+    unassigned: bool = False
+    broker_id: uuid.UUID | None = None
+    producer_id: uuid.UUID | None = None
+    line: Line | None = None
+    industry_type: Annotated[
+        str | None, Query(description='An industry type\'s key, or "unknown"')
+    ] = None
+    segment: str | None = None
+    state: Annotated[
+        str | None, Query(description='A two-letter governing state, or "unknown"')
+    ] = None
+    tier: Tier | None = None
+    score_state: ScoreState | None = None
+    triaged: bool | None = None
+    stage: Stage | None = None
+    open: bool = False
+    # Not on the bar: the portfolio's links add them to open what a count counted.
+    outcome: OutcomeFilter | None = None
+    reached: Stage | None = None
+
+
+def later_than(stage: Stage) -> tuple[Stage, ...]:
+    """The stages that mean `stage` was reached: itself and those after it on the way to
+    ready for rating, and bound."""
+    if stage not in PIPELINE:
+        return (stage,)
+    return (*PIPELINE[PIPELINE.index(stage) :], Stage.BOUND)
+
+
+def reached_condition(stage: Stage) -> ColumnElement[bool]:
+    if stage == Stage.RECEIVED:
+        return Submission.id.is_not(None)
+    later = [s.value for s in later_than(stage)]
+    logged = exists(
+        select(ActivityEvent.id).where(
+            ActivityEvent.submission_id == Submission.id,
+            ActivityEvent.action == "submission.stage_changed",
+            ActivityEvent.details["to_stage"].astext.in_(later),
+        )
+    )
+    parts = [Submission.stage.in_(later), logged]
+    if stage in PIPELINE:
+        # Only a submission that was ready for rating has an outcome.
+        parts.append(exists(select(Outcome.id).where(Outcome.submission_id == Submission.id)))
+    return or_(*parts)
+
+
+def reached(stage_now: Stage, logged_to: set[str], has_outcome: bool) -> set[Stage]:
+    """The same rule as `reached_condition`, for a submission already read."""
+    found = {Stage.RECEIVED}
+    for stage in PIPELINE[1:]:
+        later = later_than(stage)
+        if stage_now in later or any(s.value in logged_to for s in later) or has_outcome:
+            found.add(stage)
+    return found
+
+
+# Recording bound or lost creates the quoted outcome if none exists (contract C10), so
+# either one means the submission was quoted; a withdrawal alone does not.
+QUOTED_KINDS = (OutcomeKind.QUOTED, OutcomeKind.BOUND, OutcomeKind.LOST)
+
+
+def outcome_condition(kind: OutcomeKind) -> ColumnElement[bool]:
+    kinds = QUOTED_KINDS if kind == OutcomeKind.QUOTED else (kind,)
+    return exists(
+        select(Outcome.id).where(Outcome.submission_id == Submission.id, Outcome.kind.in_(kinds))
+    )
+
+
+def _line_state(line: Line) -> ColumnElement[str]:
+    found: ColumnElement[str] = Submission.requested_coverage[line.value]["governing_state"].astext
+    return found
+
+
+def _has_line(line: Line) -> ColumnElement[bool]:
+    return Submission.lines.contains(cast([line.value], Submission.lines.type))
+
+
+def state_condition(state: str) -> ColumnElement[bool]:
+    if state == UNKNOWN:
+        return and_(
+            *(
+                or_(not_(_has_line(line)), func.coalesce(_line_state(line), "") == "")
+                for line in Line
+            )
+        )
+    return or_(*(and_(_has_line(line), _line_state(line) == state) for line in Line))
+
+
+def states_of(lines: list[str], coverage: dict[str, object]) -> set[str]:
+    """The governing states of a submission's requested lines (the same rule as
+    `state_condition`); empty when none is known."""
+    found: set[str] = set()
+    for line in lines:
+        block = coverage.get(line)
+        if isinstance(block, dict):
+            value = block.get("governing_state")
+            if isinstance(value, str) and value:
+                found.add(value)
+    return found
+
+
+def _codes(db: Session, organisation_id: uuid.UUID, **where: str) -> list[str] | None:
+    """The SIC codes the current appetite version maps to an industry type (or to any
+    with the given key or segment); None with no approved version."""
+    from app.models import IndustryType
+
+    version = current_appetite_version(db, organisation_id)
+    if version is None:
+        return None
+    query = (
+        select(SicMapping.sic_code)
+        .join(
+            IndustryType,
+            and_(
+                IndustryType.version_id == SicMapping.version_id,
+                IndustryType.key == SicMapping.industry_type_key,
+            ),
+        )
+        .where(SicMapping.version_id == version.id)
+    )
+    if "key" in where:
+        query = query.where(IndustryType.key == where["key"])
+    if "segment" in where:
+        query = query.where(IndustryType.segment == where["segment"])
+    return list(db.scalars(query))
+
+
+def _insured_with(codes: list[str]) -> ColumnElement[bool]:
+    # Its own alias: the work queue's select already joins `insured`.
+    insured = aliased(Insured)
+    return Submission.insured_id.in_(select(insured.id).where(insured.sic_code.in_(codes)))
+
+
+def industry_condition(db: Session, organisation_id: uuid.UUID, key: str) -> ColumnElement[bool]:
+    mapped = _codes(db, organisation_id)
+    if key == UNKNOWN:
+        if mapped is None:
+            return Submission.id.is_not(None)
+        return not_(_insured_with(mapped))
+    codes = _codes(db, organisation_id, key=key)
+    return _insured_with(codes) if codes else false()
+
+
+def segment_condition(db: Session, organisation_id: uuid.UUID, segment: str) -> ColumnElement[bool]:
+    codes = _codes(db, organisation_id, segment=segment)
+    return _insured_with(codes) if codes else false()
+
+
+def _current_score(**where: object) -> ColumnElement[bool]:
+    # Its own alias: the work queue's select already joins the current score.
+    score = aliased(Score)
+    return exists(
+        select(score.id).where(
+            score.submission_id == Submission.id,
+            score.is_current,
+            *(getattr(score, name) == value for name, value in where.items()),
+        )
+    )
+
+
+def conditions(
+    db: Session, organisation_id: uuid.UUID, f: PortfolioFilters
+) -> list[ColumnElement[bool]]:
+    """Every filter in `f` as a condition on `submission`, for `organisation_id`."""
+    found: list[ColumnElement[bool]] = [Submission.organisation_id == organisation_id]
+    found += _range(f.effective_from, f.effective_to)
+    if f.unassigned:
+        found.append(Submission.assigned_underwriter_id.is_(None))
+    elif f.underwriter_id:
+        found.append(Submission.assigned_underwriter_id == f.underwriter_id)
+    if f.broker_id:
+        found.append(Submission.broker_id == f.broker_id)
+    if f.line:
+        found.append(_has_line(f.line))
+    if f.tier:
+        found.append(_current_score(tier=f.tier))
+    if f.score_state:
+        found.append(_current_score(state=f.score_state))
+    if f.stage:
+        found.append(Submission.stage == f.stage)
+    if f.industry_type:
+        found.append(industry_condition(db, organisation_id, f.industry_type))
+    return found + extra_conditions(db, organisation_id, f)
+
+
+def extra_conditions(
+    db: Session, organisation_id: uuid.UUID, f: PortfolioFilters
+) -> list[ColumnElement[bool]]:
+    """The filters the work queue did not have before the portfolio: the queue adds these
+    to its own (`app/routers/submissions.py`)."""
+    found: list[ColumnElement[bool]] = []
+    if f.producer_id:
+        found.append(Submission.producer_id == f.producer_id)
+    if f.segment:
+        found.append(segment_condition(db, organisation_id, f.segment))
+    if f.state:
+        found.append(state_condition(f.state))
+    if f.triaged is not None:
+        found.append(_current_score() if f.triaged else not_(_current_score()))
+    if f.open:
+        found.append(Submission.stage.in_(OPEN_STAGES))
+    if f.outcome:
+        found.append(outcome_condition(OutcomeKind(f.outcome)))
+    if f.reached:
+        found.append(reached_condition(f.reached))
+    return found
+
+
+def _range(start: date | None, end: date | None) -> list[ColumnElement[bool]]:
+    found: list[ColumnElement[bool]] = []
+    if start:
+        found.append(Submission.effective_date >= start)
+    if end:
+        found.append(Submission.effective_date <= end)
+    return found
+
+
+def range_conditions(start: date | None, end: date | None) -> list[ColumnElement[bool]]:
+    """The period alone, for the queue (which reads the other filters itself)."""
+    return _range(start, end)

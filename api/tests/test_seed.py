@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from typing import Any
 
 from app.enums import OutcomeKind, OutcomeSource, Stage
 from app.models import (
@@ -29,11 +30,11 @@ def test_seed_loads_the_whole_dataset(db: Session, dataset: Dataset) -> None:
     assert _count(db, Insured) == len(dataset.insureds)
     assert _count(db, Broker) == len(dataset.brokers)
     assert _count(db, Producer) == sum(len(b.producers) for b in dataset.brokers)
-    assert _count(db, Building) == sum(
-        len(x.buildings) for s in dataset.submissions for x in s.locations
-    )
+    # The closed history brings premises and vehicles too (generator 0.4.0).
+    both: list[Any] = [*dataset.submissions, *dataset.history]
+    assert _count(db, Building) == sum(len(x.buildings) for s in both for x in s.locations)
     assert _count(db, Loss) == sum(len(s.losses) for s in dataset.submissions)
-    assert _count(db, VehicleGroup) == sum(len(s.vehicle_groups) for s in dataset.submissions)
+    assert _count(db, VehicleGroup) == sum(len(s.vehicle_groups) for s in both)
     assert _count(db, LossPeriod) == sum(len(s.loss_periods) for s in dataset.submissions)
 
 
@@ -69,7 +70,12 @@ def test_the_triage_fields_are_seeded_with_their_facts(db: Session, dataset: Dat
         assert set(row.requested_coverage) == set(source.lines)
         for line, block in row.requested_coverage.items():
             assert len(block["governing_state"]) == 2, (row.reference, line)
-    sic_facts = db.scalar(select(func.count()).select_from(Fact).where(Fact.field == "sic_code"))
+    sic_facts = db.scalar(
+        select(func.count())
+        .select_from(Fact)
+        .join(Submission, Submission.id == Fact.submission_id)
+        .where(Fact.field == "sic_code", Submission.reference.startswith("SUB-"))
+    )
     assert sic_facts == sum(1 for s in dataset.submissions for i in dataset.insureds
                             if i.id == s.insured_id and i.sic_code)  # fmt: skip
 

@@ -45,7 +45,9 @@ from uw_synth.vocab import IndustryProfile, SubIndustry
 
 # 0.3.0: the owner's 15 sub-industries and SIC codes, five lines with their triage fields,
 # vehicles, covered policy periods, planted clearance cases and a closed history.
-GENERATOR_VERSION = "0.3.0"
+# 0.4.0: the closed history also carries each line's governing state and limits, premises
+# (with values on property) and vehicles, for the portfolio (m2g). The open book is unchanged.
+GENERATOR_VERSION = "0.4.0"
 _NAMESPACE = UUID("6f0c8a52-3d1e-4c7b-9a40-5b1d2e7f9c11")
 INBOX = "submissions@workbench.example"
 
@@ -647,6 +649,9 @@ class _Generator:
             ended_on = min(ended_on, self.as_of - timedelta(days=1))
             if quoted_on is not None:
                 quoted_on = min(quoted_on, ended_on)
+            coverage, locations, vehicles = self.history_details(
+                i, insured, sub, vocab.CITIES.index(city), lines
+            )
             closed.append(
                 ClosedSubmission(
                     id=self.uid("history", i),
@@ -660,9 +665,32 @@ class _Generator:
                     quoted_on=quoted_on,
                     ending=ending,
                     ended_on=ended_on,
+                    requested_coverage=coverage,
+                    locations=locations,
+                    vehicle_groups=vehicles,
                 )
             )
         return insureds, closed
+
+    def history_details(
+        self, index: int, insured: Insured, sub: SubIndustry, home: int, lines: list[Line]
+    ) -> tuple[RequestedCoverage, list[Location], list[VehicleGroup]]:
+        """A closed submission's governing states and limits, premises and vehicles, made
+        the way the open book's are. Each is drawn from a generator of its own, so neither
+        the history's sequence nor the open book's depends on them."""
+        kept = self.rng
+        self.rng = random.Random(f"{self.seed}:history-details:{index}")
+        try:
+            coverage = self.coverage(lines, insured.mailing_address.state)
+            locations, _ = self.locations(sub.profile, home)
+            first = locations[0]
+            locations[0] = first.model_copy(update={"address": insured.mailing_address})
+            if "property" not in lines:
+                locations = [loc.model_copy(update={"buildings": []}) for loc in locations[:1]]
+            vehicles = self.vehicles(sub) if "commercial_auto" in lines else []
+        finally:
+            self.rng = kept
+        return coverage, locations, vehicles
 
     def renewable(self, closed: list[ClosedSubmission]) -> list[ClosedSubmission]:
         """Two bound history submissions whose cover ends 4 and 7 weeks from now, made from

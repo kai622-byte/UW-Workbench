@@ -1,0 +1,113 @@
+/**
+ * The portfolio's filter bar in the address, and the link from a count to the work queue
+ * with the same filters. The bar's keys are the queue's keys, so the queue reads them
+ * as they are; the API says which extra filters open what a count counted.
+ */
+
+import type { PortfolioQuery, QueueParams } from "@/lib/api";
+import type { useUrlState } from "@/lib/url-state";
+
+type UrlState = ReturnType<typeof useUrlState>;
+
+/** The address keys the filter bar owns ("period" with "from" and "to" for the dates). */
+export const BAR_KEYS = [
+  "period", "from", "to", "underwriter", "broker", "producer", "line", "industry_type",
+  "segment", "state", "tier", "stage",
+] as const; // prettier-ignore
+
+export type Period = "" | "this_year" | "last_year" | "all" | "custom";
+export const PERIODS: { value: Period; label: string }[] = [
+  { value: "", label: "Effective in the last 365 days, and later" },
+  { value: "this_year", label: "Effective this year" },
+  { value: "last_year", label: "Effective last year" },
+  { value: "all", label: "Any effective date" },
+  { value: "custom", label: "Effective between…" },
+];
+
+function iso(day: Date): string {
+  return day.toISOString().slice(0, 10);
+}
+
+/** The effective-date range a period means, as of `today`. */
+export function periodRange(
+  period: string,
+  from: string,
+  to: string,
+  today: Date = new Date(),
+): { effective_from?: string; effective_to?: string } {
+  const year = today.getUTCFullYear();
+  switch (period) {
+    case "all":
+      return {};
+    case "this_year":
+      return { effective_from: `${year}-01-01`, effective_to: `${year}-12-31` };
+    case "last_year":
+      return { effective_from: `${year - 1}-01-01`, effective_to: `${year - 1}-12-31` };
+    case "custom":
+      return { effective_from: from || undefined, effective_to: to || undefined };
+    default: {
+      // The opening view: effective dates from 365 days ago on, so the open book (whose
+      // cover starts in the coming weeks) is in it too.
+      const start = new Date(today.getTime() - 365 * 24 * 60 * 60 * 1000);
+      return { effective_from: iso(start) };
+    }
+  }
+}
+
+/** The filter bar as the API reads it. */
+export function barQuery(url: UrlState, today?: Date): PortfolioQuery {
+  const get = url.get;
+  const underwriter = get("underwriter");
+  const tier = get("tier");
+  const stage = get("stage");
+  return {
+    ...periodRange(get("period"), get("from"), get("to"), today),
+    underwriter_id: underwriter && underwriter !== "unassigned" ? underwriter : undefined,
+    unassigned: underwriter === "unassigned" || undefined,
+    broker_id: get("broker") || undefined,
+    producer_id: get("producer") || undefined,
+    line: get("line") || undefined,
+    industry_type: get("industry_type") || undefined,
+    segment: get("segment") || undefined,
+    state: get("state") || undefined,
+    tier: tier && tier !== "not_triaged" ? tier : undefined,
+    triaged: tier === "not_triaged" ? "false" : undefined,
+    stage: stage && stage !== "open" ? stage : undefined,
+    open: stage === "open" || undefined,
+  };
+}
+
+/** The API's names for the queue's filters, as the queue's address names them. */
+const QUEUE_KEY: Record<string, string> = {
+  broker_id: "broker",
+  producer_id: "producer",
+  underwriter_id: "underwriter",
+};
+
+/** The work queue's address for what `bar` and `extra` select, on the queue's "All" tab. */
+export function queueLink(bar: PortfolioQuery, extra: QueueParams = {}): string {
+  const params = new URLSearchParams({ tab: "all" });
+  const merged: Record<string, unknown> = { ...bar, ...extra };
+  // A count's own underwriter replaces the bar's, and the other way round.
+  if ("underwriter_id" in extra) delete merged.unassigned;
+  if ("unassigned" in extra) delete merged.underwriter_id;
+  if ("tier" in extra || "triaged" in extra) {
+    if (!("tier" in extra)) delete merged.tier;
+    if (!("triaged" in extra)) delete merged.triaged;
+  }
+  if ("stage" in extra || "open" in extra) {
+    if (!("stage" in extra)) delete merged.stage;
+    if (!("open" in extra)) delete merged.open;
+  }
+  for (const [key, value] of Object.entries(merged)) {
+    if (value === undefined || value === "" || value === false) continue;
+    if (key === "unassigned") params.set("underwriter", "unassigned");
+    else params.set(QUEUE_KEY[key] ?? key, String(value));
+  }
+  return `/queue?${params.toString()}`;
+}
+
+export function percent(value: string | null | undefined): string {
+  if (value === null || value === undefined) return "";
+  return `${Math.round(Number(value) * 100)}%`;
+}

@@ -5,19 +5,25 @@ brokers, each ended as declined, withdrawn, lost or bound, with its outcomes: a 
 outcome when it was quoted, then bound, lost or withdrawn. Their outcomes' source is
 `synthetic_history`, which the screens show as synthetic. No premium is invented: an
 outcome holds one only when a person or an import reported it.
+
+Since generator 0.4.0 the history also carries what an import would bring beside the
+ending: each line's governing state and limits, the insured's premises (with values when
+property was requested), the vehicles on commercial auto, and the underwriter who worked
+it. Every value comes with its fact, from the import that stands behind it.
 """
 
 from __future__ import annotations
 
 from datetime import UTC, datetime, time
 from decimal import Decimal
+from typing import Any
 
 from uw_synth import models as synth
 from uw_synth.models import anniversary
 
 from app import activity
-from app.enums import ActorType, FactSource, OutcomeKind, OutcomeSource, Stage
-from app.models import Fact, Outcome, Submission
+from app.enums import ActorType, FactSource, OutcomeKind, OutcomeSource, RoleKey, Stage
+from app.models import Building, Fact, Location, Outcome, Submission, VehicleGroup
 from app.seed.context import SeedContext
 
 ACTOR = "synthetic history"
@@ -38,8 +44,15 @@ def _at(day: object) -> datetime:
 def run(context: SeedContext) -> None:
     db, org_id = context.db, context.organisation.id
     insureds = {i.id: i for i in context.dataset.insureds}
+    underwriters = sorted(
+        (u for u in context.users.values() if RoleKey.UNDERWRITER in u.role_keys),
+        key=lambda u: u.name,
+    )
     for closed in context.dataset.history:
         stage = _ENDINGS[closed.ending]
+        coverage = closed.requested_coverage.model_dump(mode="json", exclude_none=True)
+        # Who worked it, as the import would say; the same one every time for a seed.
+        underwriter = underwriters[closed.id.int % len(underwriters)] if underwriters else None
         submission = Submission(
             id=closed.id,
             organisation_id=org_id,
@@ -53,17 +66,68 @@ def run(context: SeedContext) -> None:
             stage=stage,
             stage_entered_at=_at(closed.ended_on),
             received_at=_at(closed.received_on),
-            requested_coverage={},
+            requested_coverage=coverage,
+            assigned_underwriter_id=underwriter.id if underwriter else None,
         )
         db.add(submission)
         db.flush()
+        insured = insureds[closed.insured_id]
         # Every value a source supplies has its fact: here the import that stands behind it.
-        for subject_type, subject_id, field, value in (
+        values: list[tuple[str, Any, str, Any]] = [
             ("submission", submission.id, "lines", list(closed.lines)),
             ("submission", submission.id, "effective_date", closed.effective_date.isoformat()),
-            ("insured", closed.insured_id, "legal_name", insureds[closed.insured_id].legal_name),
-            ("insured", closed.insured_id, "tax_id", insureds[closed.insured_id].tax_id),
-        ):
+            ("insured", closed.insured_id, "legal_name", insured.legal_name),
+            ("insured", closed.insured_id, "tax_id", insured.tax_id),
+            ("insured", closed.insured_id, "annual_revenue", str(insured.annual_revenue)),
+            ("insured", closed.insured_id, "annual_payroll", str(insured.annual_payroll)),
+            *(
+                [("insured", closed.insured_id, "sic_code", insured.sic_code)]
+                if insured.sic_code
+                else []
+            ),
+            *(
+                ("submission", submission.id, f"requested_coverage.{line}.{name}", value)
+                for line, block in coverage.items()
+                for name, value in block.items()
+            ),
+        ]
+        for loc in closed.locations:
+            location = Location(
+                organisation_id=org_id,
+                submission_id=submission.id,
+                number=loc.number,
+                latitude=loc.latitude,
+                longitude=loc.longitude,
+                street=loc.address.street,
+                city=loc.address.city,
+                state=loc.address.state,
+                postal_code=loc.address.postal_code,
+                county=loc.address.county,
+            )
+            db.add(location)
+            db.flush()
+            for b in loc.buildings:
+                building = Building(
+                    organisation_id=org_id, location_id=location.id, **b.model_dump()
+                )
+                db.add(building)
+                db.flush()
+                values += [
+                    ("building", building.id, field, _plain(value))
+                    for field, value in b.model_dump(exclude={"number", "description"}).items()
+                ]
+        for group in closed.vehicle_groups:
+            row = VehicleGroup(
+                organisation_id=org_id, submission_id=submission.id, **group.model_dump()
+            )
+            db.add(row)
+            db.flush()
+            values += [
+                ("vehicle_group", row.id, field, _plain(value))
+                for field, value in group.model_dump().items()
+                if value is not None
+            ]
+        for subject_type, subject_id, field, value in values:
             db.add(
                 Fact(
                     organisation_id=org_id,
@@ -95,6 +159,13 @@ def run(context: SeedContext) -> None:
             occurred_at=_at(closed.ended_on),
         )
     db.flush()
+
+
+def _plain(value: Any) -> Any:
+    """A value as a fact holds it: money as a string, a choice as its value."""
+    if isinstance(value, Decimal):
+        return str(value)
+    return getattr(value, "value", value)
 
 
 def _outcomes(closed: synth.ClosedSubmission) -> list[dict[str, object]]:

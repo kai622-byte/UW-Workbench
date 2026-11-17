@@ -234,6 +234,12 @@ class ClosedSubmission(Model):
     quoted_on: date | None
     ending: Ending
     ended_on: date
+    # What the import carries beside the ending (generator 0.4.0): each line's governing
+    # state and limits, the insured's premises (with values when property was requested)
+    # and, on commercial auto, the vehicles.
+    requested_coverage: RequestedCoverage = RequestedCoverage()
+    locations: list[Location] = []
+    vehicle_groups: list[VehicleGroup] = []
 
 
 class Dataset(Model):
