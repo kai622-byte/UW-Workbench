@@ -363,7 +363,7 @@ def ask_again(
     activity.record(
         db,
         organisation_id=user.organisation_id,
-        action="guide.ask_again",
+        action=chat.ASK_AGAIN,
         subject_type="config_version",
         subject_id=version.id,
         summary="Asked the assistant for its questions again",

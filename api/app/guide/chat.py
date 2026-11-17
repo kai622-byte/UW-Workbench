@@ -53,7 +53,7 @@ from app.rules.check import RuleRefused
 from app.rules.vocabulary import ADDED_PREFIX, added_key, vocabulary
 from app.rules.wording import word_rule
 
-ASKED, ASK_FAILED = "guide.asked", "guide.asking_failed"
+ASKED, ASK_FAILED, ASK_AGAIN = "guide.asked", "guide.asking_failed", "guide.ask_again"
 REPLIED, REPLY_FAILED = "guide.replied", "guide.reply_failed"
 MAX_CONVERSATION = 30
 _KEY = re.compile(r"^[a-z][a-z0-9_]{1,79}$")
@@ -176,8 +176,8 @@ class ChatState:
 
 
 def state(db: Session, version: ConfigVersion, drafted: bool) -> ChatState:
-    asked = _events(db, version, (ASKED, ASK_FAILED))
-    if drafted and not asked:
+    asked = _events(db, version, (ASKED, ASK_FAILED, ASK_AGAIN))
+    if drafted and (not asked or asked[-1].action == ASK_AGAIN):
         return ChatState("asking")
     said = messages(db, version)
     last = said[-1] if said else None
@@ -193,6 +193,29 @@ def state(db: Session, version: ConfigVersion, drafted: bool) -> ChatState:
     if asked and asked[-1].action == ASK_FAILED:
         return ChatState("failed", (asked[-1].details or {}).get("reason"), "ask")
     return ChatState("idle")
+
+
+def _still_a_draft(db: Session, version: ConfigVersion) -> bool:
+    """Hold the version until this commits, and say whether it is still a draft."""
+    locked = db.scalar(
+        select(ConfigVersion)
+        .where(ConfigVersion.id == version.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    return locked is not None and locked.status == VersionStatus.DRAFT
+
+
+def blockers(db: Session, version: ConfigVersion) -> list[str]:
+    """Why a draft cannot be submitted while the assistant is still at work on it: what
+    it is about to propose would arrive after the version was sent for approval."""
+    drafted = bool(_events(db, version, ("guide.drafted",)))
+    now = state(db, version, drafted=drafted)
+    if now.state == "asking":
+        return ["the assistant is still reading the draft for questions"]
+    if now.state == "replying":
+        return ["the assistant is still replying to your last message"]
+    return []
 
 
 # -- what the model is shown -----------------------------------------------------------------
@@ -275,6 +298,15 @@ def ask(db: Session, version: ConfigVersion) -> int:
         )
     except (llm.ModelUnavailable, llm.ModelError) as exc:
         record(db, version, ASK_FAILED, f"The assistant could not ask: {exc}", {"reason": str(exc)})
+        return 0
+    if not _still_a_draft(db, version):
+        record(
+            db,
+            version,
+            ASK_FAILED,
+            "The version stopped being a draft; the questions were not kept",
+            {"reason": "The version is no longer a draft"},
+        )
         return 0
     by_ref = {_ref(p): p for p in passages}
     asked = 0
@@ -477,13 +509,7 @@ def reply(db: Session, version: ConfigVersion, message_id: uuid.UUID) -> None:
         return
 
     # Store nothing into a version that stopped being a draft while the model answered.
-    locked = db.scalar(
-        select(ConfigVersion)
-        .where(ConfigVersion.id == version.id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )
-    if locked is None or locked.status != VersionStatus.DRAFT:
+    if not _still_a_draft(db, version):
         record(
             db,
             version,

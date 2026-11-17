@@ -133,7 +133,11 @@ function StepView({
   );
   const confirmAll = useMutation({
     mutationFn: async () => {
-      for (const rule of undecided) await api.decideRule(rule.id, "confirmed");
+      for (const rule of undecided) {
+        // A rule on a field proposed in this draft is confirmed with its field.
+        if (rule.proposes.length > 0) await api.confirmWithFields(rule.id);
+        else await api.decideRule(rule.id, "confirmed");
+      }
     },
     onSettled: refresh,
   });

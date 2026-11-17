@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from app import activity
 from app.enums import ApprovalDecision, ConfigKind, VersionStatus
+from app.guide import chat as guide_chat
 from app.models import Approval, ConfigVersion, ScoreSettings, User
 from app.rules import versions
 
@@ -45,7 +46,8 @@ def _score_settings_blockers(db: Session, version: ConfigVersion) -> list[str]:
 
 # What must hold before a version of each kind can be submitted.
 READY: dict[ConfigKind, Callable[[Session, ConfigVersion], list[str]]] = {
-    ConfigKind.APPETITE_RULES: versions.blockers,
+    # An uploaded guide's draft also waits while the assistant is at work on it (m2h).
+    ConfigKind.APPETITE_RULES: lambda db, v: versions.blockers(db, v) + guide_chat.blockers(db, v),
     ConfigKind.ENDORSEMENT_RULES: versions.blockers,
     ConfigKind.SCORE_SETTINGS: _score_settings_blockers,
 }

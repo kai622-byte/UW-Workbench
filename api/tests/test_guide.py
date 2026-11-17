@@ -690,3 +690,85 @@ def test_a_guide_that_gives_no_sic_descriptions_changes_no_code(
     stand_in(undescribed)
     uploaded = _upload(client, sign_in, "appetite-guide.pdf", APPETITE_GUIDE_PDF.read_bytes())
     assert _guide(client, sign_in, uploaded["version_id"])["mapping_changes"] == []
+
+
+class _Deferred(InlineDrafting):
+    """Leaves replies and asking again for later, as the product's scheduler does."""
+
+    def reply(self, version_id: uuid.UUID, message_id: uuid.UUID) -> None:
+        pass
+
+    def ask(self, version_id: uuid.UUID) -> None:
+        pass
+
+
+def test_submitting_waits_while_the_assistant_is_replying(
+    client: TestClient, sign_in: SignIn, db: Session, pdf_draft: Callable[..., str]
+) -> None:
+    version_id = pdf_draft()
+    app.dependency_overrides[upload.get_scheduler] = lambda: _Deferred(db)
+    thread = _say(client, sign_in, version_id, "Flag restaurants with liquor", expect=202)
+    assert thread["state"] == "replying"
+    refused = client.post(
+        f"/api/config/versions/{version_id}/submit", headers=sign_in("margarethe"), json={}
+    )
+    assert refused.status_code == 409
+    assert "still replying" in refused.json()["detail"]
+    again = _say(client, sign_in, version_id, "And another", expect=409)
+    assert "still replying" in again["detail"]
+
+
+def test_questions_are_not_kept_when_the_version_is_discarded_meanwhile(
+    client: TestClient,
+    sign_in: SignIn,
+    db: Session,
+    drafting: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    model = DraftingAnswerKey()
+
+    class DiscardWhileAsking:
+        model = "answer-key-stand-in"
+
+        def structured(self, **kwargs: Any) -> llm.Reply:
+            reply = model.structured(**kwargs)
+            if kwargs["task"] == "guide.ask":
+                version = db.scalars(
+                    select(ConfigVersion).order_by(ConfigVersion.number.desc()).limit(1)
+                ).one()
+                version.status = VersionStatus.DISCARDED
+                db.flush()
+            return reply
+
+    monkeypatch.setattr(llm, "get_client", lambda: DiscardWhileAsking())
+    uploaded = _upload(client, sign_in, "appetite-guide.pdf", APPETITE_GUIDE_PDF.read_bytes())
+    thread = _thread(client, sign_in, uploaded["version_id"])
+    assert thread["messages"] == []
+    assert thread["state"] == "failed" and thread["failed"] == "ask"
+
+
+def test_asking_again_after_a_failure_shows_the_assistant_at_work(
+    client: TestClient,
+    sign_in: SignIn,
+    db: Session,
+    drafting: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    model = DraftingAnswerKey()
+
+    class FailsToAsk:
+        model = "answer-key-stand-in"
+
+        def structured(self, **kwargs: Any) -> llm.Reply:
+            if kwargs["task"] == "guide.ask":
+                raise llm.ModelUnavailable("No language model is configured")
+            return model.structured(**kwargs)
+
+    monkeypatch.setattr(llm, "get_client", lambda: FailsToAsk())
+    uploaded = _upload(client, sign_in, "appetite-guide.pdf", APPETITE_GUIDE_PDF.read_bytes())
+    version_id = uploaded["version_id"]
+    assert _thread(client, sign_in, version_id)["failed"] == "ask"
+    app.dependency_overrides[upload.get_scheduler] = lambda: _Deferred(db)
+    again = client.post(f"/api/guide/versions/{version_id}/ask", headers=sign_in("margarethe"))
+    assert again.status_code == 200, again.text
+    assert again.json()["state"] == "asking"
