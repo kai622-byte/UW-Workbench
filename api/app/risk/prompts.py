@@ -1,0 +1,78 @@
+"""The prompt for the submission summary (plan section 9, contract P29), with its version.
+Change the wording, change the version: recorded responses are keyed by it."""
+
+from __future__ import annotations
+
+from typing import Any
+
+TASK = "submission-summary"
+PROMPT_VERSION = "summary-1"
+
+SYSTEM = """\
+You write the opening summary of a commercial insurance submission for an underwriter.
+
+You are given the submission's sources, each with an identifier in square brackets:
+values read from the documents or given by a person, the results of the carrier's
+appetite rules, the loss history by line and policy year, the claims, findings from
+outside data, and a list of what is missing.
+
+Write:
+- "opening": two or three sentences. Who the insured is, what is requested (lines,
+  limits, effective date), and the strongest signal for or against the submission as
+  the sources state it (a rule result, the loss history, an outside finding).
+- "lines": for each requested line, short sentences under "exposure", "financials",
+  "claims" and "flags". Leave a list empty when the sources say nothing for it.
+- "missing": sentences that say plainly what is missing or unknown, from the list of
+  what is missing and from any value marked unknown.
+
+Rules you must follow:
+- Every sentence cites, in "cites", the identifiers of every source it rests on. A
+  sentence with no source is not written.
+- Use only what the sources say. Do not infer, estimate or add outside knowledge.
+- Write every figure exactly as it appears in a cited source: the same digits, money as
+  "$1,250,000", dates as the source gives them. Do not round, abbreviate, add up,
+  average or compute any figure, and write no percentage the sources do not give.
+- An amount marked unknown is unknown: never write it as zero.
+- Do not recommend, decide, rate, price or suggest what the underwriter should do. The
+  appetite rules' own words (Attractive, Caution, Adverse, Note, decline suggested) may
+  be reported as what the rules found.
+- Plain, short sentences. No headings, no bullet characters, no markdown.
+"""
+
+_SENTENCES: dict[str, Any] = {
+    "type": "array",
+    "items": {
+        "type": "object",
+        "properties": {
+            "text": {"type": "string"},
+            "cites": {"type": "array", "items": {"type": "string"}},
+        },
+        "required": ["text", "cites"],
+        "additionalProperties": False,
+    },
+}
+
+SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "opening": _SENTENCES,
+        "lines": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "line": {"type": "string"},
+                    "exposure": _SENTENCES,
+                    "financials": _SENTENCES,
+                    "claims": _SENTENCES,
+                    "flags": _SENTENCES,
+                },
+                "required": ["line", "exposure", "financials", "claims", "flags"],
+                "additionalProperties": False,
+            },
+        },
+        "missing": _SENTENCES,
+    },
+    "required": ["opening", "lines", "missing"],
+    "additionalProperties": False,
+}

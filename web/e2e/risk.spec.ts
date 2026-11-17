@@ -87,3 +87,16 @@ test("workplace safety is labelled synthetic with when it was fetched", async ({
   await expect(region.getByText(/^Fetched /)).toBeVisible();
   await expect(region.getByRole("button", { name: "Refresh" })).toBeVisible();
 });
+
+test("with no model configured the summary card says so and shows nothing else", async ({ page }) => {
+  await signIn(page, "Priya Venkataraman");
+  await page.goto("/queue?tab=in_review");
+  await page.getByRole("table", { name: /Work queue/ }).getByRole("link").first().click();
+  const overview = page.getByRole("region", { name: "Overview" });
+  await expect(overview.getByRole("heading", { name: "Summary" })).toBeVisible();
+  const health = await page.request.get("/api/health");
+  if ((await health.json()).model === "not_configured") {
+    await expect(overview.getByText("No language model is configured, so no summary is written.")).toBeVisible();
+    await expect(overview.getByRole("button", { name: /Write/ })).toHaveCount(0);
+  }
+});

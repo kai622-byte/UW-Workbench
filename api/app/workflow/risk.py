@@ -37,6 +37,9 @@ EXCLUDE_CLAIM = Action(
     needs_person=True,
 )
 ADD_CLAIM = Action("add_claim", "Add a claim", Permission.FACT_REVIEW, needs_person=True)
+WRITE_SUMMARY = Action(
+    "write_summary", "Write the summary again", Permission.SUMMARY_WRITE, needs_person=True
+)
 
 _WAITABLE = (
     Stage.EXTRACTED,
@@ -57,5 +60,5 @@ def actions(submission: Submission) -> list[Action]:
             found.append(EXCLUDE_CLAIM)
         found.append(ADD_CLAIM)
     if submission.stage == Stage.IN_REVIEW:
-        found += [REQUEST_OUTSIDE_DATA, HIDE_FINDING]
+        found += [REQUEST_OUTSIDE_DATA, HIDE_FINDING, WRITE_SUMMARY]
     return found

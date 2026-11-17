@@ -51,7 +51,7 @@ def field_label(subject_type: str, name: str) -> str:
     """A value's name in words, from the field schema."""
     if name.startswith("requested_coverage."):
         _, line, key = name.split(".", 2)
-        group = fields.GROUPS.get(f"requested_coverage.{line}")
+        group = fields.GROUPS.get(f"coverage.{line}")
         spec = group.field(key) if group else None
         return f"{line_label(line)}: {(spec.label if spec else key).lower()}"
     group = {

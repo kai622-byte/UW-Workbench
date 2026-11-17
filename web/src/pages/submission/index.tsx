@@ -16,13 +16,14 @@ import { DocumentsPanel, ExposuresPanel, LocationsPanel, LossesPanel } from "./i
 import { BackLink, byKey, type OverviewCard, type PanelProps, type Topic } from "./shared";
 import { RISK_TOPICS, WAITING_CARD } from "./risk";
 import { ActivityPanel } from "./submission";
+import { SUMMARY_CARD } from "./summary";
 import { SCORE_CARD, TRIAGE_TOPIC } from "./triage";
 
 /**
  * The overview's cards, in order. A lane adds its card with one line here (and its
  * import); the card lives in the stage's own file.
  */
-const OVERVIEW_CARDS: OverviewCard[] = byKey([SCORE_CARD, ...FILE_CARDS, RENEWAL_CARD, WAITING_CARD]);
+const OVERVIEW_CARDS: OverviewCard[] = byKey([SCORE_CARD, SUMMARY_CARD, ...FILE_CARDS, RENEWAL_CARD, WAITING_CARD]);
 
 function Overview(props: PanelProps) {
   const cards = OVERVIEW_CARDS.filter((c) => !c.shows || c.shows(props.submission));

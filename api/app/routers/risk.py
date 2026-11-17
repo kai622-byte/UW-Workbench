@@ -10,15 +10,16 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import workflow
+from app import llm, workflow
 from app.auth.deps import DbSession, require
 from app.auth.permissions import Permission
 from app.enums import FeedbackSubject, OutsideSource
-from app.models import Feedback, Loss, Submission, User
+from app.models import Feedback, Loss, Submission, SubmissionSummary, User
 from app.outside import sources
 from app.risk import claims as claim_actions
 from app.risk import findings as risk_findings
 from app.risk import outside, waiting
+from app.risk import summary as summaries
 from app.risk.grid import loss_grid
 from app.risk.schemas import (
     ClaimIn,
@@ -32,12 +33,19 @@ from app.risk.schemas import (
     LossesOut,
     NoteOut,
     RepliedIn,
+    SummaryViewOut,
     UnevaluatedOut,
     WaitingIn,
     WorkplaceSafetyOut,
 )
 from app.routers.submissions import get_submission_or_404, submission_detail
-from app.schemas import LossOut, OutsideDataResultOut, OutsideFindingOut, SubmissionDetail
+from app.schemas import (
+    LossOut,
+    OutsideDataResultOut,
+    OutsideFindingOut,
+    SubmissionDetail,
+    SummaryOut,
+)
 from app.triage.score import current_score
 from app.workflow import risk as actions
 
@@ -47,6 +55,7 @@ Reader = Annotated[User, Depends(require(Permission.SUBMISSION_READ))]
 Noter = Annotated[User, Depends(require(Permission.SUBMISSION_NOTE))]
 Reviewer = Annotated[User, Depends(require(Permission.FACT_REVIEW))]
 Requester = Annotated[User, Depends(require(Permission.OUTSIDE_DATA_REQUEST))]
+Writer = Annotated[User, Depends(require(Permission.SUMMARY_WRITE))]
 
 SUBMISSION = "/submissions/{submission_id}"
 ClaimSort = Literal[
@@ -308,3 +317,68 @@ def hide_finding(
         raise _conflict(exc) from None
     db.flush()
     return workplace_safety_out(db, user, submission)
+
+
+# -- the summary -------------------------------------------------------------------------
+
+
+def summary_out(db: Session, user: User, submission: Submission) -> SummaryViewOut:
+    configured = llm.status() != "not_configured"
+    found = summaries.current(db, submission)
+    if found is None:
+        return SummaryViewOut(model_configured=configured)
+    mine = db.scalar(
+        select(Feedback.verdict).where(
+            Feedback.organisation_id == user.organisation_id,
+            Feedback.user_id == user.id,
+            Feedback.subject_type == FeedbackSubject.SUMMARY,
+            Feedback.subject_id == found.id,
+        )
+    )
+    who = (
+        db.scalar(
+            select(User.name).where(
+                User.id == found.requested_by_user_id,
+                User.organisation_id == user.organisation_id,
+            )
+        )
+        if found.requested_by_user_id
+        else None
+    )
+    earlier = len(
+        db.scalars(
+            select(SubmissionSummary.id).where(
+                SubmissionSummary.organisation_id == user.organisation_id,
+                SubmissionSummary.submission_id == submission.id,
+                SubmissionSummary.is_current.is_(False),
+            )
+        ).all()
+    )
+    return SummaryViewOut(
+        model_configured=configured,
+        summary=SummaryOut.model_validate(found),
+        requested_by=who,
+        my_feedback=mine,
+        earlier=earlier,
+    )
+
+
+@router.get(f"{SUBMISSION}/summary")
+def summary(db: DbSession, user: Reader, submission_id: uuid.UUID) -> SummaryViewOut:
+    """The current summary written by a model, with what each sentence cites."""
+    submission = get_submission_or_404(db, user, submission_id)
+    return summary_out(db, user, submission)
+
+
+@router.post(f"{SUBMISSION}/summary")
+def write_summary(db: DbSession, user: Writer, submission_id: uuid.UUID) -> SummaryViewOut:
+    """Have the summary written again from the submission as it stands."""
+    submission = _do(db, user, submission_id, actions.WRITE_SUMMARY)
+    try:
+        summaries.write(db, submission, user)
+    except llm.ModelUnavailable as exc:
+        raise _conflict(exc) from None
+    except (llm.ModelError, summaries.NothingKept) as exc:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from None
+    db.flush()
+    return summary_out(db, user, submission)

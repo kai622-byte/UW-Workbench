@@ -57,4 +57,12 @@ ROWS = [
         REVIEWERS,
         ("hide_finding", True),
     ),
+    ("GET", f"{SUBMISSION}/summary", READ, EVERYONE),
+    (
+        "POST",
+        f"{SUBMISSION}/summary",
+        P.SUMMARY_WRITE,
+        REVIEWERS,
+        ("write_summary", True),
+    ),
 ]

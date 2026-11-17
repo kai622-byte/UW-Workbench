@@ -18,6 +18,7 @@ from app.schemas import (
     MissingItemOut,
     OutsideDataResultOut,
     OutsideFindingOut,
+    SummaryOut,
 )
 
 
@@ -153,3 +154,15 @@ class WorkplaceSafetyOut(BaseModel):
 class HideIn(BaseModel):
     hidden: bool
     reason: str = Field(default="", max_length=2000)
+
+
+class SummaryViewOut(BaseModel):
+    """The summary card: whether a model is configured, and the current summary with
+    who asked for it and this person's feedback on it."""
+
+    model_configured: bool
+    summary: SummaryOut | None = None
+    requested_by: str | None = None
+    my_feedback: Verdict | None = None
+    # How many summaries were written before this one (kept, not shown).
+    earlier: int = 0

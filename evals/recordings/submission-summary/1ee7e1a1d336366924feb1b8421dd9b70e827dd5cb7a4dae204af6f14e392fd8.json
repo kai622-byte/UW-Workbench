@@ -1,0 +1,260 @@
+{
+  "data": {
+    "lines": [
+      {
+        "claims": [
+          {
+            "cites": [
+              "L6"
+            ],
+            "text": "The 5 policy years before 1 January 2027 show 2 claims, paid $22,200, reserved $81,600, incurred $103,800."
+          },
+          {
+            "cites": [
+              "C1",
+              "L5"
+            ],
+            "text": "Claim STO-26-53027, a guest who slipped in a bathtub on 14 March 2026, is open with $17,500 paid, $81,600 reserved and $99,100 incurred."
+          },
+          {
+            "cites": [
+              "C2",
+              "L3"
+            ],
+            "text": "Claim STO-24-69404, guest property stolen from a room on 24 November 2024, is closed at $4,700 incurred."
+          }
+        ],
+        "exposure": [
+          {
+            "cites": [
+              "F16",
+              "F17",
+              "F18"
+            ],
+            "text": "The liability class is GL-6110, with an exposure of $8,603,000 on a sales basis."
+          },
+          {
+            "cites": [
+              "F12"
+            ],
+            "text": "The governing state is OR."
+          },
+          {
+            "cites": [
+              "F10",
+              "F11",
+              "F13",
+              "F9"
+            ],
+            "text": "Requested limits are $1,000,000 each occurrence, $2,000,000 general aggregate and $2,000,000 products and completed operations aggregate, with a $0 deductible."
+          }
+        ],
+        "financials": [
+          {
+            "cites": [
+              "S3"
+            ],
+            "text": "General liability profitability is tier 1."
+          }
+        ],
+        "flags": [
+          {
+            "cites": [
+              "R2"
+            ],
+            "text": "The appetite rule notes that general liability is N/A for this class."
+          },
+          {
+            "cites": [
+              "C1"
+            ],
+            "text": "One general liability claim remains open with $81,600 reserved."
+          }
+        ],
+        "line": "General liability"
+      },
+      {
+        "claims": [
+          {
+            "cites": [
+              "L12"
+            ],
+            "text": "The 5 policy years before 1 January 2027 show 3 claims, paid $34,400, reserved $0, incurred $34,400."
+          },
+          {
+            "cites": [
+              "C4",
+              "C5"
+            ],
+            "text": "Claims STO-24-91682 on 2 February 2024 and STO-23-33700 on 19 May 2023 were both side-swipes on the highway while changing lanes, closed at $8,500 and $15,800 incurred."
+          },
+          {
+            "cites": [
+              "C6"
+            ],
+            "text": "Claim STO-22-85432 on 1 September 2022, a delivery van that struck a fence post, closed at $10,100 incurred."
+          },
+          {
+            "cites": [
+              "L10",
+              "L11"
+            ],
+            "text": "No commercial auto claims are shown for the policy years from 1 January 2025 and 1 January 2026."
+          }
+        ],
+        "exposure": [
+          {
+            "cites": [
+              "F19",
+              "F21",
+              "F20"
+            ],
+            "text": "Vehicle group 1 is 10 private passenger vehicles with a local radius."
+          },
+          {
+            "cites": [
+              "F22",
+              "F24",
+              "F23"
+            ],
+            "text": "Vehicle group 2 is 5 private passenger vehicles with a long distance radius."
+          },
+          {
+            "cites": [
+              "F7",
+              "F8"
+            ],
+            "text": "The governing state is OR and the requested liability limit is $2,000,000."
+          }
+        ],
+        "financials": [
+          {
+            "cites": [
+              "S4"
+            ],
+            "text": "Commercial auto profitability is tier 1."
+          }
+        ],
+        "flags": [
+          {
+            "cites": [
+              "R3"
+            ],
+            "text": "The appetite rule notes commercial auto as Considered."
+          }
+        ],
+        "line": "Commercial auto"
+      },
+      {
+        "claims": [
+          {
+            "cites": [
+              "L18"
+            ],
+            "text": "The 5 policy years before 1 January 2027 show 2 claims, paid $25,000, reserved $0, incurred $25,000."
+          },
+          {
+            "cites": [
+              "C7",
+              "C3"
+            ],
+            "text": "Both claims were employees who cut a hand on equipment: STO-22-61330 on 19 March 2022 at $22,900 incurred and STO-24-98593 on 9 November 2024 at $2,100 incurred, both closed."
+          }
+        ],
+        "exposure": [
+          {
+            "cites": [
+              "F15",
+              "F14"
+            ],
+            "text": "The governing state is OR and the requested employers liability limit is $1,000,000."
+          }
+        ],
+        "financials": [
+          {
+            "cites": [
+              "S5"
+            ],
+            "text": "Workers compensation profitability is tier 1."
+          }
+        ],
+        "flags": [
+          {
+            "cites": [
+              "R4"
+            ],
+            "text": "The appetite rule rates workers compensation Attractive: Preferred."
+          },
+          {
+            "cites": [
+              "O1"
+            ],
+            "text": "A workplace safety inspection on 16 October 2026 matched to ZEPHYR RIDGE LINKS LLC found no violations and is open."
+          },
+          {
+            "cites": [
+              "O2"
+            ],
+            "text": "A 1 July 2025 inspection with 2 other than serious violations and $1,800 in penalties was matched to ZEPHYR RIDGE LINKS OF THE SOUTH LLC, a similar name, not the insured's exact name."
+          }
+        ],
+        "line": "Workers compensation"
+      }
+    ],
+    "missing": [
+      {
+        "cites": [
+          "M2"
+        ],
+        "text": "The application has not been received for any of the requested lines."
+      },
+      {
+        "cites": [
+          "M1",
+          "F4"
+        ],
+        "text": "The SIC code 4753 is proposed, not confirmed."
+      }
+    ],
+    "opening": [
+      {
+        "cites": [
+          "F3",
+          "F2",
+          "S2"
+        ],
+        "text": "Zephyr Ridge Links LLC is a golf course and golf facility account in the Hospitality segment, with NAICS code 713910 proposed."
+      },
+      {
+        "cites": [
+          "F1",
+          "F6",
+          "F12",
+          "F7",
+          "F15",
+          "F10",
+          "F11",
+          "F8",
+          "F14"
+        ],
+        "text": "The submission requests general liability, commercial auto and workers compensation in OR, effective 1 January 2027, with a $1,000,000 each occurrence and $2,000,000 general aggregate general liability limit, a $2,000,000 auto liability limit and a $1,000,000 employers liability limit."
+      },
+      {
+        "cites": [
+          "S1",
+          "C1"
+        ],
+        "text": "Triage scored the account 71, tier attractive, but one general liability claim from 14 March 2026 is still open with $81,600 reserved."
+      }
+    ]
+  },
+  "model": "claude-opus-5-5",
+  "prompt_version": "summary-1",
+  "task": "submission-summary",
+  "usage": {
+    "cache_creation_input_tokens": 1663,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 2531,
+    "output_tokens": 2784
+  }
+}

@@ -5,9 +5,9 @@ section 3).
    underwriter would on opening it. The source is the synthetic stand-in.
 2. One submission in review is marked as waiting on the broker, so the queue's tab and
    the mark have something to show.
-3. The summary is written for every submission in review, from recorded responses
-   (`app.risk.summary.write_for_seed`): none is written where no recording exists and
-   no model is configured.
+3. The summary is written for every submission in review from recorded responses only
+   (`app.risk.summary.write_for_seed`); where none is recorded, none is written. The
+   seed never calls a model.
 
 Nothing is written by hand: each record comes from the code a person's action runs.
 """
@@ -18,7 +18,7 @@ from sqlalchemy import select
 
 from app.enums import OutsideSource, RoleKey, Stage
 from app.models import Submission, User
-from app.risk import outside, waiting
+from app.risk import outside, summary, waiting
 from app.seed.context import SeedContext
 
 WAITING_REASON = "Asked for the loss runs for the last five years"
@@ -38,6 +38,9 @@ def run(context: SeedContext) -> None:
     ).all()
     for submission in in_review:
         outside.request(db, submission, underwriter, OutsideSource.WORKPLACE_SAFETY)
+    db.flush()
+    for submission in in_review:
+        summary.write_for_seed(db, submission)
     if in_review:
         waiting.mark_waiting(db, in_review[-1], underwriter, WAITING_REASON)
     db.flush()

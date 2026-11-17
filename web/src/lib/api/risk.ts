@@ -12,6 +12,7 @@ import type {
   MissingItem,
   OutsideDataResult,
   OutsideFinding,
+  Summary,
   Verdict,
 } from "./contract";
 import type { PassageRef } from "./triage";
@@ -141,6 +142,39 @@ export interface WorkplaceSafety {
   fetches: number;
 }
 
+/** One sentence of the summary and the sources it cites. */
+export interface SummarySentence {
+  text: string;
+  cites: string[];
+}
+
+export type SummarySection = "exposure" | "financials" | "claims" | "flags";
+
+export interface SummarySource {
+  kind: "fact" | "score" | "rule" | "note" | "grid" | "claim" | "finding" | "missing";
+  label: string;
+  text: string;
+  ref: Record<string, string | number | null>;
+}
+
+/** What `Summary.sections` holds: only sentences that passed the checks. */
+export interface SummarySections {
+  opening: SummarySentence[];
+  lines: ({ line: string } & Record<SummarySection, SummarySentence[]>)[];
+  missing: SummarySentence[];
+  sources: Record<string, SummarySource>;
+  dropped: number;
+  dropped_reasons: string[];
+}
+
+export interface SummaryView {
+  model_configured: boolean;
+  summary: Summary | null;
+  requested_by: string | null;
+  my_feedback: Verdict | null;
+  earlier: number;
+}
+
 const base = (id: string) => `/submissions/${id}`;
 
 export const riskApi = {
@@ -160,4 +194,6 @@ export const riskApi = {
     post<WorkplaceSafety>(`${base(id)}/outside/workplace-safety`),
   hideFinding: (id: string, findingId: string, hidden: boolean, reason: string) =>
     post<WorkplaceSafety>(`${base(id)}/outside/findings/${findingId}/hide`, { hidden, reason }),
+  summary: (id: string) => request<SummaryView>(`${base(id)}/summary`),
+  writeSummary: (id: string) => post<SummaryView>(`${base(id)}/summary`),
 };

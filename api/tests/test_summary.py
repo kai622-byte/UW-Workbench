@@ -1,0 +1,313 @@
+"""The summary a model writes (`m2d-risk`, second half): its checks, when it is written
+and when it goes stale. No test calls a live model: constructed answers test the
+checks, and recorded responses replay a real one."""
+
+from __future__ import annotations
+
+import os
+import re
+from collections.abc import Callable
+from datetime import UTC, datetime
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+import pytest
+from app import decisions, llm
+from app.config import get_settings
+from app.decisions import FactChange
+from app.enums import ActorType, RoleKey, Stage
+from app.models import ActivityEvent, Submission, SubmissionSummary, User
+from app.risk import summary
+from app.risk.prompts import PROMPT_VERSION
+from app.workflow.moves import Move
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+SignIn = Callable[[str], dict[str, str]]
+
+
+def _in_review(db: Session) -> Submission:
+    return db.scalars(
+        select(Submission).where(Submission.stage == Stage.IN_REVIEW).order_by(Submission.reference)
+    ).first()  # type: ignore[return-value]
+
+
+class Constructed:
+    """A model that answers with what the test gives it."""
+
+    def __init__(self, data: dict[str, Any]) -> None:
+        self.data = data
+        self.asked: list[str] = []
+
+    @property
+    def model(self) -> str:
+        return "constructed"
+
+    def structured(self, **request: Any) -> llm.Reply:
+        self.asked.append(request["parts"][0].text)
+        return llm.Reply(data=self.data, model="constructed")
+
+
+def _source(sources: summary.Sources, kind: str, label_starts: str = "") -> summary.Source:
+    return next(
+        s for s in sources.items.values() if s.kind == kind and s.label.startswith(label_starts)
+    )
+
+
+def _answer(*opening: dict[str, Any], lines: list[dict[str, Any]] | None = None,
+            missing: list[dict[str, Any]] | None = None) -> dict[str, Any]:  # fmt: skip
+    return {"opening": list(opening), "lines": lines or [], "missing": missing or []}
+
+
+def _with_claim(db: Session) -> tuple[Submission, summary.Sources, summary.Source]:
+    for submission in db.scalars(
+        select(Submission).where(Submission.stage == Stage.IN_REVIEW).order_by(Submission.reference)
+    ):
+        sources = summary.gather(db, submission)
+        claims = [s for s in sources.items.values() if s.kind == "claim" and "paid $" in s.text]
+        if claims:
+            return submission, sources, claims[0]
+    raise AssertionError("no seeded submission in review has a claim with an amount")
+
+
+# -- the checks ------------------------------------------------------------------------------
+
+
+def test_figures_are_read_as_written() -> None:
+    found = [(f.value, f.tolerance) for f in summary.figures("Paid $12,500 on 3 claims in 2024.")]
+    assert found == [(Decimal(n), Decimal(0)) for n in ("12500", "3", "2024")]
+    rounded = summary.figures("about $1.2 million")[0]
+    assert rounded.value == Decimal("1200000") and rounded.tolerance == Decimal("50000")
+    assert summary.figures("[F12] Eagle 3SM") == [summary.Figure(Decimal(3), Decimal(0))]
+
+
+def test_a_sentence_is_kept_only_if_its_citations_resolve_and_its_figures_match(
+    db: Session,
+) -> None:
+    submission, sources, claim = _with_claim(db)
+    found = re.search(r"paid (\$[\d,]+)", claim.text)
+    assert found is not None
+    paid = found.group(1)  # "$12,500"
+    lines = _source(sources, "fact", "Lines requested")
+    data = _answer(
+        {"text": f"One claim was paid {paid}.", "cites": [claim.id]},
+        {"text": "It cites a source that does not exist.", "cites": ["F9999"]},
+        {"text": f"The claim was paid {paid}0.", "cites": [claim.id]},
+        {"text": "Nothing is cited here.", "cites": []},
+        {"text": f"Paid {paid}, but the source cited is another.", "cites": [lines.id]},
+    )
+    checked = summary.check(data, submission, sources)
+    assert [s["text"] for s in checked.sections["opening"]] == [f"One claim was paid {paid}."]
+    assert checked.kept == 1 and checked.dropped == 4
+    reasons = checked.sections["dropped_reasons"]
+    assert "cites F9999, which is not a source" in reasons
+    assert "cites nothing" in reasons
+    assert sum("is not in a cited source" in r for r in reasons) == 2
+    # Only the sources a kept sentence cites are stored with it.
+    assert set(checked.sections["sources"]) == {claim.id}
+
+
+def test_a_line_that_was_not_requested_is_dropped(db: Session) -> None:
+    submission, sources, claim = _with_claim(db)
+    other = next(x for x in ("property", "excess", "commercial_auto") if x not in submission.lines)
+    requested = submission.lines[0]
+    sentence = {"text": "A claim is listed.", "cites": [claim.id]}
+    data = _answer(
+        sentence,
+        lines=[
+            {"line": other, "exposure": [sentence], "financials": [], "claims": [], "flags": []},
+            {"line": requested, "exposure": [], "financials": [], "claims": [sentence],
+             "flags": []},
+        ],
+    )  # fmt: skip
+    checked = summary.check(data, submission, sources)
+    assert [e["line"] for e in checked.sections["lines"]] == [requested]
+    assert checked.dropped == 1
+
+
+def test_writing_stores_it_logs_the_model_and_keeps_the_earlier_one(db: Session) -> None:
+    submission, _, claim = _with_claim(db)
+    model = Constructed(_answer({"text": "A claim is listed.", "cites": [claim.id]}))
+    first = summary.write(db, submission, client=model)
+    assert first.is_current and first.prompt_version == PROMPT_VERSION
+    assert first.model == "constructed"
+    # The model was given every source with its identifier, and no database id.
+    assert f"[{claim.id}] {claim.label}: {claim.text}" in model.asked[0]
+    assert str(submission.id) not in model.asked[0]
+    second = summary.write(db, submission, client=model)
+    db.refresh(first)
+    assert not first.is_current and second.is_current
+    event = db.scalars(
+        select(ActivityEvent).where(
+            ActivityEvent.subject_id == second.id, ActivityEvent.action == "summary.written"
+        )
+    ).one()
+    assert event.actor_type == ActorType.MODEL and event.actor_label == "constructed"
+    assert event.details["prompt_version"] == PROMPT_VERSION
+
+
+def test_nothing_kept_stores_nothing(db: Session) -> None:
+    submission, _, _ = _with_claim(db)
+    before = summary.current(db, submission)
+    model = Constructed(_answer({"text": "Unfounded.", "cites": ["X1"]}))
+    with pytest.raises(summary.NothingKept):
+        summary.write(db, submission, client=model)
+    assert summary.current(db, submission) is before
+
+
+# -- staleness, the listener, no model -------------------------------------------------------
+
+
+def test_a_changed_cited_value_marks_it_written_before_the_change(db: Session) -> None:
+    submission, sources, _ = _with_claim(db)
+    fact = next(s for s in sources.items.values() if s.kind == "fact" and s.ref.get("fact_id"))
+    model = Constructed(_answer({"text": "A value is given.", "cites": [fact.id]}))
+    written = summary.write(db, submission, client=model)
+    unrelated = FactChange(
+        "insured", submission.insured_id, "dba_unrelated", None, "x", "confirmed", True
+    )
+    summary.on_facts(db, submission, [unrelated])
+    assert written.stale_since is None
+    confirmed_only = FactChange(
+        fact.ref["subject_type"], fact.ref["subject_id"], fact.ref["field"], "a", "a",
+        "confirmed", False,
+    )  # fmt: skip
+    summary.on_facts(db, submission, [confirmed_only])
+    assert written.stale_since is None
+    changed = FactChange(
+        fact.ref["subject_type"], fact.ref["subject_id"], fact.ref["field"], "a", "b",
+        "overridden", True,
+    )  # fmt: skip
+    summary.on_facts(db, submission, [changed])
+    assert written.stale_since is not None
+    assert "app.risk.summary:on_facts" in decisions.FACT_LISTENERS
+
+
+def test_excluding_a_claim_marks_a_summary_citing_the_loss_history_stale(
+    client: TestClient, sign_in: SignIn, db: Session
+) -> None:
+    submission, _, claim = _with_claim(db)
+    written = summary.write(
+        db, submission, client=Constructed(_answer({"text": "A claim.", "cites": [claim.id]}))
+    )
+    db.flush()
+    response = client.post(
+        f"/api/submissions/{submission.id}/claims/{claim.ref['loss_id']}/exclude",
+        headers=sign_in("priya"),
+        json={"excluded": True, "reason": "Not this insured's claim"},
+    )
+    assert response.status_code == 200
+    change = FactChange("loss", claim.ref["loss_id"], "excluded", None, True, "confirmed", True)
+    summary.on_facts(db, submission, [change])
+    assert written.stale_since is not None
+    body = client.get(f"/api/submissions/{submission.id}/summary", headers=sign_in("priya"))
+    assert body.json()["summary"]["stale_since"] is not None
+
+
+def test_entering_review_writes_it_once(db: Session, monkeypatch: pytest.MonkeyPatch) -> None:
+    submission, _, claim = _with_claim(db)
+    for found in db.scalars(
+        select(SubmissionSummary).where(SubmissionSummary.submission_id == submission.id)
+    ):
+        found.is_current = False
+    db.flush()
+    model = Constructed(_answer({"text": "A claim.", "cites": [claim.id]}))
+    monkeypatch.setattr(llm, "get_client", lambda: model)
+    move = Move(Stage.TRIAGED, Stage.IN_REVIEW)
+    summary.on_stage(db, submission, move)
+    summary.on_stage(db, submission, move)
+    assert len(model.asked) == 1
+    assert summary.current(db, submission) is not None
+    summary.on_stage(db, submission, Move(Stage.CLEARED, Stage.TRIAGED))
+    assert len(model.asked) == 1
+
+
+def test_no_model_configured_gives_no_summary_and_no_error(
+    client: TestClient, sign_in: SignIn, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    submission = _in_review(db)
+    for found in db.scalars(
+        select(SubmissionSummary).where(SubmissionSummary.submission_id == submission.id)
+    ):
+        found.is_current = False
+    db.flush()
+    monkeypatch.setattr(llm, "get_client", lambda: llm.NoModelClient("none"))
+    summary.on_stage(db, submission, Move(Stage.TRIAGED, Stage.IN_REVIEW))
+    assert summary.current(db, submission) is None
+    headers = sign_in("priya")
+    body = client.get(f"/api/submissions/{submission.id}/summary", headers=headers).json()
+    assert body == {
+        "model_configured": False,
+        "summary": None,
+        "requested_by": None,
+        "my_feedback": None,
+        "earlier": 0,
+    }
+    asked = client.post(f"/api/submissions/{submission.id}/summary", headers=headers)
+    assert asked.status_code == 409
+    assert "No language model is configured" in asked.json()["detail"]
+
+
+def test_a_person_has_it_written_again(
+    client: TestClient, sign_in: SignIn, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    submission, _, claim = _with_claim(db)
+    model = Constructed(_answer({"text": "A claim.", "cites": [claim.id]}))
+    monkeypatch.setattr(llm, "get_client", lambda: model)
+    monkeypatch.setattr(llm, "status", lambda: "configured")
+    response = client.post(f"/api/submissions/{submission.id}/summary", headers=sign_in("dexter"))
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["model_configured"] is True
+    dexter = next(
+        u for u in db.scalars(select(User)) if RoleKey.UNDERWRITING_ASSISTANT in u.role_keys
+    )
+    assert body["requested_by"] == dexter.name
+    assert body["summary"]["sections"]["opening"][0]["cites"] == [claim.id]
+    assert (
+        body["summary"]["sections"]["sources"][claim.id]["ref"]["loss_id"] == claim.ref["loss_id"]
+    )
+    refused = client.post(f"/api/submissions/{submission.id}/summary", headers=sign_in("ignatius"))
+    assert refused.status_code == 403
+
+
+# -- a recorded response ---------------------------------------------------------------------
+
+RECORDINGS = Path(get_settings().model_recordings_dir)
+# Record again with SUMMARY_RECORD=1 and the owner's key in .env; otherwise replay only.
+RECORD = os.environ.get("SUMMARY_RECORD") == "1"
+
+
+def _recorded() -> llm.ModelClient:
+    settings = get_settings()
+    live: llm.ModelClient | None = None
+    if RECORD:
+        from dotenv import dotenv_values
+
+        key = dotenv_values(Path(__file__).resolve().parents[2] / ".env").get("ANTHROPIC_API_KEY")
+        assert key, "SUMMARY_RECORD needs ANTHROPIC_API_KEY in .env"
+        live = llm.AnthropicModelClient(key, settings.model_name, settings.model_effort)
+    return llm.RecordedModelClient(RECORDINGS, settings.model_name, live)
+
+
+@pytest.mark.parametrize("position", [0, 1])
+def test_a_recorded_summary_replays_and_passes_its_checks(db: Session, position: int) -> None:
+    submission = db.scalars(
+        select(Submission).where(Submission.stage == Stage.IN_REVIEW).order_by(Submission.reference)
+    ).all()[position]
+    # The seed wrote it from the same recording; write it again from the submission as is.
+    written = summary.write(db, submission, client=_recorded())
+    sections = written.sections
+    assert sections["opening"], sections
+    sources = summary.gather(db, submission)
+    every = (
+        sections["opening"]
+        + sections["missing"]
+        + [s for line in sections["lines"] for key in summary.SECTIONS for s in line[key]]
+    )
+    for sentence in every:
+        assert summary.why_dropped(sentence, sources) is None
+    assert set(sections["sources"]) == {c for s in every for c in s["cites"]}
+    assert written.written_at <= datetime.now(UTC)
