@@ -8,7 +8,9 @@ from app.models import (
     Broker,
     Building,
     Fact,
+    IngestionDelivery,
     Insured,
+    Location,
     Loss,
     LossPeriod,
     Outcome,
@@ -25,22 +27,53 @@ def _count(db: Session, model: type) -> int:
     return db.scalar(select(func.count()).select_from(model)) or 0
 
 
+def _delivered() -> Any:
+    """The submissions the seed's ingestion step delivered (one in each line)."""
+    return select(IngestionDelivery.submission_id)
+
+
+def _not_delivered(db: Session, model: Any, column: Any) -> int:
+    """Rows of `model` that do not belong to a delivered submission."""
+    return (
+        db.scalar(select(func.count()).select_from(model).where(column.not_in(_delivered()))) or 0
+    )
+
+
 def test_seed_loads_the_whole_dataset(db: Session, dataset: Dataset) -> None:
-    assert _count(db, Submission) == 50 + len(dataset.history)
-    assert _count(db, Insured) == len(dataset.insureds)
+    delivered = _count(db, IngestionDelivery)
+    assert delivered == 5
+    assert _count(db, Submission) == 50 + delivered + len(dataset.history)
+    assert _count(db, Insured) == len(dataset.insureds) + delivered
     assert _count(db, Broker) == len(dataset.brokers)
     assert _count(db, Producer) == sum(len(b.producers) for b in dataset.brokers)
     # The closed history brings premises and vehicles too (generator 0.4.0).
     both: list[Any] = [*dataset.submissions, *dataset.history]
-    assert _count(db, Building) == sum(len(x.buildings) for s in both for x in s.locations)
-    assert _count(db, Loss) == sum(len(s.losses) for s in dataset.submissions)
-    assert _count(db, VehicleGroup) == sum(len(s.vehicle_groups) for s in both)
-    assert _count(db, LossPeriod) == sum(len(s.loss_periods) for s in dataset.submissions)
+    buildings = select(Building.location_id).where(
+        Building.location_id.not_in(
+            select(Location.id).where(Location.submission_id.in_(_delivered()))
+        )
+    )
+    assert len(db.scalars(buildings).all()) == sum(
+        len(x.buildings) for s in both for x in s.locations
+    )
+    assert _not_delivered(db, Loss, Loss.submission_id) == sum(
+        len(s.losses) for s in dataset.submissions
+    )
+    assert _not_delivered(db, VehicleGroup, VehicleGroup.submission_id) == sum(
+        len(s.vehicle_groups) for s in both
+    )
+    assert _not_delivered(db, LossPeriod, LossPeriod.submission_id) == sum(
+        len(s.loss_periods) for s in dataset.submissions
+    )
 
 
 def test_the_open_book_stops_at_extracted(db: Session, dataset: Dataset) -> None:
     """Each later stage seeds itself with its own code (AGENTS.md, "Synthetic data")."""
-    open_book = db.scalars(select(Submission).where(Submission.reference.startswith("SUB-")))
+    open_book = db.scalars(
+        select(Submission).where(
+            Submission.reference.startswith("SUB-"), Submission.id.not_in(_delivered())
+        )
+    )
     rows = list(open_book.unique())
     assert len(rows) == 50
     # Clearance's and triage's seed steps ran their own code: extracted with a flag open,
@@ -69,7 +102,11 @@ def test_the_open_book_stops_at_extracted(db: Session, dataset: Dataset) -> None
 
 def test_the_triage_fields_are_seeded_with_their_facts(db: Session, dataset: Dataset) -> None:
     by_reference = {s.reference: s for s in dataset.submissions}
-    for row in db.scalars(select(Submission).where(Submission.reference.startswith("SUB-"))):
+    for row in db.scalars(
+        select(Submission).where(
+            Submission.reference.startswith("SUB-"), Submission.id.not_in(_delivered())
+        )
+    ):
         source = by_reference[row.reference]
         assert set(row.requested_coverage) == set(source.lines)
         for line, block in row.requested_coverage.items():
@@ -78,7 +115,11 @@ def test_the_triage_fields_are_seeded_with_their_facts(db: Session, dataset: Dat
         select(func.count())
         .select_from(Fact)
         .join(Submission, Submission.id == Fact.submission_id)
-        .where(Fact.field == "sic_code", Submission.reference.startswith("SUB-"))
+        .where(
+            Fact.field == "sic_code",
+            Submission.reference.startswith("SUB-"),
+            Submission.id.not_in(_delivered()),
+        )
     )
     assert sic_facts == sum(1 for s in dataset.submissions for i in dataset.insureds
                             if i.id == s.insured_id and i.sic_code)  # fmt: skip

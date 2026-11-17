@@ -57,7 +57,7 @@ export interface Fact {
   choices: string[];
   status: "proposed" | "confirmed" | "overridden";
   confidence: string;
-  source_type: "document" | "provider" | "user";
+  source_type: "document" | "provider" | "user" | "delivery";
   document_id: string | null;
   page: number | null;
   cell: string | null;

@@ -3,6 +3,7 @@ import {
   ChartColumn,
   Inbox,
   ListChecks,
+  PackageOpen,
   LogOut,
   ShieldCheck,
   SlidersHorizontal,
@@ -30,6 +31,7 @@ const NAVIGATION: { to: string; label: ReactNode; icon: LucideIcon; permission?:
   { to: "/portfolio", label: "Portfolio", icon: ChartColumn, permission: "portfolio:read" },
   { to: "/cuo", label: <CuoNavLabel />, icon: SlidersHorizontal, permission: "config:read" },
   { to: "/approvals", label: <ApprovalsNavLabel />, icon: Stamp, permission: "config:approve" },
+  { to: "/ingestion", label: "Ingestion", icon: PackageOpen, permission: "ingestion:manage" },
 ];
 
 export function AppShell() {
