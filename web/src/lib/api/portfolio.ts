@@ -79,6 +79,8 @@ export type ExposureMeasure =
 export interface ExposureRow {
   key: string;
   label: string;
+  /** An industry type's segment; null for a state or "unknown". */
+  segment: string | null;
   submissions: number;
   value: string;
   lacking: number;
@@ -99,9 +101,12 @@ export interface PortfolioExposures {
   synthetic: number;
   by_state: ExposureRow[];
   by_industry_type: ExposureRow[];
+  /** Every segment, in a fixed order, so each keeps its colour whatever the filters. */
+  segments: string[];
 }
 
 export interface PortfolioMixRow extends MixRow {
+  segment: string | null;
   submissions_queue: QueueParams;
   bound_queue: QueueParams;
 }
@@ -110,6 +115,7 @@ export interface PortfolioMix {
   year: number;
   synthetic: number;
   rows: PortfolioMixRow[];
+  segments: string[];
 }
 
 export interface TeamRow {

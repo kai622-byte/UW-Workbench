@@ -77,6 +77,8 @@ Measure = Literal[
 class ExposureRow(BaseModel):
     key: str
     label: str
+    # An industry type's segment (None for a state, or "unknown"): the charts colour by it.
+    segment: str | None = None
     submissions: int
     value: Decimal
     # Submissions in this row the measure applies to but that lack it.
@@ -100,9 +102,13 @@ class ExposuresOut(BaseModel):
     synthetic: int
     by_state: list[ExposureRow]
     by_industry_type: list[ExposureRow]
+    # Every segment of the current appetite guide, in a fixed order, so a segment keeps
+    # its colour whatever the filters leave.
+    segments: list[str]
 
 
 class MixRow(MixRowOut):
+    segment: str | None = None
     submissions_queue: Queue
     bound_queue: Queue
 
@@ -111,6 +117,7 @@ class TargetsViewOut(BaseModel):
     year: int
     synthetic: int
     rows: list[MixRow]
+    segments: list[str]
 
 
 class TeamRow(BaseModel):

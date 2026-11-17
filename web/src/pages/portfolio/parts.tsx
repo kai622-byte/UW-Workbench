@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 
+import { MeterBar } from "@/components/ui/chart";
 import { Tag } from "@/components/ui/marks";
 import type { PortfolioQuery, QueueParams } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
@@ -45,35 +46,8 @@ export function Rate({ value, none = "no quotes" }: { value: string | null; none
   return <span className="tabular-nums">{percent(value)}</span>;
 }
 
-/** A horizontal bar for `value` out of `max`; a target, when given, is a hairline mark. */
-export function Bar({
-  value,
-  max,
-  target,
-  className,
-}: {
-  value: number;
-  max: number;
-  target?: number | null;
-  className?: string;
-}) {
-  const share = max > 0 ? Math.min(1, value / max) : 0;
-  const targetAt = target !== null && target !== undefined && max > 0 ? Math.min(1, target / max) : null;
-  return (
-    <div aria-hidden className={cn("relative h-2 w-full rounded-sm bg-muted", className)}>
-      <div
-        className="h-2 rounded-sm bg-muted-foreground"
-        style={{ width: `${(share * 100).toFixed(1)}%` }}
-      />
-      {targetAt !== null && (
-        <div
-          className="absolute -top-1 h-4 w-px bg-foreground"
-          style={{ left: `${(targetAt * 100).toFixed(1)}%` }}
-        />
-      )}
-    </div>
-  );
-}
+/** An inline bar in a table (the shared chart's), coloured by `slot`. */
+export const Bar = MeterBar;
 
 /** Says when figures rest on the synthetic closed history (AGENTS.md, Synthetic data). */
 export function SyntheticNote({ count, total }: { count: number; total?: number }) {

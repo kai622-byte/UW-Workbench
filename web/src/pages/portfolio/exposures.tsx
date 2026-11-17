@@ -7,6 +7,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
+import { BarChart, ShareBar, slotOf, Swatch, type ChartSlot } from "@/components/ui/chart";
 import { Notice, Working } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -20,7 +21,8 @@ import {
 import { formatMoney, formatNumber, label } from "@/lib/format";
 import type { useUrlState } from "@/lib/url-state";
 
-import { Bar, CountLink, Section, SyntheticNote } from "./parts";
+import { queueLink } from "./filters";
+import { CountLink, Section, SyntheticNote } from "./parts";
 
 const MEASURES: { value: ExposureMeasure; label: string }[] = [
   { value: "submissions", label: "Submissions" },
@@ -72,9 +74,9 @@ export function ExposuresView({
         <>
           <SyntheticNote count={e.synthetic} total={e.submissions} />
           <Summary e={e} bar={bar} />
-          <div className="grid gap-8 xl:grid-cols-2">
+          <div className="space-y-10">
+            <Breakdown title="By industry type" rows={e.by_industry_type} e={e} bar={bar} bySegment />
             <Breakdown title="By governing state" rows={e.by_state} e={e} bar={bar} />
-            <Breakdown title="By industry type" rows={e.by_industry_type} e={e} bar={bar} />
           </div>
           {e.by_state.length > 0 && (
             <p className="text-xs text-faint">
@@ -132,74 +134,135 @@ function Summary({ e, bar }: { e: PortfolioExposures; bar: PortfolioQuery }) {
   );
 }
 
+const compactMoney = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+const compactNumber = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+
+function compact(e: PortfolioExposures, value: string): string {
+  return (e.money ? compactMoney : compactNumber).format(Number(value));
+}
+
+/** The chart colour of a row: industry types by their segment, states in one hue. */
+function slotFor(e: PortfolioExposures, r: ExposureRow, bySegment: boolean): ChartSlot | null {
+  if (r.key === "unknown") return null;
+  if (!bySegment) return 1;
+  return slotOf(r.segment ? e.segments.indexOf(r.segment) : -1);
+}
+
 function Breakdown({
   title,
   rows,
   e,
   bar,
+  bySegment = false,
 }: {
   title: string;
   rows: ExposureRow[];
   e: PortfolioExposures;
   bar: PortfolioQuery;
+  bySegment?: boolean;
 }) {
-  const max = Math.max(0, ...rows.map((r) => Number(r.value)));
   const counted = e.measure !== "submissions" && e.measure !== "bound";
+  const name = title.replace("By ", "");
+  const shares = bySegment
+    ? [
+        ...e.segments.map((segment, index) => ({
+          label: segment,
+          slot: slotOf(index),
+          value: rows.filter((r) => r.segment === segment).reduce((sum, r) => sum + Number(r.value), 0),
+        })),
+        {
+          label: "Unknown",
+          slot: null,
+          value: rows.filter((r) => r.key === "unknown").reduce((sum, r) => sum + Number(r.value), 0),
+        },
+      ]
+    : [];
   return (
     <Section title={title}>
       {rows.length === 0 ? (
         <p className="text-muted-foreground">No submissions match these filters.</p>
       ) : (
-        <div className="rounded-lg border bg-card">
-          <Table aria-label={`${e.label} ${title.toLowerCase()}`}>
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead>{title.replace("By ", "").replace(/^./, (c) => c.toUpperCase())}</TableHead>
-                <TableHead className="w-1/3">
-                  <span className="sr-only">Bar</span>
-                </TableHead>
-                <TableHead className="text-right">{e.label}</TableHead>
-                <TableHead className="text-right">Submissions</TableHead>
-                {counted && <TableHead className="text-right">Lacking it</TableHead>}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((r) => (
-                <TableRow key={r.key}>
-                  <TableCell className={r.key === "unknown" ? "text-faint" : undefined}>{r.label}</TableCell>
-                  <TableCell>
-                    <Bar value={Number(r.value)} max={max} />
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {e.measure === "bound" ? (
-                      <CountLink
-                        bar={bar}
-                        queue={{ ...r.queue, outcome: "bound" }}
-                        count={Number(r.value)}
-                        label={`bound policies, ${r.label}`}
-                      />
-                    ) : e.measure === "submissions" ? (
-                      <CountLink bar={bar} queue={r.queue} count={r.submissions} label={`submissions, ${r.label}`} />
-                    ) : (
-                      show(e, r.value)
-                    )}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <CountLink bar={bar} queue={r.queue} count={r.submissions} label={`submissions, ${r.label}`} />
-                  </TableCell>
-                  {counted && (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <div className="space-y-4">
+            {bySegment && <ShareBar label={`${e.label} by segment`} parts={shares} />}
+            <BarChart
+              label={`${e.label} ${title.toLowerCase()}`}
+              data={rows.map((r) => ({
+                key: r.key,
+                label: r.label,
+                value: Number(r.value),
+                display: compact(e, r.value),
+                slot: slotFor(e, r, bySegment),
+                unknown: r.key === "unknown",
+                href: queueLink(bar, e.measure === "bound" ? { ...r.queue, outcome: "bound" } : r.queue),
+                detail: [
+                  `${formatNumber(r.submissions)} submission${r.submissions === 1 ? "" : "s"}`,
+                  ...(bySegment && r.segment ? [r.segment] : []),
+                  ...(counted && r.lacking ? [`${formatNumber(r.lacking)} lacking it`] : []),
+                ].join(" · "),
+              }))}
+            />
+          </div>
+          <div className="self-start rounded-lg border bg-card">
+            <Table aria-label={`${e.label} ${title.toLowerCase()}`}>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead>{name.replace(/^./, (c) => c.toUpperCase())}</TableHead>
+                  <TableHead className="text-right">{e.label}</TableHead>
+                  <TableHead className="text-right">Submissions</TableHead>
+                  {counted && <TableHead className="text-right">Lacking it</TableHead>}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.map((r) => (
+                  <TableRow key={r.key}>
+                    <TableCell className={r.key === "unknown" ? "text-faint" : undefined}>
+                      <span className="inline-flex items-center gap-2">
+                        {bySegment && <Swatch slot={slotFor(e, r, bySegment)} />}
+                        {r.label}
+                      </span>
+                    </TableCell>
                     <TableCell className="text-right tabular-nums">
-                      {r.lacking ? (
-                        <CountLink bar={bar} queue={r.lacking_queue} count={r.lacking} label={`lacking ${e.label.toLowerCase()}, ${r.label}`} />
+                      {e.measure === "bound" ? (
+                        <CountLink
+                          bar={bar}
+                          queue={{ ...r.queue, outcome: "bound" }}
+                          count={Number(r.value)}
+                          label={`bound policies, ${r.label}`}
+                        />
+                      ) : e.measure === "submissions" ? (
+                        <CountLink bar={bar} queue={r.queue} count={r.submissions} label={`submissions, ${r.label}`} />
                       ) : (
-                        <span className="text-faint">none</span>
+                        show(e, r.value)
                       )}
                     </TableCell>
-                  )}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+                    <TableCell className="text-right">
+                      <CountLink bar={bar} queue={r.queue} count={r.submissions} label={`submissions, ${r.label}`} />
+                    </TableCell>
+                    {counted && (
+                      <TableCell className="text-right tabular-nums">
+                        {r.lacking ? (
+                          <CountLink
+                            bar={bar}
+                            queue={r.lacking_queue}
+                            count={r.lacking}
+                            label={`lacking ${e.label.toLowerCase()}, ${r.label}`}
+                          />
+                        ) : (
+                          <span className="text-faint">none</span>
+                        )}
+                      </TableCell>
+                    )}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
         </div>
       )}
     </Section>

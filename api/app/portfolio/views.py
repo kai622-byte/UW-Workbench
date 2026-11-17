@@ -255,6 +255,8 @@ def exposures(
     lack: Queue = {} if measure in ("submissions", "bound") else {"lacking": measure}
     lacking = [e for e in applies if _value(e, measure) is None]
 
+    segment_of = industry_segments(db, organisation_id)
+
     def rows(keys_of: Callable[[Entry], list[tuple[str, str]]], name: str) -> list[ExposureRow]:
         grouped: dict[tuple[str, str], list[Entry]] = defaultdict(list)
         for e in entries:
@@ -273,6 +275,7 @@ def exposures(
                 ExposureRow(
                     key=key,
                     label=row_label,
+                    segment=segment_of.get(key) if name == "industry_type" else None,
                     submissions=len(members),
                     value=sum(known, Decimal(0)),
                     lacking=sum(
@@ -301,6 +304,7 @@ def exposures(
         synthetic=sum(1 for e in entries if e.synthetic),
         by_state=rows(_state_keys, "state"),
         by_industry_type=rows(_industry_keys, "industry_type"),
+        segments=sorted(set(segment_of.values())),
     )
 
 
@@ -344,6 +348,7 @@ def targets_view(
             bound=sum(1 for e in members if e.bound),
             target_submissions=targets.get((dimension, key, TargetMeasure.SUBMISSIONS)),
             target_bound=targets.get((dimension, key, TargetMeasure.BOUND)),
+            segment=segment_of.get(key) if dimension == TargetDimension.INDUSTRY_TYPE else None,
             submissions_queue=queue,
             bound_queue={**queue, "outcome": "bound"},
         )
@@ -354,6 +359,7 @@ def targets_view(
         for line in Line
     ]  # fmt: skip
     names = industry_names(db, organisation_id)
+    segment_of = industry_segments(db, organisation_id)
     by_industry: dict[str, list[Entry]] = defaultdict(list)
     for e in entries:
         by_industry[e.industry.key if e.industry else UNKNOWN].append(e)
@@ -370,7 +376,26 @@ def targets_view(
     for key in sorted(set(by_state) | targeted_states, key=lambda k: (k == UNKNOWN, k)):
         label = "Unknown" if key == UNKNOWN else key
         rows.append(row(TargetDimension.STATE, key, label, by_state.get(key, [])))
-    return TargetsViewOut(year=year, synthetic=sum(1 for e in entries if e.synthetic), rows=rows)
+    return TargetsViewOut(
+        year=year,
+        synthetic=sum(1 for e in entries if e.synthetic),
+        rows=rows,
+        segments=sorted(set(segment_of.values())),
+    )
+
+
+def industry_segments(db: Session, organisation_id: uuid.UUID) -> dict[str, str]:
+    """The current appetite version's industry types' segments, by key."""
+    version = current_appetite_version(db, organisation_id)
+    if version is None:
+        return {}
+    return dict(
+        db.execute(
+            select(IndustryType.key, IndustryType.segment).where(
+                IndustryType.version_id == version.id
+            )
+        ).all()
+    )
 
 
 def industry_names(db: Session, organisation_id: uuid.UUID) -> dict[str, str]:

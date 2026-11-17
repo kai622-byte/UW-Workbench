@@ -204,6 +204,10 @@ def test_the_mix_counts_unknown_and_matches_the_totals(db: Session, book: Book) 
     e = views.exposures(db, book.org, book.filters, "submissions")
     industries = {r.key: r.submissions for r in e.by_industry_type}
     assert industries["unknown"] == 2
+    # Charts colour industry types by segment, in a fixed order whatever the filters leave.
+    assert e.segments == sorted(e.segments) and len(e.segments) >= 2
+    assert all((r.segment in e.segments) == (r.key != "unknown") for r in e.by_industry_type)
+    assert all(r.segment is None for r in e.by_state)
     assert sum(industries.values()) == e.submissions == 5
     states = {r.key: r.submissions for r in e.by_state}
     assert states == {"TX": 4, "OK": 1, "unknown": 1}

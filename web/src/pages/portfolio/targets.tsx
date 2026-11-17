@@ -7,6 +7,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 
+import { Legend, slotOf, Swatch, type ChartSlot } from "@/components/ui/chart";
 import { Notice, Working } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -84,6 +85,7 @@ export function TargetsView({
               title={d.title}
               rows={m.rows.filter((r) => r.dimension === d.key)}
               bar={bar}
+              segments={d.key === "industry_type" ? m.segments : null}
             />
           ))}
           <p className="text-xs text-faint">
@@ -112,14 +114,22 @@ function MixTable({
   title,
   rows,
   bar,
+  segments,
 }: {
   title: string;
   rows: PortfolioMixRow[];
   bar: PortfolioQuery;
+  /** Colour the rows by segment, in this fixed order; otherwise one hue. */
+  segments: string[] | null;
 }) {
   const max = Math.max(1, ...rows.map((r) => Math.max(r.submissions, r.target_submissions ?? 0)));
+  const slot = (r: PortfolioMixRow): ChartSlot | null =>
+    r.key === "unknown" ? null : segments ? slotOf(r.segment ? segments.indexOf(r.segment) : -1) : 1;
   return (
     <Section title={title}>
+      {segments && segments.length > 1 && (
+        <Legend items={segments.map((segment, index) => ({ label: segment, slot: slotOf(index) }))} />
+      )}
       <div className="rounded-lg border bg-card">
         <Table aria-label={`Mix ${title.toLowerCase()}`}>
           <TableHeader>
@@ -137,13 +147,18 @@ function MixTable({
           <TableBody>
             {rows.map((r) => (
               <TableRow key={r.key}>
-                <TableCell className={r.key === "unknown" ? "text-faint" : undefined}>{r.label}</TableCell>
+                <TableCell className={r.key === "unknown" ? "text-faint" : undefined}>
+                  <span className="inline-flex items-center gap-2">
+                    {segments && <Swatch slot={slot(r)} />}
+                    {r.label}
+                  </span>
+                </TableCell>
                 <TableCell className="text-right">
                   <CountLink bar={bar} queue={r.submissions_queue} count={r.submissions} label={`submissions, ${r.label}`} />
                 </TableCell>
                 <TableCell className="text-right">{versus(r.submissions, r.target_submissions)}</TableCell>
                 <TableCell>
-                  <Bar value={r.submissions} max={max} target={r.target_submissions} />
+                  <Bar value={r.submissions} max={max} target={r.target_submissions} slot={slot(r)} />
                 </TableCell>
                 <TableCell className="text-right">
                   <CountLink bar={bar} queue={r.bound_queue} count={r.bound} label={`bound policies, ${r.label}`} />

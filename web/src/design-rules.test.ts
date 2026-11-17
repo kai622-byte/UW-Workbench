@@ -14,6 +14,7 @@ import { describe, expect, it } from "vitest";
 const SRC = join(__dirname);
 const CSS = readFileSync(join(SRC, "index.css"), "utf8");
 const MARKS_FILE = "components/ui/marks.tsx";
+const CHART_FILE = "components/ui/chart.tsx";
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -49,6 +50,11 @@ const RULES: { name: string; pattern: RegExp; allowedIn?: string[] }[] = [
     pattern: /mark-(ochre|ultramarine|sienna|vermilion)/,
     allowedIn: [MARKS_FILE],
   },
+  {
+    name: "a chart colour outside the shared chart",
+    pattern: /\bchart-[1-9]\b/,
+    allowedIn: [CHART_FILE],
+  },
 ];
 
 function breaches(text: string, name = "sample"): string[] {
@@ -73,6 +79,8 @@ describe("design rules in the source", () => {
     expect(breaches("<strong>x</strong>")).toContain("bold text");
     expect(breaches('className="fill-mark-ochre"')).toContain("a mark colour outside the shared marks");
     expect(breaches('className="fill-mark-ochre"', MARKS_FILE)).toEqual([]);
+    expect(breaches('className="bg-chart-2"')).toContain("a chart colour outside the shared chart");
+    expect(breaches('className="bg-chart-2"', CHART_FILE)).toEqual([]);
     // Ordinary utilities pass.
     expect(breaches('className="text-xs text-muted-foreground border-b bg-accent ring-2 font-normal"')).toEqual([]);
   });
@@ -151,8 +159,10 @@ const COLOUR_TOKENS = [
   "background", "foreground", "muted-foreground", "faint", "card", "muted", "accent",
   "border", "input", "primary", "primary-foreground", "ring", "paper", "highlight",
   "mark-ochre", "mark-ultramarine", "mark-sienna", "mark-vermilion",
+  "chart-1", "chart-2", "chart-3", "chart-4", "chart-5",
 ]; // prettier-ignore
 const MARKS = ["mark-ochre", "mark-ultramarine", "mark-sienna", "mark-vermilion"];
+const CHARTS = ["chart-1", "chart-2", "chart-3", "chart-4", "chart-5"];
 const TEXT = ["foreground", "muted-foreground", "faint"];
 const SURFACES = ["background", "card", "muted", "accent"];
 
@@ -163,8 +173,9 @@ describe.each(Object.entries(THEMES))("the %s theme", (_, theme) => {
     for (const token of COLOUR_TOKENS) expect(theme[token], token).toMatch(/^#[0-9a-f]{6}$/i);
   });
 
-  it("is monochrome apart from the marks and the source highlight", () => {
-    for (const token of COLOUR_TOKENS.filter((t) => !MARKS.includes(t) && t !== "highlight")) {
+  it("is monochrome apart from the marks, the charts and the source highlight", () => {
+    const coloured = [...MARKS, ...CHARTS, "highlight"];
+    for (const token of COLOUR_TOKENS.filter((t) => !coloured.includes(t))) {
       const [r, g, b] = rgb(theme[token]);
       // Warm greys are allowed a slight tint.
       expect(Math.max(r, g, b) - Math.min(r, g, b), token).toBeLessThanOrEqual(16);
@@ -183,6 +194,11 @@ describe.each(Object.entries(THEMES))("the %s theme", (_, theme) => {
   it.each(MARKS.flatMap((mark) => SURFACES.map((surface) => [mark, surface])))(
     "the %s mark stands out on %s (3:1)",
     (mark, surface) => expect(ratio(mark, surface)).toBeGreaterThanOrEqual(3),
+  );
+
+  it.each(CHARTS.flatMap((chart) => SURFACES.map((surface) => [chart, surface])))(
+    "the %s chart colour stands out on %s (3:1)",
+    (chart, surface) => expect(ratio(chart, surface)).toBeGreaterThanOrEqual(3),
   );
 
   it("box outlines and dividers stay faint (no more than 1.25:1)", () => {
