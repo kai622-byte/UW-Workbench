@@ -28,7 +28,9 @@ from app.models import DecisionBasis, Fact, Submission, User
 # Work a lane does when facts on a submission change, as "module:function"; each is
 # called as function(db, submission, changes) after the change has committed, with
 # `changes` a list of `FactChange`. A lane adds its listener with one line.
-FACT_LISTENERS: tuple[str, ...] = ()
+FACT_LISTENERS: tuple[str, ...] = (
+    "app.clearance.engine:on_facts",  # the insured's name, tax ID or address changed
+)
 
 DECISION_LABELS = {
     DecisionKind.CLEARANCE: "clearance",
@@ -39,7 +41,12 @@ DECISION_LABELS = {
 
 # Attention items that are not the checks' own, so intake keeps them when it rewrites
 # the checks' findings on a submission.
-KEPT_ATTENTION = {"decision_may_not_hold", "listener_failed", "delivery_conflict"}
+KEPT_ATTENTION = {
+    "decision_may_not_hold",
+    "listener_failed",
+    "delivery_conflict",
+    "not_qualifying",  # m2a-clearance: what a submission lacks to be cleared
+}
 
 
 @dataclass(frozen=True)

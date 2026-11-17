@@ -1,5 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
-import { Inbox, ListChecks, LogOut, SlidersHorizontal, Stamp, type LucideIcon } from "lucide-react";
+import {
+  Inbox,
+  ListChecks,
+  LogOut,
+  ShieldCheck,
+  SlidersHorizontal,
+  Stamp,
+  type LucideIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { NavLink, Outlet } from "react-router";
 
@@ -17,6 +25,7 @@ import { CuoNavLabel } from "@/pages/cuo";
 const NAVIGATION: { to: string; label: ReactNode; icon: LucideIcon; permission?: string }[] = [
   { to: "/queue", label: "Work queue", icon: ListChecks },
   { to: "/intake", label: "Intake", icon: Inbox },
+  { to: "/clearance", label: "Clearance", icon: ShieldCheck },
   { to: "/cuo", label: <CuoNavLabel />, icon: SlidersHorizontal, permission: "config:read" },
   { to: "/approvals", label: <ApprovalsNavLabel />, icon: Stamp, permission: "config:approve" },
 ];

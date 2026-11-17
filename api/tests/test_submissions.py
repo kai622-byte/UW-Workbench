@@ -79,8 +79,8 @@ def test_sorting_by_stage_follows_the_pipeline(client: TestClient, sign_in: Sign
     ]
     order = [s.value for s in Stage]
     assert stages == sorted(stages, key=order.index)
-    # The seeded open book stops at "extracted".
-    assert stages[0] == "received" and stages[-1] == "extracted"
+    # The seeded open book stops at "extracted", or "cleared" once clearance has run.
+    assert stages[0] == "received" and stages[-1] == "cleared"
 
 
 def test_filters(client: TestClient, sign_in: SignIn, dataset: Dataset) -> None:

@@ -42,11 +42,13 @@ def test_the_open_book_stops_at_extracted(db: Session, dataset: Dataset) -> None
     open_book = db.scalars(select(Submission).where(Submission.reference.startswith("SUB-")))
     rows = list(open_book.unique())
     assert len(rows) == 50
-    assert {s.stage for s in rows} == {Stage.RECEIVED, Stage.EXTRACTED}
+    # Clearance's seed step has run its own code: cleared, or extracted with a flag open.
+    assert {s.stage for s in rows} <= {Stage.RECEIVED, Stage.EXTRACTED, Stage.CLEARED}
     assert all(s.assigned_underwriter_id is None for s in rows)
     for s in rows:
         assert s.received_at <= s.stage_entered_at
-        assert s.stage_entered_at.date() <= dataset.as_of
+        if s.stage != Stage.CLEARED:  # cleared when the seed ran
+            assert s.stage_entered_at.date() <= dataset.as_of
     # Nothing has been reviewed yet.
     statuses = set(db.scalars(select(Fact.status).distinct()))
     assert statuses == {"proposed"}

@@ -36,7 +36,14 @@ def _delivery(db: Session, submission: Submission) -> IngestionDelivery:
 
 
 def test_a_delivery_writes_auto_triage_fields_marked_unevidenced(db: Session) -> None:
-    submission = db.scalars(select(Submission).where(Submission.stage == Stage.EXTRACTED)).first()
+    # A read submission (extracted, or cleared by clearance) with no vehicles yet.
+    submission = db.scalars(
+        select(Submission)
+        .where(
+            Submission.stage.in_((Stage.EXTRACTED, Stage.CLEARED)), ~Submission.vehicle_groups.any()
+        )
+        .order_by(Submission.reference)
+    ).first()
     assert submission is not None
     delivery = _delivery(db, submission)
     result = ExtractionResult(
@@ -102,7 +109,11 @@ def test_a_delivery_fills_an_added_field_and_raises_its_conflicts(db: Session) -
     from app.enums import CustomFieldOrigin, CustomFieldScope, CustomFieldStatus, CustomFieldType
     from app.models import CustomField
 
-    submission = db.scalars(select(Submission).where(Submission.stage == Stage.EXTRACTED)).first()
+    submission = db.scalars(
+        select(Submission)
+        .where(Submission.stage.in_((Stage.EXTRACTED, Stage.CLEARED)))
+        .order_by(Submission.reference)
+    ).first()
     assert submission is not None
     db.add(
         CustomField(

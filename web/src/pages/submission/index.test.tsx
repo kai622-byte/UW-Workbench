@@ -84,7 +84,13 @@ beforeEach(() => {
     vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(String(input), "http://localhost");
       const body =
-        url.pathname === "/api/submissions/s1" ? submission : url.pathname.endsWith("/activity") ? [] : [];
+        url.pathname === "/api/submissions/s1"
+          ? submission
+          : url.pathname.endsWith("/clearance")
+            ? { findings: [], earlier: [], cleared_at: null, cleared_by: null }
+            : url.pathname.endsWith("/renewal")
+              ? { is_renewal: true, renewal_of: null, comparison: null, largest: [], candidates: [] }
+              : [];
       return new Response(JSON.stringify(body), { status: 200 });
     }),
   );
@@ -121,7 +127,8 @@ describe("the submission file", () => {
     expect(screen.getByRole("button", { name: "Premises" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Loss runs" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Vehicles" })).toBeDisabled();
-    expect(screen.getByText("Renewal")).toBeInTheDocument();
+    // In the header, among the topics and as an overview card.
+    expect(screen.getAllByText("Renewal").length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: /^Files/ })).toHaveTextContent("1 thing to check");
     expect(topics).toBeInTheDocument();
   });

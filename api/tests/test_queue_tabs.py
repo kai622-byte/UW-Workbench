@@ -210,7 +210,8 @@ def test_priority_puts_the_highest_score_first(
         ({"score_state": "needs_information"}, 0),
         ({"tier": "caution"}, 1),
         ({"industry_type": "hvac"}, 2),
-        ({"renewal": "true"}, 1),
+        # Within "to work": the seeded book has renewals of its own, marked by clearance.
+        ({"renewal": "true", "tab": "to_work"}, 1),
     ],
 )
 def test_the_new_filters(
@@ -225,11 +226,14 @@ def test_the_new_filters(
 
 
 def open_submission(db: Session, stage: Stage | None = None, index: int = 0) -> Submission:
-    """One of the seeded open book's submissions (which stop at "extracted"), moved to
-    `stage` for a test that needs a later one."""
+    """One of the seeded open book's read submissions (extracted, or cleared once clearance
+    has run on them), moved to `stage` for a test that needs a later one."""
     found = db.scalars(
         select(Submission)
-        .where(Submission.reference.startswith("SUB-"), Submission.stage == Stage.EXTRACTED)
+        .where(
+            Submission.reference.startswith("SUB-"),
+            Submission.stage.in_((Stage.EXTRACTED, Stage.CLEARED)),
+        )
         .order_by(Submission.reference)
         .offset(index)
         .limit(1)

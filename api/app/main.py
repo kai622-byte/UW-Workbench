@@ -14,7 +14,18 @@ from app import llm, storage
 from app.config import get_settings
 from app.db import get_engine
 from app.intake import startup as intake_startup
-from app.routers import auth, config, documents, facts, feedback, intake, submissions, users, views
+from app.routers import (
+    auth,
+    clearance,
+    config,
+    documents,
+    facts,
+    feedback,
+    intake,
+    submissions,
+    users,
+    views,
+)
 from app.schemas import Health
 
 log = logging.getLogger(__name__)
@@ -69,6 +80,7 @@ def create_app() -> FastAPI:
     api.include_router(views.router)
     api.include_router(feedback.router)
     api.include_router(config.router)
+    api.include_router(clearance.router)
     app.include_router(api)
     return app
 

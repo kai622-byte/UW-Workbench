@@ -26,6 +26,7 @@ STEPS = (
     "intake",  # the synthetic book, as received and read
     "history",  # the closed history, standing in for an outcome import
     "rules",  # the expected appetite rules, loaded and approved
+    "clearance",  # clearance run on the extracted book
 )
 
 
