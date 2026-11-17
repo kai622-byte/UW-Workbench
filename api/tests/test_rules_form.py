@@ -246,3 +246,8 @@ def test_another_organisations_version_is_not_found(
     assert client.get(f"/api/config/versions/{stranger.id}", headers=owner).status_code == 404
     discard = client.post(f"/api/config/versions/{stranger.id}/discard", headers=owner)
     assert discard.status_code == 404
+
+
+def test_answers_are_never_cached(client: TestClient, sign_in: SignIn) -> None:
+    response = client.get("/api/config/versions", headers=sign_in("margarethe"))
+    assert response.headers["cache-control"] == "no-store"

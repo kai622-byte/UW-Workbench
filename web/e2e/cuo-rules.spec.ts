@@ -25,7 +25,11 @@ test("load, confirm and submit as the owner; approve as the approver", async ({ 
   await expect(page.getByRole("heading", { level: 1, name: / view$/ })).toBeVisible();
 
   // Load the expected rules: a draft with 90 undecided rules.
+  const loaded = page.waitForResponse(
+    (r) => r.url().endsWith("/api/config/versions/load") && r.request().method() === "POST",
+  );
   await page.getByLabel("Rules file").setInputFiles(RULES_FILE);
+  expect((await loaded).status(), "the rules file loads").toBe(201);
   const summary = page.getByText(/^90 rules · undecided 90/);
   await expect(summary).toBeVisible();
   const name = (await page.getByText(/^Appetite rules v\d+$/).first().textContent()) ?? "";

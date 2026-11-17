@@ -11,7 +11,17 @@ import uuid
 from decimal import Decimal
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Response,
+    UploadFile,
+    status,
+)
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -60,7 +70,15 @@ from app.schemas import (
     VersionOut,
 )
 
-router = APIRouter(prefix="/config", tags=["config"])
+
+def _not_cached(response: Response) -> None:
+    """A version changes under the same address (submitted, approved, a rule added), so
+    no answer may be kept by the browser or anything between: re-reading it after a
+    change must reach the API."""
+    response.headers["Cache-Control"] = "no-store"
+
+
+router = APIRouter(prefix="/config", tags=["config"], dependencies=[Depends(_not_cached)])
 
 Reader = Annotated[User, Depends(require(Permission.CONFIG_READ))]
 Editor = Annotated[User, Depends(require(Permission.CONFIG_EDIT))]
