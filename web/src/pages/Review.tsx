@@ -369,7 +369,10 @@ function DocumentBar(props: {
           {busy ? (
             <Working>Reading the document…</Working>
           ) : !run ? (
-            document.type === "unknown" ? (
+            // Documents come by email or with an outside delivery: one with no email was delivered.
+            document.inbound_email_id === null ? (
+              "Delivered with its values by an outside product; the workbench's own reader does not read it."
+            ) : document.type === "unknown" ? (
               "Not classified yet, so not read."
             ) : (
               "Not read: documents of this type are kept but no values are taken from them."
@@ -436,8 +439,9 @@ function StatusBadge({ fact }: { fact: Fact }) {
   if (fact.status === "confirmed") return <Tag kind="done">Confirmed</Tag>;
   if (fact.status === "overridden") return <Tag kind="done">Corrected</Tag>;
   if (fact.evidence === "not_found") return <Tag kind="failed">Source not found</Tag>;
-  if (fact.flags.length > 0) return <Tag kind="waiting">Check</Tag>;
+  // An unevidenced value always carries the checks' flag saying so: name what it lacks.
   if (fact.evidence === "unevidenced") return <Tag kind="waiting">No source given</Tag>;
+  if (fact.flags.length > 0) return <Tag kind="waiting">Check</Tag>;
   return <Tag>Proposed</Tag>;
 }
 
@@ -492,9 +496,13 @@ function FactRow(props: {
             <dd>
               {fact.source_type === "document"
                 ? `${document?.filename ?? "A document"}, ${where}`
-                : fact.source_type === "user"
-                  ? "Entered by a person"
-                  : "Not read from a document"}
+                : fact.source_type === "delivery"
+                  ? document
+                    ? `Delivered with ${document.filename}, ${where ?? "no page given"}`
+                    : "Delivered without a document"
+                  : fact.source_type === "user"
+                    ? "Entered by a person"
+                    : "Not read from a document"}
             </dd>
             {fact.quote && (
               <>
@@ -504,7 +512,7 @@ function FactRow(props: {
                 </dd>
               </>
             )}
-            <dt className="text-faint">Read by</dt>
+            <dt className="text-faint">{fact.source_type === "delivery" ? "Delivered by" : "Read by"}</dt>
             <dd>
               {fact.provider ?? "-"} {fact.provider_version} · confidence{" "}
               {Math.round(Number(fact.confidence) * 100)}%

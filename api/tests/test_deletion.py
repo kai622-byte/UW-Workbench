@@ -111,7 +111,8 @@ def test_the_uploader_deletes_an_email_and_its_files(
 
     db.expire_all()
     assert db.get(InboundEmail, uuid.UUID(email["id"])) is None
-    assert _count(db, Document) == 0
+    # Only the email's own documents: the seed's deliveries carry documents of their own.
+    assert not db.scalars(select(Document).where(Document.storage_key.in_(keys))).all()
     assert not any(_stored(k) for k in keys)
     assert (
         client.get(f"/api/intake/emails/{email['id']}", headers=sign_in("dexter")).status_code

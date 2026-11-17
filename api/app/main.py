@@ -23,6 +23,7 @@ from app.routers import (
     feedback,
     guide,
     handoff,
+    ingestion,
     intake,
     portfolio,
     property,
@@ -105,6 +106,7 @@ def create_app() -> FastAPI:
     api.include_router(risk.router)
     api.include_router(handoff.router)
     api.include_router(portfolio.router)
+    api.include_router(ingestion.router)
     api.include_router(property.router)
     app.include_router(api)
     return app

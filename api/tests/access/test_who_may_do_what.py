@@ -57,7 +57,7 @@ class Row:
     stage: str  # the rows file it came from
     method: str
     path: str
-    needs: Permission | str  # a permission, "public" or "signed in"
+    needs: Permission | str  # a permission, "public", "signed in" or "sender key"
     roles: frozenset[RoleKey]  # who holds it; everyone for "signed in"
     action: str | None  # the action in allowed_actions that offers this, if any
     needs_person: bool | None
@@ -85,7 +85,11 @@ def _load_rows() -> list[Row]:
             PREPARES.append(module.PREPARE)
         for entry in module.ROWS:
             method, route, needs, *rest = entry
-            assert isinstance(needs, Permission) or needs in ("public", "signed in"), entry
+            assert isinstance(needs, Permission) or needs in (
+                "public",
+                "signed in",
+                "sender key",
+            ), entry
             if isinstance(needs, Permission):
                 roles = frozenset(rest[0])
                 name, needs_person = rest[1] if len(rest) > 1 else (None, None)
@@ -98,7 +102,10 @@ def _load_rows() -> list[Row]:
 
 ROWS = _load_rows()
 PUBLIC = [row for row in ROWS if row.needs == "public"]
-GUARDED = [row for row in ROWS if row.needs != "public"]
+# A route an outside product calls with a sender's key, not a session (the delivery route,
+# `rows_ingestion.py`); `test_ingestion_access.py` checks no key, a wrong one, a revoked one.
+SENDER_KEY = [row for row in ROWS if row.needs == "sender key"]
+GUARDED = [row for row in ROWS if row.needs not in ("public", "sender key")]
 PERMITTED = [row for row in ROWS if isinstance(row.needs, Permission)]
 
 
@@ -182,6 +189,15 @@ PUBLIC_ROUTES = {
 PUBLIC_BODIES: dict[tuple[str, str], dict[str, str]] = {
     ("POST", "/api/auth/dev-login"): {"email": "dexter.lindgren@quillfeather.example"},
 }
+
+
+@pytest.mark.parametrize("row", SENDER_KEY, ids=[row.id for row in SENDER_KEY])
+def test_a_sender_key_route_refuses_a_session_without_a_key(
+    client: TestClient, sign_in: SignIn, row: Row
+) -> None:
+    # A person's session is no key: even the administrator's is refused.
+    assert _call(client, row) == 401
+    assert _call(client, row, sign_in("rowan")) == 401
 
 
 def test_only_the_known_public_routes_are_public() -> None:

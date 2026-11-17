@@ -6,6 +6,7 @@ import { useAuth } from "@/lib/auth";
 import { ApprovalsPage } from "@/pages/Approvals";
 import { CuoPage } from "@/pages/cuo";
 import { EmailPage } from "@/pages/Email";
+import { IngestionPage } from "@/pages/Ingestion";
 import { IntakePage } from "@/pages/Intake";
 import { PortfolioPage } from "@/pages/portfolio";
 import { ReviewPage } from "@/pages/Review";
@@ -34,6 +35,7 @@ export function App() {
         <Route path="/cuo/:panel?" element={<CuoPage />} />
         <Route path="/approvals" element={<ApprovalsPage />} />
         <Route path="/portfolio/:view?" element={<PortfolioPage />} />
+        <Route path="/ingestion" element={<IngestionPage />} />
         <Route path="*" element={<Navigate to="/queue" replace />} />
       </Route>
     </Routes>

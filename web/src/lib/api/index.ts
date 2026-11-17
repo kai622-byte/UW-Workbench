@@ -18,6 +18,7 @@ export * from "./triage";
 export * from "./risk";
 export * from "./handoff";
 export * from "./portfolio";
+export * from "./ingestion";
 export * from "./property";
 
 import { accountApi } from "./account";
@@ -32,6 +33,7 @@ import { triageApi } from "./triage";
 import { riskApi } from "./risk";
 import { handoffApi } from "./handoff";
 import { portfolioApi } from "./portfolio";
+import { ingestionApi } from "./ingestion";
 import { propertyApi } from "./property";
 
 export const api = {
@@ -47,5 +49,6 @@ export const api = {
   ...riskApi,
   ...handoffApi,
   ...portfolioApi,
+  ...ingestionApi,
   ...propertyApi,
 };

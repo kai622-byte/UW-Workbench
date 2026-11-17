@@ -27,6 +27,7 @@ STEPS = (
     "intake",  # the synthetic book, as received and read
     "history",  # the closed history, standing in for an outcome import
     "rules",  # the expected appetite rules, loaded and approved
+    "ingestion",  # a sender, and a submission in each line delivered through its route
     "clearance",  # clearance run on the extracted book
     "triage",  # the profitability table, the first score settings, the book triaged
     "risk",  # workplace safety for the book in review, one waiting on the broker, summaries

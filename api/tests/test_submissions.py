@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 from app.enums import Stage
-from app.models import Organisation, Submission
+from app.models import IngestionDelivery, Organisation, Submission
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -14,9 +14,13 @@ from uw_synth import Dataset
 
 SignIn = Callable[[str], dict[str, str]]
 
+# The open book: the 50 seeded submissions and the 5 the seed delivered (`m2f-ingestion`,
+# one in each line, "SUB-2026-00051" to "-00055").
+OPEN_BOOK = 55
+
 
 def _queue(client: TestClient, headers: dict[str, str], **params: Any) -> dict[str, Any]:
-    # The open book of 50 (references "SUB-"), wherever triage's seed step left each one.
+    # The open book (references "SUB-"), wherever triage's seed step left each one.
     # (Without the search the queue also lists the 600 closed submissions of the history.)
     params.setdefault("q", "SUB-")
     response = client.get("/api/submissions", headers=headers, params=params)
@@ -30,10 +34,10 @@ def _first(client: TestClient, headers: dict[str, str], **params: Any) -> dict[s
     return item
 
 
-def test_queue_lists_the_50_seeded_submissions(client: TestClient, sign_in: SignIn) -> None:
-    page = _queue(client, sign_in("priya"))
-    assert page["total"] == 50
-    assert len(page["items"]) == 50
+def test_queue_lists_the_open_book(client: TestClient, sign_in: SignIn) -> None:
+    page = _queue(client, sign_in("priya"), page_size=OPEN_BOOK)
+    assert page["total"] == OPEN_BOOK
+    assert len(page["items"]) == OPEN_BOOK
     row = page["items"][0]
     assert set(row) == {
         "id", "reference", "insured", "broker", "lines", "effective_date", "stage",
@@ -80,7 +84,10 @@ def test_sorting(client: TestClient, sign_in: SignIn, sort: str) -> None:
 
 def test_sorting_by_stage_follows_the_pipeline(client: TestClient, sign_in: SignIn) -> None:
     stages = [
-        r["stage"] for r in _queue(client, sign_in("priya"), sort="stage", order="asc")["items"]
+        r["stage"]
+        for r in _queue(client, sign_in("priya"), sort="stage", order="asc", page_size=OPEN_BOOK)[
+            "items"
+        ]
     ]
     order = [s.value for s in Stage]
     assert stages == sorted(stages, key=order.index)
@@ -89,11 +96,11 @@ def test_sorting_by_stage_follows_the_pipeline(client: TestClient, sign_in: Sign
     assert stages[0] == "received" and stages[-1] == "withdrawn"
 
 
-def test_filters(client: TestClient, sign_in: SignIn, dataset: Dataset) -> None:
+def test_filters(client: TestClient, sign_in: SignIn, dataset: Dataset, db: Session) -> None:
     headers = sign_in("priya")
     filters = client.get("/api/submissions/filters", headers=headers).json()
     # The open book and the closed history.
-    assert sum(s["count"] for s in filters["stages"]) == 50 + len(dataset.history)
+    assert sum(s["count"] for s in filters["stages"]) == OPEN_BOOK + len(dataset.history)
     assert len(filters["underwriters"]) == 3
 
     extracted = _queue(client, headers, stage="extracted")
@@ -106,7 +113,12 @@ def test_filters(client: TestClient, sign_in: SignIn, dataset: Dataset) -> None:
     assert {r["stage"] for r in two_stages["items"]} == {"received", "extracted"}
 
     property_rows = _queue(client, headers, line="property")
-    assert property_rows["total"] == sum("property" in s.lines for s in dataset.submissions)
+    delivered = db.scalars(
+        select(Submission).where(Submission.id.in_(select(IngestionDelivery.submission_id)))
+    ).all()
+    assert property_rows["total"] == sum("property" in s.lines for s in dataset.submissions) + sum(
+        "property" in s.lines for s in delivered
+    )
     assert all("property" in r["lines"] for r in property_rows["items"])
 
     broker = filters["brokers"][0]
@@ -135,9 +147,9 @@ def test_paging(client: TestClient, sign_in: SignIn) -> None:
     headers = sign_in("priya")
     first = _queue(client, headers, sort="reference", order="asc", page_size=20)
     third = _queue(client, headers, sort="reference", order="asc", page_size=20, page=3)
-    assert [len(first["items"]), len(third["items"])] == [20, 10]
+    assert [len(first["items"]), len(third["items"])] == [20, OPEN_BOOK - 40]
     assert first["items"][0]["reference"].endswith("00001")
-    assert third["items"][-1]["reference"].endswith("00050")
+    assert third["items"][-1]["reference"].endswith(f"{OPEN_BOOK:05d}")
 
 
 def test_detail_matches_the_ground_truth(
@@ -252,7 +264,7 @@ def test_another_organisations_submission_is_invisible(
         f"/api/submissions/{row['id']}/notes", headers=headers, json={"text": "x"}
     )
     assert response.status_code == 404
-    assert _queue(client, headers)["total"] == 49
+    assert _queue(client, headers)["total"] == OPEN_BOOK - 1
     assert (
         db.scalar(select(Submission.organisation_id).where(Submission.id == submission.id))
         == other.id
