@@ -1,0 +1,720 @@
+/**
+ * Triage in the submission file (`m2c-triage`, docs/screens.md sections 3 and 4): the
+ * Triage topic, with the score explained in two parts (appetite and book fit; likelihood
+ * to bind), the decisions at triage, the missing values a person can give, and how the
+ * score is worked out; and the score card on the overview. Every word about a rule or a
+ * reason comes from the API, worded by code; every decision is the API's to allow.
+ */
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Link, useLocation } from "react-router";
+
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { FeedbackControl } from "@/components/ui/feedback";
+import { Input } from "@/components/ui/input";
+import { Marked, Notice, Working } from "@/components/ui/marks";
+import {
+  api,
+  type Enterable,
+  type LineTier,
+  type Reason,
+  type RuleApplied,
+  type ScoreState,
+  type SubmissionDetail,
+  type Triage,
+  type TriageLine,
+} from "@/lib/api";
+import { formatDate, formatDateTime } from "@/lib/format";
+import { SCORE_STATE_MARK, TIER_MARK } from "@/lib/status";
+import { cn } from "@/lib/utils";
+
+import type { OverviewCard, PanelProps, Topic } from "./shared";
+
+// -- words and marks, shared with the work queue -------------------------------------------
+
+export const TIER_WORDS: Record<LineTier, string> = {
+  attractive: "Attractive",
+  caution: "Caution",
+  adverse: "Adverse",
+  note: "Note",
+  none: "No tier",
+};
+
+export const STATE_WORDS: Record<ScoreState, string> = {
+  scored: "Scored",
+  needs_information: "Needs information",
+  decline_suggested: "Decline suggested",
+};
+
+/** A score as people read it: a whole number. */
+export function wholeScore(value: string | null): string {
+  return value === null ? "unknown" : String(Math.round(Number(value)));
+}
+
+/** A tier in words, with its mark when it asks for attention. */
+export function TierWords({ tier, className }: { tier: LineTier; className?: string }) {
+  if (tier === "none") return <span className={cn("text-faint", className)}>{TIER_WORDS.none}</span>;
+  return (
+    <Marked kind={TIER_MARK[tier]} className={className}>
+      {TIER_WORDS[tier]}
+    </Marked>
+  );
+}
+
+/** The number, or "Needs information" / "Decline suggested" in its place. */
+export function ScoreWords({
+  state,
+  value,
+  className,
+}: {
+  state: ScoreState;
+  value: string | null;
+  className?: string;
+}) {
+  if (state === "scored") return <span className={cn("tabular-nums", className)}>{wholeScore(value)}</span>;
+  return (
+    <Marked kind={SCORE_STATE_MARK[state]} className={className}>
+      {STATE_WORDS[state]}
+    </Marked>
+  );
+}
+
+/** Where a reason's evidence is on the Triage topic. */
+export function reasonAnchor(link: string | null): string | null {
+  if (!link) return null;
+  const [kind, target] = link.split(":");
+  if (kind === "rule" && target) return `rule-${target}`;
+  if (kind === "profitability" && target) return `line-${target}`;
+  if (kind === "broker") return "likelihood";
+  if (kind === "missing") return "missing";
+  return null;
+}
+
+const SIGN = (helps: boolean | null) => (helps === true ? "+" : helps === false ? "−" : "·");
+
+/**
+ * Reasons in two short lists: appetite and book fit, then likelihood to bind. Each
+ * leads to its evidence on the Triage topic when `submissionId` is given.
+ */
+export function ReasonLists({
+  reasons,
+  submissionId,
+  className,
+}: {
+  reasons: Reason[];
+  submissionId?: string;
+  className?: string;
+}) {
+  const parts: [string, Reason[]][] = [
+    ["Appetite and book fit", reasons.filter((r) => r.factor !== "hit_ratio")],
+    ["Likelihood to bind", reasons.filter((r) => r.factor === "hit_ratio")],
+  ];
+  return (
+    <div className={cn("space-y-2", className)}>
+      {parts
+        .filter(([, items]) => items.length > 0)
+        .map(([title, items]) => (
+          <div key={title}>
+            <p className="text-xs text-faint">{title}</p>
+            <ul className="mt-0.5 space-y-0.5">
+              {items.map((reason, index) => {
+                const anchor = reasonAnchor(reason.link);
+                const text = (
+                  <>
+                    <span aria-hidden className="mr-1.5 inline-block w-2 text-muted-foreground">
+                      {SIGN(reason.helps)}
+                    </span>
+                    {reason.text}
+                  </>
+                );
+                return (
+                  <li key={index} className="flex">
+                    {submissionId && anchor ? (
+                      <Link
+                        to={{ pathname: `/submissions/${submissionId}`, search: "?topic=triage", hash: anchor }}
+                        className="hover:underline"
+                      >
+                        {text}
+                      </Link>
+                    ) : (
+                      <span>{text}</span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+    </div>
+  );
+}
+
+// -- the decisions ------------------------------------------------------------------------------
+
+/** A decision that needs a reason: a field and a button, opened from the action. */
+function ReasonForm({
+  label,
+  confirm,
+  pending,
+  onSubmit,
+  onCancel,
+}: {
+  label: string;
+  confirm: string;
+  pending: boolean;
+  onSubmit: (reason: string) => void;
+  onCancel: () => void;
+}) {
+  const [reason, setReason] = useState("");
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (reason.trim()) onSubmit(reason.trim());
+  }
+  return (
+    <form onSubmit={submit} className="flex flex-wrap items-end gap-2 animate-enter" aria-label={label}>
+      <label className="block min-w-64 flex-1 text-xs">
+        <span className="mb-1 block text-faint">{label} (required)</span>
+        <Input
+          autoFocus
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+          placeholder="Why, for the log"
+          maxLength={4000}
+        />
+      </label>
+      <Button type="submit" variant="outline" disabled={!reason.trim() || pending}>
+        {confirm}
+      </Button>
+      <Button type="button" variant="ghost" onClick={onCancel}>
+        Cancel
+      </Button>
+      {pending && <Working>Saving</Working>}
+    </form>
+  );
+}
+
+type Open = "decline" | "withdraw" | "send_on" | null;
+
+function Decisions({ submission: s, can, onChanged }: PanelProps) {
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState<Open>(null);
+  const done = (updated?: SubmissionDetail) => {
+    setOpen(null);
+    void queryClient.invalidateQueries({ queryKey: ["triage", s.id] });
+    onChanged(updated);
+  };
+  const act = useMutation({
+    mutationFn: async (args: { what: Exclude<Open, null> | "move" | "rescore"; reason?: string }) => {
+      if (args.what === "move") return api.moveToReview(s.id);
+      if (args.what === "decline") return api.decline(s.id, args.reason ?? "");
+      if (args.what === "withdraw") return api.withdraw(s.id, args.reason ?? "");
+      if (args.what === "send_on") return api.sendOnToReview(s.id, args.reason ?? "");
+      await api.rescore(s.id);
+      return undefined;
+    },
+    onSuccess: (updated) => done(updated),
+  });
+  // Outline buttons only: the page's one dark button is the header's (docs/screens.md).
+  const buttons: { name: string; label: string; onClick: () => void }[] = [];
+  if (can("move_to_review"))
+    buttons.push({ name: "move", label: "Move on to review", onClick: () => act.mutate({ what: "move" }) });
+  if (can("send_on_to_review"))
+    buttons.push({ name: "send_on", label: "Send on to review…", onClick: () => setOpen("send_on") });
+  if (can("rescore"))
+    buttons.push({ name: "rescore", label: "Re-score", onClick: () => act.mutate({ what: "rescore" }) });
+  if (can("decline")) buttons.push({ name: "decline", label: "Decline…", onClick: () => setOpen("decline") });
+  if (can("withdraw")) buttons.push({ name: "withdraw", label: "Withdraw…", onClick: () => setOpen("withdraw") });
+  if (buttons.length === 0) return null;
+
+  const forms: Record<Exclude<Open, null>, { label: string; confirm: string }> = {
+    decline: { label: "Reason for declining", confirm: "Decline" },
+    withdraw: { label: "Reason for withdrawing", confirm: "Withdraw" },
+    send_on: { label: "Reason to send it on without the missing information", confirm: "Send on to review" },
+  };
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Triage decisions">
+        {buttons.map((b) => (
+          <Button
+            key={b.name}
+            variant="outline"
+            size="sm"
+            disabled={act.isPending}
+            onClick={b.onClick}
+          >
+            {b.label}
+          </Button>
+        ))}
+        {act.isPending && <Working>Working</Working>}
+      </div>
+      {open && (
+        <ReasonForm
+          key={open}
+          label={forms[open].label}
+          confirm={forms[open].confirm}
+          pending={act.isPending}
+          onSubmit={(reason) => act.mutate({ what: open, reason })}
+          onCancel={() => setOpen(null)}
+        />
+      )}
+      {act.error && (
+        <Notice kind="failed" role="alert">
+          {act.error.message}
+        </Notice>
+      )}
+    </div>
+  );
+}
+
+// -- the pieces of the topic ---------------------------------------------------------------------
+
+function FactsRead({ facts }: { facts: RuleApplied["facts"] }) {
+  if (facts.length === 0) return null;
+  return (
+    <span className="text-xs text-faint">
+      read{" "}
+      {facts
+        .map((f) => `${f.field.replaceAll("_", " ")} (${f.status ?? "proposed"})`)
+        .join(", ")}
+    </span>
+  );
+}
+
+function RuleLine({ rule }: { rule: RuleApplied }) {
+  return (
+    <li id={`rule-${rule.rule_id}`} className="scroll-mt-20 space-y-0.5">
+      <p>
+        {rule.word === "Adverse" ? (
+          <Marked kind="held">Suggested: decline this line</Marked>
+        ) : rule.word === "Decline suggested" ? (
+          <Marked kind="held">Decline suggested: {rule.message}</Marked>
+        ) : rule.outcome === "comment" ? (
+          <span>“{rule.message}”</span>
+        ) : (
+          <span>{rule.message}</span>
+        )}
+        <span className="text-muted-foreground"> · {rule.name}</span>
+        {rule.points !== null && (
+          <span className="text-muted-foreground tabular-nums">
+            {" "}
+            · {Number(rule.points) > 0 ? "+" : "−"}
+            {Math.abs(Number(rule.points))} points{rule.counted ? "" : " (passage already counted)"}
+          </span>
+        )}
+      </p>
+      <p className="text-xs text-muted-foreground">{rule.wording}</p>
+      <p className="flex flex-wrap gap-x-3 text-xs text-faint">
+        {rule.passage && (
+          <span>
+            Passage {rule.passage.locator ?? rule.passage.text}
+            {rule.passage.context ? ` (${rule.passage.context})` : ""}
+          </span>
+        )}
+        <FactsRead facts={rule.facts} />
+      </p>
+    </li>
+  );
+}
+
+function LineRow({ line, industry }: { line: TriageLine; industry: string | null }) {
+  const p = line.profitability;
+  return (
+    <tr id={`line-${line.line}`} className="scroll-mt-20 border-b align-top last:border-b-0">
+      <td className="py-2 pr-3">{line.label}</td>
+      <td className="py-2 pr-3 whitespace-nowrap">
+        <TierWords tier={line.tier} />
+      </td>
+      <td className="py-2 pr-3">
+        {line.rules.length === 0 ? (
+          <span className="text-faint">No rule applied to this line</span>
+        ) : (
+          <ul className="space-y-2">
+            {line.rules.map((rule) => (
+              <RuleLine key={rule.rule_id} rule={rule} />
+            ))}
+          </ul>
+        )}
+      </td>
+      <td className="py-2 whitespace-nowrap">
+        {p.tier ? (
+          <span>
+            Tier {p.tier}
+            {p.points !== null && <span className="text-muted-foreground"> · {wholeScore(p.points)} points</span>}
+            {p.lowest && <span className="block text-xs text-faint">lowest: the one used</span>}
+            {p.row && (
+              <span className="block text-xs text-faint">
+                {p.row.state} · {industry ?? p.row.industry_type}
+                {p.row.note ? ` · ${p.row.note}` : ""}
+              </span>
+            )}
+          </span>
+        ) : (
+          <span className="text-faint">{p.why_none ? p.why_none.replace(/^./, (c) => c.toUpperCase()) : "No tier"}</span>
+        )}
+        <span className="block text-xs text-faint">
+          Governing state {line.governing_state ?? "unknown"}
+        </span>
+      </td>
+    </tr>
+  );
+}
+
+function EnterValue({ submission, item, can }: { submission: SubmissionDetail; item: Enterable; can: PanelProps["can"] }) {
+  const queryClient = useQueryClient();
+  const [value, setValue] = useState("");
+  const enter = useMutation({
+    mutationFn: () => api.enterValue(submission.id, item.path, value.trim()),
+    onSuccess: (triage) => {
+      queryClient.setQueryData(["triage", submission.id], triage);
+      void queryClient.invalidateQueries({ queryKey: ["submission", submission.id] });
+      void queryClient.invalidateQueries({ queryKey: ["submissions"] });
+      void queryClient.invalidateQueries({ queryKey: ["activity", submission.id] });
+      setValue("");
+    },
+  });
+  if (item.has_value) {
+    return (
+      <p>
+        {item.label} is {item.value ?? "given"}, which the appetite guide does not map.{" "}
+        <Link to={`/submissions/${submission.id}/review`} className="link">
+          Correct it on the review screen
+        </Link>
+      </p>
+    );
+  }
+  if (!can("enter_value")) return <p>{item.label}: unknown</p>;
+  return (
+    <form
+      className="flex flex-wrap items-end gap-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (value.trim()) enter.mutate();
+      }}
+    >
+      <label className="block text-xs">
+        <span className="mb-1 block text-faint">
+          {item.label}
+          {item.hint ? `, ${item.hint}` : ""}
+        </span>
+        <Input value={value} onChange={(event) => setValue(event.target.value)} className="w-48" />
+      </label>
+      <Button type="submit" variant="outline" size="sm" disabled={!value.trim() || enter.isPending}>
+        Enter
+      </Button>
+      {enter.isPending && <Working>Scoring again</Working>}
+      {enter.error && <Notice kind="failed">{enter.error.message}</Notice>}
+    </form>
+  );
+}
+
+function Section({ title, children, id }: { title: string; children: ReactNode; id?: string }) {
+  return (
+    <section id={id} className="scroll-mt-20 space-y-2">
+      <h3 className="text-sm text-muted-foreground">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+const TRIGGER_WORDS: Record<string, string> = {
+  triage: "triaged",
+  fact_changed: "a value changed",
+  rescore: "re-scored",
+  review_started: "review started",
+};
+
+// -- the topic ------------------------------------------------------------------------------------
+
+export function TriagePanel(props: PanelProps) {
+  const { submission: s, can } = props;
+  const triage = useQuery({ queryKey: ["triage", s.id], queryFn: () => api.triage(s.id) });
+  const location = useLocation();
+  // A reason's link leads here with the evidence's place in the address.
+  useEffect(() => {
+    if (!triage.data || !location.hash) return;
+    document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: "start" });
+  }, [triage.data, location.hash]);
+
+  if (triage.isPending) return <Working>Loading the score…</Working>;
+  if (triage.isError) return <Notice kind="failed">{triage.error.message}</Notice>;
+  const t: Triage = triage.data;
+  if (!t.score) {
+    return (
+      <div className="space-y-3">
+        <Notice kind="waiting">{t.waiting ?? "Triage has not run on this submission yet."}</Notice>
+        <Decisions {...props} />
+      </div>
+    );
+  }
+  const score = t.score;
+  const read = Object.entries(t.facts_read)
+    .map(([status, count]) => `${count} ${status}`)
+    .join(", ");
+
+  return (
+    <div className="space-y-6">
+      <header className="space-y-3">
+        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2">
+          <ScoreWords state={score.state} value={score.value} className="text-3xl tracking-tight" />
+          <TierWords tier={score.tier} className="text-lg" />
+          <span className="text-muted-foreground">
+            scored under appetite guide v{t.appetite_version} and score settings v{t.settings_version}
+            {(!t.appetite_is_current || !t.settings_is_current) && (
+              <span className="text-faint"> (newer versions are approved: re-score to use them)</span>
+            )}
+          </span>
+          <FeedbackControl
+            subjectType="score"
+            subjectId={score.id}
+            given={t.my_feedback}
+            className="ml-auto"
+            key={score.id}
+          />
+        </div>
+        {score.state === "decline_suggested" && (
+          <Notice kind="held">
+            Decline suggested: every requested line is Adverse for this class, or a rule suggests declining the
+            submission. Nothing is declined until a person decides.
+          </Notice>
+        )}
+        {score.state === "needs_information" && (
+          <Notice kind="waiting">
+            Needs information: a rule that could suggest a decline cannot be evaluated until{" "}
+            {t.missing.map((m) => m.label.toLowerCase()).join(", ") || "the missing values"} arrive. It is not
+            ranked until then, or until a manager sends it on with a reason.
+          </Notice>
+        )}
+        <Decisions {...props} />
+      </header>
+
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <Section title="Appetite and book fit">
+          <p className="text-muted-foreground">
+            Industry type{" "}
+            {t.industry ? (
+              <span className="text-foreground">
+                {t.industry.name} <span className="text-faint">· {t.industry.segment}</span>
+              </span>
+            ) : (
+              <span className="text-foreground">unknown: {t.industry_missing?.toLowerCase()}</span>
+            )}
+          </p>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left">
+              <thead className="text-xs text-faint">
+                <tr className="border-b">
+                  <th className="py-1.5 pr-3 font-normal">Line</th>
+                  <th className="py-1.5 pr-3 font-normal">Tier</th>
+                  <th className="py-1.5 pr-3 font-normal">Why</th>
+                  <th className="py-1.5 font-normal">
+                    Profitability
+                    {t.profitability_synthetic && <span className="ml-1">(synthetic table)</span>}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {t.lines.map((line) => (
+                  <LineRow key={line.line} line={line} industry={t.industry?.name ?? null} />
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {t.submission_rules.length > 0 && (
+            <div className="space-y-1">
+              <p className="text-xs text-faint">The submission as a whole</p>
+              <ul className="space-y-2">
+                {t.submission_rules.map((rule) => (
+                  <RuleLine key={rule.rule_id} rule={rule} />
+                ))}
+              </ul>
+            </div>
+          )}
+          {t.notes.length > 0 && (
+            <div className="space-y-1">
+              <p className="text-xs text-faint">Needs a person: what the appetite guide says that no rule can</p>
+              <ul className="space-y-1">
+                {t.notes.map((note, index) => (
+                  <li key={index}>
+                    <Marked kind="waiting">{note.text}</Marked>
+                    {note.passage && <span className="text-xs text-faint"> · passage {note.passage.locator}</span>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </Section>
+
+        <Section title="Likelihood to bind" id="likelihood">
+          {t.likelihood ? (
+            <div className="space-y-2">
+              <p className="text-lg">{t.likelihood.level_words}</p>
+              <p>{t.likelihood.words}</p>
+              <p className="text-xs text-faint">
+                Quotes from {formatDate(t.likelihood.since)} to {formatDate(t.likelihood.until)}, from recorded
+                outcomes.
+              </p>
+              <p className="text-muted-foreground">
+                {t.likelihood.days_to_effective_date === null
+                  ? "Days to the effective date: unknown"
+                  : `${t.likelihood.days_to_effective_date} days from receipt to the effective date`}
+                <span className="block text-xs text-faint">Shown as context; not part of the score.</span>
+              </p>
+            </div>
+          ) : (
+            <p className="text-faint">Unknown</p>
+          )}
+        </Section>
+      </div>
+
+      {t.missing.length > 0 && (
+        <Section title="What is missing" id="missing">
+          <ul className="space-y-1">
+            {t.missing.map((m) => (
+              <li key={m.field}>
+                <Marked kind="waiting">
+                  {m.label}: {m.rules} rule{m.rules === 1 ? "" : "s"} could not be evaluated
+                  {m.blocks_decline ? ", including one that could suggest a decline" : ""}
+                </Marked>
+              </li>
+            ))}
+          </ul>
+          {t.enterable.length > 0 && (
+            <div className="space-y-2">
+              {t.enterable.map((item) => (
+                <EnterValue key={item.path} submission={s} item={item} can={can} />
+              ))}
+            </div>
+          )}
+        </Section>
+      )}
+
+      <Section title="Factors">
+        <ul className="flex flex-wrap gap-x-6 gap-y-2">
+          {score.factors.map((f) => (
+            <li key={f.key}>
+              {f.label}{" "}
+              {f.value === null ? (
+                <span className="text-faint">left out: {f.left_out_because}</span>
+              ) : (
+                <>
+                  <span className="tabular-nums">{wholeScore(f.value)}</span>
+                  <span className="text-muted-foreground tabular-nums">
+                    {" "}
+                    (weight {wholeScore(f.weight)}
+                    {f.weight !== f.weight_used ? `, ${Number(f.weight_used)} used` : ""})
+                  </span>
+                </>
+              )}
+            </li>
+          ))}
+          <li>
+            →{" "}
+            <ScoreWords state={score.state} value={score.value} />
+          </li>
+        </ul>
+        {read && <p className="text-xs text-faint">Values the rules read: {read}</p>}
+      </Section>
+
+      <details className="space-y-2">
+        <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
+          How the score is worked out (score settings v{t.settings_version})
+        </summary>
+        <div className="mt-2 max-w-prose space-y-2">
+          {t.how_worked_out.map((sentence, index) => (
+            <p key={index}>{sentence}</p>
+          ))}
+        </div>
+      </details>
+
+      {t.earlier.length > 0 && (
+        <details>
+          <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
+            Earlier scores ({t.earlier.length})
+          </summary>
+          <ul className="mt-2 space-y-1">
+            {t.earlier.map((e) => (
+              <li key={e.id} className="text-muted-foreground">
+                <ScoreWords state={e.state} value={e.value} />, {TIER_WORDS[e.tier].toLowerCase()} ·{" "}
+                {e.trigger ? TRIGGER_WORDS[e.trigger] : "scored"} {formatDateTime(e.computed_at)} · appetite guide v
+                {e.appetite_version} · score settings v{e.settings_version}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      <p className="text-xs text-faint">Scored {formatDateTime(score.computed_at)}.</p>
+    </div>
+  );
+}
+TriagePanel.queries = (id: string) => [{ queryKey: ["triage", id], queryFn: () => api.triage(id) }];
+
+/** The score on the overview, with its reasons in two parts and the feedback control. */
+function ScoreCard({ submission: s }: PanelProps) {
+  const triage = useQuery({ queryKey: ["triage", s.id], queryFn: () => api.triage(s.id) });
+  const t = triage.data;
+  return (
+    <Card className="md:col-span-2 xl:col-span-1">
+      <CardHeader>
+        <CardTitle>Score</CardTitle>
+        <Link to={`/submissions/${s.id}?topic=triage`} className="link text-xs">
+          Triage
+        </Link>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {triage.isPending && <Working>Loading…</Working>}
+        {triage.isError && <Notice kind="failed">{triage.error.message}</Notice>}
+        {t && !t.score && <Notice kind="waiting">{t.waiting ?? "Not scored yet."}</Notice>}
+        {t?.score && (
+          <>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <ScoreWords state={t.score.state} value={t.score.value} className="text-2xl tracking-tight" />
+              <TierWords tier={t.score.tier} />
+              <FeedbackControl
+                subjectType="score"
+                subjectId={t.score.id}
+                given={t.my_feedback}
+                className="ml-auto"
+                key={t.score.id}
+              />
+            </div>
+            <ReasonLists reasons={t.score.reasons} submissionId={s.id} />
+            {t.likelihood && (
+              <p className="text-muted-foreground">
+                {t.likelihood.days_to_effective_date === null
+                  ? "Days to the effective date unknown"
+                  : `${t.likelihood.days_to_effective_date} days to the effective date`}
+              </p>
+            )}
+            <Link to={`/submissions/${s.id}?topic=triage`} className="link block text-xs">
+              How the score is worked out
+            </Link>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+ScoreCard.queries = (id: string) => [{ queryKey: ["triage", id], queryFn: () => api.triage(id) }];
+
+const triaged = (s: SubmissionDetail) => s.score_state !== null || s.stage === "cleared";
+
+/** The Triage topic, registered in `TOPICS` (`index.tsx`). */
+export const TRIAGE_TOPIC: Topic = {
+  key: "triage",
+  label: "Triage",
+  content: TriagePanel,
+  hasData: triaged,
+  attention: (s) =>
+    s.stage !== "triaged"
+      ? null
+      : s.score_state === "needs_information"
+        ? "Needs information"
+        : s.score_state === "decline_suggested"
+          ? "Decline suggested: a person decides"
+          : null,
+};
+
+/** The score card, first on the overview (`OVERVIEW_CARDS` in `index.tsx`). */
+export const SCORE_CARD: OverviewCard = { key: "score", card: ScoreCard, shows: triaged };

@@ -210,9 +210,14 @@ class ProfitabilityLoadOut(BaseModel):
     is_current: bool
 
 
+class ProfitabilityRowNamed(ProfitabilityRowOut):
+    # The industry type's name in the current appetite guide, when it has one.
+    industry_type_name: str | None = None
+
+
 class ProfitabilityPage(BaseModel):
     load: ProfitabilityLoadOut | None
-    items: list[ProfitabilityRowOut]
+    items: list[ProfitabilityRowNamed]
     total: int
     page: int
     page_size: int

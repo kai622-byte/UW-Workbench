@@ -504,7 +504,12 @@ def work_out(
         )
     ]
     reads += [(f["subject_type"], uuid.UUID(f["subject_id"]), f["field"]) for f in facts.values()]
-    reads.append(("insured", submission.insured_id, "sic_code"))
+    # The values triage watches although no rule result lists them (`run._relevant`).
+    reads += [
+        ("insured", submission.insured_id, "sic_code"),
+        ("submission", submission.id, "lines"),
+        ("submission", submission.id, "effective_date"),
+    ]
 
     return Worked(
         state=state,
@@ -645,7 +650,11 @@ def _reasons(
                 }
             )
     bind = {
-        "text": f"Likelihood to bind {likelihood['level_words'].lower()}: {likelihood['words']}",
+        "text": (
+            f"Likelihood to bind {likelihood['level_words'].lower()}: {likelihood['words']}"
+            if likelihood["level"]
+            else likelihood["words"]
+        ),
         "helps": likelihood["helps"],
         "factor": "hit_ratio",
         "link": f"broker:{broker_id}",

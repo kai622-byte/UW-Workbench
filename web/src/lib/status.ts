@@ -35,3 +35,22 @@ export function findingMark(finding: Pick<Finding, "code" | "severity">): MarkKi
 export function runMark(run: Pick<ExtractionRun, "status">): MarkKind {
   return run.status === "unavailable" ? "held" : run.status === "succeeded" ? "done" : "failed";
 }
+
+/**
+ * A tier (`m2c-triage`, docs/screens.md): Adverse is held (the sienna diamond), Caution
+ * waits on the reader (the ochre dot), Attractive and Note carry no mark.
+ */
+export const TIER_MARK: Record<string, MarkKind | null> = {
+  adverse: "held",
+  caution: "waiting",
+  attractive: null,
+  note: null,
+  none: null,
+};
+
+/** A score's state, shown in place of the number when it is not scored. */
+export const SCORE_STATE_MARK: Record<string, MarkKind | null> = {
+  scored: null,
+  needs_information: "waiting",
+  decline_suggested: "held",
+};

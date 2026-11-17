@@ -16,7 +16,9 @@ import { useUrlState } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 
 import { AddedFieldsPanel } from "./fields";
+import { ProfitabilityPanel } from "./profitability";
 import { RulesPanel } from "./rules";
+import { ScoreSettingsPanel } from "./score";
 
 export interface CuoPanel {
   key: string;
@@ -27,6 +29,8 @@ export interface CuoPanel {
 export const CUO_PANELS: CuoPanel[] = [
   { key: "rules", label: "Appetite rules", render: () => <RulesPanel /> },
   { key: "fields", label: "Added fields", render: () => <AddedFieldsPanel /> },
+  { key: "score", label: "Score settings", render: () => <ScoreSettingsPanel /> },
+  { key: "profitability", label: "Profitability table", render: () => <ProfitabilityPanel /> },
   { key: "feedback", label: "Feedback", render: () => <FeedbackPanel /> },
 ];
 

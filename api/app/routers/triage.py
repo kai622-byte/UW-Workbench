@@ -76,6 +76,7 @@ from app.triage.schemas import (
     ProfitabilityHistoryOut,
     ProfitabilityLoadOut,
     ProfitabilityPage,
+    ProfitabilityRowNamed,
     ReasonIn,
     RescoreAllOut,
     SettingsDraftIn,
@@ -644,9 +645,27 @@ def get_profitability(
         )
     )
     current = score_settings.current(db, user.organisation_id)
+    appetite = current_appetite_version(db, user.organisation_id)
+    names = (
+        dict(
+            db.execute(
+                select(IndustryType.key, IndustryType.name).where(
+                    IndustryType.version_id == appetite.id
+                )
+            ).all()
+        )
+        if appetite
+        else {}
+    )
     return ProfitabilityPage(
         load=_load_out(db, load),
-        items=[ProfitabilityRowOut.model_validate(r) for r in rows],
+        items=[
+            ProfitabilityRowNamed(
+                **ProfitabilityRowOut.model_validate(r).model_dump(),
+                industry_type_name=names.get(r.industry_type_key),
+            )
+            for r in rows
+        ],
         total=total,
         page=page,
         page_size=page_size,
