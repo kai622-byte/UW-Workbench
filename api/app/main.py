@@ -31,8 +31,21 @@ from app.schemas import Health
 log = logging.getLogger(__name__)
 
 
+def _log_to_stderr() -> None:
+    """The workbench's own messages (stored sample emails, a reading that failed) reach
+    the container's log at INFO, beside uvicorn's. Without this they were dropped."""
+    workbench = logging.getLogger("app")
+    workbench.setLevel(logging.INFO)
+    # Only when nothing else writes them out (pytest, for one, has its own handlers).
+    if not workbench.handlers and not logging.getLogger().handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(levelname)s:     %(name)s: %(message)s"))
+        workbench.addHandler(handler)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    _log_to_stderr()
     # Storage may still be starting. Do not block start-up on it.
     for attempt in range(5):
         try:
