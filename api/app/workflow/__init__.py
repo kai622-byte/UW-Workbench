@@ -23,12 +23,15 @@ from app.workflow.core import (
 STAGE_FILES = (
     "submission",  # assign, claim, notes: any stage
     "intake",  # review what was read, manage documents
+    "clearance",  # resolve a clearance flag, set or clear the renewal mark
 )
 
 # Work a lane does when a submission changes stage, as "module:function"; each is
 # called as function(db, submission, move) after the move has committed
 # (`app.workflow.moves`). A lane adds its listener with one line.
-STAGE_LISTENERS: tuple[str, ...] = ()
+STAGE_LISTENERS: tuple[str, ...] = (
+    "app.clearance.engine:on_stage",  # clearance runs on entering extracted
+)
 
 STAGES: tuple[StageActions, ...] = tuple(
     import_module(f"app.workflow.{name}").actions for name in STAGE_FILES

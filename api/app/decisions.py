@@ -28,7 +28,9 @@ from app.models import DecisionBasis, Fact, Submission, User
 # Work a lane does when facts on a submission change, as "module:function"; each is
 # called as function(db, submission, changes) after the change has committed, with
 # `changes` a list of `FactChange`. A lane adds its listener with one line.
-FACT_LISTENERS: tuple[str, ...] = ()
+FACT_LISTENERS: tuple[str, ...] = (
+    "app.clearance.engine:on_facts",  # the insured's name, tax ID or address changed
+)
 
 DECISION_LABELS = {
     DecisionKind.CLEARANCE: "clearance",

@@ -43,6 +43,7 @@ const columns = helper.columns([
         <Link to={`/submissions/${row.original.id}`} className="link">
           {row.original.insured.legal_name}
         </Link>
+        {row.original.is_renewal && <Tag className="ml-2">Renewal</Tag>}
         <div className="text-xs text-faint">{row.original.reference}</div>
       </div>
     ),
