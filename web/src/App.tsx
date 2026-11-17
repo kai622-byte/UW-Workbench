@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from "react-router";
 
 import { AppShell } from "@/components/AppShell";
+import { ClearancePage } from "@/pages/Clearance";
 import { useAuth } from "@/lib/auth";
 import { EmailPage } from "@/pages/Email";
 import { IntakePage } from "@/pages/Intake";
@@ -23,6 +24,7 @@ export function App() {
         <Route index element={<Navigate to="/queue" replace />} />
         <Route path="/queue" element={<WorkQueuePage />} />
         <Route path="/intake" element={<IntakePage />} />
+        <Route path="/clearance" element={<ClearancePage />} />
         <Route path="/intake/emails/:id" element={<EmailPage />} />
         <Route path="/submissions/:id" element={<SubmissionPage />} />
         <Route path="/submissions/:id/review" element={<ReviewPage />} />

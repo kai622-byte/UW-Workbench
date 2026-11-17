@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Inbox, ListChecks, LogOut } from "lucide-react";
+import { Inbox, ListChecks, LogOut, ShieldCheck } from "lucide-react";
 import { NavLink, Outlet } from "react-router";
 
 import { MarkIcon, Marked } from "@/components/ui/marks";
@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 const NAVIGATION = [
   { to: "/queue", label: "Work queue", icon: ListChecks },
   { to: "/intake", label: "Intake", icon: Inbox },
+  { to: "/clearance", label: "Clearance", icon: ShieldCheck },
 ];
 
 export function AppShell() {

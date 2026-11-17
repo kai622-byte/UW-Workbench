@@ -11,12 +11,14 @@ export * from "./submission";
 export * from "./intake";
 export * from "./views";
 export * from "./contract";
+export * from "./clearance";
 
 import { accountApi } from "./account";
 import { submissionApi } from "./submission";
 import { intakeApi } from "./intake";
 import { viewsApi } from "./views";
 import { contractApi } from "./contract";
+import { clearanceApi } from "./clearance";
 
 export const api = {
   ...accountApi,
@@ -24,4 +26,5 @@ export const api = {
   ...intakeApi,
   ...viewsApi,
   ...contractApi,
+  ...clearanceApi,
 };

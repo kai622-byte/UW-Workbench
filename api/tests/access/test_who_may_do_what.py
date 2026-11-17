@@ -67,6 +67,12 @@ class Row:
         return f"{self.stage}: {self.method} {self.path}"
 
 
+# A rows file may define PREPARE(db): it puts one seeded submission in a state where the
+# stage's actions are offered, when the seeded book has none (a submission that lacks the
+# minimum to be cleared, say). The tests that gather actions call each one first.
+PREPARES: list[Callable[[Session], None]] = []
+
+
 def _load_rows() -> list[Row]:
     rows: list[Row] = []
     for path in sorted(Path(__file__).parent.glob("rows_*.py")):
@@ -75,6 +81,8 @@ def _load_rows() -> list[Row]:
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         stage = path.stem.removeprefix("rows_")
+        if hasattr(module, "PREPARE"):
+            PREPARES.append(module.PREPARE)
         for entry in module.ROWS:
             method, route, needs, *rest = entry
             assert isinstance(needs, Permission) or needs in ("public", "signed in"), entry
@@ -187,10 +195,18 @@ def test_a_public_route_answers_without_a_session(client: TestClient, row: Row) 
 
 
 def test_actions_have_the_rows_permission(db: Session) -> None:
-    submission = db.scalars(
-        select(Submission).where(Submission.stage.in_(workflow.OPEN_STAGES)).limit(1)
-    ).one()
-    actions = {a.name: a for stage in workflow.STAGES for a in stage(submission)}
+    # An action is offered only in its stage and state (a clearance flag open, say), so
+    # the actions are gathered across every open submission.
+    for prepare in PREPARES:
+        prepare(db)
+    actions = {
+        a.name: a
+        for submission in db.scalars(
+            select(Submission).where(Submission.stage.in_(workflow.OPEN_STAGES))
+        )
+        for stage in workflow.STAGES
+        for a in stage(submission)
+    }
     for row in ROWS:
         if row.action:
             assert actions[row.action].permission == row.needs, row.id
@@ -198,13 +214,27 @@ def test_actions_have_the_rows_permission(db: Session) -> None:
 
 
 @pytest.mark.parametrize("role", list(RoleKey), ids=[role.value for role in RoleKey])
-def test_allowed_actions_match_the_rows(client: TestClient, sign_in: SignIn, role: RoleKey) -> None:
+def test_allowed_actions_match_the_rows(
+    client: TestClient, sign_in: SignIn, role: RoleKey, db: Session
+) -> None:
+    for prepare in PREPARES:
+        prepare(db)
     headers = sign_in(USER_FOR_ROLE[role])
     queue = client.get(
-        "/api/submissions", headers=headers, params={"unassigned": True, "tab": "arriving"}
+        "/api/submissions",
+        headers=headers,
+        params={"unassigned": True, "tab": "arriving", "page_size": 200},
     ).json()
-    submission = client.get(f"/api/submissions/{queue['items'][0]['id']}", headers=headers).json()
-    offered = {a["name"]: a for a in submission["allowed_actions"]}
+    # An action is offered only in its stage and state (a clearance flag open, say), so
+    # what is offered is gathered across the arriving submissions; on each, an action is
+    # allowed exactly to the row's roles.
+    offered: dict[str, dict[str, Any]] = {}
+    for item in queue["items"]:
+        submission = client.get(f"/api/submissions/{item['id']}", headers=headers).json()
+        for action in submission["allowed_actions"]:
+            if action["name"] in offered:
+                assert action["allowed"] is offered[action["name"]]["allowed"], action["name"]
+            offered[action["name"]] = action
     rows = {row.action: row for row in ROWS if row.action}
     for row in ROWS:
         if row.action:
