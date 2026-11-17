@@ -1,0 +1,1810 @@
+{
+  "data": {
+    "industry_types": [
+      {
+        "name": "Alarm contractors",
+        "segment": "Construction"
+      },
+      {
+        "name": "Construction",
+        "segment": "Construction"
+      },
+      {
+        "name": "HVAC",
+        "segment": "Construction"
+      },
+      {
+        "name": "Golf Courses & Golf Facilities \u2013 Eagle 3SM",
+        "segment": "Hospitality"
+      },
+      {
+        "name": "Hospitality (Non-Hotel/Restaurant)",
+        "segment": "Hospitality"
+      },
+      {
+        "name": "Restaurants",
+        "segment": "Hospitality"
+      },
+      {
+        "name": "Insurance - Agents, Companies, etc.",
+        "segment": "Professional Services"
+      },
+      {
+        "name": "Security Brokers",
+        "segment": "Professional Services"
+      },
+      {
+        "name": "Trusts",
+        "segment": "Professional Services"
+      },
+      {
+        "name": "Commercial Property Owners (Non-Residential)",
+        "segment": "Real Estate"
+      },
+      {
+        "name": "Habitational",
+        "segment": "Real Estate"
+      },
+      {
+        "name": "Real Estate Owners and Managers",
+        "segment": "Real Estate"
+      },
+      {
+        "name": "Auto and Truck Dealers",
+        "segment": "Retail"
+      },
+      {
+        "name": "Equipment and Party Rental",
+        "segment": "Retail"
+      },
+      {
+        "name": "Equipment Dealers",
+        "segment": "Retail"
+      }
+    ],
+    "notes": [],
+    "rules": [
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Alarm contractors",
+            "values": []
+          }
+        ],
+        "line": "general_liability",
+        "message": "N/A",
+        "name": "Alarm contractors: General Liability",
+        "outcome": "decline",
+        "passage": "P4",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Alarm contractors",
+            "values": []
+          }
+        ],
+        "line": "commercial_auto",
+        "message": "Undesirable",
+        "name": "Alarm contractors: Auto",
+        "outcome": "flag",
+        "passage": "P5",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Alarm contractors",
+            "values": []
+          }
+        ],
+        "line": "workers_compensation",
+        "message": "N/A",
+        "name": "Alarm contractors: Workers Compensation",
+        "outcome": "decline",
+        "passage": "P6",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Alarm contractors",
+            "values": []
+          }
+        ],
+        "line": "excess",
+        "message": "Undesirable",
+        "name": "Alarm contractors: Umbrella/Excess",
+        "outcome": "flag",
+        "passage": "P7",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Alarm contractors",
+            "values": []
+          }
+        ],
+        "line": "property",
+        "message": "N/A",
+        "name": "Alarm contractors: Property",
+        "outcome": "decline",
+        "passage": "P8",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "submission",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Alarm contractors",
+            "values": []
+          }
+        ],
+        "line": "",
+        "message": "Synthetic example: limited scope.",
+        "name": "Alarm contractors: Commentary",
+        "outcome": "comment",
+        "passage": "P9",
+        "rule_set": "Class commentary"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Construction",
+            "values": []
+          }
+        ],
+        "line": "general_liability",
+        "message": "Considered",
+        "name": "Construction: General Liability",
+        "outcome": "comment",
+        "passage": "P10",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Construction",
+            "values": []
+          }
+        ],
+        "line": "commercial_auto",
+        "message": "Undesirable",
+        "name": "Construction: Auto",
+        "outcome": "flag",
+        "passage": "P11",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Construction",
+            "values": []
+          }
+        ],
+        "line": "workers_compensation",
+        "message": "Considered",
+        "name": "Construction: Workers Compensation",
+        "outcome": "comment",
+        "passage": "P12",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Construction",
+            "values": []
+          }
+        ],
+        "line": "excess",
+        "message": "Undesirable",
+        "name": "Construction: Umbrella/Excess",
+        "outcome": "flag",
+        "passage": "P13",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Construction",
+            "values": []
+          }
+        ],
+        "line": "property",
+        "message": "Preferred",
+        "name": "Construction: Property",
+        "outcome": "prefer",
+        "passage": "P14",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "submission",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Construction",
+            "values": []
+          }
+        ],
+        "line": "",
+        "message": "Synthetic example: routine review only.",
+        "name": "Construction: Commentary",
+        "outcome": "comment",
+        "passage": "P15",
+        "rule_set": "Class commentary"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "HVAC",
+            "values": []
+          }
+        ],
+        "line": "general_liability",
+        "message": "Undesirable",
+        "name": "HVAC: General Liability",
+        "outcome": "flag",
+        "passage": "P16",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "HVAC",
+            "values": []
+          }
+        ],
+        "line": "commercial_auto",
+        "message": "Considered",
+        "name": "HVAC: Auto",
+        "outcome": "comment",
+        "passage": "P17",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "HVAC",
+            "values": []
+          }
+        ],
+        "line": "workers_compensation",
+        "message": "Considered",
+        "name": "HVAC: Workers Compensation",
+        "outcome": "comment",
+        "passage": "P18",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "HVAC",
+            "values": []
+          }
+        ],
+        "line": "excess",
+        "message": "N/A",
+        "name": "HVAC: Umbrella/Excess",
+        "outcome": "decline",
+        "passage": "P19",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "HVAC",
+            "values": []
+          }
+        ],
+        "line": "property",
+        "message": "Preferred",
+        "name": "HVAC: Property",
+        "outcome": "prefer",
+        "passage": "P20",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "submission",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "HVAC",
+            "values": []
+          }
+        ],
+        "line": "",
+        "message": "Synthetic example: refer for assessment.",
+        "name": "HVAC: Commentary",
+        "outcome": "comment",
+        "passage": "P21",
+        "rule_set": "Class commentary"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Golf Courses & Golf Facilities \u2013 Eagle 3SM",
+            "values": []
+          }
+        ],
+        "line": "general_liability",
+        "message": "N/A",
+        "name": "Golf Courses & Golf Facilities \u2013 Eagle 3SM: General Liability",
+        "outcome": "decline",
+        "passage": "P22",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Golf Courses & Golf Facilities \u2013 Eagle 3SM",
+            "values": []
+          }
+        ],
+        "line": "commercial_auto",
+        "message": "Considered",
+        "name": "Golf Courses & Golf Facilities \u2013 Eagle 3SM: Auto",
+        "outcome": "comment",
+        "passage": "P23",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Golf Courses & Golf Facilities \u2013 Eagle 3SM",
+            "values": []
+          }
+        ],
+        "line": "workers_compensation",
+        "message": "Preferred",
+        "name": "Golf Courses & Golf Facilities \u2013 Eagle 3SM: Workers Compensation",
+        "outcome": "prefer",
+        "passage": "P24",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Golf Courses & Golf Facilities \u2013 Eagle 3SM",
+            "values": []
+          }
+        ],
+        "line": "excess",
+        "message": "N/A",
+        "name": "Golf Courses & Golf Facilities \u2013 Eagle 3SM: Umbrella/Excess",
+        "outcome": "decline",
+        "passage": "P25",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Golf Courses & Golf Facilities \u2013 Eagle 3SM",
+            "values": []
+          }
+        ],
+        "line": "property",
+        "message": "Undesirable",
+        "name": "Golf Courses & Golf Facilities \u2013 Eagle 3SM: Property",
+        "outcome": "flag",
+        "passage": "P26",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "submission",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Golf Courses & Golf Facilities \u2013 Eagle 3SM",
+            "values": []
+          }
+        ],
+        "line": "",
+        "message": "Synthetic example: limited scope.",
+        "name": "Golf Courses & Golf Facilities \u2013 Eagle 3SM: Commentary",
+        "outcome": "comment",
+        "passage": "P27",
+        "rule_set": "Class commentary"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Hospitality (Non-Hotel/Restaurant)",
+            "values": []
+          }
+        ],
+        "line": "general_liability",
+        "message": "Undesirable",
+        "name": "Hospitality (Non-Hotel/Restaurant): General Liability",
+        "outcome": "flag",
+        "passage": "P28",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Hospitality (Non-Hotel/Restaurant)",
+            "values": []
+          }
+        ],
+        "line": "commercial_auto",
+        "message": "Preferred",
+        "name": "Hospitality (Non-Hotel/Restaurant): Auto",
+        "outcome": "prefer",
+        "passage": "P29",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Hospitality (Non-Hotel/Restaurant)",
+            "values": []
+          }
+        ],
+        "line": "workers_compensation",
+        "message": "Preferred",
+        "name": "Hospitality (Non-Hotel/Restaurant): Workers Compensation",
+        "outcome": "prefer",
+        "passage": "P30",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Hospitality (Non-Hotel/Restaurant)",
+            "values": []
+          }
+        ],
+        "line": "excess",
+        "message": "Considered",
+        "name": "Hospitality (Non-Hotel/Restaurant): Umbrella/Excess",
+        "outcome": "comment",
+        "passage": "P31",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Hospitality (Non-Hotel/Restaurant)",
+            "values": []
+          }
+        ],
+        "line": "property",
+        "message": "N/A",
+        "name": "Hospitality (Non-Hotel/Restaurant): Property",
+        "outcome": "decline",
+        "passage": "P32",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "submission",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Hospitality (Non-Hotel/Restaurant)",
+            "values": []
+          }
+        ],
+        "line": "",
+        "message": "Synthetic example: limited scope.",
+        "name": "Hospitality (Non-Hotel/Restaurant): Commentary",
+        "outcome": "comment",
+        "passage": "P33",
+        "rule_set": "Class commentary"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Restaurants",
+            "values": []
+          }
+        ],
+        "line": "general_liability",
+        "message": "N/A",
+        "name": "Restaurants: General Liability",
+        "outcome": "decline",
+        "passage": "P34",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Restaurants",
+            "values": []
+          }
+        ],
+        "line": "commercial_auto",
+        "message": "Considered",
+        "name": "Restaurants: Auto",
+        "outcome": "comment",
+        "passage": "P35",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Restaurants",
+            "values": []
+          }
+        ],
+        "line": "workers_compensation",
+        "message": "Considered",
+        "name": "Restaurants: Workers Compensation",
+        "outcome": "comment",
+        "passage": "P36",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Restaurants",
+            "values": []
+          }
+        ],
+        "line": "excess",
+        "message": "Preferred",
+        "name": "Restaurants: Umbrella/Excess",
+        "outcome": "prefer",
+        "passage": "P37",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Restaurants",
+            "values": []
+          }
+        ],
+        "line": "property",
+        "message": "Undesirable",
+        "name": "Restaurants: Property",
+        "outcome": "flag",
+        "passage": "P38",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "submission",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Restaurants",
+            "values": []
+          }
+        ],
+        "line": "",
+        "message": "Synthetic example: limited scope.",
+        "name": "Restaurants: Commentary",
+        "outcome": "comment",
+        "passage": "P39",
+        "rule_set": "Class commentary"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Insurance - Agents, Companies, etc.",
+            "values": []
+          }
+        ],
+        "line": "general_liability",
+        "message": "N/A",
+        "name": "Insurance - Agents, Companies, etc.: General Liability",
+        "outcome": "decline",
+        "passage": "P40",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Insurance - Agents, Companies, etc.",
+            "values": []
+          }
+        ],
+        "line": "commercial_auto",
+        "message": "Preferred",
+        "name": "Insurance - Agents, Companies, etc.: Auto",
+        "outcome": "prefer",
+        "passage": "P41",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Insurance - Agents, Companies, etc.",
+            "values": []
+          }
+        ],
+        "line": "workers_compensation",
+        "message": "Considered",
+        "name": "Insurance - Agents, Companies, etc.: Workers Compensation",
+        "outcome": "comment",
+        "passage": "P42",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Insurance - Agents, Companies, etc.",
+            "values": []
+          }
+        ],
+        "line": "excess",
+        "message": "N/A",
+        "name": "Insurance - Agents, Companies, etc.: Umbrella/Excess",
+        "outcome": "decline",
+        "passage": "P43",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Insurance - Agents, Companies, etc.",
+            "values": []
+          }
+        ],
+        "line": "property",
+        "message": "Preferred",
+        "name": "Insurance - Agents, Companies, etc.: Property",
+        "outcome": "prefer",
+        "passage": "P44",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "submission",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Insurance - Agents, Companies, etc.",
+            "values": []
+          }
+        ],
+        "line": "",
+        "message": "Synthetic example: refer for assessment.",
+        "name": "Insurance - Agents, Companies, etc.: Commentary",
+        "outcome": "comment",
+        "passage": "P45",
+        "rule_set": "Class commentary"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Security Brokers",
+            "values": []
+          }
+        ],
+        "line": "general_liability",
+        "message": "N/A",
+        "name": "Security Brokers: General Liability",
+        "outcome": "decline",
+        "passage": "P46",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Security Brokers",
+            "values": []
+          }
+        ],
+        "line": "commercial_auto",
+        "message": "Considered",
+        "name": "Security Brokers: Auto",
+        "outcome": "comment",
+        "passage": "P47",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Security Brokers",
+            "values": []
+          }
+        ],
+        "line": "workers_compensation",
+        "message": "Undesirable",
+        "name": "Security Brokers: Workers Compensation",
+        "outcome": "flag",
+        "passage": "P48",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Security Brokers",
+            "values": []
+          }
+        ],
+        "line": "excess",
+        "message": "Considered",
+        "name": "Security Brokers: Umbrella/Excess",
+        "outcome": "comment",
+        "passage": "P49",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Security Brokers",
+            "values": []
+          }
+        ],
+        "line": "property",
+        "message": "Preferred",
+        "name": "Security Brokers: Property",
+        "outcome": "prefer",
+        "passage": "P50",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "submission",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Security Brokers",
+            "values": []
+          }
+        ],
+        "line": "",
+        "message": "Synthetic example: limited scope.",
+        "name": "Security Brokers: Commentary",
+        "outcome": "comment",
+        "passage": "P51",
+        "rule_set": "Class commentary"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Trusts",
+            "values": []
+          }
+        ],
+        "line": "general_liability",
+        "message": "Considered",
+        "name": "Trusts: General Liability",
+        "outcome": "comment",
+        "passage": "P52",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Trusts",
+            "values": []
+          }
+        ],
+        "line": "commercial_auto",
+        "message": "N/A",
+        "name": "Trusts: Auto",
+        "outcome": "decline",
+        "passage": "P53",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Trusts",
+            "values": []
+          }
+        ],
+        "line": "workers_compensation",
+        "message": "N/A",
+        "name": "Trusts: Workers Compensation",
+        "outcome": "decline",
+        "passage": "P54",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Trusts",
+            "values": []
+          }
+        ],
+        "line": "excess",
+        "message": "N/A",
+        "name": "Trusts: Umbrella/Excess",
+        "outcome": "decline",
+        "passage": "P55",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Trusts",
+            "values": []
+          }
+        ],
+        "line": "property",
+        "message": "N/A",
+        "name": "Trusts: Property",
+        "outcome": "decline",
+        "passage": "P56",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "submission",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Trusts",
+            "values": []
+          }
+        ],
+        "line": "",
+        "message": "Synthetic example: restricted operations.",
+        "name": "Trusts: Commentary",
+        "outcome": "comment",
+        "passage": "P57",
+        "rule_set": "Class commentary"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Commercial Property Owners (Non-Residential)",
+            "values": []
+          }
+        ],
+        "line": "general_liability",
+        "message": "Preferred",
+        "name": "Commercial Property Owners (Non-Residential): General Liability",
+        "outcome": "prefer",
+        "passage": "P58",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Commercial Property Owners (Non-Residential)",
+            "values": []
+          }
+        ],
+        "line": "commercial_auto",
+        "message": "Considered",
+        "name": "Commercial Property Owners (Non-Residential): Auto",
+        "outcome": "comment",
+        "passage": "P59",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Commercial Property Owners (Non-Residential)",
+            "values": []
+          }
+        ],
+        "line": "workers_compensation",
+        "message": "Considered",
+        "name": "Commercial Property Owners (Non-Residential): Workers Compensation",
+        "outcome": "comment",
+        "passage": "P60",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Commercial Property Owners (Non-Residential)",
+            "values": []
+          }
+        ],
+        "line": "excess",
+        "message": "Preferred",
+        "name": "Commercial Property Owners (Non-Residential): Umbrella/Excess",
+        "outcome": "prefer",
+        "passage": "P61",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Commercial Property Owners (Non-Residential)",
+            "values": []
+          }
+        ],
+        "line": "property",
+        "message": "Preferred",
+        "name": "Commercial Property Owners (Non-Residential): Property",
+        "outcome": "prefer",
+        "passage": "P62",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "submission",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Commercial Property Owners (Non-Residential)",
+            "values": []
+          }
+        ],
+        "line": "",
+        "message": "Synthetic example: restricted operations.",
+        "name": "Commercial Property Owners (Non-Residential): Commentary",
+        "outcome": "comment",
+        "passage": "P63",
+        "rule_set": "Class commentary"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Habitational",
+            "values": []
+          }
+        ],
+        "line": "general_liability",
+        "message": "Preferred",
+        "name": "Habitational: General Liability",
+        "outcome": "prefer",
+        "passage": "P64",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Habitational",
+            "values": []
+          }
+        ],
+        "line": "commercial_auto",
+        "message": "Considered",
+        "name": "Habitational: Auto",
+        "outcome": "comment",
+        "passage": "P65",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Habitational",
+            "values": []
+          }
+        ],
+        "line": "workers_compensation",
+        "message": "Undesirable",
+        "name": "Habitational: Workers Compensation",
+        "outcome": "flag",
+        "passage": "P66",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Habitational",
+            "values": []
+          }
+        ],
+        "line": "excess",
+        "message": "Considered",
+        "name": "Habitational: Umbrella/Excess",
+        "outcome": "comment",
+        "passage": "P67",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Habitational",
+            "values": []
+          }
+        ],
+        "line": "property",
+        "message": "Preferred",
+        "name": "Habitational: Property",
+        "outcome": "prefer",
+        "passage": "P68",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "submission",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Habitational",
+            "values": []
+          }
+        ],
+        "line": "",
+        "message": "Synthetic example: routine review only.",
+        "name": "Habitational: Commentary",
+        "outcome": "comment",
+        "passage": "P69",
+        "rule_set": "Class commentary"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Real Estate Owners and Managers",
+            "values": []
+          }
+        ],
+        "line": "general_liability",
+        "message": "N/A",
+        "name": "Real Estate Owners and Managers: General Liability",
+        "outcome": "decline",
+        "passage": "P70",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Real Estate Owners and Managers",
+            "values": []
+          }
+        ],
+        "line": "commercial_auto",
+        "message": "Considered",
+        "name": "Real Estate Owners and Managers: Auto",
+        "outcome": "comment",
+        "passage": "P71",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Real Estate Owners and Managers",
+            "values": []
+          }
+        ],
+        "line": "workers_compensation",
+        "message": "N/A",
+        "name": "Real Estate Owners and Managers: Workers Compensation",
+        "outcome": "decline",
+        "passage": "P72",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Real Estate Owners and Managers",
+            "values": []
+          }
+        ],
+        "line": "excess",
+        "message": "Preferred",
+        "name": "Real Estate Owners and Managers: Umbrella/Excess",
+        "outcome": "prefer",
+        "passage": "P73",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Real Estate Owners and Managers",
+            "values": []
+          }
+        ],
+        "line": "property",
+        "message": "Considered",
+        "name": "Real Estate Owners and Managers: Property",
+        "outcome": "comment",
+        "passage": "P74",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "submission",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Real Estate Owners and Managers",
+            "values": []
+          }
+        ],
+        "line": "",
+        "message": "Synthetic example: refer for assessment.",
+        "name": "Real Estate Owners and Managers: Commentary",
+        "outcome": "comment",
+        "passage": "P75",
+        "rule_set": "Class commentary"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Auto and Truck Dealers",
+            "values": []
+          }
+        ],
+        "line": "general_liability",
+        "message": "Preferred",
+        "name": "Auto and Truck Dealers: General Liability",
+        "outcome": "prefer",
+        "passage": "P76",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Auto and Truck Dealers",
+            "values": []
+          }
+        ],
+        "line": "commercial_auto",
+        "message": "Undesirable",
+        "name": "Auto and Truck Dealers: Auto",
+        "outcome": "flag",
+        "passage": "P77",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Auto and Truck Dealers",
+            "values": []
+          }
+        ],
+        "line": "workers_compensation",
+        "message": "Undesirable",
+        "name": "Auto and Truck Dealers: Workers Compensation",
+        "outcome": "flag",
+        "passage": "P78",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Auto and Truck Dealers",
+            "values": []
+          }
+        ],
+        "line": "excess",
+        "message": "Preferred",
+        "name": "Auto and Truck Dealers: Umbrella/Excess",
+        "outcome": "prefer",
+        "passage": "P79",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Auto and Truck Dealers",
+            "values": []
+          }
+        ],
+        "line": "property",
+        "message": "N/A",
+        "name": "Auto and Truck Dealers: Property",
+        "outcome": "decline",
+        "passage": "P80",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "submission",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Auto and Truck Dealers",
+            "values": []
+          }
+        ],
+        "line": "",
+        "message": "Synthetic example: restricted operations.",
+        "name": "Auto and Truck Dealers: Commentary",
+        "outcome": "comment",
+        "passage": "P81",
+        "rule_set": "Class commentary"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Equipment and Party Rental",
+            "values": []
+          }
+        ],
+        "line": "general_liability",
+        "message": "Undesirable",
+        "name": "Equipment and Party Rental: General Liability",
+        "outcome": "flag",
+        "passage": "P82",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Equipment and Party Rental",
+            "values": []
+          }
+        ],
+        "line": "commercial_auto",
+        "message": "N/A",
+        "name": "Equipment and Party Rental: Auto",
+        "outcome": "decline",
+        "passage": "P83",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Equipment and Party Rental",
+            "values": []
+          }
+        ],
+        "line": "workers_compensation",
+        "message": "N/A",
+        "name": "Equipment and Party Rental: Workers Compensation",
+        "outcome": "decline",
+        "passage": "P84",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Equipment and Party Rental",
+            "values": []
+          }
+        ],
+        "line": "excess",
+        "message": "Preferred",
+        "name": "Equipment and Party Rental: Umbrella/Excess",
+        "outcome": "prefer",
+        "passage": "P85",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Equipment and Party Rental",
+            "values": []
+          }
+        ],
+        "line": "property",
+        "message": "Considered",
+        "name": "Equipment and Party Rental: Property",
+        "outcome": "comment",
+        "passage": "P86",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "submission",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Equipment and Party Rental",
+            "values": []
+          }
+        ],
+        "line": "",
+        "message": "Synthetic example: routine review only.",
+        "name": "Equipment and Party Rental: Commentary",
+        "outcome": "comment",
+        "passage": "P87",
+        "rule_set": "Class commentary"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Equipment Dealers",
+            "values": []
+          }
+        ],
+        "line": "general_liability",
+        "message": "N/A",
+        "name": "Equipment Dealers: General Liability",
+        "outcome": "decline",
+        "passage": "P88",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Equipment Dealers",
+            "values": []
+          }
+        ],
+        "line": "commercial_auto",
+        "message": "N/A",
+        "name": "Equipment Dealers: Auto",
+        "outcome": "decline",
+        "passage": "P89",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Equipment Dealers",
+            "values": []
+          }
+        ],
+        "line": "workers_compensation",
+        "message": "Preferred",
+        "name": "Equipment Dealers: Workers Compensation",
+        "outcome": "prefer",
+        "passage": "P90",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Equipment Dealers",
+            "values": []
+          }
+        ],
+        "line": "excess",
+        "message": "N/A",
+        "name": "Equipment Dealers: Umbrella/Excess",
+        "outcome": "decline",
+        "passage": "P91",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Equipment Dealers",
+            "values": []
+          }
+        ],
+        "line": "property",
+        "message": "Undesirable",
+        "name": "Equipment Dealers: Property",
+        "outcome": "flag",
+        "passage": "P92",
+        "rule_set": "Appetite grid"
+      },
+      {
+        "applies_to": "submission",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Equipment Dealers",
+            "values": []
+          }
+        ],
+        "line": "",
+        "message": "Synthetic example: routine review only.",
+        "name": "Equipment Dealers: Commentary",
+        "outcome": "comment",
+        "passage": "P93",
+        "rule_set": "Class commentary"
+      }
+    ],
+    "sic_codes": [
+      {
+        "description": "",
+        "industry_type": "Alarm contractors",
+        "sic_code": "2183"
+      },
+      {
+        "description": "",
+        "industry_type": "Alarm contractors",
+        "sic_code": "3209"
+      },
+      {
+        "description": "",
+        "industry_type": "Construction",
+        "sic_code": "5320"
+      },
+      {
+        "description": "",
+        "industry_type": "Construction",
+        "sic_code": "7025"
+      },
+      {
+        "description": "",
+        "industry_type": "Construction",
+        "sic_code": "5900"
+      },
+      {
+        "description": "",
+        "industry_type": "HVAC",
+        "sic_code": "5715"
+      },
+      {
+        "description": "",
+        "industry_type": "HVAC",
+        "sic_code": "4767"
+      },
+      {
+        "description": "",
+        "industry_type": "HVAC",
+        "sic_code": "7834"
+      },
+      {
+        "description": "",
+        "industry_type": "Golf Courses & Golf Facilities \u2013 Eagle 3SM",
+        "sic_code": "9463"
+      },
+      {
+        "description": "",
+        "industry_type": "Golf Courses & Golf Facilities \u2013 Eagle 3SM",
+        "sic_code": "4753"
+      },
+      {
+        "description": "",
+        "industry_type": "Golf Courses & Golf Facilities \u2013 Eagle 3SM",
+        "sic_code": "6811"
+      },
+      {
+        "description": "",
+        "industry_type": "Hospitality (Non-Hotel/Restaurant)",
+        "sic_code": "2785"
+      },
+      {
+        "description": "",
+        "industry_type": "Hospitality (Non-Hotel/Restaurant)",
+        "sic_code": "4056"
+      },
+      {
+        "description": "",
+        "industry_type": "Hospitality (Non-Hotel/Restaurant)",
+        "sic_code": "3330"
+      },
+      {
+        "description": "",
+        "industry_type": "Restaurants",
+        "sic_code": "7642"
+      },
+      {
+        "description": "",
+        "industry_type": "Restaurants",
+        "sic_code": "8819"
+      },
+      {
+        "description": "",
+        "industry_type": "Insurance - Agents, Companies, etc.",
+        "sic_code": "9328"
+      },
+      {
+        "description": "",
+        "industry_type": "Insurance - Agents, Companies, etc.",
+        "sic_code": "9550"
+      },
+      {
+        "description": "",
+        "industry_type": "Security Brokers",
+        "sic_code": "5351"
+      },
+      {
+        "description": "",
+        "industry_type": "Security Brokers",
+        "sic_code": "7787"
+      },
+      {
+        "description": "",
+        "industry_type": "Security Brokers",
+        "sic_code": "1044"
+      },
+      {
+        "description": "",
+        "industry_type": "Trusts",
+        "sic_code": "3776"
+      },
+      {
+        "description": "",
+        "industry_type": "Trusts",
+        "sic_code": "9975"
+      },
+      {
+        "description": "",
+        "industry_type": "Trusts",
+        "sic_code": "3194"
+      },
+      {
+        "description": "",
+        "industry_type": "Commercial Property Owners (Non-Residential)",
+        "sic_code": "5421"
+      },
+      {
+        "description": "",
+        "industry_type": "Commercial Property Owners (Non-Residential)",
+        "sic_code": "3049"
+      },
+      {
+        "description": "",
+        "industry_type": "Commercial Property Owners (Non-Residential)",
+        "sic_code": "5581"
+      },
+      {
+        "description": "",
+        "industry_type": "Habitational",
+        "sic_code": "6517"
+      },
+      {
+        "description": "",
+        "industry_type": "Habitational",
+        "sic_code": "3976"
+      },
+      {
+        "description": "",
+        "industry_type": "Real Estate Owners and Managers",
+        "sic_code": "3901"
+      },
+      {
+        "description": "",
+        "industry_type": "Real Estate Owners and Managers",
+        "sic_code": "8490"
+      },
+      {
+        "description": "",
+        "industry_type": "Real Estate Owners and Managers",
+        "sic_code": "8961"
+      },
+      {
+        "description": "",
+        "industry_type": "Auto and Truck Dealers",
+        "sic_code": "2467"
+      },
+      {
+        "description": "",
+        "industry_type": "Auto and Truck Dealers",
+        "sic_code": "0546"
+      },
+      {
+        "description": "",
+        "industry_type": "Auto and Truck Dealers",
+        "sic_code": "5921"
+      },
+      {
+        "description": "",
+        "industry_type": "Equipment and Party Rental",
+        "sic_code": "6017"
+      },
+      {
+        "description": "",
+        "industry_type": "Equipment and Party Rental",
+        "sic_code": "4472"
+      },
+      {
+        "description": "",
+        "industry_type": "Equipment Dealers",
+        "sic_code": "5442"
+      },
+      {
+        "description": "",
+        "industry_type": "Equipment Dealers",
+        "sic_code": "0723"
+      },
+      {
+        "description": "",
+        "industry_type": "Equipment Dealers",
+        "sic_code": "3212"
+      }
+    ]
+  },
+  "model": "claude-opus-5-5",
+  "prompt_version": "guide-draft-2",
+  "task": "guide.draft",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 3657,
+    "input_tokens": 5170,
+    "output_tokens": 14553
+  }
+}

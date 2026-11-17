@@ -13,6 +13,7 @@ export * from "./views";
 export * from "./contract";
 export * from "./config";
 export * from "./clearance";
+export * from "./guide";
 export * from "./triage";
 export * from "./handoff";
 
@@ -23,6 +24,7 @@ import { viewsApi } from "./views";
 import { contractApi } from "./contract";
 import { configApi } from "./config";
 import { clearanceApi } from "./clearance";
+import { guideApi } from "./guide";
 import { triageApi } from "./triage";
 import { handoffApi } from "./handoff";
 
@@ -34,6 +36,7 @@ export const api = {
   ...contractApi,
   ...configApi,
   ...clearanceApi,
+  ...guideApi,
   ...triageApi,
   ...handoffApi,
 };
