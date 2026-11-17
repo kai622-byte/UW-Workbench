@@ -26,6 +26,7 @@ from typing import Any
 
 from pydantic import ValidationError
 from sqlalchemy import func, select
+from sqlalchemy import text as sql
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -81,15 +82,29 @@ class NotADelivery(ValueError):
     """The request body is not a delivery in the published shape."""
 
 
+# The longest product version the delivery's record holds (`ingestion_delivery`).
+MAX_VERSION = 100
+
+
 def parse(raw: bytes) -> DeliveryIn:
     try:
-        return DeliveryIn.model_validate_json(raw)
+        payload = DeliveryIn.model_validate_json(raw)
     except ValidationError as exc:
         problems = "; ".join(
             f"{'.'.join(str(p) for p in error['loc']) or 'body'}: {error['msg']}"
             for error in exc.errors()[:10]
         )
         raise NotADelivery(f"Not a delivery in the published shape: {problems}") from exc
+    if payload.product_version is not None and len(payload.product_version) > MAX_VERSION:
+        raise NotADelivery(
+            f"Not a delivery in the published shape: product_version is longer than "
+            f"{MAX_VERSION} characters"
+        )
+    return payload
+
+
+class WrongProduct(ValueError):
+    """The delivery names a product other than the one its sender's key was issued for."""
 
 
 def _finding(code: str, severity: str, message: str, paths: list[str] | None = None) -> Finding:
@@ -104,6 +119,11 @@ def receive(db: Session, sender: IngestionSender, raw: bytes) -> tuple[Ingestion
     a repeat of the sender's `external_id` returns the first one, not taken in again.
     Raises NotADelivery, storing nothing, for a body that is not in the published shape."""
     payload = parse(raw)
+    if payload.product.strip().casefold() != sender.product.strip().casefold():
+        # Every value is recorded as delivered by `product`: a key speaks for one product.
+        raise WrongProduct(
+            f"This key was issued for {sender.product}; the delivery says {payload.product}"
+        )
     existing = _existing(db, sender, payload.external_id)
     if existing is not None:
         return existing, False
@@ -179,6 +199,14 @@ def land(
     """Land a stored delivery as a submission, as far as it will go. Does nothing to one
     that already has its submission. Whatever goes wrong is kept on the delivery as a
     failure, for a person to take in again; nothing half-written is left behind."""
+    # One organisation's submissions are opened one at a time, emails and deliveries alike,
+    # so two cannot take the same reference (the lock `app.intake.jobs` takes); and the
+    # delivery's row is locked, so two people taking it in at once land it once.
+    db.execute(
+        sql("SELECT pg_advisory_xact_lock(hashtext(:key))"),
+        {"key": f"intake:{delivery.organisation_id}"},
+    )
+    db.refresh(delivery, with_for_update=True)
     if delivery.submission_id is not None:
         return
     if payload is None:
@@ -192,27 +220,46 @@ def land(
         delivery.error = f"Landing the delivery failed: {type(exc).__name__}: {exc}"
         delivery.submission_id = None
         db.flush()
+        _log_outcome(db, delivery, "delivery.failed", delivery.error)
+
+
+def _log_outcome(db: Session, delivery: IngestionDelivery, action: str, why: str) -> None:
+    """A delivery that did not land: logged, so a later retry does not erase the record."""
+    activity.record(
+        db,
+        organisation_id=delivery.organisation_id,
+        action=action,
+        subject_type="ingestion_delivery",
+        subject_id=delivery.id,
+        summary=f"Delivery {delivery.external_id}: {why}",
+        actor_type=ActorType.SYSTEM,
+        actor_label=ACTOR,
+        details={"findings": [f.get("code") for f in delivery.findings]},
+    )
 
 
 def _match_broker(
     db: Session, organisation_id: uuid.UUID, email: str
 ) -> tuple[Broker | None, Producer | None]:
-    """The broker's contact, by the producer's address or else the broker's domain."""
+    """The broker's contact, by the producer's address or else the broker's domain. When
+    the address or domain fits more than one broker, none: a person chooses."""
     address = email.strip().lower()
-    producer = db.scalar(
+    producers = db.scalars(
         select(Producer).where(
             Producer.organisation_id == organisation_id, func.lower(Producer.email) == address
         )
-    )
-    if producer is not None:
-        return producer.broker, producer
+    ).all()
+    if len({p.broker_id for p in producers}) == 1:
+        return producers[0].broker, producers[0] if len(producers) == 1 else None
+    if producers:
+        return None, None
     domain = address.rpartition("@")[2]
-    broker = db.scalar(
+    brokers = db.scalars(
         select(Broker).where(
             Broker.organisation_id == organisation_id, func.lower(Broker.email_domain) == domain
         )
-    )
-    return broker, None
+    ).all()
+    return (brokers[0], None) if len(brokers) == 1 else (None, None)
 
 
 def _value(payload: DeliveryIn, path: str) -> Any:
@@ -250,14 +297,16 @@ def _land(
             _finding(
                 "unknown_broker",
                 "error",
-                f"{payload.broker.name} <{payload.broker.email}> is not a known broker contact",
+                f"{payload.broker.name} <{payload.broker.email}> is not a known broker contact, "
+                "or fits more than one broker",
             ).as_dict()
         ]
         delivery.error = (
-            f"Waiting for a person: {payload.broker.email} is not a known broker contact. "
-            "Choose the broker to take the delivery in."
+            f"Waiting for a person: {payload.broker.email} is not a known broker contact, "
+            "or fits more than one broker. Choose the broker to take the delivery in."
         )
         db.flush()
+        _log_outcome(db, delivery, "delivery.waiting", "waiting for a person to choose the broker")
         return
 
     # 2. The insured: without a name there is nothing to open a submission for.
@@ -283,6 +332,7 @@ def _land(
             "insured's name, under a new reference."
         )
         db.flush()
+        _log_outcome(db, delivery, "delivery.rejected", "rejected, as it names no insured")
         return
 
     submission = _open_submission(db, delivery, payload, broker, producer, name)
@@ -637,7 +687,10 @@ def take_in_again(
     db: Session, delivery: IngestionDelivery, user: User, broker: Broker | None = None
 ) -> None:
     """A person takes a waiting or failed delivery in again, naming the broker if the
-    delivery's contact is not known. Logged as theirs."""
+    delivery's contact is not known. Logged as theirs. Two people at once take it in once."""
+    db.refresh(delivery, with_for_update=True)
+    if delivery.submission_id is not None:
+        return
     activity.record(
         db,
         organisation_id=delivery.organisation_id,

@@ -275,7 +275,7 @@ def test_a_body_not_in_the_published_shape_is_refused_and_not_stored(
 def _small(external_id: str, email: str, values: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "external_id": external_id,
-        "product": "Ingestor",
+        "product": PRODUCT,
         "product_version": "2.1",
         "broker": {"name": "Somebody", "email": email},
         "values": values,
@@ -344,7 +344,7 @@ def test_an_unreadable_value_waits_for_a_person_with_the_reason(
         "coverage.excess.limit",
         "vehicles[0].vehicle_type",
     }
-    assert all(r["message"].startswith("Ingestor 2.1 delivered something") for r in reasons)
+    assert all(r["message"].startswith(f"{PRODUCT} 2.1 delivered something") for r in reasons)
     # The lines its values speak of; the excess line, as its limit was not read.
     assert submission.lines == ["commercial_auto", "excess"]
     assert submission.requested_coverage == {"excess": {"governing_state": "PA"}}
@@ -398,3 +398,34 @@ def test_the_seed_delivered_one_submission_in_each_line(db: Session) -> None:
     }
     # The later seed steps took them on from "extracted", like any other.
     assert all(s.stage != Stage.RECEIVED for s in submissions)
+
+
+def test_a_key_speaks_for_its_own_product_only(
+    client: TestClient, db: Session, key: str, batch: dict[str, Any]
+) -> None:
+    before = db.scalar(select(func.count()).select_from(IngestionDelivery))
+    body = {**batch["excess"], "product": "Another ingestor"}
+    response = _post(client, key, body)
+    assert response.status_code == 422
+    assert "issued for" in response.json()["detail"]
+    too_long = {**batch["excess"], "product_version": "9" * 101}
+    assert _post(client, key, too_long).status_code == 422
+    assert db.scalar(select(func.count()).select_from(IngestionDelivery)) == before
+
+
+def test_a_contact_that_fits_two_brokers_waits_for_a_person(
+    client: TestClient, db: Session, key: str
+) -> None:
+    from app.models import Broker
+
+    first, second = db.scalars(select(Broker).order_by(Broker.name).limit(2)).all()
+    second.email_domain = first.email_domain
+    db.flush()
+    body = _small(
+        "two-brokers-1",
+        f"somebody.new@{first.email_domain}",
+        [{"path": "insured.legal_name", "value": "Brackenholt Dairy Co"}],
+    )
+    out = _post(client, key, body).json()
+    assert out["status"] == "received" and out["submission_id"] is None
+    assert "more than one broker" in out["error"]

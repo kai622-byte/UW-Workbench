@@ -19,7 +19,7 @@ X-Workbench-Sender-Key: wbk_1a2b3c4d_...
 | `200 OK`, the first `DeliveryOut` | The same sender already delivered this `external_id`. Nothing is taken in twice, whatever the body says the second time |
 | `401` | No key, a key the workbench does not know, or a revoked key. Nothing is stored |
 | `413` | The body is larger than 40 MB |
-| `422` | The body is not a delivery in this shape (not JSON, or a required part is missing). Nothing is stored; `detail` says what is wrong |
+| `422` | The body is not a delivery in this shape (not JSON, a required part missing, a `product_version` over 100 characters), or it names a `product` other than the one its sender's key was issued for. Nothing is stored; `detail` says what is wrong |
 
 `DeliveryOut` is `id`, `external_id`, `product`, `product_version`, `received_at`, `status`, `findings`, `error`, `value_count` and `submission_id`. The `status` is one of:
 
@@ -35,9 +35,9 @@ X-Workbench-Sender-Key: wbk_1a2b3c4d_...
 | Part | Type | |
 |---|---|---|
 | `external_id` | text, 1 to 200 | The sender's own reference for the delivery. A repeat from the same sender is answered with the first result |
-| `product` | text, 1 to 200 | The product that read the documents. Every value is recorded as delivered by it |
+| `product` | text, 1 to 200 | The product that read the documents: the one the sender's key was issued for (letter case aside). Every value is recorded as delivered by it |
 | `product_version` | text or null | Its version, recorded with every value |
-| `broker` | `{ "name", "email" }` | The broker's contact. The email finds the broker: a known producer's address, or else the broker's email domain |
+| `broker` | `{ "name", "email" }` | The broker's contact. The email finds the broker: a known producer's address, or else the broker's email domain. If it finds none, or more than one broker, the delivery waits for a person |
 | `documents` | list, optional | The originals the product read, each `{ "name", "content_type", "content_base64" }`. Stored unchanged as the submission's documents. Names are unique within a delivery |
 | `values` | list | Each `{ "path", "value", "evidence"? }` |
 
@@ -53,7 +53,7 @@ Each value:
 - A value without evidence is stored, marked **unevidenced** ("No source given" on screen). The check of a quote against its page is the one check it cannot have.
 - A value that cannot be read as its field's type (`"five million"` for a limit), or a record the writer cannot store (a vehicle group with no count), is not stored. The delivery records why, and the submission waits for a person with the reason.
 - Loss-run claims are added up against their totals, a statement of values against its total, and the documents are compared with one another (the named insured, the carrier, the premises), as for an email's documents.
-- Every value becomes a proposed fact naming the delivery, the product and its version, and the document and page or cell if it gave one. A person confirms or corrects it on the review screen, as for any other value.
+- Every value of a record (the insured, the submission, a line's coverage, a location, building, claim, policy period or vehicle group, an added field) becomes a proposed fact naming the delivery, the product and its version, and the document and page or cell if it gave one. A person confirms or corrects it on the review screen, as for any other value. Values that exist only to be checked against (a statement of values' or a loss run's printed totals and headings, `sov.*` and `loss_run.*`) are used by the checks and not stored as facts, as with the built-in reader.
 
 `findings` lists what the checks found: each `{ "code", "severity", "message", "fields", "document" }`, where `document` is the delivered document the values came from, or null for values sent without one.
 

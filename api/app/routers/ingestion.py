@@ -49,12 +49,22 @@ async def deliver(
             "No valid sender key",
             headers={"WWW-Authenticate": keys.KEY_HEADER},
         )
-    raw = await request.body()
-    if len(raw) > deliveries.MAX_DELIVERY_BYTES:
-        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "The delivery is larger than 40 MB")
+    too_large = HTTPException(
+        status.HTTP_413_CONTENT_TOO_LARGE, "The delivery is larger than 40 MB"
+    )
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > deliveries.MAX_DELIVERY_BYTES:
+        raise too_large
+    # Read up to the limit and no further, whatever the headers said.
+    body = bytearray()
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > deliveries.MAX_DELIVERY_BYTES:
+            raise too_large
+    raw = bytes(body)
     try:
         delivery, created = deliveries.receive(db, sender, raw)
-    except deliveries.NotADelivery as exc:
+    except (deliveries.NotADelivery, deliveries.WrongProduct) as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     db.commit()
     if not created:

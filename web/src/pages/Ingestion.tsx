@@ -368,6 +368,9 @@ function DeliveriesSection() {
   const table = useDataTable({ columns, data: rows, url, defaultSort: "received_at" });
   const total = deliveries.data?.total;
 
+  // A sender writes its own reference and product: a spreadsheet must not read them as formulas.
+  const safe = (text: string) => (/^[=+\-@\t\r]/.test(text) ? `'${text}` : text);
+
   async function exportRows(): Promise<string[][]> {
     const all: DeliveryRow[] = [];
     for (let next = 1; ; next++) {
@@ -379,9 +382,9 @@ function DeliveriesSection() {
       ["Received", "Sender's reference", "Sender", "Product", "Status", "Values", "Failed checks", "Findings", "Submission"],
       ...all.map((r) => [
         r.received_at,
-        r.external_id,
-        r.sender_name,
-        product(r),
+        safe(r.external_id),
+        safe(r.sender_name),
+        safe(product(r)),
         STATUS_WORDS[r.status],
         String(r.value_count),
         String(problems(r)),
