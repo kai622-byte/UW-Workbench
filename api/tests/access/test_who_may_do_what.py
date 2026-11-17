@@ -220,16 +220,21 @@ def test_allowed_actions_match_the_rows(
     for prepare in PREPARES:
         prepare(db)
     headers = sign_in(USER_FOR_ROLE[role])
-    queue = client.get(
-        "/api/submissions",
-        headers=headers,
-        params={"unassigned": True, "tab": "arriving", "page_size": 200},
-    ).json()
-    # An action is offered only in its stage and state (a clearance flag open, say), so
-    # what is offered is gathered across the arriving submissions; on each, an action is
-    # allowed exactly to the row's roles.
+    items = [
+        item
+        for tab in ("arriving", "to_work")
+        for item in client.get(
+            "/api/submissions",
+            headers=headers,
+            params={"unassigned": True, "tab": tab, "page_size": 200},
+        ).json()["items"]
+    ]
+    # An action is offered only in its stage and state (a clearance flag open, a score
+    # that needs information, say), so what is offered is gathered across the arriving
+    # submissions and those to work; on each, an action is allowed exactly to the row's
+    # roles.
     offered: dict[str, dict[str, Any]] = {}
-    for item in queue["items"]:
+    for item in items:
         submission = client.get(f"/api/submissions/{item['id']}", headers=headers).json()
         for action in submission["allowed_actions"]:
             if action["name"] in offered:

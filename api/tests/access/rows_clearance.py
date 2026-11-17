@@ -43,12 +43,13 @@ ROWS = [
 
 def PREPARE(db: Session) -> None:
     """The seeded book has no submission that lacks the minimum to be cleared: take one
-    unassigned cleared submission back to extracted with no effective date, and run
-    clearance on it, so `clear_without_minimum` is offered."""
+    unassigned cleared (or, once triage's seed step ran, triaged) submission back to
+    extracted with no effective date, and run clearance on it, so
+    `clear_without_minimum` is offered."""
     submission = db.scalars(
         select(Submission)
         .where(
-            Submission.stage == Stage.CLEARED,
+            Submission.stage.in_((Stage.CLEARED, Stage.TRIAGED)),
             Submission.assigned_underwriter_id.is_(None),
             Submission.reference.startswith("SUB-"),
         )

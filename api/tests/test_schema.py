@@ -112,12 +112,16 @@ def test_seeded_fact_status_follows_the_stage(db: Session) -> None:
         .group_by(Submission.stage, Fact.status)
     ).all()
     by_stage = {(stage.value, status.value) for stage, status, _ in rows}
-    # The seeded book stops at "extracted", or "cleared" by clearance's own seed step:
-    # everything read is still proposed.
-    assert by_stage == {
-        ("received", "proposed"),
-        ("extracted", "proposed"),
-        ("cleared", "proposed"),
+    # The seeded book was read, cleared and triaged by each stage's own seed step, and
+    # nobody has reviewed a value: everything read is still proposed.
+    assert {status for _, status in by_stage} == {"proposed"}
+    assert {stage for stage, _ in by_stage} <= {
+        "received",
+        "extracted",
+        "cleared",
+        "triaged",
+        "in_review",
+        "declined",
     }
 
 

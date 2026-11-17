@@ -9,6 +9,9 @@ from app.models import Fact, IngestionDelivery, IngestionSender, Submission, Veh
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+# The stages the seeded open book's read submissions are in once the stage steps ran.
+READ_STAGES = (Stage.EXTRACTED, Stage.CLEARED, Stage.TRIAGED, Stage.IN_REVIEW)
+
 
 def _delivery(db: Session, submission: Submission) -> IngestionDelivery:
     sender = IngestionSender(
@@ -36,12 +39,10 @@ def _delivery(db: Session, submission: Submission) -> IngestionDelivery:
 
 
 def test_a_delivery_writes_auto_triage_fields_marked_unevidenced(db: Session) -> None:
-    # A read submission (extracted, or cleared by clearance) with no vehicles yet.
+    # A read submission (wherever the seed's stage steps left it) with no vehicles yet.
     submission = db.scalars(
         select(Submission)
-        .where(
-            Submission.stage.in_((Stage.EXTRACTED, Stage.CLEARED)), ~Submission.vehicle_groups.any()
-        )
+        .where(Submission.stage.in_(READ_STAGES), ~Submission.vehicle_groups.any())
         .order_by(Submission.reference)
     ).first()
     assert submission is not None
@@ -110,9 +111,7 @@ def test_a_delivery_fills_an_added_field_and_raises_its_conflicts(db: Session) -
     from app.models import CustomField
 
     submission = db.scalars(
-        select(Submission)
-        .where(Submission.stage.in_((Stage.EXTRACTED, Stage.CLEARED)))
-        .order_by(Submission.reference)
+        select(Submission).where(Submission.stage.in_(READ_STAGES)).order_by(Submission.reference)
     ).first()
     assert submission is not None
     db.add(

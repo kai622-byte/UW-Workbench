@@ -27,6 +27,7 @@ STEPS = (
     "history",  # the closed history, standing in for an outcome import
     "rules",  # the expected appetite rules, loaded and approved
     "clearance",  # clearance run on the extracted book
+    "triage",  # the profitability table, the first score settings, the book triaged
 )
 
 
