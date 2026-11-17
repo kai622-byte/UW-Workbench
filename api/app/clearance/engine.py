@@ -135,6 +135,7 @@ def run(db: Session, submission: Submission, user: User | None = None) -> None:
     _link_earlier(db, submission)
     _raise_flags(db, submission)
     _mark_renewal(db, submission)
+    _note_minimum(submission, missing_minimum(db, submission))
     clear_if_nothing_open(db, submission, user)
     db.flush()
 
@@ -396,10 +397,34 @@ def _days_apart(a: date | None, b: date | None) -> int | None:
     return abs((a - b).days)
 
 
+def incumbent_policy(submission: Submission, earlier: list[Submission]) -> Submission | None:
+    """The bound policy whose broker is the incumbent (contract A-P4): the same insured's
+    earlier submission that ended bound, shares a line with this one and expires within
+    60 days of its effective date; the closest if several."""
+    found = [
+        (apart, s)
+        for s in earlier
+        if s.stage == Stage.BOUND
+        and any(line in s.lines for line in submission.lines)
+        and (apart := _days_apart(s.expiration_date, submission.effective_date)) is not None
+        and apart <= RENEWAL_DAYS
+    ]
+    return min(found, key=lambda pair: (pair[0], str(pair[1].id)))[1] if found else None
+
+
+def _incumbent_basis(policy: Submission) -> dict[str, Any]:
+    return {
+        "incumbent_broker": policy.broker.name,
+        "incumbent_policy": policy.reference,
+        "incumbent_expires": policy.expiration_date.isoformat() if policy.expiration_date else None,
+    }
+
+
 def _clash(
-    submission: Submission, other: Submission
+    submission: Submission, other: Submission, incumbent: Submission | None = None
 ) -> tuple[ClearanceKind, dict[str, Any]] | None:
-    """Whether `other` (the same insured, received earlier) clashes with `submission`."""
+    """Whether `other` (the same insured, received earlier) clashes with `submission`.
+    `incumbent` is the bound policy whose broker is protected (contract A-C2), if any."""
     common = [line for line in submission.lines if line in other.lines]
     if not common:
         return None
@@ -425,15 +450,30 @@ def _clash(
         if recent and (apart is None or apart <= DUPLICATE_DAYS):
             return ClearanceKind.DUPLICATE, basis
         return None
+    if incumbent is not None and other.id == incumbent.id:
+        # Another broker on the incumbent's expiring policy: protected, a person decides.
+        return ClearanceKind.COMPETING_BROKER, {
+            **basis, "incumbent": "other", **_incumbent_basis(incumbent)
+        }  # fmt: skip
     if other.stage not in ENDED_STAGES:
+        # Between two open submissions the incumbent's broker is protected, whoever
+        # submitted first.
+        if incumbent is not None and incumbent.broker_id in (
+            submission.broker_id,
+            other.broker_id,
+        ):
+            side = "this" if incumbent.broker_id == submission.broker_id else "other"
+            basis = {**basis, "incumbent": side, **_incumbent_basis(incumbent)}
         return ClearanceKind.COMPETING_BROKER, basis
     return None
 
 
 def _raise_flags(db: Session, submission: Submission) -> None:
-    wanted: dict[tuple[ClearanceKind, uuid.UUID], dict[str, Any]] = {}
-    for other in same_insured_earlier(db, submission):
-        clash = _clash(submission, other)
+    wanted: dict[tuple[ClearanceKind, uuid.UUID | None], dict[str, Any]] = {}
+    earlier = same_insured_earlier(db, submission)
+    incumbent = incumbent_policy(submission, earlier)
+    for other in earlier:
+        clash = _clash(submission, other, incumbent)
         if clash is not None:
             wanted[(clash[0], other.id)] = clash[1]
     existing = [
@@ -446,6 +486,10 @@ def _raise_flags(db: Session, submission: Submission) -> None:
         key = (finding.kind, finding.other_submission_id)
         if finding.status == FindingStatus.OPEN and key not in wanted:
             _withdraw(db, submission, finding, "the submissions no longer clash")
+        elif finding.status == FindingStatus.OPEN:
+            now = wanted.get(key)
+            if now is not None and finding.basis != now:
+                finding.basis = now  # an open flag shows what clashes now
     for (kind, other_id), basis in wanted.items():
         if (kind, other_id) in have:
             continue
@@ -593,16 +637,78 @@ def _mark_renewal(db: Session, submission: Submission) -> None:
     db.flush()
 
 
-# -- 5. cleared ------------------------------------------------------------------------
+# -- 5. the qualifying submission (contract A-P1 to A-P3) ------------------------------
+
+NOT_QUALIFYING = "not_qualifying"
+# The submission's own values that decide whether it qualifies: a change runs clearance.
+QUALIFYING_FIELDS = frozenset({"effective_date", "lines"})
+
+
+def missing_minimum(db: Session, submission: Submission) -> list[str]:
+    """What a submission lacks to qualify for clearance, in words; empty if it qualifies.
+    A named insured and the lines count only when a source gave them (a fact): intake's
+    placeholder name and the line it assumes when the email names none do not."""
+    given = {
+        (row[0], row[1])
+        for row in db.execute(
+            select(Fact.subject_type, Fact.field).where(
+                Fact.organisation_id == submission.organisation_id,
+                Fact.submission_id == submission.id,
+                Fact.field.in_(("legal_name", "lines")),
+            )
+        ).all()
+    }
+    insured = submission.insured
+    missing = []
+    if ("insured", "legal_name") not in given or not (insured.legal_name or "").strip():
+        missing.append("named insured")
+    if not all((insured.street, insured.city, insured.state, insured.postal_code)):
+        missing.append("mailing address")
+    if submission.effective_date is None:
+        missing.append("effective date")
+    if ("submission", "lines") not in given or not submission.lines:
+        missing.append("lines stated by the broker")
+    return missing
+
+
+def _note_minimum(submission: Submission, missing: list[str]) -> None:
+    """Keep the `not_qualifying` attention item in step with what is missing."""
+    others = [a for a in submission.attention if a.get("code") != NOT_QUALIFYING]
+    if missing:
+        others.append(
+            {
+                "code": NOT_QUALIFYING,
+                "severity": "warning",
+                "message": "Not a qualifying submission: no " + ", no ".join(missing),
+                "fields": [],
+                "missing": missing,
+            }
+        )
+    if others != submission.attention:
+        submission.attention = others
+
+
+def qualifies(submission: Submission) -> bool:
+    """As clearance last found it (the attention item), without asking the database."""
+    return not any(a.get("code") == NOT_QUALIFYING for a in submission.attention)
+
+
+# -- 6. cleared ------------------------------------------------------------------------
 
 # The values clearance read, recorded when it completes (contract P19).
 _READS_INSURED = ("legal_name", "tax_id", "street", "city", "state", "postal_code")
 _READS_SUBMISSION = ("lines", "effective_date")
 
 
-def clear_if_nothing_open(db: Session, submission: Submission, user: User | None) -> bool:
-    """Move an extracted submission with no open flag to "cleared". True if it moved."""
+def clear_if_nothing_open(
+    db: Session, submission: Submission, user: User | None, without_minimum: str | None = None
+) -> bool:
+    """Move an extracted submission with no open flag to "cleared", if it qualifies or a
+    person clears it without the minimum (`without_minimum` is their reason). True if it
+    moved."""
     if submission.stage != Stage.EXTRACTED or open_findings(db, submission):
+        return False
+    if without_minimum is None and not qualifies(submission):
         return False
     resolved = db.scalar(
         select(func.count())
@@ -619,6 +725,8 @@ def clear_if_nothing_open(db: Session, submission: Submission, user: User | None
         if not resolved
         else f"{resolved} flag{'' if resolved == 1 else 's'} resolved by a person"
     )
+    if without_minimum is not None:
+        reason = f"without the minimum: {without_minimum}"
     moves.move_stage(db, submission, Stage.CLEARED, user=user, actor_label=ACTOR, reason=reason)
     reads = [("insured", submission.insured_id, f) for f in _READS_INSURED] + [
         ("submission", submission.id, f) for f in _READS_SUBMISSION
@@ -639,8 +747,13 @@ def on_stage(db: Session, submission: Submission, move: moves.Move) -> None:
 
 def on_facts(db: Session, submission: Submission, changes: list[decisions.FactChange]) -> None:
     """Listener (`FACT_LISTENERS`): run again when the insured's name, tax ID or address
-    changes, once the submission has been read."""
+    changes, or the effective date or lines (whether it qualifies), once it has been read."""
     if any(
-        c.subject_type == "insured" and c.field in MATCH_FIELDS and c.value_changed for c in changes
+        c.value_changed
+        and (
+            (c.subject_type == "insured" and c.field in MATCH_FIELDS)
+            or (c.subject_type == "submission" and c.field in QUALIFYING_FIELDS)
+        )
+        for c in changes
     ):
         run(db, submission)

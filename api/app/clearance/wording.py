@@ -85,6 +85,19 @@ def why(kind: ClearanceKind, basis: dict[str, Any], by_system: bool = False) -> 
         timing = "the same effective date"
     else:
         timing = f"effective dates {apart} day{'' if apart == 1 else 's'} apart"
+    if kind == ClearanceKind.COMPETING_BROKER and basis.get("incumbent"):
+        holder = basis.get("incumbent_broker")
+        new = (
+            basis.get("other_broker")
+            if basis.get("incumbent") == "this"
+            else basis.get("this_broker")
+        )
+        return (
+            f"Incumbent protected: {holder} holds the expiring policy"
+            f" {basis.get('incumbent_policy')} (expires {_date(basis.get('incumbent_expires'))});"
+            f" {new} has also submitted, {lines}. Displacing an incumbent needs a broker of"
+            " record letter"
+        )
     if kind == ClearanceKind.DUPLICATE:
         return (
             f"Duplicate: same insured, same broker ({basis.get('this_broker')}), {lines}, {timing}"
@@ -95,3 +108,25 @@ def why(kind: ClearanceKind, basis: dict[str, Any], by_system: bool = False) -> 
         f" (effective {_date(basis.get('this_effective'))}"
         f" and {_date(basis.get('other_effective'))})"
     )
+
+
+INCUMBENT_KEEPS = "Incumbent keeps the account"
+NEW_BROKER = "The new broker proceeds"
+
+
+def choices(
+    kind: ClearanceKind, basis: dict[str, Any], other_ended: bool
+) -> list[tuple[ClearanceResolution, str, Literal["this", "other"] | None]]:
+    """The ways to resolve a flag, labelled, with which submission each ends as blocked.
+    A submission that has already ended (a bound policy) is never ended again."""
+    found = []
+    for resolution, ends in CHOICES[kind]:
+        label = RESOLUTION_LABELS[resolution]
+        side = basis.get("incumbent") if kind == ClearanceKind.COMPETING_BROKER else None
+        if side and resolution != ClearanceResolution.CARRY_ON:
+            keeps = (side == "other") == (resolution == ClearanceResolution.THE_OTHER_PROCEEDS)
+            label = INCUMBENT_KEEPS if keeps else NEW_BROKER
+        found.append((resolution, label, None if ends == "other" and other_ended else ends))
+    # The incumbent's choice first.
+    found.sort(key=lambda c: 0 if c[1] == INCUMBENT_KEEPS else 1)
+    return found

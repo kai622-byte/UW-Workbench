@@ -71,7 +71,7 @@ class ClearanceOut(BaseModel):
     cleared_by: str | None
 
 
-ClearanceTab = Literal["waiting", "resolved", "cleared_today"]
+ClearanceTab = Literal["waiting", "not_qualifying", "resolved", "cleared_today"]
 ClearanceSort = Literal["waiting", "insured", "received"]
 
 
@@ -84,6 +84,10 @@ class ClearanceRowOut(BaseModel):
     cleared_at: datetime | None
     cleared_by: str | None
     how: str | None
+    # For a submission that does not qualify: what it lacks, and whether the person
+    # asking may clear it anyway.
+    missing: list[str] = []
+    can_clear: bool = False
 
 
 class ClearanceTabOut(BaseModel):
@@ -117,3 +121,7 @@ class RenewalIn(BaseModel):
     # Which earlier submission it renews; when omitted, the closest bound one, if any.
     renewal_of_submission_id: uuid.UUID | None = None
     reason: str | None = Field(default=None, max_length=4000)
+
+
+class ReasonIn(BaseModel):
+    reason: str = Field(min_length=1, max_length=4000)

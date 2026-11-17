@@ -22,7 +22,7 @@ import { Marked } from "@/components/ui/marks";
 import { api, type ClearanceQuery, type ClearanceRow, type ClearanceTab } from "@/lib/api";
 import { formatDateTime, formatDuration, label } from "@/lib/format";
 import { useUrlState } from "@/lib/url-state";
-import { Brief, ResolveForm } from "@/pages/submission/clearance";
+import { Brief, ClearWithoutMinimumForm, ResolveForm } from "@/pages/submission/clearance";
 
 const helper = columnHelper<ClearanceRow>();
 const NO_ROWS: ClearanceRow[] = [];
@@ -77,6 +77,27 @@ function WaitingWhy({ row }: { row: ClearanceRow }) {
   );
 }
 
+function NotQualifyingWhy({ row }: { row: ClearanceRow }) {
+  const queryClient = useQueryClient();
+  return (
+    <div className="max-w-md space-y-3">
+      <Marked kind="waiting">{row.how}</Marked>
+      {row.can_clear ? (
+        <ClearWithoutMinimumForm
+          submissionId={row.submission.id}
+          onCleared={() => {
+            void queryClient.invalidateQueries({ queryKey: ["clearance"] });
+            void queryClient.invalidateQueries({ queryKey: ["submission"] });
+            void queryClient.invalidateQueries({ queryKey: ["submissions"] });
+          }}
+        />
+      ) : (
+        <p className="text-xs text-faint">Cleared once these arrive, or by a person who may clear it anyway.</p>
+      )}
+    </div>
+  );
+}
+
 const COLUMNS = {
   waiting: helper.columns([
     thisSubmission,
@@ -89,6 +110,23 @@ const COLUMNS = {
     helper.accessor((row) => row.item?.raised_at ?? "", {
       id: "waiting",
       header: "Waiting",
+      sortDescFirst: true,
+      cell: ({ getValue }) => (
+        <span className="whitespace-nowrap tabular-nums">{formatDuration(getValue())}</span>
+      ),
+    }),
+    received,
+  ]),
+  not_qualifying: helper.columns([
+    thisSubmission,
+    helper.display({
+      id: "why",
+      header: "What is missing",
+      cell: ({ row }) => <NotQualifyingWhy row={row.original} />,
+    }),
+    helper.accessor((row) => row.submission.received_at, {
+      id: "waiting",
+      header: "Since received",
       sortDescFirst: true,
       cell: ({ getValue }) => (
         <span className="whitespace-nowrap tabular-nums">{formatDuration(getValue())}</span>
@@ -144,7 +182,14 @@ const COLUMNS = {
   ]),
 } satisfies Record<ClearanceTab, unknown>;
 
-const TABS: ClearanceTab[] = ["waiting", "resolved", "cleared_today"];
+/** The header's count, in the tab's own words. */
+function countWords(tab: ClearanceTab, total: number): string {
+  if (tab === "cleared_today") return `${total} cleared`;
+  const noun = tab === "not_qualifying" ? "submission" : "flag";
+  return `${total} ${noun}${total === 1 ? "" : "s"}`;
+}
+
+const TABS: ClearanceTab[] = ["waiting", "not_qualifying", "resolved", "cleared_today"];
 
 export function ClearancePage() {
   const url = useUrlState();
@@ -220,7 +265,7 @@ export function ClearancePage() {
       <header className="flex items-baseline justify-between gap-4">
         <h1 className="text-xl tracking-tight">Clearance</h1>
         <p className="text-muted-foreground" aria-live="polite">
-          {total === undefined ? "Loading…" : `${total} ${tab === "cleared_today" ? "cleared" : "flag"}${total === 1 || tab === "cleared_today" ? "" : "s"}`}
+          {total === undefined ? "Loading…" : countWords(tab, total)}
         </p>
       </header>
 

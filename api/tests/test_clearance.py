@@ -60,7 +60,12 @@ class Book:
         self.count = 0
 
     def insured(self, name: str, tax_id: str | None = None, street: str | None = None,
-                postal_code: str | None = None) -> Insured:  # fmt: skip
+                postal_code: str | None = None, address: bool = True) -> Insured:  # fmt: skip
+        """An insured with a mailing address of its own (so it qualifies), unless
+        `address` is False."""
+        self.count += 1
+        if address and street is None:
+            street, postal_code = f"{self.count * 7 + 100} Testing Way", f"3{self.count:04d}"
         insured = Insured(
             id=uuid.uuid4(),
             organisation_id=self.org.id,
@@ -85,6 +90,7 @@ class Book:
         received: datetime = NOW,
         stage: Stage = Stage.EXTRACTED,
         expiration: date | None = None,
+        stated_lines: bool = True,
         **facts: Any,
     ) -> Submission:
         self.count += 1
@@ -109,6 +115,8 @@ class Book:
             if value is None:
                 continue
             self.fact(submission, "insured", insured.id, field, value)
+        if stated_lines:
+            self.fact(submission, "submission", submission.id, "lines", list(lines))
         self.db.flush()
         self.db.refresh(submission)
         return submission
@@ -677,8 +685,10 @@ def test_the_renewal_topic_sets_earlier_values_beside_the_new_ones(
     # A value the earlier submission did not have is unknown there, not a change.
     sic = values["insured.sic_code"]
     assert sic["earlier"] is None and sic["now"] == "7011" and sic["differs"] is False
-    assert body["comparison"]["changed"] == 1
-    assert body["largest"] == ["insured.annual_revenue"]
+    # Revenue, and the lines (property added).
+    assert values["submission.lines"]["differs"] is True
+    assert body["comparison"]["changed"] == 2
+    assert body["largest"] == ["insured.annual_revenue", "submission.lines"]
 
 
 def test_a_person_clears_the_mark_and_the_system_leaves_it_cleared(
@@ -762,3 +772,185 @@ def test_the_seed_marks_the_planted_renewals(db: Session, dataset: Dataset) -> N
         assert submission.renewal_of_submission_id == source.planted_with
     marked = db.scalars(select(Submission).where(Submission.is_renewal)).all()
     assert {s.id for s in marked} <= {s.id for s in planted}
+
+
+# -- amendment 1: incumbent protection ---------------------------------------------------
+
+
+def _expiring(book: Book, broker: int = 0) -> tuple[Insured, Submission]:
+    """An insured whose policy, bound through `broker`, expires on 1 January 2027."""
+    insured = book.insured(_unique("Sablecroft Hotels"), f"00-{uuid.uuid4().int % 10**7:07d}")
+    policy = book.submission(
+        insured,
+        broker=broker,
+        received=NOW - timedelta(days=400),
+        effective=date(2026, 1, 1),
+        expiration=EFFECTIVE,
+        stage=Stage.BOUND,
+    )
+    return insured, policy
+
+
+def test_a_new_broker_on_an_expiring_policy_meets_the_incumbent(
+    client: TestClient, sign_in: SignIn, db: Session, book: Book
+) -> None:
+    insured, policy = _expiring(book, broker=0)
+    later = book.submission(insured, broker=1)
+    engine.run(db, later)
+    [finding] = _open(db, later)
+    assert finding.kind == ClearanceKind.COMPETING_BROKER
+    assert finding.other_submission_id == policy.id
+    assert finding.basis["incumbent"] == "other"
+    item = client.get(f"/api/submissions/{later.id}/clearance", headers=sign_in("priya")).json()[
+        "findings"
+    ][0]
+    assert item["why"].startswith(f"Incumbent protected: {book.brokers[0].name} holds")
+    assert "broker of record letter" in item["why"]
+    labels = [c["label"] for c in item["choices"]]
+    assert labels[0] == "Incumbent keeps the account"
+    # The bound policy is never ended again: the new broker proceeding blocks nothing.
+    assert {c["label"]: c["ends"] for c in item["choices"]} == {
+        "Incumbent keeps the account": "this",
+        "The new broker proceeds": None,
+        "Carry on": None,
+    }
+    response = _resolve(client, sign_in("priya"), later, "the_other_proceeds")
+    assert response.status_code == 200, response.text
+    assert response.json()["stage"] == Stage.BLOCKED.value
+    db.refresh(policy)
+    assert policy.stage == Stage.BOUND
+
+
+def test_the_incumbent_is_protected_although_it_submitted_second(
+    client: TestClient, sign_in: SignIn, db: Session, book: Book
+) -> None:
+    insured, _ = _expiring(book, broker=0)
+    first = book.submission(insured, broker=1, received=NOW - timedelta(days=3),
+                            stage=Stage.CLEARED)  # fmt: skip
+    incumbents = book.submission(insured, broker=0)
+    engine.run(db, incumbents)
+    [finding] = _open(db, incumbents)
+    assert finding.other_submission_id == first.id
+    assert finding.basis["incumbent"] == "this"
+    item = client.get(
+        f"/api/submissions/{incumbents.id}/clearance", headers=sign_in("priya")
+    ).json()["findings"][0]
+    keeps = next(c for c in item["choices"] if c["label"] == "Incumbent keeps the account")
+    assert (keeps["resolution"], keeps["ends"]) == ("this_one_proceeds", "other")
+    response = _resolve(client, sign_in("priya"), incumbents, "this_one_proceeds")
+    assert response.status_code == 200, response.text
+    db.refresh(first)
+    assert first.stage == Stage.BLOCKED
+    assert incumbents.stage == Stage.CLEARED
+
+
+def test_a_policy_expiring_far_from_the_new_term_has_no_incumbent(db: Session, book: Book) -> None:
+    insured, _ = _expiring(book, broker=0)
+    later = book.submission(insured, broker=1, effective=date(2027, 6, 1))
+    engine.run(db, later)
+    assert _findings(db, later) == []
+
+
+# -- amendment 1: the qualifying submission -----------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "lacks", ["effective date", "mailing address", "lines stated by the broker"]
+)
+def test_a_submission_without_the_minimum_is_held_until_it_arrives(
+    db: Session, book: Book, lacks: str
+) -> None:
+    insured = book.insured(_unique("Wrenmoor Bakeries"), address=lacks != "mailing address")
+    submission = book.submission(
+        insured,
+        effective=None if lacks == "effective date" else date(2027, 1, 1),
+        stated_lines=lacks != "lines stated by the broker",
+    )
+    engine.run(db, submission)
+    assert submission.stage == Stage.EXTRACTED
+    [note] = [a for a in submission.attention if a["code"] == "not_qualifying"]
+    assert note["missing"] == [lacks]
+    assert "clear_without_minimum" in {a.name for s in workflow.STAGES for a in s(submission)}
+
+    # The value arrives; clearance runs again on it and clears.
+    if lacks == "effective date":
+        submission.effective_date = date(2027, 1, 1)
+        field = "effective_date"
+    elif lacks == "mailing address":
+        insured.street, insured.city, insured.state, insured.postal_code = (
+            "9 Arrival Rd", "Testville", "GA", "30999",
+        )  # fmt: skip
+        field = "street"
+    else:
+        book.fact(submission, "submission", submission.id, "lines", ["general_liability"])
+        field = "lines"
+    db.flush()
+    subject = "insured" if field == "street" else "submission"
+    engine.on_facts(db, submission, [decisions.FactChange(
+        subject, submission.id, field, None, "x", "proposed", True)])  # fmt: skip
+    assert submission.stage.value == "cleared"  # moved by the listener above
+    assert not [a for a in submission.attention if a["code"] == "not_qualifying"]
+
+
+def test_a_person_clears_without_the_minimum_with_a_reason(
+    client: TestClient, sign_in: SignIn, db: Session, book: Book
+) -> None:
+    submission = book.submission(book.insured(_unique("Wrenmoor Bakeries")), effective=None)
+    engine.run(db, submission)
+    url = f"/api/submissions/{submission.id}/clearance/clear-without-minimum"
+    assert client.post(url, headers=sign_in("priya"), json={"reason": ""}).status_code == 422
+    assert client.post(url, headers=sign_in("ignatius"), json={"reason": "x"}).status_code == 403
+    response = client.post(
+        url, headers=sign_in("priya"), json={"reason": "Broker confirmed by phone"}
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["stage"] == Stage.CLEARED.value
+    event = db.scalars(
+        select(ActivityEvent).where(
+            ActivityEvent.submission_id == submission.id,
+            ActivityEvent.action == "clearance.cleared_without_minimum",
+        )
+    ).one()
+    assert event.details == {"missing": ["effective date"], "reason": "Broker confirmed by phone"}
+    moved = db.scalars(
+        select(ActivityEvent).where(
+            ActivityEvent.submission_id == submission.id,
+            ActivityEvent.action == "submission.stage_changed",
+        )
+    ).one()
+    assert moved.details["reason"] == "without the minimum: Broker confirmed by phone"
+    # The decision rests on the missing value: when it arrives, the decision is flagged.
+    basis = db.scalars(
+        select(DecisionBasis).where(DecisionBasis.submission_id == submission.id)
+    ).one()
+    [read] = [r for r in basis.facts if r["field"] == "effective_date"]
+    assert read["value"] is None
+
+
+def test_clearing_without_the_minimum_is_not_offered_with_a_flag_open(
+    db: Session, book: Book
+) -> None:
+    _, later = _pair(book, "duplicate")
+    later.effective_date = None
+    db.flush()
+    engine.run(db, later)
+    names = {a.name for s in workflow.STAGES for a in s(later)}
+    assert "resolve_clearance" in names and "clear_without_minimum" not in names
+
+
+def test_the_not_qualifying_tab_lists_what_is_missing(
+    client: TestClient, sign_in: SignIn, db: Session, book: Book
+) -> None:
+    submission = book.submission(book.insured(_unique("Wrenmoor Bakeries")), effective=None)
+    engine.run(db, submission)
+    body = client.get(
+        "/api/clearance", headers=sign_in("priya"), params={"tab": "not_qualifying"}
+    ).json()
+    tabs = {t["key"]: t["count"] for t in body["tabs"]}
+    assert tabs["not_qualifying"] == body["total"] == 1
+    [row] = body["items"]
+    assert row["missing"] == ["effective date"] and row["can_clear"] is True
+    reader = client.get(
+        "/api/clearance", headers=sign_in("ignatius"), params={"tab": "not_qualifying"}
+    ).json()
+    assert reader["items"][0]["can_clear"] is False

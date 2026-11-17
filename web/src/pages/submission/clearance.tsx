@@ -47,7 +47,7 @@ export function Brief({ submission: b, link = true }: { submission: SubmissionBr
         {b.reference} · {b.broker_name} · {b.lines.map(label).join(", ")}
       </p>
       <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        Effective {formatDate(b.effective_date)}
+        Effective {b.effective_date ? formatDate(b.effective_date) : "unknown"}
         <StageBadge stage={b.stage} label={b.stage_label} />
       </p>
     </div>
@@ -117,6 +117,47 @@ export function ResolveForm({
         </p>
       )}
       {resolve.isError && <Notice kind="failed">{resolve.error.message}</Notice>}
+    </div>
+  );
+}
+
+/** Clear a submission that lacks the minimum, with the reason it needs. */
+export function ClearWithoutMinimumForm({
+  submissionId,
+  onCleared,
+}: {
+  submissionId: string;
+  onCleared: (updated: SubmissionDetail) => void;
+}) {
+  const [reason, setReason] = useState("");
+  const clear = useMutation({
+    mutationFn: () => api.clearWithoutMinimum(submissionId, reason.trim()),
+    onSuccess: onCleared,
+  });
+  return (
+    <div role="group" aria-label="Clear without the minimum" className="space-y-2">
+      <label className="block text-xs">
+        <span className="mb-1 block text-faint">Reason (required)</span>
+        <Input
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+          placeholder="Why clear it without the minimum"
+          maxLength={4000}
+        />
+      </label>
+      <div className="flex items-center gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={!reason.trim() || clear.isPending}
+          onClick={() => clear.mutate()}
+        >
+          Clear without the minimum
+        </Button>
+        {clear.isPending && <Working>Saving</Working>}
+      </div>
+      {clear.isError && <Notice kind="failed">{clear.error.message}</Notice>}
     </div>
   );
 }
@@ -199,7 +240,7 @@ function Flag({ item, canResolve, onResolved }: {
   );
 }
 
-export function ClearanceTopic({ submission: s, onChanged }: PanelProps) {
+export function ClearanceTopic({ submission: s, can, onChanged }: PanelProps) {
   const clearance = useQuery(clearanceQuery(s.id));
   const refresh = useRefresh(s.id, onChanged);
   if (clearance.isPending) return <Working>Loading clearance…</Working>;
@@ -207,6 +248,8 @@ export function ClearanceTopic({ submission: s, onChanged }: PanelProps) {
   const c = clearance.data;
   const open = c.findings.filter((f) => f.finding.status === "open");
   const resolved = c.findings.filter((f) => f.finding.status !== "open");
+  // What the submission lacks to be cleared, as clearance last found it.
+  const notQualifying = s.stage === "extracted" ? s.attention.find((a) => a.code === "not_qualifying") : undefined;
   return (
     <div className="space-y-4">
       <Card>
@@ -219,6 +262,14 @@ export function ClearanceTopic({ submission: s, onChanged }: PanelProps) {
           )}
         </CardHeader>
         <CardContent className="space-y-4">
+          {notQualifying && (
+            <div className="space-y-3 border-b pb-4">
+              <Notice kind="waiting">{notQualifying.message}. It is cleared once these arrive.</Notice>
+              {can("clear_without_minimum") && (
+                <ClearWithoutMinimumForm submissionId={s.id} onCleared={refresh} />
+              )}
+            </div>
+          )}
           {s.stage === "received" ? (
             <p className="text-muted-foreground">Clearance runs once the documents have been read.</p>
           ) : c.findings.length === 0 ? (
@@ -508,7 +559,12 @@ export const CLEARANCE_TOPICS: Topic[] = [
     key: "clearance",
     label: "Clearance",
     content: ClearanceTopic,
-    attention: (s) => (offered(s, "resolve_clearance") ? "Flag to resolve" : null),
+    attention: (s) =>
+      offered(s, "resolve_clearance")
+        ? "Flag to resolve"
+        : offered(s, "clear_without_minimum")
+          ? "Not qualifying"
+          : null,
   },
   {
     key: "renewal",

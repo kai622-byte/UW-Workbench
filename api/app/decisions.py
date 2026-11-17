@@ -41,7 +41,12 @@ DECISION_LABELS = {
 
 # Attention items that are not the checks' own, so intake keeps them when it rewrites
 # the checks' findings on a submission.
-KEPT_ATTENTION = {"decision_may_not_hold", "listener_failed", "delivery_conflict"}
+KEPT_ATTENTION = {
+    "decision_may_not_hold",
+    "listener_failed",
+    "delivery_conflict",
+    "not_qualifying",  # m2a-clearance: what a submission lacks to be cleared
+}
 
 
 @dataclass(frozen=True)

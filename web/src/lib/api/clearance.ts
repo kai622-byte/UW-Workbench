@@ -51,7 +51,7 @@ export interface SubmissionClearance {
   cleared_by: string | null;
 }
 
-export type ClearanceTab = "waiting" | "resolved" | "cleared_today";
+export type ClearanceTab = "waiting" | "not_qualifying" | "resolved" | "cleared_today";
 
 export interface ClearanceRow {
   key: string;
@@ -60,6 +60,9 @@ export interface ClearanceRow {
   cleared_at: string | null;
   cleared_by: string | null;
   how: string | null;
+  /** For a submission that does not qualify: what it lacks, and whether you may clear it anyway. */
+  missing: string[];
+  can_clear: boolean;
 }
 
 export interface ClearancePage {
@@ -97,6 +100,8 @@ export const clearanceApi = {
   clearance: (id: string) => request<SubmissionClearance>(`/submissions/${id}/clearance`),
   resolveClearance: (id: string, findingId: string, resolution: ClearanceResolution, reason: string) =>
     post<SubmissionDetail>(`/submissions/${id}/clearance/${findingId}/resolve`, { resolution, reason }),
+  clearWithoutMinimum: (id: string, reason: string) =>
+    post<SubmissionDetail>(`/submissions/${id}/clearance/clear-without-minimum`, { reason }),
   renewal: (id: string) => request<Renewal>(`/submissions/${id}/renewal`),
   setRenewal: (
     id: string,

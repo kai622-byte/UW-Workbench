@@ -32,6 +32,12 @@ RESOLVE = Action(
     Permission.CLEARANCE_RESOLVE,
     needs_person=True,
 )
+CLEAR_WITHOUT_MINIMUM = Action(
+    "clear_without_minimum",
+    "Clear without the minimum, with a reason",
+    Permission.CLEARANCE_RESOLVE,
+    needs_person=True,
+)
 SET_RENEWAL = Action(
     "set_renewal", "Mark or unmark as a renewal", Permission.CLEARANCE_RESOLVE, needs_person=True
 )
@@ -68,8 +74,14 @@ def _has_open_flag(submission: Submission) -> bool:
 
 def actions(submission: Submission) -> list[Action]:
     found = []
-    if submission.stage in _RESOLVABLE and _has_open_flag(submission):
+    from app.clearance import engine
+
+    open_flag = submission.stage in _RESOLVABLE and _has_open_flag(submission)
+    if open_flag:
         found.append(RESOLVE)
+    # Not qualifying and nothing else in the way (contract amendment 1, A-P3).
+    if submission.stage == Stage.EXTRACTED and not open_flag and not engine.qualifies(submission):
+        found.append(CLEAR_WITHOUT_MINIMUM)
     if submission.stage in _RENEWAL_STAGES:
         found.append(SET_RENEWAL)
     return found
@@ -128,10 +140,14 @@ def resolve_clearance(
         # Checked as it stands now, under a lock: it may have moved on since the flag.
         db.execute(select(Submission.id).where(Submission.id == other.id).with_for_update())
         db.refresh(other)
+    # The incumbent keeps the account against its own bound policy (contract A-C2):
+    # "the other proceeds" stands although that policy has ended.
+    incumbent_is_other = finding.basis.get("incumbent") == "other"
     if (
         resolution == ClearanceResolution.THE_OTHER_PROCEEDS
         and other is not None
         and other.stage in ENDED_STAGES
+        and not incumbent_is_other
     ):
         raise Refused(
             f"{other.reference} has ended ({other.stage.value.replace('_', ' ')}):"
@@ -254,4 +270,28 @@ def set_renewal(
             **({"reason": reason} if reason else {}),
         },
     )
+    db.flush()
+
+
+def clear_without_minimum(db: Session, submission: Submission, reason: str, user: User) -> None:
+    """Clear a submission that lacks the minimum, as `user`, with a reason (contract
+    amendment 1, A-P3). Raises `Refused`."""
+    from app.clearance import engine
+
+    reason = reason.strip()
+    if not reason:
+        raise Refused("A reason is required")
+    missing = engine.missing_minimum(db, submission)
+    if not missing:
+        raise Refused("This submission qualifies: it is cleared without an override")
+    _log(
+        db,
+        submission,
+        user,
+        "clearance.cleared_without_minimum",
+        f"Cleared without the minimum (no {', no '.join(missing)}): {reason}",
+        {"missing": missing, "reason": reason},
+    )
+    if not engine.clear_if_nothing_open(db, submission, user, without_minimum=reason):
+        raise Refused("A clearance flag is still open: resolve it first")
     db.flush()

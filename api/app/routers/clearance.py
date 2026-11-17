@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session, aliased
 from app import workflow
 from app.auth.deps import DbSession, require
 from app.auth.permissions import Permission
-from app.clearance import renewal, wording
+from app.clearance import engine, renewal, wording
 from app.clearance.schemas import (
     ChoiceOut,
     ClearanceOut,
@@ -26,6 +26,7 @@ from app.clearance.schemas import (
     EarlierSubmissionOut,
     FindingItemOut,
     OtherInsuredOut,
+    ReasonIn,
     RenewalIn,
     RenewalOut,
     SubmissionBrief,
@@ -42,7 +43,7 @@ from app.models import (
 from app.routers.submissions import get_submission_or_404, submission_detail
 from app.schemas import ClearanceFindingOut, ClearanceResolutionIn, SubmissionDetail, UserSummary
 from app.workflow import clearance as clearance_actions
-from app.workflow.core import OPEN_STAGES
+from app.workflow.core import ENDED_STAGES, OPEN_STAGES
 
 router = APIRouter(tags=["clearance"])
 
@@ -51,6 +52,7 @@ Resolver = Annotated[User, Depends(require(Permission.CLEARANCE_RESOLVE))]
 
 TAB_LABELS: dict[str, str] = {
     "waiting": "Waiting on a person",
+    "not_qualifying": "Not qualifying",
     "resolved": "Resolved",
     "cleared_today": "Cleared today",
 }
@@ -106,6 +108,9 @@ def _item(
     )
     open_ = finding.status == FindingStatus.OPEN
     kind = ClearanceKind(finding.kind)
+    labelled = wording.choices(
+        kind, finding.basis, other_ended=other is not None and other.stage in ENDED_STAGES
+    )
     by_system = finding.status == FindingStatus.RESOLVED and resolver is None
     out = ClearanceFindingOut.model_validate(finding)
     out.resolved_by = UserSummary.model_validate(resolver) if resolver else None
@@ -123,13 +128,10 @@ def _item(
         )
         if other_insured
         else None,
-        choices=[
-            ChoiceOut(resolution=r, label=wording.RESOLUTION_LABELS[r], ends=ends)
-            for r, ends in wording.CHOICES[kind]
-        ]
+        choices=[ChoiceOut(resolution=r, label=label, ends=ends) for r, label, ends in labelled]
         if finding.status == FindingStatus.OPEN
         else [],
-        resolution_label=wording.RESOLUTION_LABELS[finding.resolution]
+        resolution_label=next((label for r, label, _ in labelled if r == finding.resolution), None)
         if finding.resolution
         else None,
         # Whether the person asking may resolve it now, as `allowed_actions` would say.
@@ -205,6 +207,25 @@ def _cleared_query(organisation_id: uuid.UUID, q: str | None) -> Any:
     return query
 
 
+def _not_qualifying_query(organisation_id: uuid.UUID, q: str | None) -> Any:
+    """Extracted submissions that lack the minimum to be cleared (contract A-P2)."""
+    query = (
+        select(Submission)
+        .join(Insured, Insured.id == Submission.insured_id)
+        .where(
+            Submission.organisation_id == organisation_id,
+            Submission.stage == Stage.EXTRACTED,
+            Submission.attention.contains([{"code": engine.NOT_QUALIFYING}]),
+        )
+    )
+    if q and q.strip():
+        pattern = f"%{q.strip()}%"
+        query = query.where(
+            or_(Insured.legal_name.ilike(pattern), Submission.reference.ilike(pattern))
+        )
+    return query
+
+
 def _count(db: Session, query: Any) -> int:
     return db.scalar(select(func.count()).select_from(query.subquery())) or 0
 
@@ -227,6 +248,11 @@ def clearance_queue(
         ClearanceTabOut(key=key, label=label, count=_count(db, query))
         for key, label, query in (
             ("waiting", TAB_LABELS["waiting"], _findings_query(org, "waiting", q)),
+            (
+                "not_qualifying",
+                TAB_LABELS["not_qualifying"],
+                _not_qualifying_query(org, q),
+            ),
             ("resolved", TAB_LABELS["resolved"], _findings_query(org, "resolved", q)),
             ("cleared_today", TAB_LABELS["cleared_today"], _cleared_query(org, q)),
         )
@@ -237,6 +263,9 @@ def clearance_queue(
     if tab == "cleared_today":
         query = _cleared_query(org, q)
         when = ActivityEvent.occurred_at
+    elif tab == "not_qualifying":
+        query = _not_qualifying_query(org, q)
+        when = Submission.stage_entered_at
     else:
         query = _findings_query(org, tab, q)
         when = ClearanceFinding.created_at if tab == "waiting" else ClearanceFinding.resolved_at
@@ -255,7 +284,27 @@ def clearance_queue(
         .limit(page_size)
         .offset((page - 1) * page_size)
     ).all()
-    if tab == "cleared_today":
+    if tab == "not_qualifying":
+        for submission in found:
+            note: dict[str, Any] = next(
+                (a for a in submission.attention if a.get("code") == engine.NOT_QUALIFYING), {}
+            )
+            rows.append(
+                ClearanceRowOut(
+                    key=str(submission.id),
+                    submission=brief(submission),
+                    item=None,
+                    cleared_at=None,
+                    cleared_by=None,
+                    how=note.get("message"),
+                    missing=list(note.get("missing") or []),
+                    can_clear=workflow.ensure_allowed(
+                        submission, user, clearance_actions.CLEAR_WITHOUT_MINIMUM
+                    )
+                    is None,
+                )
+            )
+    elif tab == "cleared_today":
         for event in found:
             submission = db.get_one(Submission, event.submission_id)
             rows.append(
@@ -444,6 +493,25 @@ def put_renewal(
         clearance_actions.set_renewal(
             db, submission, body.is_renewal, renewal_of, body.reason, user
         )
+    except clearance_actions.Refused as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+    db.flush()
+    return submission_detail(db, user, submission)
+
+
+@router.post("/submissions/{submission_id}/clearance/clear-without-minimum")
+def clear_without_minimum(
+    db: DbSession, user: Resolver, submission_id: uuid.UUID, body: ReasonIn
+) -> SubmissionDetail:
+    """Clear a submission that lacks the minimum (contract amendment 1, A-P3), with a reason."""
+    submission = get_submission_or_404(db, user, submission_id)
+    _lock(db, user, {submission.id})
+    db.refresh(submission)
+    refused = workflow.ensure_allowed(submission, user, clearance_actions.CLEAR_WITHOUT_MINIMUM)
+    if refused is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, refused)
+    try:
+        clearance_actions.clear_without_minimum(db, submission, body.reason, user)
     except clearance_actions.Refused as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     db.flush()

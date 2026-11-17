@@ -82,16 +82,14 @@ def _values(db: Session, submission: Submission) -> dict[tuple[str, str], _Value
         found = select(Document.id, Document.filename).where(
             Document.organisation_id == submission.organisation_id, Document.id.in_(document_ids)
         )
-        documents = dict(db.execute(found).tuples().all())
+        documents = {row[0]: row[1] for row in db.execute(found).all()}
     people = (
         dict(
             db.execute(
                 select(User.id, User.name).where(
                     User.organisation_id == submission.organisation_id, User.id.in_(user_ids)
                 )
-            )
-            .tuples()
-            .all()
+            ).all()
         )
         if user_ids
         else {}
