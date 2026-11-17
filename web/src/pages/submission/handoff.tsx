@@ -313,8 +313,12 @@ function HandOff({ submission: s, onChanged }: Pick<PanelProps, "submission" | "
   );
 }
 
+// How long to keep asking for recommendations that should follow the move to review.
+const EXPECT_FOR_MS = 20_000;
+
 function EndorsementsPanel({ submission: s, can, onChanged }: PanelProps) {
   const queryClient = useQueryClient();
+  const [openedAt] = useState(() => Date.now());
   const handoff = useQuery({
     queryKey: handoffKey(s.id),
     queryFn: () => api.handoff(s.id),
@@ -322,7 +326,8 @@ function EndorsementsPanel({ submission: s, can, onChanged }: PanelProps) {
     // they are there, or the API says why they wait.
     refetchInterval: (query) => {
       const data = query.state.data;
-      return s.stage === "in_review" && data && data.version_number === null && !data.waiting ? 1500 : false;
+      const expecting = s.stage === "in_review" && data && data.version_number === null && !data.waiting;
+      return expecting && Date.now() - openedAt < EXPECT_FOR_MS ? 1500 : false;
     },
   });
   const [rerun, setRerun] = useState<Rerun | null>(null);
@@ -383,11 +388,14 @@ function EndorsementsPanel({ submission: s, can, onChanged }: PanelProps) {
         </Notice>
       )}
       {rerun && <RerunWords rerun={rerun} />}
-      {h.version_number === null && !h.waiting && s.stage === "in_review" && (
-        <p className="text-muted-foreground">
-          <Working>Recommending endorsements</Working>
-        </p>
-      )}
+      {h.version_number === null && !h.waiting && s.stage === "in_review" &&
+        (handoff.dataUpdatedAt - openedAt < EXPECT_FOR_MS ? (
+          <p className="text-muted-foreground">
+            <Working>Recommending endorsements</Working>
+          </p>
+        ) : (
+          <Notice kind="waiting">No recommendations have run on this submission yet.</Notice>
+        ))}
       <p className="text-xs text-faint">
         A recommendation is advice. Endorsements are known by number until their titles are loaded.
       </p>
@@ -411,7 +419,7 @@ function EndorsementsPanel({ submission: s, can, onChanged }: PanelProps) {
         ) : (
           <p className="text-faint">
             {s.stage === "in_review"
-              ? "Handing off is for an underwriter or a manager."
+              ? "Your role does not hand submissions off."
               : "Not handed off."}
           </p>
         )}
@@ -433,7 +441,7 @@ export const ENDORSEMENTS_TOPIC: Topic = {
   attention: (s) => {
     if (s.stage !== "in_review") return null;
     const items = s.attention as Flagged[];
-    if (items.some((a) => a.code === "endorsements_waiting")) return "Waiting for approved endorsement rules";
+    if (items.some((a) => a.code === "endorsement_unplaced")) return "A recommendation names no line";
     if (items.some((a) => a.code === "decision_may_not_hold" && a.decision === "endorsement_selection"))
       return "A value the recommendations read has changed";
     return null;
@@ -478,7 +486,8 @@ function RecordOutcome({ submission: s, outcomes, onChanged }: Pick<PanelProps, 
     record.mutate({
       kind: chosen,
       occurred_on: date,
-      premium: premium.trim().replace(/[$,\s]/g, "") || null,
+      // A withdrawal carries no premium, whatever was typed before switching to it.
+      premium: chosen === "withdrawn" ? null : premium.trim().replace(/[$,\s]/g, "") || null,
       note: note.trim() || null,
     });
   }

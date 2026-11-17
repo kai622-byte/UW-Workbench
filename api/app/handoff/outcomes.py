@@ -10,10 +10,10 @@ compared or estimated, and it is not copied into the log.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import case, select
 from sqlalchemy.orm import Session
 
 from app import activity
@@ -48,7 +48,12 @@ def of(db: Session, submission: Submission) -> list[Outcome]:
                 Outcome.organisation_id == submission.organisation_id,
                 Outcome.submission_id == submission.id,
             )
-            .order_by(Outcome.occurred_on, Outcome.created_at)
+            # A quote recorded with its ending shares its date and moment: quote first.
+            .order_by(
+                Outcome.occurred_on,
+                case((Outcome.kind == OutcomeKind.QUOTED, 0), else_=1),
+                Outcome.created_at,
+            )
         )
     )
 
@@ -126,9 +131,13 @@ def record(
 ) -> list[Outcome]:
     """Record an outcome on a submission ready for rating; returns what was created (the
     quoted outcome first when bound or lost brings one with it)."""
+    from app.handoff.endorsements import lock
+
+    lock(db, submission)
     if submission.stage != Stage.READY_FOR_RATING:
         raise Refused("Outcomes are recorded once the submission is ready for rating")
-    if occurred_on > (today or date.today()):
+    # A day's grace: the person's today may be ahead of the server's.
+    if occurred_on > (today or date.today()) + timedelta(days=1):
         raise Refused("The date cannot be in the future")
     premium = check_premium(premium)
     text = (note or "").strip() or None

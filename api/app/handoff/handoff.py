@@ -21,10 +21,14 @@ from app.workflow import moves
 def hand_off(db: Session, submission: Submission, user: User, note: str | None = None) -> None:
     """Hand `submission` off as ready for rating, as `user`, with an optional note."""
     text = (note or "").strip() or None
+    endorsements.lock(db, submission)
+    if submission.stage != Stage.IN_REVIEW:
+        raise endorsements.Refused("Only a submission in review is handed off")
     chosen = endorsements.selected_set(db, submission)
     evaluation = current_evaluation(db, submission, EvaluationKind.ENDORSEMENT_RULES)
     read = endorsements.reads(db, submission, evaluation)
-    decisions.record_basis(db, submission, DecisionKind.ENDORSEMENT_SELECTION, read, user)
+    # The endorsement selection's basis stays as its recommendations recorded it: they
+    # were worked out on those values, whatever has changed since (contract P19).
     decisions.record_basis(db, submission, DecisionKind.HAND_OFF, read, user)
     count = sum(len(codes) for codes in chosen.values())
     activity.record(

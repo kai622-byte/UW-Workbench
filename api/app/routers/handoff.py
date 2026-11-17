@@ -166,10 +166,23 @@ def handoff_out(db: Session, submission: Submission) -> HandoffOut:
             )
         )
 
-    waiting = next(
-        (a["message"] for a in submission.attention or [] if a.get("code") == endorsements.WAITING),
-        None,
+    # Waiting only while there is still no approved version: one approved since leaves the
+    # item on the submission until the recommendations run, but nothing waits any more.
+    waiting = (
+        next(
+            (
+                a["message"]
+                for a in submission.attention or []
+                if a.get("code") == endorsements.WAITING
+            ),
+            None,
+        )
+        if current is None
+        else None
     )
+    unplaced = [
+        a["message"] for a in submission.attention or [] if a.get("code") == endorsements.UNPLACED
+    ]
     stale = [
         a["message"]
         for a in submission.attention or []
@@ -203,7 +216,7 @@ def handoff_out(db: Session, submission: Submission) -> HandoffOut:
         current_version_number=current.number if current else None,
         ran_at=evaluation.ran_at if evaluation else None,
         waiting=waiting,
-        stale=stale,
+        stale=stale + unplaced,
         lines=lines,
         catalogue=[EndorsementOut.model_validate(e) for e in catalogue],
         handed_off=handed_off,
@@ -277,7 +290,10 @@ def hand_off(
 ) -> SubmissionDetail:
     """Hand the submission off as ready for rating, with its endorsement set."""
     submission = _do(db, user, submission_id, actions.HAND_OFF)
-    actions.hand_off(db, submission, user, body.note)
+    try:
+        actions.hand_off(db, submission, user, body.note)
+    except endorsements.Refused as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
     db.flush()
     return submission_detail(db, user, submission)
 

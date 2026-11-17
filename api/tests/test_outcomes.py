@@ -128,7 +128,7 @@ def test_withdrawn_after_a_quote_keeps_the_quote(
 @pytest.mark.parametrize(
     ("body", "status"),
     [
-        ({"kind": "quoted", "occurred_on": (TODAY + timedelta(days=1)).isoformat()}, 422),
+        ({"kind": "quoted", "occurred_on": (TODAY + timedelta(days=2)).isoformat()}, 422),
         ({"kind": "quoted", "premium": "100.505"}, 422),
         ({"kind": "quoted", "premium": "-1"}, 422),
         ({"kind": "quoted", "premium": "not money"}, 422),

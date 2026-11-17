@@ -421,15 +421,17 @@ def test_the_hand_off_is_logged_with_its_endorsement_set(
     ).one()
     priya = db.scalars(select(User).where(User.email.startswith("priya"))).one()
     assert event.actor_user_id == priya.id and event.details["endorsements"] == chosen
-    for kind in (DecisionKind.ENDORSEMENT_SELECTION, DecisionKind.HAND_OFF):
-        basis = db.scalar(
+    bases = {
+        b.decision: b
+        for b in db.scalars(
             select(DecisionBasis).where(
-                DecisionBasis.submission_id == submission.id,
-                DecisionBasis.decision == kind,
-                DecisionBasis.current.is_(True),
+                DecisionBasis.submission_id == submission.id, DecisionBasis.current.is_(True)
             )
         )
-        assert basis is not None and basis.decided_by_user_id == priya.id
+    }
+    assert bases[DecisionKind.HAND_OFF].decided_by_user_id == priya.id
+    # The selection's basis is the one its recommendations recorded.
+    assert DecisionKind.ENDORSEMENT_SELECTION in bases
     body = client.get(f"/api/submissions/{submission.id}/handoff", headers=sign_in("dexter")).json()
     assert body["handed_off"]["by"]["id"] == str(priya.id)
     assert body["handed_off"]["note"] == "Clean risk"
@@ -455,3 +457,30 @@ def test_nothing_about_rating_inputs_blocks_the_hand_off(db: Session) -> None:
     assert not db.scalars(
         select(EndorsementSelection).where(EndorsementSelection.submission_id == submission.id)
     ).all()
+
+
+def test_a_recommendation_that_names_no_line_is_not_dropped_silently(db: Session) -> None:
+    owner = _person(db, RoleKey.CONFIGURATION_OWNER)
+    submission = _triaged(db, ScoreState.SCORED)
+    industry = industry_of(db, submission)
+    assert isinstance(industry, Industry)
+    book = openpyxl.load_workbook(ENDORSEMENT_RULES)
+    sheet = book["Rules"]
+    header = [c.value for c in sheet[1]]
+    col = {name: header.index(name) for name in ("Applies to", "Line", "Value 1")}
+    row = next(r for r in sheet.iter_rows(min_row=2) if r[col["Value 1"]].value == industry.key)
+    row[col["Applies to"]].value = "submission"
+    row[col["Line"]].value = None
+    out = io.BytesIO()
+    book.save(out)
+    version = load_rules_file(
+        db, owner, ConfigKind.ENDORSEMENT_RULES, out.getvalue(), "no-line.xlsx"
+    )
+    versions.decide_all(db, owner, version, Decision.CONFIRMED)
+    approval.submit(db, owner, version)
+    approval.approve(db, _person(db, RoleKey.CONFIGURATION_APPROVER), version)
+    db.flush()
+    triage_actions.move_to_review(db, submission, _person(db, RoleKey.UNDERWRITER))
+    endorsements.recommend_on_review(db, submission)
+    items = [a for a in submission.attention if a["code"] == endorsements.UNPLACED]
+    assert len(items) == 1 and "a person decides" in items[0]["message"]

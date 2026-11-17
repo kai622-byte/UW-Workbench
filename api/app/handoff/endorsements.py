@@ -50,6 +50,7 @@ from app.rules.values import LINE_LABELS
 ACTOR = "Endorsements"
 WAITING = "endorsements_waiting"
 WAITING_WORDS = "Endorsement recommendations wait for approved endorsement rules"
+UNPLACED = "endorsement_unplaced"
 
 
 class Refused(ValueError):
@@ -90,7 +91,7 @@ class Rerun:
     kept: list[Change] = field(default_factory=list)
 
 
-def _lock(db: Session, submission: Submission) -> None:
+def lock(db: Session, submission: Submission) -> None:
     db.execute(select(Submission.id).where(Submission.id == submission.id).with_for_update())
     db.refresh(submission)
 
@@ -100,6 +101,26 @@ def _set_waiting(submission: Submission, waiting: bool) -> None:
     if waiting:
         kept.append(
             {"code": WAITING, "severity": "warning", "message": WAITING_WORDS, "fields": []}
+        )
+    if kept != (submission.attention or []):
+        submission.attention = kept
+
+
+def _set_unplaced(submission: Submission, names: list[str]) -> None:
+    """A recommendation that names no line is never dropped silently: a person is told."""
+    kept = [a for a in (submission.attention or []) if a.get("code") != UNPLACED]
+    if names:
+        kept.append(
+            {
+                "code": UNPLACED,
+                "severity": "warning",
+                "message": (
+                    "An endorsement rule recommended an endorsement without naming a line ("
+                    + ", ".join(names)
+                    + "): a person decides where it applies"
+                ),
+                "fields": [],
+            }
         )
     if kept != (submission.attention or []):
         submission.attention = kept
@@ -120,8 +141,12 @@ def _clear_stale(submission: Submission) -> None:
         submission.attention = kept
 
 
-def fired(db: Session, evaluation: RuleEvaluation) -> dict[tuple[str, uuid.UUID], uuid.UUID]:
-    """(line, endorsement) → the rule result that recommends it, for one run."""
+def fired(
+    db: Session, evaluation: RuleEvaluation, unplaced: list[str] | None = None
+) -> dict[tuple[str, uuid.UUID], uuid.UUID]:
+    """(line, endorsement) → the rule result that recommends it, for one run. A rule that
+    fired on no line (one on the submission itself) cannot be placed: its name goes in
+    `unplaced`, for a person to decide."""
     found: dict[tuple[str, uuid.UUID], uuid.UUID] = {}
     rows = db.execute(
         select(RuleResult, Rule)
@@ -136,10 +161,11 @@ def fired(db: Session, evaluation: RuleEvaluation) -> dict[tuple[str, uuid.UUID]
     ).all()
     for result, rule in rows:
         assert rule.endorsement_id is not None
-        lines = [s.get("line") for s in result.subjects or []] or [rule.line]
-        for line in lines:
-            if line is None:
-                continue  # a recommendation belongs to a line; the loader keeps it so
+        lines = [s.get("line") or rule.line for s in result.subjects or []] or [rule.line]
+        placed = [line for line in lines if line is not None]
+        if not placed and unplaced is not None:
+            unplaced.append(rule.name or f"rule {rule.ordinal}")
+        for line in placed:
             found.setdefault((str(line), rule.endorsement_id), result.id)
     return found
 
@@ -213,7 +239,9 @@ def recommend(
         return None
     _set_waiting(submission, False)
     evaluation = evaluate(db, submission, version, trigger, user)
-    now_recommended = fired(db, evaluation)
+    unplaced: list[str] = []
+    now_recommended = fired(db, evaluation, unplaced)
+    _set_unplaced(submission, unplaced)
     catalogue = catalogue_of(db, org)
     existing = {(str(s.line), s.endorsement_id): s for s in selections(db, submission)}
     outcome = Rerun(version.number)
@@ -299,7 +327,7 @@ def recommend(
 def recommend_on_review(db: Session, submission: Submission) -> Rerun | None:
     """The first recommendations, on entering in review. Does only what is missing: a
     submission that already has a run keeps it."""
-    _lock(db, submission)
+    lock(db, submission)
     if submission.stage != Stage.IN_REVIEW:
         return None
     if current_evaluation(db, submission, EvaluationKind.ENDORSEMENT_RULES) is not None:
@@ -309,7 +337,9 @@ def recommend_on_review(db: Session, submission: Submission) -> Rerun | None:
 
 def run_again(db: Session, submission: Submission, user: User) -> Rerun:
     """A person asks for the recommendations to run again under the current version."""
-    _lock(db, submission)
+    lock(db, submission)
+    if submission.stage != Stage.IN_REVIEW:
+        raise Refused("The recommendations run while the submission is in review")
     if current_version(db, submission.organisation_id, ConfigKind.ENDORSEMENT_RULES) is None:
         raise Refused(WAITING_WORDS)
     found = recommend(db, submission, trigger=EvaluationTrigger.RESCORE, user=user)
@@ -336,7 +366,9 @@ def adjust(
 ) -> EndorsementSelection:
     """Add (`selected`) or remove an endorsement on a requested line, with a reason."""
     text = _reason(reason)
-    _lock(db, submission)
+    lock(db, submission)
+    if submission.stage != Stage.IN_REVIEW:
+        raise Refused("Endorsements are changed while the submission is in review")
     if line.value not in (submission.lines or []):
         raise Refused(f"{line_label(line.value)} is not requested on this submission")
     code = code.strip()
