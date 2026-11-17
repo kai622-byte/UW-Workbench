@@ -89,7 +89,9 @@ def test_the_expected_appetite_rules_load_as_a_draft(db: Session) -> None:
     assert count(db, Rule, version) == 90
     assert count(db, SicMapping, version) == 40
     assert count(db, IndustryType, version) == 15
-    rules = db.scalars(select(Rule).where(Rule.version_id == version.id)).all()
+    rules = db.scalars(
+        select(Rule).where(Rule.version_id == version.id).order_by(Rule.ordinal)
+    ).all()
     assert {r.decision for r in rules} == {Decision.UNDECIDED}
     assert {r.origin for r in rules} == {RuleOrigin.LOADED}
     assert {r.rule_set for r in rules} == {"Appetite grid", "Class commentary"}

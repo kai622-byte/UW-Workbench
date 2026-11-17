@@ -41,7 +41,7 @@ def _appetite(db: Session, submission: Submission) -> ConfigVersion:
     version = ConfigVersion(
         organisation_id=submission.organisation_id,
         kind=ConfigKind.APPETITE_RULES,
-        number=1,
+        number=99,
         status=VersionStatus.APPROVED,
         origin=VersionOrigin.SEED,
     )
@@ -70,6 +70,10 @@ def _appetite(db: Session, submission: Submission) -> ConfigVersion:
 
 def test_the_industry_type_comes_from_the_sic_code_only(db: Session) -> None:
     submission = open_submission(db, Stage.TRIAGED)
+    # The seed approves the expected rules (`app.seed.rules`); step it down for this test.
+    for seeded in db.scalars(select(ConfigVersion).where(ConfigVersion.status == "approved")):
+        seeded.status = VersionStatus.SUPERSEDED
+    db.flush()
     assert industry_of(db, submission) == "no_appetite_version"
     _appetite(db, submission)
     submission.insured.sic_code = None

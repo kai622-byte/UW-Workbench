@@ -1,0 +1,209 @@
+"""The rules table, a rule by hand, and fields the CUO adds (`m2b-rules`)."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
+
+from app.enums import ConfigKind, EvaluationTrigger, RuleResultKind, Stage, VersionStatus
+from app.models import ConfigVersion, RuleResult, Submission
+from app.rules.evaluate import evaluate
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from uw_synth.inputs import APPETITE_RULES
+
+SignIn = Callable[[str], dict[str, str]]
+
+OLD_BUILDINGS: dict[str, Any] = {
+    "name": "Old buildings",
+    "rule_set": "My rules",
+    "applies_to": "building",
+    "line": "property",
+    "conditions": [{"field": "year_built", "is": "less_than", "value": 1950}],
+    "outcome": "flag",
+    "message": "Built before 1950",
+    "points": "12",
+}
+
+
+def _draft(client: TestClient, owner: dict[str, str]) -> str:
+    response = client.post(
+        "/api/config/versions/load",
+        headers=owner,
+        data={"kind": "appetite_rules"},
+        files={"file": ("appetite-rules.xlsx", APPETITE_RULES.read_bytes())},
+    )
+    assert response.status_code == 201, response.text
+    return str(response.json()["id"])
+
+
+def _current(db: Session) -> ConfigVersion:
+    return db.scalars(
+        select(ConfigVersion).where(
+            ConfigVersion.kind == ConfigKind.APPETITE_RULES,
+            ConfigVersion.status == VersionStatus.APPROVED,
+        )
+    ).one()
+
+
+def test_a_rule_by_hand_keeps_its_points_and_is_worded(client: TestClient, sign_in: SignIn) -> None:
+    owner = sign_in("margarethe")
+    vid = _draft(client, owner)
+    response = client.post(f"/api/config/versions/{vid}/rules", headers=owner, json=OLD_BUILDINGS)
+    assert response.status_code == 201, response.text
+    rule = response.json()
+    assert (rule["origin"], rule["decision"], rule["points"]) == ("manual", "undecided", "12.00")
+    assert rule["wording"] == (
+        "On any building (property), when the year built is less than 1950: Caution."
+    )
+    # Edit it; remove it.
+    changed = client.put(
+        f"/api/config/rules/{rule['id']}",
+        headers=owner,
+        json={**OLD_BUILDINGS, "outcome": "decline", "points": None},
+    ).json()
+    assert changed["edited"] is True and changed["outcome"] == "decline"
+    assert client.delete(f"/api/config/rules/{rule['id']}", headers=owner).status_code == 204
+
+
+def test_a_rule_by_hand_is_validated_like_a_loaded_one(client: TestClient, sign_in: SignIn) -> None:
+    owner = sign_in("margarethe")
+    vid = _draft(client, owner)
+    bad = {
+        **OLD_BUILDINGS,
+        "conditions": [
+            {"field": "year_built", "is": "is_one_of", "value": [1950]},
+            {"field": "limit_requested", "is": "greater_than", "value": "1"},
+        ],
+    }
+    response = client.post(f"/api/config/versions/{vid}/rules", headers=owner, json=bad)
+    assert response.status_code == 422
+    reasons = response.json()["detail"]["reasons"]
+    assert reasons == [
+        "condition 1: Year built cannot be compared with is one of",
+        "condition 2: Limit requested cannot be tested by a rule on building",
+    ]
+
+
+def test_only_a_draft_changes(client: TestClient, sign_in: SignIn, db: Session) -> None:
+    owner = sign_in("margarethe")
+    current = _current(db)
+    response = client.post(
+        f"/api/config/versions/{current.id}/rules", headers=owner, json=OLD_BUILDINGS
+    )
+    assert response.status_code == 409
+
+
+def test_the_rules_table_searches_filters_and_counts_firing(
+    client: TestClient, sign_in: SignIn, db: Session
+) -> None:
+    current = _current(db)
+    # Run the current rules on a few seeded submissions, as triage would, twice: only
+    # the current run counts.
+    book = db.scalars(select(Submission).where(Submission.stage == Stage.EXTRACTED).limit(5)).all()
+    expected: dict[str, int] = {}
+    for submission in book:
+        evaluate(db, submission, current, EvaluationTrigger.TRIAGE)
+        run = evaluate(db, submission, current, EvaluationTrigger.RESCORE)
+        for result in db.scalars(select(RuleResult).where(RuleResult.evaluation_id == run.id)):
+            if result.result == RuleResultKind.FIRED:
+                expected[str(result.rule_id)] = expected.get(str(result.rule_id), 0) + 1
+    db.flush()
+    assert expected, "the seeded book should fire some rule"
+    reader = sign_in("constance")
+    page = client.get(
+        f"/api/config/versions/{current.id}/rules", headers=reader, params={"page_size": 500}
+    ).json()
+    assert page["total"] == 90 and page["sets"] == ["Appetite grid", "Class commentary"]
+    assert {r["id"]: r["fired_on"] for r in page["items"] if r["fired_on"]} == expected
+
+    hvac = client.get(
+        f"/api/config/versions/{current.id}/rules",
+        headers=reader,
+        params={"q": "hvac", "outcome": "decline"},
+    ).json()
+    assert hvac["total"] >= 1
+    assert all("HVAC" in r["name"] and r["outcome"] == "decline" for r in hvac["items"])
+    by_line = client.get(
+        f"/api/config/versions/{current.id}/rules",
+        headers=reader,
+        params={"line": "property", "sort": "name", "order": "desc"},
+    ).json()
+    names = [r["name"] for r in by_line["items"]]
+    assert names == sorted(names, key=str.casefold, reverse=True) and len(names) == 15
+
+    # A draft shows no count.
+    draft = _draft(client, sign_in("margarethe"))
+    items = client.get(f"/api/config/versions/{draft}/rules", headers=reader).json()["items"]
+    assert {r["fired_on"] for r in items} == {None}
+
+
+def test_an_added_field_is_offered_to_rules_and_cannot_be_retired_in_use(
+    client: TestClient, sign_in: SignIn
+) -> None:
+    owner, approver = sign_in("margarethe"), sign_in("silas")
+    made = client.post(
+        "/api/config/fields",
+        headers=owner,
+        json={
+            "key": "liquor_share",
+            "label": "Share of sales from liquor",
+            "type": "number",
+            "scope": "submission",
+        },
+    ).json()
+    assert made["status"] == "active"
+    catalogue = client.get("/api/config/catalogue", headers=owner).json()
+    offered = {f["key"]: f for f in catalogue["fields"]}
+    assert offered["custom.liquor_share"]["comparisons"] == [
+        "equals",
+        "is_not",
+        "greater_than",
+        "less_than",
+        "is_missing",
+    ]
+
+    vid = _draft(client, owner)
+    rule = client.post(
+        f"/api/config/versions/{vid}/rules",
+        headers=owner,
+        json={
+            "name": "Liquor",
+            "rule_set": "My rules",
+            "applies_to": "submission",
+            "conditions": [{"field": "custom.liquor_share", "is": "greater_than", "value": "50"}],
+            "outcome": "flag",
+            "message": "Mostly liquor",
+        },
+    ).json()
+    assert rule["wording"] == "When the share of sales from liquor is more than 50: Caution."
+    client.post(
+        f"/api/config/versions/{vid}/decide-all", headers=owner, json={"decision": "confirmed"}
+    )
+    client.post(f"/api/config/versions/{vid}/submit", headers=owner, json={})
+    client.post(f"/api/config/versions/{vid}/approve", headers=approver, json={})
+
+    refused = client.post(f"/api/config/fields/{made['id']}/retire", headers=owner)
+    assert refused.status_code == 409 and "Liquor" in refused.json()["detail"]
+    renamed = client.put(
+        f"/api/config/fields/{made['id']}", headers=owner, json={"label": "Liquor share of sales"}
+    ).json()
+    assert renamed["label"] == "Liquor share of sales"
+
+
+def test_a_field_of_choices_needs_its_choices(client: TestClient, sign_in: SignIn) -> None:
+    owner = sign_in("margarethe")
+    response = client.post(
+        "/api/config/fields",
+        headers=owner,
+        json={
+            "key": "kitchen",
+            "label": "Kitchen",
+            "type": "choice",
+            "choices": ["open"],
+            "scope": "line",
+            "line": "property",
+        },
+    )
+    assert response.status_code == 422
