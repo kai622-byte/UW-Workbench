@@ -155,6 +155,8 @@ class PremisesGrades(BaseModel):
     grades: dict[GradeSubject, Grade]
     # The address changed after the grades were fetched: refresh to grade it again.
     address_changed: bool
+    # Why the source gave no grade for it ("address incomplete"), if it said.
+    not_graded_reason: str | None = None
 
 
 class GradesOut(BaseModel):

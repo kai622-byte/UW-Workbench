@@ -158,6 +158,8 @@ export interface PremisesGrades {
   grades: Record<string, GradeLevel>;
   /** The address changed after the grades were fetched. */
   address_changed: boolean;
+  /** Why the source gave no grade for it ("address incomplete"), if it said. */
+  not_graded_reason: string | null;
 }
 
 export interface Grades {

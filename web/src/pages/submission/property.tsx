@@ -522,14 +522,6 @@ function PremisesPanel({ submission: s, can, onChanged }: PanelProps) {
     url,
     defaultSort: "total",
   });
-  const [vmin, setVmin] = useState(get("vmin"));
-  const [vmax, setVmax] = useState(get("vmax"));
-
-  function applyRange(event: FormEvent) {
-    event.preventDefault();
-    update({ vmin: vmin.trim(), vmax: vmax.trim(), page: "" });
-  }
-
   async function exportRows(): Promise<string[][]> {
     // Every matching premises, a page at a time.
     const rows: PremisesRow[] = [];
@@ -538,7 +530,9 @@ function PremisesPanel({ submission: s, can, onChanged }: PanelProps) {
       rows.push(...part.rows);
       if (part.rows.length === 0 || rows.length >= part.matched) break;
     }
-    const money = (v: ValueSum) => v.value ?? (v.unknown ? "unknown" : "");
+    // Never blank: a known sum, "at least" what was given, or "unknown".
+    const money = (v: ValueSum) =>
+      v.value ?? (v.given > 0 ? `at least ${v.at_least}` : "unknown");
     return [
       ["Premises", "Street", "City", "State", "Postal code", "Insured value", "Building", "Contents",
         "Business income", "Area (sq ft)", "Year built", "Stories", "Construction", "Sprinklered",
@@ -608,34 +602,18 @@ function PremisesPanel({ submission: s, can, onChanged }: PanelProps) {
             </option>
           ))}
         </NativeSelect>
-        <form onSubmit={applyRange} className="inline-flex items-center gap-1.5">
-          <span className="text-xs text-muted-foreground">Value from</span>
-          <Input
-            aria-label="Insured value from"
-            inputMode="numeric"
-            className="h-8 w-28"
-            value={vmin}
-            onChange={(event) => setVmin(event.target.value.replace(/[^0-9.]/g, ""))}
-          />
-          <span className="text-xs text-muted-foreground">to</span>
-          <Input
-            aria-label="Insured value to"
-            inputMode="numeric"
-            className="h-8 w-28"
-            value={vmax}
-            onChange={(event) => setVmax(event.target.value.replace(/[^0-9.]/g, ""))}
-          />
-          <Button type="submit" variant="outline" size="sm">
-            Apply
-          </Button>
-        </form>
+        {/* Keyed by the address bar, so a saved view or "Clear filters" resets the boxes. */}
+        <ValueRange
+          key={`${get("vmin")}|${get("vmax")}`}
+          min={get("vmin")}
+          max={get("vmax")}
+          onApply={(min, max) => update({ vmin: min, vmax: max, page: "" })}
+        />
         {filtered && (
           <Button
             variant="ghost"
             size="sm"
             onClick={() => {
-              setVmin("");
-              setVmax("");
               update({ state: "", city: "", sprinklered: "", vmin: "", vmax: "", page: "" });
             }}
           >
@@ -678,6 +656,47 @@ const FIRST_PAGE: PremisesQuery = {
 PremisesPanel.queries = (id: string) => [
   { queryKey: ["property", id, "premises", FIRST_PAGE], queryFn: () => api.premises(id, FIRST_PAGE) },
 ];
+
+/** The value range's two boxes; applied to the address bar only on Apply. */
+function ValueRange({
+  min,
+  max,
+  onApply,
+}: {
+  min: string;
+  max: string;
+  onApply: (min: string, max: string) => void;
+}) {
+  const [from, setFrom] = useState(min);
+  const [to, setTo] = useState(max);
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    onApply(from.trim(), to.trim());
+  }
+  return (
+    <form onSubmit={submit} className="inline-flex items-center gap-1.5">
+      <span className="text-xs text-muted-foreground">Value from</span>
+      <Input
+        aria-label="Insured value from"
+        inputMode="numeric"
+        className="h-8 w-28"
+        value={from}
+        onChange={(event) => setFrom(event.target.value.replace(/[^0-9.]/g, ""))}
+      />
+      <span className="text-xs text-muted-foreground">to</span>
+      <Input
+        aria-label="Insured value to"
+        inputMode="numeric"
+        className="h-8 w-28"
+        value={to}
+        onChange={(event) => setTo(event.target.value.replace(/[^0-9.]/g, ""))}
+      />
+      <Button type="submit" variant="outline" size="sm">
+        Apply
+      </Button>
+    </form>
+  );
+}
 
 /** The building fields shown under a premises, in order, with the API's field names. */
 const BUILDING_FIELDS: { field: keyof Building & string; name: string; kind: "money" | "number" | "year" | "text" | "choice" | "boolean" }[] = [
@@ -925,6 +944,7 @@ function GradesPanel({ submission: s, can }: PanelProps) {
   const hazards = g.cards.filter((c) => c.kind === "hazard");
   const crimes = g.cards.filter((c) => c.kind === "crime");
   const moved = g.by_premises.filter((p) => p.address_changed);
+  const ungraded = g.by_premises.filter((p) => Object.keys(p.grades).length === 0 && !p.address_changed);
   return (
     <div className="space-y-4">
       <Card>
@@ -975,6 +995,20 @@ function GradesPanel({ submission: s, can }: PanelProps) {
               Each card gives the highest grade and how the {plural(g.premises, "premises", "premises")} spread
               across the grades.
             </p>
+          )}
+          {g.fetched_at && ungraded.length > 0 && (
+            <ul className="space-y-1">
+              {ungraded.map((p) => (
+                <li key={p.location_id}>
+                  <Marked kind="waiting" className="text-muted-foreground">
+                    Premises {p.number} ({p.address}) has no grade
+                    {p.not_graded_reason
+                      ? `: ${p.not_graded_reason}. Correct the address on the review screen, then refresh`
+                      : ": it was added after the grades were fetched. Refresh to grade it"}
+                  </Marked>
+                </li>
+              ))}
+            </ul>
           )}
           {moved.length > 0 && (
             <Marked kind="waiting" className="text-muted-foreground">

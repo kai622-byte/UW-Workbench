@@ -446,6 +446,9 @@ def test_an_incomplete_address_gets_no_grade(book: Book) -> None:
     assert entry["grades"] == {} and entry["not_graded"] == "address incomplete"
     out = grades.grades(book.db, book.submission)
     assert all(card.not_graded == 1 for card in out.cards)
+    assert [(p.number, p.not_graded_reason) for p in out.by_premises] == [
+        (1, None), (2, "address incomplete"), (3, None),
+    ]  # fmt: skip
 
 
 def test_a_submission_without_a_property_line_cannot_fetch_grades(

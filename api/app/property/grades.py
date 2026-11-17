@@ -167,6 +167,11 @@ def grades(db: Session, submission: Submission) -> GradesOut:
                     address=address(loc),
                     grades=by_location.get(loc.id, {}),
                     address_changed=_moved(loc, asked.get(loc.number)),
+                    not_graded_reason=(
+                        str(asked[loc.number]["not_graded"])
+                        if loc.number in asked and asked[loc.number].get("not_graded")
+                        else None
+                    ),
                 )
                 for loc in locations
             ],
