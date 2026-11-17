@@ -125,10 +125,10 @@ class Match:
             "other": describe(other),
         }
 
-    @property
-    def signature(self) -> tuple[str, str, bool, str]:
-        """What a person's earlier answer was about: asked again only if this changes."""
-        return (self.strength, self.tax_id, self.names_equal, self.address)
+    def signature_with(self, this: Insured, other: Insured) -> tuple[str, ...]:
+        """What a person's earlier answer was about: the kind of match and the values
+        compared, as they read once normalised. Asked again only if one of them changes."""
+        return (self.strength, *_values(describe(this)), *_values(describe(other)))
 
 
 def compare(this: Insured, other: Insured) -> Match | None:
@@ -151,13 +151,21 @@ def compare(this: Insured, other: Insured) -> Match | None:
     return None
 
 
-def signature_of(basis: dict[str, Any]) -> tuple[str, str, bool, str]:
-    """`Match.signature` read back from a stored basis."""
+def _values(side: dict[str, Any]) -> tuple[str, ...]:
+    return (
+        name_key(side.get("legal_name")),
+        tax_key(side.get("tax_id")),
+        _street_key(side.get("street")),
+        str(side.get("postal_code") or "")[:5],
+    )
+
+
+def signature_of(basis: dict[str, Any]) -> tuple[str, ...]:
+    """`Match.signature_with` read back from a stored basis."""
     return (
         str(basis.get("match")),
-        str(basis.get("tax_id")),
-        bool(basis.get("names_equal")),
-        str(basis.get("address")),
+        *_values(basis.get("this") or {}),
+        *_values(basis.get("other") or {}),
     )
 
 

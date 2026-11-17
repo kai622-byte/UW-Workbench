@@ -458,8 +458,59 @@ def test_a_changed_tax_id_runs_matching_again(db: Session, book: Book) -> None:
     engine.on_facts(db, submission, [change])
     [finding] = _open(db, submission)
     assert finding.kind == ClearanceKind.SAME_INSURED and finding.basis["tax_id"] == "same"
-    # Resolving it is offered although the submission has moved on.
-    assert "resolve_clearance" in {a.name for stage in workflow.STAGES for a in stage(submission)}
+    # It is shown, but resolving is the contract's "while extracted" only: after clearance
+    # the attention item names the decision and a person decides what to do.
+    assert "resolve_clearance" not in {
+        a.name for stage in workflow.STAGES for a in stage(submission)
+    }
+
+
+def test_the_other_cannot_proceed_once_it_has_ended(
+    client: TestClient, sign_in: SignIn, db: Session, book: Book
+) -> None:
+    first, later = _pair(book, "competing_broker")
+    first.stage = Stage.WITHDRAWN
+    db.flush()
+    response = _resolve(client, sign_in("priya"), later, "the_other_proceeds")
+    assert response.status_code == 422
+    assert "has ended" in response.json()["detail"]
+    assert later.stage == Stage.EXTRACTED
+
+
+def test_a_reader_sees_the_flag_but_may_not_resolve_it(
+    client: TestClient, sign_in: SignIn, book: Book
+) -> None:
+    _, later = _pair(book, "duplicate")
+    url = f"/api/submissions/{later.id}/clearance"
+    assert (
+        client.get(url, headers=sign_in("ignatius")).json()["findings"][0]["can_resolve"] is False
+    )
+    assert client.get(url, headers=sign_in("priya")).json()["findings"][0]["can_resolve"] is True
+
+
+def test_joining_an_insured_moves_its_whole_group(db: Session, book: Book) -> None:
+    first = book.insured(_unique("Thornbury Kilns"))
+    second = book.insured(_unique("Thornbury Kilns"))
+    follower = book.insured(_unique("Thornbury Kilns"))
+    follower.same_as_insured_id = second.id
+    db.flush()
+    engine.join_insured(db, second, first)
+    assert second.same_as_insured_id == first.id
+    assert follower.same_as_insured_id == first.id
+    assert first.same_as_insured_id is None
+
+
+def test_a_system_renewal_mark_follows_matching_until_cleared(db: Session, book: Book) -> None:
+    earlier, later = _renewal_pair(book)
+    later.received_at = NOW
+    engine.run(db, later)
+    assert later.is_renewal
+    # A flag keeps it at extracted; the earlier policy is then found not to fit.
+    later.stage = Stage.EXTRACTED
+    earlier.expiration_date = EFFECTIVE - timedelta(days=200)
+    db.flush()
+    engine.run(db, later)
+    assert not later.is_renewal and later.renewal_of_submission_id is None
 
 
 def test_other_fields_changing_do_not_run_matching(db: Session, book: Book) -> None:

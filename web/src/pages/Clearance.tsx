@@ -57,6 +57,7 @@ function WaitingWhy({ row }: { row: ClearanceRow }) {
   return (
     <div className="max-w-md space-y-3">
       <Marked kind="waiting">{item.why}</Marked>
+      {item.can_resolve ? (
       <ResolveForm
         item={item}
         onResolved={() => {
@@ -65,6 +66,13 @@ function WaitingWhy({ row }: { row: ClearanceRow }) {
           void queryClient.invalidateQueries({ queryKey: ["submissions"] });
         }}
       />
+      ) : (
+        <p className="text-xs text-faint">
+          {item.submission.stage === "extracted"
+            ? "Waiting on a person who may resolve clearance flags."
+            : "Found after clearance: the clearance decision may no longer hold."}
+        </p>
+      )}
     </div>
   );
 }

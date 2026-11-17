@@ -45,6 +45,7 @@ const item: ClearanceItem = {
     { resolution: "carry_on", label: "Carry on", ends: null },
   ],
   resolution_label: null,
+  can_resolve: true,
 };
 
 const fetched: { url: string; body: unknown }[] = [];

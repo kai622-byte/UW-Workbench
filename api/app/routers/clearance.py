@@ -84,13 +84,27 @@ def _address(insured: Insured) -> str | None:
     return text or None
 
 
+def _same_org(record: Any, organisation_id: uuid.UUID) -> Any:
+    """A related record, only if it belongs to the same organisation."""
+    return record if record is not None and record.organisation_id == organisation_id else None
+
+
 def _item(
-    db: Session, finding: ClearanceFinding, submission: Submission | None = None
+    db: Session, user: User, finding: ClearanceFinding, submission: Submission | None = None
 ) -> FindingItemOut:
+    org = finding.organisation_id
     submission = submission or db.get_one(Submission, finding.submission_id)
-    other = db.get(Submission, finding.other_submission_id) if finding.other_submission_id else None
-    other_insured = db.get(Insured, finding.other_insured_id) if finding.other_insured_id else None
-    resolver = db.get(User, finding.resolved_by_user_id) if finding.resolved_by_user_id else None
+    other = _same_org(
+        db.get(Submission, finding.other_submission_id) if finding.other_submission_id else None,
+        org,
+    )
+    other_insured = _same_org(
+        db.get(Insured, finding.other_insured_id) if finding.other_insured_id else None, org
+    )
+    resolver = _same_org(
+        db.get(User, finding.resolved_by_user_id) if finding.resolved_by_user_id else None, org
+    )
+    open_ = finding.status == FindingStatus.OPEN
     kind = ClearanceKind(finding.kind)
     by_system = finding.status == FindingStatus.RESOLVED and resolver is None
     out = ClearanceFindingOut.model_validate(finding)
@@ -118,6 +132,9 @@ def _item(
         resolution_label=wording.RESOLUTION_LABELS[finding.resolution]
         if finding.resolution
         else None,
+        # Whether the person asking may resolve it now, as `allowed_actions` would say.
+        can_resolve=open_
+        and workflow.ensure_allowed(submission, user, clearance_actions.RESOLVE) is None,
     )
 
 
@@ -253,7 +270,7 @@ def clearance_queue(
             )
     else:
         for finding in found:
-            item = _item(db, finding)
+            item = _item(db, user, finding)
             rows.append(
                 ClearanceRowOut(
                     key=str(finding.id),
@@ -270,16 +287,22 @@ def clearance_queue(
 # -- one submission --------------------------------------------------------------------
 
 
-def _clearance(db: Session, submission: Submission) -> ClearanceOut:
+def _clearance(db: Session, user: User, submission: Submission) -> ClearanceOut:
     findings = db.scalars(
         select(ClearanceFinding)
-        .where(ClearanceFinding.submission_id == submission.id)
+        .where(
+            ClearanceFinding.organisation_id == submission.organisation_id,
+            ClearanceFinding.submission_id == submission.id,
+        )
         .order_by(ClearanceFinding.created_at, ClearanceFinding.id)
     ).all()
     links = db.execute(
         select(SubmissionLink, Submission)
         .join(Submission, Submission.id == SubmissionLink.earlier_submission_id)
-        .where(SubmissionLink.submission_id == submission.id)
+        .where(
+            SubmissionLink.organisation_id == submission.organisation_id,
+            SubmissionLink.submission_id == submission.id,
+        )
         .order_by(Submission.received_at.desc())
     ).all()
     cleared = db.scalars(
@@ -289,7 +312,7 @@ def _clearance(db: Session, submission: Submission) -> ClearanceOut:
         .limit(1)
     ).first()
     return ClearanceOut(
-        findings=[_item(db, f, submission) for f in findings],
+        findings=[_item(db, user, f, submission) for f in findings],
         earlier=[
             EarlierSubmissionOut(
                 earlier_submission_id=link.earlier_submission_id,
@@ -307,7 +330,19 @@ def _clearance(db: Session, submission: Submission) -> ClearanceOut:
 def get_clearance(db: DbSession, user: Reader, submission_id: uuid.UUID) -> ClearanceOut:
     """The submission's flags, how each was resolved, and the same insured's earlier
     submissions from the last three years."""
-    return _clearance(db, get_submission_or_404(db, user, submission_id))
+    return _clearance(db, user, get_submission_or_404(db, user, submission_id))
+
+
+def _lock(db: Session, user: User, ids: set[uuid.UUID | None]) -> None:
+    db.execute(
+        select(Submission.id)
+        .where(
+            Submission.organisation_id == user.organisation_id,
+            Submission.id.in_([i for i in ids if i is not None]),
+        )
+        .order_by(Submission.id)
+        .with_for_update()
+    )
 
 
 @router.post("/submissions/{submission_id}/clearance/{finding_id}/resolve")
@@ -329,6 +364,11 @@ def resolve(
     )
     if finding is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Flag not found")
+    # Both submissions are locked, in a fixed order, before anything is checked: two
+    # people resolving the same clash at once are taken one after the other.
+    _lock(db, user, {submission.id, finding.other_submission_id})
+    db.refresh(submission)
+    db.refresh(finding, with_for_update=True)
     refused = workflow.ensure_allowed(submission, user, clearance_actions.RESOLVE)
     if refused is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, refused)
@@ -347,16 +387,20 @@ def resolve(
 
 
 def _renewal(db: Session, submission: Submission) -> RenewalOut:
-    earlier = (
+    earlier = _same_org(
         db.get(Submission, submission.renewal_of_submission_id)
         if submission.renewal_of_submission_id
-        else None
+        else None,
+        submission.organisation_id,
     )
     comparison = renewal.compare(db, submission, earlier) if earlier else None
     candidates = db.scalars(
         select(Submission)
         .join(SubmissionLink, SubmissionLink.earlier_submission_id == Submission.id)
-        .where(SubmissionLink.submission_id == submission.id)
+        .where(
+            SubmissionLink.organisation_id == submission.organisation_id,
+            SubmissionLink.submission_id == submission.id,
+        )
         .order_by(Submission.received_at.desc())
     ).all()
     return RenewalOut(
@@ -381,6 +425,8 @@ def put_renewal(
 ) -> SubmissionDetail:
     """Set or clear the renewal mark."""
     submission = get_submission_or_404(db, user, submission_id)
+    _lock(db, user, {submission.id})
+    db.refresh(submission)
     refused = workflow.ensure_allowed(submission, user, clearance_actions.SET_RENEWAL)
     if refused is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, refused)

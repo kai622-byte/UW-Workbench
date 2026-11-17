@@ -53,6 +53,8 @@ class FindingItemOut(BaseModel):
     other_insured: OtherInsuredOut | None
     choices: list[ChoiceOut]
     resolution_label: str | None
+    # Whether the person asking may resolve it now.
+    can_resolve: bool
 
 
 class EarlierSubmissionOut(SubmissionLinkOut):

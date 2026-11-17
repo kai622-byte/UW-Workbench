@@ -70,6 +70,7 @@ def _source(fact: Fact, documents: dict[uuid.UUID, str], people: dict[uuid.UUID,
 def _values(db: Session, submission: Submission) -> dict[tuple[str, str], _Value]:
     facts = db.scalars(
         select(Fact).where(
+            Fact.organisation_id == submission.organisation_id,
             Fact.submission_id == submission.id,
             Fact.subject_type.in_(("insured", "submission")),
         )
@@ -78,10 +79,20 @@ def _values(db: Session, submission: Submission) -> dict[tuple[str, str], _Value
     user_ids = {f.source_user_id for f in facts if f.source_user_id}
     documents: dict[uuid.UUID, str] = {}
     if document_ids:
-        found = select(Document.id, Document.filename).where(Document.id.in_(document_ids))
+        found = select(Document.id, Document.filename).where(
+            Document.organisation_id == submission.organisation_id, Document.id.in_(document_ids)
+        )
         documents = dict(db.execute(found).tuples().all())
     people = (
-        dict(db.execute(select(User.id, User.name).where(User.id.in_(user_ids))).tuples().all())
+        dict(
+            db.execute(
+                select(User.id, User.name).where(
+                    User.organisation_id == submission.organisation_id, User.id.in_(user_ids)
+                )
+            )
+            .tuples()
+            .all()
+        )
         if user_ids
         else {}
     )

@@ -40,6 +40,8 @@ export interface ClearanceItem {
   /** Empty once resolved. */
   choices: ClearanceChoice[];
   resolution_label: string | null;
+  /** Whether the signed-in person may resolve it now. */
+  can_resolve: boolean;
 }
 
 export interface SubmissionClearance {

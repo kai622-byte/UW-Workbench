@@ -186,7 +186,11 @@ function Flag({ item, canResolve, onResolved }: {
         canResolve ? (
           <ResolveForm item={item} onResolved={onResolved} />
         ) : (
-          <p className="text-xs text-faint">Waiting on a person who may resolve clearance flags.</p>
+          <p className="text-xs text-faint">
+            {item.submission.stage === "extracted"
+              ? "Waiting on a person who may resolve clearance flags."
+              : "Found after the submission was cleared: the clearance decision may no longer hold. A flag is resolved only before clearance."}
+          </p>
         )
       ) : (
         <Resolution item={item} />
@@ -195,7 +199,7 @@ function Flag({ item, canResolve, onResolved }: {
   );
 }
 
-export function ClearanceTopic({ submission: s, can, onChanged }: PanelProps) {
+export function ClearanceTopic({ submission: s, onChanged }: PanelProps) {
   const clearance = useQuery(clearanceQuery(s.id));
   const refresh = useRefresh(s.id, onChanged);
   if (clearance.isPending) return <Working>Loading clearance…</Working>;
@@ -227,7 +231,7 @@ export function ClearanceTopic({ submission: s, can, onChanged }: PanelProps) {
                     <Flag
                       key={item.finding.id}
                       item={item}
-                      canResolve={can("resolve_clearance")}
+                      canResolve={item.can_resolve}
                       onResolved={refresh}
                     />
                   ))}

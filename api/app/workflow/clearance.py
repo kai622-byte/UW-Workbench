@@ -36,10 +36,12 @@ SET_RENEWAL = Action(
     "set_renewal", "Mark or unmark as a renewal", Permission.CLEARANCE_RESOLVE, needs_person=True
 )
 
-# A flag can be resolved until the submission is handed off; the renewal mark can be
-# changed from extracted to in review.
-_RESOLVABLE = (Stage.EXTRACTED, Stage.CLEARED, Stage.TRIAGED, Stage.IN_REVIEW)
-_RENEWAL_STAGES = _RESOLVABLE
+# A flag is resolved while the submission is extracted (contract section 3). A flag
+# raised after clearance (the insured's values changed) is shown, beside the attention
+# item that names the clearance decision, and waits for the owner's decision on whether
+# a person may resolve it then. The renewal mark can be changed from extracted to in review.
+_RESOLVABLE = (Stage.EXTRACTED,)
+_RENEWAL_STAGES = (Stage.EXTRACTED, Stage.CLEARED, Stage.TRIAGED, Stage.IN_REVIEW)
 
 
 class Refused(ValueError):
@@ -54,6 +56,7 @@ def _has_open_flag(submission: Submission) -> bool:
         db.scalar(
             select(ClearanceFinding.id)
             .where(
+                ClearanceFinding.organisation_id == submission.organisation_id,
                 ClearanceFinding.submission_id == submission.id,
                 ClearanceFinding.status == FindingStatus.OPEN,
             )
@@ -119,6 +122,21 @@ def resolve_clearance(
         words = ", ".join(wording.RESOLUTION_LABELS[c].lower() for c in allowed)
         raise Refused(f"This flag is resolved with one of: {words}")
     other = db.get(Submission, finding.other_submission_id) if finding.other_submission_id else None
+    if other is not None and other.organisation_id != submission.organisation_id:
+        other = None
+    if other is not None:
+        # Checked as it stands now, under a lock: it may have moved on since the flag.
+        db.execute(select(Submission.id).where(Submission.id == other.id).with_for_update())
+        db.refresh(other)
+    if (
+        resolution == ClearanceResolution.THE_OTHER_PROCEEDS
+        and other is not None
+        and other.stage in ENDED_STAGES
+    ):
+        raise Refused(
+            f"{other.reference} has ended ({other.stage.value.replace('_', ' ')}):"
+            " carry on, or let this one proceed"
+        )
     if resolution == ClearanceResolution.THIS_ONE_PROCEEDS:
         if other is None:
             raise Refused("The other submission no longer exists")
@@ -178,6 +196,7 @@ def resolve_clearance(
         # A flag on the other submission about this one is answered by the same choice.
         for mirror in db.scalars(
             select(ClearanceFinding).where(
+                ClearanceFinding.organisation_id == submission.organisation_id,
                 ClearanceFinding.submission_id == other.id,
                 ClearanceFinding.other_submission_id == submission.id,
                 ClearanceFinding.status == FindingStatus.OPEN,

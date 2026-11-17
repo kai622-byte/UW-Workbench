@@ -143,20 +143,38 @@ def run(db: Session, submission: Submission, user: User | None = None) -> None:
 
 
 def join_insured(db: Session, insured: Insured, other: Insured) -> uuid.UUID:
-    """Record that `insured` is the insured `other` is. Records that pointed at `insured`
-    as their first record now point at the same one. Nothing is merged."""
-    root = root_id(other)
-    for follower in db.scalars(select(Insured).where(Insured.same_as_insured_id == insured.id)):
-        follower.same_as_insured_id = root
-    insured.same_as_insured_id = root
+    """Record that `insured` is the insured `other` is: every record known to be the same
+    as `insured` (its whole group) now points at `other`'s first record. Nothing is
+    merged. Both groups are locked while they are joined."""
+    old, new = root_id(insured), root_id(other)
+    if old == new:
+        return new
+    group = (
+        select(Insured)
+        .where(
+            Insured.organisation_id == insured.organisation_id,
+            _ROOT.in_([old, new]),
+        )
+        .order_by(Insured.id)
+        .with_for_update()
+    )
+    for member in db.scalars(group):
+        if member.id == new:
+            continue
+        if root_id(member) == old:
+            member.same_as_insured_id = new
     db.flush()
-    return root
+    return new
 
 
 def _latest_submission(db: Session, insured: Insured, submission: Submission) -> Submission | None:
     return db.scalars(
         select(Submission)
-        .where(Submission.insured_id == insured.id, _before(submission))
+        .where(
+            Submission.organisation_id == submission.organisation_id,
+            Submission.insured_id == insured.id,
+            _before(submission),
+        )
         .order_by(Submission.received_at.desc(), Submission.id.desc())
         .limit(1)
     ).first()
@@ -167,6 +185,7 @@ def open_findings(db: Session, submission: Submission) -> list[ClearanceFinding]
         db.scalars(
             select(ClearanceFinding)
             .where(
+                ClearanceFinding.organisation_id == submission.organisation_id,
                 ClearanceFinding.submission_id == submission.id,
                 ClearanceFinding.status == FindingStatus.OPEN,
             )
@@ -179,7 +198,11 @@ def _findings(db: Session, submission: Submission, kind: ClearanceKind) -> list[
     return list(
         db.scalars(
             select(ClearanceFinding)
-            .where(ClearanceFinding.submission_id == submission.id, ClearanceFinding.kind == kind)
+            .where(
+                ClearanceFinding.organisation_id == submission.organisation_id,
+                ClearanceFinding.submission_id == submission.id,
+                ClearanceFinding.kind == kind,
+            )
             .order_by(ClearanceFinding.created_at, ClearanceFinding.id)
         )
     )
@@ -227,11 +250,11 @@ def _match_insured(db: Session, submission: Submission) -> None:
     roots_of: dict[uuid.UUID, uuid.UUID] = {}
     for finding in existing:
         if finding.other_insured_id is not None:
-            other = db.get(Insured, finding.other_insured_id)
-            if other is not None:
-                roots_of[finding.id] = root_id(other)
+            recorded = db.get(Insured, finding.other_insured_id)
+            if recorded is not None and recorded.organisation_id == submission.organisation_id:
+                roots_of[finding.id] = root_id(recorded)
 
-    def answered(root: uuid.UUID, match: matching.Match) -> bool:
+    def answered(root: uuid.UUID, match: matching.Match, candidate: Insured) -> bool:
         """A flag about this insured is open, or a person (or the system) has answered
         one about the same comparison."""
         for finding in existing:
@@ -239,7 +262,7 @@ def _match_insured(db: Session, submission: Submission) -> None:
                 continue
             if finding.status == FindingStatus.OPEN:
                 return True
-            if matching.signature_of(finding.basis) == match.signature:
+            if matching.signature_of(finding.basis) == match.signature_with(insured, candidate):
                 return True
         return False
 
@@ -247,7 +270,7 @@ def _match_insured(db: Session, submission: Submission) -> None:
     # The system records one exact match, when the insured is not yet known to be another.
     if insured.same_as_insured_id is None:
         for root, (match, other) in ordered:
-            if match.strength != "exact" or answered(root, match):
+            if match.strength != "exact" or answered(root, match, other):
                 continue
             join_insured(db, insured, other)
             earlier = _latest_submission(db, other, submission)
@@ -281,7 +304,12 @@ def _match_insured(db: Session, submission: Submission) -> None:
         if root == mine:
             continue
         still_near.add(root)
-        if answered(root, match):
+        if answered(root, match, other):
+            # An open flag shows what matches now.
+            for finding in existing:
+                if roots_of.get(finding.id) == root and finding.status == FindingStatus.OPEN:
+                    finding.basis = match.basis(insured, other)
+                    finding.other_insured_id = other.id
             continue
         earlier = _latest_submission(db, other, submission)
         finding = ClearanceFinding(
@@ -335,7 +363,12 @@ def same_insured_earlier(db: Session, submission: Submission) -> list[Submission
 def _link_earlier(db: Session, submission: Submission) -> None:
     since = submission.received_at - timedelta(days=LINK_DAYS)
     wanted = {s.id for s in same_insured_earlier(db, submission) if s.received_at >= since}
-    links = db.scalars(select(SubmissionLink).where(SubmissionLink.submission_id == submission.id))
+    links = db.scalars(
+        select(SubmissionLink).where(
+            SubmissionLink.organisation_id == submission.organisation_id,
+            SubmissionLink.submission_id == submission.id,
+        )
+    )
     have = set()
     for link in links:
         if link.earlier_submission_id in wanted:
@@ -447,6 +480,7 @@ def person_decided_renewal(db: Session, submission: Submission) -> bool:
         db.scalar(
             select(ActivityEvent.id)
             .where(
+                ActivityEvent.organisation_id == submission.organisation_id,
                 ActivityEvent.submission_id == submission.id,
                 ActivityEvent.action.in_((RENEWAL_MARKED, RENEWAL_CLEARED)),
                 ActivityEvent.actor_user_id.is_not(None),
@@ -465,7 +499,11 @@ def renewal_candidates(db: Session, submission: Submission) -> list[Submission]:
     linked = db.scalars(
         select(Submission)
         .join(SubmissionLink, SubmissionLink.earlier_submission_id == Submission.id)
-        .where(SubmissionLink.submission_id == submission.id, Submission.stage == Stage.BOUND)
+        .where(
+            SubmissionLink.organisation_id == submission.organisation_id,
+            SubmissionLink.submission_id == submission.id,
+            Submission.stage == Stage.BOUND,
+        )
     ).all()
     found = [
         (apart, s)
@@ -481,6 +519,7 @@ def write_renewal_fact(db: Session, submission: Submission, user: User | None) -
     system that set it."""
     fact = db.scalar(
         select(Fact).where(
+            Fact.organisation_id == submission.organisation_id,
             Fact.submission_id == submission.id,
             Fact.subject_type == "submission",
             Fact.subject_id == submission.id,
@@ -519,12 +558,26 @@ def write_renewal_fact(db: Session, submission: Submission, user: User | None) -
 
 
 def _mark_renewal(db: Session, submission: Submission) -> None:
-    if submission.is_renewal or person_decided_renewal(db, submission):
+    """The system's mark. Once a person has set or cleared it, it is theirs. After
+    clearance it is only ever added; before, it follows what matching finds."""
+    if person_decided_renewal(db, submission):
         return
     candidates = renewal_candidates(db, submission)
+    still_open = submission.stage == Stage.EXTRACTED
     if not candidates:
+        if submission.is_renewal and still_open:
+            submission.is_renewal = False
+            submission.renewal_of_submission_id = None
+            write_renewal_fact(db, submission, None)
+            _log(db, submission, RENEWAL_CLEARED,
+                 "Renewal mark cleared: no bound earlier submission matches now", None)  # fmt: skip
+            db.flush()
         return
     earlier = candidates[0]
+    if submission.is_renewal and (
+        not still_open or submission.renewal_of_submission_id == earlier.id
+    ):
+        return
     submission.is_renewal = True
     submission.renewal_of_submission_id = earlier.id
     write_renewal_fact(db, submission, None)
@@ -555,6 +608,7 @@ def clear_if_nothing_open(db: Session, submission: Submission, user: User | None
         select(func.count())
         .select_from(ClearanceFinding)
         .where(
+            ClearanceFinding.organisation_id == submission.organisation_id,
             ClearanceFinding.submission_id == submission.id,
             ClearanceFinding.status == FindingStatus.RESOLVED,
             ClearanceFinding.resolved_by_user_id.is_not(None),
