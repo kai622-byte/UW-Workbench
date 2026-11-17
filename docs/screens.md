@@ -85,7 +85,7 @@ Assigned to H. Varga [change]      (● Waiting on broker since 12 Nov: loss run
 
 Who builds which topic: Overview frame, Insured, Coverages, Vehicles, Liability classes, Files, Activity: contract. Clearance, Renewal: m2a. Triage: m2c. Loss runs, Findings, Workplace safety, the summary: m2d. Insured values, Construction and protection, Premises, Hazard and crime grades: m2i. Endorsements and hand-off, Outcomes: m2e.
 
-Later: several files open at once; a business description written by a model; reply to the broker from here.
+Later: several files open at once; a business description written by a model; text for the broker drafted here, to copy (the workbench sends nothing).
 
 ## 4. Triage topic (m2c)
 
@@ -224,7 +224,7 @@ Built in milestone 1 and unchanged, except that the review screen now shows the 
 | Asked for | Where it stands |
 |---|---|
 | Rating, quote options, forms and quote documents, binding | Out of scope (contract C11) |
-| Reply to the broker with templates | Depth pass (C14) |
+| Reply to the broker with templates | Depth pass, as drafts to copy: the workbench never sends to a broker (C14) |
 | News, legal filings, licences, recalls and similar topics | Depth pass, when sources are licensed; the workplace safety topic sets the pattern |
 | Per-premises profile of class-specific attributes | Depth pass |
 | Board layout, bulk actions, several files open at once | Depth pass |

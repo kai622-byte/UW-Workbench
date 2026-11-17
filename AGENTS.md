@@ -101,7 +101,9 @@ Python tests need PostgreSQL with PostGIS. They use `TEST_DATABASE_URL`, from th
 
 ## General
 
-- No rule acts by itself: a rule gives a tier, points and a message. Declining, changing a status, referring and sending an email are a person's.
+- No rule acts by itself: a rule gives a tier, points and a message. Declining, changing a status and referring are a person's.
+- **The workbench never sends anything to a broker**, even with a person pressing send. No send button, no send mechanism, no permission to send mail. It drafts text for a person to copy into their own mail.
+- **Unattended work** (scheduled, or started by a change) has two outputs: it updates the submission file and it writes a daily brief per person. The brief is the only notification channel; add no other alert, email or pop-up. Unattended work never declines, moves a stage, confirms a fact, writes free-form email to a broker, adjusts rule points or weights, or writes web research on an insured into facts. It is depth work (plan Step 5, "Time and the brief"): build none of it before the demo.
 - A summary written by a model cites the facts behind every sentence; code drops a sentence whose citation does not resolve or whose figure differs from its source. A model is never asked for a recommendation or a decision.
 - Do not fake features. A score, tier, reason or count appears only when the code that produces it is real. Leave a stage out until its lane has merged.
 - **The workbench never rates.** No rate tables, factors, pricing models or premium estimates, and no rating adapter. The profitability table holds a tier label and a note per line, state and industry type; it is a lookup for triage and never feeds, adjusts or estimates a premium.

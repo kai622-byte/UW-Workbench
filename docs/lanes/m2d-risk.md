@@ -34,7 +34,7 @@ Open a submission in review. **Loss runs:** the claims as a table beside the los
 
 ## Left for depth
 
-Replying to the broker from the submission, with templates; marking large losses against a threshold the CUO sets; splitting paid and reserved into loss and expense; more outside sources (news, legal filings, licences and the like); a question panel.
+Text for the broker drafted from the submission, with templates, for a person to copy (the workbench sends nothing); marking large losses against a threshold the CUO sets; splitting paid and reserved into loss and expense; more outside sources (news, legal filings, licences and the like); a question panel.
 
 ## Files
 
