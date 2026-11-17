@@ -11,10 +11,11 @@ from __future__ import annotations
 from sqlalchemy.orm import Session
 
 from app import activity, decisions
-from app.enums import DecisionKind, EvaluationKind, Stage
+from app.enums import ConfigKind, DecisionKind, EvaluationKind, Stage
 from app.handoff import endorsements
 from app.models import Submission, User
 from app.rules.evaluate import current_evaluation
+from app.rules.loader import current_version
 from app.workflow import moves
 
 
@@ -24,8 +25,15 @@ def hand_off(db: Session, submission: Submission, user: User, note: str | None =
     endorsements.lock(db, submission)
     if submission.stage != Stage.IN_REVIEW:
         raise endorsements.Refused("Only a submission in review is handed off")
-    chosen = endorsements.selected_set(db, submission)
     evaluation = current_evaluation(db, submission, EvaluationKind.ENDORSEMENT_RULES)
+    org = submission.organisation_id
+    if evaluation is None and current_version(db, org, ConfigKind.ENDORSEMENT_RULES):
+        # The recommendations follow the move to review in the background: hand off only
+        # once a person can have seen them.
+        raise endorsements.Refused(
+            "The endorsement recommendations have not run yet; look at them, then hand off"
+        )
+    chosen = endorsements.selected_set(db, submission)
     read = endorsements.reads(db, submission, evaluation)
     # The endorsement selection's basis stays as its recommendations recorded it: they
     # were worked out on those values, whatever has changed since (contract P19).

@@ -484,3 +484,16 @@ def test_a_recommendation_that_names_no_line_is_not_dropped_silently(db: Session
     endorsements.recommend_on_review(db, submission)
     items = [a for a in submission.attention if a["code"] == endorsements.UNPLACED]
     assert len(items) == 1 and "a person decides" in items[0]["message"]
+
+
+def test_the_hand_off_waits_for_the_first_recommendations(db: Session) -> None:
+    """Moved to review a moment ago, before the listener ran: the hand-off is refused."""
+    submission = _triaged(db, ScoreState.SCORED)
+    underwriter = _person(db, RoleKey.UNDERWRITER)
+    triage_actions.move_to_review(db, submission, underwriter)
+    with pytest.raises(endorsements.Refused, match="have not run yet"):
+        actions.hand_off(db, submission, underwriter)
+    assert submission.stage == Stage.IN_REVIEW
+    endorsements.recommend_on_review(db, submission)
+    actions.hand_off(db, submission, underwriter)
+    assert submission.stage == Stage.READY_FOR_RATING  # type: ignore[comparison-overlap]

@@ -92,7 +92,14 @@ class Rerun:
 
 
 def lock(db: Session, submission: Submission) -> None:
-    db.execute(select(Submission.id).where(Submission.id == submission.id).with_for_update())
+    db.execute(
+        select(Submission.id)
+        .where(
+            Submission.id == submission.id,
+            Submission.organisation_id == submission.organisation_id,
+        )
+        .with_for_update()
+    )
     db.refresh(submission)
 
 
@@ -153,6 +160,7 @@ def fired(
         .join(Rule, Rule.id == RuleResult.rule_id)
         .where(
             RuleResult.organisation_id == evaluation.organisation_id,
+            Rule.organisation_id == evaluation.organisation_id,
             RuleResult.evaluation_id == evaluation.id,
             RuleResult.result == RuleResultKind.FIRED,
             Rule.endorsement_id.is_not(None),
@@ -181,7 +189,10 @@ def reads(
     }
     if evaluation is not None:
         for facts_read in db.scalars(
-            select(RuleResult.facts_read).where(RuleResult.evaluation_id == evaluation.id)
+            select(RuleResult.facts_read).where(
+                RuleResult.organisation_id == submission.organisation_id,
+                RuleResult.evaluation_id == evaluation.id,
+            )
         ):
             for fact in facts_read or []:
                 found.add((fact["subject_type"], uuid.UUID(fact["subject_id"]), fact["field"]))
@@ -451,6 +462,8 @@ def unevaluated(db: Session, evaluation: RuleEvaluation | None) -> dict[str, lis
         select(RuleResult, Rule)
         .join(Rule, Rule.id == RuleResult.rule_id)
         .where(
+            RuleResult.organisation_id == evaluation.organisation_id,
+            Rule.organisation_id == evaluation.organisation_id,
             RuleResult.evaluation_id == evaluation.id,
             RuleResult.result == RuleResultKind.COULD_NOT_EVALUATE,
         )

@@ -439,11 +439,14 @@ export const ENDORSEMENTS_TOPIC: Topic = {
   content: EndorsementsPanel,
   hasData: (s) => REVIEWED.includes(s.stage),
   attention: (s) => {
-    if (s.stage !== "in_review") return null;
     const items = s.attention as Flagged[];
+    const changed = (decision: string) =>
+      items.some((a) => a.code === "decision_may_not_hold" && a.decision === decision);
+    // After the hand-off too: a value it rested on may have changed since.
+    if (changed("hand_off")) return "A value the hand-off rested on has changed";
+    if (s.stage !== "in_review") return null;
     if (items.some((a) => a.code === "endorsement_unplaced")) return "A recommendation names no line";
-    if (items.some((a) => a.code === "decision_may_not_hold" && a.decision === "endorsement_selection"))
-      return "A value the recommendations read has changed";
+    if (changed("endorsement_selection")) return "A value the recommendations read has changed";
     return null;
   },
 };
