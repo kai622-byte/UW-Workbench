@@ -104,6 +104,19 @@ function sumText(sum: ValueSum): string {
   return Number(sum.at_least) > 0 ? `at least ${formatMoney(sum.at_least)}` : "unknown";
 }
 
+const compact = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+
+/** A sum in few characters, for the tip of a bar: "$18.3M", "≥ $6.1M", "unknown". */
+function shortSum(sum: ValueSum): string {
+  if (sum.value !== null) return compact.format(Number(sum.value));
+  return Number(sum.at_least) > 0 ? `≥ ${compact.format(Number(sum.at_least))}` : "value unknown";
+}
+
 function Loading({ what }: { what: string }) {
   return (
     <p className="text-muted-foreground">
@@ -260,10 +273,10 @@ function Distribution({ title, dimension, buckets }: { title: string; dimension:
     key: b.key,
     label: bucketWord(dimension, b.key),
     value: b.count,
-    display: `${b.count} · ${sumText(b.value)}`,
+    display: `${b.count} · ${shortSum(b.value)}`,
     slot: b.key === "unknown" ? null : 1,
     unknown: b.key === "unknown",
-    detail: plural(b.count, "building"),
+    detail: `${plural(b.count, "building")}, insured value ${sumText(b.value)}`,
   }));
   return (
     <Card>
@@ -335,8 +348,8 @@ function ConstructionPanel({ submission: s }: PanelProps) {
         <Distribution title="Occupancy" dimension="occupancy" buckets={c.occupancy} />
       </div>
       <p className="text-xs text-faint">
-        Each bar gives the number of buildings and their insured value; every building is counted,
-        those with the value unknown included.
+        Each bar gives the number of buildings and their insured value (≥: at least, a value was not
+        given). Every building is counted, those with the value unknown included.
       </p>
     </div>
   );
