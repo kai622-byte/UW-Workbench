@@ -222,7 +222,7 @@ def test_allowed_actions_match_the_rows(
     headers = sign_in(USER_FOR_ROLE[role])
     items = [
         item
-        for tab in ("arriving", "to_work")
+        for tab in ("arriving", "to_work", "in_review", "ready_for_rating")
         for item in client.get(
             "/api/submissions",
             headers=headers,
@@ -231,8 +231,8 @@ def test_allowed_actions_match_the_rows(
     ]
     # An action is offered only in its stage and state (a clearance flag open, a score
     # that needs information, say), so what is offered is gathered across the arriving
-    # submissions and those to work; on each, an action is allowed exactly to the row's
-    # roles.
+    # submissions, those to work, in review and ready for rating; on each, an action is
+    # allowed exactly to the row's roles.
     offered: dict[str, dict[str, Any]] = {}
     for item in items:
         submission = client.get(f"/api/submissions/{item['id']}", headers=headers).json()

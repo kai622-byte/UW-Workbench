@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { useAssignment } from "./assignment";
 import { CLEARANCE_TOPICS, RENEWAL_CARD } from "./clearance";
 import { address, CoveragesTopic, FILE_CARDS, InsuredTopic, VehiclesTopic } from "./file";
+import { HANDOFF_TOPICS } from "./handoff";
 import { DocumentsPanel, ExposuresPanel, LocationsPanel, LossesPanel } from "./intake";
 import { BackLink, byKey, type OverviewCard, type PanelProps, type Topic } from "./shared";
 import { ActivityPanel } from "./submission";
@@ -71,6 +72,7 @@ const TOPICS: Topic[] = byKey([
     // A loss run with no claims still says which years are covered.
     hasData: (s) => s.losses.length > 0 || s.loss_periods.length > 0,
   },
+  ...HANDOFF_TOPICS, // m2e: endorsements and the hand-off, outcomes
   {
     key: "files",
     label: "Files",

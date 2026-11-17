@@ -29,6 +29,7 @@ STEPS = (
     "rules",  # the expected appetite rules, loaded and approved
     "clearance",  # clearance run on the extracted book
     "triage",  # the profitability table, the first score settings, the book triaged
+    "handoff",  # the endorsement rules approved, recommendations, hand-offs, outcomes
 )
 
 

@@ -1,0 +1,90 @@
+"""Actions at the hand-off (contract section 3): add or remove an endorsement, with a
+reason; hand off ready for rating; record quoted, bound, lost or withdrawn.
+
+Asking for the recommendations to run again is part of adjusting the endorsements: the
+same people, the same stage, and it keeps every change a person made.
+"""
+
+from __future__ import annotations
+
+from datetime import date
+from decimal import Decimal
+
+from sqlalchemy.orm import Session
+
+from app.auth.permissions import Permission
+from app.enums import Line, OutcomeKind, Stage
+from app.models import EndorsementSelection, Outcome, Submission, User
+from app.workflow.core import Action
+
+ADJUST_ENDORSEMENTS = Action(
+    "adjust_endorsements",
+    "Add or remove an endorsement, with a reason",
+    Permission.HANDOFF_DECIDE,
+    needs_person=True,
+)
+HAND_OFF = Action(
+    "hand_off", "Hand off ready for rating", Permission.HANDOFF_DECIDE, needs_person=True
+)
+RECORD_OUTCOME = Action(
+    "record_outcome",
+    "Record quoted, bound, lost or withdrawn",
+    Permission.OUTCOME_RECORD,
+    needs_person=True,
+)
+
+
+def actions(submission: Submission) -> list[Action]:
+    if submission.stage == Stage.IN_REVIEW:
+        return [ADJUST_ENDORSEMENTS, HAND_OFF]
+    if submission.stage == Stage.READY_FOR_RATING:
+        return [RECORD_OUTCOME]
+    return []
+
+
+def adjust_endorsements(
+    db: Session,
+    submission: Submission,
+    user: User,
+    *,
+    line: Line,
+    code: str,
+    selected: bool,
+    reason: str | None,
+) -> EndorsementSelection:
+    from app.handoff import endorsements
+
+    return endorsements.adjust(
+        db, submission, user, line=line, code=code, selected=selected, reason=reason
+    )
+
+
+def hand_off(db: Session, submission: Submission, user: User, note: str | None = None) -> None:
+    from app.handoff import handoff
+
+    handoff.hand_off(db, submission, user, note)
+
+
+def record_outcome(
+    db: Session,
+    submission: Submission,
+    user: User,
+    *,
+    kind: OutcomeKind,
+    occurred_on: date,
+    premium: Decimal | None = None,
+    note: str | None = None,
+    today: date | None = None,
+) -> list[Outcome]:
+    from app.handoff import outcomes
+
+    return outcomes.record(
+        db,
+        submission,
+        user,
+        kind=kind,
+        occurred_on=occurred_on,
+        premium=premium,
+        note=note,
+        today=today,
+    )
