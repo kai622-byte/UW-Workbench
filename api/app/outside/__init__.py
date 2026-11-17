@@ -16,7 +16,9 @@ from app.enums import OutsideSource
 from app.models import OutsideDataResult, Submission, User
 
 # One line per source, added by the lane that builds it (`m2d-risk`, `m2i-property`).
-SOURCES: tuple[str, ...] = ()
+SOURCES: tuple[str, ...] = (
+    "app.outside.workplace_safety:SOURCE",  # m2d-risk: workplace safety inspections
+)
 
 
 class Source(Protocol):

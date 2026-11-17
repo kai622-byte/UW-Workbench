@@ -46,9 +46,16 @@ def test_each_tab_holds_its_stages(client: TestClient, sign_in: SignIn, db: Sess
     assert counts["arriving"] == (
         stages[Stage.RECEIVED] + stages[Stage.EXTRACTED] + stages[Stage.CLEARED]
     )
-    assert counts["to_work"] == stages[Stage.TRIAGED]
-    assert counts["in_review"] == stages[Stage.IN_REVIEW]
-    assert counts["waiting"] == 0
+    # The risk seed marks one submission in review as waiting on the broker: it is
+    # counted in the waiting tab and not in its stage's.
+    waiting = Counter(
+        db.scalars(
+            select(Submission.stage).where(Submission.waiting_on_broker_since.is_not(None))
+        ).all()
+    )
+    assert counts["to_work"] == stages[Stage.TRIAGED] - waiting[Stage.TRIAGED]
+    assert counts["in_review"] == stages[Stage.IN_REVIEW] - waiting[Stage.IN_REVIEW]
+    assert counts["waiting"] == sum(waiting.values())
     assert sum(counts.values()) == sum(stages.values())
     for key, count in counts.items():
         assert _total(client, headers, tab=key) == count
@@ -72,10 +79,11 @@ def test_a_waiting_submission_moves_to_the_waiting_tab(
     db.flush()
 
     after = _tabs(client, headers)
-    assert after["waiting"] == 1
+    assert after["waiting"] == before["waiting"] + 1
     assert after["to_work"] == before["to_work"] - 1
     row = client.get("/api/submissions", headers=headers, params={"tab": "waiting"}).json()
-    assert row["items"][0]["waiting_reason"] == "Asked for loss runs"
+    reasons = [r["waiting_reason"] for r in row["items"]]
+    assert "Asked for loss runs" in reasons
 
 
 def test_a_follow_up_email_clears_the_waiting_mark(db: Session) -> None:

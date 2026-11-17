@@ -4,7 +4,7 @@ section 3).
 1. The CUO loads the endorsement rules file derived from the owner's grid, confirms its
    rules and submits it; the head of the profit centre approves it.
 2. Every submission in review gets its recommendations, as the stage listener would.
-3. An underwriter hands off about half of them, adjusting one first with a reason, and
+3. An underwriter hands off some of them, adjusting one first with a reason, and
    records outcomes on a few: quoted, bound with the premium as reported, lost, and
    withdrawn. The rest stay in review for a person to work.
 
@@ -38,8 +38,11 @@ from app.rules.loader import load_rules_file
 from app.seed.context import SeedContext
 from app.workflow import handoff as actions
 
-# Of the submissions in review, every other one is handed off.
-HAND_OFF_EVERY = 2
+# The first submissions in review stay there for a person to work (and for the risk
+# step's summaries); so does the one waiting on the broker. Up to this many of the rest
+# are handed off, keeping the last of them in review too.
+STAY_IN_REVIEW = 2
+HAND_OFF_AT_MOST = 5
 # Outcomes recorded on the first handed-off submissions, in this order.
 OUTCOMES: tuple[tuple[OutcomeKind, Decimal | None], ...] = (
     (OutcomeKind.QUOTED, Decimal("18450.00")),
@@ -116,7 +119,8 @@ def run(context: SeedContext) -> None:
         endorsements.recommend(db, submission, trigger=EvaluationTrigger.REVIEW_STARTED)
     db.flush()
 
-    handed = [s for index, s in enumerate(in_review) if index % HAND_OFF_EVERY == 1]
+    candidates = [s for s in in_review[STAY_IN_REVIEW:] if s.waiting_on_broker_since is None]
+    handed = candidates[:-1][:HAND_OFF_AT_MOST]
     for index, submission in enumerate(handed):
         if index == 0:
             _adjust_one(context, submission, underwriter)
