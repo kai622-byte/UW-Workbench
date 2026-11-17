@@ -32,7 +32,7 @@ from app.rules.vocabulary import Vocabulary, vocabulary
 from app.rules.wording import word_rule
 from app.schemas import GuideDocumentOut, NoteOut, PassageOut, RuleOut, UserSummary
 
-Change = Literal["new", "changed", "carried", "manual", "clarified"]
+Change = Literal["new", "changed", "carried", "kept", "manual", "clarified"]
 NO_PASSAGE = "Not tied to a passage"
 GONE = "No longer in the guide"
 
@@ -119,7 +119,8 @@ class GuideOut(BaseModel):
 
 def _change(rule: Rule) -> Change:
     if rule.origin == RuleOrigin.CARRIED:
-        return "carried"
+        # Kept by the CUO after the new guide dropped it, or carried as drafted.
+        return "kept" if (rule.drafting or {}).get("change") == "kept" else "carried"
     if rule.origin == RuleOrigin.DRAFTED:
         said = (rule.drafting or {}).get("change")
         return "changed" if said == "changed" else "new"
@@ -287,8 +288,10 @@ def build(db: Session, version: ConfigVersion) -> GuideOut:
         uncovered = covered == "none" and row.disposition == PassageDisposition.UNDECIDED
         items: list[RuleStep | NoteStep] = [*own_rules, *own_notes]
         step.open += int(uncovered) + sum(1 for x in items if _open_rule(x))
+        # A step stays in the walk-through once the CUO has acted in it, so it does not
+        # move away while they work through it.
         if (
-            uncovered
+            covered == "none"
             or any(isinstance(x, RuleStep) and x.change != "carried" for x in items)
             or any(isinstance(x, NoteStep) and x.origin != RuleOrigin.CARRIED for x in items)
             or any(_open_rule(x) for x in items)
@@ -307,7 +310,9 @@ def build(db: Session, version: ConfigVersion) -> GuideOut:
         )
 
     # The base version's rules the draft has nothing for, under the group they came from.
-    gone = changes.removed(db, version)
+    drafting: DraftingState = state(db, version)
+    # Until the rules are drafted, nothing has been dropped: they are not there yet.
+    gone = changes.removed(db, version) if drafting.state == "drafted" else []
     if gone:
         old_passages = {
             p.id: p
@@ -340,11 +345,10 @@ def build(db: Session, version: ConfigVersion) -> GuideOut:
     )
     counts.new = sum(1 for r in rule_steps if r.change in ("new", "manual", "clarified"))
     counts.changed = sum(1 for r in rule_steps if r.change == "changed")
-    counts.carried = sum(1 for r in rule_steps if r.change == "carried")
+    counts.carried = sum(1 for r in rule_steps if r.change in ("carried", "kept"))
     counts.removed = len(gone)
     counts.notes = len(note_steps)
 
-    drafting: DraftingState = state(db, version)
     return GuideOut(
         version_id=version.id,
         document=GuideDocumentOut.model_validate(document) if document else None,
@@ -354,7 +358,10 @@ def build(db: Session, version: ConfigVersion) -> GuideOut:
         drafting=DraftingOut(**drafting.__dict__),
         based_on_number=base.number if base else None,
         steps=list(steps.values()),
-        mapping_changes=[CodeChangeOut(**c.__dict__) for c in changes.mapping_changes(db, version)],
+        mapping_changes=[
+            CodeChangeOut(**c.__dict__)
+            for c in (changes.mapping_changes(db, version) if drafting.state == "drafted" else [])
+        ],
         sic_codes=len(
             db.scalars(select(SicMapping.id).where(SicMapping.version_id == version.id)).all()
         ),

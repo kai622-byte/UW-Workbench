@@ -236,6 +236,7 @@ def keep_rule(db: DbSession, user: Editor, version_id: uuid.UUID, body: KeepIn) 
         endorsement_id=old.endorsement_id,
         origin=RuleOrigin.CARRIED,
         carried_from_rule_id=old.id,
+        drafting={"change": "kept"},
         decision=Decision.CONFIRMED,
         decided_by_user_id=user.id,
         decided_at=datetime.now(UTC),

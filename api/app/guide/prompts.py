@@ -12,7 +12,7 @@ from app.enums import Line, RuleSubject
 from app.rules.catalogue import FIELDS, SUBJECT_LINE
 
 DRAFT_TASK = "guide.draft"
-DRAFT_VERSION = "guide-draft-1"
+DRAFT_VERSION = "guide-draft-2"
 
 
 def _catalogue() -> str:
@@ -71,8 +71,9 @@ An industry type is named exactly as the guide names it.
 declining: on a line, that line; on the submission, the whole submission), or comment \
 (information that does not move the score, such as a class that is only considered, or a \
 line that does not apply to the class).
-- message: what the guide says, in its words, short. For a single word or label in a \
-grid cell, the label as written.
+- message: what the guide says, short. When the carrier's current rules are listed, \
+word the message as they word the same statement (a grid label included); otherwise use \
+the guide's own words, and for a single word or label in a grid cell, the label as written.
 - name: a short name for the rule, such as "<industry type>: <line>".
 - rule_set: the named set it is listed under, such as "Appetite grid" for the cells of a \
 grid of industry by line, or "Class commentary" for commentary about a class.
@@ -112,8 +113,8 @@ def draft_text(passages: list[tuple[str, Any]], references: list[str], examples:
         lines.append("")
         lines.append(
             "The carrier's current rules, drafted from the previous guide, for how rules are "
-            "named, grouped and worded. The guide above is the authority: where it differs, "
-            "follow the guide."
+            "named, grouped and worded, messages included. The guide above is the authority "
+            "for what each rule says: where it differs, follow the guide."
         )
         lines.extend(examples)
     return "\n".join(lines)

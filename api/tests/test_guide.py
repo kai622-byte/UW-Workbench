@@ -256,6 +256,8 @@ def test_without_a_model_drafting_fails_and_can_be_tried_again(
     assert "No language model is configured" in guide["drafting"]["message"]
     # The passages are there to walk through even so.
     assert guide["counts"]["passages"] == 94 and guide["counts"]["uncovered"] == 94
+    # Nothing is listed as dropped from the current version before anything is drafted.
+    assert guide["counts"]["removed"] == 0
 
     stand_in()
     again = client.post(

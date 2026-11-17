@@ -418,12 +418,12 @@ function Notes({ version, canEdit }: { version: VersionDetail; canEdit: boolean 
   );
 }
 
-function DecisionTag({ decision }: { decision: Decision }) {
+export function DecisionTag({ decision }: { decision: Decision }) {
   if (decision === "undecided") return <Tag kind="waiting">Undecided</Tag>;
   return decision === "confirmed" ? <Tag kind="done">Confirmed</Tag> : <Tag>Rejected</Tag>;
 }
 
-function DecisionButtons({
+export function DecisionButtons({
   decision,
   busy,
   onDecide,
@@ -744,13 +744,16 @@ function toDraft(condition: Condition): ConditionDraft {
   };
 }
 
-function RuleForm({
+export function RuleForm({
   version,
   rule,
+  passageId,
   onDone,
 }: {
   version: VersionDetail;
-  rule: RuleRow | null;
+  rule: Omit<RuleRow, "fired_on"> | null;
+  /** The guide passage a new rule stands for (the walk-through, `m2h-appetite-upload`). */
+  passageId?: string | null;
   onDone: () => void;
 }) {
   const queryClient = useQueryClient();
@@ -798,7 +801,7 @@ function RuleForm({
         message,
         // A note does not move the score, so it has no points.
         points: outcome === "comment" ? null : points.trim() || null,
-        passage_id: rule?.passage_id ?? null,
+        passage_id: rule ? rule.passage_id : (passageId ?? null),
       };
       return rule ? api.editRule(rule.id, body) : api.addRule(version.id, body);
     },
