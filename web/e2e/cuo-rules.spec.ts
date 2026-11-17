@@ -13,6 +13,9 @@ const RULES_FILE = fileURLToPath(
   new URL("../../synth/uw_synth/inputs/appetite-rules.xlsx", import.meta.url),
 );
 
+// Keep a trace when it fails, so a failure on the Azure twin shows its network calls.
+test.use({ trace: "retain-on-failure" });
+
 async function signIn(page: Page, name: string) {
   await page.goto("/");
   await page.getByText(name, { exact: true }).click();
