@@ -79,6 +79,16 @@ def _summary(db: Session, user_id: uuid.UUID | None, org: uuid.UUID) -> UserSumm
     return UserSummary.model_validate(found) if found else None
 
 
+def _version(db: Session, org: uuid.UUID, version_id: uuid.UUID) -> ConfigVersion | None:
+    """A version of the organisation's own, by id."""
+    found: ConfigVersion | None = db.scalar(
+        select(ConfigVersion).where(
+            ConfigVersion.id == version_id, ConfigVersion.organisation_id == org
+        )
+    )
+    return found
+
+
 def _catalogue(db: Session, org: uuid.UUID) -> list[Endorsement]:
     found = db.scalars(select(Endorsement).where(Endorsement.organisation_id == org)).all()
     return sorted(found, key=lambda e: endorsements.code_order(e.code))
@@ -100,7 +110,7 @@ def handoff_out(db: Session, submission: Submission) -> HandoffOut:
     catalogue = _catalogue(db, org)
     by_id = {e.id: e for e in catalogue}
     evaluation = current_evaluation(db, submission, EvaluationKind.ENDORSEMENT_RULES)
-    version = db.get(ConfigVersion, evaluation.version_id) if evaluation else None
+    version = _version(db, org, evaluation.version_id) if evaluation else None
     current = current_version(db, org, ConfigKind.ENDORSEMENT_RULES)
     vocab = vocabulary(db, org, version) if version else None
 
@@ -112,7 +122,12 @@ def handoff_out(db: Session, submission: Submission) -> HandoffOut:
             select(RuleResult.id, Rule, ConfigVersion.number)
             .join(Rule, Rule.id == RuleResult.rule_id)
             .join(ConfigVersion, ConfigVersion.id == Rule.version_id)
-            .where(RuleResult.id.in_(result_ids), RuleResult.organisation_id == org)
+            .where(
+                RuleResult.id.in_(result_ids),
+                RuleResult.organisation_id == org,
+                Rule.organisation_id == org,
+                ConfigVersion.organisation_id == org,
+            )
         ).all():
             rules[result_id] = (rule, number)
 
@@ -123,7 +138,7 @@ def handoff_out(db: Session, submission: Submission) -> HandoffOut:
             rule, number = found
             rule_vocab = vocab if vocab is not None and number == version.number else None  # type: ignore[union-attr]
             if rule_vocab is None:
-                rule_vocab = vocabulary(db, org, db.get(ConfigVersion, rule.version_id))
+                rule_vocab = vocabulary(db, org, _version(db, org, rule.version_id))
             recommended_by = RecommendedBy(
                 rule_id=rule.id,
                 name=rule.name or "",
@@ -389,7 +404,11 @@ def endorsement_grid(
     if appetite is not None:
         names = {
             t.key: t
-            for t in db.scalars(select(IndustryType).where(IndustryType.version_id == appetite.id))
+            for t in db.scalars(
+                select(IndustryType).where(
+                    IndustryType.organisation_id == org, IndustryType.version_id == appetite.id
+                )
+            )
         }
     rows = []
     for key in sorted(
