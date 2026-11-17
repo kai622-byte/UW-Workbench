@@ -1,0 +1,141 @@
+"""Seed step: the hand-off, run on the book in review by this lane's own code (contract
+section 3).
+
+1. The CUO loads the endorsement rules file derived from the owner's grid, confirms its
+   rules and submits it; the head of the profit centre approves it.
+2. Every submission in review gets its recommendations, as the stage listener would.
+3. An underwriter hands off some of them, adjusting one first with a reason, and
+   records outcomes on a few: quoted, bound with the premium as reported, lost, and
+   withdrawn. The rest stay in review for a person to work.
+
+Nothing is written by hand: each record comes from the code a person's action runs. The
+premiums are synthetic stand-ins for what a rating system would report.
+"""
+
+from __future__ import annotations
+
+from datetime import timedelta
+from decimal import Decimal
+
+from sqlalchemy import select
+from uw_synth.inputs import ENDORSEMENT_RULES
+
+from app import approval
+from app.enums import (
+    ConfigKind,
+    Decision,
+    EvaluationTrigger,
+    Line,
+    OutcomeKind,
+    RoleKey,
+    Stage,
+    VersionOrigin,
+)
+from app.handoff import endorsements
+from app.models import Submission, User
+from app.rules import versions
+from app.rules.loader import load_rules_file
+from app.seed.context import SeedContext
+from app.workflow import handoff as actions
+
+# The first submissions in review stay there for a person to work (and for the risk
+# step's summaries); so does the one waiting on the broker. Up to this many of the rest
+# are handed off, keeping the last of them in review too.
+STAY_IN_REVIEW = 2
+HAND_OFF_AT_MOST = 5
+# Outcomes recorded on the first handed-off submissions, in this order.
+OUTCOMES: tuple[tuple[OutcomeKind, Decimal | None], ...] = (
+    (OutcomeKind.QUOTED, Decimal("18450.00")),
+    (OutcomeKind.QUOTED, None),
+    (OutcomeKind.BOUND, Decimal("42375.50")),
+    (OutcomeKind.LOST, None),
+    (OutcomeKind.WITHDRAWN, None),
+)
+
+
+def _holder(context: SeedContext, key: RoleKey) -> User:
+    return next(u for u in context.users.values() if key in u.role_keys)
+
+
+def _adjust_one(context: SeedContext, submission: Submission, underwriter: User) -> None:
+    """Remove the first recommendation on the first line and add another in its place."""
+    db = context.db
+    chosen = endorsements.selected_set(db, submission)
+    if not chosen:
+        return
+    line, codes = next(iter(chosen.items()))
+    catalogue = sorted(
+        (e.code for e in endorsements.catalogue_of(db, submission.organisation_id).values()),
+        key=endorsements.code_order,
+    )
+    extra = next((c for c in catalogue if c not in codes), None)
+    actions.adjust_endorsements(
+        db,
+        submission,
+        underwriter,
+        line=Line(line),
+        code=codes[0],
+        selected=False,
+        reason="Already covered by the insured's current programme",
+    )
+    if extra is not None:
+        actions.adjust_endorsements(
+            db,
+            submission,
+            underwriter,
+            line=Line(line),
+            code=extra,
+            selected=True,
+            reason="The broker asked for it in the covering email",
+        )
+
+
+def run(context: SeedContext) -> None:
+    db, org = context.db, context.organisation
+    owner = _holder(context, RoleKey.CONFIGURATION_OWNER)
+    approver = _holder(context, RoleKey.CONFIGURATION_APPROVER)
+    underwriter = _holder(context, RoleKey.UNDERWRITER)
+    as_of = context.dataset.as_of
+
+    version = load_rules_file(
+        db,
+        owner,
+        ConfigKind.ENDORSEMENT_RULES,
+        ENDORSEMENT_RULES.read_bytes(),
+        ENDORSEMENT_RULES.name,
+        origin=VersionOrigin.SEED,
+    )
+    versions.decide_all(db, owner, version, Decision.CONFIRMED)
+    approval.submit(db, owner, version, "The expected rules from the endorsement grid")
+    approval.approve(db, approver, version)
+    db.flush()
+
+    in_review = db.scalars(
+        select(Submission)
+        .where(Submission.organisation_id == org.id, Submission.stage == Stage.IN_REVIEW)
+        .order_by(Submission.reference)
+    ).all()
+    for submission in in_review:
+        endorsements.recommend(db, submission, trigger=EvaluationTrigger.REVIEW_STARTED)
+    db.flush()
+
+    candidates = [s for s in in_review[STAY_IN_REVIEW:] if s.waiting_on_broker_since is None]
+    handed = candidates[:-1][:HAND_OFF_AT_MOST]
+    for index, submission in enumerate(handed):
+        if index == 0:
+            _adjust_one(context, submission, underwriter)
+        actions.hand_off(db, submission, underwriter)
+    db.flush()
+
+    for submission, (kind, premium) in zip(handed, OUTCOMES, strict=False):
+        actions.record_outcome(
+            db,
+            submission,
+            underwriter,
+            kind=kind,
+            occurred_on=as_of - timedelta(days=1),
+            premium=premium,
+            note="Synthetic: as the rating system reported it" if premium else None,
+            today=as_of,
+        )
+    db.flush()

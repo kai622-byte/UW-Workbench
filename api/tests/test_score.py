@@ -543,5 +543,8 @@ def test_the_record_says_when_it_rests_on_the_synthetic_history(db: Session, boo
     record = hr.hit_ratio(
         db, book.organisation_id, book.broker.id, as_of=AS_OF, k=Decimal(10), min_quotes=10
     )
-    assert record.book_synthetic == record.book_quotes > 0
-    assert "Counted from the synthetic closed history." in hr.record_words("Testbrook", record)
+    # The seeded book also holds a few quotes a person recorded after the hand-off.
+    assert record.book_synthetic > 0
+    words = hr.record_words("Testbrook", record)
+    assert record.book_synthetic < record.book_quotes
+    assert f"{record.book_synthetic} of the book's quotes are from the synthetic" in words

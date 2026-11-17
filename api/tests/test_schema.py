@@ -112,7 +112,7 @@ def test_seeded_fact_status_follows_the_stage(db: Session) -> None:
         .group_by(Submission.stage, Fact.status)
     ).all()
     by_stage = {(stage.value, status.value) for stage, status, _ in rows}
-    # The seeded book was read, cleared and triaged by each stage's own seed step, and
+    # The seeded book was read, cleared, triaged and handed off by each stage's own seed step, and
     # nobody has reviewed a value: everything read is still proposed.
     assert {status for _, status in by_stage} == {"proposed"}
     assert {stage for stage, _ in by_stage} <= {
@@ -122,6 +122,10 @@ def test_seeded_fact_status_follows_the_stage(db: Session) -> None:
         "triaged",
         "in_review",
         "declined",
+        "ready_for_rating",  # m2e-handoff: handed off, and some with outcomes
+        "bound",
+        "lost",
+        "withdrawn",
     }
 
 
