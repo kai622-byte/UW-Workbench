@@ -204,6 +204,10 @@ def _enterable(db: Session, submission: Submission, factors: dict[str, Any]) -> 
                 continue
             if field.line is not None and field.line != line:
                 continue
+            values = submission.custom_values or {}
+            held = (values.get(line) or {}).get(name) if line else values.get(name)
+            if held not in (None, ""):
+                continue  # this line has its value; the rule lacked another line's
             where = f"{labels.get(line, line)}: " if line else ""
             add(
                 EnterableOut(

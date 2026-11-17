@@ -80,6 +80,7 @@ def _quoted(organisation_id: uuid.UUID, since: date, until: date):  # type: igno
     bound = aliased(Outcome)
     is_bound = exists(
         select(bound.id).where(
+            bound.organisation_id == organisation_id,
             bound.submission_id == Outcome.submission_id,
             bound.kind == OutcomeKind.BOUND,
             bound.occurred_on <= until,

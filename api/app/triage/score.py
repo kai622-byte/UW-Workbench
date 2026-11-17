@@ -702,7 +702,11 @@ def store(
     """Keep `worked` as the submission's current score; earlier scores are kept."""
     db.execute(
         update(Score)
-        .where(Score.submission_id == submission.id, Score.is_current.is_(True))
+        .where(
+            Score.organisation_id == submission.organisation_id,
+            Score.submission_id == submission.id,
+            Score.is_current.is_(True),
+        )
         .values(is_current=False)
     )
     db.flush()
