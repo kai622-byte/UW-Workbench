@@ -2,6 +2,8 @@
 
 Approved by the owner on 16 November 2026 (every decision below, C1 to C16 and P2 to P31). Written on 16 November 2026 in the first half of Step 2 (plan section 11), and revised the same day after the owner's functional requirements arrived (property back in scope, the submission file, tiers, feedback, the summary; see `docs/screens.md` for the layout of each screen). It fixes the shape of every stage before any lane starts: the decisions, the roles and permissions, the stage and action table, every new record and field, the rule format and the score. After the owner's review an Opus session writes the code described in `docs/lanes/m2-contract.md`, and the lanes then build from the work orders in `docs/lanes/`.
 
+Amendment 1 (section 10, clearance rules) was approved by the owner on 17 November 2026.
+
 This document is the authority for records and fields. Where it and `docs/plan.md` differ on a record or a field, this document is right and the plan is corrected. A lane that finds something missing asks for an amendment here on `main`; it does not work around it.
 
 Words used here: **CUO** is short for the configuration owner role and **head of the profit centre** for the configuration approver role. Both titles are data (section 2). **Line** means a line of business. **Industry type** means the sub-industry in the owner's appetite guide. The workbench's own words for a triage result are **Attractive**, **Caution**, **Adverse** and **Note** (section 6); the owner's grid keeps its own cell words as the text of each passage.
@@ -450,3 +452,90 @@ Routes, workflow actions and screens: each arrives with its lane. No action appe
 Left for the depth pass and named here so no lane builds them early: declining one line of a submission; the triage design assistant; a screen to rename a role; test runs of a version against past submissions; a reader for added fields; approval for the profitability table; marking large losses against a threshold the CUO sets; replying to the broker from the submission, with templates; a board layout and bulk actions on the queue; conditions grouped with "any"; an expiry date, a priority and a team on a rule; more outside sources (news, legal filings, licences, recalls and the like); the per-premises profile of class-specific attributes; a map; premium totals and a forecast in the portfolio; splitting paid and reserved into loss and expense, a loss type and a recovery amount on a claim; a column of the reader's own on the premises table.
 
 Not planned at all: rating, quote options, forms and quote documents, binding (C11), and anything for rating variables. No fields, records or readers for them (plan section 2). Plan section 12 lists them only as something possible after the move to work. Also not planned: rules that decline, change a status or send an email by themselves, and referral at triage.
+
+## 10. Amendment 1: clearance rules (approved by the owner on 17 November 2026)
+
+Drafted after lane `m2a-clearance` was built (PR #11), from the owner's list of how carriers clear a submission: a qualifying submission, incumbent protection, the broker of record letter, the timing window, scope, and wholesale chains. The lane built matching, duplicates, competing brokers and the renewal mark; it built none of these rules. This amendment adds them in two parts. Part A needs no new record, vocabulary or permission and is built in `m2a-clearance` now. Part B needs a migration and waits for the depth contract step (plan section 11, Step 5).
+
+Where this section and sections 1 to 9 differ on clearance, this section is right.
+
+### 10.1 Decisions
+
+Confirmed by the owner on 17 November 2026:
+
+| # | Decision | What it means |
+|---|---|---|
+| A-C1 | The timing window is 90 days | A submission is not cleared more than 90 days before its effective date (Part B, B2) |
+| A-C2 | The incumbent is protected by a person, not by the system | The workbench shows "Incumbent protected" on the flag and a person resolves it. Nothing is blocked automatically (as C6: the workbench suggests, a person acts) |
+| A-C3 | Incumbent protection and the qualifying submission are built in `m2a-clearance` now | Part A. The rest waits for the depth contract step |
+
+Proposed as defaults and approved by the owner, as written, on 17 November 2026; the alternative beside each is kept as the record of what was not chosen:
+
+| # | Decision | Default | The alternative |
+|---|---|---|---|
+| A-P1 | What makes a submission qualify | Four values: a named insured (a legal name that was read, not intake's placeholder), a mailing address (street, city, state and ZIP code), an effective date, and lines the broker stated (not the line intake assumed when the email named none) | Also require an application and loss runs among the documents. Not the default now: the seeded book carries values without files, and the missing-document check is a depth item |
+| A-P2 | A submission that does not qualify | Matching, earlier submissions, flags and the renewal mark still run, so a clash is seen early. It is not cleared: it stays at extracted with an attention item naming what is missing, and is cleared by the system once the values arrive and no flag is open | Clear it and only show the attention item |
+| A-P3 | Clearing without the minimum | A person with `clearance:resolve` may clear it anyway, with a reason, logged. Needed because a missing value cannot be entered by hand until triage (`enter_value` belongs to `m2c-triage`) | No override: wait for the broker |
+| A-P4 | Who the incumbent is | The broker on the same insured's earlier submission that ended bound, shares a line with the new one, and expires within 60 days of the new effective date: the same test as the renewal mark | The broker on the most recent bound submission, whatever its dates |
+| A-P5 | Displacing the incumbent before letters are recorded | Until Part B, "this one proceeds" against an incumbent takes a reason in words, and the screen says a broker of record letter is what displaces an incumbent | Refuse it until Part B |
+| A-P6 | The rescission window | 5 business days from the day the letter is received, set by the CUO. Monday to Friday; no holiday calendar in the first iteration | 10 business days; a holiday calendar |
+| A-P7 | Clearance settings | The numbers of clearance (the 90 days, the rescission days, the 60-day renewal and duplicate windows, the expiry) are one record the CUO changes, logged without approval, like the profitability table (P16) | Approval by the head of the profit centre |
+| A-P8 | Scope of a competing broker | Per line and per policy term: a line in common and effective dates within 60 days of each other. Today's code compares against any open submission whatever its term | Any open submission |
+| A-P9 | Wholesale chains | A broker is a retailer or a wholesaler, and a submission from a wholesaler names its retailer. Clearance attaches to the retailer and the insured. The same retailer through a second wholesaler is flagged with the suggestion to block it; a different retailer is a competing broker and needs a broker of record letter | Leave wholesale out until the move to work |
+
+### 10.2 Part A: built in `m2a-clearance` now
+
+No migration, no new vocabulary value, no permission. `clearance_finding.basis` and the submission's `attention` are JSON and carry what is new.
+
+**Incumbent protection (A-C2, A-P4, A-P5).**
+
+- A submission whose broker is not the incumbent gets a `competing_broker` flag against the incumbent's bound submission, although that submission has ended. Its basis carries `incumbent: "other"`, the incumbent broker and the expiry date.
+- When the incumbent and another broker both have open submissions, the flag between them (on whichever arrived later) carries `incumbent: "this"` or `"other"`. Who submitted first does not change who is protected.
+- In words, written by code: "Incumbent protected: Aldergate holds the expiring policy HIS-2025-00123 (expires 01 Jan 2027). Displacing an incumbent needs a broker of record letter."
+- The choices are the existing three, labelled for this case: "Incumbent keeps the account" (`the_other_proceeds` when the incumbent is the other, `this_one_proceeds` when it is this one), "The new broker proceeds" (the other choice), and "Carry on". Ending a submission as blocked follows the existing rules; the bound policy itself is never changed. "Incumbent keeps the account" is allowed against a bound submission, where "the other proceeds" is otherwise refused once the other has ended.
+- The renewal mark is unchanged: a new broker's submission for an expiring policy is still a renewal of it.
+
+**Qualifying submission (A-P1 to A-P3).**
+
+- Clearance works out whether the submission qualifies from its current values, each time it runs.
+- Not qualifying: everything runs except the move to cleared. The submission carries the attention item `not_qualifying` ("Not a qualifying submission: no effective date; the lines were assumed"), kept when intake rewrites its own items (one line in `decisions.KEPT_ATTENTION`).
+- Clearance runs again when the effective date, the lines or the address change, as it already does for the name and the tax ID.
+- New action, in the stage and action table:
+
+| Action | Label | While | Moves to | Permission | Needs a person | Lane |
+|---|---|---|---|---|---|---|
+| `clear_without_minimum` | Clear without the minimum, with a reason | extracted, not qualifying, no flag open | cleared | `clearance:resolve` | yes | `m2a-clearance` |
+
+- The clearance queue gains a tab "Not qualifying" with its count. A lane-local shape carries what is missing; no contracted shape changes.
+- The decision basis recorded at clearance includes the values that were missing, so a value that arrives later raises "this decision may no longer hold" as for any other change.
+
+### 10.3 Part B: the depth contract step
+
+Each item needs the migration and is built by the clearance depth lane.
+
+| # | Item | Records and vocabulary | Behaviour |
+|---|---|---|---|
+| B1 | Broker of record letter | `broker_of_record_letter`: `insured_id` →; `submission_id` →; `from_broker_id` →; `to_broker_id` →; `lines` (the lines it covers); `document_id` → (the letter as received); `on_letterhead` (yes/no); `signed_by`; `signer_title`; `letter_date`; `received_at`; `effective_on` (received plus the rescission days); `status` (`pending`, `effective`, `rescinded`, `rejected`); `rescinding_document_id` →; `recorded_by_user_id` → | The only way to displace the cleared or incumbent broker. A person records the letter and confirms letterhead and signature; a letter missing either is `rejected` with the reason. The existing broker has until `effective_on` to bring a rescinding letter, which makes it `rescinded`. "The new broker proceeds" is offered only with an `effective` letter. Nothing here sends an email |
+| B2 | Timing window and expiry | `ClearanceKind` gains `too_early`. `submission.cleared_until` (a date, empty when not cleared) | A submission received more than 90 days before its effective date is not cleared: it is held with a `too_early` flag saying the day the window opens, and a daily job clears it then if nothing else is open. A clearance lapses on `cleared_until` if the broker has not followed through; the submission then needs clearing again. The number of days and what counts as following through are open (10.5) |
+| B3 | Scope per term | None | A-P8. No schema: it may be pulled into Part A if the owner prefers |
+| B4 | Wholesale chains | `broker.kind` (`retailer`, `wholesaler`); `submission.retail_broker_id` → broker (empty when the broker is the retailer); `ClearanceKind` gains `second_wholesaler`; the field schema gains the retailer's name on a wholesaler's submission | A-P9. The generator plants a second wholesaler for the same retailer and one for a different retailer |
+| B5 | Clearance settings | `clearance_settings`: `window_days` (90); `rescission_business_days` (5); `renewal_days` (60); `duplicate_days` (60); `expiry_days`; `changed_by_user_id` → | A-P7. Part A's code reads its two 60-day numbers from constants until this record exists |
+
+Across the carrier's underwriting units: the workbench has one organisation and no branches, and matching already runs across all of it. No change.
+
+### 10.4 What changes in the documents
+
+- Plan section 10, the "Clearance flags" row: adds incumbent protection, the qualifying submission and the override.
+- `docs/lanes/m2a-clearance.md`: the thin slice gains the two Part A items and their tests.
+- Plan section 11, Step 5: the depth contract step names B1 to B5.
+- `docs/screens.md` section 7: the "Not qualifying" tab and the "Incumbent protected" wording.
+
+### 10.5 Open questions for the owner
+
+The defaults above stand until the owner answers otherwise. Questions 2 and 4 have no default and must be answered before the depth contract step.
+
+1. **The rescission window.** 5 business days is approved as the default (A-P6); carriers use 5 to 10.
+2. **Expiry.** After how many days does a clearance lapse, and what counts as the broker following through: a complete submission, a reply to a question, reaching review?
+3. **Documents in the minimum.** Should an application, or loss runs, be required to qualify (A-P1)?
+4. **A flag found after clearance.** When a tax ID changes on a cleared submission, the new flag is shown but cannot be resolved, because section 3 allows resolving only at extracted. Allow resolving it later, up to in review?
+5. **A holiday calendar** for business days, or Monday to Friday only (A-P6)?

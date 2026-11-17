@@ -25,9 +25,15 @@ Open the clearance queue: submissions waiting on a flag, each beside the submiss
 - **Re-running.** Matching runs again when the insured's name, tax ID or address changes (`FACT_LISTENERS`), and records `decision_basis` when a submission is cleared.
 - **Seed step.** Runs clearance on the seeded book. The generator already plants repeat insureds, a duplicate and a competing broker.
 
+## Added by amendment 1 (contract section 10.2, approved 17 November 2026)
+
+- **Incumbent protection.** A broker other than the incumbent (the broker on the same insured's bound policy expiring within 60 days of the new effective date) gets a competing-broker flag against that policy, shown as "Incumbent protected". A person resolves it; nothing is blocked automatically. The flag between two open submissions says which one is the incumbent's, whoever arrived first.
+- **Qualifying submission.** A submission without a named insured, a mailing address, an effective date and stated lines is not cleared: it stays at extracted with the attention item `not_qualifying`, and is cleared when the values arrive. A person may clear it anyway with a reason (`clear_without_minimum`). The clearance queue gains a "Not qualifying" tab.
+- **Tests:** a new broker against a bound expiring policy is flagged with the incumbent named; the incumbent arriving second is still the one protected; "Incumbent keeps the account" ends the new broker's submission as blocked; each missing value holds a submission and its arrival clears it; the override needs a reason and is logged; its row in the rows file.
+
 ## Left for depth
 
-Sanctions screening, the missing-document check, the drafted email to the broker.
+Sanctions screening, the missing-document check, the drafted email to the broker. From amendment 1 (contract section 10.3): the broker of record letter and its rescission window, the 90-day timing window and expiry, scope per policy term, wholesale chains, and the clearance settings record.
 
 ## Files
 
