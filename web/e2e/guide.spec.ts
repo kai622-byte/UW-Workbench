@@ -70,6 +70,14 @@ test("upload a guide and walk through its passages without a model", async ({ pa
     "On commercial auto, when the governing state is NY: Adverse (suggest declining this line).",
   );
 
+  // Coverage: every passage, covered by a rule, by a note, or not.
+  const coverage = page.getByRole("region", { name: "Coverage" });
+  await expect(coverage.getByText(/^1 of 93 passages covered · no rule needed 1 · not covered 91/)).toBeVisible();
+  await coverage.getByRole("button", { name: "Show the coverage" }).click();
+  await coverage.getByLabel("Only what is not covered").check();
+  await expect(coverage.getByText("Covered by a rule")).toHaveCount(0);
+  await expect(coverage.getByText("Not covered", { exact: true })).toHaveCount(91);
+
   await page.getByRole("button", { name: "Discard draft" }).click();
   await expect(page.getByText("Discarded", { exact: true }).first()).toBeVisible();
 });

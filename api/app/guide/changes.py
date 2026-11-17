@@ -212,7 +212,11 @@ def mapping_changes(db: Session, version: ConfigVersion) -> list[CodeChange]:
             out.append(CodeChange(code, "new", new[1], None, new[0]))
         elif old and not new:
             out.append(CodeChange(code, "removed", old[1], old[0], None))
-        elif new and old and new != old:
-            description = new[1] if new[1] == old[1] else f"{old[1] or 'none'} → {new[1] or 'none'}"
+        elif new and old:
+            # A description the new guide does not give is not stated, not changed.
+            described = new[1] is not None and new[1] != old[1]
+            if new[0] == old[0] and not described:
+                continue
+            description = f"{old[1] or 'none'} → {new[1]}" if described else (new[1] or old[1])
             out.append(CodeChange(code, "changed", description, old[0], new[0]))
     return out

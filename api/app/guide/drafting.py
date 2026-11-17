@@ -121,6 +121,38 @@ def _said(rule: dict[str, Any]) -> str:
     )
 
 
+def spec_of(item: dict[str, Any]) -> RuleSpec:
+    """A rule as the model returned it, as a rule to check."""
+    conditions = []
+    for c in item.get("conditions") or []:
+        comparison = str(c.get("is") or "")
+        if comparison == "is_missing":
+            value: Any = None
+        elif comparison in LIST_COMPARISONS:
+            value = list(c.get("values") or []) or c.get("value")
+        else:
+            value = c.get("value")
+        conditions.append((str(c.get("field") or ""), comparison, value))
+    return RuleSpec(
+        name=str(item.get("name") or ""),
+        rule_set=str(item.get("rule_set") or ""),
+        applies_to=str(item.get("applies_to") or ""),
+        line=str(item.get("line") or "") or None,
+        conditions=conditions,
+        outcome=str(item.get("outcome") or ""),
+        message=str(item.get("message") or ""),
+    )
+
+
+def check_item(item: dict[str, Any], vocab: Vocabulary) -> CheckedRule:
+    """Check a rule the model returned, as a loaded one is checked. Raises `RuleRefused`."""
+    return check_rule(vocab, ConfigKind.APPETITE_RULES, spec_of(item))
+
+
+def said(item: dict[str, Any]) -> str:
+    return _said(item)
+
+
 def read(data: dict[str, Any], refs: set[str], base: Vocabulary, model: str) -> Draft:
     """The model's answer as checked rules, notes and the mapping. No database."""
     draft = Draft(model=model, prompt_version=prompts.DRAFT_VERSION)
@@ -176,27 +208,8 @@ def read(data: dict[str, Any], refs: set[str], base: Vocabulary, model: str) -> 
                 )
             )
             continue
-        conditions = []
-        for c in item.get("conditions") or []:
-            comparison = str(c.get("is") or "")
-            if comparison == "is_missing":
-                value: Any = None
-            elif comparison in LIST_COMPARISONS:
-                value = list(c.get("values") or []) or c.get("value")
-            else:
-                value = c.get("value")
-            conditions.append((str(c.get("field") or ""), comparison, value))
-        spec = RuleSpec(
-            name=str(item.get("name") or ""),
-            rule_set=str(item.get("rule_set") or ""),
-            applies_to=str(item.get("applies_to") or ""),
-            line=str(item.get("line") or "") or None,
-            conditions=conditions,
-            outcome=str(item.get("outcome") or ""),
-            message=str(item.get("message") or ""),
-        )
         try:
-            checked = check_rule(vocab, ConfigKind.APPETITE_RULES, spec)
+            checked = check_item(item, vocab)
         except RuleRefused as refused:
             draft.notes.append(
                 DraftedNote(

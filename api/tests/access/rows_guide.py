@@ -20,4 +20,9 @@ ROWS = [
     ("POST", "/api/guide/versions/{version_id}/keep", P.CONFIG_EDIT, EDITORS),
     ("POST", "/api/guide/passages/{passage_id}/disposition", P.CONFIG_EDIT, EDITORS),
     ("GET", "/api/guide/documents/{document_id}/file", P.CONFIG_READ, READERS),
+    ("GET", "/api/guide/versions/{version_id}/thread", P.CONFIG_READ, READERS),
+    ("POST", "/api/guide/versions/{version_id}/messages", P.CONFIG_EDIT, EDITORS),
+    ("POST", "/api/guide/versions/{version_id}/ask", P.CONFIG_EDIT, EDITORS),
+    ("POST", "/api/guide/rules/{rule_id}/confirm", P.CONFIG_EDIT, EDITORS),
+    ("POST", "/api/guide/fields/{field_id}/reject", P.CONFIG_EDIT, EDITORS),
 ]

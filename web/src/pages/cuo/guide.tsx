@@ -13,12 +13,19 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Notice, NoticeList, Tag, Working } from "@/components/ui/marks";
-import { api, type Guide, type GuideVersion, type VersionDetail } from "@/lib/api";
+import {
+  api,
+  type Guide,
+  type GuideVersion,
+  type PassageStep,
+  type VersionDetail,
+} from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatBytes, formatDate, formatDateTime } from "@/lib/format";
 import { VERSION_STATUS_MARK } from "@/lib/status";
 import { useUrlState } from "@/lib/url-state";
 
+import { Assistant } from "./chat";
 import { Walkthrough } from "./walkthrough";
 
 const GUIDES_KEY = ["config", "guides"];
@@ -156,7 +163,16 @@ function GuideVersionView({ versionId, canEdit }: { versionId: string; canEdit: 
     <>
       <Summary guide={guide.data} version={version.data} canEdit={canEdit} />
       {guide.data.drafting.state !== "running" && (
-        <Walkthrough guide={guide.data} version={version.data} canEdit={canEdit} />
+        <>
+          <Walkthrough guide={guide.data} version={version.data} canEdit={canEdit} />
+          {guide.data.proposed_fields.length > 0 && (
+            <ProposedFields guide={guide.data} editable={canEdit && version.data.status === "draft"} />
+          )}
+          {guide.data.drafting.state === "drafted" && (
+            <Assistant guide={guide.data} version={version.data} canEdit={canEdit} />
+          )}
+          <Coverage guide={guide.data} />
+        </>
       )}
     </>
   );
@@ -328,5 +344,127 @@ function Summary({
         </Notice>
       )}
     </div>
+  );
+}
+
+// -- fields the assistant proposed ------------------------------------------------------------
+
+function ProposedFields({ guide, editable }: { guide: Guide; editable: boolean }) {
+  const queryClient = useQueryClient();
+  const reject = useMutation({
+    mutationFn: (id: string) => api.rejectField(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["config"] }),
+  });
+  return (
+    <section aria-label="Proposed fields" className="space-y-2">
+      <h3 className="text-base">Fields the assistant proposed</h3>
+      <p className="text-muted-foreground">
+        A proposed field exists for triage only once you confirm a rule on it. Rejecting a field
+        rejects the rules on it.
+      </p>
+      <ul className="space-y-2">
+        {guide.proposed_fields.map((field) => (
+          <li key={field.id} className="flex flex-wrap items-center gap-2 rounded-md border p-3">
+            <span className="min-w-0 flex-1">
+              {field.label}{" "}
+              <span className="text-faint">
+                ({field.type.replace("_", " ")}
+                {field.choices.length > 0 && `: ${field.choices.join(", ")}`},{" "}
+                {field.scope === "line" ? `on ${field.line ?? "each"} line` : "on the submission"}) ·
+                tested by {field.rules} {field.rules === 1 ? "rule" : "rules"}
+              </span>
+            </span>
+            {field.status === "proposed" && <Tag kind="waiting">Proposed</Tag>}
+            {field.status === "active" && <Tag kind="done">Confirmed</Tag>}
+            {field.status === "retired" && <Tag>Rejected</Tag>}
+            {editable && field.status === "proposed" && (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={reject.isPending}
+                onClick={() => reject.mutate(field.id)}
+              >
+                Reject the field
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {reject.error && (
+        <Notice kind="failed" role="alert">
+          {reject.error.message}
+        </Notice>
+      )}
+    </section>
+  );
+}
+
+// -- coverage: every passage, covered by a rule, by a note, or not --------------------------------
+
+function coverageWords(p: PassageStep): { words: string; kind?: "waiting" | "done" } {
+  if (p.covered_by === "rule") return { words: "Covered by a rule", kind: "done" };
+  if (p.covered_by === "note") return { words: "Covered by a note", kind: "done" };
+  if (p.disposition === "no_rule_needed") return { words: "No rule needed" };
+  return { words: "Not covered", kind: "waiting" };
+}
+
+function Coverage({ guide }: { guide: Guide }) {
+  const [open, setOpen] = useState(false);
+  const [onlyOpen, setOnlyOpen] = useState(false);
+  const c = guide.counts;
+  const covered = c.passages - c.uncovered - c.no_rule_needed;
+  return (
+    <section aria-label="Coverage" className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="text-base">Coverage</h3>
+        <span className="text-muted-foreground">
+          {covered} of {c.passages} passages covered · no rule needed {c.no_rule_needed} · not
+          covered {c.uncovered}
+        </span>
+        <Button variant="ghost" size="sm" onClick={() => setOpen(!open)}>
+          {open ? "Hide the coverage" : "Show the coverage"}
+        </Button>
+        {open && (
+          <label className="ml-auto inline-flex items-center gap-1.5 text-muted-foreground">
+            <input
+              type="checkbox"
+              className="accent-foreground"
+              checked={onlyOpen}
+              onChange={(event) => setOnlyOpen(event.target.checked)}
+            />
+            Only what is not covered
+          </label>
+        )}
+      </div>
+      {open && (
+        <ol aria-label="The guide, passage by passage" className="space-y-3 animate-enter">
+          {guide.steps.map((step) => {
+            const shown = step.passages.filter(
+              (p) => !onlyOpen || (p.covered_by === "none" && p.disposition === "undecided"),
+            );
+            if (shown.length === 0) return null;
+            return (
+              <li key={step.title} className="space-y-1">
+                <p className="text-muted-foreground">{step.title}</p>
+                <ul className="space-y-1 pl-3">
+                  {shown.map((p) => {
+                    const { words, kind } = coverageWords(p);
+                    return (
+                      <li key={p.id} className="flex flex-wrap items-baseline gap-2">
+                        <span className="min-w-0 flex-1">
+                          {p.column ? `${p.column.replace(/[.:\s]+$/, "")}: ` : ""}
+                          {p.text}
+                        </span>
+                        <Tag kind={kind}>{words}</Tag>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </section>
   );
 }

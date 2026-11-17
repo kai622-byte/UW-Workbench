@@ -46,8 +46,9 @@ def _line(column: str) -> str | None:
 class DraftingAnswerKey:
     """The model for the `guide.draft` task, from the owner's conventions. Tests only."""
 
-    def __init__(self, tamper: Tamper | None = None) -> None:
+    def __init__(self, tamper: Tamper | None = None, reply_tamper: Tamper | None = None) -> None:
         self._tamper = tamper
+        self._reply_tamper = reply_tamper
         self.calls: list[str] = []
 
     @property
@@ -65,13 +66,82 @@ class DraftingAnswerKey:
         max_tokens: int = 16000,
     ) -> llm.Reply:
         self.calls.append(task)
+        text = "\n".join(p.text for p in parts if p.kind == "text")
+        if task == prompts.ASK_TASK:
+            return llm.Reply(data=self._ask(text), model=MODEL, usage={})
+        if task == prompts.REPLY_TASK:
+            data = self._reply(text)
+            if self._reply_tamper is not None:
+                data = self._reply_tamper(task, data)
+            return llm.Reply(data=data, model=MODEL, usage={})
         if task != prompts.DRAFT_TASK:
             raise AssertionError(f"unexpected task {task}")
-        text = "\n".join(p.text for p in parts if p.kind == "text")
         data = self._draft(text)
         if self._tamper is not None:
             data = self._tamper(task, data)
         return llm.Reply(data=data, model=MODEL, usage={})
+
+    @staticmethod
+    def _ask(text: str) -> dict[str, Any]:
+        """A question on each passage with nothing drafted, but the disclaimers."""
+        questions = []
+        lines = text.splitlines()
+        for index, line in enumerate(lines):
+            found = re.match(r"^(P[0-9]+)(?: \(under .*?\))?: (.*)$", line)
+            following = lines[index + 1].strip() if index + 1 < len(lines) else ""
+            if found and following == "- nothing drafted":
+                ref, said = found.groups()
+                if not said.upper().startswith("SYNTHETIC"):
+                    questions.append(
+                        {"passage": ref, "question": f"Should “{said}” become a rule?"}
+                    )
+        return {"questions": questions}
+
+    @staticmethod
+    def _reply(text: str) -> dict[str, Any]:
+        """Replies by keyword: liquor proposes a field and a rule on it; anything else
+        becomes a note on the passage being discussed."""
+        message = text.rsplit("The owner now writes: ", 1)[-1].strip()
+        about = re.search(r"^(P[0-9]+)", text.split("The conversation so far:")[0], re.M)
+        if "liquor" in message.lower():
+            return {
+                "reply": "That needs a field the workbench does not hold, so I propose one.",
+                "fields": [
+                    {
+                        "key": "liquor_share",
+                        "label": "Share of sales from liquor",
+                        "type": "number",
+                        "choices": [],
+                        "scope": "submission",
+                        "line": "",
+                    }
+                ],
+                "rules": [
+                    {
+                        "passage": "",
+                        "name": "Restaurants: liquor",
+                        "rule_set": "My rules",
+                        "applies_to": "submission",
+                        "line": "",
+                        "conditions": [
+                            {"field": "industry_type", "is": "equals", "value": "Restaurants",
+                             "values": []},
+                            {"field": "custom.liquor_share", "is": "greater_than", "value": "50",
+                             "values": []},
+                        ],
+                        "outcome": "flag",
+                        "message": "Liquor is more than half of sales",
+                        "replaces": "",
+                    }
+                ],
+                "notes": [],
+            }  # fmt: skip
+        return {
+            "reply": "I have written that down as a note.",
+            "fields": [],
+            "rules": [],
+            "notes": [{"passage": about.group(1) if about else "", "text": message}],
+        }
 
     def _draft(self, text: str) -> dict[str, Any]:
         mapping = read_mapping()

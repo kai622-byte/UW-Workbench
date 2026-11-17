@@ -7,7 +7,7 @@
 
 import { download, post, request } from "./client";
 import type { UserSummary } from "./account";
-import type { Note, Passage, Rule, VersionStatus } from "./contract";
+import type { CustomField, Message, Note, Passage, Rule, VersionStatus } from "./contract";
 
 export interface GuideVersion {
   version_id: string;
@@ -32,8 +32,10 @@ export type RuleChange = "new" | "changed" | "carried" | "kept" | "manual" | "cl
 
 export interface RuleStep extends Rule {
   change: RuleChange;
-  /** The rule it replaces, in plain words, for a changed rule. */
+  /** The rule it replaces, in plain words: a changed rule, or a replacement proposed. */
   was: string | null;
+  /** Fields proposed in this draft that it tests, confirmed with it. */
+  proposes: string[];
 }
 
 export interface NoteStep extends Note {
@@ -44,6 +46,8 @@ export interface NoteStep extends Note {
 export interface PassageStep extends Passage {
   /** A cell's column heading. */
   column: string | null;
+  /** The assistant asked about it. */
+  asked: boolean;
   rules: RuleStep[];
   notes: NoteStep[];
 }
@@ -108,6 +112,19 @@ export interface Guide {
   mapping_changes: CodeChange[];
   sic_codes: number;
   counts: GuideCounts;
+  proposed_fields: ProposedField[];
+}
+
+export interface ProposedField extends CustomField {
+  /** The draft's rules that test it. */
+  rules: number;
+}
+
+export interface Chat {
+  state: "idle" | "asking" | "replying" | "failed";
+  failure: string | null;
+  failed: "ask" | "reply" | null;
+  messages: Message[];
 }
 
 export const guideApi = {
@@ -124,4 +141,10 @@ export const guideApi = {
   keepRule: (versionId: string, ruleId: string) =>
     post<Rule>(`/guide/versions/${versionId}/keep`, { rule_id: ruleId }),
   guideFile: (documentId: string) => download(`/guide/documents/${documentId}/file`),
+  guideThread: (versionId: string) => request<Chat>(`/guide/versions/${versionId}/thread`),
+  sayToAssistant: (versionId: string, body: string, passageIds: string[] = []) =>
+    post<Chat>(`/guide/versions/${versionId}/messages`, { body, passage_ids: passageIds }),
+  askAgain: (versionId: string) => post<Chat>(`/guide/versions/${versionId}/ask`),
+  confirmWithFields: (ruleId: string) => post<Rule>(`/guide/rules/${ruleId}/confirm`),
+  rejectField: (fieldId: string) => post<CustomField>(`/guide/fields/${fieldId}/reject`),
 };

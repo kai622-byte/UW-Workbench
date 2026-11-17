@@ -264,6 +264,11 @@ function PassageItem({
       <p className="flex flex-wrap items-baseline gap-x-2">
         <span>“{said}”</span>
         <span className="text-xs text-faint">{passage.locator ?? ""}</span>
+        {passage.asked && (
+          <a href="#assistant" className="link text-xs">
+            the assistant asked about this
+          </a>
+        )}
       </p>
       {passage.rules.length > 0 && (
         <ul className="space-y-2 pl-3">
@@ -331,7 +336,7 @@ function PassageItem({
   );
 }
 
-function RuleItem({
+export function RuleItem({
   rule,
   version,
   editable,
@@ -343,7 +348,11 @@ function RuleItem({
   const refresh = useRefresh();
   const [editing, setEditing] = useState(false);
   const decide = useMutation({
-    mutationFn: (decision: Decision) => api.decideRule(rule.id, decision),
+    mutationFn: (decision: Decision) =>
+      // A rule on a field proposed in this draft is confirmed with its field.
+      decision === "confirmed" && rule.proposes.length > 0
+        ? api.confirmWithFields(rule.id)
+        : api.decideRule(rule.id, decision),
     onSuccess: refresh,
   });
   return (
@@ -365,7 +374,17 @@ function RuleItem({
           </span>
         )}
       </div>
-      {rule.was && <p className="text-muted-foreground">Was: {rule.was}</p>}
+      {rule.was && (
+        <p className="text-muted-foreground">
+          {rule.change === "clarified" ? "In place of" : "Was"}: {rule.was}
+        </p>
+      )}
+      {rule.proposes.length > 0 && (
+        <Notice kind="waiting">
+          Tests a field proposed in this draft: {rule.proposes.join(", ")}. Confirming the rule
+          confirms the field with it.
+        </Notice>
+      )}
       <p className="text-xs text-faint">
         {rule.name} · {rule.rule_set}
       </p>
@@ -381,7 +400,7 @@ function RuleItem({
   );
 }
 
-function NoteItem({ note, guide, editable }: { note: NoteStep; guide: Guide; editable: boolean }) {
+export function NoteItem({ note, guide, editable }: { note: NoteStep; guide: Guide; editable: boolean }) {
   const refresh = useRefresh();
   const decide = useMutation({
     mutationFn: (decision: Decision) => api.decideNote(note.id, decision),

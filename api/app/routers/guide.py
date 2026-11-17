@@ -22,13 +22,13 @@ from app import activity
 from app.auth.deps import DbSession, require
 from app.auth.permissions import Permission
 from app.enums import ConfigKind, Decision, PassageDisposition, RuleOrigin, VersionStatus
-from app.guide import changes, upload, walkthrough
+from app.guide import changes, chat, upload, walkthrough
 from app.guide.passages import Unreadable
-from app.models import ConfigVersion, GuideDocument, GuidePassage, Rule, User
+from app.models import ConfigVersion, CustomField, GuideDocument, GuidePassage, Rule, User
 from app.rules import versions
 from app.rules.vocabulary import vocabulary
 from app.rules.wording import word_rule
-from app.schemas import PassageOut, RuleOut
+from app.schemas import CustomFieldOut, MessageIn, MessageOut, PassageOut, RuleOut, UserSummary
 from app.storage import get_store, safe_name
 
 
@@ -283,3 +283,134 @@ def get_file(db: DbSession, user: Reader, document_id: uuid.UUID) -> Response:
         media_type=document.content_type,
         headers={"Content-Disposition": f'attachment; filename="{safe_name(document.filename)}"'},
     )
+
+
+# -- the clarification chat (second half) ---------------------------------------------------
+
+
+def _chat_out(db: Session, version: ConfigVersion) -> walkthrough.ChatOut:
+    now = chat.state(db, version, drafted=upload.state(db, version).state == "drafted")
+    said = chat.messages(db, version)
+    people = {
+        u.id: UserSummary.model_validate(u)
+        for u in db.scalars(
+            select(User).where(
+                User.organisation_id == version.organisation_id,
+                User.id.in_({m.user_id for m in said if m.user_id}),
+            )
+        )
+    }
+    return walkthrough.ChatOut(
+        state=now.state,
+        failure=now.failure,
+        failed=now.failed,
+        messages=[
+            MessageOut(
+                id=m.id,
+                ordinal=m.ordinal,
+                author=m.author,
+                user=people.get(m.user_id) if m.user_id else None,
+                body=m.body,
+                passage_ids=m.passage_ids,
+                proposed=m.proposed or {},
+                model=m.model,
+                created_at=m.created_at,
+            )
+            for m in said
+        ],
+    )
+
+
+@router.get("/versions/{version_id}/thread")
+def get_thread(db: DbSession, user: Reader, version_id: uuid.UUID) -> walkthrough.ChatOut:
+    """The conversation on a draft, and whether the assistant is asking or replying."""
+    return _chat_out(db, _version(db, user, version_id))
+
+
+@router.post("/versions/{version_id}/messages", status_code=status.HTTP_202_ACCEPTED)
+def post_message(
+    db: DbSession,
+    user: Editor,
+    scheduler: upload.GuideScheduler,
+    version_id: uuid.UUID,
+    body: MessageIn,
+) -> walkthrough.ChatOut:
+    """Answer the assistant, ask it back, or ask for a rule in your own words. It replies
+    after this answers; what it proposes arrives undecided."""
+    version = _version(db, user, version_id, lock=True)
+    try:
+        message = chat.post(db, user, version, body.body, list(body.passage_ids))
+    except versions.NotADraft as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    except chat.ChatRefused as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    out = _chat_out(db, version)
+    db.commit()
+    scheduler.reply(version.id, message.id)
+    return out
+
+
+@router.post("/versions/{version_id}/ask")
+def ask_again(
+    db: DbSession, user: Editor, scheduler: upload.GuideScheduler, version_id: uuid.UUID
+) -> walkthrough.ChatOut:
+    """Ask the assistant for its questions again, after asking failed."""
+    version = _version(db, user, version_id, lock=True)
+    _draft(version)
+    now = chat.state(db, version, drafted=upload.state(db, version).state == "drafted")
+    if not (now.state == "failed" and now.failed == "ask"):
+        raise HTTPException(status.HTTP_409_CONFLICT, "The assistant has not failed to ask")
+    activity.record(
+        db,
+        organisation_id=user.organisation_id,
+        action="guide.ask_again",
+        subject_type="config_version",
+        subject_id=version.id,
+        summary="Asked the assistant for its questions again",
+        user=user,
+    )
+    db.commit()
+    scheduler.ask(version.id)
+    return _chat_out(db, version)
+
+
+def _draft_rule(db: Session, user: User, rule_id: uuid.UUID) -> Rule:
+    rule = db.scalar(
+        select(Rule).where(Rule.id == rule_id, Rule.organisation_id == user.organisation_id)
+    )
+    if rule is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such rule")
+    _draft(_version(db, user, rule.version_id, lock=True))
+    return rule
+
+
+@router.post("/rules/{rule_id}/confirm")
+def confirm_rule(db: DbSession, user: Editor, rule_id: uuid.UUID) -> RuleOut:
+    """Confirm a rule, and with it any field proposed in this draft that it tests."""
+    rule = _draft_rule(db, user, rule_id)
+    chat.confirm_with_fields(db, user, rule)
+    version = db.get_one(ConfigVersion, rule.version_id)
+    out = RuleOut.model_validate(rule)
+    out.wording = word_rule(vocabulary(db, version.organisation_id, version), rule)
+    db.commit()
+    return out
+
+
+@router.post("/fields/{field_id}/reject")
+def reject_field(db: DbSession, user: Editor, field_id: uuid.UUID) -> CustomFieldOut:
+    """Reject a field the assistant proposed, and the rules of the draft that test it."""
+    field = db.scalar(
+        select(CustomField).where(
+            CustomField.id == field_id, CustomField.organisation_id == user.organisation_id
+        )
+    )
+    if field is None or field.proposed_in_version_id is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such proposed field")
+    _draft(_version(db, user, field.proposed_in_version_id, lock=True))
+    try:
+        chat.reject_field(db, user, field)
+    except chat.ChatRefused as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    out = CustomFieldOut.model_validate(field)
+    db.commit()
+    return out

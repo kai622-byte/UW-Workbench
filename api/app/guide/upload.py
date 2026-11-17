@@ -28,7 +28,7 @@ from app.enums import (
     VersionOrigin,
     VersionStatus,
 )
-from app.guide import drafting, passages
+from app.guide import chat, drafting, passages
 from app.models import (
     ActivityEvent,
     ConfigVersion,
@@ -323,16 +323,78 @@ def draft_in_new_session(version_id: uuid.UUID) -> None:
             if version is not None:
                 _failed(db, version, f"Drafting stopped unexpectedly: {type(exc).__name__}")
                 db.commit()
+            return
+        ask_in_session(db, version_id)
+
+
+def ask_in_session(db: Session, version_id: uuid.UUID) -> None:
+    """The assistant's questions on a drafted version, committed on their own."""
+    version = db.get(ConfigVersion, version_id)
+    if version is None or version.status != VersionStatus.DRAFT:
+        return
+    if state(db, version).state != "drafted":
+        return
+    try:
+        chat.ask(db, version)
+        db.commit()
+    except Exception as exc:
+        log.exception("asking failed for version %s", version_id)
+        db.rollback()
+        chat.record(
+            db,
+            db.get_one(ConfigVersion, version_id),
+            chat.ASK_FAILED,
+            "The assistant could not ask its questions",
+            {"reason": f"Asking stopped unexpectedly: {type(exc).__name__}"},
+        )
+        db.commit()
+
+
+def ask_in_new_session(version_id: uuid.UUID) -> None:
+    with get_sessionmaker()() as db:
+        ask_in_session(db, version_id)
+
+
+def reply_in_new_session(version_id: uuid.UUID, message_id: uuid.UUID) -> None:
+    """The assistant's reply to a message, in its own session."""
+    with get_sessionmaker()() as db:
+        version = db.get(ConfigVersion, version_id)
+        if version is None or version.status != VersionStatus.DRAFT:
+            return
+        try:
+            chat.reply(db, version, message_id)
+            db.commit()
+        except Exception as exc:
+            log.exception("replying failed for version %s", version_id)
+            db.rollback()
+            chat.record(
+                db,
+                db.get_one(ConfigVersion, version_id),
+                chat.REPLY_FAILED,
+                "The assistant could not reply",
+                {
+                    "reason": f"Replying stopped unexpectedly: {type(exc).__name__}",
+                    "message_id": str(message_id),
+                },
+            )
+            db.commit()
 
 
 class Scheduler:
-    """Runs drafting after the response. Tests replace it to run at once."""
+    """Runs drafting, questions and replies after the response. Tests replace it to run
+    at once."""
 
     def __init__(self, background: BackgroundTasks) -> None:
         self._background = background
 
     def draft(self, version_id: uuid.UUID) -> None:
         self._background.add_task(draft_in_new_session, version_id)
+
+    def ask(self, version_id: uuid.UUID) -> None:
+        self._background.add_task(ask_in_new_session, version_id)
+
+    def reply(self, version_id: uuid.UUID, message_id: uuid.UUID) -> None:
+        self._background.add_task(reply_in_new_session, version_id, message_id)
 
 
 def get_scheduler(background: BackgroundTasks) -> Scheduler:

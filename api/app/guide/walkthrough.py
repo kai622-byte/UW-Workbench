@@ -15,11 +15,12 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.enums import Decision, PassageDisposition, RuleOrigin
-from app.guide import changes, passages
+from app.enums import CustomFieldStatus, Decision, MessageAuthor, PassageDisposition, RuleOrigin
+from app.guide import changes, chat, passages, prompts
 from app.guide.upload import DraftingState, state
 from app.models import (
     ConfigVersion,
+    CustomField,
     Endorsement,
     GuideDocument,
     GuideNote,
@@ -28,9 +29,17 @@ from app.models import (
     SicMapping,
     User,
 )
-from app.rules.vocabulary import Vocabulary, vocabulary
+from app.rules.vocabulary import Vocabulary, added_key, vocabulary
 from app.rules.wording import word_rule
-from app.schemas import GuideDocumentOut, NoteOut, PassageOut, RuleOut, UserSummary
+from app.schemas import (
+    CustomFieldOut,
+    GuideDocumentOut,
+    MessageOut,
+    NoteOut,
+    PassageOut,
+    RuleOut,
+    UserSummary,
+)
 
 Change = Literal["new", "changed", "carried", "kept", "manual", "clarified"]
 NO_PASSAGE = "Not tied to a passage"
@@ -39,8 +48,10 @@ GONE = "No longer in the guide"
 
 class RuleStep(RuleOut):
     change: Change
-    # The base version's rule it replaces, in plain words.
+    # The rule it replaces (the base version's, or one a reply proposes to replace).
     was: str | None = None
+    # Fields proposed in this draft that it tests, still to confirm with it.
+    proposes: list[str] = Field(default_factory=list)
 
 
 class NoteStep(NoteOut):
@@ -50,6 +61,8 @@ class NoteStep(NoteOut):
 
 class PassageStep(PassageOut):
     column: str | None = None
+    # The assistant asked about it in the conversation.
+    asked: bool = False
     rules: list[RuleStep] = Field(default_factory=list)
     notes: list[NoteStep] = Field(default_factory=list)
 
@@ -105,6 +118,18 @@ class Counts(BaseModel):
     notes: int = 0
 
 
+class ProposedFieldOut(CustomFieldOut):
+    # The rules of this draft that test it.
+    rules: int = 0
+
+
+class ChatOut(BaseModel):
+    state: Literal["idle", "asking", "replying", "failed"]
+    failure: str | None
+    failed: Literal["ask", "reply"] | None
+    messages: list[MessageOut]
+
+
 class GuideOut(BaseModel):
     version_id: uuid.UUID
     document: GuideDocumentOut | None
@@ -115,6 +140,7 @@ class GuideOut(BaseModel):
     mapping_changes: list[CodeChangeOut]
     sic_codes: int
     counts: Counts
+    proposed_fields: list[ProposedFieldOut] = Field(default_factory=list)
 
 
 def _change(rule: Rule) -> Change:
@@ -135,9 +161,10 @@ def _rule_step(
     rule: Rule,
     was: dict[uuid.UUID, str],
     users: dict[uuid.UUID, UserSummary],
+    proposed: dict[str, CustomField] | None = None,
 ) -> RuleStep:
     endorsement = db.get(Endorsement, rule.endorsement_id) if rule.endorsement_id else None
-    was_id = (rule.drafting or {}).get("was_rule_id")
+    was_id = (rule.drafting or {}).get("was_rule_id") or (rule.drafting or {}).get("replaces")
     change = _change(rule)
     return RuleStep(
         id=rule.id,
@@ -160,7 +187,12 @@ def _rule_step(
         decided_at=rule.decided_at,
         wording=word_rule(vocab, rule),
         change=change,
-        was=was.get(uuid.UUID(was_id)) if was_id and change == "changed" else None,
+        was=was.get(uuid.UUID(was_id)) if was_id and change in ("changed", "clarified") else None,
+        proposes=[
+            proposed[c["field"]].label
+            for c in rule.conditions or []
+            if proposed and c.get("field") in proposed
+        ],
     )
 
 
@@ -239,9 +271,9 @@ def build(db: Session, version: ConfigVersion) -> GuideOut:
         )
     }
     was_ids = {
-        uuid.UUID(r.drafting["was_rule_id"])
+        uuid.UUID(r.drafting.get("was_rule_id") or r.drafting["replaces"])
         for r in rules
-        if r.drafting and r.drafting.get("was_rule_id")
+        if r.drafting and (r.drafting.get("was_rule_id") or r.drafting.get("replaces"))
     }
     was = (
         {
@@ -256,7 +288,15 @@ def build(db: Session, version: ConfigVersion) -> GuideOut:
         else {}
     )
 
-    rule_steps = [_rule_step(db, vocab, r, was, users) for r in rules]
+    fields = chat.proposed_fields(db, version)
+    still_proposed = {added_key(f.key): f for f in fields if f.status == CustomFieldStatus.PROPOSED}
+    asked = {
+        p
+        for m in chat.messages(db, version)
+        if m.author == MessageAuthor.MODEL and m.prompt_version == prompts.ASK_VERSION
+        for p in m.passage_ids
+    }
+    rule_steps = [_rule_step(db, vocab, r, was, users, still_proposed) for r in rules]
     note_steps = [_note_step(n) for n in notes]
     by_passage_rules: dict[uuid.UUID | None, list[RuleStep]] = {}
     for rule_step in rule_steps:
@@ -309,6 +349,7 @@ def build(db: Session, version: ConfigVersion) -> GuideOut:
                 disposition=row.disposition,
                 covered_by=covered,
                 column=passages.column_of(row.kind, row.context),
+                asked=str(row.id) in asked,
                 rules=own_rules,
                 notes=own_notes,
             )
@@ -400,4 +441,15 @@ def build(db: Session, version: ConfigVersion) -> GuideOut:
             ).all()
         ),
         counts=counts,
+        proposed_fields=[
+            ProposedFieldOut(
+                **CustomFieldOut.model_validate(f).model_dump(),
+                rules=sum(
+                    1
+                    for r in rules
+                    if any(c.get("field") == added_key(f.key) for c in r.conditions or [])
+                ),
+            )
+            for f in fields
+        ],
     )

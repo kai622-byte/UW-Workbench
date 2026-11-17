@@ -11,10 +11,17 @@ from typing import Any
 
 import pytest
 from app import llm
-from app.enums import Decision, PassageKind, RuleOrigin, VersionStatus
-from app.guide import passages, upload
+from app.enums import (
+    CustomFieldOrigin,
+    CustomFieldStatus,
+    Decision,
+    PassageKind,
+    RuleOrigin,
+    VersionStatus,
+)
+from app.guide import chat, passages, upload
 from app.main import app
-from app.models import ConfigVersion, GuideNote, Rule
+from app.models import ConfigVersion, CustomField, GuideNote, Rule
 from fastapi.testclient import TestClient
 from openpyxl import load_workbook
 from sqlalchemy import select
@@ -40,7 +47,19 @@ class InlineDrafting:
         self._db = db
 
     def draft(self, version_id: uuid.UUID) -> None:
-        upload.draft(self._db, self._db.get_one(ConfigVersion, version_id))
+        version = self._db.get_one(ConfigVersion, version_id)
+        upload.draft(self._db, version)
+        self._db.flush()
+        self.ask(version_id)
+
+    def ask(self, version_id: uuid.UUID) -> None:
+        version = self._db.get_one(ConfigVersion, version_id)
+        if version.status == "draft" and upload.state(self._db, version).state == "drafted":
+            chat.ask(self._db, version)
+            self._db.flush()
+
+    def reply(self, version_id: uuid.UUID, message_id: uuid.UUID) -> None:
+        chat.reply(self._db, self._db.get_one(ConfigVersion, version_id), message_id)
         self._db.flush()
 
 
@@ -52,8 +71,10 @@ def drafting(client: TestClient, db: Session) -> Iterator[None]:
 
 @pytest.fixture
 def stand_in(monkeypatch: pytest.MonkeyPatch) -> Callable[..., DraftingAnswerKey]:
-    def install(tamper: Tamper | None = None) -> DraftingAnswerKey:
-        model = DraftingAnswerKey(tamper)
+    def install(
+        tamper: Tamper | None = None, reply_tamper: Tamper | None = None
+    ) -> DraftingAnswerKey:
+        model = DraftingAnswerKey(tamper, reply_tamper)
         monkeypatch.setattr(llm, "get_client", lambda: model)
         return model
 
@@ -455,3 +476,217 @@ def test_a_note_citing_no_passage_says_so_and_a_changed_description_is_a_change(
     guide = _guide(client, sign_in, uploaded["version_id"])
     [change] = guide["mapping_changes"]
     assert change["change"] == "changed" and change["description"].endswith("→ Something else")
+
+
+# -- the clarification chat (second half) ---------------------------------------------------
+
+
+def _thread(client: TestClient, sign_in: SignIn, version_id: str) -> dict[str, Any]:
+    response = client.get(f"/api/guide/versions/{version_id}/thread", headers=sign_in("margarethe"))
+    assert response.status_code == 200, response.text
+    return response.json()  # type: ignore[no-any-return]
+
+
+def _say(
+    client: TestClient,
+    sign_in: SignIn,
+    version_id: str,
+    body: str,
+    passage_ids: list[str] | None = None,
+    expect: int = 202,
+) -> dict[str, Any]:
+    response = client.post(
+        f"/api/guide/versions/{version_id}/messages",
+        headers=sign_in("margarethe"),
+        json={"body": body, "passage_ids": passage_ids or []},
+    )
+    assert response.status_code == expect, response.text
+    if expect != 202:
+        return response.json()  # type: ignore[no-any-return]
+    # The reply comes after the answer (at once here): read the conversation again.
+    return _thread(client, sign_in, version_id)
+
+
+@pytest.fixture
+def pdf_draft(
+    client: TestClient, sign_in: SignIn, drafting: None, stand_in: Callable[..., Any]
+) -> Callable[..., str]:
+    def make(reply_tamper: Tamper | None = None) -> str:
+        stand_in(None, reply_tamper)
+        data = APPETITE_GUIDE_PDF.read_bytes()
+        return str(_upload(client, sign_in, "appetite-guide.pdf", data)["version_id"])
+
+    return make
+
+
+def test_after_drafting_the_assistant_asks_about_what_it_could_not_draft(
+    client: TestClient, sign_in: SignIn, pdf_draft: Callable[..., str]
+) -> None:
+    version_id = pdf_draft()
+    thread = _thread(client, sign_in, version_id)
+    assert thread["state"] == "idle"
+    questions = thread["messages"]
+    # The two sentences before the grid; the disclaimer is not asked about.
+    assert [m["author"] for m in questions] == ["model", "model"]
+    assert questions[0]["body"].startswith("Should “Invented for testing")
+    guide = _guide(client, sign_in, version_id)
+    asked = [p for s in guide["steps"] for p in s["passages"] if p["asked"]]
+    assert [p["id"] for p in asked] == [q["passage_ids"][0] for q in questions]
+
+
+def test_an_answer_proposes_a_note_citing_the_passage_and_the_message(
+    client: TestClient, sign_in: SignIn, db: Session, pdf_draft: Callable[..., str]
+) -> None:
+    version_id = pdf_draft()
+    question = _thread(client, sign_in, version_id)["messages"][1]
+    passage_id = question["passage_ids"][0]
+    thread = _say(client, sign_in, version_id, "Every class is read this way.", [passage_id])
+    assert thread["state"] == "idle"
+    reply = thread["messages"][-1]
+    assert reply["author"] == "model" and reply["passage_ids"] == [passage_id]
+    [note_id] = reply["proposed"]["notes"]
+    note = db.get_one(GuideNote, uuid.UUID(note_id))
+    assert str(note.passage_id) == passage_id
+    assert str(note.source_message_id) == reply["id"]
+    assert note.origin == RuleOrigin.CLARIFIED and note.decision == Decision.UNDECIDED
+
+
+def test_a_rule_from_a_plain_instruction_proposes_a_field_and_confirming_confirms_both(
+    client: TestClient, sign_in: SignIn, db: Session, pdf_draft: Callable[..., str]
+) -> None:
+    version_id = pdf_draft()
+    thread = _say(
+        client, sign_in, version_id, "Flag restaurants where liquor is more than half of sales"
+    )
+    reply = thread["messages"][-1]
+    [rule_id] = reply["proposed"]["rules"]
+    [field_id] = reply["proposed"]["fields"]
+    rule = db.get_one(Rule, uuid.UUID(rule_id))
+    assert rule.origin == RuleOrigin.CLARIFIED and rule.decision == Decision.UNDECIDED
+    assert rule.passage_id is None and str(rule.source_message_id) == reply["id"]
+    field = db.get_one(CustomField, uuid.UUID(field_id))
+    assert (field.status, field.origin) == (CustomFieldStatus.PROPOSED, CustomFieldOrigin.MODEL)
+
+    guide = _guide(client, sign_in, version_id)
+    step = next(s for s in guide["steps"] if s["title"] == "Not tied to a passage")
+    [proposed] = step["rules"]
+    assert proposed["proposes"] == ["Share of sales from liquor"]
+    assert proposed["wording"] == (
+        "When the industry type is Restaurants and the share of sales from liquor is more "
+        "than 50: Caution."
+    )
+    assert guide["proposed_fields"][0]["rules"] == 1
+
+    owner = sign_in("margarethe")
+    confirmed = client.post(f"/api/guide/rules/{rule_id}/confirm", headers=owner)
+    assert confirmed.status_code == 200, confirmed.text
+    db.refresh(field)
+    assert field.status == CustomFieldStatus.ACTIVE
+    assert db.get_one(Rule, uuid.UUID(rule_id)).decision == Decision.CONFIRMED
+
+
+def test_rejecting_a_proposed_field_rejects_its_rules(
+    client: TestClient, sign_in: SignIn, db: Session, pdf_draft: Callable[..., str]
+) -> None:
+    version_id = pdf_draft()
+    reply = _say(client, sign_in, version_id, "Flag restaurants with liquor over half")["messages"][
+        -1
+    ]
+    [field_id] = reply["proposed"]["fields"]
+    rejected = client.post(f"/api/guide/fields/{field_id}/reject", headers=sign_in("margarethe"))
+    assert rejected.status_code == 200, rejected.text
+    assert rejected.json()["status"] == "retired"
+    [rule_id] = reply["proposed"]["rules"]
+    assert db.get_one(Rule, uuid.UUID(rule_id)).decision == Decision.REJECTED
+
+
+def test_what_cannot_be_expressed_becomes_a_note_citing_the_message(
+    client: TestClient, sign_in: SignIn, db: Session, pdf_draft: Callable[..., str]
+) -> None:
+    def impossible(task: str, data: dict[str, Any]) -> dict[str, Any]:
+        rule = data["rules"][0]
+        data["fields"] = []  # it tests a field it does not propose
+        rule["conditions"][1]["field"] = "custom.weather_risk"
+        return data
+
+    version_id = pdf_draft(impossible)
+    reply = _say(client, sign_in, version_id, "Flag restaurants by liquor and weather")["messages"][
+        -1
+    ]
+    assert reply["proposed"]["rules"] == []
+    [note_id] = reply["proposed"]["notes"]
+    note = db.get_one(GuideNote, uuid.UUID(note_id))
+    assert "no field called 'custom.weather_risk'" in note.text
+    assert str(note.source_message_id) == reply["id"]
+
+
+def test_the_models_output_never_changes_a_decided_rule(
+    client: TestClient, sign_in: SignIn, db: Session, pdf_draft: Callable[..., str]
+) -> None:
+    version_id = pdf_draft()
+    decided = db.scalars(
+        select(Rule).where(
+            Rule.version_id == uuid.UUID(version_id), Rule.name == "HVAC: general liability"
+        )
+    ).one()
+    before = (decided.decision, decided.outcome, decided.conditions, decided.message)
+
+    def replace(task: str, data: dict[str, Any]) -> dict[str, Any]:
+        rule = data["rules"][0]
+        rule["replaces"] = f"R{decided.ordinal}"
+        rule["conditions"] = [
+            {"field": "industry_type", "is": "equals", "value": "HVAC", "values": []}
+        ]
+        rule["applies_to"], rule["line"] = "line", "general_liability"
+        return data
+
+    stand_in_reply = _say(client, sign_in, version_id, "Liquor: HVAC general liability", [])
+    assert stand_in_reply["state"] == "idle"
+    db.refresh(decided)
+    assert (decided.decision, decided.outcome, decided.conditions, decided.message) == before
+    # With a replacement proposed, the old rule stays as decided and the new one waits.
+    version_id = pdf_draft(replace)
+    decided = db.scalars(
+        select(Rule).where(
+            Rule.version_id == uuid.UUID(version_id), Rule.name == "HVAC: general liability"
+        )
+    ).one()
+    reply = _say(client, sign_in, version_id, "Liquor matters for HVAC too")["messages"][-1]
+    [rule_id] = reply["proposed"]["rules"]
+    proposed = db.get_one(Rule, uuid.UUID(rule_id))
+    assert proposed.decision == Decision.UNDECIDED
+    db.refresh(decided)
+    assert decided.decision == Decision.CONFIRMED and decided.outcome == before[1]
+    guide = _guide(client, sign_in, version_id)
+    step = next(s for s in guide["steps"] if s["title"] == "Not tied to a passage")
+    assert step["rules"][0]["was"].startswith("On general liability, when the industry type")
+
+
+def test_without_a_model_the_reply_fails_and_the_draft_is_untouched(
+    client: TestClient, sign_in: SignIn, db: Session, pdf_draft: Callable[..., str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    version_id = pdf_draft()
+    monkeypatch.setattr(llm, "get_client", lambda: llm.NoModelClient("none"))
+    thread = _say(client, sign_in, version_id, "Flag restaurants with liquor")
+    assert thread["state"] == "failed" and thread["failed"] == "reply"
+    assert "No language model" in thread["failure"]
+    rules = db.scalars(
+        select(Rule).where(
+            Rule.version_id == uuid.UUID(version_id), Rule.origin == RuleOrigin.CLARIFIED
+        )
+    ).all()
+    assert rules == []
+
+
+def test_a_guide_that_gives_no_sic_descriptions_changes_no_code(
+    client: TestClient, sign_in: SignIn, drafting: None, stand_in: Callable[..., Any]
+) -> None:
+    def undescribed(task: str, data: dict[str, Any]) -> dict[str, Any]:
+        for code in data["sic_codes"]:
+            code["description"] = ""
+        return data
+
+    stand_in(undescribed)
+    uploaded = _upload(client, sign_in, "appetite-guide.pdf", APPETITE_GUIDE_PDF.read_bytes())
+    assert _guide(client, sign_in, uploaded["version_id"])["mapping_changes"] == []
