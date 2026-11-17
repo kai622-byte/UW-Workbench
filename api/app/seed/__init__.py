@@ -31,6 +31,7 @@ STEPS = (
     "triage",  # the profitability table, the first score settings, the book triaged
     "risk",  # workplace safety for the book in review, one waiting on the broker, summaries
     "handoff",  # the endorsement rules approved, recommendations, hand-offs, outcomes
+    "portfolio",  # a few targets for the year, set by the CUO
 )
 
 

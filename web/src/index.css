@@ -16,6 +16,12 @@
  *   sienna diamond    held
  *   vermilion triangle failed
  *
+ * Charts are the one other place colour appears (the owner's call, 2026-11-17): five
+ * further hues after Le Corbusier's Polychromie architecturale (céruléen, rubis, olive,
+ * outremer violet, vert anglais), used only by src/components/ui/chart.tsx to tell
+ * categories apart, never to mean "look here". None is a mark's pigment. Order and steps
+ * were checked for colour-blind separation and 3:1 contrast, per theme.
+ *
  * <html data-theme="light|dark"> is set before the first paint (index.html) from the
  * person's choice: light, dark or match the device (src/lib/theme.tsx).
  */
@@ -44,6 +50,11 @@
   --mark-ultramarine: #2a48b5;
   --mark-sienna: #994727;
   --mark-vermilion: #d1361a;
+  --chart-1: #2b86b0;
+  --chart-2: #a8325a;
+  --chart-3: #7d8a1c;
+  --chart-4: #5a4f99;
+  --chart-5: #2f7d48;
   --radius: 0.375rem;
 }
 
@@ -70,6 +81,11 @@
   --mark-ultramarine: #8ea5ff;
   --mark-sienna: #e2906b;
   --mark-vermilion: #ff6f50;
+  --chart-1: #4a98c4;
+  --chart-2: #cf5c80;
+  --chart-3: #8e9a32;
+  --chart-4: #8b7fd6;
+  --chart-5: #4a9a5c;
 }
 
 @theme inline {
@@ -93,6 +109,11 @@
   --color-mark-ultramarine: var(--mark-ultramarine);
   --color-mark-sienna: var(--mark-sienna);
   --color-mark-vermilion: var(--mark-vermilion);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
   --radius-sm: calc(var(--radius) - 2px);
   --radius-md: var(--radius);
   --radius-lg: calc(var(--radius) + 2px);

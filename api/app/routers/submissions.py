@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 from typing import Annotated, Any, Literal
 
@@ -27,6 +28,8 @@ from app.models import (
     User,
     UserRole,
 )
+from app.portfolio import filters as portfolio_filters
+from app.portfolio.filters import LackingFilter, OutcomeFilter
 from app.rules.industry import current_appetite_version
 from app.schemas import (
     ActivityEventOut,
@@ -103,7 +106,9 @@ SearchText = Annotated[str | None, Query(description="Insured name or reference 
 
 @dataclass
 class QueueFilterParams:
-    """The work queue's filters, shared by the list and the tab counts."""
+    """The work queue's filters, shared by the list and the tab counts. The ones after
+    `renewal` are the portfolio's (`app.portfolio.filters`), so a count there opens the
+    submissions it counted here."""
 
     stage: StageFilter = None
     line: Line | None = None
@@ -113,8 +118,24 @@ class QueueFilterParams:
     q: SearchText = None
     score_state: ScoreState | None = None
     tier: Tier | None = None
-    industry_type: Annotated[str | None, Query(description="An industry type's key")] = None
+    industry_type: Annotated[
+        str | None, Query(description='An industry type\'s key, or "unknown"')
+    ] = None
     renewal: bool | None = None
+    effective_from: date | None = None
+    effective_to: date | None = None
+    producer_id: uuid.UUID | None = None
+    segment: str | None = None
+    state: Annotated[
+        str | None, Query(description='A two-letter governing state, or "unknown"')
+    ] = None
+    triaged: bool | None = None
+    open: bool = False
+    outcome: OutcomeFilter | None = None
+    reached: Stage | None = None
+    and_line: Line | None = None
+    and_state: str | None = None
+    lacking: LackingFilter | None = None
 
 
 QueueFilterQuery = Annotated[QueueFilterParams, Depends()]
@@ -144,12 +165,26 @@ def _filters(db: Session, user: User, f: QueueFilterParams) -> list[ColumnElemen
     if f.renewal is not None:
         conditions.append(Submission.is_renewal.is_(f.renewal))
     if f.industry_type:
-        version = current_appetite_version(db, user.organisation_id)
-        codes = select(SicMapping.sic_code).where(
-            SicMapping.version_id == (version.id if version else None),
-            SicMapping.industry_type_key == f.industry_type,
+        conditions.append(
+            portfolio_filters.industry_condition(db, user.organisation_id, f.industry_type)
         )
-        conditions.append(Insured.sic_code.in_(codes))
+    conditions += portfolio_filters.range_conditions(f.effective_from, f.effective_to)
+    conditions += portfolio_filters.extra_conditions(
+        db,
+        user.organisation_id,
+        portfolio_filters.PortfolioFilters(
+            producer_id=f.producer_id,
+            segment=f.segment,
+            state=f.state,
+            triaged=f.triaged,
+            open=f.open,
+            outcome=f.outcome,
+            reached=f.reached,
+            and_line=f.and_line,
+            and_state=f.and_state,
+            lacking=f.lacking,
+        ),
+    )
     return conditions
 
 

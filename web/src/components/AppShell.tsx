@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import {
+  ChartColumn,
   Inbox,
   ListChecks,
   LogOut,
@@ -26,6 +27,7 @@ const NAVIGATION: { to: string; label: ReactNode; icon: LucideIcon; permission?:
   { to: "/queue", label: "Work queue", icon: ListChecks },
   { to: "/intake", label: "Intake", icon: Inbox },
   { to: "/clearance", label: "Clearance", icon: ShieldCheck },
+  { to: "/portfolio", label: "Portfolio", icon: ChartColumn, permission: "portfolio:read" },
   { to: "/cuo", label: <CuoNavLabel />, icon: SlidersHorizontal, permission: "config:read" },
   { to: "/approvals", label: <ApprovalsNavLabel />, icon: Stamp, permission: "config:approve" },
 ];

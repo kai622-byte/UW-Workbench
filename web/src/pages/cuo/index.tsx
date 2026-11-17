@@ -21,6 +21,7 @@ import { GuidePanel } from "./guide";
 import { ProfitabilityPanel } from "./profitability";
 import { RulesPanel } from "./rules";
 import { ScoreSettingsPanel } from "./score";
+import { TargetsPanel } from "./targets";
 
 export interface CuoPanel {
   key: string;
@@ -35,6 +36,7 @@ export const CUO_PANELS: CuoPanel[] = [
   { key: "score", label: "Score settings", render: () => <ScoreSettingsPanel /> },
   { key: "profitability", label: "Profitability table", render: () => <ProfitabilityPanel /> },
   { key: "endorsements", label: "Endorsement rules", render: () => <EndorsementRulesPanel /> },
+  { key: "targets", label: "Portfolio targets", render: () => <TargetsPanel /> },
   { key: "feedback", label: "Feedback", render: () => <FeedbackPanel /> },
 ];
 

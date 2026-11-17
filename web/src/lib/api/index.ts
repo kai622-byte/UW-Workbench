@@ -17,6 +17,7 @@ export * from "./guide";
 export * from "./triage";
 export * from "./risk";
 export * from "./handoff";
+export * from "./portfolio";
 
 import { accountApi } from "./account";
 import { submissionApi } from "./submission";
@@ -29,6 +30,7 @@ import { guideApi } from "./guide";
 import { triageApi } from "./triage";
 import { riskApi } from "./risk";
 import { handoffApi } from "./handoff";
+import { portfolioApi } from "./portfolio";
 
 export const api = {
   ...accountApi,
@@ -42,4 +44,5 @@ export const api = {
   ...triageApi,
   ...riskApi,
   ...handoffApi,
+  ...portfolioApi,
 };

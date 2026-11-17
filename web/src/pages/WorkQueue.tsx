@@ -25,6 +25,44 @@ import { useUrlState } from "@/lib/url-state";
 
 import { ReasonLists, ScoreWords, TIER_WORDS, TierWords, wholeScore } from "./submission/triage";
 
+/** Filters a portfolio count brings with it (`m2g-portfolio`); shown in words, cleared
+ * with the others. */
+const PORTFOLIO_KEYS = [
+  "effective_from", "effective_to", "producer", "segment", "state", "triaged", "open",
+  "outcome", "reached", "stage", "and_line", "and_state", "lacking",
+] as const; // prettier-ignore
+
+function portfolioWords(key: (typeof PORTFOLIO_KEYS)[number], value: string): string {
+  switch (key) {
+    case "effective_from":
+      return `Effective from ${formatDate(value)}`;
+    case "effective_to":
+      return `Effective to ${formatDate(value)}`;
+    case "producer":
+      return "One producer";
+    case "segment":
+      return `Segment: ${value}`;
+    case "state":
+      return value === "unknown" ? "Governing state unknown" : `Governing state ${value}`;
+    case "triaged":
+      return value === "false" ? "Not yet triaged" : "Triaged";
+    case "open":
+      return "Open";
+    case "outcome":
+      return `With a ${label(value).toLowerCase()} outcome`;
+    case "reached":
+      return `Reached ${label(value).toLowerCase()}`;
+    case "stage":
+      return `Stage: ${label(value).toLowerCase()}`;
+    case "and_line":
+      return `Also requests ${label(value).toLowerCase()}`;
+    case "and_state":
+      return value === "unknown" ? "Governing state unknown" : `Also written in ${value}`;
+    case "lacking":
+      return `Lacking ${label(value).toLowerCase()}`;
+  }
+}
+
 const helper = columnHelper<SubmissionListItem>();
 const NO_ROWS: SubmissionListItem[] = [];
 const PAGE_SIZE = 50;
@@ -188,16 +226,18 @@ function Lines({ lines }: { lines: SubmissionListItem["lines"] }) {
 
 const FILTER_KEYS = [
   "line", "broker", "underwriter", "q", "score_state", "tier", "industry_type", "renewal",
+  ...PORTFOLIO_KEYS,
 ] as const; // prettier-ignore
 /** "To work" is ordered by priority; every other tab by time in stage (docs/screens.md). */
-const defaultSortFor = (tab: QueueTab) => (tab === "to_work" ? "priority" : "time_in_stage");
+const defaultSortFor = (tab: QueueTab | "all") => (tab === "to_work" ? "priority" : "time_in_stage");
 
 export function WorkQueuePage() {
   const { user } = useAuth();
   // Tab, filters, sorting, columns and page live in the address bar.
   const url = useUrlState();
   const { get, update } = url;
-  const chosenTab = get("tab") as QueueTab | "";
+  // "all" is every tab at once: where a portfolio count opens.
+  const chosenTab = get("tab") as QueueTab | "all" | "";
   const page = Math.max(1, Number(get("page")) || 1);
 
   // The search box updates the address a moment after typing stops.
@@ -234,6 +274,19 @@ export function WorkQueuePage() {
     tier: get("tier"),
     industry_type: get("industry_type"),
     renewal: get("renewal"),
+    effective_from: get("effective_from"),
+    effective_to: get("effective_to"),
+    producer_id: get("producer"),
+    segment: get("segment"),
+    state: get("state"),
+    triaged: get("triaged"),
+    open: get("open") === "true",
+    outcome: get("outcome"),
+    reached: get("reached"),
+    stage: get("stage"),
+    and_line: get("and_line"),
+    and_state: get("and_state"),
+    lacking: get("lacking"),
   };
   const filters = useQuery({ queryKey: ["queue-filters"], queryFn: api.queueFilters });
   const industries = useQuery({ queryKey: ["industry-types"], queryFn: api.industryTypes });
@@ -245,10 +298,10 @@ export function WorkQueuePage() {
   const opening =
     OPENING_ORDER.find((key) => (tabs.data?.find((t) => t.key === key)?.count ?? 0) > 0) ??
     DEFAULT_TAB;
-  const tab: QueueTab = chosenTab || opening;
+  const tab: QueueTab | "all" = chosenTab || opening;
   const query: QueueQuery = {
     ...filtersOnly,
-    tab,
+    tab: tab === "all" ? undefined : tab,
     sort: get("sort") || defaultSortFor(tab),
     order: get("order") === "asc" ? "asc" : "desc",
     page,
@@ -272,7 +325,10 @@ export function WorkQueuePage() {
   const filtered = FILTER_KEYS.some((key) => get(key));
   const total = queue.data?.total;
   const canFilterMine = user?.roles.some((role) => role.key === "underwriter");
-  const tabLabel = tabs.data?.find((t) => t.key === tab)?.label ?? "";
+  const tabLabel =
+    tab === "all" ? "All" : (tabs.data?.find((t) => t.key === tab)?.label ?? "");
+  const allCount = tabs.data?.reduce((sum, t) => sum + t.count, 0);
+  const portfolioFilters = PORTFOLIO_KEYS.filter((key) => get(key));
 
   async function exportRows(): Promise<string[][]> {
     const rows: SubmissionListItem[] = [];
@@ -333,7 +389,29 @@ export function WorkQueuePage() {
             {t.label} <span className="text-faint tabular-nums">{t.count}</span>
           </button>
         ))}
+        {tabs.data && (
+          <button
+            type="button"
+            aria-current={tab === "all" ? "page" : undefined}
+            onClick={() => update({ tab: "all", page: "" })}
+            className={
+              tab === "all"
+                ? "-mb-px rounded-t-md border border-b-0 bg-accent px-3 py-1.5 text-foreground"
+                : "-mb-px rounded-t-md px-3 py-1.5 text-muted-foreground hover:text-foreground"
+            }
+          >
+            All <span className="text-faint tabular-nums">{allCount}</span>
+          </button>
+        )}
       </nav>
+      {portfolioFilters.length > 0 && (
+        <p className="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+          <span>From the portfolio:</span>
+          {portfolioFilters.map((key) => (
+            <Tag key={key}>{portfolioWords(key, get(key))}</Tag>
+          ))}
+        </p>
+      )}
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <div className="relative w-full sm:w-64">
@@ -372,6 +450,7 @@ export function WorkQueuePage() {
               {industry.name}
             </option>
           ))}
+          <option value="unknown">Unknown industry type</option>
         </NativeSelect>
         <NativeSelect
           aria-label="Tier"
