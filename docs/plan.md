@@ -325,6 +325,16 @@ Built so far: milestones 0, 1 and 1b. From here the build is trunk and lanes, wh
 
 **M1b. Design refresh.** Highly minimal, after Build-Mode-Messenger: monochrome, three text shades, one font weight, panels in the page colour with hairline borders, one dark button per screen; colour only on marks that mean "look here" (ochre dot waits on the reader, ultramarine ring in progress, burnt sienna diamond held, vermilion triangle failed, grey tick done), always with words; three rising dots beside work in progress; light and dark themes saved on the account (`app_user.theme`, migration 0006). `web/src/design-rules.test.ts` enforces the rules on every non-test source file and runs in `pnpm test`, so CI checks every new screen. As built: `docs/demos/m1b.md`.
 
+**M2b. The rules (`m2b-rules`, pull request #10, merged 17 November 2026).** The rule format, the evaluator, versions and approval, the CUO view and Approvals. Decisions it left that still hold:
+
+- **Rule evaluation has one entry point,** `app.rules.evaluate.evaluate(db, submission, version, trigger)`. It runs only an approved version, or a superseded one for a re-run, and only its confirmed rules; a draft never applies.
+- **Approval has one owner,** `app.approval` (submit, approve, return, what waits), for every kind of version. A kind's checks before submitting are listed in `READY`; `m2c-triage` adds the score settings' checks there.
+- **A rules file names its passages.** Loading a file makes a passage, with no document, for each value in its Passage column, so rules sharing a passage count once (P8). Accepted by the owner on 17 November 2026; to be written into the contract as amendment 2.
+- **The seed approves the expected appetite rules** (`app.seed.rules`: loaded, confirmed and submitted by the CUO, approved by the head of the profit centre). Tests that need no approved appetite version step it down.
+- **Every changing route commits before it answers, and the config routes are never cached.** The session commits after the response, so a page that re-read at once could miss the change; on the Azure twin it did. A lane's routes that a page re-reads after a change should commit first.
+- **Navigation entries can carry a permission**, and a label can be a component (the CUO view is named from the role's title). The Approvals list needs `config:approve`.
+- **Left from its QA:** an underwriter who types `/cuo` sees two permission errors rather than a plain "not for your role" (low).
+
 ### Step 0. Land what is built (this change)
 
 1. Done: the Outlook forward fix brought into M1b; `m1-intake-extraction` and `m1b-design-refresh` merged into `main` (pull requests #2 and #3).
@@ -404,6 +414,8 @@ Each slice is real end to end or absent. Before the first lane starts: the model
 | `m2g-portfolio` | `m2c-triage` | Five views behind one filter bar: the flow from submissions to bound with counts by tier; a chosen measure by state and industry type with the share lacking it; the mix against CUO targets, in counts; underwriters; brokers and producers with their rates. Every count opens its submissions in the queue. Premium only where an outcome recorded it | (none needed) | Targets feeding the ranking, premium totals, a forecast, a map, what-if |
 
 **Order.** Start `m2b-rules` and `m2a-clearance`. Until one merges, no third lane opens. After each merge, start lanes in this order until three are open or none is eligible: `m2c-triage`, `m2h-appetite-upload`, `m2e-handoff`, `m2d-risk`, `m2i-property`, `m2g-portfolio`, `m2f-ingestion`. `m2c-triage` needs both first lanes merged, so after the first merge the third lane is `m2h-appetite-upload` if `m2b-rules` merged, and none if only `m2a-clearance` did.
+
+**Status, 17 November 2026.** Merged: `m2a-clearance` (pull requests #11 and #15) and `m2b-rules` (#10); their branches and review links are removed. Eligible next, in order: `m2c-triage` (both first lanes merged) and `m2h-appetite-upload`.
 
 **Time.** Nine lanes with at most three open take at least four rounds, because triage waits for two lanes and risk, hand-off, portfolio and property wait for triage; three lanes (rules, appetite upload, risk) are expected to be built in two halves. Each round lasts as long as the owner's reviews take; the agent work in a round is about a day (estimate). With the owner's weekly review hours known (open question 7), this becomes a date.
 
