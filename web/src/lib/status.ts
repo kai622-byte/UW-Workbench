@@ -1,5 +1,5 @@
 import type { MarkKind } from "@/components/ui/marks";
-import type { EmailStatus, ExtractionRun, Finding } from "@/lib/api";
+import type { EmailStatus, ExtractionRun, Finding, VersionStatus } from "@/lib/api";
 
 /*
  * Which mark goes beside a status the API reports. Only the choice of mark lives here;
@@ -12,6 +12,14 @@ export const EMAIL_STATUS_MARK: Record<EmailStatus, MarkKind | null> = {
   needs_review: "waiting",
   unrelated: null,
   failed: "failed",
+};
+
+export const VERSION_STATUS_MARK: Record<VersionStatus, MarkKind | null> = {
+  draft: "waiting",
+  submitted: "waiting",
+  approved: "done",
+  superseded: null,
+  discarded: null,
 };
 
 // Things that stop work until something changes, rather than wait on a decision.

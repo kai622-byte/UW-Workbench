@@ -335,6 +335,16 @@ Built so far: milestones 0, 1 and 1b. From here the build is trunk and lanes, wh
 - **Navigation entries can carry a permission**, and a label can be a component (the CUO view is named from the role's title). The Approvals list needs `config:approve`.
 - **Left from its QA:** an underwriter who types `/cuo` sees two permission errors rather than a plain "not for your role" (low).
 
+**M2h. The appetite guide uploaded (`m2h-appetite-upload`, pull request #20, both halves, in review).** Upload, passages, drafting, what changed, the walk-through and submit; then the chat, rules from a plain instruction, proposed fields and the coverage view. Decisions it made:
+
+- **Passages.** In Excel, a table's columns whose headings name the class (segment, industry, SIC code, description, name) are its row headings; every other cell is a passage. A table with no other columns (the SIC mapping) is a reference: shown to the model, not walked through. In a PDF, each list item and each sentence is a passage, under its headings. A step of the walk-through is a row of a table or the text under a heading.
+- **SIC codes in an uploaded guide** are shown in the walk-through as changes against the base version and are accepted with the version when it is submitted; they have no decision of their own (the owner's choice, 17 November 2026).
+- **Two rules are the same** when they test the same record, line and conditions to the same outcome, points and message; a drafted rule the same as a confirmed one of the base version is `carried`, already confirmed. A base rule the draft has nothing for is listed as removed, under the step it came from, and can be kept.
+- **The drafting prompt is shown the current version's rules** for how rules are named and worded; the guide decides what they say. The accuracy report drafts with no current version, so it measures reading the guide alone.
+- **Where drafting stands is read from the activity log** (started, drafted, failed); a failed draft can be drafted again.
+- **The chat (the owner's choices, 17 November 2026).** The questions are a model task of their own (`guide.ask`), run once right after drafting, one per passage the draft could not cover with confidence; replies are a second task (`guide.reply`), run after each message. A proposed field becomes active when the CUO confirms a rule on it (`/api/guide/rules/{id}/confirm`); rejecting the field retires it and rejects its rules. A proposal to change a rule is a new undecided rule naming the one it would replace; the old one is never touched.
+- **The browser test runs with no model** (the twin has no key): upload, drafting refused, the walk-through of the passages by hand. Drafting itself is tested in the API with the answer-key stand-in (`evals/uw_evals/drafting.py`), which never runs in the product.
+
 ### Step 0. Land what is built (this change)
 
 1. Done: the Outlook forward fix brought into M1b; `m1-intake-extraction` and `m1b-design-refresh` merged into `main` (pull requests #2 and #3).
