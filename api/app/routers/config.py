@@ -246,13 +246,14 @@ def _rule_out(db: Session, vocab: Vocabulary, rule: Rule, fired: int | None = No
 def _refused(exc: RuleRefused) -> HTTPException:
     return HTTPException(
         status.HTTP_422_UNPROCESSABLE_CONTENT,
-        {"message": "The rule cannot be taken: " + "; ".join(exc.reasons), "reasons": exc.reasons},
+        "The rule cannot be taken: " + "; ".join(exc.reasons) + ".",
     )
 
 
 def _conflict(exc: Exception) -> HTTPException:
-    reasons = getattr(exc, "reasons", [str(exc)])
-    return HTTPException(status.HTTP_409_CONFLICT, {"message": str(exc), "reasons": reasons})
+    reasons = getattr(exc, "reasons", None)
+    message = "Not now: " + "; ".join(reasons) + "." if reasons else str(exc)
+    return HTTPException(status.HTTP_409_CONFLICT, message)
 
 
 def _title(db: Session, user: User, key: RoleKey) -> str:
@@ -302,14 +303,13 @@ async def load_version(
     try:
         version = load_rules_file(db, user, kind, content, file.filename or "rules.xlsx")
     except LoadRefused as refused:
+        # One problem a line, each with its sheet and row, for the person to fix.
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
-            {
-                "message": f"The file was not loaded: {len(refused.problems)} problems",
-                "problems": [
-                    {"sheet": p.sheet, "row": p.row, "reason": p.reason} for p in refused.problems
-                ],
-            },
+            "\n".join(
+                [f"The file was not loaded. {len(refused.problems)} problems:"]
+                + [str(p) for p in refused.problems]
+            ),
         ) from None
     return _detail(db, version)
 
@@ -502,13 +502,22 @@ def decide_note(db: DbSession, user: Editor, note_id: uuid.UUID, body: DecisionI
 
 
 @router.get("/catalogue")
-def get_catalogue(db: DbSession, user: Reader, version_id: uuid.UUID | None = None) -> CatalogueOut:
+def get_catalogue(
+    db: DbSession,
+    user: Reader,
+    version_id: uuid.UUID | None = None,
+    applies_to: RuleSubject | None = None,
+    line: Line | None = None,
+) -> CatalogueOut:
     """The fields a rule may test, with the comparisons each takes and its choices, for
-    the rule form; with a version, also that draft's proposed fields."""
+    the rule form; with a version, also that draft's proposed fields. Given what a rule
+    applies to (and its line), only the fields such a rule may test."""
     version = _version(db, user, version_id) if version_id else None
     vocab = vocabulary(db, user.organisation_id, version)
     out = []
     for found in vocab.fields.values():
+        if applies_to is not None and vocab.field(applies_to, found.key, line) is None:
+            continue
         comparisons = [
             c
             for c in (

@@ -79,11 +79,10 @@ def test_a_rule_by_hand_is_validated_like_a_loaded_one(client: TestClient, sign_
     }
     response = client.post(f"/api/config/versions/{vid}/rules", headers=owner, json=bad)
     assert response.status_code == 422
-    reasons = response.json()["detail"]["reasons"]
-    assert reasons == [
-        "condition 1: Year built cannot be compared with is one of",
-        "condition 2: Limit requested cannot be tested by a rule on building",
-    ]
+    assert response.json()["detail"] == (
+        "The rule cannot be taken: condition 1: Year built cannot be compared with is one of; "
+        "condition 2: Limit requested cannot be tested by a rule on building."
+    )
 
 
 def test_only_a_draft_changes(client: TestClient, sign_in: SignIn, db: Session) -> None:

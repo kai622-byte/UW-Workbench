@@ -49,7 +49,7 @@ def test_load_confirm_submit_return_and_approve(
     # Submitting with undecided rules is refused.
     refused = client.post(f"/api/config/versions/{vid}/submit", headers=owner, json={})
     assert refused.status_code == 409
-    assert "90 rules are undecided" in refused.json()["detail"]["reasons"]
+    assert refused.json()["detail"] == "Not now: 90 rules are undecided."
 
     decided = client.post(
         f"/api/config/versions/{vid}/decide-all", headers=owner, json={"decision": "confirmed"}
@@ -142,4 +142,4 @@ def test_a_bad_file_answers_with_each_row_and_reason(client: TestClient, sign_in
         files={"file": ("notes.txt", b"not a workbook")},
     )
     assert response.status_code == 422
-    assert response.json()["detail"]["problems"][0]["reason"].startswith("it is not an Excel")
+    assert response.json()["detail"].splitlines()[1] == "file: it is not an Excel workbook (.xlsx)"
