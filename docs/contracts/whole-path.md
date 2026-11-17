@@ -2,7 +2,7 @@
 
 Approved by the owner on 16 November 2026 (every decision below, C1 to C16 and P2 to P31). Written on 16 November 2026 in the first half of Step 2 (plan section 11), and revised the same day after the owner's functional requirements arrived (property back in scope, the submission file, tiers, feedback, the summary; see `docs/screens.md` for the layout of each screen). It fixes the shape of every stage before any lane starts: the decisions, the roles and permissions, the stage and action table, every new record and field, the rule format and the score. After the owner's review an Opus session writes the code described in `docs/lanes/m2-contract.md`, and the lanes then build from the work orders in `docs/lanes/`.
 
-Amendment 1 (section 10, clearance rules) was drafted on 17 November 2026 and awaits the owner's approval; until then sections 1 to 9 stand as approved.
+Amendment 1 (section 10, clearance rules) was approved by the owner on 17 November 2026.
 
 This document is the authority for records and fields. Where it and `docs/plan.md` differ on a record or a field, this document is right and the plan is corrected. A lane that finds something missing asks for an amendment here on `main`; it does not work around it.
 
@@ -453,11 +453,11 @@ Left for the depth pass and named here so no lane builds them early: declining o
 
 Not planned at all: rating, quote options, forms and quote documents, binding (C11), and anything for rating variables. No fields, records or readers for them (plan section 2). Plan section 12 lists them only as something possible after the move to work. Also not planned: rules that decline, change a status or send an email by themselves, and referral at triage.
 
-## 10. Amendment 1: clearance rules (drafted 17 November 2026, awaiting the owner's approval)
+## 10. Amendment 1: clearance rules (approved by the owner on 17 November 2026)
 
 Drafted after lane `m2a-clearance` was built (PR #11), from the owner's list of how carriers clear a submission: a qualifying submission, incumbent protection, the broker of record letter, the timing window, scope, and wholesale chains. The lane built matching, duplicates, competing brokers and the renewal mark; it built none of these rules. This amendment adds them in two parts. Part A needs no new record, vocabulary or permission and is built in `m2a-clearance` now. Part B needs a migration and waits for the depth contract step (plan section 11, Step 5).
 
-Where this section and sections 1 to 9 differ on clearance, this section is right once approved.
+Where this section and sections 1 to 9 differ on clearance, this section is right.
 
 ### 10.1 Decisions
 
@@ -469,7 +469,7 @@ Confirmed by the owner on 17 November 2026:
 | A-C2 | The incumbent is protected by a person, not by the system | The workbench shows "Incumbent protected" on the flag and a person resolves it. Nothing is blocked automatically (as C6: the workbench suggests, a person acts) |
 | A-C3 | Incumbent protection and the qualifying submission are built in `m2a-clearance` now | Part A. The rest waits for the depth contract step |
 
-Proposed as defaults, for the owner to approve or change:
+Proposed as defaults and approved by the owner, as written, on 17 November 2026; the alternative beside each is kept as the record of what was not chosen:
 
 | # | Decision | Default | The alternative |
 |---|---|---|---|
@@ -523,7 +523,7 @@ Each item needs the migration and is built by the clearance depth lane.
 
 Across the carrier's underwriting units: the workbench has one organisation and no branches, and matching already runs across all of it. No change.
 
-### 10.4 What changes in the documents once approved
+### 10.4 What changes in the documents
 
 - Plan section 10, the "Clearance flags" row: adds incumbent protection, the qualifying submission and the override.
 - `docs/lanes/m2a-clearance.md`: the thin slice gains the two Part A items and their tests.
@@ -532,7 +532,9 @@ Across the carrier's underwriting units: the workbench has one organisation and 
 
 ### 10.5 Open questions for the owner
 
-1. **The rescission window.** 5 business days is proposed (A-P6); carriers use 5 to 10.
+The defaults above stand until the owner answers otherwise. Questions 2 and 4 have no default and must be answered before the depth contract step.
+
+1. **The rescission window.** 5 business days is approved as the default (A-P6); carriers use 5 to 10.
 2. **Expiry.** After how many days does a clearance lapse, and what counts as the broker following through: a complete submission, a reply to a question, reaching review?
 3. **Documents in the minimum.** Should an application, or loss runs, be required to qualify (A-P1)?
 4. **A flag found after clearance.** When a tax ID changes on a cleared submission, the new flag is shown but cannot be resolved, because section 3 allows resolving only at extracted. Allow resolving it later, up to in review?
