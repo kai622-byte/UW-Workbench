@@ -177,6 +177,13 @@ def gather(db: Session, submission: Submission) -> Sources:
         )
         .order_by(Fact.subject_type, Fact.field)
     ).all()
+    # One fact per value: a person's word over a proposal, then the latest.
+    latest: dict[tuple[str, uuid.UUID, str], Fact] = {}
+    for fact in sorted(
+        facts, key=lambda f: (f.status != FactStatus.PROPOSED, f.updated_at or f.created_at)
+    ):
+        latest[(fact.subject_type, fact.subject_id, fact.field)] = fact
+    facts = list(latest.values())
     order = {"insured": 0, "submission": 1}
     for fact in sorted(
         facts,
@@ -266,7 +273,7 @@ def gather(db: Session, submission: Submission) -> Sources:
             found.add(
                 "L",
                 "grid",
-                f"{_line(line)}, the 5 policy years before {day(submission.effective_date)}",
+                f"{_line(line)}, the five policy years before {day(submission.effective_date)}",
                 _cell_words(total.state, total.count, total.paid, total.reserved, total.incurred),
                 line=line.value,
             )
@@ -319,8 +326,8 @@ def gather(db: Session, submission: Submission) -> Sources:
 
     gaps = risk_findings.findings(db, submission, score, grid)
     for item in [*gaps.missing, *gaps.documents]:
-        prefix = "Document not received" if item.kind == "document" else "Missing"
-        found.add("M", "missing", prefix, item.label)
+        prefix = "Not received" if item.kind == "document" else "Missing"
+        found.add("M", "missing", item.label, prefix.lower())
     return found
 
 
@@ -329,6 +336,8 @@ def _cell_words(state: str, count: int | None, paid: Decimal | None,
     if state == "no_loss_run":
         listed = f"; {count} claim{'s' if count != 1 else ''} listed" if count else ""
         return f"no loss run covers it{listed}"
+    if count is None:
+        return "number of claims and amounts unknown: a claim has no date of loss or no line"
     claims = f"{count} claim{'s' if count != 1 else ''}"
     if count == 0:
         return "0 claims"
@@ -349,7 +358,8 @@ def prompt(submission: Submission, sources: Sources) -> str:
 
 _IDS = re.compile(r"\[[A-Z]\d+\]")
 _FIGURE = re.compile(
-    r"(?<![A-Za-z0-9])\$?(\d[\d,]*(?:\.\d+)?)(?:\s*(million|thousand|billion|bn|[kKmM])(?![A-Za-z]))?"
+    r"(?<![A-Za-z0-9.])\$?(\d[\d,]*(?:\.\d+)?)"
+    r"(?:\s*(million|thousand|billion|bn|[kKmM])(?![A-Za-z]))?(?![A-Za-z\d])"
 )
 _SCALE = {
     "k": Decimal(1000),
@@ -359,6 +369,52 @@ _SCALE = {
     "bn": Decimal(1000000000),
     "billion": Decimal(1000000000),
 }
+_MONTHS = (
+    "January", "February", "March", "April", "May", "June", "July", "August", "September",
+    "October", "November", "December",
+)  # fmt: skip
+_MONTH = "|".join(_MONTHS)
+_DATE_DMY = re.compile(rf"\b(\d{{1,2}})\s+({_MONTH})\s+(\d{{4}})\b")
+_DATE_MDY = re.compile(rf"\b({_MONTH})\s+(\d{{1,2}}),?\s+(\d{{4}})\b")
+_DATE_ISO = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
+_MONTH_YEAR = re.compile(rf"\b({_MONTH})\s+(\d{{4}})\b")
+# A reference such as a claim number, a class code or a tax ID: hyphenated, two digits
+# or more. It must appear as written in a cited source.
+_REFERENCE = re.compile(r"(?<![\w-])[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+(?![\w-])")
+# A record named by its number in a source's label ("Vehicle group 1", "Location 2,
+# building 3"): a name, not a figure, when the label cited says so.
+_NAMED = re.compile(r"\b(?:vehicle group|location|building)\s+\d+\b", re.IGNORECASE)
+# The grid's fixed period, which is not a figure.
+_PERIOD = re.compile(r"\b(?:five|5)[ -](?:policy[ -])?years?\b", re.IGNORECASE)
+_NUMBER_WORDS = {
+    word: Decimal(n)
+    for n, word in enumerate(
+        [
+            "zero",
+            "one",
+            "two",
+            "three",
+            "four",
+            "five",
+            "six",
+            "seven",
+            "eight",
+            "nine",
+            "ten",
+            "eleven",
+            "twelve",
+            "thirteen",
+            "fourteen",
+            "fifteen",
+            "sixteen",
+            "seventeen",
+            "eighteen",
+            "nineteen",
+            "twenty",
+        ]
+    )
+}
+_WORD = re.compile(rf"\b({'|'.join(_NUMBER_WORDS)})\b", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -384,8 +440,73 @@ def figures(text: str) -> list[Figure]:
     return found
 
 
+def _dates(text: str) -> tuple[set[date], str]:
+    """The whole dates written in `text`, and the text with them taken out."""
+    found: set[date] = set()
+
+    def take(match: re.Match[str], y: int, m: int, d: int) -> str:
+        try:
+            found.add(date(y, m, d))
+        except ValueError:
+            return match.group(0)  # not a date after all: left for the figure check
+        return " "
+
+    month = {name: i + 1 for i, name in enumerate(_MONTHS)}
+    text = _DATE_ISO.sub(lambda m: take(m, int(m[1]), int(m[2]), int(m[3])), text)
+    text = _DATE_DMY.sub(lambda m: take(m, int(m[3]), month[m[2]], int(m[1])), text)
+    text = _DATE_MDY.sub(lambda m: take(m, int(m[3]), month[m[1]], int(m[2])), text)
+    return found, text
+
+
+def _references(text: str) -> tuple[set[str], str]:
+    found: set[str] = set()
+
+    def take(match: re.Match[str]) -> str:
+        if sum(ch.isdigit() for ch in match.group(0)) < 2:
+            return match.group(0)
+        found.add(match.group(0).lower())
+        return " "
+
+    return found, _REFERENCE.sub(take, text)
+
+
+@dataclass
+class _Cited:
+    dates: set[date]
+    references: str  # every cited label and text, lower case, to find a reference in
+    names: set[str]  # records named by number in a cited label, lower case
+    values: list[Decimal]
+    counts: set[Decimal]
+
+
+def _cited(sources: Sources, cites: list[str]) -> _Cited:
+    dates: set[date] = set()
+    values: list[Decimal] = []
+    blob = []
+    for c in cites:
+        source = sources.items[c]
+        blob.append(f"{source.label} {source.text}".lower())
+        label_dates, _ = _dates(source.label)
+        text_dates, rest = _dates(source.text)
+        dates |= label_dates | text_dates
+        # Only a source's value vouches for a figure; its label names it (a policy year,
+        # a building) and holds no value.
+        _, rest = _references(rest)
+        values += [f.value for f in figures(rest)]
+    claims = sum(1 for c in cites if sources.items[c].kind == "claim")
+    counts = {Decimal(claims)} if claims else set()
+    names = {
+        " ".join(m[0].lower().split())
+        for c in cites
+        for m in _NAMED.finditer(sources.items[c].label)
+    }
+    return _Cited(dates, " ".join(blob), names, values, counts)
+
+
 def why_dropped(sentence: dict[str, Any], sources: Sources) -> str | None:
-    """Why a sentence cannot be kept, or None if it can."""
+    """Why a sentence cannot be kept, or None if it can. Every date, reference and
+    figure in it must be in a source it cites; a count may also be the number of claims
+    it cites."""
     text = str(sentence.get("text") or "").strip()
     cites = [str(c).strip().strip("[]") for c in sentence.get("cites") or []]
     if not text:
@@ -395,12 +516,35 @@ def why_dropped(sentence: dict[str, Any], sources: Sources) -> str | None:
     unresolved = [c for c in cites if c not in sources.items]
     if unresolved:
         return f"cites {', '.join(unresolved)}, which is not a source"
-    cited = [
-        f.value for c in cites for f in figures(f"{sources.items[c].label} {sources.items[c].text}")
-    ]
-    for figure in figures(text):
-        if not any(abs(figure.value - value) <= figure.tolerance for value in cited):
-            return f"the figure {figure.value.normalize():f} is not in a cited source"
+    cited = _cited(sources, cites)
+    rest = _IDS.sub(" ", text)
+    written, rest = _dates(rest)
+    for day_ in sorted(written - cited.dates):
+        return f"the date {day_.isoformat()} is not in a cited source"
+    for match in _MONTH_YEAR.finditer(rest):
+        month = _MONTHS.index(match[1]) + 1
+        if not any(d.month == month and d.year == int(match[2]) for d in cited.dates):
+            return f"the month {match[0]} is not in a cited source"
+    rest = _MONTH_YEAR.sub(" ", rest)
+    references, rest = _references(rest)
+    for reference in sorted(references):
+        if reference not in cited.references:
+            return f"the reference {reference.upper()} is not in a cited source"
+    rest = _PERIOD.sub(" ", rest)
+    rest = _NAMED.sub(
+        lambda m: " " if " ".join(m[0].lower().split()) in cited.names else m[0], rest
+    )
+    years = {Decimal(d.year) for d in cited.dates}
+    for figure in figures(rest):
+        if any(abs(figure.value - v) <= figure.tolerance for v in cited.values):
+            continue
+        if figure.value in years or figure.value in cited.counts:
+            continue
+        return f"the figure {figure.value.normalize():f} is not in a cited source"
+    for match in _WORD.finditer(rest):
+        value = _NUMBER_WORDS[match[1].lower()]
+        if value not in cited.values and value not in cited.counts:
+            return f"the number {match[1].lower()} is not in a cited source"
     return None
 
 
@@ -553,58 +697,87 @@ def write(
 
 def on_stage(db: Session, submission: Submission, move: Move) -> None:
     """Listener (`STAGE_LISTENERS`): written when a submission enters review, unless a
-    current summary is already there. With no model configured, nothing is written."""
+    current summary is already there. With no model configured, nothing is written; when
+    the model's answer is unusable, the log says so and a person can ask again."""
     if move.moved_to != Stage.IN_REVIEW or current(db, submission) is not None:
         return
     try:
         write(db, submission)
     except llm.ModelUnavailable:
         return
-
-
-def is_stale_after(summary: SubmissionSummary, changes: list[FactChange]) -> bool:
-    """Whether a changed value is one the summary cites, or changes the loss history it
-    cites."""
-    sources = (summary.sections or {}).get("sources", {})
-    facts = {
-        (s["ref"].get("subject_type"), s["ref"].get("subject_id"), s["ref"].get("field"))
-        for s in sources.values()
-        if s["kind"] == "fact"
-    }
-    claims = {s["ref"].get("loss_id") for s in sources.values() if s["kind"] == "claim"}
-    cites_history = any(s["kind"] in ("grid", "claim") for s in sources.values())
-    for change in changes:
-        if not change.value_changed:
-            continue
-        key = (change.subject_type, str(change.subject_id), change.field)
-        if key in facts:
-            return True
-        if change.subject_type == "loss" and str(change.subject_id) in claims:
-            return True
-        if change.subject_type in ("loss", "loss_period") and cites_history:
-            return True
-    return False
-
-
-def on_facts(db: Session, submission: Submission, changes: list[FactChange]) -> None:
-    """Listener (`FACT_LISTENERS`): a cited value changed, so the summary is marked as
-    written before the change. It is not rewritten."""
-    summary = current(db, submission)
-    if summary is None or summary.stale_since is not None:
-        return
-    if is_stale_after(summary, changes):
-        summary.stale_since = datetime.now(UTC)
+    except (llm.ModelError, NothingKept) as exc:
         activity.record(
             db,
             organisation_id=submission.organisation_id,
-            action="summary.stale",
-            subject_type="submission_summary",
-            subject_id=summary.id,
+            action="summary.not_written",
+            subject_type="submission",
+            subject_id=submission.id,
             submission_id=submission.id,
-            summary="A value the summary cites has changed since it was written",
+            summary=f"The summary was not written: {exc}",
             actor_type=ActorType.SYSTEM,
             actor_label=ACTOR,
         )
+
+
+def _source_key(source: dict[str, Any] | Source) -> tuple[Any, ...]:
+    """What a source is about, the same however the identifiers are numbered."""
+    kind, label, ref = (
+        (source.kind, source.label, source.ref)
+        if isinstance(source, Source)
+        else (source["kind"], source["label"], source.get("ref") or {})
+    )
+    if kind == "fact":
+        return (kind, ref.get("subject_type"), ref.get("subject_id"), ref.get("field"))
+    if kind == "claim":
+        return (kind, ref.get("loss_id"))
+    if kind == "finding" and ref.get("finding_id"):
+        return (kind, ref.get("finding_id"))
+    return (kind, label)
+
+
+def changed_sources(db: Session, submission: Submission, summary: SubmissionSummary) -> list[str]:
+    """The cited sources that no longer say what they said when the summary was written:
+    a value, a rule result or score, the loss history, a finding hidden or fetched again,
+    or something missing that has since arrived."""
+    now = {_source_key(s): s.text for s in gather(db, submission).items.values()}
+    cited = (summary.sections or {}).get("sources", {})
+    return [
+        source_id
+        for source_id, source in cited.items()
+        if now.get(_source_key(source)) != source["text"]
+    ]
+
+
+def mark_if_changed(db: Session, submission: Submission) -> bool:
+    """Mark the current summary as written before a change, once. Never rewrites it."""
+    summary = current(db, submission)
+    if summary is None or summary.stale_since is not None:
+        return False
+    moved = changed_sources(db, submission, summary)
+    if not moved:
+        return False
+    summary.stale_since = datetime.now(UTC)
+    activity.record(
+        db,
+        organisation_id=submission.organisation_id,
+        action="summary.stale",
+        subject_type="submission_summary",
+        subject_id=summary.id,
+        submission_id=submission.id,
+        summary="A source the summary cites has changed since it was written",
+        actor_type=ActorType.SYSTEM,
+        actor_label=ACTOR,
+        details={"sources": moved},
+    )
+    return True
+
+
+def on_facts(db: Session, submission: Submission, changes: list[FactChange]) -> None:
+    """Listener (`FACT_LISTENERS`): when a cited source has changed, the summary is
+    marked as written before the change. It is not rewritten. (Triage may re-score in
+    its own listener after this one: the summary card checks again when it is read.)"""
+    if any(c.value_changed for c in changes):
+        mark_if_changed(db, submission)
 
 
 def write_for_seed(db: Session, submission: Submission) -> SubmissionSummary | None:

@@ -54,6 +54,11 @@ function Amount({ value }: { value: string | null }) {
   return value === null ? <span className="text-faint">unknown</span> : <>{formatMoney(value)}</>;
 }
 
+/** A fixed value in words, or "unknown" when it was not given. */
+function Known({ value }: { value: string | null }) {
+  return value === null ? <span className="text-faint">unknown</span> : <>{label(value)}</>;
+}
+
 /** A decision that needs a reason: a field and a button. */
 function ReasonForm({
   label: what,
@@ -127,6 +132,13 @@ function GridCell({ cell }: { cell: LossGridCell | undefined }) {
             {cell.count} claim{cell.count === 1 ? "" : "s"} listed
           </span>
         ) : null}
+      </span>
+    );
+  }
+  if (cell.count === null) {
+    return (
+      <span className="text-faint" title="A claim with no date of loss or no line may fall here">
+        unknown
       </span>
     );
   }
@@ -230,17 +242,21 @@ function claimColumns(selected: string, onSelect: (id: string) => void, canExclu
         const c = row.original;
         return (
           <span className={cn("whitespace-nowrap", c.excluded && "text-muted-foreground line-through")}>
-            {c.claim_number ?? <span className="text-faint">no number</span>}
+            {c.claim_number ?? <span className="text-faint">unknown</span>}
           </span>
         );
       },
     }),
-    claimHelper.accessor("line", { header: "Line", cell: ({ getValue }) => label(getValue()) }),
+    claimHelper.accessor("line", { header: "Line", cell: ({ getValue }) => <Known value={getValue()} /> }),
     claimHelper.accessor("date_of_loss", {
       header: "Loss date",
-      cell: ({ getValue }) => <span className="whitespace-nowrap tabular-nums">{formatDate(getValue())}</span>,
+      cell: ({ getValue }) => (
+        <span className="whitespace-nowrap tabular-nums">
+          {getValue() === null ? <span className="text-faint">unknown</span> : formatDate(getValue())}
+        </span>
+      ),
     }),
-    claimHelper.accessor("status", { header: "Status", cell: ({ getValue }) => label(getValue()) }),
+    claimHelper.accessor("status", { header: "Status", cell: ({ getValue }) => <Known value={getValue()} /> }),
     claimHelper.accessor("paid", {
       header: "Paid",
       cell: ({ getValue }) => <span className="whitespace-nowrap tabular-nums"><Amount value={getValue()} /></span>,
@@ -525,10 +541,10 @@ function LossRunsPanel({ submission: s, can, onChanged }: PanelProps) {
       ["Claim", "Line", "Date of loss", "Status", "Paid", "Reserved", "Incurred", "Description",
         "Source", "Excluded", "Reason"], // prettier-ignore
       ...all.claims.map((c) => [
-        c.claim_number ?? "",
-        label(c.line),
-        c.date_of_loss ?? "",
-        c.status ?? "",
+        c.claim_number ?? "unknown",
+        c.line ? label(c.line) : "unknown",
+        c.date_of_loss ?? "unknown",
+        c.status ?? "unknown",
         c.paid ?? "unknown",
         c.reserved ?? "unknown",
         c.incurred ?? "unknown",

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import os
 import re
+import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -17,7 +18,7 @@ from app import decisions, llm
 from app.config import get_settings
 from app.decisions import FactChange
 from app.enums import ActorType, RoleKey, Stage
-from app.models import ActivityEvent, Submission, SubmissionSummary, User
+from app.models import ActivityEvent, Fact, Score, Submission, SubmissionSummary, User
 from app.risk import summary
 from app.risk.prompts import PROMPT_VERSION
 from app.workflow.moves import Move
@@ -80,7 +81,8 @@ def test_figures_are_read_as_written() -> None:
     assert found == [(Decimal(n), Decimal(0)) for n in ("12500", "3", "2024")]
     rounded = summary.figures("about $1.2 million")[0]
     assert rounded.value == Decimal("1200000") and rounded.tolerance == Decimal("50000")
-    assert summary.figures("[F12] Eagle 3SM") == [summary.Figure(Decimal(3), Decimal(0))]
+    # An identifier and a name that holds a digit are not figures.
+    assert summary.figures("[F12] Eagle 3SM") == []
 
 
 def test_a_sentence_is_kept_only_if_its_citations_resolve_and_its_figures_match(
@@ -107,6 +109,34 @@ def test_a_sentence_is_kept_only_if_its_citations_resolve_and_its_figures_match(
     assert sum("is not in a cited source" in r for r in reasons) == 2
     # Only the sources a kept sentence cites are stored with it.
     assert set(checked.sections["sources"]) == {claim.id}
+
+
+def test_a_label_names_a_source_and_vouches_for_no_figure(db: Session) -> None:
+    _, sources, claim = _with_claim(db)
+    empty_year = next(
+        s for s in sources.items.values() if s.kind == "grid" and s.text == "0 claims"
+    )
+    claims = [s for s in sources.items.values() if s.kind == "claim"][:2]
+    found = re.search(r"date of loss (\d+ \w+ \d{4})", claim.text)
+    assert found is not None
+
+    def kept(text: str, cites: list[str]) -> bool:
+        return summary.why_dropped({"text": text, "cites": cites}, sources) is None
+
+    when = empty_year.label.split("from ")[1]  # "1 January 2024"
+    year = when.split()[-1]
+    assert kept(f"The policy year from {when} had 0 claims.", [empty_year.id])
+    # The day in the label is not a count of claims.
+    assert not kept(f"The policy year from {when} had 1 claim.", [empty_year.id])
+    assert kept(f"No claims in {year}.", [empty_year.id])
+    # Counts in words are checked too; a count may be the claims cited.
+    assert not kept("Three claims were made.", [claim.id])
+    assert kept(f"{len(claims)} claims were made.", [c.id for c in claims])
+    assert kept(f"The loss was on {found.group(1)}.", [claim.id])
+    assert not kept("The loss was on 2 February 1999.", [claim.id])
+    number = claim.label.removeprefix("Claim ")
+    assert kept(f"Claim {number} is listed.", [claim.id])
+    assert not kept("Claim ZZ-99-12345 is listed.", [claim.id])
 
 
 def test_a_line_that_was_not_requested_is_dropped(db: Session) -> None:
@@ -162,30 +192,79 @@ def test_nothing_kept_stores_nothing(db: Session) -> None:
 
 def test_a_changed_cited_value_marks_it_written_before_the_change(db: Session) -> None:
     submission, sources, _ = _with_claim(db)
-    fact = next(s for s in sources.items.values() if s.kind == "fact" and s.ref.get("fact_id"))
+    fact = next(
+        s for s in sources.items.values() if s.kind == "fact" and s.ref.get("field") == "sic_code"
+    )
+    other = next(
+        s for s in sources.items.values() if s.kind == "fact" and s.ref.get("field") == "tax_id"
+    )
     model = Constructed(_answer({"text": "A value is given.", "cites": [fact.id]}))
     written = summary.write(db, submission, client=model)
-    unrelated = FactChange(
-        "insured", submission.insured_id, "dba_unrelated", None, "x", "confirmed", True
-    )
-    summary.on_facts(db, submission, [unrelated])
+    # A value it does not cite changes: nothing.
+    stored = db.get(Fact, uuid.UUID(other.ref["fact_id"]))
+    assert stored is not None
+    stored.value = "00-0000001"
+    db.flush()
+    summary.on_facts(db, submission, [_change(other, "00-0000001")])
     assert written.stale_since is None
-    confirmed_only = FactChange(
-        fact.ref["subject_type"], fact.ref["subject_id"], fact.ref["field"], "a", "a",
-        "confirmed", False,
-    )  # fmt: skip
-    summary.on_facts(db, submission, [confirmed_only])
-    assert written.stale_since is None
-    changed = FactChange(
-        fact.ref["subject_type"], fact.ref["subject_id"], fact.ref["field"], "a", "b",
-        "overridden", True,
-    )  # fmt: skip
-    summary.on_facts(db, submission, [changed])
+    # The cited value changes: written before the change, and not rewritten.
+    cited = db.get(Fact, uuid.UUID(fact.ref["fact_id"]))
+    assert cited is not None
+    cited.value = "9999"
+    db.flush()
+    summary.on_facts(db, submission, [_change(fact, "9999")])
     assert written.stale_since is not None
+    assert summary.current(db, submission) is written
     assert "app.risk.summary:on_facts" in decisions.FACT_LISTENERS
 
 
-def test_excluding_a_claim_marks_a_summary_citing_the_loss_history_stale(
+def _change(source: summary.Source, value: Any) -> FactChange:
+    ref = source.ref
+    return FactChange(ref["subject_type"], ref["subject_id"], ref["field"], None, value,
+                      "overridden", True)  # fmt: skip
+
+
+def test_a_changed_score_or_a_hidden_finding_marks_it_too(
+    client: TestClient, sign_in: SignIn, db: Session
+) -> None:
+    submission, sources, _ = _with_claim(db)
+    score = _source(sources, "score", "Triage")
+    written = summary.write(
+        db,
+        submission,
+        client=Constructed(_answer({"text": "Triage found it.", "cites": [score.id]})),
+    )
+    assert summary.changed_sources(db, submission, written) == []
+    current = db.scalars(
+        select(Score).where(Score.submission_id == submission.id, Score.is_current.is_(True))
+    ).one()
+    current.value = (current.value or Decimal(0)) + 1
+    db.flush()
+    # No fact changed: the card looks when it is read.
+    body = client.get(f"/api/submissions/{submission.id}/summary", headers=sign_in("priya"))
+    assert body.json()["summary"]["stale_since"] is not None
+
+    # A finding a person hides.
+    finding = next(
+        (s for s in summary.gather(db, submission).items.values() if s.ref.get("finding_id")),
+        None,
+    )
+    if finding is None:
+        return  # the stand-in found nothing for this insured
+    again = summary.write(
+        db, submission, client=Constructed(_answer({"text": "Inspected.", "cites": [finding.id]}))
+    )
+    db.flush()
+    hide = client.post(
+        f"/api/submissions/{submission.id}/outside/findings/{finding.ref['finding_id']}/hide",
+        headers=sign_in("priya"),
+        json={"hidden": True, "reason": "Another firm"},
+    )
+    assert hide.status_code == 200
+    assert again.stale_since is not None
+
+
+def test_excluding_a_claim_marks_a_summary_citing_it_stale(
     client: TestClient, sign_in: SignIn, db: Session
 ) -> None:
     submission, _, claim = _with_claim(db)
@@ -199,11 +278,31 @@ def test_excluding_a_claim_marks_a_summary_citing_the_loss_history_stale(
         json={"excluded": True, "reason": "Not this insured's claim"},
     )
     assert response.status_code == 200
-    change = FactChange("loss", claim.ref["loss_id"], "excluded", None, True, "confirmed", True)
-    summary.on_facts(db, submission, [change])
     assert written.stale_since is not None
     body = client.get(f"/api/submissions/{submission.id}/summary", headers=sign_in("priya"))
     assert body.json()["summary"]["stale_since"] is not None
+
+
+def test_an_unusable_answer_on_entering_review_is_logged_not_raised(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    submission, _, _ = _with_claim(db)
+    for found in db.scalars(
+        select(SubmissionSummary).where(SubmissionSummary.submission_id == submission.id)
+    ):
+        found.is_current = False
+    db.flush()
+    monkeypatch.setattr(
+        llm, "get_client", lambda: Constructed(_answer({"text": "Unfounded.", "cites": ["X1"]}))
+    )
+    summary.on_stage(db, submission, Move(Stage.TRIAGED, Stage.IN_REVIEW))
+    assert summary.current(db, submission) is None
+    assert db.scalars(
+        select(ActivityEvent).where(
+            ActivityEvent.submission_id == submission.id,
+            ActivityEvent.action == "summary.not_written",
+        )
+    ).one()
 
 
 def test_entering_review_writes_it_once(db: Session, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -311,3 +410,17 @@ def test_a_recorded_summary_replays_and_passes_its_checks(db: Session, position:
         assert summary.why_dropped(sentence, sources) is None
     assert set(sections["sources"]) == {c for s in every for c in s["cites"]}
     assert written.written_at <= datetime.now(UTC)
+
+
+def test_a_record_named_by_number_in_a_cited_label_is_a_name(db: Session) -> None:
+    sources = summary.Sources()
+    count = sources.add("F", "fact", "Vehicle group 2: count", "5 (proposed)")
+    other = sources.add("F", "fact", "Vehicle group 1: count", "10 (proposed)")
+
+    def kept(text: str, cites: list[str]) -> bool:
+        return summary.why_dropped({"text": text, "cites": cites}, sources) is None
+
+    assert kept("Vehicle group 2 has 5 vehicles.", [count.id])
+    assert not kept("Vehicle group 3 has 5 vehicles.", [count.id])
+    assert not kept("Vehicle group 2 has 10 vehicles.", [count.id])
+    assert kept("Vehicle group 1 has 10 vehicles.", [other.id])

@@ -3,7 +3,8 @@ effective date (contract sections 4.2 and 5, plan section 10).
 
 A year a loss run covers and that had no claims is zero. A year no loss run covers is
 "no loss run", never zero. A total that takes in a claim without a paid or reserved
-amount is "unknown". Excluded claims are listed in the claims table but left out of
+amount is "unknown", and so is a year a claim with no date of loss or no line may fall
+in. Excluded claims are listed in the claims table but left out of
 every figure here.
 """
 
@@ -67,8 +68,12 @@ def _sum(values: list[Decimal | None]) -> Decimal | None:
     return sum((v for v in values if v is not None), Decimal(0)).quantize(CENT)
 
 
-def cell(covered: bool, claims: list[Loss]) -> LossGridCell:
-    """One line in one policy year. `claims` are the counted claims that fall in it."""
+def cell(covered: bool, claims: list[Loss], uncertain: bool = False) -> LossGridCell:
+    """One line in one policy year. `claims` are the counted claims that fall in it;
+    `uncertain` when a claim with no date of loss or no line may fall in it too, so
+    neither the count nor the amounts are known."""
+    if covered and uncertain:
+        return LossGridCell(count=None, paid=None, reserved=None, incurred=None, state="unknown")
     if not covered:
         # Claims may be listed for a year no loss run covers (a claim added by hand, a
         # loss run that does not state its periods): they are counted, never totalled.
@@ -120,6 +125,15 @@ def loss_grid(submission: Submission) -> Grid | None:
     ]  # fmt: skip
     cells: dict[str, dict[str, LossGridCell]] = {}
     totals: dict[str, LossGridCell] = {}
+
+    def may_fall_in(claim: Loss, line: Line, start: date, end: date) -> bool:
+        """A claim not placed for sure that could belong to `line` between the dates."""
+        if claim.line is not None and claim.date_of_loss is not None:
+            return False
+        line_fits = claim.line is None or claim.line == line
+        day_fits = claim.date_of_loss is None or start <= claim.date_of_loss < end
+        return line_fits and day_fits
+
     for line in lines:
         periods = [
             (p.period_start, p.period_end) for p in submission.loss_periods if p.line == line
@@ -138,8 +152,10 @@ def loss_grid(submission: Submission) -> Grid | None:
                 and year.start <= c.date_of_loss < year.end
             ]
             in_line += claims
-            row[str(year.label)] = cell(covered, claims)
+            uncertain = any(may_fall_in(c, line, year.start, year.end) for c in unplaced)
+            row[str(year.label)] = cell(covered, claims, uncertain)
         cells[line.value] = row
-        totals[line.value] = cell(every_year, in_line)
+        uncertain = any(may_fall_in(c, line, first, last) for c in unplaced)
+        totals[line.value] = cell(every_year, in_line, uncertain)
     out = LossGridOut(years=[y.label for y in years], lines=lines, cells=cells)
     return Grid(out=out, years=years, totals=totals, unplaced=unplaced, outside=outside)

@@ -149,6 +149,7 @@ def exclude_claim(
     except claim_actions.Refused as exc:
         raise _conflict(exc) from None
     db.flush()
+    summaries.mark_if_changed(db, submission)
     return losses_out(db, submission)
 
 
@@ -163,6 +164,7 @@ def add_claim(db: DbSession, user: Reviewer, submission_id: uuid.UUID, body: Cla
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
     db.flush()
     db.expire(submission, ["losses"])
+    summaries.mark_if_changed(db, submission)
     return losses_out(db, submission)
 
 
@@ -299,6 +301,7 @@ def request_workplace_safety(
     except outside.Refused as exc:
         raise _conflict(exc) from None
     db.flush()
+    summaries.mark_if_changed(db, submission)
     return workplace_safety_out(db, user, submission)
 
 
@@ -316,6 +319,7 @@ def hide_finding(
     except outside.Refused as exc:
         raise _conflict(exc) from None
     db.flush()
+    summaries.mark_if_changed(db, submission)
     return workplace_safety_out(db, user, submission)
 
 
@@ -367,6 +371,8 @@ def summary_out(db: Session, user: User, submission: Submission) -> SummaryViewO
 def summary(db: DbSession, user: Reader, submission_id: uuid.UUID) -> SummaryViewOut:
     """The current summary written by a model, with what each sentence cites."""
     submission = get_submission_or_404(db, user, submission_id)
+    # A source it cites may have changed in a way no fact records (a re-score): look.
+    summaries.mark_if_changed(db, submission)
     return summary_out(db, user, submission)
 
 

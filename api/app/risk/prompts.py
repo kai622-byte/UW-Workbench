@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import Any
 
 TASK = "submission-summary"
-PROMPT_VERSION = "summary-1"
+PROMPT_VERSION = "summary-2"
 
 SYSTEM = """\
 You write the opening summary of a commercial insurance submission for an underwriter.
@@ -30,8 +30,11 @@ Rules you must follow:
   sentence with no source is not written.
 - Use only what the sources say. Do not infer, estimate or add outside knowledge.
 - Write every figure exactly as it appears in a cited source: the same digits, money as
-  "$1,250,000", dates as the source gives them. Do not round, abbreviate, add up,
-  average or compute any figure, and write no percentage the sources do not give.
+  "$1,250,000", dates as the source gives them ("14 March 2026"). Write counts as digits
+  ("2 claims"), not words. Do not round, abbreviate, add up, average or compute any
+  figure, and write no percentage the sources do not give. A count of claims may be the
+  number of claims the sentence cites.
+- Claim numbers, class codes and other references are written exactly as in the source.
 - An amount marked unknown is unknown: never write it as zero.
 - Do not recommend, decide, rate, price or suggest what the underwriter should do. The
   appetite rules' own words (Attractive, Caution, Adverse, Note, decline suggested) may

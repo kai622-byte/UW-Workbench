@@ -15,7 +15,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.enums import DocumentType, EvaluationKind, FactStatus, Line, RuleOutcome
+from app.enums import DocumentType, EvaluationKind, FactSource, FactStatus, Line, RuleOutcome
 from app.extraction import fields
 from app.models import Document, Fact, RuleResult, Score, Submission
 from app.risk.grid import Grid
@@ -135,9 +135,21 @@ def _missing_documents(db: Session, submission: Submission) -> list[MissingItemO
         )
     )
     # A loss run counts for a line once it says which periods it covers for that line,
-    # or lists a claim on it; a loss run that names no line covers none of them.
+    # or lists a claim on it; a loss run that names no line covers none of them. A claim
+    # a person added by hand is not a loss run.
+    by_hand = set(
+        db.scalars(
+            select(Fact.subject_id).where(
+                Fact.organisation_id == submission.organisation_id,
+                Fact.submission_id == submission.id,
+                Fact.subject_type == "loss",
+                Fact.field == "claim_number",
+                Fact.source_type == FactSource.USER,
+            )
+        )
+    )
     with_loss_runs = {p.line for p in submission.loss_periods} | {
-        c.line for c in submission.losses if c.line is not None
+        c.line for c in submission.losses if c.line is not None and c.id not in by_hand
     }
     found: list[MissingItemOut] = []
     lines = sorted((Line(x) for x in submission.lines), key=list(Line).index)

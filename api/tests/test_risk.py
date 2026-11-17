@@ -510,3 +510,40 @@ def test_outside_data_is_asked_only_in_review(
         f"/api/submissions/{submission.id}/outside/workplace-safety", headers=sign_in("priya")
     )
     assert response.status_code == 409
+
+
+def test_a_claim_with_no_date_of_loss_makes_its_line_unknown_not_smaller(db: Session) -> None:
+    submission = _in_review(db)
+    _history(db, submission)
+    db.add(_period(submission, Line.GENERAL_LIABILITY, date(2026, 1, 1), date(2027, 1, 1)))
+    db.add(_claim(submission, "GL-D", Line.GENERAL_LIABILITY, None, "100", "0"))
+    db.flush()
+    db.expire(submission, ["losses", "loss_periods"])
+    grid = loss_grid(submission)
+    assert grid is not None
+    for year in ("2022", "2023", "2024", "2025", "2026"):
+        cell = grid.out.cells["general_liability"][year]
+        assert (cell.state, cell.count) == ("unknown", None), year
+    assert grid.totals["general_liability"].state == "unknown"
+    assert grid.totals["general_liability"].count is None
+    assert len(grid.unplaced) == 1
+
+
+def test_a_claim_added_by_hand_is_not_a_loss_run(
+    client: TestClient, sign_in: SignIn, db: Session
+) -> None:
+    submission = _in_review(db)
+    _history(db, submission)
+    submission.lines = [Line.GENERAL_LIABILITY.value, Line.EXCESS.value]
+    db.flush()
+    response = client.post(
+        f"/api/submissions/{submission.id}/claims",
+        headers=sign_in("priya"),
+        json={"claim_number": "XS-HAND-1", "line": "excess", "date_of_loss": "2024-06-01"},
+    )
+    assert response.status_code == 200, response.text
+    db.expire(submission, ["losses", "loss_periods"])
+    found = risk_findings.findings(
+        db, submission, current_score(db, submission), loss_grid(submission)
+    )
+    assert "Excess: loss runs" in {m.label for m in found.documents}
