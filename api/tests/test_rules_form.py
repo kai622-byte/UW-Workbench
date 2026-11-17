@@ -6,7 +6,7 @@ from collections.abc import Callable
 from typing import Any
 
 from app.enums import ConfigKind, EvaluationTrigger, RuleResultKind, Stage, VersionStatus
-from app.models import ConfigVersion, RuleResult, Submission
+from app.models import ConfigVersion, RuleEvaluation, RuleResult, Submission
 from app.rules.evaluate import evaluate
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -101,14 +101,19 @@ def test_the_rules_table_searches_filters_and_counts_firing(
     # Run the current rules on a few seeded submissions, as triage would, twice: only
     # the current run counts.
     book = db.scalars(select(Submission).where(Submission.stage == Stage.EXTRACTED).limit(5)).all()
-    expected: dict[str, int] = {}
     for submission in book:
         evaluate(db, submission, current, EvaluationTrigger.TRIAGE)
-        run = evaluate(db, submission, current, EvaluationTrigger.RESCORE)
-        for result in db.scalars(select(RuleResult).where(RuleResult.evaluation_id == run.id)):
-            if result.result == RuleResultKind.FIRED:
-                expected[str(result.rule_id)] = expected.get(str(result.rule_id), 0) + 1
+        evaluate(db, submission, current, EvaluationTrigger.RESCORE)
     db.flush()
+    # Triage's seed step ran them on the triaged book too: every current run counts.
+    expected: dict[str, int] = {}
+    for result in db.scalars(
+        select(RuleResult)
+        .join(RuleEvaluation, RuleEvaluation.id == RuleResult.evaluation_id)
+        .where(RuleEvaluation.version_id == current.id, RuleEvaluation.is_current.is_(True))
+    ):
+        if result.result == RuleResultKind.FIRED:
+            expected[str(result.rule_id)] = expected.get(str(result.rule_id), 0) + 1
     assert expected, "the seeded book should fire some rule"
     reader = sign_in("constance")
     page = client.get(

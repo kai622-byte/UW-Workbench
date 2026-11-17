@@ -18,6 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from uw_synth import Dataset
 
+from app import listeners
 from app.models import Organisation
 from app.seed.context import SeedContext
 from app.seed.organisation import EMAIL_DOMAIN, seed_organisation
@@ -27,6 +28,7 @@ STEPS = (
     "history",  # the closed history, standing in for an outcome import
     "rules",  # the expected appetite rules, loaded and approved
     "clearance",  # clearance run on the extracted book
+    "triage",  # the profitability table, the first score settings, the book triaged
 )
 
 
@@ -34,8 +36,11 @@ def seed(db: Session, dataset: Dataset) -> None:
     """Load the organisation, its users and `dataset` into an empty database."""
     organisation, users = seed_organisation(db)
     context = SeedContext(db, organisation, users, dataset)
-    for name in STEPS:
-        import_module(f"app.seed.{name}").run(context)
+    # Each step does its stage's work itself, so no listener runs after the seed commits
+    # (contract section 3): otherwise every seeded fact would set the stages off again.
+    with listeners.off():
+        for name in STEPS:
+            import_module(f"app.seed.{name}").run(context)
 
 
 def is_seeded(db: Session) -> bool:

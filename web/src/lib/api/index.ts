@@ -14,6 +14,7 @@ export * from "./contract";
 export * from "./config";
 export * from "./clearance";
 export * from "./guide";
+export * from "./triage";
 
 import { accountApi } from "./account";
 import { submissionApi } from "./submission";
@@ -23,6 +24,7 @@ import { contractApi } from "./contract";
 import { configApi } from "./config";
 import { clearanceApi } from "./clearance";
 import { guideApi } from "./guide";
+import { triageApi } from "./triage";
 
 export const api = {
   ...accountApi,
@@ -33,4 +35,5 @@ export const api = {
   ...configApi,
   ...clearanceApi,
   ...guideApi,
+  ...triageApi,
 };

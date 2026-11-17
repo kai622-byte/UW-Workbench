@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Search, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router";
 
 import {
@@ -22,6 +23,8 @@ import { useAuth } from "@/lib/auth";
 import { formatDate, formatDuration, label } from "@/lib/format";
 import { useUrlState } from "@/lib/url-state";
 
+import { ReasonLists, ScoreWords, TIER_WORDS, TierWords, wholeScore } from "./submission/triage";
+
 const helper = columnHelper<SubmissionListItem>();
 const NO_ROWS: SubmissionListItem[] = [];
 const PAGE_SIZE = 50;
@@ -32,14 +35,77 @@ const OPENING_ORDER: QueueTab[] = [
   "to_work", "in_review", "arriving", "waiting", "ready_for_rating", "bound", "closed",
 ]; // prettier-ignore
 
+/**
+ * The score, or the state in its place; hovering or focusing it shows its reasons in two
+ * short lists. The panel is drawn over the page (a portal), since the table scrolls.
+ */
+function ScoreCell({ row }: { row: SubmissionListItem }) {
+  const anchor = useRef<HTMLSpanElement>(null);
+  const [at, setAt] = useState<{ top: number; left: number } | null>(null);
+  if (row.score_state === null) return <span className="text-faint">Not scored</span>;
+  const show = () => {
+    const box = anchor.current?.getBoundingClientRect();
+    if (box) setAt({ top: box.bottom + 6, left: Math.min(box.left, window.innerWidth - 400) });
+  };
+  const hasReasons = row.reasons.length > 0;
+  return (
+    <>
+      <span
+        ref={anchor}
+        tabIndex={hasReasons ? 0 : undefined}
+        aria-describedby={hasReasons ? `reasons-${row.id}` : undefined}
+        onMouseEnter={hasReasons ? show : undefined}
+        onMouseLeave={() => setAt(null)}
+        onFocus={hasReasons ? show : undefined}
+        onBlur={() => setAt(null)}
+        className="cursor-default rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <ScoreWords state={row.score_state} value={row.score} className="whitespace-nowrap" />
+      </span>
+      {hasReasons && (
+        <span id={`reasons-${row.id}`} className="sr-only">
+          {row.reasons.map((r) => r.text).join(". ")}
+        </span>
+      )}
+      {at &&
+        createPortal(
+          <div
+            role="tooltip"
+            style={{ top: at.top, left: at.left }}
+            className="pointer-events-none fixed z-50 w-96 rounded-md border bg-card p-3 text-xs animate-enter"
+          >
+            <ReasonLists reasons={row.reasons} />
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}
+
 // Column ids are the API's sort keys. The API sorts; the table only shows the result.
 const columns = helper.columns([
+  helper.accessor("score", {
+    // Sorting by score is sorting by priority: scored by score, then needs information,
+    // then decline suggested (the API's order).
+    id: "priority",
+    header: "Score",
+    sortDescFirst: true,
+    cell: ({ row }) => <ScoreCell row={row.original} />,
+  }),
+  helper.accessor("tier", {
+    header: "Tier",
+    enableSorting: false,
+    cell: ({ getValue }) => {
+      const tier = getValue();
+      return tier ? <TierWords tier={tier} className="whitespace-nowrap" /> : <span className="text-faint">-</span>;
+    },
+  }),
   helper.accessor((row) => row.insured.legal_name, {
     id: "insured",
     header: "Insured",
     enableHiding: false,
     cell: ({ row }) => (
-      <div>
+      <div className="min-w-44">
         <Link to={`/submissions/${row.original.id}`} className="link">
           {row.original.insured.legal_name}
         </Link>
@@ -48,11 +114,28 @@ const columns = helper.columns([
       </div>
     ),
   }),
-  helper.accessor((row) => row.broker.name, { id: "broker", header: "Broker" }),
+  helper.accessor((row) => row.broker.name, {
+    id: "broker",
+    header: "Broker",
+    cell: ({ getValue }) => <div className="min-w-36">{getValue()}</div>,
+  }),
   helper.accessor("lines", {
     header: "Lines",
     enableSorting: false,
     cell: ({ getValue }) => <Lines lines={getValue()} />,
+  }),
+  helper.accessor((row) => row.industry_type?.name ?? "", {
+    id: "industry_type",
+    header: "Industry type",
+    enableSorting: false,
+    cell: ({ row }) =>
+      row.original.industry_type ? (
+        row.original.industry_type.name
+      ) : (
+        <span className="text-faint">
+          {row.original.industry_missing === "no_sic_code" ? "Unknown: no SIC code" : "Unknown"}
+        </span>
+      ),
   }),
   helper.accessor("effective_date", {
     header: "Effective",
@@ -103,7 +186,11 @@ function Lines({ lines }: { lines: SubmissionListItem["lines"] }) {
   );
 }
 
-const FILTER_KEYS = ["line", "broker", "underwriter", "q"] as const;
+const FILTER_KEYS = [
+  "line", "broker", "underwriter", "q", "score_state", "tier", "industry_type", "renewal",
+] as const; // prettier-ignore
+/** "To work" is ordered by priority; every other tab by time in stage (docs/screens.md). */
+const defaultSortFor = (tab: QueueTab) => (tab === "to_work" ? "priority" : "time_in_stage");
 
 export function WorkQueuePage() {
   const { user } = useAuth();
@@ -143,8 +230,13 @@ export function WorkQueuePage() {
     underwriter_id: underwriter === "unassigned" ? "" : underwriter,
     unassigned: underwriter === "unassigned",
     q,
+    score_state: get("score_state"),
+    tier: get("tier"),
+    industry_type: get("industry_type"),
+    renewal: get("renewal"),
   };
   const filters = useQuery({ queryKey: ["queue-filters"], queryFn: api.queueFilters });
+  const industries = useQuery({ queryKey: ["industry-types"], queryFn: api.industryTypes });
   const tabs = useQuery({
     queryKey: ["submissions", "tabs", filtersOnly],
     queryFn: () => api.queueTabs(filtersOnly),
@@ -157,7 +249,7 @@ export function WorkQueuePage() {
   const query: QueueQuery = {
     ...filtersOnly,
     tab,
-    sort: get("sort") || "time_in_stage",
+    sort: get("sort") || defaultSortFor(tab),
     order: get("order") === "asc" ? "asc" : "desc",
     page,
     page_size: PAGE_SIZE,
@@ -174,7 +266,7 @@ export function WorkQueuePage() {
     columns,
     data: queue.data?.items ?? NO_ROWS,
     url,
-    defaultSort: "time_in_stage",
+    defaultSort: defaultSortFor(tab),
   });
 
   const filtered = FILTER_KEYS.some((key) => get(key));
@@ -190,12 +282,22 @@ export function WorkQueuePage() {
       if (rows.length >= result.total || result.items.length === 0) break;
     }
     return [
-      ["Reference", "Insured", "Broker", "Lines", "Effective", "Stage", "Assigned to", "In stage since"],
+      [
+        "Score", "Tier", "Reference", "Insured", "Broker", "Lines", "Industry type", "Effective",
+        "Stage", "Assigned to", "In stage since",
+      ], // prettier-ignore
       ...rows.map((r) => [
+        r.score_state === null
+          ? ""
+          : r.score_state === "scored"
+            ? wholeScore(r.score)
+            : label(r.score_state),
+        r.tier ? TIER_WORDS[r.tier] : "",
         r.reference,
         r.insured.legal_name,
         r.broker.name,
         r.lines.map(label).join("; "),
+        r.industry_type?.name ?? "unknown",
         r.effective_date ?? "",
         r.stage_label,
         r.assigned_underwriter?.name ?? "",
@@ -258,6 +360,49 @@ export function WorkQueuePage() {
               {label(line)}
             </option>
           ))}
+        </NativeSelect>
+        <NativeSelect
+          aria-label="Industry type"
+          value={get("industry_type")}
+          onChange={(event) => filter({ industry_type: event.target.value })}
+        >
+          <option value="">All industry types</option>
+          {industries.data?.items.map((industry) => (
+            <option key={industry.key} value={industry.key}>
+              {industry.name}
+            </option>
+          ))}
+        </NativeSelect>
+        <NativeSelect
+          aria-label="Tier"
+          value={get("tier")}
+          onChange={(event) => filter({ tier: event.target.value })}
+        >
+          <option value="">Any tier</option>
+          {(["attractive", "caution", "adverse", "none"] as const).map((tier) => (
+            <option key={tier} value={tier}>
+              {TIER_WORDS[tier]}
+            </option>
+          ))}
+        </NativeSelect>
+        <NativeSelect
+          aria-label="Score"
+          value={get("score_state")}
+          onChange={(event) => filter({ score_state: event.target.value })}
+        >
+          <option value="">Any score</option>
+          <option value="scored">Scored</option>
+          <option value="needs_information">Needs information</option>
+          <option value="decline_suggested">Decline suggested</option>
+        </NativeSelect>
+        <NativeSelect
+          aria-label="Renewal"
+          value={get("renewal")}
+          onChange={(event) => filter({ renewal: event.target.value })}
+        >
+          <option value="">New and renewal</option>
+          <option value="true">Renewals</option>
+          <option value="false">New business</option>
         </NativeSelect>
         <NativeSelect
           aria-label="Broker"

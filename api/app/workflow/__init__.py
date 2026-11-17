@@ -24,6 +24,7 @@ STAGE_FILES = (
     "submission",  # assign, claim, notes: any stage
     "intake",  # review what was read, manage documents
     "clearance",  # resolve a clearance flag, set or clear the renewal mark
+    "triage",  # move on to review, send on, enter a value, decline, withdraw, re-score
 )
 
 # Work a lane does when a submission changes stage, as "module:function"; each is
@@ -31,6 +32,7 @@ STAGE_FILES = (
 # (`app.workflow.moves`). A lane adds its listener with one line.
 STAGE_LISTENERS: tuple[str, ...] = (
     "app.clearance.engine:on_stage",  # clearance runs on entering extracted
+    "app.triage.run:on_stage",  # triage runs on entering cleared
 )
 
 STAGES: tuple[StageActions, ...] = tuple(

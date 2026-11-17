@@ -14,6 +14,7 @@ import { api, type VersionDetail } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
 import { versionName } from "@/pages/cuo/rules";
+import { SettingsChange } from "@/pages/cuo/score";
 
 function useWaiting() {
   return useQuery({
@@ -96,17 +97,25 @@ function Waiting({ version }: { version: VersionDetail }) {
             {round.round > 1 && `, round ${round.round}`}
           </span>
         )}
-        <span className="text-muted-foreground">
-          {version.rule_count} rules
-          {version.rejected > 0 && `, ${version.rejected} rejected`}
-          {version.sic_codes > 0 && ` · ${version.sic_codes} SIC codes`}
-        </span>
+        {version.kind !== "score_settings" && (
+          <span className="text-muted-foreground">
+            {version.rule_count} rules
+            {version.rejected > 0 && `, ${version.rejected} rejected`}
+            {version.sic_codes > 0 && ` · ${version.sic_codes} SIC codes`}
+          </span>
+        )}
         {version.kind === "appetite_rules" && (
           <Link to={`/cuo/rules?version=${version.id}`} className="link ml-auto">
             Open
           </Link>
         )}
+        {version.kind === "score_settings" && (
+          <Link to="/cuo/score" className="link ml-auto">
+            Open
+          </Link>
+        )}
       </div>
+      {version.kind === "score_settings" && <SettingsChange />}
       {round?.submitter_note && <p>“{round.submitter_note}”</p>}
       {mine && <p className="text-faint">You submitted it, so someone else decides.</p>}
       {canDecide && (

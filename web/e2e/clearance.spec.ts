@@ -42,7 +42,8 @@ test("resolving a competing-broker flag changes both submissions", async ({ page
 
   await page.goto(thisHref);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(thisName);
-  await expect(page.locator("header").getByText("Cleared", { exact: true })).toBeVisible();
+  // Cleared, and triaged straight after once triage's listener has run (m2c-triage).
+  await expect(page.locator("header").getByText(/^(Cleared|Triaged)$/)).toBeVisible();
   await expect(page.getByRole("region", { name: "Clearance" })).toContainText("This one proceeds");
 
   await page.goto(otherHref);
