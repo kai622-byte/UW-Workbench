@@ -5,6 +5,7 @@
  */
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 
 import { Notice, Working } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -70,7 +71,7 @@ export function ExposuresView({
       ) : (
         <>
           <SyntheticNote count={e.synthetic} total={e.submissions} />
-          <Summary e={e} />
+          <Summary e={e} bar={bar} />
           <div className="grid gap-8 xl:grid-cols-2">
             <Breakdown title="By governing state" rows={e.by_state} e={e} bar={bar} />
             <Breakdown title="By industry type" rows={e.by_industry_type} e={e} bar={bar} />
@@ -91,15 +92,22 @@ function show(e: PortfolioExposures, value: string): string {
   return e.money ? formatMoney(value) : formatNumber(value);
 }
 
-function Summary({ e }: { e: PortfolioExposures }) {
+function Summary({ e, bar }: { e: PortfolioExposures; bar: PortfolioQuery }) {
   const lacking = e.lacking;
+  const applies = e.submissions - e.not_applicable;
   const parts: string[] = [];
+  let lackingWords: ReactNode = null;
   if (e.measure !== "submissions" && e.measure !== "bound") {
-    parts.push(
-      lacking === 0
-        ? `Every submission it applies to has a value.`
-        : `${formatNumber(lacking)} of ${formatNumber(e.submissions - e.not_applicable)} submission${e.submissions - e.not_applicable === 1 ? "" : "s"} it applies to ${lacking === 1 ? "lacks" : "lack"} it, so the total is short of the whole.`,
-    );
+    lackingWords =
+      lacking === 0 ? (
+        "Every submission it applies to has a value. "
+      ) : (
+        <>
+          <CountLink bar={bar} queue={e.lacking_queue} count={lacking} label={`lacking ${e.label.toLowerCase()}`} /> of{" "}
+          {formatNumber(applies)} submission{applies === 1 ? "" : "s"} it applies to {lacking === 1 ? "lacks" : "lack"} it, so
+          the total is short of the whole.{" "}
+        </>
+      );
   }
   if (e.applies_to && e.not_applicable > 0) {
     parts.push(
@@ -114,7 +122,12 @@ function Summary({ e }: { e: PortfolioExposures }) {
           across {formatNumber(e.submissions)} submission{e.submissions === 1 ? "" : "s"}
         </span>
       </p>
-      {parts.length > 0 && <p className="text-sm text-muted-foreground">{parts.join(" ")}</p>}
+      {(lackingWords || parts.length > 0) && (
+        <p className="text-sm text-muted-foreground">
+          {lackingWords}
+          {parts.join(" ")}
+        </p>
+      )}
     </div>
   );
 }

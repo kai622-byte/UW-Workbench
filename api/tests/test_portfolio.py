@@ -385,7 +385,7 @@ def test_every_count_opens_exactly_its_submissions_in_the_queue(
             if row["underwriter"]
             else {"unassigned": "true"}
         )
-        for month in get("team/months", **own)[:3]:
+        for month in get("team/months", **own):
             check(month["total"], {**row["queue"], **month["queue"]})
             for c in month["by_tier"]:
                 check(c["count"], {**row["queue"], **c["queue"]})

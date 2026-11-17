@@ -449,10 +449,13 @@ def months(db: Session, organisation_id: uuid.UUID, f: filters.PortfolioFilters)
     for month, members in sorted(grouped.items(), reverse=True):
         year, number = (int(x) for x in month.split("-"))
         last = date(year + number // 12, number % 12 + 1, 1).toordinal() - 1
-        period = {
-            "effective_from": f"{month}-01",
-            "effective_to": date.fromordinal(last).isoformat(),
-        }
+        # The month, held within the bar's own period, so its link opens only what it counts.
+        start, end = date(year, number, 1), date.fromordinal(last)
+        if f.effective_from and f.effective_from > start:
+            start = f.effective_from
+        if f.effective_to and f.effective_to < end:
+            end = f.effective_to
+        period = {"effective_from": start.isoformat(), "effective_to": end.isoformat()}
         tiers = Counter(e.tier.value if e.tier else "not_triaged" for e in members)
         out.append(
             MonthRow(
