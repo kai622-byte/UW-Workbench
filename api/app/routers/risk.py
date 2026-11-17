@@ -6,7 +6,7 @@ from __future__ import annotations
 import uuid
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -85,10 +85,13 @@ def losses_out(
     q: str | None = None,
     sort: str = "date_of_loss",
     order: str = "desc",
+    page: int = 1,
+    page_size: int = 50,
 ) -> LossesOut:
     grid = loss_grid(submission)
     found = claim_actions.rows(db, submission)
-    shown = claim_actions.search_and_sort(found, q, sort, order != "asc")
+    matched = claim_actions.search_and_sort(found, q, sort, order != "asc")
+    shown = matched[(page - 1) * page_size : page * page_size]
     return LossesOut(
         effective_date=submission.effective_date,
         grid=grid.out if grid else None,
@@ -107,6 +110,9 @@ def losses_out(
             for r in shown
         ],
         total=len(found),
+        matched=len(matched),
+        page=page,
+        page_size=page_size,
     )
 
 
@@ -118,10 +124,13 @@ def losses(
     q: str | None = None,
     sort: ClaimSort = "date_of_loss",
     order: Literal["asc", "desc"] = "desc",
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=500)] = 50,
 ) -> LossesOut:
-    """The loss grid by line and policy year, and the claims with their sources."""
+    """The loss grid by line and policy year, and one page of the claims with their
+    sources."""
     submission = get_submission_or_404(db, user, submission_id)
-    return losses_out(db, submission, q, sort, order)
+    return losses_out(db, submission, q, sort, order, page, page_size)
 
 
 def _claim(db: Session, submission: Submission, loss_id: uuid.UUID) -> Loss:

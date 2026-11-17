@@ -56,8 +56,11 @@ class LossesOut(BaseModel):
     unplaced: int = 0
     outside_years: int = 0
     excluded: int = 0
-    claims: list[ClaimOut]
+    claims: list[ClaimOut]  # one page of the claims that match the search
     total: int  # claims on the submission, before the search
+    matched: int  # claims that match the search
+    page: int
+    page_size: int
 
 
 class ExcludeIn(BaseModel):

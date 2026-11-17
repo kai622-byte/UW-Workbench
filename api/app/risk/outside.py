@@ -91,6 +91,7 @@ def finding_of(db: Session, submission: Submission, finding_id: object) -> Outsi
         .where(
             OutsideFinding.id == finding_id,
             OutsideFinding.organisation_id == submission.organisation_id,
+            OutsideDataResult.organisation_id == submission.organisation_id,
             OutsideDataResult.submission_id == submission.id,
         )
     )

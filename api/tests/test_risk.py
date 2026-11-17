@@ -547,3 +547,20 @@ def test_a_claim_added_by_hand_is_not_a_loss_run(
         db, submission, current_score(db, submission), loss_grid(submission)
     )
     assert "Excess: loss runs" in {m.label for m in found.documents}
+
+
+def test_the_claims_are_paged_and_searched_by_what_is_on_screen(
+    client: TestClient, sign_in: SignIn, db: Session
+) -> None:
+    submission = _in_review(db)
+    _history(db, submission)
+    path = f"/api/submissions/{submission.id}/losses"
+    headers = sign_in("priya")
+    first = client.get(path, headers=headers, params={"page_size": 2}).json()
+    assert (len(first["claims"]), first["matched"], first["total"]) == (2, 3, 3)
+    second = client.get(path, headers=headers, params={"page_size": 2, "page": 2}).json()
+    assert len(second["claims"]) == 1
+    by_amount = client.get(path, headers=headers, params={"q": "1,000"}).json()
+    assert [c["claim_number"] for c in by_amount["claims"]] == ["GL-A"]
+    by_date = client.get(path, headers=headers, params={"q": "Aug 19, 2025"}).json()
+    assert [c["claim_number"] for c in by_date["claims"]] == ["GL-B"]

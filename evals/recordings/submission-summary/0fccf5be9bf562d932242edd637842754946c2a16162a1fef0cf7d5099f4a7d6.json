@@ -13,13 +13,13 @@
             "cites": [
               "C1"
             ],
-            "text": "Claim STO-26-53027, dated 14 March 2026, is open with paid $17,500, reserved $81,600 and incurred $99,100: Guest slipped in bathtub."
+            "text": "Claim STO-26-53027, a guest slipped in a bathtub on 14 March 2026, is open with paid $17,500, reserved $81,600, incurred $99,100."
           },
           {
             "cites": [
               "C2"
             ],
-            "text": "Claim STO-24-69404, dated 24 November 2024, is closed with paid $4,700 and incurred $4,700: Guest property stolen from room."
+            "text": "Claim STO-24-69404, guest property stolen from a room on 24 November 2024, is closed with incurred $4,700."
           }
         ],
         "exposure": [
@@ -29,24 +29,35 @@
               "F17",
               "F18"
             ],
-            "text": "Liability class GL-6110 has an exposure amount of $8,603,000 on a sales basis (proposed)."
+            "text": "The liability class is GL-6110 with an exposure amount of $8,603,000 on a sales basis."
           },
           {
             "cites": [
-              "F10",
-              "F11",
-              "F13",
-              "F9"
+              "F12"
             ],
-            "text": "Requested limits are $1,000,000 each occurrence, $2,000,000 general aggregate and $2,000,000 products and completed operations aggregate, with a $0 deductible (proposed)."
+            "text": "The governing state is OR."
           }
         ],
         "financials": [
           {
             "cites": [
+              "F10",
+              "F11",
+              "F13"
+            ],
+            "text": "Requested limits are $1,000,000 each occurrence, $2,000,000 general aggregate and $2,000,000 products and completed operations aggregate."
+          },
+          {
+            "cites": [
+              "F9"
+            ],
+            "text": "The deductible is $0."
+          },
+          {
+            "cites": [
               "S3"
             ],
-            "text": "General liability profitability is tier 1."
+            "text": "Profitability is tier 1."
           }
         ],
         "flags": [
@@ -54,13 +65,14 @@
             "cites": [
               "R2"
             ],
-            "text": "The appetite rule notes general liability as N/A for this class."
+            "text": "The appetite rule for general liability found Note: N/A for this class."
           },
           {
             "cites": [
-              "R1"
+              "L5",
+              "C1"
             ],
-            "text": "The appetite rule commentary notes: Synthetic example: limited scope."
+            "text": "The policy year from 1 January 2026 carries 1 open claim with $81,600 reserved."
           }
         ],
         "line": "General liability"
@@ -75,23 +87,16 @@
           },
           {
             "cites": [
-              "L10",
-              "L11"
-            ],
-            "text": "The policy years from 1 January 2025 and 1 January 2026 show 0 claims."
-          },
-          {
-            "cites": [
               "C4",
               "C5"
             ],
-            "text": "Claim STO-24-91682 (2 February 2024) and claim STO-23-33700 (19 May 2023) are closed, incurred $8,500 and $15,800, both side-swiped on the highway while changing lanes."
+            "text": "Claims STO-24-91682 and STO-23-33700 were side-swipes on the highway while changing lanes, closed with incurred $8,500 and $15,800."
           },
           {
             "cites": [
               "C6"
             ],
-            "text": "Claim STO-22-85432 (1 September 2022) is closed, incurred $10,100: Delivery van struck a fence post."
+            "text": "Claim STO-22-85432, a delivery van struck a fence post on 1 September 2022, is closed with incurred $10,100."
           }
         ],
         "exposure": [
@@ -101,7 +106,7 @@
               "F20",
               "F21"
             ],
-            "text": "Vehicle group 1 has 10 private passenger vehicles with local radius (proposed)."
+            "text": "Vehicle group 1 is 10 private passenger vehicles with a local radius."
           },
           {
             "cites": [
@@ -109,21 +114,27 @@
               "F23",
               "F24"
             ],
-            "text": "Vehicle group 2 has 5 private passenger vehicles with long distance radius (proposed)."
+            "text": "Vehicle group 2 is 5 private passenger vehicles with a long distance radius."
           },
           {
             "cites": [
-              "F8"
+              "F7"
             ],
-            "text": "The requested liability limit is $2,000,000 (proposed)."
+            "text": "The governing state is OR."
           }
         ],
         "financials": [
           {
             "cites": [
+              "F8"
+            ],
+            "text": "The requested liability limit is $2,000,000."
+          },
+          {
+            "cites": [
               "S4"
             ],
-            "text": "Commercial auto profitability is tier 1."
+            "text": "Profitability is tier 1."
           }
         ],
         "flags": [
@@ -131,7 +142,7 @@
             "cites": [
               "R3"
             ],
-            "text": "The appetite rule notes commercial auto as Considered."
+            "text": "The appetite rule for commercial auto found Note: Considered."
           }
         ],
         "line": "Commercial auto"
@@ -146,26 +157,32 @@
           },
           {
             "cites": [
-              "C3",
-              "C7"
+              "C7",
+              "C3"
             ],
-            "text": "Claim STO-24-98593 (9 November 2024, incurred $2,100) and claim STO-22-61330 (19 March 2022, incurred $22,900) are closed, both an employee cut hand on equipment."
+            "text": "Claims STO-22-61330 and STO-24-98593 were employees cutting a hand on equipment, closed with incurred $22,900 and $2,100."
           }
         ],
         "exposure": [
           {
             "cites": [
-              "F14"
+              "F15"
             ],
-            "text": "The requested employers liability limit is $1,000,000 (proposed)."
+            "text": "The governing state is OR."
           }
         ],
         "financials": [
           {
             "cites": [
+              "F14"
+            ],
+            "text": "The requested employers liability limit is $1,000,000."
+          },
+          {
+            "cites": [
               "S5"
             ],
-            "text": "Workers compensation profitability is tier 1."
+            "text": "Profitability is tier 1."
           }
         ],
         "flags": [
@@ -173,19 +190,19 @@
             "cites": [
               "R4"
             ],
-            "text": "The appetite rule rates workers compensation Attractive: Preferred."
+            "text": "The appetite rule for workers compensation found Attractive: Preferred."
           },
           {
             "cites": [
               "O1"
             ],
-            "text": "A workplace safety inspection on 16 October 2026 matched to ZEPHYR RIDGE LINKS LLC found no violations and is open."
+            "text": "A planned workplace safety inspection on 16 October 2026 matched to ZEPHYR RIDGE LINKS LLC found no violations and is open."
           },
           {
             "cites": [
               "O2"
             ],
-            "text": "A workplace safety inspection on 1 July 2025 found 2 other than serious violations with penalties of $1,800, matched to ZEPHYR RIDGE LINKS OF THE SOUTH LLC, a similar name."
+            "text": "A 1 July 2025 inspection with 2 other than serious violations and penalties of $1,800 matched only to a similar name, ZEPHYR RIDGE LINKS OF THE SOUTH LLC."
           }
         ],
         "line": "Workers compensation"
@@ -209,48 +226,47 @@
         "cites": [
           "F3",
           "F5",
+          "F2",
           "F6",
-          "F8",
           "F10",
-          "F11",
-          "F13",
+          "F8",
           "F14",
-          "F17"
+          "F17",
+          "F19",
+          "F22"
         ],
-        "text": "The legal name, federal tax ID 00-3313482, effective date and all limits and exposures are proposed, not confirmed."
+        "text": "The legal name, tax ID, NAICS code, effective date, limits and exposures are all proposed, not confirmed."
       },
       {
         "cites": [
           "S6"
         ],
-        "text": "The likelihood-to-bind figure for Fathom & Lyle Risk Partners, 3 of 8 quotes (38%), rests on fewer than 10 quotes, which the source calls not enough history."
+        "text": "The broker's bind history is too short to judge, with fewer than 10 quotes."
       }
     ],
     "opening": [
       {
         "cites": [
           "F3",
-          "S2",
-          "F2"
+          "S2"
         ],
-        "text": "Zephyr Ridge Links LLC is classed as Golf Courses & Golf Facilities \u2013 Eagle 3SM in the Hospitality segment, with NAICS code 713910 (proposed)."
+        "text": "Zephyr Ridge Links LLC is classed as Golf Courses & Golf Facilities \u2013 Eagle 3SM in the Hospitality segment."
       },
       {
         "cites": [
           "F1",
-          "F6",
-          "F7",
-          "F12",
-          "F15"
+          "F10",
+          "F8",
+          "F14",
+          "F6"
         ],
-        "text": "The submission requests general liability, commercial auto and workers compensation, all governed by OR, with a proposed effective date of 1 January 2027."
+        "text": "The submission requests general liability with a $1,000,000 each occurrence limit, commercial auto with a $2,000,000 liability limit, and workers compensation with a $1,000,000 employers liability limit, effective 1 January 2027."
       },
       {
         "cites": [
-          "S1",
-          "R2"
+          "S1"
         ],
-        "text": "Triage scored the submission 71, tier attractive, but the appetite rule notes general liability as N/A for this class."
+        "text": "Triage scored the submission 71, tier attractive."
       }
     ]
   },
@@ -261,6 +277,6 @@
     "cache_creation_input_tokens": 1738,
     "cache_read_input_tokens": 0,
     "input_tokens": 2522,
-    "output_tokens": 2902
+    "output_tokens": 2392
   }
 }

@@ -113,7 +113,9 @@ function Sentences({
 }
 
 function SummaryBody({ sections, submissionId }: { sections: SummarySections; submissionId: string }) {
-  const [line, setLine] = useState(sections.lines[0]?.line ?? "");
+  const [chosen, setLine] = useState("");
+  // After the summary is written again its lines may differ: fall back to the first.
+  const line = sections.lines.some((l) => l.line === chosen) ? chosen : (sections.lines[0]?.line ?? "");
   const shown = sections.lines.find((l) => l.line === line);
   return (
     <div className="space-y-3">

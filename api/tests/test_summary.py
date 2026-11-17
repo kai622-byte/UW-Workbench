@@ -79,8 +79,10 @@ def _with_claim(db: Session) -> tuple[Submission, summary.Sources, summary.Sourc
 def test_figures_are_read_as_written() -> None:
     found = [(f.value, f.tolerance) for f in summary.figures("Paid $12,500 on 3 claims in 2024.")]
     assert found == [(Decimal(n), Decimal(0)) for n in ("12500", "3", "2024")]
-    rounded = summary.figures("about $1.2 million")[0]
-    assert rounded.value == Decimal("1200000") and rounded.tolerance == Decimal("50000")
+    scaled = summary.figures("about $1.2 million")[0]
+    assert scaled == summary.Figure(Decimal("1200000"), Decimal(0))
+    assert summary.figures("a loss of -$1,234")[0].value == Decimal(-1234)
+    assert summary.figures("from 2022-2026")[1].value == Decimal(2026)  # a range, not a sign
     # An identifier and a name that holds a digit are not figures.
     assert summary.figures("[F12] Eagle 3SM") == []
 
@@ -424,3 +426,85 @@ def test_a_record_named_by_number_in_a_cited_label_is_a_name(db: Session) -> Non
     assert not kept("Vehicle group 3 has 5 vehicles.", [count.id])
     assert not kept("Vehicle group 2 has 10 vehicles.", [count.id])
     assert kept("Vehicle group 1 has 10 vehicles.", [other.id])
+
+
+def test_what_codex_found_in_the_checks_is_closed(db: Session) -> None:
+    _, sources, claim = _with_claim(db)
+    found = re.search(r"paid (\$[\d,]+)", claim.text)
+    assert found is not None
+    paid = found.group(1)
+    number = claim.label.removeprefix("Claim ")
+
+    def kept(text: str, cites: list[str]) -> bool:
+        return summary.why_dropped({"text": text, "cites": cites}, sources) is None
+
+    # A reference is matched whole: part of a cited claim number is not one.
+    assert not kept(f"Claim {number[:6]} is listed.", [claim.id])
+    # A sign that turns the figure round is caught.
+    assert kept(f"It was paid {paid}.", [claim.id])
+    assert not kept(f"It was paid -{paid}.", [claim.id])
+    # Short and lower-case month names are dates too.
+    assert not kept("The loss was in Apr 1999.", [claim.id])
+    assert not kept("The loss was on 3 apr 1999.", [claim.id])
+    loss = re.search(r"date of loss (\d+) (\w+) (\d{4})", claim.text)
+    assert loss is not None
+    assert kept(f"The loss was in {loss[2][:3].lower()} {loss[3]}.", [claim.id])
+    # A rounded figure does not equal its source.
+    exact = Decimal(paid.strip("$").replace(",", ""))
+    if exact % 1000:
+        assert not kept(f"It was paid ${exact / 1000:.0f} thousand.", [claim.id])
+
+
+def test_a_summary_needs_an_opening(db: Session) -> None:
+    submission, _, claim = _with_claim(db)
+    answer = _answer(missing=[{"text": "A claim is listed.", "cites": [claim.id]}])
+    with pytest.raises(summary.NothingKept):
+        summary.write(db, submission, client=Constructed(answer))
+
+
+def test_a_corrected_claim_number_marks_it_stale(db: Session) -> None:
+    submission, _, claim = _with_claim(db)
+    written = summary.write(
+        db, submission, client=Constructed(_answer({"text": "A claim.", "cites": [claim.id]}))
+    )
+    loss = next(c for c in submission.losses if str(c.id) == claim.ref["loss_id"])
+    loss.claim_number = "ZZ-00-00001"
+    db.flush()
+    assert summary.changed_sources(db, submission, written) == [claim.id]
+
+
+def test_a_rule_that_fired_on_two_lines_is_a_source_for_each(db: Session) -> None:
+    submission, _, _ = _with_claim(db)
+    score = db.scalars(
+        select(Score).where(Score.submission_id == submission.id, Score.is_current.is_(True))
+    ).one()
+    rows = score.factors["lines"]
+    entry = {
+        "rule_id": "r1",
+        "name": "Shared",
+        "word": "Note",
+        "message": "Both",
+        "outcome": "comment",
+    }
+    factors = dict(score.factors)
+    factors["lines"] = [{**row, "rules": [entry]} for row in rows]
+    score.factors = factors
+    db.flush()
+    rules = [
+        s for s in summary.gather(db, submission).items.values() if s.ref.get("rule_id") == "r1"
+    ]
+    assert len(rules) == len(rows)
+    assert len({s.label for s in rules}) == len(rows)
+
+
+def test_a_negative_amount_keeps_its_sign_and_an_identifier_alone_is_empty() -> None:
+    assert summary.money(Decimal("-1234")) == "-$1,234"
+    sources = summary.Sources()
+    debit = sources.add("C", "claim", "Claim ZZ-1", f"paid {summary.money(Decimal('-1234'))}")
+
+    def kept(text: str) -> bool:
+        return summary.why_dropped({"text": text, "cites": [debit.id]}, sources) is None
+
+    assert kept("It was paid -$1,234.")
+    assert not kept("It was paid $1,234.")
+    assert summary.why_dropped({"text": "[C1]", "cites": [debit.id]}, sources) == "empty"

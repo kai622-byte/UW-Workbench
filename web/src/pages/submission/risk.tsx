@@ -17,6 +17,7 @@ import {
   columnHelper,
   DataTable,
   ExportButton,
+  Pager,
   SavedViews,
   useDataTable,
 } from "@/components/DataTable";
@@ -106,7 +107,7 @@ function ReasonForm({
 /** Long text cut short, with a way to read the whole. */
 function Clipped({ text, length = 30 }: { text: string | null; length?: number }) {
   const [open, setOpen] = useState(false);
-  if (!text) return <span className="text-faint">-</span>;
+  if (!text) return <span className="text-faint">unknown</span>;
   if (text.length <= length) return <span className="block min-w-32">{text}</span>;
   return (
     <span className="block min-w-32">
@@ -315,6 +316,7 @@ function claimColumns(selected: string, onSelect: (id: string) => void, canExclu
 }
 
 const NO_CLAIMS: Claim[] = [];
+const CLAIMS_PAGE = 25;
 const SORTS: ClaimSort[] = [
   "claim_number", "line", "date_of_loss", "status", "paid", "reserved", "incurred", "source",
   "description",
@@ -484,7 +486,8 @@ function LossRunsPanel({ submission: s, can, onChanged }: PanelProps) {
   const sortAsked = get("sort") as ClaimSort;
   const sort: ClaimSort = SORTS.includes(sortAsked) ? sortAsked : "date_of_loss";
   const order = get("order") === "asc" ? "asc" : "desc";
-  const query = { q, sort, order } as const;
+  const page = Math.max(1, Number(get("page")) || 1);
+  const query = { q, sort, order, page, page_size: CLAIMS_PAGE } as const;
   const losses = useQuery({
     queryKey: ["losses", s.id, query],
     queryFn: () => api.losses(s.id, query),
@@ -496,14 +499,13 @@ function LossRunsPanel({ submission: s, can, onChanged }: PanelProps) {
   function onSearch(value: string) {
     setSearch(value);
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => update({ q: value.trim() }), 250);
+    timer.current = setTimeout(() => update({ q: value.trim(), page: "" }), 250);
   }
 
   const selected = get("claim");
   const [excluding, setExcluding] = useState<Claim | null>(null);
   const [adding, setAdding] = useState(false);
-  const refresh = (next: Losses) => {
-    queryClient.setQueryData(["losses", s.id, query], next);
+  const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ["losses", s.id] });
     void queryClient.invalidateQueries({ queryKey: ["findings", s.id] });
     void queryClient.invalidateQueries({ queryKey: ["triage", s.id] });
@@ -513,9 +515,9 @@ function LossRunsPanel({ submission: s, can, onChanged }: PanelProps) {
   const exclude = useMutation({
     mutationFn: (args: { claim: Claim; reason: string }) =>
       api.excludeClaim(s.id, args.claim.id, !args.claim.excluded, args.reason),
-    onSuccess: (next) => {
+    onSuccess: () => {
       setExcluding(null);
-      refresh(next);
+      refresh();
     },
   });
 
@@ -532,11 +534,17 @@ function LossRunsPanel({ submission: s, can, onChanged }: PanelProps) {
   const chosen = losses.data?.claims.find((c) => c.id === selected) ?? null;
 
   async function exportRows(): Promise<string[][]> {
-    const all = await api.losses(s.id, query);
+    // Every claim that matches, page by page.
+    const claims: Claim[] = [];
+    for (let next = 1; ; next++) {
+      const found = await api.losses(s.id, { ...query, page: next, page_size: 500 });
+      claims.push(...found.claims);
+      if (claims.length >= found.matched || found.claims.length === 0) break;
+    }
     return [
       ["Claim", "Line", "Date of loss", "Status", "Paid", "Reserved", "Incurred", "Description",
         "Source", "Excluded", "Reason"], // prettier-ignore
-      ...all.claims.map((c) => [
+      ...claims.map((c) => [
         c.claim_number ?? "unknown",
         c.line ? label(c.line) : "unknown",
         c.date_of_loss ?? "unknown",
@@ -606,9 +614,9 @@ function LossRunsPanel({ submission: s, can, onChanged }: PanelProps) {
         <AddClaimForm
           submission={s}
           onCancel={() => setAdding(false)}
-          onDone={(next) => {
+          onDone={() => {
             setAdding(false);
-            refresh(next);
+            refresh();
           }}
         />
       )}
@@ -645,10 +653,16 @@ function LossRunsPanel({ submission: s, can, onChanged }: PanelProps) {
                 : "No claim matches this search."
             }
           />
+          <Pager
+            page={page}
+            pageSize={data.page_size}
+            total={data.matched}
+            onPage={(next) => update({ page: next === 1 ? "" : String(next) })}
+          />
           <p className="text-xs text-faint">
-            {data.claims.length === data.total
+            {data.matched === data.total
               ? `${data.total} claim${data.total === 1 ? "" : "s"}`
-              : `${data.claims.length} of ${data.total} claims`}
+              : `${data.matched} of ${data.total} claims match`}
             . An excluded claim stays listed and leaves every total. Pick a source to see where a
             claim was read.
           </p>
@@ -658,8 +672,9 @@ function LossRunsPanel({ submission: s, can, onChanged }: PanelProps) {
     </div>
   );
 }
+const FIRST_PAGE = { q: "", sort: "date_of_loss", order: "desc", page: 1, page_size: 25 } as const;
 LossRunsPanel.queries = (id: string) => [
-  { queryKey: ["losses", id, { q: "", sort: "date_of_loss", order: "desc" }], queryFn: () => api.losses(id, { q: "", sort: "date_of_loss", order: "desc" }) },
+  { queryKey: ["losses", id, FIRST_PAGE], queryFn: () => api.losses(id, FIRST_PAGE) },
 ];
 
 // -- findings --------------------------------------------------------------------------------
@@ -748,7 +763,7 @@ function WaitingControl({ submission: s, can, onChanged }: PanelProps) {
 
 function FindingsPanel(props: PanelProps) {
   const s = props.submission;
-  const findings = useQuery({ queryKey: ["findings", s.id], queryFn: () => api.findings(s.id) });
+  const findings = useQuery({ queryKey: ["findings", s.id], queryFn: () => loadFindings(s.id) });
   if (findings.isError) {
     return (
       <Notice kind="failed" role="alert">
@@ -818,7 +833,7 @@ function FindingsPanel(props: PanelProps) {
 
       <Card>
         <CardHeader>
-          <CardTitle>Needs a person</CardTitle>
+          <CardTitle>Notes and class commentary</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
           {f.notes.length === 0 && f.comments.length === 0 && (
@@ -826,7 +841,7 @@ function FindingsPanel(props: PanelProps) {
           )}
           {f.notes.length > 0 && (
             <div className="space-y-1">
-              <p className="text-xs text-faint">The appetite guide's notes</p>
+              <p className="text-xs text-faint">The appetite guide's notes: these need a person</p>
               <NoticeList
                 items={f.notes.map((n) => ({
                   kind: "waiting" as const,
@@ -842,7 +857,7 @@ function FindingsPanel(props: PanelProps) {
           )}
           {f.comments.length > 0 && (
             <div>
-              <p className="text-xs text-faint">Class commentary and other notes</p>
+              <p className="text-xs text-faint">Class commentary and notes on lines, for reading</p>
               <ul>
                 {f.comments.map((rule) => (
                   <RuleItem key={rule.rule_id} rule={rule} />
@@ -899,7 +914,7 @@ function FindingsPanel(props: PanelProps) {
   );
 }
 FindingsPanel.queries = (id: string) => [
-  { queryKey: ["findings", id], queryFn: () => api.findings(id) },
+  { queryKey: ["findings", id], queryFn: () => loadFindings(id) },
 ];
 
 // -- workplace safety ------------------------------------------------------------------------
@@ -981,9 +996,10 @@ function WorkplaceSafetyPanel({ submission: s, can }: PanelProps) {
   const { user } = useAuth();
   const safety = useQuery({
     queryKey: ["workplace-safety", s.id],
-    queryFn: () => api.workplaceSafety(s.id),
+    queryFn: () => loadWorkplaceSafety(s.id),
   });
   const set = (next: WorkplaceSafety) => {
+    known.set(`safety:${s.id}`, next.result !== null);
     queryClient.setQueryData(["workplace-safety", s.id], next);
     void queryClient.invalidateQueries({ queryKey: ["activity", s.id] });
   };
@@ -1081,7 +1097,7 @@ function WorkplaceSafetyPanel({ submission: s, can }: PanelProps) {
   );
 }
 WorkplaceSafetyPanel.queries = (id: string) => [
-  { queryKey: ["workplace-safety", id], queryFn: () => api.workplaceSafety(id) },
+  { queryKey: ["workplace-safety", id], queryFn: () => loadWorkplaceSafety(id) },
 ];
 
 // -- the overview card while waiting ---------------------------------------------------------
@@ -1107,10 +1123,27 @@ export const WAITING_CARD: OverviewCard = {
 
 // -- the topics ------------------------------------------------------------------------------
 
+/**
+ * What the topics' own answers said, by submission, for the topic list: whether
+ * workplace safety has been fetched, and what the Findings topic asks a person to look
+ * at. Filled as the page loads each topic's data (`queries` below).
+ */
+const known = new Map<string, boolean | number>();
+
+async function loadFindings(id: string) {
+  const found = await api.findings(id);
+  known.set(`findings:${id}`, found.needs_attention);
+  return found;
+}
+
+async function loadWorkplaceSafety(id: string) {
+  const found = await api.workplaceSafety(id);
+  known.set(`safety:${id}`, found.result !== null);
+  return found;
+}
+
 /** Whether the API offers this action on the submission now, to anyone. */
 const offered = (s: SubmissionDetail, name: string) => s.allowed_actions.some((a) => a.name === name);
-
-const LOOKED_UP_STAGES = new Set(["ready_for_rating", "bound", "lost", "withdrawn", "declined"]);
 
 export const RISK_TOPICS: Topic[] = [
   {
@@ -1124,15 +1157,21 @@ export const RISK_TOPICS: Topic[] = [
     key: "findings",
     label: "Findings",
     content: FindingsPanel,
-    attention: (s) =>
-      s.waiting_on_broker_since ? `Waiting on the broker${s.waiting_reason ? `: ${s.waiting_reason}` : ""}` : null,
+    attention: (s) => {
+      if (s.waiting_on_broker_since) {
+        return `Waiting on the broker${s.waiting_reason ? `: ${s.waiting_reason}` : ""}`;
+      }
+      const count = known.get(`findings:${s.id}`);
+      return typeof count === "number" && count > 0
+        ? `${count} thing${count === 1 ? "" : "s"} for a person to look at`
+        : null;
+    },
   },
   {
     key: "workplace_safety",
     label: "Workplace safety",
     content: WorkplaceSafetyPanel,
-    // Greyed until it can be looked up (in review) or has been (after it).
-    hasData: (s) =>
-      offered(s, "request_outside_data") || LOOKED_UP_STAGES.has(s.stage),
+    // Greyed until something has been fetched, unless it can be looked up now.
+    hasData: (s) => offered(s, "request_outside_data") || known.get(`safety:${s.id}`) === true,
   },
 ];
