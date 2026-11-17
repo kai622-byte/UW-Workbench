@@ -15,6 +15,7 @@ import { formatDateTime, label } from "@/lib/format";
 import { useUrlState } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 
+import { EndorsementRulesPanel } from "./endorsements";
 import { AddedFieldsPanel } from "./fields";
 import { GuidePanel } from "./guide";
 import { ProfitabilityPanel } from "./profitability";
@@ -33,6 +34,7 @@ export const CUO_PANELS: CuoPanel[] = [
   { key: "fields", label: "Added fields", render: () => <AddedFieldsPanel /> },
   { key: "score", label: "Score settings", render: () => <ScoreSettingsPanel /> },
   { key: "profitability", label: "Profitability table", render: () => <ProfitabilityPanel /> },
+  { key: "endorsements", label: "Endorsement rules", render: () => <EndorsementRulesPanel /> },
   { key: "feedback", label: "Feedback", render: () => <FeedbackPanel /> },
 ];
 

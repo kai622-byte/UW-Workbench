@@ -51,6 +51,10 @@ def test_the_open_book_stops_at_extracted(db: Session, dataset: Dataset) -> None
         Stage.TRIAGED,
         Stage.IN_REVIEW,
         Stage.DECLINED,
+        Stage.READY_FOR_RATING,  # handed off by `app/seed/handoff.py`, some with outcomes
+        Stage.BOUND,
+        Stage.LOST,
+        Stage.WITHDRAWN,
     }
     assert all(s.assigned_underwriter_id is None for s in rows)
     for s in rows:
@@ -80,7 +84,11 @@ def test_the_closed_history_carries_its_outcomes(db: Session, dataset: Dataset) 
         db.scalars(select(Submission.stage).where(Submission.reference.startswith("HIS-")))
     )
     assert stages == {Stage(k): v for k, v in endings.items()}
-    outcomes = db.scalars(select(Outcome)).all()
+    outcomes = db.scalars(
+        select(Outcome)
+        .join(Submission, Submission.id == Outcome.submission_id)
+        .where(Submission.reference.startswith("HIS-"))
+    ).all()
     assert {o.source for o in outcomes} == {OutcomeSource.SYNTHETIC_HISTORY}
     quoted = sum(1 for h in dataset.history if h.quoted_on)
     assert Counter(o.kind for o in outcomes)[OutcomeKind.QUOTED] == quoted

@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { useAssignment } from "./assignment";
 import { CLEARANCE_TOPICS, RENEWAL_CARD } from "./clearance";
 import { address, CoveragesTopic, FILE_CARDS, InsuredTopic, VehiclesTopic } from "./file";
+import { HANDOFF_TOPICS } from "./handoff";
 import { DocumentsPanel, ExposuresPanel, LocationsPanel, LossesPanel } from "./intake";
 import { BackLink, byKey, type OverviewCard, type PanelProps, type Topic } from "./shared";
 import { RISK_TOPICS, WAITING_CARD } from "./risk";
@@ -74,6 +75,7 @@ const TOPICS: Topic[] = byKey([
     hasData: (s) => s.losses.length > 0 || s.loss_periods.length > 0,
   },
   ...RISK_TOPICS, // m2d: loss runs (replacing the one above), findings, workplace safety
+  ...HANDOFF_TOPICS, // m2e: endorsements and the hand-off, outcomes
   {
     key: "files",
     label: "Files",
