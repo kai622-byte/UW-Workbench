@@ -223,7 +223,8 @@ describe.each(Object.entries(THEMES))("the %s theme", (_, theme) => {
   );
 
   it("the disabled shade is clearly fainter than faint text, and still visible", () => {
-    for (const surface of ["background", "card"]) {
+    // Every surface a disabled control sits on: the page, a panel, a hovered row.
+    for (const surface of ["background", "card", "muted"]) {
       expect(ratio("disabled", surface), surface).toBeLessThan(3);
       expect(ratio("disabled", surface), surface).toBeGreaterThanOrEqual(2);
       expect(ratio("faint", surface) / ratio("disabled", surface), surface).toBeGreaterThanOrEqual(2);

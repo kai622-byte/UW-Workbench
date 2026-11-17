@@ -54,7 +54,7 @@ function Gate({ permission, children }: { permission: string; children: ReactNod
   return (
     <div className="max-w-xl space-y-3">
       <Notice kind="held" role="alert">
-        Your role does not open this page. An administrator can change what your role may do.
+        Your role does not open this page. Ask whoever manages access if you need it.
       </Notice>
       <Link to="/queue" className="link">
         Back to the work queue

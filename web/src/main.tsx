@@ -15,7 +15,10 @@ const queryClient = new QueryClient({
     queries: {
       staleTime: 15_000,
       // A refusal or a missing record will not change on a second try: say so at once.
-      retry: (failures, error) => failures < 1 && !(error instanceof ApiError && error.status < 500),
+      // A timeout (408) or "too many requests" (429) may, like a server error.
+      retry: (failures, error) =>
+        failures < 1 &&
+        !(error instanceof ApiError && error.status < 500 && error.status !== 408 && error.status !== 429),
       refetchOnWindowFocus: false,
     },
   },

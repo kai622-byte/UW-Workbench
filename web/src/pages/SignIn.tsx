@@ -54,13 +54,13 @@ export function SignInPage() {
                 type="button"
                 disabled={pending !== null}
                 onClick={() => choose(user)}
-                className="-mx-3 flex w-[calc(100%+1.5rem)] flex-col gap-1 rounded-md px-3 py-2.5 text-left hover:bg-accent disabled:text-disabled sm:flex-row sm:items-center sm:justify-between sm:gap-3"
+                className="group -mx-3 flex w-[calc(100%+1.5rem)] flex-col gap-1 rounded-md px-3 py-2.5 text-left hover:bg-accent disabled:text-disabled sm:flex-row sm:items-center sm:justify-between sm:gap-3"
               >
                 <span className="min-w-0">
                   <span className="block">{user.name}</span>
-                  <span className="block text-xs break-all text-faint">{user.email}</span>
+                  <span className="block text-xs break-all text-faint group-disabled:text-disabled">{user.email}</span>
                 </span>
-                <span className="shrink-0 text-xs text-muted-foreground sm:text-right">
+                <span className="shrink-0 text-xs text-muted-foreground group-disabled:text-disabled sm:text-right">
                   {pending === user.email ? (
                     <Working>Signing in…</Working>
                   ) : (

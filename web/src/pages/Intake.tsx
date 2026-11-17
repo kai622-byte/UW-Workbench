@@ -125,8 +125,8 @@ export function IntakePage() {
             ))}
             {config.data.model === "not_configured" ? (
               <Marked kind="held" role="status">
-                No language model is configured. Emails are stored, then wait here until an
-                administrator adds the model key.
+                No language model is configured. Emails are stored, then wait here until a
+                model key is configured.
               </Marked>
             ) : (
               <span className="text-muted-foreground">

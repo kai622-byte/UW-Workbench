@@ -101,7 +101,7 @@ function ScoreCell({ row }: { row: SubmissionListItem }) {
         onBlur={() => setAt(null)}
         className="cursor-default rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <ScoreWords state={row.score_state} value={row.score} className="max-w-28" />
+        <ScoreWords state={row.score_state} value={row.score} className="max-w-24" />
       </span>
       {hasReasons && (
         <span id={`reasons-${row.id}`} className="sr-only">
@@ -158,7 +158,7 @@ const columns = helper.columns([
   helper.accessor((row) => row.broker.name, {
     id: "broker",
     header: "Broker",
-    cell: ({ getValue }) => <div className="min-w-28 max-w-36">{getValue()}</div>,
+    cell: ({ getValue }) => <div className="min-w-28 max-w-40">{getValue()}</div>,
   }),
   helper.accessor("lines", {
     header: "Lines",

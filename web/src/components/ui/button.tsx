@@ -11,7 +11,7 @@ const buttonVariants = cva(
       variant: {
         // The one dark button on a screen: its main action.
         default:
-          "bg-primary text-primary-foreground hover:bg-primary/85 disabled:border disabled:bg-accent",
+          "bg-primary text-primary-foreground hover:bg-primary/85 disabled:border disabled:bg-card",
         outline: "border bg-card hover:bg-accent hover:text-accent-foreground",
         // A secondary action on the page itself: the hairline so it reads as a button
         // (Step 3b); an icon-only one stays bare (see compoundVariants).
