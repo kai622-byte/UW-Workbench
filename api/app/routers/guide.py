@@ -62,14 +62,17 @@ class KeepIn(BaseModel):
     rule_id: uuid.UUID
 
 
-def _version(db: Session, user: User, version_id: uuid.UUID) -> ConfigVersion:
-    found = db.scalar(
-        select(ConfigVersion).where(
-            ConfigVersion.id == version_id,
-            ConfigVersion.organisation_id == user.organisation_id,
-            ConfigVersion.kind == ConfigKind.APPETITE_RULES,
-        )
+def _version(db: Session, user: User, version_id: uuid.UUID, lock: bool = False) -> ConfigVersion:
+    """The version, or 404. With `lock`, held until the request commits, so it cannot be
+    submitted or discarded between the checks and the change."""
+    query = select(ConfigVersion).where(
+        ConfigVersion.id == version_id,
+        ConfigVersion.organisation_id == user.organisation_id,
+        ConfigVersion.kind == ConfigKind.APPETITE_RULES,
     )
+    if lock:
+        query = query.with_for_update().execution_options(populate_existing=True)
+    found = db.scalar(query)
     if found is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No such version")
     return found
@@ -172,7 +175,7 @@ def set_disposition(
     )
     if passage is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No such passage")
-    _draft(db.get_one(ConfigVersion, passage.version_id))
+    _draft(_version(db, user, passage.version_id, lock=True))
     passage.disposition = PassageDisposition(body.disposition)
     no_rule = passage.disposition == PassageDisposition.NO_RULE_NEEDED
     passage.disposition_by_user_id = user.id if no_rule else None
@@ -199,7 +202,7 @@ def set_disposition(
 @router.post("/versions/{version_id}/keep", status_code=status.HTTP_201_CREATED)
 def keep_rule(db: DbSession, user: Editor, version_id: uuid.UUID, body: KeepIn) -> RuleOut:
     """Keep a rule of the base version that the new guide no longer has, unchanged."""
-    version = _version(db, user, version_id)
+    version = _version(db, user, version_id, lock=True)
     _draft(version)
     if upload.state(db, version).state != "drafted":
         raise HTTPException(
