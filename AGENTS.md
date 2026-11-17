@@ -112,6 +112,7 @@ Python tests need PostgreSQL with PostGIS. They use `TEST_DATABASE_URL`, from th
 ## Working in lanes
 
 - Work from `main`. A lane's branch is named in its work order (`m2a-clearance` …); Conductor may prefix it with `kai622-byte/`.
+- **Before starting a lane, report first:** an estimate of agent time until you next need the owner (count the parts, the review-link builds and the Codex rounds the work order implies), and every point where you will stop for the owner. Ask in that same first message for everything you will need from the owner, so the rest runs without interruption.
 - One owner per file. Index files take one-line additions only. Never two lanes on the same stage at once.
 - No migrations and no permission changes in a lane. A new dependency known in advance comes with the contract; one needed later is added after rebasing, and the lockfile is regenerated, never merged by hand.
 - Open a pull request on the first push, so CI runs. Rebase on `main` before each push. A lane open longer than about three days splits at the cut line in its work order, and the halves run one after the other.

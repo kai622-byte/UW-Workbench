@@ -9,6 +9,8 @@
 | Its link gets the model key | <no / yes, because …> (the owner adds the lane code to the `REVIEW_MODEL_KEY_LINKS` repository variable; never the sample inbox) |
 | Cut line if it must split | <(1) … (2) …, or "none needed"> |
 
+Before starting, the agent reports an estimate of agent time until it next needs the owner and every point where it will stop for the owner, and asks for everything it needs from the owner in that first message (`AGENTS.md`, "Working in lanes").
+
 ## What the owner will judge
 
 <Two to five sentences, as an underwriter would see it: what they open on the link, what they click, and what must be true. This is the definition of done.>
