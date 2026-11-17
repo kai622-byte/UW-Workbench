@@ -106,7 +106,8 @@ class Worked:
 
 def _missing_label(vocab: Vocabulary, key: str, industry: Industry | str) -> str:
     if key in ("industry_type", "industry_segment") and isinstance(industry, str):
-        return f"{vocab.fields[key].label} ({MISSING_WORDS[industry].lower()})"  # type: ignore[index]
+        words = MISSING_WORDS[industry]  # type: ignore[index]
+        return f"{vocab.fields[key].label} ({words[:1].lower()}{words[1:]})"
     if key in _RECORD_WORDS:
         return _RECORD_WORDS[key]
     found = vocab.fields.get(key)
@@ -167,7 +168,9 @@ def work_out(
         if outcome == RuleOutcome.RECOMMEND:
             continue
         kind = RuleResultKind(result.result)
-        if outcome in SCORED_RULES and kind in (RuleResultKind.FIRED, RuleResultKind.DID_NOT_FIRE):
+        # Any appetite rule with a known result, a Note included: the guide was read for
+        # this submission, and appetite fit starts from 50 (contract section 6).
+        if kind in (RuleResultKind.FIRED, RuleResultKind.DID_NOT_FIRE):
             evaluable = True
         if kind == RuleResultKind.COULD_NOT_EVALUATE:
             if outcome == RuleOutcome.DECLINE:
