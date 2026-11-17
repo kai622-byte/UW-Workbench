@@ -27,6 +27,7 @@ STAGE_FILES = (
     "triage",  # move on to review, send on, enter a value, decline, withdraw, re-score
     "risk",  # outside data, waiting on the broker, the loss history, the summary
     "handoff",  # adjust endorsements, hand off ready for rating, record an outcome
+    "property",  # hazard and crime grades for the premises
 )
 
 # Work a lane does when a submission changes stage, as "module:function"; each is

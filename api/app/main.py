@@ -25,6 +25,7 @@ from app.routers import (
     handoff,
     intake,
     portfolio,
+    property,
     risk,
     submissions,
     triage,
@@ -104,6 +105,7 @@ def create_app() -> FastAPI:
     api.include_router(risk.router)
     api.include_router(handoff.router)
     api.include_router(portfolio.router)
+    api.include_router(property.router)
     app.include_router(api)
     return app
 

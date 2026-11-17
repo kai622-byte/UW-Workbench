@@ -117,7 +117,8 @@ describe("the submission file", () => {
     expect(screen.getByRole("region", { name: "Overview" })).toBeInTheDocument();
     expect(screen.getByText("1 thing to check across the documents")).toBeInTheDocument();
     // Property is not requested, so there is no insured-values card.
-    expect(screen.queryByText("Insured values")).not.toBeInTheDocument();
+    // (The Insured values topic is still listed, greyed.)
+    expect(screen.queryByRole("heading", { name: "Insured values" })).not.toBeInTheDocument();
   });
 
   it("greys out topics with nothing in them and marks one that needs attention", async () => {
@@ -162,7 +163,7 @@ describe("insured values", () => {
     });
     renderFile();
     await screen.findByRole("heading", { name: "Larchmere Kitchen LLC" });
-    const card = screen.getByText("Insured values").closest("section")!;
+    const card = screen.getByRole("heading", { name: "Insured values" }).closest("section")!;
     expect(card).toHaveTextContent("Unknown");
     expect(card).toHaveTextContent("At least $2,500,000: some values were not given");
     expect(card).not.toHaveTextContent("$0");
