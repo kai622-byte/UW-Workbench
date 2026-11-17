@@ -68,9 +68,9 @@ function WaitingWhy({ row }: { row: ClearanceRow }) {
       />
       ) : (
         <p className="text-xs text-faint">
-          {item.submission.stage === "extracted"
-            ? "Waiting on a person who may resolve clearance flags."
-            : "Found after clearance: the clearance decision may no longer hold."}
+          {item.submission.stage === "ready_for_rating"
+            ? "Found after the hand-off: it can no longer be resolved here."
+            : "Waiting on a person who may resolve clearance flags."}
         </p>
       )}
     </div>

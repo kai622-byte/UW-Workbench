@@ -466,11 +466,8 @@ def test_a_changed_tax_id_runs_matching_again(db: Session, book: Book) -> None:
     engine.on_facts(db, submission, [change])
     [finding] = _open(db, submission)
     assert finding.kind == ClearanceKind.SAME_INSURED and finding.basis["tax_id"] == "same"
-    # It is shown, but resolving is the contract's "while extracted" only: after clearance
-    # the attention item names the decision and a person decides what to do.
-    assert "resolve_clearance" not in {
-        a.name for stage in workflow.STAGES for a in stage(submission)
-    }
+    # Resolved where the submission stands, beside the attention item (amendment 1, A-C6).
+    assert "resolve_clearance" in {a.name for stage in workflow.STAGES for a in stage(submission)}
 
 
 def test_the_other_cannot_proceed_once_it_has_ended(
@@ -967,3 +964,38 @@ def test_the_not_qualifying_tab_lists_what_is_missing(
         "/api/clearance", headers=sign_in("ignatius"), params={"tab": "not_qualifying"}
     ).json()
     assert reader["items"][0]["can_clear"] is False
+
+
+# -- amendment 1: a flag found after clearance ---------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("resolution", "stage_after"),
+    [("carry_on", Stage.TRIAGED), ("blocked_as_duplicate", Stage.BLOCKED)],
+)
+def test_a_flag_found_after_clearance_is_resolved_where_the_submission_stands(
+    client: TestClient, sign_in: SignIn, db: Session, book: Book,
+    resolution: str, stage_after: Stage,
+) -> None:  # fmt: skip
+    insured = book.insured(_unique("Ollerton Freight"), "00-9300001")
+    book.submission(insured, received=NOW - timedelta(days=2), stage=Stage.CLEARED)
+    later = book.submission(insured, stage=Stage.TRIAGED)
+    engine.run(db, later)
+    assert [f.kind for f in _open(db, later)] == [ClearanceKind.DUPLICATE]
+    response = _resolve(client, sign_in("priya"), later, resolution)
+    assert response.status_code == 200, response.text
+    assert response.json()["stage"] == stage_after.value
+    assert _open(db, later) == []
+
+
+def test_a_flag_cannot_be_resolved_once_ready_for_rating(
+    client: TestClient, sign_in: SignIn, db: Session, book: Book
+) -> None:
+    insured = book.insured(_unique("Ollerton Freight"), "00-9300002")
+    book.submission(insured, received=NOW - timedelta(days=2), stage=Stage.CLEARED)
+    later = book.submission(insured, stage=Stage.IN_REVIEW)
+    engine.run(db, later)
+    later.stage = Stage.READY_FOR_RATING
+    db.flush()
+    assert "resolve_clearance" not in {a.name for s in workflow.STAGES for a in s(later)}
+    assert _resolve(client, sign_in("priya"), later, "carry_on").status_code == 409

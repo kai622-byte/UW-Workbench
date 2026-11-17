@@ -223,14 +223,19 @@ function Flag({ item, canResolve, onResolved }: {
           )}
         </div>
       </div>
+      {open && item.submission.stage !== "extracted" && (
+        <p className="text-xs text-muted-foreground">
+          Found after the submission was cleared: the clearance decision may no longer hold.
+        </p>
+      )}
       {open ? (
         canResolve ? (
           <ResolveForm item={item} onResolved={onResolved} />
         ) : (
           <p className="text-xs text-faint">
-            {item.submission.stage === "extracted"
-              ? "Waiting on a person who may resolve clearance flags."
-              : "Found after the submission was cleared: the clearance decision may no longer hold. A flag is resolved only before clearance."}
+            {item.submission.stage === "ready_for_rating"
+              ? "Found after the hand-off: it can no longer be resolved here."
+              : "Waiting on a person who may resolve clearance flags."}
           </p>
         )
       ) : (

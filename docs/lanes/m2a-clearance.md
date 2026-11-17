@@ -37,7 +37,7 @@ Sanctions screening, the missing-document check, the drafted email to the broker
 
 ## Follow-up after the merge (amendment 1, A-C6)
 
-`resolve_clearance` is offered from extracted to in review, not only at extracted: a small change to `app/workflow/clearance.py` and its tests, on a branch of its own from `main`.
+`resolve_clearance` is offered from extracted to in review, not only at extracted: done on branch `m2a-clearance-late-flags` (17 November 2026).
 
 ## Files
 
