@@ -855,12 +855,14 @@ def test_a_policy_expiring_far_from_the_new_term_has_no_incumbent(db: Session, b
 
 
 @pytest.mark.parametrize(
-    "lacks", ["effective date", "mailing address", "lines stated by the broker"]
+    "lacks", ["named insured", "effective date", "mailing address", "lines stated by the broker"]
 )
 def test_a_submission_without_the_minimum_is_held_until_it_arrives(
     db: Session, book: Book, lacks: str
 ) -> None:
-    insured = book.insured(_unique("Wrenmoor Bakeries"), address=lacks != "mailing address")
+    # Intake names an insured "Unknown insured", and records it, when the email names none.
+    name = "Unknown insured" if lacks == "named insured" else _unique("Wrenmoor Bakeries")
+    insured = book.insured(name, address=lacks != "mailing address")
     submission = book.submission(
         insured,
         effective=None if lacks == "effective date" else date(2027, 1, 1),
@@ -872,8 +874,19 @@ def test_a_submission_without_the_minimum_is_held_until_it_arrives(
     assert note["missing"] == [lacks]
     assert "clear_without_minimum" in {a.name for s in workflow.STAGES for a in s(submission)}
 
+    # Running again changes nothing.
+    engine.run(db, submission)
+    assert [a["code"] for a in submission.attention].count("not_qualifying") == 1
+
     # The value arrives; clearance runs again on it and clears.
-    if lacks == "effective date":
+    if lacks == "named insured":
+        insured.legal_name = _unique("Wrenmoor Bakeries")
+        for fact in db.scalars(
+            select(Fact).where(Fact.submission_id == submission.id, Fact.field == "legal_name")
+        ):
+            fact.value = insured.legal_name
+        field = "legal_name"
+    elif lacks == "effective date":
         submission.effective_date = date(2027, 1, 1)
         field = "effective_date"
     elif lacks == "mailing address":
@@ -885,7 +898,7 @@ def test_a_submission_without_the_minimum_is_held_until_it_arrives(
         book.fact(submission, "submission", submission.id, "lines", ["general_liability"])
         field = "lines"
     db.flush()
-    subject = "insured" if field == "street" else "submission"
+    subject = "insured" if field in ("street", "legal_name") else "submission"
     engine.on_facts(db, submission, [decisions.FactChange(
         subject, submission.id, field, None, "x", "proposed", True)])  # fmt: skip
     assert submission.stage.value == "cleared"  # moved by the listener above

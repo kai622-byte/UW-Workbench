@@ -640,6 +640,9 @@ def _mark_renewal(db: Session, submission: Submission) -> None:
 # -- 5. the qualifying submission (contract A-P1 to A-P3) ------------------------------
 
 NOT_QUALIFYING = "not_qualifying"
+# The name intake gives an insured when the email names none (`app.intake.pipeline`): a
+# placeholder, not a named insured, although intake records it as a value.
+INTAKE_PLACEHOLDER_NAME = "Unknown insured"
 # The submission's own values that decide whether it qualifies: a change runs clearance.
 QUALIFYING_FIELDS = frozenset({"effective_date", "lines"})
 
@@ -648,25 +651,41 @@ def missing_minimum(db: Session, submission: Submission) -> list[str]:
     """What a submission lacks to qualify for clearance, in words; empty if it qualifies.
     A named insured and the lines count only when a source gave them (a fact): intake's
     placeholder name and the line it assumes when the email names none do not."""
-    given = {
-        (row[0], row[1])
+    insured = submission.insured
+    given = [
+        (row[0], row[1], row[2])
         for row in db.execute(
-            select(Fact.subject_type, Fact.field).where(
+            select(Fact.subject_type, Fact.field, Fact.value).where(
                 Fact.organisation_id == submission.organisation_id,
                 Fact.submission_id == submission.id,
-                Fact.field.in_(("legal_name", "lines")),
+                or_(
+                    and_(
+                        Fact.subject_type == "insured",
+                        Fact.subject_id == insured.id,
+                        Fact.field == "legal_name",
+                    ),
+                    and_(
+                        Fact.subject_type == "submission",
+                        Fact.subject_id == submission.id,
+                        Fact.field == "lines",
+                    ),
+                ),
             )
         ).all()
-    }
-    insured = submission.insured
+    ]
+    named = any(
+        subject == "insured" and str(value or "").strip() not in ("", INTAKE_PLACEHOLDER_NAME)
+        for subject, _, value in given
+    )
+    stated = any(subject == "submission" and value for subject, _, value in given)
     missing = []
-    if ("insured", "legal_name") not in given or not (insured.legal_name or "").strip():
+    if not named or (insured.legal_name or "").strip() in ("", INTAKE_PLACEHOLDER_NAME):
         missing.append("named insured")
     if not all((insured.street, insured.city, insured.state, insured.postal_code)):
         missing.append("mailing address")
     if submission.effective_date is None:
         missing.append("effective date")
-    if ("submission", "lines") not in given or not submission.lines:
+    if not stated or not submission.lines:
         missing.append("lines stated by the broker")
     return missing
 
