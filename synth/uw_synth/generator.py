@@ -15,28 +15,64 @@ from uuid import UUID, uuid5
 
 from uw_synth import vocab
 from uw_synth.models import (
+    LINE_ORDER,
     Address,
+    AutoCoverage,
     Broker,
     Building,
+    ClosedSubmission,
     Dataset,
     Email,
+    Ending,
+    ExcessCoverage,
     Insured,
     LiabilityCoverage,
     LiabilityExposure,
     Line,
     Location,
     Loss,
+    LossPeriod,
     LossStatus,
     Producer,
     PropertyCoverage,
     RequestedCoverage,
     Submission,
+    VehicleGroup,
+    WorkersCompensationCoverage,
+    anniversary,
 )
-from uw_synth.vocab import IndustryProfile
+from uw_synth.vocab import IndustryProfile, SubIndustry
 
-GENERATOR_VERSION = "0.2.0"
+# 0.3.0: the owner's 15 sub-industries and SIC codes, five lines with their triage fields,
+# vehicles, covered policy periods, planted clearance cases and a closed history.
+GENERATOR_VERSION = "0.3.0"
 _NAMESPACE = UUID("6f0c8a52-3d1e-4c7b-9a40-5b1d2e7f9c11")
 INBOX = "submissions@workbench.example"
+
+# Which lines a submission asks for, and how often.
+LINE_MIXES: list[tuple[list[Line], int]] = [
+    (["general_liability"], 3),
+    (["general_liability", "excess"], 3),
+    (["general_liability", "property"], 3),
+    (["property"], 2),
+    (["general_liability", "commercial_auto"], 2),
+    (["general_liability", "commercial_auto", "workers_compensation"], 2),
+    (["workers_compensation"], 1),
+    (["commercial_auto"], 1),
+    (["general_liability", "workers_compensation", "excess"], 1),
+    (["general_liability", "excess", "property"], 2),
+]
+LINE_WORDS: dict[Line, str] = {
+    "general_liability": "general liability",
+    "commercial_auto": "commercial auto",
+    "workers_compensation": "workers compensation",
+    "excess": "excess",
+    "property": "property",
+}
+# Brokers send business unevenly: the first few send most of it (contract section 8).
+BROKER_WEIGHTS = [30, 22, 15, 10, 8, 7, 5, 3]
+HISTORY_COUNT = 600
+QUOTES_IN_24_MONTHS = [24, 18, 13, 8, 6, 5, 3, 2]
 
 
 def _money(value: float, nearest: int = 1000) -> Decimal:
@@ -197,28 +233,64 @@ class _Generator:
             )
         return exposures
 
+    def loss_periods(self, lines: list[Line], effective: date, carrier: str) -> list[LossPeriod]:
+        """The five policy years before `effective` the prior carrier's loss runs cover, per
+        line. Now and then one year of one line is missing: no loss run came for it."""
+        rng = self.rng
+        periods = []
+        for line in lines:
+            for back in range(5, 0, -1):
+                start = date(effective.year - back, effective.month, min(effective.day, 28))
+                periods.append(
+                    LossPeriod(
+                        line=line,
+                        period_start=start,
+                        period_end=start.replace(year=start.year + 1),
+                        carrier=carrier,
+                    )
+                )
+        if rng.random() < 0.12:
+            periods.pop(rng.randrange(len(periods)))
+        return periods
+
     def losses(
-        self, profile: IndustryProfile, lines: list[Line], effective: date, tiv: float, carrier: str
+        self,
+        profile: IndustryProfile,
+        periods: list[LossPeriod],
+        tiv: float,
+        carrier: str,
     ) -> list[Loss]:
         rng = self.rng
         losses: list[Loss] = []
         # A fifth of accounts run noticeably worse than their class.
         tendency = 2.5 if rng.random() < 0.2 else rng.uniform(0.3, 1.2)
-        for back in range(5, 0, -1):
-            policy_year = effective.year - back
-            year_start = date(policy_year, effective.month, min(effective.day, 28))
+        # Claims are reported against the primary lines; excess claims come from them.
+        claim_lines = sorted({p.line for p in periods if p.line != "excess"}, key=LINE_ORDER.index)
+        if not claim_lines:
+            return losses
+        covered = {(p.line, p.period_start) for p in periods}
+        starts = sorted({p.period_start for p in periods})
+        for year_start in starts:
+            policy_year = year_start.year
             expected = profile.claim_frequency * tendency
             count = min(6, sum(1 for _ in range(12) if rng.random() < expected / 12))
             for _ in range(count):
-                line: Line = rng.choice(lines)
-                descriptions = (
-                    profile.property_claims if line == "property" else profile.liability_claims
-                )
+                line: Line = rng.choice(claim_lines)
+                if (line, year_start) not in covered:
+                    continue  # no loss run for that year: its claims are not known
+                descriptions = {
+                    "property": profile.property_claims,
+                    "general_liability": profile.liability_claims,
+                    "commercial_auto": vocab.AUTO_CLAIMS,
+                    "workers_compensation": vocab.WORKERS_COMPENSATION_CLAIMS,
+                }[line]
                 loss_date = year_start + timedelta(days=rng.randint(0, 364))
                 if loss_date >= self.as_of:
                     continue
                 if line == "property":
-                    incurred = min(tiv * 0.6, math.exp(rng.gauss(9.6, 1.3)))
+                    incurred = min(tiv * 0.6, math.exp(rng.gauss(9.6, 1.3))) if tiv else 5000.0
+                elif line == "workers_compensation":
+                    incurred = math.exp(rng.gauss(8.8, 1.2))
                 else:
                     incurred = math.exp(rng.gauss(9.2, 1.5))
                 still_open = (self.as_of - loss_date).days < 540 and rng.random() < 0.6
@@ -229,8 +301,6 @@ class _Generator:
                     paid, reserved = incurred, 0.0
                 prefix = f"{_slug(carrier)[:3].upper()}-{policy_year % 100:02d}"
                 claim_number = f"{prefix}-{rng.randint(10000, 99999)}"
-                # Details added for milestone 1 come from a generator of their own, keyed by
-                # the claim, so the main sequence (and everything seeded from it) is unchanged.
                 extra = random.Random(f"{self.seed}:claim:{claim_number}")
                 reported = min(
                     loss_date + timedelta(days=int(extra.expovariate(1 / 12))),
@@ -239,7 +309,7 @@ class _Generator:
                 status: LossStatus = "open" if still_open else "closed"
                 if status == "closed" and extra.random() < 0.08:
                     status = "reopened"
-                    reserved = incurred * extra.uniform(0.1, 0.4)
+                    reserved = max(incurred * extra.uniform(0.1, 0.4), 100.0)
                 losses.append(
                     Loss(
                         line=line,
@@ -258,6 +328,90 @@ class _Generator:
                 )
         return losses
 
+    def vehicles(self, sub: SubIndustry) -> list[VehicleGroup]:
+        rng = self.rng
+        groups: dict[tuple[str, str | None, str], int] = {}
+        for _ in range(rng.randint(1, 3)):
+            kind = rng.choice(sub.vehicles)
+            size = (
+                rng.choice(["light", "medium", "heavy", "extra_heavy"])
+                if kind == "trucks_tractors_trailers"
+                else None
+            )
+            radius = rng.choices(["local", "intermediate", "long_distance"], weights=[6, 3, 1])[0]
+            key = (kind, size, radius)
+            groups[key] = groups.get(key, 0) + rng.randint(1, 12)
+        return [
+            VehicleGroup(vehicle_type=k, truck_size=s, radius=r, count=n)
+            for (k, s, r), n in groups.items()
+        ]
+
+    def sic(self, sub: SubIndustry, index: int) -> str | None:
+        """The insured's SIC code. Two insureds of the open book need information: one
+        gave no code, one gave a code the appetite guide does not map."""
+        if index == _NO_SIC:
+            return None
+        if index == _UNMAPPED_SIC:
+            return vocab.UNMAPPED_SIC
+        return self.rng.choice(sub.sic_codes)
+
+    def state_for(self, home_state: str) -> str:
+        if self.rng.random() < 0.9:
+            return home_state
+        return self.rng.choice(vocab.CITIES)[1]
+
+    def coverage(self, lines: list[Line], home_state: str) -> RequestedCoverage:
+        rng = self.rng
+        occurrence = Decimal(rng.choice([1_000_000, 1_000_000, 2_000_000]))
+        return RequestedCoverage(
+            general_liability=LiabilityCoverage(
+                governing_state=self.state_for(home_state),
+                each_occurrence=occurrence,
+                general_aggregate=occurrence * 2,
+                products_aggregate=occurrence * 2,
+                deductible=Decimal(rng.choice([0, 0, 1_000, 2_500])),
+            )
+            if "general_liability" in lines
+            else None,
+            commercial_auto=AutoCoverage(
+                governing_state=self.state_for(home_state),
+                liability_limit=Decimal(rng.choice([1_000_000, 1_000_000, 2_000_000])),
+            )
+            if "commercial_auto" in lines
+            else None,
+            workers_compensation=WorkersCompensationCoverage(
+                governing_state=self.state_for(home_state),
+                employers_liability_limit=Decimal(rng.choice([500_000, 1_000_000, 1_000_000])),
+            )
+            if "workers_compensation" in lines
+            else None,
+            excess=ExcessCoverage(
+                governing_state=self.state_for(home_state),
+                limit=Decimal(
+                    rng.choice(
+                        [
+                            1_000_000,
+                            2_000_000,
+                            5_000_000,
+                            5_000_000,
+                            10_000_000,
+                            15_000_000,
+                            25_000_000,
+                        ]
+                    )
+                ),
+            )
+            if "excess" in lines
+            else None,
+            property=PropertyCoverage(
+                governing_state=self.state_for(home_state),
+                deductible=Decimal(rng.choice([2_500, 5_000, 10_000, 25_000])),
+                valuation="replacement_cost" if rng.random() < 0.85 else "actual_cash_value",
+            )
+            if "property" in lines
+            else None,
+        )
+
     def email(
         self,
         index: int,
@@ -268,10 +422,10 @@ class _Generator:
         effective: date,
         locations: list[Location],
         received_at: datetime,
+        excess_limit: Decimal | None,
     ) -> Email:
-        line_text = " and ".join(
-            {"property": "property", "general_liability": "general liability"}[x] for x in lines
-        )
+        words = [LINE_WORDS[x] for x in lines]
+        line_text = words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1]
         tiv = sum(
             b.building_value + b.contents_value + b.business_income_value
             for loc in locations
@@ -280,6 +434,13 @@ class _Generator:
         first = producer.name.split(" ")[0]
         schedule = f"The account has {len(locations)} location{'s' if len(locations) != 1 else ''}"
         schedule += f" with total insured values of ${tiv:,.0f}. " if "property" in lines else ". "
+        if excess_limit is not None:
+            schedule += f"They would like an excess limit of ${excess_limit:,.0f}. "
+        attached = (
+            "The application, statement of values and five years of loss runs are attached."
+            if "property" in lines
+            else "The application and five years of loss runs are attached."
+        )
         body = (
             f"Hello,\n\n"
             f"Please find attached a new business submission for {insured.legal_name}, "
@@ -287,7 +448,7 @@ class _Generator:
             f"{insured.mailing_address.city}, {insured.mailing_address.state}. "
             f"We are looking for {line_text} terms effective {effective:%B %-d, %Y}.\n\n"
             f"{schedule}"
-            f"The application, statement of values and five years of loss runs are attached.\n\n"
+            f"{attached}\n\n"
             f"Let me know if you need anything else to get this in front of an underwriter.\n\n"
             f"Thanks,\n{first}\n\n{producer.name}\n{broker.name}\n{producer.phone}"
         )
@@ -302,30 +463,40 @@ class _Generator:
             received_at=received_at,
         )
 
-    def submission(self, index: int, brokers: list[Broker]) -> tuple[Insured, Submission]:
+    def submission(
+        self,
+        index: int,
+        brokers: list[Broker],
+        *,
+        insured: Insured | None = None,
+        sub: SubIndustry | None = None,
+        broker: Broker | None = None,
+        effective: date | None = None,
+        lines: list[Line] | None = None,
+    ) -> tuple[Insured, Submission]:
+        """One open submission. Given an insured (and its sub-industry), it is another
+        submission for that insured: a renewal, a duplicate or a competing broker's."""
         rng = self.rng
-        profile = rng.choice(vocab.PROFILES)
+        sub = sub or rng.choice(vocab.SUB_INDUSTRIES)
+        profile = sub.profile
         home = rng.randrange(len(vocab.CITIES))
-        legal_name = (
-            f"{self.unique_name(vocab.NAME_STEMS, profile.name_words)} "
-            f"{rng.choice(vocab.ENTITY_SUFFIXES)}"
-        )
-        line_options: list[list[Line]] = [
-            ["property", "general_liability"],
-            ["property"],
-            ["general_liability"],
-        ]
-        lines = rng.choices(line_options, weights=[5, 3, 2])[0]
+        drawn = rng.choices([m for m, _ in LINE_MIXES], [w for _, w in LINE_MIXES])[0]
+        lines = sorted(lines or drawn, key=LINE_ORDER.index)
 
         # Received between yesterday and two weeks ago, for cover starting in 3 to 10 weeks.
         received_day = self.as_of - timedelta(days=rng.randint(1, 14))
         received_at = datetime.combine(
             received_day, time(rng.randint(7, 17), rng.randint(0, 59)), tzinfo=UTC
         )
-        effective = self.as_of + timedelta(days=rng.randint(21, 70))
-        effective = effective.replace(day=1 if rng.random() < 0.6 else min(effective.day, 28))
+        if effective is None:
+            effective = self.as_of + timedelta(days=rng.randint(21, 70))
+            effective = effective.replace(day=1 if rng.random() < 0.6 else min(effective.day, 28))
 
         locations, revenue = self.locations(profile, home)
+        if insured is not None:
+            # The same insured: its address leads the schedule.
+            first = locations[0]
+            locations[0] = first.model_copy(update={"address": insured.mailing_address})
         payroll = revenue * rng.uniform(*profile.payroll_ratio)
         sqft = sum(b.square_feet for loc in locations for b in loc.buildings)
         tiv = float(
@@ -335,44 +506,35 @@ class _Generator:
                 for b in loc.buildings
             )
         )
+        if insured is None:
+            legal_name = (
+                f"{self.unique_name(vocab.NAME_STEMS, profile.name_words)} "
+                f"{rng.choice(vocab.ENTITY_SUFFIXES)}"
+            )
+            insured = Insured(
+                id=self.uid("insured", index),
+                legal_name=legal_name,
+                dba=None
+                if rng.random() < 0.8
+                else legal_name.rsplit(" ", 1)[0].split(" ")[0] + "'s",
+                # The 00 prefix is never issued by the IRS, so these cannot be real EINs.
+                tax_id=f"00-{rng.randint(1000000, 9999999)}",
+                industry_code=profile.naics,
+                industry_description=profile.naics_description,
+                sic_code=self.sic(sub, index),
+                year_established=rng.randint(1962, self.as_of.year - 2),
+                mailing_address=locations[0].address,
+                annual_revenue=_money(revenue),
+                annual_payroll=_money(payroll),
+                employees=max(2, int(payroll / rng.uniform(38_000, 62_000))),
+            )
 
-        insured = Insured(
-            id=self.uid("insured", index),
-            legal_name=legal_name,
-            dba=None if rng.random() < 0.8 else legal_name.rsplit(" ", 1)[0].split(" ")[0] + "'s",
-            # The 00 prefix is never issued by the IRS, so these cannot be real EINs.
-            tax_id=f"00-{rng.randint(1000000, 9999999)}",
-            industry_code=profile.naics,
-            industry_description=profile.naics_description,
-            year_established=rng.randint(1962, self.as_of.year - 2),
-            mailing_address=locations[0].address,
-            annual_revenue=_money(revenue),
-            annual_payroll=_money(payroll),
-            employees=max(2, int(payroll / rng.uniform(38_000, 62_000))),
-        )
-
-        broker = rng.choice(brokers)
+        broker = broker or rng.choice(brokers)
         producer = rng.choice(broker.producers)
         carrier = rng.choice(vocab.PRIOR_CARRIERS)
+        coverage = self.coverage(lines, insured.mailing_address.state)
+        periods = self.loss_periods(lines, effective, carrier)
         has_property = "property" in lines
-        has_gl = "general_liability" in lines
-        occurrence = Decimal(rng.choice([1_000_000, 1_000_000, 2_000_000]))
-        coverage = RequestedCoverage(
-            property=PropertyCoverage(
-                deductible=Decimal(rng.choice([2_500, 5_000, 10_000, 25_000])),
-                valuation="replacement_cost" if rng.random() < 0.85 else "actual_cash_value",
-            )
-            if has_property
-            else None,
-            general_liability=LiabilityCoverage(
-                each_occurrence=occurrence,
-                general_aggregate=occurrence * 2,
-                products_aggregate=occurrence * 2,
-                deductible=Decimal(rng.choice([0, 0, 1_000, 2_500])),
-            )
-            if has_gl
-            else None,
-        )
 
         submission = Submission(
             id=self.uid("submission", index),
@@ -382,37 +544,224 @@ class _Generator:
             producer_id=producer.id,
             lines=lines,
             effective_date=effective,
-            expiration_date=effective.replace(year=effective.year + 1),
+            expiration_date=anniversary(effective),
             prior_carrier=carrier,
             email=self.email(
-                index, insured, producer, broker, lines, effective, locations, received_at
+                index,
+                insured,
+                producer,
+                broker,
+                lines,
+                effective,
+                locations,
+                received_at,
+                coverage.excess.limit if coverage.excess else None,
             ),
             requested_coverage=coverage,
-            # A liability-only submission still names its premises, without values schedules
-            # mattering to pricing; keep the locations either way.
-            locations=locations,
-            liability_exposures=self.exposures(profile, revenue, payroll, sqft) if has_gl else [],
-            losses=self.losses(profile, lines, effective, tiv, carrier),
+            # Premises are kept for every submission: the insured's places of business.
+            # Only a property submission schedules their values.
+            locations=locations
+            if has_property
+            else [loc.model_copy(update={"buildings": []}) for loc in locations[:1]],
+            liability_exposures=self.exposures(profile, revenue, payroll, sqft)
+            if "general_liability" in lines
+            else [],
+            losses=self.losses(profile, periods, tiv if has_property else 0.0, carrier),
+            vehicle_groups=self.vehicles(sub) if "commercial_auto" in lines else [],
+            loss_periods=periods,
         )
         return insured, submission
 
+    # -- the closed history ---------------------------------------------------
+
+    def history(self, brokers: list[Broker]) -> tuple[list[Insured], list[ClosedSubmission]]:
+        """About 600 closed submissions over the 36 months before `as_of`, from 8 brokers of
+        uneven size: about 1 in 5 quoted, about 2 in 5 quotes bound. Synthetic, standing in
+        for the outcome import. Drawn from a generator of its own, so the open book's
+        sequence does not depend on it."""
+        rng = random.Random(f"{self.seed}:history")
+        insureds: list[Insured] = []
+        closed: list[ClosedSubmission] = []
+        # Quotes in the last 24 months per broker, largest first: three pass ten, so three
+        # brokers have enough history for a hit ratio and the rest do not (contract 8).
+        quota = dict(zip((b.id for b in brokers), QUOTES_IN_24_MONTHS, strict=False))
+        for i in range(HISTORY_COUNT):
+            broker = rng.choices(brokers, weights=BROKER_WEIGHTS[: len(brokers)])[0]
+            sub = rng.choice(vocab.SUB_INDUSTRIES)
+            city = rng.choice(vocab.CITIES)
+            revenue = rng.uniform(1_000_000, 30_000_000)
+            payroll = revenue * rng.uniform(*sub.profile.payroll_ratio)
+            # A name no other insured has, in the history or the open book, so clearance
+            # finds only the repeats planted on purpose.
+            for _ in range(500):
+                base = f"{rng.choice(vocab.NAME_STEMS)} {rng.choice(sub.profile.name_words)}"
+                if base not in self._used_names:
+                    break
+            else:
+                raise RuntimeError("ran out of unique names; add more vocabulary")
+            self._used_names.add(base)
+            insured = Insured(
+                id=self.uid("history-insured", i),
+                legal_name=f"{base} {rng.choice(vocab.ENTITY_SUFFIXES)}",
+                dba=None,
+                tax_id=f"00-{rng.randint(1000000, 9999999)}",
+                industry_code=sub.profile.naics,
+                industry_description=sub.profile.naics_description,
+                sic_code=rng.choice(sub.sic_codes),
+                year_established=rng.randint(1962, self.as_of.year - 4),
+                mailing_address=Address(
+                    street=f"{rng.randint(100, 9800)} {rng.choice(vocab.STREET_NAMES)} "
+                    f"{rng.choice(vocab.STREET_TYPES)}",
+                    city=city[0],
+                    state=city[1],
+                    postal_code=city[3],
+                    county=city[2],
+                ),
+                annual_revenue=_money(revenue),
+                annual_payroll=_money(payroll),
+                employees=max(2, int(payroll / rng.uniform(38_000, 62_000))),
+            )
+            insureds.append(insured)
+            received = self.as_of - timedelta(days=rng.randint(45, 36 * 30))
+            effective = received + timedelta(days=rng.randint(30, 75))
+            lines = sorted(rng.choices([m for m, _ in LINE_MIXES], [w for _, w in LINE_MIXES])[0],
+                           key=LINE_ORDER.index)  # fmt: skip
+            quoted_on: date | None = None
+            ending: Ending
+            # Within the last 24 months, quotes follow the broker's quota (below); before
+            # then, about 1 in 5 is quoted.
+            if received >= self.as_of - timedelta(days=730):
+                quoted_wanted = quota.get(broker.id, 0) > 0
+                if quoted_wanted:
+                    quota[broker.id] -= 1
+            else:
+                quoted_wanted = rng.random() < 0.2
+            if quoted_wanted:
+                quoted_on = received + timedelta(days=rng.randint(10, 40))
+                roll = rng.random()
+                ending = "bound" if roll < 0.4 else "lost" if roll < 0.9 else "withdrawn"
+                ended_on = quoted_on + timedelta(days=rng.randint(5, 40))
+            else:
+                ending = "declined" if rng.random() < 0.85 else "withdrawn"
+                ended_on = received + timedelta(days=rng.randint(3, 30))
+            ended_on = min(ended_on, self.as_of - timedelta(days=1))
+            if quoted_on is not None:
+                quoted_on = min(quoted_on, ended_on)
+            closed.append(
+                ClosedSubmission(
+                    id=self.uid("history", i),
+                    reference=f"HIS-{received.year}-{i + 1:05d}",
+                    insured_id=insured.id,
+                    broker_id=broker.id,
+                    producer_id=rng.choice(broker.producers).id,
+                    lines=lines,
+                    received_on=received,
+                    effective_date=effective,
+                    quoted_on=quoted_on,
+                    ending=ending,
+                    ended_on=ended_on,
+                )
+            )
+        return insureds, closed
+
+    def renewable(self, closed: list[ClosedSubmission]) -> list[ClosedSubmission]:
+        """Two bound history submissions whose cover ends 4 and 7 weeks from now, made from
+        the two oldest declined ones (outside the 24-month window, so the brokers' quote
+        counts are unchanged), so every dataset has renewals to find (m2a)."""
+        window = self.as_of - timedelta(days=730)
+        declined = sorted(
+            (i for i, h in enumerate(closed) if h.ending == "declined" and h.received_on < window),
+            key=lambda i: closed[i].received_on,
+        )
+        made = []
+        for weeks, index in zip((4, 7), declined, strict=False):
+            renews_on = self.as_of + timedelta(weeks=weeks)
+            effective = anniversary(renews_on, -1)
+            received = effective - timedelta(days=50)
+            quoted = received + timedelta(days=15)
+            closed[index] = closed[index].model_copy(
+                update={
+                    "received_on": received,
+                    "effective_date": effective,
+                    "quoted_on": quoted,
+                    "ending": "bound",
+                    "ended_on": quoted + timedelta(days=10),
+                }
+            )
+            made.append(closed[index])
+        return made
+
+
+# Where the clearance cases are planted in the open book: the submission at the first
+# index repeats the insured of the submission at the second (contract, m2a-clearance).
+_DUPLICATE = (9, 2)  # same broker
+_COMPETING = (13, 6)  # another broker
+_RENEWALS = (4, 17)  # renewals of bound history submissions
+_NO_SIC = 7  # an insured that gave no SIC code
+_UNMAPPED_SIC = 12  # one that gave a code the appetite guide does not map
+
 
 def generate(seed: int = 20261114, as_of: date | None = None, count: int = 50) -> Dataset:
-    """Build `count` submissions. `as_of` is "today" for the generated book."""
+    """Build `count` open submissions and the closed history. `as_of` is "today"."""
     as_of = as_of or date(2026, 11, 16)
     gen = _Generator(seed, as_of)
     brokers = gen.brokers(8)
+    history_insureds, history = gen.history(brokers)
     insureds: list[Insured] = []
     submissions: list[Submission] = []
+    by_id = {i.id: i for i in history_insureds}
+    subs = {s.profile.naics: s for s in vocab.SUB_INDUSTRIES}
+    renewable = gen.renewable(history)
     for index in range(count):
-        insured, submission = gen.submission(index, brokers)
-        insureds.append(insured)
+        planted: str | None = None
+        planted_with = None
+        insured = None
+        sub = None
+        broker = None
+        effective = None
+        lines: list[Line] | None = None
+        if index in _RENEWALS and renewable:
+            earlier = renewable.pop(0)
+            insured = by_id[earlier.insured_id]
+            sub = subs[insured.industry_code]
+            broker = next(b for b in brokers if b.id == earlier.broker_id)
+            effective = anniversary(earlier.effective_date)
+            planted, planted_with = "renewal", earlier.id
+        for later, other, kind in ((*_DUPLICATE, "duplicate"), (*_COMPETING, "competing_broker")):
+            if index == later and other < len(submissions):
+                first = submissions[other]
+                insured = next(i for i in insureds if i.id == first.insured_id)
+                sub = subs[insured.industry_code]
+                same = next(b for b in brokers if b.id == first.broker_id)
+                broker = (
+                    same if kind == "duplicate" else next(b for b in brokers if b.id != same.id)
+                )
+                effective = first.effective_date + timedelta(days=gen.rng.randint(0, 20))
+                # The same lines: a repeat that clearance must catch.
+                lines = list(first.lines)
+                planted, planted_with = kind, first.id
+        new_insured, submission = gen.submission(
+            index,
+            brokers,
+            insured=insured,
+            sub=sub,
+            broker=broker,
+            effective=effective,
+            lines=lines,
+        )
+        if planted:
+            submission = submission.model_copy(
+                update={"planted": planted, "planted_with": planted_with}
+            )
+        if insured is None:
+            insureds.append(new_insured)
         submissions.append(submission)
     return Dataset(
         generator_version=GENERATOR_VERSION,
         seed=seed,
         as_of=as_of,
         brokers=brokers,
-        insureds=insureds,
+        insureds=insureds + history_insureds,
         submissions=submissions,
+        history=history,
     )

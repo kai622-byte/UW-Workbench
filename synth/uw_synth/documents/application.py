@@ -33,6 +33,7 @@ _CAPTIONS: dict[ApplicationStyle, dict[str, str]] = {
         "postal_code": "ZIP",
         "industry_description": "Nature of business",
         "industry_code": "NAICS code",
+        "sic_code": "SIC code",
         "year_established": "Year established",
         "annual_revenue": "Annual revenue",
         "annual_payroll": "Annual payroll",
@@ -48,6 +49,10 @@ _CAPTIONS: dict[ApplicationStyle, dict[str, str]] = {
         "gl.general_aggregate": "General aggregate",
         "gl.products_aggregate": "Products and completed operations aggregate",
         "gl.deductible": "Liability deductible",
+        "gl.governing_state": "Liability: state of operations",
+        "property.governing_state": "Property: state of operations",
+        "excess.limit": "Excess limit requested",
+        "excess.governing_state": "Excess: state of operations",
         "premises": "Premises",
         "classes": "Liability classifications",
     },
@@ -63,6 +68,7 @@ _CAPTIONS: dict[ApplicationStyle, dict[str, str]] = {
         "postal_code": "POSTAL CODE",
         "industry_description": "DESCRIPTION OF OPERATIONS",
         "industry_code": "NAICS",
+        "sic_code": "SIC",
         "year_established": "IN BUSINESS SINCE",
         "annual_revenue": "GROSS ANNUAL SALES",
         "annual_payroll": "TOTAL ANNUAL PAYROLL",
@@ -78,6 +84,10 @@ _CAPTIONS: dict[ApplicationStyle, dict[str, str]] = {
         "gl.general_aggregate": "GENERAL AGGREGATE LIMIT",
         "gl.products_aggregate": "PRODUCTS-COMPLETED OPS AGGREGATE",
         "gl.deductible": "LIABILITY DEDUCTIBLE",
+        "gl.governing_state": "GL GOVERNING STATE",
+        "property.governing_state": "PROPERTY GOVERNING STATE",
+        "excess.limit": "EXCESS / UMBRELLA LIMIT",
+        "excess.governing_state": "EXCESS GOVERNING STATE",
         "premises": "Section 3. Schedule of premises",
         "classes": "Section 4. Liability classifications",
     },
@@ -117,6 +127,12 @@ def render_application(
             insured.industry_description,
         ),
         row("industry_code", "insured.industry_code", insured.industry_code, insured.industry_code),
+        row(
+            "sic_code",
+            "insured.sic_code" if insured.sic_code else None,
+            insured.sic_code,
+            insured.sic_code or "Not given",
+        ),
         row(
             "year_established",
             "insured.year_established",
@@ -168,6 +184,12 @@ def render_application(
         p = cover.property
         coverage += [
             row(
+                "property.governing_state",
+                "coverage.property.governing_state",
+                p.governing_state,
+                p.governing_state,
+            ),
+            row(
                 "property.deductible",
                 "coverage.property.deductible",
                 p.deductible,
@@ -190,6 +212,25 @@ def render_application(
                 money(getattr(g, name)),
             )
             for name in ("each_occurrence", "general_aggregate", "products_aggregate", "deductible")
+        ]
+        coverage.append(
+            row(
+                "gl.governing_state",
+                "coverage.general_liability.governing_state",
+                g.governing_state,
+                g.governing_state,
+            )
+        )
+    if cover.excess:
+        excess = cover.excess
+        coverage += [
+            row("excess.limit", "coverage.excess.limit", excess.limit, money(excess.limit)),
+            row(
+                "excess.governing_state",
+                "coverage.excess.governing_state",
+                excess.governing_state,
+                excess.governing_state,
+            ),
         ]
 
     # -- header ----------------------------------------------------------------

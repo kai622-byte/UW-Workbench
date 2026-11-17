@@ -37,10 +37,25 @@ test("an underwriter sees the seeded work queue and a submission", async ({
 }) => {
   await signIn(page, "Priya Venkataraman");
   await page.getByRole("link", { name: "Work queue" }).click();
-  await expect(page.getByText("50 submissions")).toBeVisible();
+  // Every tab says how many it holds. Until triage is built, nothing is ready to work,
+  // so the queue opens on what has arrived.
+  await expect(page.getByRole("button", { name: /^To work \d+$/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Arriving \d+$/ })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
   await page.getByRole("row").nth(1).getByRole("link").first().click();
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  await expect(page.getByText("Documents and extracted values")).toBeVisible();
+  // The submission opens as a file: topics down the side, the overview first.
+  const topics = page.getByRole("navigation", { name: "Topics" });
+  await expect(topics.getByRole("button", { name: "Overview" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await topics.getByRole("button", { name: "Coverages" }).click();
+  await expect(
+    page.getByRole("region", { name: "Coverages" }).getByText("Coverages requested"),
+  ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Assign to me" }),
   ).toBeVisible();
@@ -49,6 +64,8 @@ test("an underwriter sees the seeded work queue and a submission", async ({
 test("a value is confirmed on the review screen", async ({ page }) => {
   await signIn(page, "Dexter Lindgren");
   await page.getByRole("link", { name: "Work queue" }).click();
+  // Newly arrived submissions still have values waiting to be confirmed.
+  await page.getByRole("button", { name: /^Arriving \d+$/ }).click();
   await page.getByRole("row").nth(1).getByRole("link").first().click();
   await page
     .getByRole("link", { name: "Review values against their source" })

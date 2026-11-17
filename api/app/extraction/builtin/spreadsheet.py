@@ -86,7 +86,7 @@ def extract_spreadsheet(document: StoredDocument, kind: DocumentType) -> list[Ex
     except llm.ModelUnavailable as exc:
         raise ProviderUnavailable(str(exc)) from exc
 
-    single, table = fields.DOCUMENT_GROUPS[kind]
+    single, table = prompts.sheet_groups(kind)
     table_fields = {spec.name for spec in table.fields}
     totals = _TOTALS[kind]
     values: list[ExtractedValue] = []

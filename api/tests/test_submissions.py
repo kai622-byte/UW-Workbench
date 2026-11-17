@@ -16,6 +16,9 @@ SignIn = Callable[[str], dict[str, str]]
 
 
 def _queue(client: TestClient, headers: dict[str, str], **params: Any) -> dict[str, Any]:
+    # The open book: the seed stops at "extracted", so all 50 are on the Arriving tab.
+    # (Without a tab the queue also lists the 600 closed submissions of the history.)
+    params.setdefault("tab", "arriving")
     response = client.get("/api/submissions", headers=headers, params=params)
     assert response.status_code == 200, response.text
     body: dict[str, Any] = response.json()
@@ -35,7 +38,12 @@ def test_queue_lists_the_50_seeded_submissions(client: TestClient, sign_in: Sign
     assert set(row) == {
         "id", "reference", "insured", "broker", "lines", "effective_date", "stage",
         "stage_label", "stage_entered_at", "received_at", "assigned_underwriter",
+        "waiting_on_broker_since", "waiting_reason", "is_renewal", "industry_type",
+        "industry_missing", "score", "score_state", "tier", "reasons",
     }  # fmt: skip
+    # Nothing is scored, and no appetite guide is approved, until their lanes run.
+    assert (row["score"], row["score_state"], row["tier"], row["reasons"]) == (None, None, None, [])
+    assert row["industry_type"] is None and row["industry_missing"] == "no_appetite_version"
 
 
 def test_default_order_is_longest_in_stage_first(client: TestClient, sign_in: SignIn) -> None:
@@ -67,20 +75,22 @@ def test_sorting_by_stage_follows_the_pipeline(client: TestClient, sign_in: Sign
     ]
     order = [s.value for s in Stage]
     assert stages == sorted(stages, key=order.index)
-    assert stages[0] == "received" and stages[-1] == "in_review"
+    # The seeded open book stops at "extracted".
+    assert stages[0] == "received" and stages[-1] == "extracted"
 
 
 def test_filters(client: TestClient, sign_in: SignIn, dataset: Dataset) -> None:
     headers = sign_in("priya")
     filters = client.get("/api/submissions/filters", headers=headers).json()
-    assert sum(s["count"] for s in filters["stages"]) == 50
+    # The open book and the closed history.
+    assert sum(s["count"] for s in filters["stages"]) == 50 + len(dataset.history)
     assert len(filters["underwriters"]) == 3
 
-    triaged = _queue(client, headers, stage="triaged")
-    assert triaged["total"] == next(
-        s["count"] for s in filters["stages"] if s["stage"] == "triaged"
+    extracted = _queue(client, headers, stage="extracted")
+    assert extracted["total"] == next(
+        s["count"] for s in filters["stages"] if s["stage"] == "extracted"
     )
-    assert {r["stage"] for r in triaged["items"]} == {"triaged"}
+    assert {r["stage"] for r in extracted["items"]} == {"extracted"}
 
     two_stages = _queue(client, headers, stage=["received", "extracted"])
     assert {r["stage"] for r in two_stages["items"]} == {"received", "extracted"}
@@ -96,7 +106,7 @@ def test_filters(client: TestClient, sign_in: SignIn, dataset: Dataset) -> None:
 
     underwriter = filters["underwriters"][0]
     mine = _queue(client, headers, underwriter_id=underwriter["id"])
-    assert {r["assigned_underwriter"]["id"] for r in mine["items"]} == {underwriter["id"]}
+    assert all(r["assigned_underwriter"]["id"] == underwriter["id"] for r in mine["items"])
 
     unassigned = _queue(client, headers, unassigned=True)
     assert unassigned["total"] > 0
@@ -106,9 +116,9 @@ def test_filters(client: TestClient, sign_in: SignIn, dataset: Dataset) -> None:
     found = _queue(client, headers, q=name.split(" ")[0].lower())
     assert name in [r["insured"]["legal_name"] for r in found["items"]]
 
-    combined = _queue(client, headers, stage="triaged", line="property", page_size=5)
+    combined = _queue(client, headers, stage="extracted", line="property", page_size=5)
     assert len(combined["items"]) <= 5
-    assert all(r["stage"] == "triaged" and "property" in r["lines"] for r in combined["items"])
+    assert all(r["stage"] == "extracted" and "property" in r["lines"] for r in combined["items"])
 
 
 def test_paging(client: TestClient, sign_in: SignIn) -> None:
@@ -139,6 +149,7 @@ def test_detail_matches_the_ground_truth(
         for b in loc.buildings
     )
     assert float(body["total_insured_value"]) == float(tiv)
+    assert float(body["known_insured_value"]) == float(tiv)
     assert sum(body["fact_counts"].values()) > 0
 
 
@@ -241,3 +252,40 @@ def test_another_organisations_submission_is_invisible(
 def test_unknown_submission_is_404(client: TestClient, sign_in: SignIn) -> None:
     response = client.get(f"/api/submissions/{uuid.uuid4()}", headers=sign_in("priya"))
     assert response.status_code == 404
+
+
+def test_an_unknown_building_value_makes_the_total_unknown(
+    client: TestClient, sign_in: SignIn, db: Session
+) -> None:
+    """Contract decision P31: a missing value is never added as zero."""
+    from app.models import Building, Location
+
+    building = db.scalars(select(Building).join(Location)).first()
+    assert building is not None
+    known = building.known_insured_value - (building.contents_value or 0)
+    building.contents_value = None
+    db.flush()
+    submission_id = db.get_one(Location, building.location_id).submission_id
+    body = client.get(f"/api/submissions/{submission_id}", headers=sign_in("priya")).json()
+    assert body["total_insured_value"] is None
+    assert float(body["known_insured_value"]) >= float(known)
+    shown = next(
+        b for loc in body["locations"] for b in loc["buildings"] if b["id"] == str(building.id)
+    )
+    assert shown["total_insured_value"] is None
+    assert float(shown["known_insured_value"]) == float(known)
+
+
+def test_a_submission_without_buildings_has_no_insured_value(
+    client: TestClient, sign_in: SignIn, db: Session
+) -> None:
+    from app.models import Location
+    from sqlalchemy import delete
+
+    submission = db.scalars(select(Submission)).first()
+    assert submission is not None
+    db.execute(delete(Location).where(Location.submission_id == submission.id))
+    db.flush()
+    body = client.get(f"/api/submissions/{submission.id}", headers=sign_in("priya")).json()
+    assert body["total_insured_value"] is None
+    assert body["known_insured_value"] == "0"

@@ -10,11 +10,17 @@ class RoleKey(StrEnum):
     UNDERWRITING_MANAGER = "underwriting_manager"
     PRICING_ACTUARY = "pricing_actuary"
     ADMINISTRATOR = "administrator"
+    # Keys name what the role does; its title is data on the role record (contract C4).
+    CONFIGURATION_OWNER = "configuration_owner"  # titled "Chief underwriting officer" at home
+    CONFIGURATION_APPROVER = "configuration_approver"  # "Head of the profit centre"
 
 
 class Line(StrEnum):
-    PROPERTY = "property"
     GENERAL_LIABILITY = "general_liability"
+    COMMERCIAL_AUTO = "commercial_auto"
+    WORKERS_COMPENSATION = "workers_compensation"
+    EXCESS = "excess"
+    PROPERTY = "property"
 
 
 class Stage(StrEnum):
@@ -23,8 +29,8 @@ class Stage(StrEnum):
     CLEARED = "cleared"
     TRIAGED = "triaged"
     IN_REVIEW = "in_review"
-    RATED = "rated"
-    QUOTED = "quoted"
+    # The workbench's last stage: handed off to be rated in the existing system.
+    READY_FOR_RATING = "ready_for_rating"
     BOUND = "bound"
     # Endings
     BLOCKED = "blocked"
@@ -46,6 +52,7 @@ class FactSource(StrEnum):
     DOCUMENT = "document"  # a page and verbatim quote in a stored document
     PROVIDER = "provider"  # a data provider or connector
     USER = "user"  # a person keyed or corrected it
+    DELIVERY = "delivery"  # an outside ingestion product delivered it
 
 
 class FactStatus(StrEnum):
@@ -137,3 +144,302 @@ class Theme(StrEnum):
     LIGHT = "light"
     DARK = "dark"
     DEVICE = "device"  # match the light or dark setting of the device in use
+
+
+class QueueTab(StrEnum):
+    """The work queue's tabs (contract decision P24). Each groups stages, except
+    "waiting", which holds open submissions marked as waiting on the broker."""
+
+    ARRIVING = "arriving"
+    TO_WORK = "to_work"
+    IN_REVIEW = "in_review"
+    WAITING = "waiting"
+    READY_FOR_RATING = "ready_for_rating"
+    BOUND = "bound"
+    CLOSED = "closed"
+
+
+class ViewScreen(StrEnum):
+    """The screens whose tables a person can save named views of (`saved_view`)."""
+
+    QUEUE = "queue"
+    CLEARANCE = "clearance"
+    RULES = "rules"
+    LOSS_RUNS = "loss_runs"
+    PREMISES = "premises"
+    PORTFOLIO = "portfolio"
+    DELIVERIES = "deliveries"
+
+
+# -- the whole-path contract (docs/contracts/whole-path.md, section 4) ------------------
+
+
+class VehicleType(StrEnum):
+    TRUCKS_TRACTORS_TRAILERS = "trucks_tractors_trailers"
+    PRIVATE_PASSENGER = "private_passenger"
+    PUBLIC = "public"
+    SPECIAL = "special"
+    DEALERS_GARAGES = "dealers_garages"
+
+
+class TruckSize(StrEnum):
+    LIGHT = "light"
+    MEDIUM = "medium"
+    HEAVY = "heavy"
+    EXTRA_HEAVY = "extra_heavy"
+
+
+class RadiusBand(StrEnum):
+    LOCAL = "local"
+    INTERMEDIATE = "intermediate"
+    LONG_DISTANCE = "long_distance"
+
+
+class ConfigKind(StrEnum):
+    """What a version holds. Each kind is approved on its own (contract C3)."""
+
+    APPETITE_RULES = "appetite_rules"
+    ENDORSEMENT_RULES = "endorsement_rules"
+    SCORE_SETTINGS = "score_settings"
+
+
+class VersionStatus(StrEnum):
+    DRAFT = "draft"
+    SUBMITTED = "submitted"
+    APPROVED = "approved"  # the current one of its kind
+    SUPERSEDED = "superseded"
+    DISCARDED = "discarded"
+
+
+class VersionOrigin(StrEnum):
+    UPLOAD = "upload"
+    RULES_FILE = "rules_file"
+    MANUAL = "manual"
+    SEED = "seed"
+
+
+class ApprovalDecision(StrEnum):
+    PENDING = "pending"
+    APPROVED = "approved"
+    RETURNED = "returned"
+
+
+class PassageKind(StrEnum):
+    SENTENCE = "sentence"
+    LIST_ITEM = "list_item"
+    TABLE_CELL = "table_cell"
+    HEADING = "heading"
+
+
+class PassageDisposition(StrEnum):
+    UNDECIDED = "undecided"
+    NO_RULE_NEEDED = "no_rule_needed"
+
+
+class RuleSubject(StrEnum):
+    """The kind of record a rule applies to (contract section 4.4)."""
+
+    SUBMISSION = "submission"
+    LINE = "line"
+    VEHICLE_GROUP = "vehicle_group"
+    LIABILITY_EXPOSURE = "liability_exposure"
+    LOCATION = "location"
+    BUILDING = "building"
+    CLAIM = "claim"
+
+
+class RuleOutcome(StrEnum):
+    DECLINE = "decline"  # suggests declining; never declines (contract C6)
+    FLAG = "flag"
+    PREFER = "prefer"
+    COMMENT = "comment"
+    RECOMMEND = "recommend"  # an endorsement rule: recommend one endorsement
+
+
+class RuleOrigin(StrEnum):
+    DRAFTED = "drafted"
+    CLARIFIED = "clarified"
+    LOADED = "loaded"
+    MANUAL = "manual"
+    CARRIED = "carried"
+
+
+class Decision(StrEnum):
+    UNDECIDED = "undecided"
+    CONFIRMED = "confirmed"
+    REJECTED = "rejected"
+
+
+class MessageAuthor(StrEnum):
+    MODEL = "model"
+    USER = "user"
+
+
+class CustomFieldType(StrEnum):
+    TEXT = "text"
+    NUMBER = "number"
+    MONEY = "money"
+    YES_NO = "yes_no"
+    DATE = "date"
+    CHOICE = "choice"
+
+
+class CustomFieldScope(StrEnum):
+    SUBMISSION = "submission"
+    LINE = "line"
+
+
+class CustomFieldStatus(StrEnum):
+    PROPOSED = "proposed"
+    ACTIVE = "active"
+    RETIRED = "retired"
+
+
+class CustomFieldOrigin(StrEnum):
+    MANUAL = "manual"
+    MODEL = "model"
+
+
+class EvaluationKind(StrEnum):
+    APPETITE_RULES = "appetite_rules"
+    ENDORSEMENT_RULES = "endorsement_rules"
+
+
+class EvaluationTrigger(StrEnum):
+    TRIAGE = "triage"
+    FACT_CHANGED = "fact_changed"
+    RESCORE = "rescore"
+    REVIEW_STARTED = "review_started"
+
+
+class RuleResultKind(StrEnum):
+    FIRED = "fired"
+    DID_NOT_FIRE = "did_not_fire"
+    COULD_NOT_EVALUATE = "could_not_evaluate"
+    NOT_APPLICABLE = "not_applicable"
+
+
+class ScoreState(StrEnum):
+    SCORED = "scored"
+    NEEDS_INFORMATION = "needs_information"
+    DECLINE_SUGGESTED = "decline_suggested"
+
+
+class Tier(StrEnum):
+    """What the rules that fired say about a submission or a line (contract P22)."""
+
+    ATTRACTIVE = "attractive"
+    CAUTION = "caution"
+    ADVERSE = "adverse"
+    NONE = "none"
+
+
+class ClearanceKind(StrEnum):
+    SAME_INSURED = "same_insured"
+    DUPLICATE = "duplicate"
+    COMPETING_BROKER = "competing_broker"
+
+
+class FindingStatus(StrEnum):
+    OPEN = "open"
+    RESOLVED = "resolved"
+
+
+class ClearanceResolution(StrEnum):
+    SAME_INSURED = "same_insured"
+    NOT_THE_SAME = "not_the_same"
+    CARRY_ON = "carry_on"
+    BLOCKED_AS_DUPLICATE = "blocked_as_duplicate"
+    THIS_ONE_PROCEEDS = "this_one_proceeds"
+    THE_OTHER_PROCEEDS = "the_other_proceeds"
+
+
+class LinkRelation(StrEnum):
+    SAME_INSURED = "same_insured"
+
+
+class OutcomeKind(StrEnum):
+    QUOTED = "quoted"
+    BOUND = "bound"
+    LOST = "lost"
+    WITHDRAWN = "withdrawn"
+
+
+class OutcomeSource(StrEnum):
+    PERSON = "person"
+    IMPORT = "import"
+    SYNTHETIC_HISTORY = "synthetic_history"
+
+
+class OutsideSource(StrEnum):
+    WORKPLACE_SAFETY = "workplace_safety"
+    LOCATION_GRADES = "location_grades"
+
+
+class OutsideStatus(StrEnum):
+    RETURNED = "returned"
+    NO_MATCH = "no_match"
+    FAILED = "failed"
+
+
+class GradeKind(StrEnum):
+    HAZARD = "hazard"
+    CRIME = "crime"
+
+
+class GradeSubject(StrEnum):
+    FLOOD = "flood"
+    HAIL = "hail"
+    LIGHTNING = "lightning"
+    TORNADO = "tornado"
+    STORM_SURGE = "storm_surge"
+    EARTHQUAKE = "earthquake"
+    BURGLARY = "burglary"
+    THEFT = "theft"
+    VANDALISM = "vandalism"
+
+
+class Grade(StrEnum):
+    VERY_LOW = "very_low"
+    LOW = "low"
+    MODERATE = "moderate"
+    HIGH = "high"
+    VERY_HIGH = "very_high"
+
+
+class DeliveryStatus(StrEnum):
+    RECEIVED = "received"
+    PROCESSED = "processed"
+    REJECTED = "rejected"
+    FAILED = "failed"
+
+
+class TargetDimension(StrEnum):
+    LINE = "line"
+    INDUSTRY_TYPE = "industry_type"
+    STATE = "state"
+
+
+class TargetMeasure(StrEnum):
+    SUBMISSIONS = "submissions"
+    BOUND = "bound"
+
+
+class FeedbackSubject(StrEnum):
+    SCORE = "score"
+    SUMMARY = "summary"
+    FINDING = "finding"
+
+
+class Verdict(StrEnum):
+    UP = "up"
+    DOWN = "down"
+
+
+class DecisionKind(StrEnum):
+    """A completed decision whose facts are watched (contract P19)."""
+
+    CLEARANCE = "clearance"
+    TRIAGE = "triage"
+    ENDORSEMENT_SELECTION = "endorsement_selection"
+    HAND_OFF = "hand_off"

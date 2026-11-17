@@ -1,26 +1,26 @@
-# Build plan: underwriting workbench for commercial casualty
+# Build plan: underwriting workbench for commercial lines
 
-Rewritten on 16 November 2026 (Step 0 of the roadmap). This plan takes in the approved design "Parallel build roadmap for the underwriting workbench (whole path first)" of 16 November 2026 and the engineering review of that design run against `main` at `08c19b7` (milestones 0, 1 and 1b merged). Where this plan and the design differ, this plan carries the owner's later answers. The plan of 14 and 15 November is in the Git history; section 14 lists what changed and why.
+Rewritten on 16 November 2026 (Step 0 of the roadmap). This plan takes in the approved design "Parallel build roadmap for the underwriting workbench (whole path first)" of 16 November 2026 and the engineering review of that design run against `main` at `08c19b7` (milestones 0, 1 and 1b merged). Where this plan and the design differ, this plan carries the owner's later answers. The plan of 14 and 15 November is in the Git history; section 14 lists what changed and why. Amended at the start of the contract step (Step 2): the document triage runs on is the carrier's appetite guide, not its underwriting guideline; and the workbench holds the fields triage reads, not the variables rating needs. Amended again the same day from the owner's functional requirements: property is back in scope, the submission opens as a file with topics, a triage result has a tier, and the screens are laid out in `docs/screens.md` (section 14).
 
 Background: [competitive research](research.md). The scope has moved since that research was written: section 14 says which of its conclusions no longer apply.
 
 ## 1. What we are building
 
-A web application for the first half of a commercial underwriting decision. It takes a broker's submission in, checks it against the book, ranks it against the carrier's own guideline, assembles what is known about the risk, and hands it off ready for rating with the inputs the underwriter needs and a recommended set of endorsements. It records what happened afterwards. The underwriter decides; the workbench does the surrounding work and shows its evidence.
+A web application for the first half of a commercial underwriting decision. It takes a broker's submission in, checks it against the book, ranks it against the carrier's own appetite guide, assembles what is known about the risk, writes a summary of it that cites its sources, and hands it off ready for rating with a recommended set of endorsements. It records what happened afterwards. The underwriter decides; the workbench does the surrounding work and shows its evidence.
 
-The value is the fast first decision. About 700 submissions a month reach the owner's team; about 20% are quoted and about 40% of quotes bind, so roughly 8 in 100 become policies. Today it takes a roundtable of experienced underwriters, checking each submission against the written guideline from memory, to find the 20%, and brokers wait two weeks to two months for an answer. The workbench gives a defensible no on the 80% that will never be quoted, and a ranked, prepared yes on the rest.
+The value is the fast first decision. About 700 submissions a month reach the owner's team; about 20% are quoted and about 40% of quotes bind, so roughly 8 in 100 become policies. Today it takes a roundtable of experienced underwriters, checking each submission against the written appetite guide from memory, to find the 20%, and brokers wait two weeks to two months for an answer. The workbench gives a defensible no on the 80% that will never be quoted, and a ranked, prepared yes on the rest.
 
 Three ideas from the research shape it:
 
 | Idea | What it means here |
 |---|---|
 | Evidence | Every value links to where it came from: a page and quote in a document, an outside delivery, a data source, a named person, a rule, a table row or a recorded outcome |
-| A guideline the carrier controls | The chief underwriting officer uploads the guideline; a model drafts rules; the CUO confirms each one. Changing the guideline changes the ranking with no code change |
+| An appetite guide the carrier controls | The chief underwriting officer uploads the appetite guide; a model drafts rules; the CUO confirms each one. Changing the appetite guide changes the ranking with no code change |
 | Steering by the book | Triage reads the carrier's profitability table and the broker's record of quotes and binds; the portfolio view shows the book against targets |
 
 This is an original product in the same category as the vendors studied. It borrows ideas, not any vendor's screens, names or content.
 
-**Why it is built this way.** The owner is head of pricing and underwriting at a carrier. The carrier looked at buying a workbench and was deterred by the cost and by sending internal data to vendors. IT and the business leader have agreed to let the owner build one. It is built at home on synthetic data, with an invented carrier's guideline, and moves to the employer when it is complete, where the only coding tool is GitHub Copilot. So everything company-specific is data loaded after the move, ingestion is built to be replaced, and the rules for coding agents live in `AGENTS.md`, which Copilot reads.
+**Why it is built this way.** The owner is head of pricing and underwriting at a carrier. The carrier looked at buying a workbench and was deterred by the cost and by sending internal data to vendors. IT and the business leader have agreed to let the owner build one. It is built at home on synthetic data, with an invented carrier's appetite guide, and moves to the employer when it is complete, where the only coding tool is GitHub Copilot. So everything company-specific is data loaded after the move, ingestion is built to be replaced, and the rules for coding agents live in `AGENTS.md`, which Copilot reads.
 
 ## 2. Scope
 
@@ -28,19 +28,23 @@ This is an original product in the same category as the vendors studied. It borr
 
 - Submission ingestion: broker email, upload and outside delivery. The built-in reader is one choice; an outside ingestion product may replace it (section 9a).
 - Clearance: matching the insured, duplicates, competing brokers, renewals.
-- Triage: the CUO's guideline as rules, the profitability table, the broker's hit ratio, a priority score with its reasons, a suggested decline.
+- Triage: the CUO's appetite guide as rules, the profitability table, the broker's hit ratio, a priority score with its reasons, a suggested decline.
 - Risk analysis: losses, rule findings, what is missing, outside data behind a connector.
-- Hand-off ready for rating: the rating inputs for each line, from the documents and the people who filled them in, and the endorsement set recommended for the type of risk.
+- Hand-off ready for rating: the underwriter's decision to go on to rating, logged, with the endorsement set recommended for the type of risk.
 - Outcomes: quoted, bound, lost or withdrawn, recorded after the hand-off.
 - Portfolio management: the funnel, the mix against targets, hit ratio by broker.
 - Renewals: a submission marked as a renewal shows the same insured's earlier values beside the new ones.
 
-**Lines of business:** general liability, commercial auto, workers compensation and excess. Commercial property is parked: its records and reader stay, frozen, and nothing new is built on them (section 11, Step 2).
+**Lines of business:** general liability, commercial auto, workers compensation, excess and commercial property.
 
 **Not in the workbench**
 
 - **Rating, quoting and binding.** Existing software does them. The workbench stops at "ready for rating" and never calculates, adjusts or estimates a premium. Automatic rating through the carrier's rating system is a possible future feature, not planned work.
+- **Rating inputs.** The variables the rating system needs for each line are keyed there from the documents, as today. The workbench holds only the fields that clearance and the appetite guide read (section 8, triage fields): for example the SIC code, each line's governing state and limits requested, and the types of vehicle. Reading rating variables out of submission documents has to be tuned line by line; it is a possible later capability, built or bought, that plugs in through the replaceable reader (section 9a).
+- **Referral for authority.** At the owner's carrier the underwriting guideline governs referral, which happens after rating. It is a different document from the appetite guide: the workbench does not load, read or enforce it. The authority limits built in milestone 0 stay in place, unused, and nothing new is built on them.
 - The quote letter, issuance, changes to a policy after binding, billing and claims.
+- **Quote options, forms and quote documents.** With rating, they are the last two stages of the owner's functional requirements and the long-term picture; nothing is planned for them (section 12).
+- **Rules that act by themselves.** No rule declines, changes a status, refers or sends an email. A rule gives a tier, points and a message; a person acts.
 - A broker portal, personal lines, reinsurance.
 
 **Data.** Synthetic only. The generator produces brokers, insureds, submission packages and a history of closed submissions with known right answers. Nothing proprietary to the owner's employer enters the repository.
@@ -49,14 +53,17 @@ This is an original product in the same category as the vendors studied. It borr
 
 | Role | Main job in the workbench |
 |---|---|
-| Chief underwriting officer (CUO) | Owns the guideline, the profitability table, the rating field sets, the endorsement sets, score weights and portfolio targets. Publishes guideline versions |
-| Underwriting manager | Assigns work, approves referrals, re-scores open submissions, sends a "needs information" submission on with a reason |
+| Chief underwriting officer (CUO) | Owns the appetite guide, the profitability table, the endorsement sets, score settings and portfolio targets, in the CUO view. Submits each change to the appetite rules, the endorsement rules or the score settings for approval |
+| Head of the profit centre | Approves or returns what the CUO submits. Reads the CUO view, the book, the portfolio and every submission. Changes nothing else |
+| Underwriting manager | Assigns work, re-scores open submissions, sends a "needs information" submission on with a reason |
 | Underwriter | Works the ranked queue, reviews the risk, declines or hands off ready for rating, records outcomes |
 | Underwriting assistant | Resolves intake and clearance exceptions, chases missing information |
 | Pricing actuary | Reads the book, the profitability table and the outcomes. Changes nothing |
 | Administrator | Users and connections |
 
-The CUO role sits above the underwriting manager and is added in the contract step. The pricing actuary used to own the mapping to the rating system; with rating out of scope the role is kept as a reader.
+The CUO role sits above the underwriting manager, and the head of the profit centre approves the CUO's changes; both roles are added in the contract step.
+
+**Titles are data; the hierarchy is fixed.** Each role has a fixed key that the permissions hang on, and a title held on the role's record for the organisation, which can change without a code change. The two new roles get keys that name what they do, not a title: the configuration owner (titled "Chief underwriting officer" at home) and the configuration approver (titled "Head of the profit centre"). Screens, messages and exports show the title from the record and never spell one out, so the "CUO view" is headed with whatever the owner role is called. This plan keeps saying "CUO" and "head of the profit centre" for short. In the first iteration a title is changed in the loaded data; a screen for the administrator to rename a role waits for the depth pass. The pricing actuary used to own the mapping to the rating system; with rating out of scope the role is kept as a reader.
 
 ## 4. The life of a submission
 
@@ -76,9 +83,9 @@ The CUO role sits above the underwriting manager and is added in the contract st
 | Received | Captures the email or delivery and stores it unchanged. Decides whether an email is a new submission, a follow-up or unrelated. Classifies each document | Resolves what the system was not sure about |
 | Extracted | Reads values out of each document through the configured reader, or takes the values an outside delivery carries. Checks them and stores them as proposed facts with their evidence | Confirms or corrects values |
 | Cleared | Matches the insured to existing records by name, tax ID and address. Flags a duplicate or a competing broker. Finds the same insured's submissions from the last three years and marks a renewal | Resolves each flag: carry on, block as a duplicate, or choose which broker's submission proceeds |
-| Triaged | Runs the published guideline's rules, looks up the profitability tier, reads the broker's hit ratio, and computes a priority score with its reasons. Suggests a decline when a decline rule fires | Declines, withdraws, or moves it on to review |
-| In review | Shows losses by line and year, the rule findings, the notes that need a person, what is missing, and outside data | Reviews; adds notes |
-| Ready for rating | Lists the rating inputs per line with their source and status, the missing ones, and the recommended endorsement set. Exports them for keying into the rating system | Adjusts endorsements with a reason; hands off; later records quoted, bound, lost or withdrawn |
+| Triaged | Runs the published appetite guide's rules, looks up the profitability tier, reads the broker's hit ratio, and computes a priority score with its reasons. Suggests a decline, of a line or of the whole submission, and never declines | Declines, withdraws, or moves it on to review |
+| In review | Writes a summary that cites its sources. Shows the claims beside their loss runs, losses by line and year, the rule findings, the notes that need a person, what and which documents are missing, the insured values and premises of a property submission with hazard and crime grades, and outside data | Reviews; excludes or adds a claim; marks the submission as waiting on the broker; adds notes |
+| Ready for rating | Recommends the endorsement set for the industry type, with its reason. Logs the hand-off | Adjusts endorsements with a reason; hands off; later records quoted, bound, lost or withdrawn |
 
 "Rated" and "quoted" are no longer stages. Endings are blocked, declined, withdrawn, lost and bound. An outcome is a record on a submission that is ready for rating: "quoted" leaves it open; bound, lost and withdrawn end it (section 10, outcomes).
 
@@ -88,29 +95,33 @@ Intake, clearance and triage stay separate steps with separate queues, because e
 
 ## 5. Screens
 
-1. **Work queue.** Ranked by priority score, with the reasons behind it and time in stage. Filters and saved views; renewals filterable. A submission that needs information, or that a decline rule would decline, says so instead of showing a score.
-2. **Submission.** Header with insured, broker, lines, effective date and stage, then the stage's own panels: documents and values (built), clearance findings, triage reasons and score, risk, rating inputs and endorsements, outcomes, activity.
+1. **Work queue.** Tabs with live counts (arriving, to work, in review, waiting on broker, ready for rating, quoted, bound, closed). "To work" is ranked by priority score; each row shows the score, the tier and, on hover, the reasons. Search by insured, filters, a column chooser and saved views; renewals filterable. A submission that needs information, or whose decline is suggested, says so instead of showing a score.
+2. **Submission file.** Header with insured, new or renewal, effective date, address, broker, assignee and stage, then topics down the side: an overview (score and reasons, the summary, conflicts, renewal changes, insured, coverages, insured values), then insured, coverages, clearance, renewal, triage, vehicles, liability classes, loss runs, findings, workplace safety, insured values, construction and protection, premises, hazard and crime grades, endorsements and hand-off, outcomes, files, activity. A topic with nothing in it is greyed; one that needs attention is marked.
 3. **Intake and email pages.** Built in milestone 1.
 4. **Clearance queue.** Flags waiting for a person, side by side.
-5. **Guideline.** The CUO uploads a PDF or Excel guideline. Beside the drafted rules is a chat in which the model asks about passages it could not draft with confidence and the CUO answers or asks back; the model redrafts from the answers. The CUO sees each drafted rule beside its passage, decides each rule and each uncovered passage, and publishes.
-6. **Settings for the CUO.** Profitability table, rating field sets per line, endorsement sets, score weights, minimum number of quotes for the hit ratio, portfolio targets.
-7. **Portfolio.** Funnel from received to bound, mix by line, industry type and state against targets, hit ratio by broker.
+5. **CUO view.** One place for what the CUO controls, open to the head of the profit centre to read. *Appetite guide:* the CUO uploads a PDF or Excel file and a model drafts rules from it. An assistant then walks the CUO through the guide passage by passage, showing each converted rule in plain words for the CUO to confirm, correct or reject. In a chat the model asks about passages it could not draft with confidence and the CUO answers or asks back; the model redrafts from the answers. The CUO decides each rule and each uncovered passage. *Also here:* the endorsement rules, the score settings (weights, points, minimum number of quotes for the hit ratio), the profitability table, the fields the CUO has added and the portfolio targets. A change to the appetite rules, the endorsement rules or the score settings is a draft that the CUO submits for approval.
+6. **Approvals.** The head of the profit centre sees each submitted change, approves it or returns it with a comment. Only an approved version applies.
+7. **Portfolio.** Five views behind one filter bar: overview (the flow from submissions to bound, counts by tier), exposures (a chosen measure by state and industry type, with the share lacking it), targets (the mix against targets), team (by underwriter) and producers (by broker and producer). Every count opens its submissions in the queue.
 
-Every screen follows the M1b design rules (section 11, M1b) in light and dark.
+Every screen follows the M1b design rules (section 11, M1b) in light and dark. `docs/screens.md` is the wireframe: a layout for each screen, the workbench's own words for what it shows, and which lane builds each part. It was drawn from the owner's functional requirements, which describe what a screen must do and not how it looks; the workbench covers that ground in its own layout, look and wording.
 
 ## 6. Design decisions
 
 1. **A fact with provenance is the core record.** Every value has a source (a page and quote in a document, an outside delivery, a data source, or a named person), a confidence and a status: proposed, confirmed or overridden. Rules read proposed and confirmed facts, and every reason says which.
-2. **The hand-off rule.** A submission may be handed off ready for rating with proposed or missing inputs. Each is marked as such in the export, and the hand-off is logged. The CUO can mark fields in a line's set as required; a required field must have a value first. (This replaces "quotes may only use confirmed facts".)
-3. **Deterministic core, AI at the edges.** Clearance, rule evaluation, scoring and permissions are ordinary tested code. A model reads documents, drafts rules from the guideline and summarises. A model never decides a submission and never sets a price.
-4. **The guideline is data the CUO controls.** Rules are drafted by a model from the uploaded guideline, clarified with the CUO in a chat, or loaded from a file, and apply only once the CUO has confirmed them and published the version. The chat helps draft; it never applies a rule by itself. A rule holds no code (section 10, rule format).
+2. **The hand-off is a logged decision.** A person hands a submission in review off as ready for rating, with its endorsement set; who and when are logged. The workbench prepares no rating inputs, so nothing about them blocks a hand-off. (This replaces the earlier rule about proposed, missing and required rating inputs.)
+3. **Deterministic core, AI at the edges.** Clearance, rule evaluation, scoring and permissions are ordinary tested code. A model reads documents, drafts rules from the appetite guide and summarises. A model never decides a submission and never sets a price.
+4. **The appetite guide is data the CUO controls.** Rules are drafted by a model from the uploaded appetite guide, clarified with the CUO in a chat, or loaded from a file, and apply only once the CUO has confirmed them and the head of the profit centre has approved the version. The chat helps draft; it never applies a rule by itself. A rule holds no code (section 10, rule format).
 5. **Scores come with reasons.** The priority score lists every rule, table row and count behind it, and which factors were left out and why.
 6. **The workbench never rates.** No rate tables, factors, pricing models or premium estimates. A premium may be stored only inside a recorded outcome, exactly as the existing system reported it, entered by a named person or an import. The profitability table holds a tier label and a note per line, state and industry type; it never feeds, adjusts or estimates a premium.
 7. **API first.** Every screen action is an API call, and every submission lists which actions are allowed next and which need a person (`allowed_actions`).
 8. **Ingestion is replaceable.** The workbench always stores what arrived, checks it and turns it into facts. Who reads the documents is a choice: the built-in reader, or an outside product delivering structured data in a published shape (section 9a).
-9. **Everything company-specific is data.** The guideline, the profitability table, rating field sets, endorsement sets, score weights, targets and the outcome history are loaded, not coded. At home they are invented; at work the carrier's own are loaded.
-10. **Everything is logged.** One append-only activity log records human and machine actions, including the model and prompt version behind every model output and the guideline version behind every rule result. A declined or deprioritised submission always shows why.
+9. **Everything company-specific is data.** The appetite guide, the profitability table, endorsement sets, score weights, targets and the outcome history are loaded, not coded. At home they are invented; at work the carrier's own are loaded.
+10. **Everything is logged.** One append-only activity log records human and machine actions, including the model and prompt version behind every model output and the appetite guide version behind every rule result. A declined or deprioritised submission always shows why.
+13. **Text a model wrote is labelled and cites its sources.** A summary or a question written by a model sits inside a "Written by AI" label with the model and the time. A summary sentence is shown only if every source it cites exists and every figure in it equals a cited value.
+14. **Feedback is captured.** A person can give a score, a summary or an outside finding a thumbs up or down with a comment. It is stored for the CUO to read and changes nothing by itself.
+15. **Unknown is shown and counted.** A missing value is "unknown", never blank and never zero, and a total or a chart says how much of it is unknown.
 11. **Stale decisions are shown, not silently kept** (section 10). When a fact that a completed decision rested on changes, the submission says which decision may no longer hold.
+12. **A change to how submissions are ranked takes two people.** A new version of the appetite rules, the endorsement rules or the score settings is a draft until the CUO submits it and the head of the profit centre approves it. The person who submitted cannot approve. A model may draft, explain and ask; it never submits or approves.
 
 ## 7. Architecture
 
@@ -119,11 +130,11 @@ Every screen follows the M1b design rules (section 11, M1b) in light and dark.
                                      ├─> intake ──> reader (built-in or outside) ──> checks ──> facts
   outside product ──> delivery API ──┘                                                          │
                                                                                                 v
-   CUO: guideline PDF/Excel ──> model drafts rules ──> CUO decides ──> published rule set
+   CUO: appetite guide PDF/Excel ──> drafted rules ──> CUO decides ──> published rule set
                                                                             │
    facts ──> clearance ──> triage (rules + profitability table + hit ratio) ──> score + reasons
                                                                             │
-   outside data connector ──> risk ──> hand-off: rating inputs + endorsement set ──> export
+   outside data connector ──> risk ──> hand-off: endorsement set
                                                                             │
                                           outcomes (quoted, bound, lost, withdrawn) ──> hit ratio, portfolio
 
@@ -148,7 +159,7 @@ Repository layout:
 ```
 api/        FastAPI service, models, intake, extraction, rules, scoring
 web/        React application
-synth/      Synthetic world: insureds, brokers, documents, history, invented guideline
+synth/      Synthetic world: insureds, brokers, documents, history, invented appetite guide
 evals/      Labelled sets and scoring for extraction and rule drafting
 infra/      Azure scripts for review links and the mailbox
 docs/       This plan, the research, the contract and lane work orders (from Step 2)
@@ -160,14 +171,14 @@ Built (milestones 0 and 1):
 
 | Record | Holds |
 |---|---|
-| Organisation, user, role, authority limit | Who can do what |
+| Organisation, user, role, authority limit | Who can do what. Authority limits are unused: referral for authority is out of scope (section 2) |
 | Broker, producer | Agency, contact, whether appointed |
 | Insured | Legal name, tax ID, NAICS code, mailing address; the target of matching |
 | Submission | Lines requested, effective date, stage, assignment, requested coverage by line (JSON), attention items |
 | Inbound email, email link, mailbox status | The email as received and what it was read as |
 | Document, page, extraction run | Stored file, type, text; each reading with its provider, version, output and findings |
 | Fact | Field, value, source, evidence, confidence, status, flags, who reviewed it |
-| Location, building | Parked with property |
+| Location, building | The premises and buildings of a property submission |
 | Liability exposure | Class code (`GL-nnnn`, our own), exposure basis and amount |
 | Loss | One row per claim |
 | Activity event | Who or what did what, when, to which record; append-only |
@@ -176,22 +187,25 @@ Added in the contract step (Step 2); the data dictionary in `docs/contracts/whol
 
 | Record | Holds |
 |---|---|
-| CUO role | Above the underwriting manager |
-| Insured SIC code and industry type | SIC beside NAICS; tables mapping SIC and NAICS to industry types |
-| Line records | Vehicles and drivers (commercial auto), payroll by class (workers compensation, class codes our own), underlying policies (excess) |
-| Guideline document and version, passage | The uploaded file, each passage (a sentence, list item or table row) and how it is covered |
-| Clarification thread | Per guideline draft: each message from the model or the CUO, the passages it is about, and the rules or notes it created or changed. Kept with the version it led to |
+| Configuration owner and configuration approver roles | Titled "Chief underwriting officer" and "Head of the profit centre" in the loaded data. The owner sits above the underwriting manager; the approver approves the owner's changes. Role titles are data (section 3) |
+| Insured SIC code and industry type | SIC beside NAICS. The mapping from SIC code to industry type (sub-industry and segment) is part of each appetite guide version |
+| Triage fields by line | For each requested line, its governing state and the limits requested; for commercial auto, the types of vehicle with a count of each; and any other field the owner's appetite guide tests. No schedules of vehicles, drivers, payroll classes or underlying policies: those are rating variables (section 2) |
+| Appetite guide document and version, passage | The uploaded file, each passage (a sentence, list item or table row) and how it is covered |
+| Clarification thread | Per appetite guide draft: each message from the model or the CUO, the passages it is about, and the rules or notes it created or changed. Kept with the version it led to |
 | Rule, note | A rule in the rule format with its passage; a statement that needs a person |
-| Rule result | Per submission and rule: fired, did not fire, could not be evaluated (with missing fields) or not applicable; the guideline version; whether each fact read was proposed or confirmed |
-| Score and its parts | Priority score, each factor, its weight, and which factors were left out |
-| Settings | Score weights, points per prefer and flag, profitability points per tier, the hit-ratio constant and minimum quotes, required rating fields |
+| Rule result | Per submission and rule: fired, did not fire, could not be evaluated (with missing fields) or not applicable; the appetite guide version; whether each fact read was proposed or confirmed |
+| Score and its parts | Priority score, the tier, each factor, its weight, and which factors were left out |
+| Score settings, in versions | Score weights, points per prefer and flag, profitability points per tier, the hit-ratio constant and minimum quotes. Each score names the version it used |
+| Approval | For a version of the appetite rules, the endorsement rules or the score settings: who submitted it and when, who approved or returned it, and the comment |
+| Field added by the CUO *(proposed)* | Its name, type and choices, and whether it sits on the submission or on one line. Its values are facts, from a person or an outside delivery. One value per submission or line; a list or a calculated value is a contract change |
 | Profitability table | Tier label and note per line, state and industry type. Never a premium |
 | Clearance finding | Match, duplicate or competing broker, and how a person resolved it |
 | Submission link | A submission and the same insured's earlier ones; renewal mark |
-| Rating field set | Per line, the fields the CUO chose, which are required |
-| Endorsement set, selection | Per industry type; per submission, what was selected and why each change was made |
+| Endorsement rule, recommendation, selection | Rules in the rule format whose result is "recommend this endorsement" with a reason, in versions like the appetite rules *(proposed)*. Per submission: what was recommended, what was selected, and why each change was made |
 | Outcome | Quoted, bound, lost or withdrawn, when, who, the premium as reported if the person has it |
-| Outside data result | What the connector returned, when, labelled synthetic at home |
+| Outside data result, finding, location grade | What a source returned and when, labelled synthetic at home; each finding with its source and the name it matched; a hazard or crime grade per location |
+| Submission summary | The summary a model wrote, each sentence with the sources it cites; the model and prompt version |
+| Feedback, saved view | A person's thumbs up or down on a score, a summary or a finding; a person's named view of a table |
 | Ingestion sender, delivery | Who may deliver (with a hashed key); each delivery as received, its product and version, status and findings. Facts point at their delivery |
 | Portfolio target | Count of submissions or bound policies by line, industry type or state |
 | Stage changes | "Ready for rating" added; "rated" and "quoted" retired |
@@ -204,8 +218,10 @@ Added in the contract step (Step 2); the data dictionary in `docs/contracts/whol
 | Classify documents | One call per document | Unknown types wait for a person |
 | Extract from PDFs (built-in reader) | The PDF is sent whole; output constrained to the extraction schema; each value with a page and verbatim quote | Code checks the quote is on the page, values agree across documents, loss runs add up; a judging pass re-checks critical fields |
 | Extract from spreadsheets | Code reads cells; the model maps column headings | Numbers are never retyped by a model |
-| Draft rules from the guideline | The model reads the uploaded PDF or Excel and drafts rules in the rule format, each with its passage, and notes for what the format cannot express | Nothing applies until the CUO decides every rule and every uncovered passage and publishes. Measured against the owner's expected rules file |
-| Clarify the guideline | A chat on the draft. The model asks one question per passage it could not draft with confidence (an unclear threshold, an undefined term, a statement that may need two rules); the CUO answers or asks back; the model proposes new or changed rules and notes from the answers, each citing the passage and the message | A proposal from the chat is a drafted rule like any other: the CUO still decides it. The thread is stored with the version, so every rule shows the passage and the answer behind it |
+| Draft rules from the appetite guide | The model reads the uploaded PDF or Excel and drafts rules in the rule format, each with its passage, and notes for what the format cannot express | Nothing applies until the CUO decides every rule and every uncovered passage and publishes. Measured against the owner's expected rules file |
+| Walk the CUO through the draft | Passage by passage: the passage, then each rule drafted from it, for the CUO to confirm, correct or reject | The plain wording of a rule is written by code from the rule itself, not by the model, so what the CUO confirms is exactly what will run |
+| Summarise a submission | One call when a submission enters review, and again when a person asks: an opening, then exposure, financials, claims and flags for each line, each sentence citing the facts, rule results, claims or findings it rests on, and what is missing | Code keeps a sentence only if every citation resolves and every figure equals a cited value. Labelled as written by AI. The model is never asked for a recommendation |
+| Clarify the appetite guide | A chat on the draft. The model asks one question per passage it could not draft with confidence (an unclear threshold, an undefined term, a statement that may need two rules); the CUO answers or asks back; the model proposes new or changed rules and notes from the answers, each citing the passage and the message | A proposal from the chat is a drafted rule like any other: the CUO still decides it. The thread is stored with the version, so every rule shows the passage and the answer behind it |
 
 Implementation notes:
 
@@ -224,51 +240,53 @@ Reading values out of broker documents has to be tuned document type by document
 1. **The built-in reader** (milestone 1): a provider function per slot (submission documents, loss runs), chosen in configuration. A placeholder holds the place of an internally built capability.
 2. **An outside ingestion product**, delivering a submission as structured data in a published shape to `POST /api/ingestion/deliveries`. The request is signed with a key belonging to that sender; the key is stored hashed on the sender's record. A delivery carries values and, where the product can supply them, the original documents and the page and quote for each value. A value without evidence is stored as a fact naming the product, its version and the delivery, marked unevidenced and shown that way. The same checks apply as for the built-in reader, except the check of a quote against its page. At home a command posts the synthetic generator's output to the same route, which is how submissions in commercial auto and workers compensation arrive without readers for their documents.
 
-Either way the values land through the same writer and the same field schema (`app/extraction/fields.py`, extended in the contract for the new line records), so the review screen, rules and hand-off read them the same way.
+Either way the values land through the same writer and the same field schema (`app/extraction/fields.py`, extended in the contract for the triage fields of the new lines), so the review screen and rules read them the same way. A reader for rating variables, if one is built or bought later, extends the same schema and arrives the same way.
 
 ### 9b. Hit ratio and the priority score
 
 **Hit ratio.** Quotes bound divided by quotes issued, per broker, over the last 24 months. A submission counts as quoted when it has a quoted outcome. The adjusted ratio is (binds + k × book average) ÷ (quotes + k), with k = 10 by default, set by the CUO. Below a minimum number of quotes for the broker (10 by default, set by the CUO) the factor is left out and shown as "not enough history". The counts are always shown: "Bound 7 of 31 quotes from this broker in the last 24 months (23%). Book average 18%." Splitting by industry type waits for the depth pass. `m2c-triage` owns the calculation; `m2g-portfolio` reads it.
 
-**Priority score.** A decline rule that fires takes the submission out of the ranking and suggests a decline. Otherwise the score is 0 to 100, a weighted average of three factors, each 0 to 100:
+**Priority score.** The workbench suggests a decline and never declines; a person does. A decline rule on a line suggests declining that line: the line is flagged and the submission stays ranked. When decline rules fire on every requested line, or one fires on the submission itself, the submission leaves the ranking and shows "decline suggested". Otherwise the score is 0 to 100, a weighted average of three factors, each 0 to 100:
 
-- **Guideline fit:** starts at 50 and moves by a CUO-set number of points for each prefer and each flag, held between 0 and 100.
-- **Profitability:** a CUO-set number per tier. One tier per line, looked up by line, the insured's home state (the state of its mailing address) and industry type. With no matching row the line shows "no tier". The score uses the lowest tier among the submission's lines.
+- **Appetite fit:** starts at 50 and moves by a CUO-set number of points for each prefer and each flag, held between 0 and 100. A decline rule that fired on one line counts as a flag. In the owner's appetite guide a Preferred line is a prefer, an Undesirable line a decline on that line, and Considered, N/A and the commentary are comments, which do not move it (contract, sections 5 and 6).
+- **Profitability:** a CUO-set number per tier. One tier per line, looked up by line, the line's governing state and industry type. With no matching row the line shows "no tier"; with no governing state it shows "governing state missing" and has no tier. The score uses the lowest tier among the submission's lines.
 - **Hit ratio:** 50 at the book average, moving 2 points for each percentage point above or below, limited to 25 to 75 (the cap). With a book average of 18%, an adjusted ratio of 23% scores 60.
 
-When a factor is left out, its weight is shared among the others and the score says which factors it rests on. "Refer" does not change the score; it marks the submission as needing the manager (enforcing that approval waits for the depth pass). A prefer, flag or refer rule that could not be evaluated leaves the score unchanged and shows its missing fields.
+When a factor is left out, its weight is shared among the others and the score says which factors it rests on. A comment does not change the score; it is shown with the submission. A prefer or flag rule that could not be evaluated leaves the score unchanged and shows its missing fields.
 
 **Guard against a closed loop.** The cap limits how far a broker's record can move its submissions, the count is always visible, and the portfolio view shows hit ratio by broker with its evidence.
 
 ## 10. Contract decisions and the rule format
 
-Each decision is a proposed default. The owner confirms or changes it when reviewing the data dictionary, before any lane starts. Rows marked *(confirmed)* were confirmed by the owner on 16 November, after the engineering review.
+The owner approved every decision in this section, and every decision in the contract (`docs/contracts/whole-path.md`, section 1), on 16 November 2026. Where the contract states a decision more precisely, the contract governs. Rows marked *(confirmed)* were confirmed by the owner on 16 November, after the engineering review.
 
 | Question | Default |
 |---|---|
-| Key for industry-driven data | Industry type, for the guideline, the profitability table and the endorsement sets alike. The SIC code determines it; without one, a NAICS-to-industry-type table is used; if both are present and disagree, SIC wins and the disagreement is flagged |
-| Excess limit requested | A field of the excess line in the requested coverage (`requested_coverage.excess.limit`). Asking for it puts the excess line on the submission. The demo email is general liability plus excess. Excess inputs that come from underlying policies show as missing at hand-off, which the hand-off rule allows |
+| Key for industry-driven data | Industry type, which is the sub-industry in the owner's appetite guide, with its segment above it; for the appetite guide, the profitability table and the endorsement rules alike. The SIC code determines it through the mapping in the appetite guide version. With no SIC code, or one not in the mapping, the industry type is missing and the submission needs information; the NAICS code is not used in its place |
+| Excess limit requested | A field of the excess line in the requested coverage (`requested_coverage.excess.limit`). Asking for it puts the excess line on the submission. The demo email is general liability plus excess. |
 | A rule that cannot be evaluated | Results are fired, did not fire, could not be evaluated (listing the missing fields), and not applicable. A rule with any condition known to be false did not fire, whatever else is missing. A field belonging to a line the submission does not request is not applicable, and a condition on it is false. Only a field that should be present and is absent gives "could not be evaluated". A submission whose decline rule could not be evaluated is not ranked; it shows "needs information" until the field is supplied, or until a manager or the CUO sends it on to review with a logged reason |
 | Incomplete loss history *(confirmed)* | A calculated value over losses (claim count, incurred) is "could not be evaluated" unless loss runs cover every policy year in the period, per requested line. A claim with no paid or reserved amount makes the incurred total unknown, not zero |
-| Guideline version on a re-run | A re-run triggered by a changed fact keeps the version the submission was triaged under. Every result shows its version. The CUO or a manager can re-score one submission or all open ones against the current version |
-| Publishing a version | An upload creates a draft. The CUO decides each drafted rule and each passage the model did not cover. One publish step makes the draft current; it is refused while anything is undecided |
-| Several rules from one statement *(confirmed)* | A guideline statement with "or" becomes several rules that share the passage. Score points for prefer and flag count once per passage, however many of its rules fire |
+| Appetite guide version on a re-run | A re-run triggered by a changed fact keeps the version the submission was triaged under. Every result shows its version. The CUO or a manager can re-score one submission or all open ones against the current version |
+| Publishing a version *(confirmed)* | An upload creates a draft. The CUO decides each drafted rule and each passage the model did not cover, then submits the draft; submitting is refused while anything is undecided. The head of the profit centre approves it, which makes it current, or returns it with a comment. The person who submitted cannot approve. The same steps apply to a version of the endorsement rules and of the score settings. Loads of the profitability table and changes to portfolio targets are logged without approval *(proposed)* |
+| Endorsement recommendations *(proposed)* | Rules in the rule format, run by the same evaluator, each returning one endorsement to recommend and the reason shown. Loaded from a file by the CUO. A recommendation is advice: the underwriter adds or removes endorsements with a logged reason |
+| Fields the CUO can add *(proposed)* | The CUO adds a field in the CUO view, or confirms one the model proposes when the appetite guide tests something the workbench does not hold. Rules can test it. A person or an outside delivery supplies its value; the built-in reader does not read it. Until a value arrives a rule on it could not be evaluated |
+| Several rules from one statement *(confirmed)* | An appetite guide statement with "or" becomes several rules that share the passage. Score points for prefer and flag count once per passage, however many of its rules fire |
 | Clearance flags | A person chooses: carry on; mark as a duplicate of an earlier submission and end it as blocked, with a reason; or, for a competing broker, choose which broker's submission proceeds and end the other as blocked, with a reason |
 | Outcomes and stages | An outcome is a record on a submission that is ready for rating. Quoted leaves it open; bound, lost and withdrawn end it. Recording bound or lost creates the quoted outcome if none exists. A withdrawal with no quoted outcome is not a quote. The funnel and the hit ratio count submissions with a quoted outcome |
 | Hand-off | See design decision 2 |
 | Outside delivery | See section 9a |
 | Facts changed after a decision *(confirmed)* | When a fact that a completed clearance, triage, endorsement selection or hand-off rested on is confirmed, corrected or replaced, the submission gets an attention item naming the decision that may no longer hold. Clearance re-runs its matching when the insured's name, tax ID or address changes. Nothing is reversed automatically; a person decides. Rules re-run as below |
-| Home state | The state of the insured's mailing address |
+| State for a line | Each requested line has a governing state, read from the submission or entered by a person. It is the state the profitability table and the appetite guide's rules use for that line. The mailing address is not used in its place when it is missing (was: the home state, the state of the mailing address; changed at the start of the contract step, for the owner to confirm) |
 | Portfolio units (thin slice) | Counts of submissions and of bound policies. A premium-based mix waits for the depth pass |
 
-**The rule format.** Rules are data. A model drafts them from the uploaded guideline, and they can be loaded from a file.
+**The rule format.** Rules are data. A model drafts them from the uploaded appetite guide, and they can be loaded from a file.
 
-- **What a rule tests.** A rule names the kind of record it applies to (the submission, the insured, a vehicle, a driver, a payroll class, an underlying policy, a liability exposure or a claim) and one or more conditions. Each condition is a field, a comparison (equals, is not, is one of, is not one of, greater than, less than, is missing) and a value. All conditions must hold, on the same record when the record repeats. There is no "or" inside a rule; that is written as several rules sharing a passage. A rule on the submission can also read the insured's fields. Example: record, the submission; conditions, industry type is one of (contractors) and excess limit requested is greater than 5,000,000; outcome, decline; source, section 3.2 of the guideline.
+- **What a rule tests.** A rule names the kind of record it applies to (the submission, which carries the insured's fields and each requested line's fields; a type of vehicle on the commercial auto line; a liability exposure; or a claim) and one or more conditions. Each condition is a field, a comparison (equals, is not, is one of, is not one of, greater than, less than, is missing) and a value. All conditions must hold, on the same record when the record repeats. There is no "or" inside a rule; that is written as several rules sharing a passage. Example: record, the submission; conditions, industry type is one of (contractors) and excess limit requested is greater than 5,000,000; outcome, decline; source, section 3.2 of the appetite guide.
 - **Which fields.** One catalogue of rule-testable fields, defined in the contract beside `app/extraction/fields.py`, says what each field is and where its value is read. The evaluator, the rules-file loader and the drafting prompt all read that catalogue.
 - **Several records.** A rule on a repeating record fires if any one record matches, and its reason names that record.
 - **Calculated values.** A short list the contract names and defines, for example the number of claims with a date of loss in the last five policy years, and total incurred over the same period. A rule cannot define a new calculation.
-- **What a rule returns.** An outcome (decline, refer, prefer or flag), its passage, and a message.
-- **What it cannot express.** A comparison between two fields, a condition across two different repeating records, and anything that needs judgement. Those become notes shown as "needs a person". To catch what the model skips, the CUO sees the guideline with every passage marked as covered by a rule, covered by a note, or not covered, and must decide each uncovered passage before publishing. Two risks remain, and only the CUO reading each rule beside its passage catches them: a rule can misstate its passage, and a passage can be partly covered.
+- **What a rule returns.** An outcome (decline, flag, prefer or comment), its passage, and a message. There is no "refer": referral belongs to the underwriting guideline, after rating. An endorsement rule returns one endorsement to recommend, with its reason.
+- **What it cannot express.** A comparison between two fields, a condition across two different repeating records, and anything that needs judgement. Those become notes shown as "needs a person". To catch what the model skips, the CUO sees the appetite guide with every passage marked as covered by a rule, covered by a note, or not covered, and must decide each uncovered passage before publishing. Two risks remain, and only the CUO reading each rule beside its passage catches them: a rule can misstate its passage, and a passage can be partly covered.
 - **When rules run.** At triage, and again whenever a fact a rule reads changes. Rules read proposed and confirmed facts, and the reason shows which.
 
 ## 11. Roadmap
@@ -326,7 +344,7 @@ Done when two Conductor workspaces run the full test suite at the same time and 
 | Migrations and dependencies | Migrations are written only in contract steps. CI fails if Alembic has two heads. A dependency known in advance is added in the contract; a lane that needs one later regenerates the lockfile after rebasing and never merges it by hand |
 | Review links per lane | The workflow publishes on pushes to `main`, `m*` and `*/m*` branches (so Conductor's `kai622-byte/` prefix works). `main` gets a standing link. Every lane opens a pull request on its first push so CI runs. Deleting a branch removes its link, database, document folder and any mailbox job (`remove-review.sh` accepts lane names) |
 | The gate | Links are restricted to named Microsoft accounts by Azure's sign-in layer on the Container App, in front of both containers; no path is exempt. Order on first creation: create the app reachable only from the runner's address, run the health and sign-in checks, apply and confirm the sign-in restriction, then lift the address restriction. On every later push: write the spec with the runner-only address restriction, update, check, then restore. The gate's settings live inside the spec the script writes, because every push replaces the whole app definition. A failed first creation deletes the app; a failed update keeps the previous version running. If address restriction cannot be made to work, the fallback is to create the app with outside access off, check it through Azure, apply the sign-in restriction, then switch access on. Test twins are restricted to the runner's address and never get a model key; if that cannot work, browser tests run inside the runner against a local stack |
-| Model key and sample inbox | Only the `main` link gets the model key and takes in the sample inbox. A lane link gets the key only when its work order says the lane calls the model (`m2h-guideline-upload`), and never the sample inbox. The key has a spend limit |
+| Model key and sample inbox | Only the `main` link gets the model key and takes in the sample inbox. A lane link gets the key only when its work order says the lane calls the model (`m2h-appetite-upload`), and never the sample inbox. The key has a spend limit |
 | First live run | Once the gate holds, one run of the sample inbox on the `main` link with the live model, and time to fix what it shows |
 | Instructions | `AGENTS.md` and the lane work-order template in `docs/lanes/` |
 
@@ -335,7 +353,7 @@ Manual check for the gate (no automated test can sign in as a person): sign in t
 As built (16 November 2026), where it differs from or adds to the table:
 
 - **Workspaces.** Databases are `uw_<workspace>_<checksum>_dev` and `_test` (the checksum is of the workspace folder, so two workspaces never share one). One PostgreSQL server serves every workspace on the machine; the setup script starts it if needed. The Run button starts the API and the web app on the workspace's ports. `run_mode` is concurrent: nothing but the server process is shared.
-- **Shared files.** `app/workflow/` lists its stage files in `STAGE_FILES`, `app/seed/` its steps in `STEPS`, `web/src/lib/api/index.ts` its stage files, and `web/src/pages/submission/index.tsx` its panels in `PANELS`; a lane adds one line to each list it uses. A stage's own refusal rule (for example "already assigned to you") is part of its action.
+- **Shared files.** `app/workflow/` lists its stage files in `STAGE_FILES`, `app/seed/` its steps in `STEPS`, `web/src/lib/api/index.ts` its stage files, and `web/src/pages/submission/index.tsx` its topics in `TOPICS`; a lane adds one line to each list it uses. A stage's own refusal rule (for example "already assigned to you") is part of its action.
 - **Who may do what** is `api/tests/access/`: every route, for every role and with no session, and every action in `allowed_actions`, against a rows file per stage. A route or action without a row fails the test.
 - **The gate** is Azure's sign-in layer (Microsoft Entra) on each link, with an app registration made by `infra/azure/setup-review-gate.sh`: only people assigned to it can sign in, and the link accepts only the named accounts. The build itself is also allowed through, with its own token, so it can check a link through the gate; that is why the session moved to its own header. The gate's settings are a separate part of the app in Azure (`authConfigs`), written by `deploy-review.sh` on every push alongside the app definition.
 - **A failed update keeps the previous version running** because a new version is added beside the running one with no traffic, checked at its own address through the gate, and given the traffic only once it passes.
@@ -346,25 +364,28 @@ As built (16 November 2026), where it differs from or adds to the table:
 
 One change to `main` that fixes the shape of every stage before any lane starts. Two sessions: Fable 5.2 writes the data dictionary, the decisions and the work orders; the owner reviews them; Opus 5.5 writes the code.
 
-The owner supplies first (the session asks for them at the start): an invented carrier's guideline of two or three pages, keyed on SIC industry type and excess limit, as PDF and Excel; the expected rules for it as a rules file; the rating fields for each of the four lines, written from general knowledge; and endorsement sets for two or three industry types.
+The owner supplies first (the session asks for them at the start): an invented carrier's appetite guide of two or three pages, keyed on SIC industry type and excess limit, as PDF and Excel; the expected rules for it as a rules file; the industry types with the SIC codes behind each; and endorsement sets for two or three industry types. The appetite guide is written as if the triage fields it tests are available; the contract takes its field list from it.
 
 Documentation:
 
+- **Written (16 November 2026), for the owner's review.** `docs/contracts/whole-path.md`, the work orders in `docs/lanes/` and the order for the contract's own code, `docs/lanes/m2-contract.md`. The owner's files arrived as two Excel workbooks: the appetite guide (a grid of sub-industry by line, with its SIC mapping) and the endorsement recommendations. The PDF and the expected rules are derived from them by code.
 - **`docs/contracts/whole-path.md`:** the data dictionary (every new record and field, section 8), the decisions in section 10 confirmed or changed by the owner, the rule-field catalogue, and the calculated values.
 - **The stage and action table:** each row is one action or move, the role allowed to do it, and the lane that builds it.
 - **A work order per lane** in `docs/lanes/`, naming its branch, model and effort at the top, its cut line if it must split, and whether its link needs the model key.
 
 Code:
 
-- **Lines of business.** General liability, commercial auto, workers compensation and excess, with their records (section 8) and their fields in the extraction schema and the rule-field catalogue, so a delivery, the review screen and rules all reach them.
-- **Property parked.** Its records, reader and tests stay, tested against a small frozen set of property documents. The generator makes property only for that set; the seeded book and the sample inbox carry the four lines. Fixtures and tests that used property data move to the new lines. Allow time for this: about 8 in 10 generated submissions carry property today.
-- **The built-in reader gains two fields:** SIC code and excess limit requested, in the schema, the synthetic application and the prompt, with a new prompt version. Sample-inbox emails are general liability, some with excess.
-- **Stages, roles, permissions.** "Ready for rating" added; "rated" and "quoted" retired. The CUO role. Every permission in the stage and action table, with its grants, declared in `permissions.py`. An unused permission shows nothing; actions arrive with their lanes.
+- **Lines of business.** General liability, commercial auto, workers compensation, excess and property, with their triage fields (section 8) in the extraction schema and the rule-field catalogue, so a delivery, the review screen and rules all reach them. Property's records, reader and tests stay as built.
+- **The built-in reader gains the triage fields a general liability and excess application carries:** SIC code, governing state and excess limit requested, with any other the appetite guide tests there, in the schema, the synthetic application and the prompt, with a new prompt version. Sample-inbox emails are general liability, some with excess, some with property.
+- **Stages, roles, permissions.** "Ready for rating" added; "rated" and "quoted" retired. The CUO and head of the profit centre roles. Every permission in the stage and action table, with its grants, declared in `permissions.py`. An unused permission shows nothing; actions arrive with their lanes.
 - **Records** in section 8, the data shapes the API sends and receives, and the matching TypeScript types.
+- **Joins between lanes.** One function for every stage change, which tells the lanes that listen; one for "a fact changed", which raises the attention item on a decision that rested on it and lets a lane re-run its work; one for a person entering a value a field lacks. They are what let one stage start the next without a lane editing another lane's file.
 - **Seed.** The seeded open book stops at "extracted". Each lane adds a seed step that runs its own stage code on the seeded book, so seeded state comes from the same code as real submissions.
-- **Synthetic inputs.** Submissions in the four lines; about 600 closed submissions over 36 months across 8 brokers of uneven size, with outcomes, so that 3 or 4 brokers pass ten quotes in 24 months and the rest do not (counts checked when written); the owner's guideline as PDF and Excel; an invented profitability table; endorsement sets; rating field sets. The closed history stands in for the outcome import and is labelled synthetic.
+- **Synthetic inputs.** Submissions in the five lines, carrying the triage fields; about 600 closed submissions over 36 months across 8 brokers of uneven size, with outcomes, so that 3 or 4 brokers pass ten quotes in 24 months and the rest do not (counts checked when written); the owner's appetite guide as PDF and Excel; an invented profitability table; endorsement sets. The closed history stands in for the outcome import and is labelled synthetic.
 
-Not in the contract: routes and workflow actions. No action appears in `allowed_actions`, and nothing appears on screen, until the lane that builds it has merged. A lane that finds the contract missing something does not change the schema: a small contract amendment goes to `main` on its own, and open lanes pick it up.
+- **Shared screen pieces, built once.** The submission file with its topics; one table component (search, sort, column chooser, paging, export, saved views); the queue's tabs with counts; the feedback control; the "Written by AI" label.
+
+Not in the contract: routes and workflow actions, except the two shared routes for saved views and feedback. No action appears in `allowed_actions`, and no stage's own screen appears, until the lane that builds it has merged. A lane that finds the contract missing something does not change the schema: a small contract amendment goes to `main` on its own, and open lanes pick it up.
 
 ### Step 3. Thin-slice lanes (parallel)
 
@@ -373,17 +394,18 @@ Each slice is real end to end or absent. Before the first lane starts: the model
 | Lane | Starts after | Thin slice | Cut line if it must split | Left for depth |
 |---|---|---|---|---|
 | `m2a-clearance` | The contract | Match the insured by name, tax ID and address. Flag a duplicate and a competing broker for a person. Find the same insured's submissions from the last three years, mark a renewal, show earlier values beside new ones with differences flagged. Moves extracted to cleared | (1) matching and flags, (2) renewals | Sanctions screening, missing-document check, the drafted email |
-| `m2b-rules` | The contract | The rule format, the rule-field catalogue in code, the rules-file loader, the evaluator with its four results, guideline versions, publishing a loaded rules file. The only owner of rule evaluation | (none needed) | Firing rates, test runs against past submissions, comparing versions |
-| `m2c-triage` | `m2b-rules` | Rule results as reasons; a suggested decline. The profitability tier with its row. Broker hit ratio with counts; "not enough history" below the minimum quotes. Priority score with visible weights; ranked queue. Re-score one or all open submissions. Record a decline or withdrawal. Moves cleared to triaged and on to review | (1) rules, tier, score, queue, (2) hit ratio, re-score | Drafted decline, assignment rules, outcome import |
-| `m2h-guideline-upload` | `m2b-rules` | The CUO uploads the guideline as PDF or Excel; the model drafts rules with their passages; the clarification chat on the draft; the CUO confirms, edits or rejects each rule, sees notes and uncovered passages, and publishes the draft when everything is decided. Its link gets the model key | (1) upload, drafting, deciding each rule, (2) clarification chat and coverage view | Test run of a new version against past submissions |
-| `m2d-risk` | `m2b-rules` | One screen: losses by line and year with large losses marked, rule findings and notes that need a person, what is missing, and workplace safety inspection history (inspections, violations, penalties) behind a connector, answered by a synthetic stand-in labelled synthetic | (none needed) | More sources, cited summary, question panel |
-| `m2e-handoff` | The contract | Rating inputs per line with value, source and status, missing ones listed; an export to key from. The CUO edits each line's field set. Endorsement set pre-selected from the industry type with its reason; adjusted with a logged reason. Moves review to ready for rating. Records quoted, bound, lost or withdrawn, with the premium as reported if the person has it | (1) inputs, export, hand-off, (2) endorsements, outcomes | Sending inputs to a rating system, form rules beyond industry |
-| `m2f-ingestion` | The contract | Ingestion as one replaceable stage: the delivery route, sender keys, the published shape, checks, facts marked unevidenced where they arrive without evidence. The generator posts submissions in the new lines through it. Done when a fresh delivery in each of the four lines reaches "ready for rating" | (none needed) | Readers for new document types, accuracy work |
-| `m2g-portfolio` | `m2c-triage` | Funnel counts from received to bound. Mix by line, industry type and state against CUO targets, in counts. Hit ratio by broker. Premium only where an outcome recorded it | (none needed) | Targets feeding the ranking, premium mix, what-if |
+| `m2b-rules` | The contract | The rule format, reading the fields of the contract's catalogue, the rules-file loader, the evaluator with its four results, appetite guide versions from a loaded rules file. Rules have a name, a named set and optionally their own points; a rules table with search and the number of submissions each rule fired on; a rule added or edited by hand in a draft. Submitting a version, approval or return by the head of the profit centre, and the list of what waits for approval, used by every versioned change. Fields the CUO adds *(proposed)*. The only owner of rule evaluation | (1) format, catalogue, loader, evaluator, (2) versions, approval, fields the CUO adds | Firing rates, test runs against past submissions, comparing versions |
+| `m2c-triage` | `m2b-rules` and `m2a-clearance` | Rule results as reasons in two parts (appetite and book fit; likelihood to bind, as a level); the tier, set by the rules that fired; a suggested decline. The profitability tier with its row. Broker hit ratio with counts; "not enough history" below the minimum quotes. Priority score with visible weights and "how the score is worked out"; the ranked queue with score and tier and reasons on hover; thumbs up or down on a score. Score settings in versions, changed by the CUO and approved like a rule version. Re-score one or all open submissions. Record a decline or withdrawal. Moves cleared to triaged and on to review | (1) rules, tier, score, queue, (2) hit ratio, re-score | Drafted decline, assignment rules, outcome import |
+| `m2h-appetite-upload` | `m2b-rules` | The CUO uploads the appetite guide as PDF or Excel; the model drafts rules with their passages; the walk-through, passage by passage, where the CUO confirms, edits or rejects each rule in plain words; the clarification chat on the draft, in which the CUO can also ask for a rule in plain words; notes and uncovered passages; fields the model proposes *(proposed)*; the draft is submitted for approval when everything is decided. Its link gets the model key | (1) upload, drafting, walk-through, submit, (2) clarification chat, coverage view, proposed fields | Test run of a new version against past submissions |
+| `m2d-risk` | `m2c-triage` | The claims table beside its loss runs: exclude or add a claim, find a row in its source, export. Losses by line and year, saying where no loss run covers a year. Rule findings and notes that need a person, what is missing and which documents are missing. "Waiting on broker". Workplace safety inspection history behind a connector, answered by a synthetic stand-in labelled synthetic, each finding with its source and the name it matched. Then the summary written by a model. Its link gets the model key | (1) loss runs, findings, waiting, outside data, (2) the summary | Reply to the broker, large losses marked against a CUO-set threshold, more sources, question panel |
+| `m2i-property` | `m2d-risk` | The property topics: insured values with their parts and by premises, construction, occupancy and protection with "unknown" counted, the premises table. Hazard and crime grades per location from a second synthetic source | (1) values, distributions, premises, (2) grades | The per-premises profile of class-specific attributes, a map, grades as rule fields |
+| `m2e-handoff` | `m2c-triage` | The hand-off: a person moves a submission from review to ready for rating, logged. Endorsements recommended by the approved endorsement rules, each with its reason; adjusted with a logged reason. The CUO loads a new endorsement rules file and submits it for approval. Records quoted, bound, lost or withdrawn, with the premium as reported if the person has it | (1) hand-off, outcomes, (2) endorsements | Endorsement rules beyond industry type and line, an outcome import |
+| `m2f-ingestion` | The contract; started after `m2e-handoff`, which its last test needs | Ingestion as one replaceable stage: the delivery route, sender keys, the published shape, checks, facts marked unevidenced where they arrive without evidence. The generator posts submissions in the new lines through it. Done when a fresh delivery in each of the five lines reaches "ready for rating" | (none needed) | Readers for new document types, accuracy work |
+| `m2g-portfolio` | `m2c-triage` | Five views behind one filter bar: the flow from submissions to bound with counts by tier; a chosen measure by state and industry type with the share lacking it; the mix against CUO targets, in counts; underwriters; brokers and producers with their rates. Every count opens its submissions in the queue. Premium only where an outcome recorded it | (none needed) | Targets feeding the ranking, premium totals, a forecast, a map, what-if |
 
-**Order.** Start `m2b-rules` and `m2a-clearance`. Until one merges, no third lane opens. After each merge, start lanes in this order until three are open or none is eligible: `m2c-triage`, `m2h-guideline-upload`, `m2e-handoff`, `m2d-risk`, `m2f-ingestion`, `m2g-portfolio`.
+**Order.** Start `m2b-rules` and `m2a-clearance`. Until one merges, no third lane opens. After each merge, start lanes in this order until three are open or none is eligible: `m2c-triage`, `m2h-appetite-upload`, `m2e-handoff`, `m2d-risk`, `m2i-property`, `m2g-portfolio`, `m2f-ingestion`. `m2c-triage` needs both first lanes merged, so after the first merge the third lane is `m2h-appetite-upload` if `m2b-rules` merged, and none if only `m2a-clearance` did.
 
-**Time.** Eight lanes with at most three open take at least three rounds. Each round lasts as long as the owner's reviews take; the agent work in a round is about a day (estimate). With the owner's weekly review hours known (open question 7), this becomes a date.
+**Time.** Nine lanes with at most three open take at least four rounds, because triage waits for two lanes and risk, hand-off, portfolio and property wait for triage; three lanes (rules, appetite upload, risk) are expected to be built in two halves. Each round lasts as long as the owner's reviews take; the agent work in a round is about a day (estimate). With the owner's weekly review hours known (open question 7), this becomes a date.
 
 ### Step 3b. Design pass before the demo
 
@@ -391,11 +413,13 @@ Every lane builds to the M1b design rules. Before the demo, one pass walks the w
 
 ### Step 4. The demo
 
-On the `main` link: the CUO uploads the guideline, answers the model's questions about it in the chat, and confirms its rules. A synthetic broker email (general liability with excess) is read, cleared, triaged, reviewed and handed off ready for rating with its endorsement set. A submission above the excess limit is declined with its reason. A renewal shows its earlier values beside the new ones. A delivery in commercial auto arrives from the outside route. The portfolio view shows where the book stands. Every value on screen traces to a document, a delivery, a named person, a rule, a table row or a recorded outcome, and anything synthetic standing in for the outside world is labelled.
+On the `main` link: the CUO uploads the appetite guide, is walked through the rules drafted from it, answers the model's questions about it in the chat, confirms its rules and submits them; the head of the profit centre approves. A synthetic broker email (general liability with excess) is read, cleared, triaged, reviewed and handed off ready for rating with its endorsement set. A submission whose every requested line is Undesirable for its class shows "decline suggested" and is declined by the underwriter with its reason; one with a single Undesirable line stays ranked with that line flagged. The CUO uploads the guide again with one cell changed and is walked through the change. A property submission shows its insured values, premises and hazard grades. The file opens on a summary written by a model, each sentence leading to its sources. A renewal shows its earlier values beside the new ones. A delivery in commercial auto arrives from the outside route. The portfolio view shows where the book stands. Every value on screen traces to a document, a delivery, a named person, a rule, a table row or a recorded outcome, and anything synthetic standing in for the outside world is labelled.
 
 ### Step 5. Depth passes
 
-A depth contract step first (schema for sanctions screening, assignment rules, the outcome import and anything else the depth items need), then one stage per lane in this order: triage, guideline, clearance, risk, hand-off, portfolio. Ingestion depth (readers for new document types, accuracy on real documents) waits for the move to work. Then the remaining work in section 12.
+A depth contract step first (schema for sanctions screening, assignment rules, the outcome import and anything else the depth items need), then one stage per lane in this order: triage, appetite guide, clearance, risk, property, hand-off, portfolio. Also in depth: replying to the broker from the submission with templates (it needs permission to send from the shared mailbox); more outside sources, each under its own licence; the queue's board layout and bulk actions; conditions grouped with "any". Ingestion depth (readers for new document types, accuracy on real documents) waits for the move to work. Then the remaining work in section 12.
+
+**Triage design assistant** (part of triage depth). In the CUO view, the CUO or the head of the profit centre discusses what triage should rest on and uploads supporting files. The model proposes appetite rules and score settings as a draft, shown with a test run against the closed history so the effect on the ranking can be judged. The draft then goes through the same confirmation and approval as any other. It waits for depth because it sits on the rules, the score settings, the approval step and test runs against past submissions, which must exist first. Changing the structure of the score (a new factor) is a later step again: factors stay ordinary tested code, never something a model writes.
 
 ### Background lanes
 
@@ -405,7 +429,7 @@ After Step 4, at most two at a time:
 |---|---|
 | Second model route | `app/llm.py` gains Claude and a GPT model through Microsoft Foundry, chosen by configuration |
 | Review pack for IT | Data-flow diagram, threat model, software bill of materials in CI, secret scanning, model inventory, decision log |
-| First-day-at-work runbook | Loading the real guideline, tables and sets; choosing the ingestion product; running the accuracy report on real documents; continuing with Copilot |
+| First-day-at-work runbook | Loading the real appetite guide, tables and sets; choosing the ingestion product; running the accuracy report on real documents; continuing with Copilot |
 
 ### How a lane runs
 
@@ -425,8 +449,8 @@ Which model does what (the owner's rule, 16 November 2026): planning and archite
 
 - Depth passes (Step 5).
 - Production readiness on Azure: sign-in with Entra ID in the app, tenant isolation, secrets in Key Vault, managed identities, personal data handling, backup, a model inventory.
-- The move to work: the repository is transferred; IT reviews it with the review pack; it is deployed in the company's tenant; an ingestion product is chosen; the company's guideline, tables and sets are loaded as data; Copilot continues from `AGENTS.md`.
-- Possible later: automatic rating through the carrier's rating system, commercial property, an agent that prepares a decision-ready file under the same permissions.
+- The move to work: the repository is transferred; IT reviews it with the review pack; it is deployed in the company's tenant; an ingestion product is chosen; the company's appetite guide, tables and sets are loaded as data; Copilot continues from `AGENTS.md`.
+- Possible later, and the long-term picture in the owner's functional requirements: rating and quote options priced from the data already captured; forms and quote documents; rating inputs for each line read from submission documents by a tuned or bought reader; export to the policy system and a data warehouse; an agent that prepares a decision-ready file under the same permissions. Each would need the "never rates" decision reopened and content that is not the employer's.
 
 ## 13. Risks
 
@@ -437,7 +461,7 @@ Which model does what (the owner's rule, 16 November 2026): planning and archite
 | Missing data reads as good news | Four rule results; incomplete loss history is "could not be evaluated"; "needs information" instead of a score |
 | A decision silently outlives the facts it rested on | Changed facts raise an attention item naming the decision (section 10) |
 | Hit ratio reinforces itself | Capped effect, counts always shown, minimum quotes, hit ratio by broker on the portfolio view |
-| Outcome records at the carrier are a weak guide for new types of risk | Guideline and profitability carry the ranking when the hit ratio is left out |
+| Outcome records at the carrier are a weak guide for new types of risk | Appetite guide and profitability carry the ranking when the hit ratio is left out |
 | The built-in reader is not good enough on real documents | Ingestion is replaceable; an outside product delivers through the same checks |
 | An outside product sends values without evidence | Stored, marked unevidenced and shown that way |
 | Review links exposed | Gate on every link; no key on lane links that do not need it; addresses no longer published while the repository is private |
@@ -453,29 +477,64 @@ What changed on 16 November 2026, from the plan of 14-15 November:
 | Before | Now |
 |---|---|
 | Inbox to bindable quote; rating through an adapter; quote letter; bind hand-off | Inbox to ready for rating. No rating adapter, no simulator, no quote letter. Premium only inside a recorded outcome |
-| Lines: commercial property and general liability | General liability, commercial auto, workers compensation, excess. Property parked |
+| Lines: commercial property and general liability | General liability, commercial auto, workers compensation, excess, and property (parked in the morning of 16 November, back in scope the same day) |
 | Extraction pluggable per document; always from the email | Ingestion as a whole replaceable; an outside product may deliver structured data |
 | Winnability over 24 months, adjusted for small samples | Kept as the hit ratio, with a minimum number of quotes and a stated formula (section 9b) |
 | Endorsements out of scope | Changes after binding stay out; recommending the endorsement set for a new submission is in |
 | Renewals opened from an expiring-policy feed | A renewal is a submission marked as one, shown beside the same insured's earlier values |
 | Quotes may only use confirmed facts | The hand-off rule (design decision 2) |
 | Only one module imports the Anthropic SDK | Only one module imports a model SDK |
-| Appetite rules versioned in code | The CUO's guideline as data: uploaded, drafted, decided, published |
+| Appetite rules versioned in code | The CUO's appetite guide as data: uploaded, drafted, decided, published |
 | Milestones M2 to M8 in order | Foundation, contract, parallel lanes, demo, depth passes (section 11) |
 | Intake, clearance and triage separate "because hyperexponential warns against one inbox" | Kept separate because each has a different owner. A re-check of hyperexponential's pages found they do not say this |
+
+What changed at the start of the contract step (16 November 2026), on the owner's correction:
+
+| Before | Now |
+|---|---|
+| "The guideline": one document the CUO uploads, which triage runs on | The appetite guide. At the owner's carrier the appetite guide drives triage; the underwriting guideline governs referral after rating, which is out of scope (section 2). Every record, screen and lane is named for the appetite guide; the lane is `m2h-appetite-upload` |
+| The underwriting manager approves referrals | Removed from the manager's job. Authority limits stay, unused |
+| The owner supplies an invented guideline | The owner supplies an invented appetite guide (PDF and Excel) and its expected rules. No underwriting guideline is needed |
+| Rating inputs per line prepared for hand-off: field sets the CUO edits, required fields, an export to key from | Dropped. Rating variables are keyed in the rating system from the documents, as today. Reading them from documents is a later, pluggable capability (sections 2 and 12) |
+| Records for vehicles, drivers, payroll by class and underlying policies | Not built. Each line carries only its triage fields: governing state, limits requested, types of vehicle for commercial auto, and whatever else the appetite guide tests. The appetite guide decides the field list |
+| The hand-off rule: proposed and missing inputs marked in the export, required fields first | The hand-off is a logged decision by a person, with the endorsement set (design decision 2) |
+| Profitability looked up by the insured's home state | By each line's governing state (section 10); approved |
+| The owner supplies rating fields for each line | Not needed |
+| The CUO publishes a version alone | The CUO submits; the head of the profit centre, a new role, approves or returns. Covers the appetite rules, the endorsement rules and the score settings (design decision 12) |
+| Screens "Guideline" and "Settings for the CUO" | One CUO view, with a walk-through of the drafted rules, and an approvals screen |
+| One endorsement set per industry type | Endorsement recommendations from rules in the rule format, changed by the CUO and approved *(proposed)*. `m2e-handoff` starts after `m2b-rules` |
+| The fields rules can test are fixed in code | The CUO can also add a field *(proposed)* |
+| (not planned) | A triage design assistant, in the depth pass (Step 5) |
+| A guideline keyed on excess limit, with rules of any shape | The owner's appetite guide is a grid: sub-industry (from the SIC code) by line, each cell Preferred, Considered, Undesirable or N/A, with a commentary per sub-industry. No criteria beyond the grid for now; later uploads may add them, which is what the walk-through, the chat and added fields are for |
+| A decline rule takes the submission out of the ranking | The workbench never declines. An Undesirable line is flagged with a suggestion to decline that line; the whole submission is suggested for decline only when every line is |
+| Outcome "refer" | Removed. Commentary and the neutral statuses are comments |
+| NAICS as a fallback for the industry type | Removed. SIC only; missing means needs information |
+| Endorsement sets with titles | Fifteen endorsements known by number; titles are proprietary and are loaded at work |
+| `m2c-triage` after `m2b-rules`; `m2d-risk` and `m2e-handoff` after `m2b-rules` or the contract | `m2c-triage` after `m2b-rules` and `m2a-clearance`; `m2d-risk`, `m2e-handoff` and `m2g-portfolio` after `m2c-triage`: a lane's link has nothing to show until the stage before it exists |
+| (after the owner's functional requirements) Property parked | Property is a fifth line. Its records and reader stay live; the frozen fixture and the test move are dropped; a ninth lane, `m2i-property`, builds its topics and the hazard and crime grades |
+| A submission page of stacked panels | A submission file with topics down the side and an overview on top (`docs/screens.md`) |
+| A score with its factors | A score, a tier set by the rules that fired, and reasons in two parts: appetite and book fit, and likelihood to bind |
+| A summary left for depth | Written by a model in the first iteration, citing its sources, labelled, with feedback |
+| A queue ranked by score | The same, under tabs with counts, with search and saved views; "waiting on broker" is a status a follow-up email clears |
+| Rules confirmed or rejected | Also named, grouped in sets, given their own points, added or edited by hand, or drafted by the assistant from a plain instruction |
+| A portfolio of three figures | Five views behind one filter bar, every count opening its submissions |
+| Rating and quote documents | Still out, by the owner's decision on reading both documents together |
+| Role names used as if fixed | A role has a fixed key and a title that is data. The new roles' keys name their function, so a change of title touches no code (section 3) |
 
 Research corrections: in `docs/research.md`, the conclusions "indicative pricing at triage" and "reference pricing factors" no longer apply, because the workbench does not rate. The vendor pages were not re-read for this rewrite beyond the re-check of 16 November.
 
 Open questions:
 
 1. What must the demo show, and by when, for IT and the business leader to make this the official build? (The owner's assignment: one written question to them this week.)
-2. Model credentials at home: a direct Anthropic key with a spend limit is required (the guideline upload calls a model); Foundry deployments are optional.
-3. Where the SIC code comes from when a broker gives only NAICS or neither: the thin slice reads it from the application or a person enters it.
+2. Model credentials at home: a direct Anthropic key with a spend limit is required (the appetite guide upload calls a model); Foundry deployments are optional.
+3. Where the SIC code comes from when a broker gives only NAICS or neither: the thin slice reads it from the application or a person enters it. Until then the submission needs information (contract, decision P6).
 4. Which ingestion products the company is likely to consider; check the published shape against one at work.
 5. How outcomes reach the workbench at work: recorded by underwriters, or imported from the CRM, whose export layout is unknown.
 6. Written approval from IT security for Claude or GPT through Foundry on insured and claimant data.
 7. How many hours a week the owner can review; it sets the number of open lanes and the dates.
 8. Whether the smallest review database server holds the `main` link, three lane links and their twins. Checked in Step 1: yes in normal use (Step 1, as built).
 9. A written statement from the employer on ownership before the repository is transferred. No step waits for it. The repository stays private until the build is complete.
+
+10. Settled in the contract as proposed (decision P4: no "refer"; commentary is a comment). Was: whether a rule may return "refer" (sections 9b and 10). Referral for authority is out of scope, so "refer" at triage would be a different thing under the same name. Proposed: drop it, leaving decline, prefer and flag, unless the owner's appetite guide has a category that means "ask a manager before working this", in which case it is kept under another name. The owner decides in the contract review.
 
 Settled since the design: Conductor reads its setup and archive scripts from `.conductor/settings.toml` on `main`, and gives each local workspace ten ports from `CONDUCTOR_PORT`.

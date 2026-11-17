@@ -43,6 +43,8 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   if (typeof init.body === "string")
     headers.set("Content-Type", "application/json");
   const response = await send(path, { ...init, headers });
+  // 204 No Content (a deletion) has no body to read.
+  if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
 }
 

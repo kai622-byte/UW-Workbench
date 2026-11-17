@@ -85,7 +85,11 @@ def test_rendering_is_deterministic(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_labels_carry_the_ground_truth() -> None:
-    submission = next(s for s in DATASET.submissions if s.losses and s.liability_exposures)
+    submission = next(
+        s
+        for s in DATASET.submissions
+        if s.losses and s.liability_exposures and "property" in s.lines
+    )
     variant = Variant(application="plain", statement_of_values="pdf", loss_run="pdf_table")
     application, sov, loss_run = render_documents(DATASET, submission, variant)
     by_field = {label.field: label.value for label in application.labels}
@@ -106,6 +110,35 @@ def test_labels_carry_the_ground_truth() -> None:
     statuses = [v for k, v in claims.items() if k.endswith(".status")]
     assert len(statuses) == len(submission.losses)
     assert set(statuses) <= {"open", "closed", "reopened"}
+    # The loss run says which line each policy period covers, claims or not.
+    covered = [label for label in loss_run.labels if label.field.startswith("loss_periods[")]
+    assert len([x for x in covered if x.field.endswith(".line")]) == len(submission.loss_periods)
+
+
+def test_a_statement_of_values_comes_only_with_property() -> None:
+    for submission in DATASET.submissions:
+        kinds = [d.kind for d in render_documents(DATASET, submission)]
+        assert ("statement_of_values" in kinds) == ("property" in submission.lines)
+
+
+def test_the_application_states_the_triage_fields() -> None:
+    submission = next(
+        s
+        for s in DATASET.submissions
+        if s.requested_coverage.excess and s.requested_coverage.general_liability
+    )
+    insured = next(i for i in DATASET.insureds if i.id == submission.insured_id)
+    application = render_documents(DATASET, submission)[0]
+    by_field = {label.field: label.value for label in application.labels}
+    excess, liability = (
+        submission.requested_coverage.excess,
+        submission.requested_coverage.general_liability,
+    )
+    assert excess is not None and liability is not None
+    assert by_field["coverage.excess.limit"] == str(excess.limit)
+    assert by_field["coverage.general_liability.governing_state"] == liability.governing_state
+    if insured.sic_code:
+        assert by_field["insured.sic_code"] == insured.sic_code
 
 
 def test_the_email_carries_its_attachments_unchanged() -> None:
@@ -117,7 +150,8 @@ def test_the_email_carries_its_attachments_unchanged() -> None:
 
 
 def test_a_follow_up_replies_to_the_first_email() -> None:
-    first, follow_up = render_late_loss_run(DATASET, DATASET.submissions[1])
+    with_property = next(s for s in DATASET.submissions if "property" in s.lines)
+    first, follow_up = render_late_loss_run(DATASET, with_property)
     assert [d.kind for d in first.documents] == ["application", "statement_of_values"]
     assert [d.kind for d in follow_up.documents] == ["loss_run"]
     message = email.message_from_bytes(follow_up.data, policy=policy.default)
@@ -126,12 +160,17 @@ def test_a_follow_up_replies_to_the_first_email() -> None:
 
 
 def test_the_sample_inbox_has_every_kind_of_email() -> None:
-    dataset = generate(as_of=AS_OF, count=58)
+    dataset = generate(as_of=AS_OF, count=90)
     emails = sample_inbox(dataset, 50)
     assert {e.expected for e in emails} == {"new_submission", "follow_up", "unrelated"}
     assert any(len(e.submission_references) == 2 for e in emails)
     carried = {ref for e in emails for ref in e.submission_references}
-    assert carried == {s.reference for s in dataset.submissions[50:]}
+    # Only lines the built-in reader reads come by email; the others arrive as deliveries.
+    readable = {"general_liability", "excess", "property"}
+    chosen = [s for s in dataset.submissions if s.reference in carried]
+    assert len(chosen) == 8 and all(set(s.lines) <= readable for s in chosen)
+    lines = {line for s in chosen for line in s.lines}
+    assert {"general_liability", "excess", "property"} <= lines
 
 
 def test_some_generated_claims_are_reopened_and_all_are_reported_after_the_loss() -> None:

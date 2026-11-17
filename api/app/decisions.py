@@ -1,0 +1,228 @@
+"""Decisions and the values they rested on (contract decision P19, plan section 10).
+
+A lane calls `record_basis` when its decision completes (clearance, triage, the
+endorsement selection, the hand-off), naming the values it read. Whenever a fact is
+written afterwards, `fact_changed` runs: if a value a current decision rested on now
+says something else, the submission gets an attention item naming the decision.
+Nothing is reversed: a person decides. A confirmation that leaves the value as it was
+raises nothing, but still tells the lanes in `FACT_LISTENERS`, so they can run again
+and show the value as confirmed.
+
+`fact_changed` is called for every fact written through the ORM, by a session hook,
+so no writer can forget it.
+"""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass
+from typing import Any
+
+from sqlalchemy import event, inspect, select
+from sqlalchemy.orm import Session
+
+from app import listeners
+from app.enums import DecisionKind
+from app.models import DecisionBasis, Fact, Submission, User
+
+# Work a lane does when facts on a submission change, as "module:function"; each is
+# called as function(db, submission, changes) after the change has committed, with
+# `changes` a list of `FactChange`. A lane adds its listener with one line.
+FACT_LISTENERS: tuple[str, ...] = ()
+
+DECISION_LABELS = {
+    DecisionKind.CLEARANCE: "clearance",
+    DecisionKind.TRIAGE: "triage",
+    DecisionKind.ENDORSEMENT_SELECTION: "the endorsement selection",
+    DecisionKind.HAND_OFF: "the hand-off",
+}
+
+# Attention items that are not the checks' own, so intake keeps them when it rewrites
+# the checks' findings on a submission.
+KEPT_ATTENTION = {"decision_may_not_hold", "listener_failed", "delivery_conflict"}
+
+
+@dataclass(frozen=True)
+class FactChange:
+    subject_type: str
+    subject_id: uuid.UUID
+    field: str
+    previous: Any
+    value: Any
+    status: str
+    value_changed: bool
+
+
+def record_basis(
+    db: Session,
+    submission: Submission,
+    decision: DecisionKind,
+    reads: list[tuple[str, uuid.UUID, str]],
+    user: User | None = None,
+) -> DecisionBasis:
+    """Record that `decision` completed, resting on the current values of `reads`
+    (subject type, subject id, field). A value with no fact is recorded as missing."""
+    for earlier in db.scalars(
+        select(DecisionBasis).where(
+            DecisionBasis.submission_id == submission.id,
+            DecisionBasis.decision == decision,
+            DecisionBasis.current,
+        )
+    ):
+        earlier.current = False
+    facts = {
+        (f.subject_type, f.subject_id, f.field): f.value
+        for f in db.scalars(select(Fact).where(Fact.submission_id == submission.id))
+    }
+    basis = DecisionBasis(
+        organisation_id=submission.organisation_id,
+        submission_id=submission.id,
+        decision=decision,
+        decided_by_user_id=user.id if user else None,
+        facts=[
+            {
+                "subject_type": subject_type,
+                "subject_id": str(subject_id),
+                "field": field,
+                "value": facts.get((subject_type, subject_id, field)),
+            }
+            for subject_type, subject_id, field in reads
+        ],
+    )
+    db.add(basis)
+    return basis
+
+
+def fact_changed(db: Session, changes: list[tuple[Fact, Any, bool]]) -> None:
+    """React to facts having been written: flag the decisions whose values changed, and
+    queue the lanes' listeners. Each change is (fact, previous value or None if there
+    was none, whether its status changed)."""
+    by_submission: dict[uuid.UUID, list[FactChange]] = {}
+    changed_facts: dict[uuid.UUID, list[Fact]] = {}
+    for fact, previous, status_changed in changes:
+        value_changed = previous != fact.value
+        if not value_changed and not status_changed:
+            continue
+        by_submission.setdefault(fact.submission_id, []).append(
+            FactChange(
+                fact.subject_type,
+                fact.subject_id,
+                fact.field,
+                previous,
+                fact.value,
+                str(fact.status),
+                value_changed,
+            )
+        )
+        if value_changed:
+            changed_facts.setdefault(fact.submission_id, []).append(fact)
+    if not by_submission:
+        return
+    with db.no_autoflush:
+        bases: dict[uuid.UUID, list[DecisionBasis]] = {}
+        if changed_facts:
+            for basis in db.scalars(
+                select(DecisionBasis).where(
+                    DecisionBasis.submission_id.in_(changed_facts), DecisionBasis.current
+                )
+            ):
+                bases.setdefault(basis.submission_id, []).append(basis)
+        for submission_id, facts in changed_facts.items():
+            if submission_id in bases:
+                submission = db.get(Submission, submission_id)
+                if submission is not None:
+                    _flag_decisions(submission, bases[submission_id], facts)
+        if FACT_LISTENERS:
+            for submission_id, submission_changes in by_submission.items():
+                submission = db.get(Submission, submission_id)
+                if submission is None:
+                    continue
+                listeners.queue(
+                    db,
+                    [
+                        listeners.Pending(
+                            target, submission.id, submission.organisation_id, submission_changes
+                        )
+                        for target in FACT_LISTENERS
+                    ],
+                )
+
+
+def _flag_decisions(submission: Submission, bases: list[DecisionBasis], facts: list[Fact]) -> None:
+    items = list(submission.attention or [])
+    for fact in facts:
+        for basis in bases:
+            read = next(
+                (
+                    r
+                    for r in basis.facts
+                    if r["subject_type"] == fact.subject_type
+                    and r["subject_id"] == str(fact.subject_id)
+                    and r["field"] == fact.field
+                ),
+                None,
+            )
+            if read is None or read["value"] == fact.value:
+                continue
+            label = DECISION_LABELS[DecisionKind(basis.decision)]
+            message = (
+                f"{fact.field.replace('_', ' ').capitalize()} has changed since {label}:"
+                f" the decision may no longer hold"
+            )
+            if any(
+                i.get("code") == "decision_may_not_hold" and i.get("message") == message
+                for i in items
+            ):
+                continue
+            items.append(
+                {
+                    "code": "decision_may_not_hold",
+                    "severity": "warning",
+                    "message": message,
+                    "fields": [fact.field],
+                    "decision": str(basis.decision),
+                }
+            )
+    if items != (submission.attention or []):
+        submission.attention = items
+
+
+class _Removed:
+    """A deleted fact, seen as its value becoming None."""
+
+    def __init__(self, fact: Fact) -> None:
+        self.submission_id = fact.submission_id
+        self.subject_type = fact.subject_type
+        self.subject_id = fact.subject_id
+        self.field = fact.field
+        self.status = fact.status
+        self.value = None
+
+
+def facts_removed(db: Session, facts: list[Fact]) -> None:
+    """Call before deleting facts in bulk (outside the ORM's unit of work), so decisions
+    that rested on them are flagged as for any other change."""
+    fact_changed(db, [(_Removed(f), f.value, False) for f in facts])  # type: ignore[misc]
+
+
+@event.listens_for(Session, "before_flush")
+def _watch_facts(session: Session, _context: Any, _instances: Any) -> None:
+    changes: list[tuple[Fact, Any, bool]] = []
+    for fact in session.deleted:
+        if isinstance(fact, Fact):
+            changes.append((_Removed(fact), fact.value, False))  # type: ignore[arg-type]
+    for fact in [*session.new, *session.dirty]:
+        if not isinstance(fact, Fact):
+            continue
+        if fact in session.new:
+            changes.append((fact, None, False))
+            continue
+        state = inspect(fact)
+        value = state.attrs.value.history
+        status = state.attrs.status.history
+        if not value.has_changes() and not status.has_changes():
+            continue
+        previous = value.deleted[0] if value.deleted else fact.value
+        changes.append((fact, previous, status.has_changes()))
+    if changes:
+        fact_changed(session, changes)

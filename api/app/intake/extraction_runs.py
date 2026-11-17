@@ -13,7 +13,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import activity, storage, workflow
+from app import activity, decisions, storage
 from app.enums import ActorType, DocumentType, EmailLinkRole, RunStatus, Stage
 from app.extraction import confidence, fields, registry
 from app.extraction.interface import (
@@ -25,6 +25,7 @@ from app.extraction.interface import (
 from app.intake import apply, checks, reading
 from app.intake.checks import CROSS_DOCUMENT_PREFIX, DocumentValues, Finding
 from app.models import Document, EmailSubmission, ExtractionRun, Fact, Submission
+from app.workflow import moves
 
 log = logging.getLogger(__name__)
 
@@ -102,7 +103,7 @@ def run_extraction(
             run.low_confidence_count = sure.low
         if document.submission_id is not None:
             submission = db.get_one(Submission, document.submission_id)
-            written = apply.apply(db, submission, document, run, values)
+            written = apply.apply(db, submission, apply.Source.reading(document, run), values)
             findings.extend(written.findings)
         run.findings = [f.as_dict() for f in findings]
 
@@ -182,7 +183,9 @@ def refresh_submission(db: Session, submission: Submission) -> None:
                 )
             )
     findings = checks.cross_document(documents, _email_entry(db, submission))
-    submission.attention = [f.as_dict() for f in findings]
+    # The checks' findings are rewritten each time; items others raised are kept.
+    others = [a for a in submission.attention if a.get("code") in decisions.KEPT_ATTENTION]
+    submission.attention = others + [f.as_dict() for f in findings]
 
     facts = db.scalars(select(Fact).where(Fact.submission_id == submission.id)).all()
     for fact in facts:
@@ -202,18 +205,5 @@ def refresh_submission(db: Session, submission: Submission) -> None:
         if (run := latest_run(d)) and run.status == RunStatus.SUCCEEDED and run.value_count
     ]
     if submission.stage == Stage.RECEIVED and readable and len(done) == len(readable):
-        submission.stage = Stage.EXTRACTED
-        submission.stage_entered_at = datetime.now(UTC)
-        activity.record(
-            db,
-            organisation_id=submission.organisation_id,
-            action="submission.stage_changed",
-            subject_type="submission",
-            subject_id=submission.id,
-            submission_id=submission.id,
-            summary=f"Moved to {workflow.STAGE_LABELS[Stage.EXTRACTED].lower()}",
-            actor_type=ActorType.SYSTEM,
-            actor_label="intake",
-            details={"from_stage": Stage.RECEIVED.value, "to_stage": Stage.EXTRACTED.value},
-        )
+        moves.move_stage(db, submission, Stage.EXTRACTED, actor_label="intake")
     db.flush()

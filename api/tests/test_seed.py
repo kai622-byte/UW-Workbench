@@ -1,33 +1,78 @@
 from __future__ import annotations
 
-from app.enums import Stage
-from app.models import Broker, Building, Insured, Loss, Producer, Submission
-from app.workflow import OPEN_STAGES
+from collections import Counter
+
+from app.enums import OutcomeKind, OutcomeSource, Stage
+from app.models import (
+    Broker,
+    Building,
+    Fact,
+    Insured,
+    Loss,
+    LossPeriod,
+    Outcome,
+    Producer,
+    Submission,
+    VehicleGroup,
+)
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from uw_synth import Dataset
 
 
-def test_seed_loads_the_whole_dataset(db: Session, dataset: Dataset) -> None:
-    def count(model: type) -> int:
-        return db.scalar(select(func.count()).select_from(model)) or 0
+def _count(db: Session, model: type) -> int:
+    return db.scalar(select(func.count()).select_from(model)) or 0
 
-    assert count(Submission) == 50
-    assert count(Insured) == 50
-    assert count(Broker) == len(dataset.brokers)
-    assert count(Producer) == sum(len(b.producers) for b in dataset.brokers)
-    assert count(Building) == sum(
+
+def test_seed_loads_the_whole_dataset(db: Session, dataset: Dataset) -> None:
+    assert _count(db, Submission) == 50 + len(dataset.history)
+    assert _count(db, Insured) == len(dataset.insureds)
+    assert _count(db, Broker) == len(dataset.brokers)
+    assert _count(db, Producer) == sum(len(b.producers) for b in dataset.brokers)
+    assert _count(db, Building) == sum(
         len(x.buildings) for s in dataset.submissions for x in s.locations
     )
-    assert count(Loss) == sum(len(s.losses) for s in dataset.submissions)
+    assert _count(db, Loss) == sum(len(s.losses) for s in dataset.submissions)
+    assert _count(db, VehicleGroup) == sum(len(s.vehicle_groups) for s in dataset.submissions)
+    assert _count(db, LossPeriod) == sum(len(s.loss_periods) for s in dataset.submissions)
 
 
-def test_seeded_stages_and_assignment_are_consistent(db: Session, dataset: Dataset) -> None:
-    submissions = db.scalars(select(Submission)).unique().all()
-    assert {s.stage for s in submissions} <= set(OPEN_STAGES)
-    assert len({s.stage for s in submissions}) == 5
-    for s in submissions:
-        assigned = s.stage in (Stage.TRIAGED, Stage.IN_REVIEW)
-        assert (s.assigned_underwriter_id is not None) == assigned
+def test_the_open_book_stops_at_extracted(db: Session, dataset: Dataset) -> None:
+    """Each later stage seeds itself with its own code (AGENTS.md, "Synthetic data")."""
+    open_book = db.scalars(select(Submission).where(Submission.reference.startswith("SUB-")))
+    rows = list(open_book.unique())
+    assert len(rows) == 50
+    assert {s.stage for s in rows} == {Stage.RECEIVED, Stage.EXTRACTED}
+    assert all(s.assigned_underwriter_id is None for s in rows)
+    for s in rows:
         assert s.received_at <= s.stage_entered_at
         assert s.stage_entered_at.date() <= dataset.as_of
+    # Nothing has been reviewed yet.
+    statuses = set(db.scalars(select(Fact.status).distinct()))
+    assert statuses == {"proposed"}
+
+
+def test_the_triage_fields_are_seeded_with_their_facts(db: Session, dataset: Dataset) -> None:
+    by_reference = {s.reference: s for s in dataset.submissions}
+    for row in db.scalars(select(Submission).where(Submission.reference.startswith("SUB-"))):
+        source = by_reference[row.reference]
+        assert set(row.requested_coverage) == set(source.lines)
+        for line, block in row.requested_coverage.items():
+            assert len(block["governing_state"]) == 2, (row.reference, line)
+    sic_facts = db.scalar(select(func.count()).select_from(Fact).where(Fact.field == "sic_code"))
+    assert sic_facts == sum(1 for s in dataset.submissions for i in dataset.insureds
+                            if i.id == s.insured_id and i.sic_code)  # fmt: skip
+
+
+def test_the_closed_history_carries_its_outcomes(db: Session, dataset: Dataset) -> None:
+    endings = Counter(h.ending for h in dataset.history)
+    stages = Counter(
+        db.scalars(select(Submission.stage).where(Submission.reference.startswith("HIS-")))
+    )
+    assert stages == {Stage(k): v for k, v in endings.items()}
+    outcomes = db.scalars(select(Outcome)).all()
+    assert {o.source for o in outcomes} == {OutcomeSource.SYNTHETIC_HISTORY}
+    quoted = sum(1 for h in dataset.history if h.quoted_on)
+    assert Counter(o.kind for o in outcomes)[OutcomeKind.QUOTED] == quoted
+    # No premium is invented: an outcome holds one only when it was reported.
+    assert all(o.premium is None for o in outcomes)

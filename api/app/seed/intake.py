@@ -1,12 +1,10 @@
 """Seed step: the synthetic book of submissions, as intake would have received them.
 
 The generator (`uw_synth`) invents the outside world: brokers, insureds and what each
-submission package says. This step loads it and adds the workbench's own state: how
-far each submission has got, who it is assigned to, and its history.
-
-It still places submissions at later stages (cleared, triaged, in review) itself. The
-contract step stops the seeded book at "extracted" and gives each stage its own seed
-step that runs that stage's code (AGENTS.md, "Synthetic data").
+submission package says. This step loads it as intake would have left it: received, or
+read and "extracted", with every value proposed and none yet reviewed. The book goes no
+further here: each later stage has its own seed step that runs that stage's own code on
+it (AGENTS.md, "Synthetic data"). The closed history is `history.py`'s.
 """
 
 from __future__ import annotations
@@ -29,31 +27,22 @@ from app.models import (
     LiabilityExposure,
     Location,
     Loss,
+    LossPeriod,
     Producer,
     Submission,
+    VehicleGroup,
 )
 from app.seed.context import SeedContext
 
 SEED_ACTOR = "seed"
 SEED_PROVIDER = "synthetic-seed"
 
-# How far the seeded submissions have got. Later stages need rating results and decisions,
-# which arrive with their milestones.
+# The seeded open book stops at "extracted" (contract section 8): most have been read.
 STAGE_WEIGHTS: list[tuple[Stage, int]] = [
-    (Stage.RECEIVED, 5),
-    (Stage.EXTRACTED, 8),
-    (Stage.CLEARED, 8),
-    (Stage.TRIAGED, 15),
-    (Stage.IN_REVIEW, 14),
+    (Stage.RECEIVED, 1),
+    (Stage.EXTRACTED, 6),
 ]
 _PIPELINE = [stage for stage, _ in STAGE_WEIGHTS]
-
-NOTES = [
-    "Asked the broker for updated roof information on the main building.",
-    "Loss runs look complete for all five years. Reviewing the large loss detail.",
-    "Sprinkler status on the schedule does not match the broker's email. Checking.",
-    "Called the producer; they expect two other markets to quote.",
-]
 
 
 def _address(address: synth.Address) -> dict[str, str]:
@@ -174,11 +163,9 @@ class _Loader:
         offsets = sorted(rng.uniform(0.02, 0.98) * span for _ in range(steps))
         entered = [received_at] + [received_at + timedelta(seconds=int(o)) for o in offsets]
 
+        # Nothing is reviewed or assigned yet: those are later stages' work.
         underwriter = None
-        if steps >= _PIPELINE.index(Stage.TRIAGED):
-            underwriter = rng.choice(self.underwriters)
-        # Facts are reviewed by the time a submission has cleared.
-        reviewed_at = entered[2] if steps >= _PIPELINE.index(Stage.CLEARED) else None
+        reviewed_at = None
 
         submission = Submission(
             id=source.id,
@@ -209,6 +196,7 @@ class _Loader:
                 "legal_name": insured.legal_name,
                 "tax_id": insured.tax_id,
                 "industry_code": insured.industry_code,
+                **({"sic_code": insured.sic_code} if insured.sic_code else {}),
             },
             reviewed_at,
         )
@@ -219,6 +207,44 @@ class _Loader:
             {"effective_date": source.effective_date, "lines": list(source.lines)},
             reviewed_at,
         )
+        coverage = source.requested_coverage.model_dump(mode="json", exclude_none=True)
+        self.fact(
+            submission.id,
+            "submission",
+            submission.id,
+            {
+                f"requested_coverage.{line}.{name}": value
+                for line, block in coverage.items()
+                for name, value in block.items()
+            },
+            reviewed_at,
+        )
+        for group in source.vehicle_groups:
+            vehicle_row = VehicleGroup(
+                organisation_id=self.org_id, submission_id=submission.id, **group.model_dump()
+            )
+            self.db.add(vehicle_row)
+            self.db.flush()
+            self.fact(
+                submission.id,
+                "vehicle_group",
+                vehicle_row.id,
+                {k: v for k, v in group.model_dump().items() if v is not None},
+                reviewed_at,
+            )
+        for period in source.loss_periods:
+            period_row = LossPeriod(
+                organisation_id=self.org_id, submission_id=submission.id, **period.model_dump()
+            )
+            self.db.add(period_row)
+            self.db.flush()
+            self.fact(
+                submission.id,
+                "loss_period",
+                period_row.id,
+                period.model_dump(include={"line", "period_start", "period_end", "carrier"}),
+                reviewed_at,
+            )
 
         for loc in source.locations:
             location = Location(
@@ -263,7 +289,7 @@ class _Loader:
                 submission.id,
                 "loss",
                 loss_row.id,
-                loss.model_dump(include={"date_of_loss", "paid", "reserved", "status"}),
+                loss.model_dump(include={"line", "date_of_loss", "paid", "reserved", "status"}),
                 reviewed_at,
             )
 
@@ -283,28 +309,6 @@ class _Loader:
                 f"Moved to {workflow.STAGE_LABELS[new_stage].lower()}",
                 from_stage=_PIPELINE[index - 1].value,
                 to_stage=new_stage.value,
-            )
-            if new_stage == Stage.TRIAGED and underwriter:
-                self.event(
-                    submission,
-                    entered[index],
-                    "submission.assigned",
-                    f"Assigned to {underwriter.name}",
-                    to_user_id=str(underwriter.id),
-                )
-        if stage == Stage.IN_REVIEW and underwriter and rng.random() < 0.5:
-            when = entered[-1] + (self.now - entered[-1]) * rng.uniform(0.2, 0.9)
-            activity.record(
-                self.db,
-                organisation_id=self.org_id,
-                action="submission.note_added",
-                subject_type="submission",
-                subject_id=submission.id,
-                submission_id=submission.id,
-                summary="Added a note",
-                user=underwriter,
-                details={"seeded": True, "note": rng.choice(NOTES)},
-                occurred_at=when,
             )
 
 

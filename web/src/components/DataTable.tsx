@@ -1,0 +1,363 @@
+/**
+ * The one table every screen uses (AGENTS.md, Web): sorting through the API, a column
+ * chooser, paging, export and saved views. The table's state lives in the address bar
+ * (`useUrlState`), so a view can be bookmarked, shared or saved by name.
+ *
+ * A screen builds its columns with `columnHelper<Row>()`, gets a table from
+ * `useDataTable`, and lays out the pieces it wants: `DataTable`, `ColumnChooser`,
+ * `ExportButton`, `SavedViews`, `Pager`.
+ */
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  columnVisibilityFeature,
+  createColumnHelper,
+  rowSortingFeature,
+  tableFeatures,
+  useTable,
+  type ColumnDef,
+  type ReactTable,
+  type RowData,
+  type SortingState,
+} from "@tanstack/react-table";
+import { ArrowDown, ArrowUp, ArrowUpDown, Columns3, Download, X } from "lucide-react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Notice } from "@/components/ui/marks";
+import { NativeSelect } from "@/components/ui/native-select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { api, type ViewScreen } from "@/lib/api";
+import type { useUrlState } from "@/lib/url-state";
+
+export const dataTableFeatures = tableFeatures({ rowSortingFeature, columnVisibilityFeature });
+type Features = typeof dataTableFeatures;
+export type DataTableInstance<Row extends RowData> = ReactTable<Features, Row>;
+
+/** The column helper for a shared table of `Row`s. Column ids are the API's sort keys. */
+export function columnHelper<Row extends RowData>() {
+  return createColumnHelper<Features, Row>();
+}
+
+type UrlState = ReturnType<typeof useUrlState>;
+
+/** A table whose sort and hidden columns live in the address bar (`sort`, `order`, `hide`). */
+export function useDataTable<Row extends RowData>(options: {
+  columns: ColumnDef<Features, Row, unknown>[];
+  data: Row[];
+  url: UrlState;
+  defaultSort: string;
+}): DataTableInstance<Row> {
+  const { url } = options;
+  const sort = url.get("sort") || options.defaultSort;
+  const order = url.get("order") === "asc" ? "asc" : "desc";
+  const sorting: SortingState = [{ id: sort, desc: order === "desc" }];
+  const hidden = url.get("hide");
+  const columnVisibility = Object.fromEntries(
+    hidden ? hidden.split(",").map((id) => [id, false]) : [],
+  );
+  return useTable({
+    features: dataTableFeatures,
+    columns: options.columns,
+    data: options.data,
+    manualSorting: true,
+    enableSortingRemoval: false,
+    state: { sorting, columnVisibility },
+    onSortingChange: (updater) => {
+      const next = typeof updater === "function" ? updater(sorting) : updater;
+      const first = next[0];
+      // A new sort starts again from the first page.
+      if (first) url.update({ sort: first.id, order: first.desc ? "desc" : "asc", page: "" });
+    },
+    onColumnVisibilityChange: (updater) => {
+      const next = typeof updater === "function" ? updater(columnVisibility) : updater;
+      const ids = Object.entries(next)
+        .filter(([, visible]) => !visible)
+        .map(([id]) => id);
+      url.update({ hide: ids.join(",") });
+    },
+  });
+}
+
+export function DataTable<Row extends RowData>({
+  table,
+  label,
+  error,
+  empty,
+}: {
+  table: DataTableInstance<Row>;
+  /** What the table lists, for screen readers. */
+  label: string;
+  error?: string | null;
+  /** Shown when there are no rows. */
+  empty?: ReactNode;
+}) {
+  const rows = table.getRowModel().rows;
+  return (
+    <div className="rounded-lg border bg-card">
+      <Table aria-label={label}>
+        <TableHeader>
+          {table.getHeaderGroups().map((group) => (
+            <TableRow key={group.id} className="hover:bg-transparent">
+              {group.headers.map((header) => {
+                const sorted = header.column.getIsSorted();
+                const Icon =
+                  sorted === "asc" ? ArrowUp : sorted === "desc" ? ArrowDown : ArrowUpDown;
+                return (
+                  <TableHead
+                    key={header.id}
+                    aria-sort={
+                      sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : undefined
+                    }
+                  >
+                    {header.column.getCanSort() ? (
+                      <button
+                        type="button"
+                        onClick={header.column.getToggleSortingHandler()}
+                        className="-mx-1 inline-flex items-center gap-1 rounded px-1 py-0.5 hover:text-foreground"
+                      >
+                        <table.FlexRender header={header} />
+                        <Icon
+                          aria-hidden
+                          className={sorted ? "size-3.5 text-foreground" : "size-3.5 opacity-40"}
+                        />
+                      </button>
+                    ) : (
+                      <table.FlexRender header={header} />
+                    )}
+                  </TableHead>
+                );
+              })}
+            </TableRow>
+          ))}
+        </TableHeader>
+        <TableBody>
+          {rows.map((row) => (
+            <TableRow key={row.id}>
+              {row.getVisibleCells().map((cell) => (
+                <TableCell key={cell.id}>
+                  <table.FlexRender cell={cell} />
+                </TableCell>
+              ))}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      {error && (
+        <Notice kind="failed" role="alert" className="justify-center p-6">
+          {error}
+        </Notice>
+      )}
+      {!error && rows.length === 0 && empty && (
+        <p className="p-6 text-center text-muted-foreground">{empty}</p>
+      )}
+    </div>
+  );
+}
+
+/** Which columns show. Hidden columns are remembered in the address and in saved views. */
+export function ColumnChooser<Row extends RowData>({ table }: { table: DataTableInstance<Row> }) {
+  const columns = table.getAllLeafColumns().filter((column) => column.getCanHide());
+  return (
+    <details className="relative">
+      <summary className="inline-flex h-8 cursor-pointer list-none items-center gap-2 rounded-md border bg-card px-3 text-xs hover:bg-accent">
+        <Columns3 aria-hidden className="size-4" />
+        Columns
+      </summary>
+      <fieldset className="absolute right-0 z-10 mt-1 w-56 space-y-1 rounded-md border bg-card p-3 animate-enter">
+        <legend className="sr-only">Columns to show</legend>
+        {columns.map((column) => {
+          const header = column.columnDef.header;
+          const name = typeof header === "string" ? header : column.id;
+          return (
+            <label key={column.id} className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={column.getIsVisible()}
+                onChange={column.getToggleVisibilityHandler()}
+                className="accent-foreground"
+              />
+              {name}
+            </label>
+          );
+        })}
+      </fieldset>
+    </details>
+  );
+}
+
+/** Downloads every row that matches the current filters as a CSV file. */
+export function ExportButton({
+  filename,
+  load,
+}: {
+  filename: string;
+  /** The rows to write, first the header row. */
+  load: () => Promise<string[][]>;
+}) {
+  const run = useMutation({
+    mutationFn: async () => {
+      const rows = await load();
+      const text = rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+      link.download = filename;
+      link.click();
+      URL.revokeObjectURL(link.href);
+    },
+  });
+  return (
+    <span className="inline-flex items-center gap-2">
+      <Button variant="outline" size="sm" onClick={() => run.mutate()} disabled={run.isPending}>
+        <Download aria-hidden />
+        Export
+      </Button>
+      {run.error && (
+        <Notice kind="failed" role="alert">
+          Could not export: {run.error.message}
+        </Notice>
+      )}
+    </span>
+  );
+}
+
+function csvCell(value: string): string {
+  return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+}
+
+/** The person's own saved views of this screen: apply one, save the current one, delete. */
+export function SavedViews({ screen, url }: { screen: ViewScreen; url: UrlState }) {
+  const queryClient = useQueryClient();
+  const views = useQuery({ queryKey: ["views", screen], queryFn: () => api.views(screen) });
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["views", screen] });
+  const [naming, setNaming] = useState(false);
+  const [name, setName] = useState("");
+  const save = useMutation({
+    mutationFn: () => api.saveView(screen, name.trim(), viewState(url.all())),
+    onSuccess: () => {
+      setNaming(false);
+      setName("");
+      void refresh();
+    },
+  });
+  const remove = useMutation({ mutationFn: api.deleteView, onSuccess: () => void refresh() });
+  const current = views.data?.find((view) => sameState(view.state, viewState(url.all())));
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (name.trim()) save.mutate();
+  }
+
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <NativeSelect
+        aria-label="Saved views"
+        value={current?.id ?? ""}
+        onChange={(event) => {
+          const view = views.data?.find((v) => v.id === event.target.value);
+          if (view) url.replace(view.state);
+        }}
+      >
+        <option value="">{views.data?.length ? "Saved views" : "No saved views"}</option>
+        {views.data?.map((view) => (
+          <option key={view.id} value={view.id}>
+            {view.name}
+          </option>
+        ))}
+      </NativeSelect>
+      {current && (
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => remove.mutate(current.id)}
+          disabled={remove.isPending}
+        >
+          <X aria-hidden />
+          Delete view
+        </Button>
+      )}
+      {naming ? (
+        <form onSubmit={submit} className="inline-flex items-center gap-2">
+          <Input
+            aria-label="Name of the view"
+            placeholder="Name of the view"
+            className="h-8 w-44"
+            value={name}
+            autoFocus
+            onChange={(event) => setName(event.target.value)}
+          />
+          <Button type="submit" variant="outline" size="sm" disabled={!name.trim() || save.isPending}>
+            Save
+          </Button>
+          <Button type="button" variant="ghost" size="sm" onClick={() => setNaming(false)}>
+            Cancel
+          </Button>
+        </form>
+      ) : (
+        <Button variant="ghost" size="sm" onClick={() => setNaming(true)}>
+          Save this view
+        </Button>
+      )}
+      {(save.error ?? remove.error) && (
+        <Notice kind="failed" role="alert">
+          {(save.error ?? remove.error)?.message}
+        </Notice>
+      )}
+    </span>
+  );
+}
+
+/** What a view keeps: everything but the page, which belongs to the moment, not the view. */
+function viewState(state: Record<string, string>): Record<string, string> {
+  const { page: _page, ...kept } = state;
+  void _page;
+  return kept;
+}
+
+function sameState(a: Record<string, string>, b: Record<string, string>): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  return [...keys].every((key) => (a[key] ?? "") === (b[key] ?? ""));
+}
+
+/** Previous and next pages, with where this page sits in the whole. */
+export function Pager({
+  page,
+  pageSize,
+  total,
+  onPage,
+}: {
+  page: number;
+  pageSize: number;
+  total: number;
+  onPage: (page: number) => void;
+}) {
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  // The list may have shrunk under a page that no longer exists: go to the last one.
+  useEffect(() => {
+    if (page > pages) onPage(pages);
+  }, [page, pages, onPage]);
+  if (pages === 1) return null;
+  const first = (page - 1) * pageSize + 1;
+  const last = Math.min(total, page * pageSize);
+  return (
+    <nav aria-label="Pages" className="flex items-center justify-end gap-2 text-muted-foreground">
+      <span className="tabular-nums">
+        {first} to {last} of {total}
+      </span>
+      <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => onPage(page - 1)}>
+        Previous
+      </Button>
+      <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => onPage(page + 1)}>
+        Next
+      </Button>
+    </nav>
+  );
+}

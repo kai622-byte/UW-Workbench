@@ -11,13 +11,14 @@ READ = P.SUBMISSION_READ
 ROWS = [
     ("GET", "/api/submissions", READ, EVERYONE),
     ("GET", "/api/submissions/filters", READ, EVERYONE),
+    ("GET", "/api/submissions/tabs", READ, EVERYONE),
     ("GET", "/api/submissions/{submission_id}", READ, EVERYONE),
     ("GET", "/api/submissions/{submission_id}/activity", READ, EVERYONE),
     (
         "POST",
         "/api/submissions/{submission_id}/assign",
         P.SUBMISSION_ASSIGN,
-        {R.UNDERWRITING_MANAGER},
+        {R.UNDERWRITING_MANAGER, R.CONFIGURATION_OWNER},
         ("assign", False),
     ),
     (
@@ -31,7 +32,7 @@ ROWS = [
         "POST",
         "/api/submissions/{submission_id}/notes",
         P.SUBMISSION_NOTE,
-        WORKERS,
+        WORKERS | {R.CONFIGURATION_OWNER},
         ("add_note", True),
     ),
 ]

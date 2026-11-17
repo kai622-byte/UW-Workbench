@@ -53,8 +53,20 @@ CONSTRUCTION_CODES = {
     "modified_fire_resistive": "MFR",
     "fire_resistive": "FRS",
 }
-LINE_NAMES = {"property": "Property", "general_liability": "General Liability"}
-LINE_CODES = {"property": "PROP", "general_liability": "GL"}
+LINE_NAMES = {
+    "general_liability": "General Liability",
+    "commercial_auto": "Commercial Auto",
+    "workers_compensation": "Workers Compensation",
+    "excess": "Excess Liability",
+    "property": "Property",
+}
+LINE_CODES = {
+    "general_liability": "GL",
+    "commercial_auto": "AUTO",
+    "workers_compensation": "WC",
+    "excess": "XS",
+    "property": "PROP",
+}
 STATUS_NAMES = {"open": "Open", "closed": "Closed", "reopened": "Reopened"}
 STATUS_CAPS = {"open": "OPEN", "closed": "CLOSED", "reopened": "REOPENED"}
 STATUS_LETTERS = {"open": "O", "closed": "C", "reopened": "R"}

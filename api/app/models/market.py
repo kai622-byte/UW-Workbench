@@ -55,6 +55,10 @@ class Insured(Base, IdMixin, TenantMixin, TimestampMixin, AddressMixin):
     dba: Mapped[str | None] = mapped_column(String(300))
     tax_id: Mapped[str | None] = mapped_column(String(20), index=True)
     industry_code: Mapped[str | None] = mapped_column(String(10))  # NAICS
+    # The SIC code as given; it decides the industry type (contract P6).
+    sic_code: Mapped[str | None] = mapped_column(String(4), index=True)
+    # Set at clearance when this record is an insured the workbench already knows.
+    same_as_insured_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("insured.id"))
     industry_description: Mapped[str | None] = mapped_column(String(300))
     year_established: Mapped[int | None] = mapped_column(Integer)
     annual_revenue: Mapped[Decimal | None] = mapped_column(Numeric(16, 2))

@@ -18,7 +18,7 @@ from app.extraction import fields
 from app.extraction.interface import StoredDocument
 from app.intake.checks import CheckedValue, Finding
 
-EMAIL_PROMPT_VERSION = "email-read-2"
+EMAIL_PROMPT_VERSION = "email-read-3"  # five lines of business
 CLASSIFY_PROMPT_VERSION = "document-classify-1"
 JUDGE_PROMPT_VERSION = "judge-critical-1"
 

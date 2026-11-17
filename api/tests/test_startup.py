@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from datetime import date
 
 import pytest
 from app import storage
@@ -13,6 +14,7 @@ from app.models import ActivityEvent, InboundEmail
 from azure.identity import ManagedIdentityCredential
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
+from uw_evals.dataset import SampleInbox
 
 
 def test_the_sample_inbox_is_stored_once_and_waits_to_be_worked(db: Session) -> None:
@@ -21,8 +23,10 @@ def test_the_sample_inbox_is_stored_once_and_waits_to_be_worked(db: Session) -> 
     assert len(emails) == 9
     assert {e.status for e in emails} == {EmailStatus.RECEIVED}
     assert {e.kind for e in emails} == {EmailKind.UNKNOWN}
-    # Eight submissions of three documents; one loss run arrives in a later reply.
-    assert sum(len(e.documents) for e in emails) == 8 * 3
+    # The submissions' applications and loss runs, and a statement of values for each
+    # with property; one loss run arrives in a later reply.
+    inbox = SampleInbox(date.today())
+    assert sum(len(e.documents) for e in emails) == sum(len(e.documents) for e in inbox.emails)
     # Stored by the system, not by a person.
     assert (
         db.scalar(

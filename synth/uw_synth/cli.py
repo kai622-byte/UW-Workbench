@@ -36,10 +36,25 @@ if __name__ == "__main__":
     main()
 
 
-def sample_inbox(dataset: Dataset, start: int, end: int | None = None) -> list[RenderedEmail]:
-    """Broker emails for the submissions from `start` on: mostly complete packages, plus
-    one with late loss runs, one carrying two submissions and one that is not a submission."""
-    fresh = list(dataset.submissions[start:end])
+SAMPLE_SIZE = 8
+
+
+def sample_inbox(
+    dataset: Dataset, start: int, end: int | None = None, size: int = SAMPLE_SIZE
+) -> list[RenderedEmail]:
+    """Broker emails for `size` submissions from `start` on: mostly complete packages, plus
+    one with late loss runs, one carrying two submissions and one that is not a submission.
+
+    By email come only lines the built-in reader reads: general liability, excess and
+    property; commercial auto and workers compensation arrive as outside deliveries. Of
+    those, the sample takes the first three with property (full packages) and fills up
+    with the first of the rest, in the book's order."""
+    readable = {"general_liability", "excess", "property"}
+    eligible = [s for s in dataset.submissions[start:end] if set(s.lines) <= readable]
+    with_property = [s for s in eligible if "property" in s.lines][:3]
+    others = [s for s in eligible if s not in with_property][: max(0, size - len(with_property))]
+    chosen = {s.id for s in [*with_property, *others]}
+    fresh = [s for s in eligible if s.id in chosen]
     emails: list[RenderedEmail] = []
     # Two from the same broker travel in one email, if there are two.
     pair = next(
@@ -55,7 +70,10 @@ def sample_inbox(dataset: Dataset, start: int, end: int | None = None) -> list[R
         emails.append(render_combined(dataset, *pair))
         fresh = [s for s in fresh if s not in pair]
     if len(fresh) >= 2:
-        late = fresh.pop()
+        # The loss runs that come later belong to a full package: property, with claims.
+        full = [s for s in fresh if "property" in s.lines and s.losses]
+        late = full[-1] if full else fresh[-1]
+        fresh.remove(late)
         emails.extend(render_late_loss_run(dataset, late))
     emails.extend(render_email(dataset, submission) for submission in fresh)
     emails.append(render_unrelated(dataset))

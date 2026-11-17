@@ -1,22 +1,23 @@
 """Turn checked values into the submission's records and their facts.
 
 The typed tables (insured, building, loss...) take the value; a fact for the
-same record and field says which document, page and quote it came from and
-which provider and version read it. Everything written here is proposed until
-a person confirms it.
+same record and field says where it came from: a document's reading (the page and
+quote, and the provider and version that read it) or an outside delivery (the
+product and version that sent it). Both land here through the same writer
+(plan section 9a). Everything written here is proposed until a person confirms it.
 """
 
 from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, field
-from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.enums import DocumentType, FactSource, FactStatus
+from app import facts
+from app.enums import DocumentType, FactSource, FactStatus, Line
 from app.extraction import fields
 from app.intake.checks import CheckedValue, Finding
 from app.models import (
@@ -24,10 +25,13 @@ from app.models import (
     Document,
     ExtractionRun,
     Fact,
+    IngestionDelivery,
     LiabilityExposure,
     Location,
     Loss,
+    LossPeriod,
     Submission,
+    VehicleGroup,
 )
 
 DOCUMENT_LABELS = {
@@ -35,6 +39,50 @@ DOCUMENT_LABELS = {
     DocumentType.STATEMENT_OF_VALUES: "the statement of values",
     DocumentType.LOSS_RUN: "the loss run",
 }
+
+
+@dataclass(frozen=True)
+class Source:
+    """Where a batch of values came from: a document's reading or an outside delivery."""
+
+    kind: FactSource  # DOCUMENT or DELIVERY
+    provider: str
+    provider_version: str | None
+    # How a conflict note names it: "the application (acme.pdf)", "Ingestor 2.1".
+    label: str
+    document: Document | None = None
+    run: ExtractionRun | None = None
+    delivery: IngestionDelivery | None = None
+
+    @classmethod
+    def reading(cls, document: Document, run: ExtractionRun) -> Source:
+        name = DOCUMENT_LABELS.get(document.type, document.filename)
+        return cls(
+            FactSource.DOCUMENT,
+            run.provider,
+            run.provider_version,
+            f"{name.capitalize()} ({document.filename})",
+            document=document,
+            run=run,
+        )
+
+    @classmethod
+    def delivered(cls, delivery: IngestionDelivery, document: Document | None = None) -> Source:
+        version = f" {delivery.product_version}" if delivery.product_version else ""
+        return cls(
+            FactSource.DELIVERY,
+            delivery.product,
+            delivery.product_version,
+            f"{delivery.product}{version} (delivery {delivery.external_id})",
+            document=document,
+            delivery=delivery,
+        )
+
+    def same_as(self, fact: Fact) -> bool:
+        """Whether `fact` came from this same document or delivery."""
+        if self.kind == FactSource.DELIVERY and self.delivery is not None:
+            return fact.delivery_id == self.delivery.id
+        return self.document is not None and fact.document_id == self.document.id
 
 
 @dataclass
@@ -47,13 +95,10 @@ class Applied:
 
 
 class _Writer:
-    def __init__(
-        self, db: Session, submission: Submission, document: Document, run: ExtractionRun
-    ) -> None:
+    def __init__(self, db: Session, submission: Submission, source: Source) -> None:
         self.db = db
         self.submission = submission
-        self.document = document
-        self.run = run
+        self.source = source
         self.result = Applied()
 
     def write(
@@ -76,11 +121,11 @@ class _Writer:
             )
         )
         if existing is not None:
-            # A proposed value from this document's earlier run, or one that did not come
-            # from a document at all (the email, the seed), gives way to this reading.
+            # A proposed value from this same document or delivery, or one that came from
+            # neither (the email, the seed), gives way to this one.
             replaceable = existing.status == FactStatus.PROPOSED and (
-                existing.document_id == self.document.id
-                or existing.source_type != FactSource.DOCUMENT
+                self.source.same_as(existing)
+                or existing.source_type not in (FactSource.DOCUMENT, FactSource.DELIVERY)
             )
             if not replaceable:
                 if fields.same(checked.path.spec, existing.value, value):
@@ -88,11 +133,14 @@ class _Writer:
                 else:
                     # Another document, or a person, already said something else. Keep
                     # that, and tell the reviewer what this document says.
-                    source = DOCUMENT_LABELS.get(self.document.type, self.document.filename)
-                    note = f"{source.capitalize()} ({self.document.filename}) says {value}"
+                    note = f"{self.source.label} says {value}"
                     if note not in existing.flags:
                         existing.flags = [*existing.flags, note]
                     self.result.conflicts += 1
+                    if self.source.kind == FactSource.DELIVERY:
+                        # Documents' disagreements are found by the checks across them;
+                        # a delivery's are raised here, for a person to settle.
+                        _delivery_conflict(self.submission, checked.path.text, note)
                 return False
             fact = existing
             self.result.updated += 1
@@ -107,15 +155,16 @@ class _Writer:
             self.db.add(fact)
             self.result.created += 1
         fact.value = value
-        fact.source_type = FactSource.DOCUMENT
+        fact.source_type = self.source.kind
         fact.source_user_id = None
-        fact.document_id = self.document.id
+        fact.document_id = self.source.document.id if self.source.document else None
+        fact.delivery_id = self.source.delivery.id if self.source.delivery else None
         fact.page = checked.raw.page
         fact.cell = checked.raw.cell
         fact.quote = checked.raw.quote
-        fact.provider = self.run.provider
-        fact.provider_version = self.run.provider_version
-        fact.extraction_run_id = self.run.id
+        fact.provider = self.source.provider
+        fact.provider_version = self.source.provider_version
+        fact.extraction_run_id = self.source.run.id if self.source.run else None
         fact.source_path = checked.path.text
         fact.evidence = checked.evidence
         fact.flags = list(checked.flags)
@@ -163,11 +212,10 @@ def _location(w: _Writer, number: int, address: dict[str, CheckedValue]) -> Loca
 def apply(
     db: Session,
     submission: Submission,
-    document: Document,
-    run: ExtractionRun,
+    source: Source,
     values: list[CheckedValue],
 ) -> Applied:
-    w = _Writer(db, submission, document, run)
+    w = _Writer(db, submission, source)
 
     for checked in values:
         group, name = checked.path.group, checked.path.spec.name
@@ -175,13 +223,20 @@ def apply(
             w.write(submission.insured, "insured", name, name, checked)
         elif group is fields.SUBMISSION:
             w.write(submission, "submission", name, name, checked)
-        elif group in (fields.COVERAGE_PROPERTY, fields.COVERAGE_LIABILITY):
+        elif group.prefix == "custom" or group.prefix.startswith("custom."):
+            # An added field: its value lives in custom_values, its fact on the submission.
+            if w.write(submission, "submission", None, checked.path.text, checked):
+                facts.set_custom_value(submission, checked.path.text, checked.value)
+        elif group in fields.COVERAGE_GROUPS:
             line = group.prefix.split(".", 1)[1]
             fact_field = f"requested_coverage.{line}.{name}"
             if w.write(submission, "submission", None, fact_field, checked):
                 coverage = {k: dict(v) for k, v in (submission.requested_coverage or {}).items()}
                 coverage.setdefault(line, {})[name] = fields.to_json(checked.value)
                 submission.requested_coverage = coverage
+                # Asking for an excess limit puts the excess line on the submission.
+                if group is fields.COVERAGE_EXCESS and name == "limit":
+                    _add_line(submission, Line.EXCESS)
 
     for index, item in _grouped(values, "locations").items():
         number = item["number"].value if "number" in item else index + 1
@@ -274,13 +329,12 @@ def apply(
             )
         )
         if loss is None:
+            # Paid and reserved stay empty until a value is read: missing is not zero.
             loss = Loss(
                 id=uuid.uuid4(),
                 organisation_id=submission.organisation_id,
                 submission_id=submission.id,
                 claim_number=number.value,
-                paid=Decimal(0),
-                reserved=Decimal(0),
             )
             db.add(loss)
             db.flush()
@@ -293,5 +347,99 @@ def apply(
         if loss.policy_period_start is not None:
             loss.policy_year = loss.policy_period_start.year
 
+    for index, item in _grouped(values, "loss_periods").items():
+        if "line" not in item or "period_start" not in item or "period_end" not in item:
+            w.skip(
+                "loss_period_incomplete",
+                f"Policy period {index + 1} has no line, start or end and was not stored",
+                [v.path.text for v in item.values()],
+            )
+            continue
+        period = db.scalar(
+            select(LossPeriod).where(
+                LossPeriod.submission_id == submission.id,
+                LossPeriod.line == item["line"].value,
+                LossPeriod.period_start == item["period_start"].value,
+            )
+        )
+        if period is None:
+            period = LossPeriod(
+                organisation_id=submission.organisation_id,
+                submission_id=submission.id,
+                line=item["line"].value,
+                period_start=item["period_start"].value,
+                period_end=item["period_end"].value,
+            )
+            db.add(period)
+            db.flush()
+        for name, checked in item.items():
+            w.write(period, "loss_period", name, name, checked)
+
+    for index, item in _grouped(values, "vehicles").items():
+        if "vehicle_type" not in item or "count" not in item:
+            w.skip(
+                "vehicles_incomplete",
+                f"Vehicle group {index + 1} has no type or count and was not stored",
+                [v.path.text for v in item.values()],
+            )
+            continue
+        kind = item["vehicle_type"].value
+        size = item["truck_size"].value if "truck_size" in item else None
+        if size is not None and kind != "trucks_tractors_trailers":
+            w.skip(
+                "truck_size_not_a_truck",
+                f"Vehicle group {index + 1} gives a truck size for {kind.replace('_', ' ')}",
+                [item["truck_size"].path.text],
+            )
+            continue
+        if item["count"].value < 1:
+            w.skip(
+                "vehicle_count_not_positive",
+                f"Vehicle group {index + 1} has a count of {item['count'].value}",
+                [item["count"].path.text],
+            )
+            continue
+        radius = item["radius"].value if "radius" in item else None
+        group_row = db.scalar(
+            select(VehicleGroup).where(
+                VehicleGroup.submission_id == submission.id,
+                VehicleGroup.vehicle_type == kind,
+                VehicleGroup.truck_size.is_(None)
+                if size is None
+                else VehicleGroup.truck_size == size,
+                VehicleGroup.radius.is_(None) if radius is None else VehicleGroup.radius == radius,
+            )
+        )
+        if group_row is None:
+            group_row = VehicleGroup(
+                organisation_id=submission.organisation_id,
+                submission_id=submission.id,
+                vehicle_type=kind,
+                truck_size=size,
+                radius=radius,
+                count=item["count"].value,
+            )
+            db.add(group_row)
+            db.flush()
+        for name, checked in item.items():
+            w.write(group_row, "vehicle_group", name, name, checked)
+
     db.flush()
     return w.result
+
+
+def _delivery_conflict(submission: Submission, path: str, note: str) -> None:
+    item = {
+        "code": "delivery_conflict",
+        "severity": "warning",
+        "message": f"{path}: {note}, which differs from the value already held",
+        "fields": [path],
+    }
+    if item not in submission.attention:
+        submission.attention = [*submission.attention, item]
+
+
+def _add_line(submission: Submission, line: Line) -> None:
+    if line.value not in submission.lines:
+        order = [x.value for x in Line]
+        submission.lines = sorted([*submission.lines, line.value], key=order.index)

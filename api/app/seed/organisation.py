@@ -12,16 +12,21 @@ from app.models import AuthorityLimit, Organisation, Role, User, UserRole
 ORGANISATION = ("Quillfeather Insurance Company", "quillfeather")
 EMAIL_DOMAIN = "quillfeather.example"
 
+# Titles are data (contract C4): a role is known by its key; its name may change.
 ROLES: list[tuple[RoleKey, str, str]] = [
     (RoleKey.UNDERWRITER, "Underwriter",
-     "Works the ranked queue, reviews the risk, prices, quotes or declines"),
+     "Works the ranked queue, reviews the risk, declines or hands off ready for rating"),
     (RoleKey.UNDERWRITING_ASSISTANT, "Underwriting assistant",
      "Resolves intake and clearance exceptions, chases missing information"),
     (RoleKey.UNDERWRITING_MANAGER, "Underwriting manager",
-     "Approves referrals, sets appetite and portfolio targets, watches the book"),
+     "Assigns work, re-scores, sends on a submission that needs information"),
     (RoleKey.PRICING_ACTUARY, "Pricing actuary",
-     "Reviews rating results and rate adequacy, owns the mapping to the rating system"),
-    (RoleKey.ADMINISTRATOR, "Administrator", "Users, authority limits, data connections"),
+     "Reads the book, the profitability table and the outcomes"),
+    (RoleKey.ADMINISTRATOR, "Administrator", "Users and connections"),
+    (RoleKey.CONFIGURATION_OWNER, "Chief underwriting officer",
+     "Owns the appetite guide, endorsement rules, score settings and targets; submits changes"),
+    (RoleKey.CONFIGURATION_APPROVER, "Head of the profit centre",
+     "Approves or returns the changes the configuration owner submits"),
 ]  # fmt: skip
 
 # (name, title, role, authority: max insured value, max liability limit, max premium)
@@ -35,6 +40,8 @@ USERS: list[tuple[str, str, RoleKey, tuple[int, int, int] | None]] = [
      (50_000_000, 5_000_000, 1_000_000)),
     ("Ignatius Bello", "Pricing Actuary", RoleKey.PRICING_ACTUARY, None),
     ("Rowan Castellane", "Administrator", RoleKey.ADMINISTRATOR, None),
+    ("Margarethe Oyelaran", "Chief Underwriting Officer", RoleKey.CONFIGURATION_OWNER, None),
+    ("Silas Thorvaldsen", "Head of the Profit Centre", RoleKey.CONFIGURATION_APPROVER, None),
 ]  # fmt: skip
 
 

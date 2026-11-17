@@ -65,7 +65,9 @@ def _one(kind: str, layout: str | None = None, claims: int = 0) -> RenderedDocum
 
 
 def test_the_set_covers_every_layout_and_is_the_same_every_time() -> None:
-    assert len(TEST_SET.documents) == 72
+    # An application and a loss run each, and a statement of values for property.
+    with_property = sum(1 for s in TEST_SET.dataset.submissions if "property" in s.lines)
+    assert len(TEST_SET.documents) == 2 * 24 + with_property
     layouts = {(d.kind, d.layout) for d in TEST_SET.documents}
     assert len(layouts) == 2 + 3 + 4
     again = dataset.build()
@@ -159,7 +161,7 @@ def test_the_placeholder_is_measured_and_reads_nothing() -> None:
     scores = report.run_provider(TEST_SET, "in-house")
     assert all(s.measured for s in scores)
     total = report._sum(scores)
-    assert total.labelled > 2500
+    assert total.labelled > 1500
     assert (total.correct, total.missing) == (0, total.labelled)
 
 
@@ -186,7 +188,8 @@ def test_with_no_model_and_no_recordings_nothing_is_guessed(
     assert "No recorded response" in markdown
     assert "| in-house | Application | 3 of 3 |" in markdown and "| 0.0% |" in markdown
     assert "## Per field: in-house" in markdown and "## Per field: builtin" not in markdown
-    assert "Document classification | 0 of 9 |  | not measured" in markdown
+    three = dataset.build(count=3)
+    assert f"Document classification | 0 of {len(three.documents)} |  | not measured" in markdown
 
 
 def test_the_report_lists_accuracy_per_field_per_provider(
@@ -210,5 +213,5 @@ def test_the_report_lists_accuracy_per_field_per_provider(
     assert "| pdf_table |" in markdown and "| xlsx_block |" in markdown
     assert "Provider version: `1.0.0+answer-key-stand-in`" in markdown
     classification = next(s for s in result.steps if s.name == "Document classification")
-    assert classification.correct == classification.total == 72
+    assert classification.correct == classification.total == len(TEST_SET.documents)
     assert '"claims[].status"' in report.to_json(result)

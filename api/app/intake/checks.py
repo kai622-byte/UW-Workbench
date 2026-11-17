@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from decimal import Decimal
 from typing import Any, Literal
@@ -66,15 +67,22 @@ def _digits(text: str) -> str:
 class _Evidence:
     """Looks up quoted evidence in a document's pages or cells."""
 
-    def __init__(self, document: StoredDocument) -> None:
+    def __init__(self, document: StoredDocument | None) -> None:
         self._document = document
-        self._pages = {page.number: _squash(page.text) for page in document.pages}
-        self._workbook = sheets.open_workbook(document.data) if document.is_spreadsheet else None
+        self._pages = (
+            {page.number: _squash(page.text) for page in document.pages} if document else {}
+        )
+        self._workbook = (
+            sheets.open_workbook(document.data) if document and document.is_spreadsheet else None
+        )
 
     def verify(self, value: ExtractedValue) -> Evidence:
         quote = (value.quote or "").strip()
         if not quote or (value.page is None and value.cell is None):
             return Evidence.UNEVIDENCED
+        if self._document is None:
+            # A delivered value that cites a page of a document that was not delivered.
+            return Evidence.NOT_FOUND
         if value.cell is not None:
             if self._workbook is None:
                 return Evidence.NOT_FOUND
@@ -96,15 +104,26 @@ def _quote_shows_number(value: Decimal | int, quote: str) -> bool:
 
 
 def check_result(
-    document: StoredDocument, kind: DocumentType, result: ExtractionResult
+    document: StoredDocument | None,
+    kind: DocumentType | None,
+    result: ExtractionResult,
+    custom: Callable[[str], Path | None] | None = None,
 ) -> tuple[list[CheckedValue], list[Finding]]:
-    """Validate one provider result. Returns the usable values and what was found wrong."""
+    """Validate one provider result. Returns the usable values and what was found wrong.
+
+    For a document's reading, `document` is the file and `kind` its type, which limits the
+    fields it may fill. For an outside delivery's values, both may be None: every field of
+    the schema is then allowed, and a value with no page or quote is unevidenced.
+    `custom` resolves an added field's path (``custom.<key>``) to its schema path, so a
+    delivery can supply the fields the configuration owner added."""
     findings: list[Finding] = []
     checked: dict[str, CheckedValue] = {}
     evidence = _Evidence(document)
 
     for raw in result.values:
         path = fields.parse_path(raw.field, kind)
+        if path is None and custom is not None and raw.field.startswith("custom."):
+            path = custom(raw.field)
         if path is None:
             findings.append(
                 Finding(
@@ -198,9 +217,11 @@ def check_result(
 
     if not values:
         return values, findings
-    if kind == DocumentType.LOSS_RUN:
+    # A delivery has no document type: it gets the checks for whatever it carries.
+    prefixes = {v.path.group.prefix for v in values}
+    if kind == DocumentType.LOSS_RUN or (kind is None and prefixes & {"claims", "loss_run"}):
         findings.extend(_loss_run(values))
-    elif kind == DocumentType.STATEMENT_OF_VALUES:
+    if kind == DocumentType.STATEMENT_OF_VALUES or (kind is None and prefixes & {"sov"}):
         findings.extend(_statement_of_values(values))
 
     # A finding about particular fields is also a flag on each of them.
@@ -265,16 +286,31 @@ def _loss_run(values: list[CheckedValue]) -> list[Finding]:
             )
         )
 
-    paid = sum((c.get("paid", Decimal(0)) for c in claims.values()), Decimal(0))
-    reserved = sum((c.get("reserved", Decimal(0)) for c in claims.values()), Decimal(0))
+    # A claim with no paid or reserved amount makes that total unknown: missing is not zero.
+    paid_known = all(c.get("paid") is not None for c in claims.values())
+    reserved_known = all(c.get("reserved") is not None for c in claims.values())
+    paid = sum((c["paid"] for c in claims.values() if c.get("paid") is not None), Decimal(0))
+    reserved = sum(
+        (c["reserved"] for c in claims.values() if c.get("reserved") is not None), Decimal(0)
+    )
     comparisons = [
-        ("total_paid", "paid", paid),
-        ("total_reserved", "reserved", reserved),
-        ("total_incurred", "incurred", paid + reserved),
+        ("total_paid", "paid", paid, paid_known),
+        ("total_reserved", "reserved", reserved, reserved_known),
+        ("total_incurred", "incurred", paid + reserved, paid_known and reserved_known),
     ]
-    for name, word, added in comparisons:
+    for name, word, added, known in comparisons:
         total = stated.get(name)
-        if total is not None and total != added:
+        if total is not None and not known:
+            findings.append(
+                Finding(
+                    "cannot_reconcile",
+                    "warning",
+                    f"A claim has no {word if word != 'incurred' else 'paid or reserved'}"
+                    f" amount, so the stated total {word} cannot be reconciled",
+                    [f"loss_run.{name}"],
+                )
+            )
+        elif total is not None and total != added:
             findings.append(
                 Finding(
                     "totals_disagree",
@@ -294,7 +330,7 @@ def _loss_run(values: list[CheckedValue]) -> list[Finding]:
                 ["loss_run.claim_count"],
             )
         )
-    if not any(name in stated for name, _, _ in comparisons):
+    if not any(name in stated for name, _, _, _ in comparisons):
         findings.append(
             Finding(
                 "no_stated_totals",
@@ -309,7 +345,22 @@ def _statement_of_values(values: list[CheckedValue]) -> list[Finding]:
     buildings = _items(values, "buildings")
     stated = _single(values, "sov").get("total_insured_value")
     parts = ("building_value", "contents_value", "business_income_value")
-    added = sum((b.get(name, Decimal(0)) for b in buildings.values() for name in parts), Decimal(0))
+    known = all(b.get(name) is not None for b in buildings.values() for name in parts)
+    added = sum(
+        (b[name] for b in buildings.values() for name in parts if b.get(name) is not None),
+        Decimal(0),
+    )
+    if stated is not None and not known:
+        # Missing is not zero: a building without a value makes the total unknown.
+        return [
+            Finding(
+                "cannot_reconcile",
+                "warning",
+                "A building has no building, contents or business income value, so the stated "
+                "total cannot be reconciled",
+                ["sov.total_insured_value"],
+            )
+        ]
     if stated is None:
         return [
             Finding(

@@ -1,4 +1,4 @@
-/** Pieces every stage's panels on the submission page use. */
+/** Pieces every stage's topics in the submission file use. */
 
 import { ArrowLeft } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
@@ -23,6 +23,47 @@ export interface PanelQuery {
 
 /** A panel, and the queries it reads (so the page can start them all at once). */
 export type Panel = ComponentType<PanelProps> & { queries?: (id: string) => PanelQuery[] };
+
+/**
+ * A topic down the side of the submission file. Its key is its place in the address
+ * (`?topic=premises`). A topic with nothing for this submission is shown greyed and
+ * cannot be opened; one that needs attention carries the waiting mark and says why.
+ */
+export interface Topic {
+  key: string;
+  label: string;
+  content: Panel;
+  /** Whether this submission has anything for the topic. Defaults to yes. */
+  hasData?: (submission: SubmissionDetail) => boolean;
+  /** Why the topic needs a person's attention now, or null. */
+  attention?: (submission: SubmissionDetail) => string | null;
+}
+
+/** A card on the overview. `shows` leaves it out for a submission it does not apply to. */
+export interface OverviewCard {
+  key: string;
+  card: Panel;
+  shows?: (submission: SubmissionDetail) => boolean;
+}
+
+/**
+ * A registry keyed by `key`: a later entry with the same key replaces the earlier one in
+ * its place. A lane's topic thereby takes over a display-only one with one line.
+ */
+export function byKey<T extends { key: string }>(entries: T[]): T[] {
+  const result: T[] = [];
+  const index = new Map<string, number>();
+  for (const entry of entries) {
+    const at = index.get(entry.key);
+    if (at === undefined) {
+      index.set(entry.key, result.length);
+      result.push(entry);
+    } else {
+      result[at] = entry;
+    }
+  }
+  return result;
+}
 
 export function Field({ name, children }: { name: string; children: ReactNode }) {
   return (

@@ -16,7 +16,7 @@ from openpyxl.utils import get_column_letter
 from uw_synth.documents import formats as f
 from uw_synth.documents.model import PDF, XLSX, Labels, LossRunLayout, RenderedDocument
 from uw_synth.documents.pdf import MARGIN, PdfWriter
-from uw_synth.models import Insured, Loss, Submission
+from uw_synth.models import LINE_ORDER, Insured, Loss, LossPeriod, Submission
 
 _CLAIM_FIELDS = (
     "claim_number",
@@ -33,13 +33,23 @@ _CLAIM_FIELDS = (
 
 
 def _periods(submission: Submission) -> list[tuple[date, date]]:
-    """The five policy periods the loss run covers, oldest first."""
+    """The policy periods the loss run covers, oldest first: the five years before the
+    effective date, less any year no line's loss run was received for."""
+    if submission.loss_periods:
+        return sorted({(p.period_start, p.period_end) for p in submission.loss_periods})
     effective = submission.effective_date
     periods = []
     for back in range(5, 0, -1):
         start = date(effective.year - back, effective.month, min(effective.day, 28))
         periods.append((start, start.replace(year=start.year + 1)))
     return periods
+
+
+def _covered(submission: Submission) -> list[tuple[int, LossPeriod]]:
+    """Each line's covered period with its index in the schema (`loss_periods[i]`)."""
+    order = list(LINE_ORDER)
+    ordered = sorted(submission.loss_periods, key=lambda p: (p.period_start, order.index(p.line)))
+    return list(enumerate(ordered))
 
 
 def _ordered(submission: Submission) -> list[Loss]:
@@ -136,6 +146,15 @@ def _pdf_table(
             header()
         start_text, end_text = f.date_us(start), f.date_us(end)
         pdf.put(MARGIN, f"Policy period {start_text} to {end_text}", size=8.5, bold=True)
+        lines_here = [(i, p) for i, p in _covered(submission) if p.period_start == start]
+        if lines_here:
+            covers = ", ".join(f.LINE_NAMES[p.line] for _, p in lines_here)
+            pdf.put(MARGIN + 260, f"Lines covered: {covers}", size=8)
+            for i, period in lines_here:
+                key = f"loss_periods[{i}]"
+                labels.add(f"{key}.line", period.line, f.LINE_NAMES[period.line], page=pdf.page)
+                labels.add(f"{key}.period_start", period.period_start, start_text, page=pdf.page)
+                labels.add(f"{key}.period_end", period.period_end, end_text, page=pdf.page)
         pdf.down(13)
         period_claims = [c for c in claims if c.policy_period_start == start]
         if not period_claims:

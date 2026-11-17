@@ -1,47 +1,46 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import {
-  createColumnHelper,
-  rowSortingFeature,
-  tableFeatures,
-  useTable,
-  type SortingState,
-} from "@tanstack/react-table";
-import { ArrowDown, ArrowUp, ArrowUpDown, Search, X } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link } from "react-router";
 
+import {
+  ColumnChooser,
+  columnHelper,
+  DataTable,
+  ExportButton,
+  Pager,
+  SavedViews,
+  useDataTable,
+} from "@/components/DataTable";
 import { StageBadge } from "@/components/StageBadge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Notice, Tag } from "@/components/ui/marks";
+import { Marked, Tag } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { api, type QueueQuery, type SubmissionListItem } from "@/lib/api";
+import { api, type QueueQuery, type QueueTab, type SubmissionListItem } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatDate, formatDuration, label } from "@/lib/format";
+import { useUrlState } from "@/lib/url-state";
 
-const features = tableFeatures({ rowSortingFeature });
-const helper = createColumnHelper<typeof features, SubmissionListItem>();
+const helper = columnHelper<SubmissionListItem>();
 const NO_ROWS: SubmissionListItem[] = [];
+const PAGE_SIZE = 50;
+/** An underwriter's home: what is ready to be worked. When it is empty, the queue opens
+ * on the first tab, in this order, that has something in it. */
+const DEFAULT_TAB: QueueTab = "to_work";
+const OPENING_ORDER: QueueTab[] = [
+  "to_work", "in_review", "arriving", "waiting", "ready_for_rating", "bound", "closed",
+]; // prettier-ignore
 
 // Column ids are the API's sort keys. The API sorts; the table only shows the result.
 const columns = helper.columns([
   helper.accessor((row) => row.insured.legal_name, {
     id: "insured",
     header: "Insured",
+    enableHiding: false,
     cell: ({ row }) => (
       <div>
-        <Link
-          to={`/submissions/${row.original.id}`}
-          className="link"
-        >
+        <Link to={`/submissions/${row.original.id}`} className="link">
           {row.original.insured.legal_name}
         </Link>
         <div className="text-xs text-faint">{row.original.reference}</div>
@@ -52,13 +51,7 @@ const columns = helper.columns([
   helper.accessor("lines", {
     header: "Lines",
     enableSorting: false,
-    cell: ({ getValue }) => (
-      <div className="flex gap-1">
-        {getValue().map((line) => (
-          <Tag key={line}>{label(line)}</Tag>
-        ))}
-      </div>
-    ),
+    cell: ({ getValue }) => <Lines lines={getValue()} />,
   }),
   helper.accessor("effective_date", {
     header: "Effective",
@@ -68,13 +61,21 @@ const columns = helper.columns([
   }),
   helper.accessor("stage", {
     header: "Stage",
-    cell: ({ row }) => <StageBadge stage={row.original.stage} label={row.original.stage_label} />,
+    cell: ({ row }) => (
+      <div className="space-y-1">
+        <StageBadge stage={row.original.stage} label={row.original.stage_label} />
+        {row.original.waiting_on_broker_since && (
+          <Marked kind="waiting" className="block text-xs text-muted-foreground">
+            Waiting on broker
+          </Marked>
+        )}
+      </div>
+    ),
   }),
   helper.accessor((row) => row.assigned_underwriter?.name ?? "", {
     id: "underwriter",
-    header: "Underwriter",
-    cell: ({ getValue }) =>
-      getValue() || <span className="text-faint">Unassigned</span>,
+    header: "Assigned to",
+    cell: ({ getValue }) => getValue() || <span className="text-faint">Unassigned</span>,
   }),
   helper.accessor("stage_entered_at", {
     id: "time_in_stage",
@@ -87,81 +88,120 @@ const columns = helper.columns([
   }),
 ]);
 
-const DEFAULT_SORT = "time_in_stage";
-const FILTER_KEYS = ["stage", "line", "broker", "underwriter", "q"] as const;
+/** The first two lines, and a count of the rest with every line on hover. */
+function Lines({ lines }: { lines: SubmissionListItem["lines"] }) {
+  const shown = lines.slice(0, 2);
+  const more = lines.length - shown.length;
+  return (
+    <div className="flex gap-1" title={lines.map(label).join(", ")}>
+      {shown.map((line) => (
+        <Tag key={line}>{label(line)}</Tag>
+      ))}
+      {more > 0 && <Tag aria-label={`and ${lines.slice(2).map(label).join(", ")}`}>+{more}</Tag>}
+    </div>
+  );
+}
+
+const FILTER_KEYS = ["line", "broker", "underwriter", "q"] as const;
 
 export function WorkQueuePage() {
   const { user } = useAuth();
-  // Filters and sorting live in the address bar, so a view can be bookmarked or shared.
-  const [params, setParams] = useSearchParams();
-  const get = (key: string) => params.get(key) ?? "";
-  const sort = get("sort") || DEFAULT_SORT;
-  const order = get("order") === "asc" ? "asc" : "desc";
-
-  // Changes are applied to the latest parameters, not the ones from the render that
-  // scheduled them, so a delayed search update cannot undo a newer filter change.
-  const latest = useRef(params);
-  useEffect(() => {
-    latest.current = params;
-  }, [params]);
-  function update(changes: Record<string, string>) {
-    const next = new URLSearchParams(latest.current);
-    for (const [key, value] of Object.entries(changes)) {
-      if (value) next.set(key, value);
-      else next.delete(key);
-    }
-    latest.current = next;
-    setParams(next, { replace: true });
-  }
+  // Tab, filters, sorting, columns and page live in the address bar.
+  const url = useUrlState();
+  const { get, update } = url;
+  const chosenTab = get("tab") as QueueTab | "";
+  const page = Math.max(1, Number(get("page")) || 1);
 
   // The search box updates the address a moment after typing stops.
   const q = get("q");
   const [search, setSearch] = useState(q);
+  // A saved view or a cleared filter changes the address: show its search in the box.
+  const [shownQ, setShownQ] = useState(q);
+  if (q !== shownQ) {
+    setShownQ(q);
+    setSearch(q);
+  }
   const searchTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(searchTimer.current), []);
   function onSearch(value: string) {
     setSearch(value);
     clearTimeout(searchTimer.current);
-    searchTimer.current = setTimeout(() => update({ q: value.trim() }), 250);
+    // A saved view applied while typing wins: the pending search is then out of date.
+    const replacedAt = url.replacements();
+    searchTimer.current = setTimeout(() => {
+      if (url.replacements() === replacedAt) update({ q: value.trim(), page: "" });
+    }, 250);
   }
+  // Any change of filter starts again from the first page.
+  const filter = (changes: Record<string, string>) => update({ ...changes, page: "" });
 
   const underwriter = get("underwriter");
-  const query: QueueQuery = {
-    stage: get("stage"),
+  const filtersOnly: QueueQuery = {
     line: get("line"),
     broker_id: get("broker"),
     underwriter_id: underwriter === "unassigned" ? "" : underwriter,
     unassigned: underwriter === "unassigned",
     q,
-    sort,
-    order,
-    page_size: 200,
   };
   const filters = useQuery({ queryKey: ["queue-filters"], queryFn: api.queueFilters });
+  const tabs = useQuery({
+    queryKey: ["submissions", "tabs", filtersOnly],
+    queryFn: () => api.queueTabs(filtersOnly),
+    placeholderData: keepPreviousData,
+  });
+  const opening =
+    OPENING_ORDER.find((key) => (tabs.data?.find((t) => t.key === key)?.count ?? 0) > 0) ??
+    DEFAULT_TAB;
+  const tab: QueueTab = chosenTab || opening;
+  const query: QueueQuery = {
+    ...filtersOnly,
+    tab,
+    sort: get("sort") || "time_in_stage",
+    order: get("order") === "asc" ? "asc" : "desc",
+    page,
+    page_size: PAGE_SIZE,
+  };
   const queue = useQuery({
     queryKey: ["submissions", query],
     queryFn: () => api.submissions(query),
     placeholderData: keepPreviousData,
+    // Without a tab in the address, wait for the counts to know which tab to open.
+    enabled: Boolean(chosenTab) || tabs.isSuccess,
   });
 
-  const sorting: SortingState = [{ id: sort, desc: order === "desc" }];
-  const table = useTable({
-    features,
+  const table = useDataTable({
     columns,
     data: queue.data?.items ?? NO_ROWS,
-    manualSorting: true,
-    enableSortingRemoval: false,
-    state: { sorting },
-    onSortingChange: (updater) => {
-      const next = typeof updater === "function" ? updater(sorting) : updater;
-      const first = next[0];
-      if (first) update({ sort: first.id, order: first.desc ? "desc" : "asc" });
-    },
+    url,
+    defaultSort: "time_in_stage",
   });
 
   const filtered = FILTER_KEYS.some((key) => get(key));
   const total = queue.data?.total;
   const canFilterMine = user?.roles.some((role) => role.key === "underwriter");
+  const tabLabel = tabs.data?.find((t) => t.key === tab)?.label ?? "";
+
+  async function exportRows(): Promise<string[][]> {
+    const rows: SubmissionListItem[] = [];
+    for (let next = 1; ; next++) {
+      const result = await api.submissions({ ...query, page: next, page_size: 200 });
+      rows.push(...result.items);
+      if (rows.length >= result.total || result.items.length === 0) break;
+    }
+    return [
+      ["Reference", "Insured", "Broker", "Lines", "Effective", "Stage", "Assigned to", "In stage since"],
+      ...rows.map((r) => [
+        r.reference,
+        r.insured.legal_name,
+        r.broker.name,
+        r.lines.map(label).join("; "),
+        r.effective_date ?? "",
+        r.stage_label,
+        r.assigned_underwriter?.name ?? "",
+        r.stage_entered_at,
+      ]),
+    ];
+  }
 
   return (
     <div>
@@ -173,6 +213,24 @@ export function WorkQueuePage() {
             : `${total} submission${total === 1 ? "" : "s"}${filtered ? " match" : ""}`}
         </p>
       </header>
+
+      <nav aria-label="Queue tabs" className="mt-4 flex flex-wrap gap-1 border-b">
+        {tabs.data?.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            aria-current={t.key === tab ? "page" : undefined}
+            onClick={() => update({ tab: t.key, page: "" })}
+            className={
+              t.key === tab
+                ? "-mb-px rounded-t-md border border-b-0 bg-accent px-3 py-1.5 text-foreground"
+                : "-mb-px rounded-t-md px-3 py-1.5 text-muted-foreground hover:text-foreground"
+            }
+          >
+            {t.label} <span className="text-faint tabular-nums">{t.count}</span>
+          </button>
+        ))}
+      </nav>
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <div className="relative w-full sm:w-64">
@@ -189,21 +247,9 @@ export function WorkQueuePage() {
           />
         </div>
         <NativeSelect
-          aria-label="Stage"
-          value={get("stage")}
-          onChange={(event) => update({ stage: event.target.value })}
-        >
-          <option value="">All stages</option>
-          {filters.data?.stages.map((s) => (
-            <option key={s.stage} value={s.stage}>
-              {s.label} ({s.count})
-            </option>
-          ))}
-        </NativeSelect>
-        <NativeSelect
           aria-label="Line of business"
           value={get("line")}
-          onChange={(event) => update({ line: event.target.value })}
+          onChange={(event) => filter({ line: event.target.value })}
         >
           <option value="">All lines</option>
           {filters.data?.lines.map((line) => (
@@ -215,7 +261,7 @@ export function WorkQueuePage() {
         <NativeSelect
           aria-label="Broker"
           value={get("broker")}
-          onChange={(event) => update({ broker: event.target.value })}
+          onChange={(event) => filter({ broker: event.target.value })}
         >
           <option value="">All brokers</option>
           {filters.data?.brokers.map((broker) => (
@@ -225,11 +271,11 @@ export function WorkQueuePage() {
           ))}
         </NativeSelect>
         <NativeSelect
-          aria-label="Underwriter"
+          aria-label="Assigned to"
           value={underwriter}
-          onChange={(event) => update({ underwriter: event.target.value })}
+          onChange={(event) => filter({ underwriter: event.target.value })}
         >
-          <option value="">All underwriters</option>
+          <option value="">Anyone</option>
           {canFilterMine && user && <option value={user.id}>Assigned to me</option>}
           <option value="unassigned">Unassigned</option>
           {filters.data?.underwriters
@@ -247,72 +293,38 @@ export function WorkQueuePage() {
             onClick={() => {
               clearTimeout(searchTimer.current);
               setSearch("");
-              update(Object.fromEntries(FILTER_KEYS.map((key) => [key, ""])));
+              filter(Object.fromEntries(FILTER_KEYS.map((key) => [key, ""])));
             }}
           >
             <X aria-hidden />
             Clear filters
           </Button>
         )}
+        <span className="ml-auto inline-flex flex-wrap items-center gap-2">
+          <SavedViews screen="queue" url={url} />
+          <ColumnChooser table={table} />
+          <ExportButton filename="work-queue.csv" load={exportRows} />
+        </span>
       </div>
 
-      <div className="mt-4 rounded-lg border bg-card">
-        <Table>
-          <TableHeader>
-            {table.getHeaderGroups().map((group) => (
-              <TableRow key={group.id} className="hover:bg-transparent">
-                {group.headers.map((header) => {
-                  const sorted = header.column.getIsSorted();
-                  const Icon = sorted === "asc" ? ArrowUp : sorted === "desc" ? ArrowDown : ArrowUpDown;
-                  return (
-                    <TableHead
-                      key={header.id}
-                      aria-sort={
-                        sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : undefined
-                      }
-                    >
-                      {header.column.getCanSort() ? (
-                        <button
-                          type="button"
-                          onClick={header.column.getToggleSortingHandler()}
-                          className="-mx-1 inline-flex items-center gap-1 rounded px-1 py-0.5 hover:text-foreground"
-                        >
-                          <table.FlexRender header={header} />
-                          <Icon
-                            aria-hidden
-                            className={sorted ? "size-3.5 text-foreground" : "size-3.5 opacity-40"}
-                          />
-                        </button>
-                      ) : (
-                        <table.FlexRender header={header} />
-                      )}
-                    </TableHead>
-                  );
-                })}
-              </TableRow>
-            ))}
-          </TableHeader>
-          <TableBody>
-            {table.getRowModel().rows.map((row) => (
-              <TableRow key={row.id}>
-                {row.getAllCells().map((cell) => (
-                  <TableCell key={cell.id}>
-                    <table.FlexRender cell={cell} />
-                  </TableCell>
-                ))}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-        {queue.isError && (
-          <Notice kind="failed" role="alert" className="justify-center p-6">
-            Could not load the queue: {queue.error.message}
-          </Notice>
-        )}
-        {queue.data?.items.length === 0 && (
-          <p className="p-6 text-center text-muted-foreground">
-            {filtered ? "No submissions match these filters." : "No submissions yet."}
-          </p>
+      <div className="mt-4 space-y-3">
+        <DataTable
+          table={table}
+          label={tabLabel ? `Work queue: ${tabLabel}` : "Work queue"}
+          error={queue.isError ? `Could not load the queue: ${queue.error.message}` : null}
+          empty={
+            filtered
+              ? "No submissions match these filters."
+              : `Nothing ${tabLabel ? `in ${tabLabel.toLowerCase()}` : "here"} right now.`
+          }
+        />
+        {total !== undefined && (
+          <Pager
+            page={page}
+            pageSize={PAGE_SIZE}
+            total={total}
+            onPage={(next) => update({ page: next === 1 ? "" : String(next) })}
+          />
         )}
       </div>
     </div>

@@ -1,12 +1,32 @@
 /** The work queue and what can be done to a submission at any stage. */
 
 import type { UserSummary } from "./account";
+import type {
+  IndustryType,
+  LossPeriod,
+  Reason,
+  ScoreState,
+  Tier,
+  VehicleGroup,
+} from "./contract";
 import { post, queryString, request } from "./client";
 
-export type Line = "property" | "general_liability";
+export type Line =
+  | "general_liability" | "commercial_auto" | "workers_compensation" | "excess"
+  | "property"; // prettier-ignore
 export type Stage =
-  | "received" | "extracted" | "cleared" | "triaged" | "in_review" | "rated"
-  | "quoted" | "bound" | "blocked" | "declined" | "lost" | "withdrawn"; // prettier-ignore
+  | "received" | "extracted" | "cleared" | "triaged" | "in_review" | "ready_for_rating"
+  | "bound" | "blocked" | "declined" | "lost" | "withdrawn"; // prettier-ignore
+
+/** The work queue's tabs, in the order the API lists them. */
+export type QueueTab =
+  | "arriving" | "to_work" | "in_review" | "waiting" | "ready_for_rating" | "bound"
+  | "closed"; // prettier-ignore
+export interface QueueTabCount {
+  key: QueueTab;
+  label: string;
+  count: number;
+}
 
 export interface SubmissionListItem {
   id: string;
@@ -20,6 +40,18 @@ export interface SubmissionListItem {
   stage_entered_at: string;
   received_at: string;
   assigned_underwriter: UserSummary | null;
+  /** Set while a person waits on the broker for something; cleared by their reply. */
+  waiting_on_broker_since: string | null;
+  waiting_reason: string | null;
+  is_renewal: boolean;
+  /** Under the current appetite version; null with the reason in `industry_missing`. */
+  industry_type: IndustryType | null;
+  industry_missing: "no_sic_code" | "not_in_mapping" | "no_appetite_version" | null;
+  /** Empty until triage has scored the submission. */
+  score: string | null;
+  score_state: ScoreState | null;
+  tier: Tier | null;
+  reasons: Reason[];
 }
 export interface SubmissionPage {
   items: SubmissionListItem[];
@@ -48,7 +80,10 @@ export interface Building {
   building_value: string | null;
   contents_value: string | null;
   business_income_value: string | null;
-  total_insured_value: string;
+  /** Null when any of its three values is unknown (never counted as zero). */
+  total_insured_value: string | null;
+  /** What the values that were given add up to. */
+  known_insured_value: string;
 }
 export interface Location {
   id: string;
@@ -80,10 +115,15 @@ export interface Loss {
   date_of_loss: string | null;
   date_reported: string | null;
   description: string | null;
-  paid: string;
-  reserved: string;
+  /** Missing when the loss run did not give it: never zero. */
+  paid: string | null;
+  reserved: string | null;
+  /** Paid plus reserved; null when either is missing. */
+  incurred: string | null;
   status: string | null;
   valuation_date: string | null;
+  excluded: boolean;
+  excluded_reason: string | null;
 }
 export interface Finding {
   code: string;
@@ -114,6 +154,7 @@ export interface SubmissionDetail extends SubmissionListItem {
     annual_revenue: string | null;
     annual_payroll: string | null;
     employees: number | null;
+    sic_code: string | null;
   };
   broker: {
     id: string;
@@ -136,21 +177,36 @@ export interface SubmissionDetail extends SubmissionListItem {
     body: string;
     received_at: string;
   } | null;
+  /** What the broker asked for, by line; any value may be absent. */
   requested_coverage: {
-    property?: { deductible: string; valuation: string };
     general_liability?: {
-      each_occurrence: string;
-      general_aggregate: string;
-      products_aggregate: string;
-      deductible: string;
+      each_occurrence?: string;
+      general_aggregate?: string;
+      products_aggregate?: string;
+      deductible?: string;
+      governing_state?: string;
     };
+    commercial_auto?: { governing_state?: string; liability_limit?: string };
+    workers_compensation?: { governing_state?: string; employers_liability_limit?: string };
+    excess?: { governing_state?: string; limit?: string };
+    property?: { deductible?: string; valuation?: string; governing_state?: string };
   };
-  total_insured_value: string;
+  /** Null when there are no buildings or any building's total is unknown. */
+  total_insured_value: string | null;
+  /** What the values that were given add up to: shown as "at least". */
+  known_insured_value: string;
   locations: Location[];
   liability_exposures: LiabilityExposure[];
   losses: Loss[];
+  vehicle_groups: VehicleGroup[];
+  loss_periods: LossPeriod[];
   fact_counts: FactCounts;
   attention: Finding[];
+  /** How many attention items are values that disagree across documents. */
+  conflict_count: number;
+  /** Values of the fields the configuration owner added; a line's under the line. */
+  custom_values: Record<string, unknown>;
+  renewal_of_submission_id: string | null;
   document_count: number;
   allowed_actions: AllowedAction[];
 }
@@ -170,7 +226,12 @@ export interface ActivityEvent {
 }
 
 export interface QueueQuery {
+  tab?: string;
   stage?: string;
+  score_state?: string;
+  tier?: string;
+  industry_type?: string;
+  renewal?: string;
   line?: string;
   broker_id?: string;
   underwriter_id?: string;
@@ -178,6 +239,7 @@ export interface QueueQuery {
   q?: string;
   sort?: string;
   order?: "asc" | "desc";
+  page?: number;
   page_size?: number;
 }
 
@@ -185,6 +247,13 @@ export const submissionApi = {
   submissions: (query: QueueQuery) =>
     request<SubmissionPage>(`/submissions${queryString(query)}`),
   queueFilters: () => request<QueueFilters>("/submissions/filters"),
+  /** Each tab's count under the same filters as the queue (the tab itself is ignored). */
+  queueTabs: (query: QueueQuery) => {
+    const { tab: _tab, sort: _sort, order: _order, page: _page, page_size: _size, ...filters } =
+      query;
+    void [_tab, _sort, _order, _page, _size];
+    return request<QueueTabCount[]>(`/submissions/tabs${queryString(filters)}`);
+  },
   submission: (id: string) => request<SubmissionDetail>(`/submissions/${id}`),
   activity: (id: string) =>
     request<ActivityEvent[]>(`/submissions/${id}/activity`),

@@ -38,8 +38,11 @@ from app.enums import (
     ExtractionSlot,
     Line,
     LossStatus,
+    RadiusBand,
     RunStatus,
     Stage,
+    TruckSize,
+    VehicleType,
 )
 from app.models.base import Base, IdMixin, TenantMixin, TimestampMixin, text_enum
 from app.models.market import AddressMixin, Broker, Insured, Producer
@@ -85,6 +88,15 @@ class Submission(Base, IdMixin, TenantMixin, TimestampMixin):
     attention: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, default=list, server_default="[]"
     )
+    # Set when a person asks the broker for something; cleared when the broker's
+    # follow-up email arrives or a person marks it replied.
+    waiting_on_broker_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    waiting_reason: Mapped[str | None] = mapped_column(Text)
+    is_renewal: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    renewal_of_submission_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("submission.id"))
+    # Current values of the fields the configuration owner added, by key (with a fact
+    # beside each). Fields on a line are kept under the line: {"excess": {"key": ...}}.
+    custom_values: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
 
     insured: Mapped[Insured] = relationship(lazy="joined")
     broker: Mapped[Broker] = relationship(lazy="joined")
@@ -97,6 +109,12 @@ class Submission(Base, IdMixin, TenantMixin, TimestampMixin):
         order_by="LiabilityExposure.class_code"
     )
     losses: Mapped[list[Loss]] = relationship(order_by="Loss.date_of_loss.desc()")
+    vehicle_groups: Mapped[list[VehicleGroup]] = relationship(
+        order_by="VehicleGroup.vehicle_type, VehicleGroup.truck_size"
+    )
+    loss_periods: Mapped[list[LossPeriod]] = relationship(
+        order_by="LossPeriod.line, LossPeriod.period_start"
+    )
     documents: Mapped[list[Document]] = relationship(
         order_by="Document.created_at, Document.filename"
     )
@@ -189,6 +207,10 @@ class Document(Base, IdMixin, TenantMixin, TimestampMixin):
     )
     inbound_email_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("inbound_email.id", ondelete="SET NULL"), index=True
+    )
+    # For a file an outside delivery carried.
+    delivery_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("ingestion_delivery.id", ondelete="SET NULL"), index=True
     )
     # How the type was decided: {by: "model" | "user", confidence, reason, model, ...}.
     classification: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
@@ -311,12 +333,19 @@ class Building(Base, IdMixin, TenantMixin, TimestampMixin):
     location: Mapped[Location] = relationship(back_populates="buildings")
 
     @property
-    def total_insured_value(self) -> Decimal:
-        return (
-            (self.building_value or Decimal(0))
-            + (self.contents_value or Decimal(0))
-            + (self.business_income_value or Decimal(0))
-        )
+    def total_insured_value(self) -> Decimal | None:
+        """Known only when all three values are given (contract decision P31); a value
+        that was not given is unknown, never zero."""
+        parts = (self.building_value, self.contents_value, self.business_income_value)
+        if any(part is None for part in parts):
+            return None
+        return sum((part for part in parts if part is not None), Decimal(0))
+
+    @property
+    def known_insured_value(self) -> Decimal:
+        """The sum of the values that were given: shown as "at least" when one is missing."""
+        parts = (self.building_value, self.contents_value, self.business_income_value)
+        return sum((part for part in parts if part is not None), Decimal(0))
 
 
 class LiabilityExposure(Base, IdMixin, TenantMixin, TimestampMixin):
@@ -350,8 +379,57 @@ class Loss(Base, IdMixin, TenantMixin, TimestampMixin):
     date_of_loss: Mapped[date | None] = mapped_column(Date)
     date_reported: Mapped[date | None] = mapped_column(Date)
     description: Mapped[str | None] = mapped_column(String(500))
-    paid: Mapped[Decimal] = mapped_column(Numeric(16, 2), default=Decimal(0))
-    reserved: Mapped[Decimal] = mapped_column(Numeric(16, 2), default=Decimal(0))
+    # Missing when the loss run did not give them: never zero (AGENTS.md).
+    paid: Mapped[Decimal | None] = mapped_column(Numeric(16, 2))
+    reserved: Mapped[Decimal | None] = mapped_column(Numeric(16, 2))
     status: Mapped[LossStatus | None] = mapped_column(text_enum(LossStatus, "loss_status"))
     # The date the carrier's figures were valued at.
     valuation_date: Mapped[date | None] = mapped_column(Date)
+    # A claim a person took out of the loss history: still shown, left out of totals.
+    excluded: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    excluded_reason: Mapped[str | None] = mapped_column(Text)
+    excluded_by_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id"))
+    excluded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    @property
+    def incurred(self) -> Decimal | None:
+        """Paid plus reserved; unknown if either is missing."""
+        if self.paid is None or self.reserved is None:
+            return None
+        return self.paid + self.reserved
+
+
+class LossPeriod(Base, IdMixin, TenantMixin, TimestampMixin):
+    """A policy period a loss run covers, with or without claims (contract 4.2)."""
+
+    __tablename__ = "loss_period"
+    __table_args__ = (UniqueConstraint("submission_id", "line", "period_start"),)
+
+    submission_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("submission.id", ondelete="CASCADE"), index=True
+    )
+    line: Mapped[Line] = mapped_column(text_enum(Line, "line"))
+    period_start: Mapped[date] = mapped_column(Date)
+    period_end: Mapped[date] = mapped_column(Date)
+    carrier: Mapped[str | None] = mapped_column(String(200))
+
+
+class VehicleGroup(Base, IdMixin, TenantMixin, TimestampMixin):
+    """One kind of vehicle on a commercial auto submission, with a count. Labels only."""
+
+    __tablename__ = "vehicle_group"
+    __table_args__ = (
+        CheckConstraint("count > 0", name="count_positive"),
+        CheckConstraint(
+            "truck_size IS NULL OR vehicle_type = 'trucks_tractors_trailers'",
+            name="truck_size_only_for_trucks",
+        ),
+    )
+
+    submission_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("submission.id", ondelete="CASCADE"), index=True
+    )
+    vehicle_type: Mapped[VehicleType] = mapped_column(text_enum(VehicleType, "vehicle_type"))
+    truck_size: Mapped[TruckSize | None] = mapped_column(text_enum(TruckSize, "truck_size"))
+    radius: Mapped[RadiusBand | None] = mapped_column(text_enum(RadiusBand, "radius_band"))
+    count: Mapped[int] = mapped_column(Integer)

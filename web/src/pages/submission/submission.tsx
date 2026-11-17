@@ -1,97 +1,16 @@
-/** The submission at any stage: its summary and activity (assignment: `assignment.tsx`). */
+/** The submission at any stage: its activity and notes (assignment: `assignment.tsx`). */
 
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Notice, Tag, Working } from "@/components/ui/marks";
+import { Notice, Working } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
 import { api, type ActivityEvent } from "@/lib/api";
-import { formatDate, formatDateTime, formatMoney, label } from "@/lib/format";
+import { formatDateTime } from "@/lib/format";
 
-import { Field, type PanelProps } from "./shared";
-
-export function SummaryPanel({ submission }: PanelProps) {
-  const s = submission;
-  const hasProperty = s.lines.includes("property");
-  const coverage = s.requested_coverage;
-  return (
-    <Card>
-      <CardContent>
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-4">
-          <Field name="Lines">
-            <div className="flex flex-wrap gap-1">
-              {s.lines.map((line) => (
-                <Tag key={line}>{label(line)}</Tag>
-              ))}
-            </div>
-          </Field>
-          <Field name="Effective">
-            {formatDate(s.effective_date)} to {formatDate(s.expiration_date)}
-          </Field>
-          <Field name="Assigned underwriter">
-            {s.assigned_underwriter?.name ?? (
-              <span className="text-faint">Unassigned</span>
-            )}
-          </Field>
-          <Field name="Received">{formatDateTime(s.received_at)}</Field>
-          <Field name="Broker">
-            {s.broker.name}
-            {!s.broker.appointed && (
-              <Tag className="ml-2">Not appointed</Tag>
-            )}
-          </Field>
-          <Field name="Producer">
-            {s.producer ? (
-              <>
-                {s.producer.name}
-                <span className="block text-xs text-faint">{s.producer.email}</span>
-              </>
-            ) : (
-              "-"
-            )}
-          </Field>
-          <Field name="Industry">
-            {s.insured.industry_description ?? "-"}
-            <span className="block text-xs text-faint">
-              NAICS {s.insured.industry_code ?? "-"}
-            </span>
-          </Field>
-          <Field name="Prior carrier">{s.prior_carrier ?? "-"}</Field>
-          <Field name="Insured address">
-            {s.insured.street ?? <span className="text-faint">Not yet read</span>}
-            {s.insured.city && (
-              <span className="block">
-                {s.insured.city}, {s.insured.state} {s.insured.postal_code}
-              </span>
-            )}
-          </Field>
-          <Field name="Annual revenue">{formatMoney(s.insured.annual_revenue)}</Field>
-          {hasProperty && (
-            <Field name="Total insured value">{formatMoney(s.total_insured_value)}</Field>
-          )}
-          {coverage.property && (
-            <Field name="Property deductible">
-              {formatMoney(coverage.property.deductible)}
-              <span className="block text-xs text-faint">
-                {label(coverage.property.valuation)}
-              </span>
-            </Field>
-          )}
-          {coverage.general_liability && (
-            <Field name="Liability limits requested">
-              {formatMoney(coverage.general_liability.each_occurrence)} each occurrence
-              <span className="block text-xs text-faint">
-                {formatMoney(coverage.general_liability.general_aggregate)} aggregate
-              </span>
-            </Field>
-          )}
-        </dl>
-      </CardContent>
-    </Card>
-  );
-}
+import type { PanelProps } from "./shared";
 
 const activityQuery = (id: string) => ({
   queryKey: ["activity", id],

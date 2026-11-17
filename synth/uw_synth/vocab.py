@@ -515,3 +515,150 @@ PROFILES: tuple[IndustryProfile, ...] = (
         0.5,
     ),
 )
+
+
+# -- the owner's appetite guide: 15 sub-industries and their fictional SIC codes ----------
+# Copied from the owner's workbook (synth/uw_synth/inputs/appetite-guide.xlsx, sheet
+# "Synthetic SIC Mapping"); a test checks they agree. Each sub-industry borrows the
+# physical make-up of a profile above (premises, values, claims) and has its own name,
+# NAICS code and liability class. NAICS descriptions are public classifications; the
+# class codes are our own (`GL-nnnn`), not bureau codes.
+
+AUTO_CLAIMS = (
+    "Rear-ended a vehicle at a traffic light",
+    "Backed into a parked car in a customer's lot",
+    "Side-swiped on the highway while changing lanes",
+    "Delivery van struck a fence post",
+    "Windshield cracked by road debris",
+)
+WORKERS_COMPENSATION_CLAIMS = (
+    "Employee strained back lifting stock",
+    "Employee cut hand on equipment",
+    "Slip on wet floor in the back room",
+    "Repetitive strain injury to wrist",
+    "Fall from a ladder while working overhead",
+)
+
+
+@dataclass(frozen=True)
+class SubIndustry:
+    # Kept equal to `industry_key(name)`: a test checks it.
+    key: str
+    name: str
+    segment: str
+    sic_codes: tuple[str, ...]
+    profile: IndustryProfile
+    # The kinds of vehicle a commercial auto submission in this class tends to schedule.
+    vehicles: tuple[str, ...]
+
+
+def _like(base_key: str, key: str, naics: str, naics_description: str,
+          name_words: tuple[str, ...], gl: GLClass) -> IndustryProfile:  # fmt: skip
+    from dataclasses import replace
+
+    base = next(p for p in PROFILES if p.key == base_key)
+    return replace(
+        base,
+        key=key,
+        naics=naics,
+        naics_description=naics_description,
+        name_words=name_words,
+        gl_classes=(gl,),
+    )
+
+
+_TRUCKS = ("trucks_tractors_trailers", "private_passenger")
+_CARS = ("private_passenger",)
+
+SUB_INDUSTRIES: tuple[SubIndustry, ...] = (
+    SubIndustry("alarm_contractors", "Alarm contractors", "Construction", ("2183", "3209"),
+                _like("hardware_store", "alarm_contractors", "238210",
+                      "Security and fire alarm system installation",
+                      ("Alarm", "Security Systems", "Signal Co"),
+                      GLClass("GL-5110", "Alarm and security system installation", "payroll")),
+                _TRUCKS),
+    SubIndustry("construction", "Construction", "Construction", ("5320", "7025", "5900"),
+                _like("warehouse", "construction", "236220",
+                      "Commercial and institutional building construction",
+                      ("Builders", "Construction", "Contracting"),
+                      GLClass("GL-5010", "General contractors, commercial building", "payroll")),
+                ("trucks_tractors_trailers", "special", "private_passenger")),
+    SubIndustry("hvac", "HVAC", "Construction", ("5715", "4767", "7834"),
+                _like("machine_shop", "hvac", "238220",
+                      "Plumbing, heating and air-conditioning contractors",
+                      ("Heating & Air", "Mechanical", "Climate Services"),
+                      GLClass("GL-5210", "Heating and air conditioning installation", "payroll")),
+                _TRUCKS),
+    SubIndustry("golf_courses_golf_facilities_eagle_3sm",
+                "Golf Courses & Golf Facilities \u2013 Eagle 3SM", "Hospitality",
+                ("9463", "4753", "6811"),
+                _like("hotel", "golf_courses", "713910", "Golf courses and country clubs",
+                      ("Golf Club", "Links", "Country Club"),
+                      GLClass("GL-6110", "Golf courses and clubhouses", "sales")),
+                ("special", "private_passenger")),
+    SubIndustry("hospitality_non_hotel_restaurant", "Hospitality (Non-Hotel/Restaurant)",
+                "Hospitality",
+                ("2785", "4056", "3330"),
+                _like("brewery", "hospitality_other", "722410", "Drinking places and event venues",
+                      ("Event Hall", "Taproom", "Lounge"),
+                      GLClass("GL-6210", "Event venues and drinking places", "sales")),
+                ("public", "private_passenger")),
+    SubIndustry("restaurants", "Restaurants", "Hospitality", ("7642", "8819"),
+                next(p for p in PROFILES if p.key == "restaurant"), _CARS),
+    SubIndustry("insurance_agents_companies_etc", "Insurance - Agents, Companies, etc.",
+                "Professional Services", ("9328", "9550"),
+                _like("office", "insurance_agents", "524210", "Insurance agencies and brokerages",
+                      ("Insurance Agency", "Assurance Partners", "Risk Advisors"),
+                      GLClass("GL-7110", "Insurance agents' offices", "area")),
+                _CARS),
+    SubIndustry("security_brokers", "Security Brokers", "Professional Services",
+                ("5351", "7787", "1044"),
+                _like("office", "security_brokers", "523150",
+                      "Investment banking and securities intermediation",
+                      ("Securities", "Capital Partners", "Investments"),
+                      GLClass("GL-7120", "Securities brokers' offices", "area")),
+                _CARS),
+    SubIndustry("trusts", "Trusts", "Professional Services", ("3776", "9975", "3194"),
+                _like("office", "trusts", "525920", "Trusts, estates and agency accounts",
+                      ("Trust Company", "Fiduciary Services", "Trust Partners"),
+                      GLClass("GL-7130", "Trust companies' offices", "area")),
+                _CARS),
+    SubIndustry("commercial_property_owners_non_residential",
+                "Commercial Property Owners (Non-Residential)",
+                "Real Estate", ("5421", "3049", "5581"),
+                _like("warehouse", "commercial_property_owners", "531120",
+                      "Lessors of nonresidential buildings",
+                      ("Properties", "Commercial Realty", "Holdings"),
+                      GLClass("GL-8110", "Lessors of commercial buildings", "area")),
+                _CARS),
+    SubIndustry("habitational", "Habitational", "Real Estate", ("6517", "3976"),
+                next(p for p in PROFILES if p.key == "apartments"), _CARS),
+    SubIndustry("real_estate_owners_and_managers", "Real Estate Owners and Managers", "Real Estate",
+                ("3901", "8490", "8961"),
+                _like("self_storage", "real_estate_managers", "531311",
+                      "Residential property managers",
+                      ("Property Management", "Realty Group", "Estates"),
+                      GLClass("GL-8210", "Property managers", "payroll")),
+                _CARS),
+    SubIndustry("auto_and_truck_dealers", "Auto and Truck Dealers", "Retail",
+                ("2467", "0546", "5921"),
+                _like("auto_repair", "auto_truck_dealers", "441110", "New car dealers",
+                      ("Motors", "Auto Sales", "Truck Center"),
+                      GLClass("GL-9110", "Automobile and truck dealers", "sales")),
+                ("dealers_garages", "private_passenger")),
+    SubIndustry("equipment_and_party_rental", "Equipment and Party Rental", "Retail",
+                ("6017", "4472"),
+                _like("warehouse", "equipment_party_rental", "532310", "General rental centers",
+                      ("Rentals", "Party Rental", "Equipment Rental"),
+                      GLClass("GL-9210", "Equipment and party rental", "sales")),
+                _TRUCKS),
+    SubIndustry("equipment_dealers", "Equipment Dealers", "Retail", ("5442", "0723", "3212"),
+                _like("hardware_store", "equipment_dealers", "423810",
+                      "Construction and mining machinery wholesalers",
+                      ("Equipment", "Machinery", "Implement Co"),
+                      GLClass("GL-9310", "Machinery and equipment dealers", "sales")),
+                ("trucks_tractors_trailers", "special")),
+)  # fmt: skip
+
+# A code the owner's mapping does not hold, for a submission that needs information.
+UNMAPPED_SIC = "9999"

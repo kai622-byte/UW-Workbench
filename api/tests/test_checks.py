@@ -69,7 +69,9 @@ def _result(document: RenderedDocument, **changes: dict[str, Any] | None) -> Ext
 
 
 def _documents(inbox: Inbox, variant: Variant) -> list[RenderedDocument]:
-    submission = max(inbox.dataset.submissions, key=lambda s: len(s.losses))
+    # A property submission, so its package has all three documents.
+    with_property = [s for s in inbox.dataset.submissions if "property" in s.lines]
+    submission = max(with_property, key=lambda s: len(s.losses))
     return render_documents(inbox.dataset, submission, variant)
 
 
@@ -158,10 +160,24 @@ def test_values_that_are_not_what_the_schema_asks_for_are_rejected(inbox: Inbox)
     assert codes.count("unknown_field") == 2
 
 
-def test_claims_must_add_up_to_the_stated_totals(inbox: Inbox) -> None:
+def test_a_missing_claim_amount_means_the_totals_cannot_be_reconciled(inbox: Inbox) -> None:
+    """Missing is not zero: a claim with no paid amount makes the paid total unknown."""
     for variant in (PDFS, SHEETS):
         loss_run = _documents(inbox, variant)[2]
         result = _result(loss_run, **{"claims[1].paid": None})  # one amount was missed
+        _, findings = checks.check_result(_stored(loss_run), DocumentType.LOSS_RUN, result)
+        assert not [f for f in findings if f.code == "totals_disagree"]
+        unknown = [f for f in findings if f.code == "cannot_reconcile"]
+        assert {f.fields[0] for f in unknown} == {"loss_run.total_paid", "loss_run.total_incurred"}
+
+
+def test_claims_must_add_up_to_the_stated_totals(inbox: Inbox) -> None:
+    for variant in (PDFS, SHEETS):
+        loss_run = _documents(inbox, variant)[2]
+        claim = next(v for v in _result(loss_run).values if v.field == "claims[1].paid")
+        result = _result(
+            loss_run, **{"claims[1].paid": {"value": str(Decimal(str(claim.value)) + 999)}}
+        )
         _, findings = checks.check_result(_stored(loss_run), DocumentType.LOSS_RUN, result)
         disagreements = [f for f in findings if f.code == "totals_disagree"]
         assert {f.fields[0] for f in disagreements} == {
@@ -198,7 +214,9 @@ def test_every_claim_needs_a_status_and_a_date(inbox: Inbox) -> None:
 
 def test_a_statement_of_values_must_add_up_to_its_stated_total(inbox: Inbox) -> None:
     sov = _documents(inbox, SHEETS)[1]
-    result = _result(sov, **{"buildings[0].contents_value": None})
+    contents = next(v for v in _result(sov).values if v.field == "buildings[0].contents_value")
+    wrong = str(Decimal(str(contents.value)) + 999)
+    result = _result(sov, **{"buildings[0].contents_value": {"value": wrong}})
     _, findings = checks.check_result(_stored(sov), DocumentType.STATEMENT_OF_VALUES, result)
     assert [f.code for f in findings if f.severity == "error"] == ["totals_disagree"]
 
@@ -331,3 +349,14 @@ def test_a_loss_run_that_does_not_add_up_is_reported_on_its_run(
     loss_run = next(d for d in email["documents"] if d["type"] == "loss_run")
     codes = {f["code"] for f in loss_run["latest_run"]["findings"]}
     assert "totals_disagree" in codes
+
+
+def test_a_building_without_a_value_means_the_statement_cannot_be_reconciled(
+    inbox: Inbox,
+) -> None:
+    """Missing is not zero: a building with no contents value makes the total unknown."""
+    sov = _documents(inbox, SHEETS)[1]
+    result = _result(sov, **{"buildings[0].contents_value": None})
+    _, findings = checks.check_result(_stored(sov), DocumentType.STATEMENT_OF_VALUES, result)
+    codes = [f.code for f in findings]
+    assert "cannot_reconcile" in codes and "totals_disagree" not in codes

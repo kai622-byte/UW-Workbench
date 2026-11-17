@@ -14,7 +14,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { api } from "@/lib/api";
+import { api, type SubmissionDetail } from "@/lib/api";
 import { formatDate, formatMoney, formatNumber, label } from "@/lib/format";
 import { attentionMark, runMark } from "@/lib/status";
 
@@ -195,11 +195,7 @@ export function LossesPanel({ submission }: PanelProps) {
       <CardHeader>
         <CardTitle>Loss history</CardTitle>
         <span className="text-xs text-muted-foreground">
-          {s.losses.length === 0
-            ? "No losses reported in the last five years"
-            : `${s.losses.length} claim${s.losses.length === 1 ? "" : "s"}, ${formatMoney(
-                s.losses.reduce((sum, l) => sum + Number(l.paid) + Number(l.reserved), 0),
-              )} incurred`}
+          <LossTotal losses={s.losses} />
         </span>
       </CardHeader>
       {s.losses.length > 0 && (
@@ -225,14 +221,40 @@ export function LossesPanel({ submission }: PanelProps) {
                 <TableCell>{loss.description ?? "-"}</TableCell>
                 <TableCell className="tabular-nums">{loss.claim_number ?? "-"}</TableCell>
                 <TableCell>{label(loss.status)}</TableCell>
-                <TableCell className={numeric}>{formatMoney(loss.paid)}</TableCell>
-                <TableCell className={numeric}>{formatMoney(loss.reserved)}</TableCell>
+                <TableCell className={numeric}>
+                  {loss.paid === null ? <span className="text-faint">unknown</span> : formatMoney(loss.paid)}
+                </TableCell>
+                <TableCell className={numeric}>
+                  {loss.reserved === null ? (
+                    <span className="text-faint">unknown</span>
+                  ) : (
+                    formatMoney(loss.reserved)
+                  )}
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
       )}
     </Card>
+  );
+}
+
+/** Claims counted and incurred, leaving out excluded claims; unknown if an amount is. */
+function LossTotal({ losses }: { losses: SubmissionDetail["losses"] }) {
+  const counted = losses.filter((l) => !l.excluded);
+  if (counted.length === 0) return <>No claims in the loss runs received</>;
+  const unknown = counted.filter((l) => l.incurred === null).length;
+  const incurred = counted.reduce((sum, l) => sum + Number(l.incurred ?? 0), 0);
+  const claims = `${counted.length} claim${counted.length === 1 ? "" : "s"}`;
+  return unknown > 0 ? (
+    <Marked kind="waiting">
+      {claims}, incurred unknown: {unknown} without a paid or reserved amount
+    </Marked>
+  ) : (
+    <>
+      {claims}, {formatMoney(incurred)} incurred
+    </>
   );
 }
 
