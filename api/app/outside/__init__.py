@@ -18,6 +18,7 @@ from app.models import OutsideDataResult, Submission, User
 # One line per source, added by the lane that builds it (`m2d-risk`, `m2i-property`).
 SOURCES: tuple[str, ...] = (
     "app.outside.workplace_safety:SOURCE",  # m2d-risk: workplace safety inspections
+    "app.outside.location_grades:SOURCE",  # m2i-property: hazard and crime grades
 )
 
 

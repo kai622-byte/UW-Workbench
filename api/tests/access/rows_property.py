@@ -1,0 +1,25 @@
+"""Who may do what: property, its insured values, construction, premises and the hazard
+and crime grades (`m2i-property`)."""
+
+from app.auth.permissions import Permission as P
+from app.enums import RoleKey as R
+
+EVERYONE = set(R)
+READ = P.SUBMISSION_READ
+REQUESTERS = {R.UNDERWRITER, R.UNDERWRITING_ASSISTANT, R.UNDERWRITING_MANAGER}
+PROPERTY = "/api/submissions/{submission_id}/property"
+
+# method, path, permission (or "public", "signed in"), roles, (action, needs a person)
+ROWS = [
+    ("GET", f"{PROPERTY}/values", READ, EVERYONE),
+    ("GET", f"{PROPERTY}/construction", READ, EVERYONE),
+    ("GET", f"{PROPERTY}/premises", READ, EVERYONE),
+    ("GET", f"{PROPERTY}/grades", READ, EVERYONE),
+    (
+        "POST",
+        f"{PROPERTY}/grades",
+        P.OUTSIDE_DATA_REQUEST,
+        REQUESTERS,
+        ("request_location_grades", True),
+    ),
+]
