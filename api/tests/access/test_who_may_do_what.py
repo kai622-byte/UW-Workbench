@@ -222,7 +222,7 @@ def test_allowed_actions_match_the_rows(
     headers = sign_in(USER_FOR_ROLE[role])
     items = [
         item
-        for tab in ("arriving", "to_work")
+        for tab in ("arriving", "to_work", "in_review", "waiting")
         for item in client.get(
             "/api/submissions",
             headers=headers,

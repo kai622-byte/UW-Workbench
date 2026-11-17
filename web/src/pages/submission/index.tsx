@@ -14,6 +14,7 @@ import { CLEARANCE_TOPICS, RENEWAL_CARD } from "./clearance";
 import { address, CoveragesTopic, FILE_CARDS, InsuredTopic, VehiclesTopic } from "./file";
 import { DocumentsPanel, ExposuresPanel, LocationsPanel, LossesPanel } from "./intake";
 import { BackLink, byKey, type OverviewCard, type PanelProps, type Topic } from "./shared";
+import { RISK_TOPICS, WAITING_CARD } from "./risk";
 import { ActivityPanel } from "./submission";
 import { SCORE_CARD, TRIAGE_TOPIC } from "./triage";
 
@@ -21,7 +22,7 @@ import { SCORE_CARD, TRIAGE_TOPIC } from "./triage";
  * The overview's cards, in order. A lane adds its card with one line here (and its
  * import); the card lives in the stage's own file.
  */
-const OVERVIEW_CARDS: OverviewCard[] = byKey([SCORE_CARD, ...FILE_CARDS, RENEWAL_CARD]);
+const OVERVIEW_CARDS: OverviewCard[] = byKey([SCORE_CARD, ...FILE_CARDS, RENEWAL_CARD, WAITING_CARD]);
 
 function Overview(props: PanelProps) {
   const cards = OVERVIEW_CARDS.filter((c) => !c.shows || c.shows(props.submission));
@@ -71,6 +72,7 @@ const TOPICS: Topic[] = byKey([
     // A loss run with no claims still says which years are covered.
     hasData: (s) => s.losses.length > 0 || s.loss_periods.length > 0,
   },
+  ...RISK_TOPICS, // m2d: loss runs (replacing the one above), findings, workplace safety
   {
     key: "files",
     label: "Files",

@@ -25,6 +25,7 @@ STAGE_FILES = (
     "intake",  # review what was read, manage documents
     "clearance",  # resolve a clearance flag, set or clear the renewal mark
     "triage",  # move on to review, send on, enter a value, decline, withdraw, re-score
+    "risk",  # outside data, waiting on the broker, the loss history, the summary
 )
 
 # Work a lane does when a submission changes stage, as "module:function"; each is

@@ -23,6 +23,7 @@ from app.routers import (
     feedback,
     guide,
     intake,
+    risk,
     submissions,
     triage,
     users,
@@ -98,6 +99,7 @@ def create_app() -> FastAPI:
     api.include_router(clearance.router)
     api.include_router(guide.router)
     api.include_router(triage.router)
+    api.include_router(risk.router)
     app.include_router(api)
     return app
 

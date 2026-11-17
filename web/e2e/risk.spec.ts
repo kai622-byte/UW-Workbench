@@ -1,0 +1,89 @@
+import { expect, test, type Page } from "@playwright/test";
+
+/*
+ * Risk analysis on the seeded book (lane m2d-risk): the seed's triage step moved part of
+ * the book on to review and the risk step looked up workplace safety for it. A
+ * submission in review shows its loss runs by line and policy year and its claims; a
+ * person excludes a claim with a reason and includes it again; the Findings topic says
+ * what the rules found and what is missing. Runs on the twin with no model key.
+ */
+
+async function signIn(page: Page, name: string) {
+  await page.goto("/");
+  await page.getByText(name, { exact: true }).click();
+  await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+}
+
+/** A submission in review with at least one claim, opened at its Loss runs topic. */
+async function openLossRuns(page: Page) {
+  await page.goto("/queue?tab=in_review");
+  const links = page.getByRole("table", { name: /Work queue/ }).getByRole("link");
+  await expect(links.first()).toBeVisible();
+  const count = await links.count();
+  for (let index = 0; index < count; index++) {
+    await page.goto("/queue?tab=in_review");
+    await page.getByRole("table", { name: /Work queue/ }).getByRole("link").nth(index).click();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    const topic = page.getByRole("navigation", { name: "Topics" }).getByRole("button", { name: "Loss runs" });
+    await topic.click();
+    const region = page.getByRole("region", { name: "Loss runs" });
+    await expect(region.getByRole("table", { name: "Losses by line and policy year" })).toBeVisible();
+    const claims = region.getByRole("table", { name: "Claims" }).locator("tbody tr");
+    if ((await claims.count()) > 0) return region;
+  }
+  throw new Error("No submission in review has a claim");
+}
+
+test("the Loss runs topic shows the grid and the claims, and a claim is excluded and included", async ({
+  page,
+}) => {
+  await signIn(page, "Priya Venkataraman");
+  const region = await openLossRuns(page);
+  await expect(region.getByText(/5 policy years before/)).toBeVisible();
+  await expect(region.getByRole("columnheader", { name: "5 years" })).toBeVisible();
+
+  const row = region.getByRole("table", { name: "Claims" }).locator("tbody tr").first();
+  const claim = (await row.locator("td").first().textContent())?.trim() ?? "";
+  await row.getByRole("button", { name: "Exclude" }).click();
+  const form = region.getByRole("form", { name: /Exclude claim/ });
+  await form.getByRole("textbox").fill("Duplicate of another claim (browser test)");
+  await form.getByRole("button", { name: "Exclude" }).click();
+  const excluded = region.getByRole("table", { name: "Claims" }).locator("tbody tr").filter({ hasText: claim });
+  await expect(excluded.getByText(/Excluded: Duplicate of another claim/)).toBeVisible();
+  await expect(region.getByText(/excluded claim is left out/)).toBeVisible();
+
+  // Include it again, so the twin's book is as it was.
+  await excluded.getByRole("button", { name: "Include" }).click();
+  const again = region.getByRole("form", { name: /Include claim/ });
+  await again.getByRole("textbox").fill("Not a duplicate after all (browser test)");
+  await again.getByRole("button", { name: "Include" }).click();
+  await expect(excluded.getByRole("button", { name: "Exclude" })).toBeVisible();
+
+  // Picking a claim's source shows where it came from beside the table.
+  await excluded.getByRole("button", { name: /no document|p\d|Added by|Delivered/ }).click();
+  await expect(page.getByRole("complementary", { name: "Where the claim came from" })).toBeVisible();
+});
+
+test("the Findings topic says what the rules found and what is missing", async ({ page }) => {
+  await signIn(page, "Priya Venkataraman");
+  await page.goto("/queue?tab=in_review");
+  await page.getByRole("table", { name: /Work queue/ }).getByRole("link").first().click();
+  await page.getByRole("navigation", { name: "Topics" }).getByRole("button", { name: "Findings" }).click();
+  const region = page.getByRole("region", { name: "Findings" });
+  await expect(region.getByRole("heading", { name: "What the appetite rules found" })).toBeVisible();
+  await expect(region.getByText(/Appetite guide version \d+/)).toBeVisible();
+  await expect(region.getByRole("heading", { name: "What is missing" })).toBeVisible();
+  await expect(region.getByRole("heading", { name: "Documents not received" })).toBeVisible();
+  await expect(region.getByRole("heading", { name: "Waiting on the broker" })).toBeVisible();
+});
+
+test("workplace safety is labelled synthetic with when it was fetched", async ({ page }) => {
+  await signIn(page, "Priya Venkataraman");
+  await page.goto("/queue?tab=in_review");
+  await page.getByRole("table", { name: /Work queue/ }).getByRole("link").first().click();
+  await page.getByRole("navigation", { name: "Topics" }).getByRole("button", { name: "Workplace safety" }).click();
+  const region = page.getByRole("region", { name: "Workplace safety" });
+  await expect(region.getByText("Synthetic", { exact: true })).toBeVisible();
+  await expect(region.getByText(/^Fetched /)).toBeVisible();
+  await expect(region.getByRole("button", { name: "Refresh" })).toBeVisible();
+});
