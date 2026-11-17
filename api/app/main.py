@@ -21,6 +21,7 @@ from app.routers import (
     documents,
     facts,
     feedback,
+    guide,
     intake,
     submissions,
     users,
@@ -94,6 +95,7 @@ def create_app() -> FastAPI:
     api.include_router(feedback.router)
     api.include_router(config.router)
     api.include_router(clearance.router)
+    api.include_router(guide.router)
     app.include_router(api)
     return app
 
