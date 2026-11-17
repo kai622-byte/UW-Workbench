@@ -42,15 +42,19 @@ test("the Loss runs topic shows the grid and the claims, and a claim is excluded
   await expect(region.getByText(/5 policy years before/)).toBeVisible();
   await expect(region.getByRole("columnheader", { name: "5 years" })).toBeVisible();
 
-  const row = region.getByRole("table", { name: "Claims" }).locator("tbody tr").first();
-  const claim = (await row.locator("td").first().textContent())?.trim() ?? "";
+  const row = region
+    .getByRole("table", { name: "Claims" })
+    .locator("tbody tr")
+    .filter({ has: page.getByRole("button", { name: "Exclude" }) })
+    .first();
+  const claim = (await row.locator("td").first().locator("span span").first().textContent())?.trim() ?? "";
   await row.getByRole("button", { name: "Exclude" }).click();
   const form = region.getByRole("form", { name: /Exclude claim/ });
   await form.getByRole("textbox").fill("Duplicate of another claim (browser test)");
   await form.getByRole("button", { name: "Exclude" }).click();
   const excluded = region.getByRole("table", { name: "Claims" }).locator("tbody tr").filter({ hasText: claim });
   await expect(excluded.getByText(/Excluded: Duplicate of another claim/)).toBeVisible();
-  await expect(region.getByText(/excluded claim is left out/)).toBeVisible();
+  await expect(region.getByText(/excluded claims? (is|are) left out/)).toBeVisible();
 
   // Include it again, so the twin's book is as it was.
   await excluded.getByRole("button", { name: "Include" }).click();
@@ -60,7 +64,7 @@ test("the Loss runs topic shows the grid and the claims, and a claim is excluded
   await expect(excluded.getByRole("button", { name: "Exclude" })).toBeVisible();
 
   // Picking a claim's source shows where it came from beside the table.
-  await excluded.getByRole("button", { name: /no document|p\d|Added by|Delivered/ }).click();
+  await excluded.getByTitle("Show where this claim came from").click();
   await expect(page.getByRole("complementary", { name: "Where the claim came from" })).toBeVisible();
 });
 

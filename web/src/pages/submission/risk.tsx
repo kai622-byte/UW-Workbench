@@ -104,12 +104,12 @@ function ReasonForm({
 }
 
 /** Long text cut short, with a way to read the whole. */
-function Clipped({ text, length = 40 }: { text: string | null; length?: number }) {
+function Clipped({ text, length = 30 }: { text: string | null; length?: number }) {
   const [open, setOpen] = useState(false);
   if (!text) return <span className="text-faint">-</span>;
-  if (text.length <= length) return <>{text}</>;
+  if (text.length <= length) return <span className="block min-w-32">{text}</span>;
   return (
-    <span>
+    <span className="block min-w-32">
       {open ? text : `${text.slice(0, length).trimEnd()}…`}{" "}
       <button type="button" className="link text-xs" onClick={() => setOpen(!open)}>
         {open ? "less" : "more"}
@@ -241,8 +241,27 @@ function claimColumns(selected: string, onSelect: (id: string) => void, canExclu
       cell: ({ row }) => {
         const c = row.original;
         return (
-          <span className={cn("whitespace-nowrap", c.excluded && "text-muted-foreground line-through")}>
-            {c.claim_number ?? <span className="text-faint">unknown</span>}
+          <span className="block min-w-28 space-y-0.5">
+            <span className={cn("block whitespace-nowrap", c.excluded && "text-muted-foreground line-through")}>
+              {c.claim_number ?? <span className="text-faint">unknown</span>}
+            </span>
+            {c.excluded ? (
+              <span className="block max-w-52 text-xs text-muted-foreground">
+                Excluded: {c.excluded_reason}
+                {c.excluded_by ? ` (${c.excluded_by})` : ""}
+              </span>
+            ) : (
+              c.proposed.length > 0 && (
+                <Marked kind="waiting" className="text-xs whitespace-nowrap text-muted-foreground">
+                  {c.proposed.length} unconfirmed
+                </Marked>
+              )
+            )}
+            {canExclude && (
+              <Button variant="link" size="sm" className="block h-auto px-0 text-xs" onClick={() => onExclude(c)}>
+                {c.excluded ? "Include" : "Exclude"}
+              </Button>
+            )}
           </span>
         );
       },
@@ -292,35 +311,6 @@ function claimColumns(selected: string, onSelect: (id: string) => void, canExclu
         );
       },
     }),
-    claimHelper.display({
-      id: "excluded",
-      header: "In the history",
-      enableSorting: false,
-      cell: ({ row }) => {
-        const c = row.original;
-        return (
-          <span className="inline-flex flex-wrap items-center gap-2">
-            {c.excluded ? (
-              <span className="text-muted-foreground">
-                Excluded: {c.excluded_reason}
-                {c.excluded_by ? ` (${c.excluded_by})` : ""}
-              </span>
-            ) : c.proposed.length > 0 ? (
-              <Marked kind="waiting" className="text-xs whitespace-nowrap text-muted-foreground">
-                {c.proposed.length} unconfirmed
-              </Marked>
-            ) : (
-              <span className="text-faint">Counted</span>
-            )}
-            {canExclude && (
-              <Button variant="ghost" size="sm" onClick={() => onExclude(c)}>
-                {c.excluded ? "Include" : "Exclude"}
-              </Button>
-            )}
-          </span>
-        );
-      },
-    }),
   ]);
 }
 
@@ -339,10 +329,16 @@ function ClaimSourcePanel({ claim, submissionId }: { claim: Claim; submissionId:
   });
   const source = claim.source;
   const document = documents.data?.find((d) => d.id === source.document_id);
+  const place = useRef<HTMLElement>(null);
+  // Beside the table on a wide screen, below it otherwise: bring it into view.
+  useEffect(() => {
+    void place.current?.scrollIntoView({ block: "nearest" });
+  }, []);
   return (
     <aside
+      ref={place}
       aria-label="Where the claim came from"
-      className="flex min-h-80 flex-col rounded-lg border bg-card animate-enter"
+      className={cn("flex flex-col rounded-lg border bg-card animate-enter", source.kind === "document" && "min-h-80")}
     >
       <div className="border-b px-3 py-2">
         <p>
@@ -373,14 +369,14 @@ function ClaimSourcePanel({ claim, submissionId }: { claim: Claim; submissionId:
               <Working>Loading the loss run…</Working>
             </p>
           )
-        ) : source.kind === "person" ? (
-          <p className="p-4 text-muted-foreground">{source.label}: there is no document behind it.</p>
-        ) : source.kind === "provider" ? (
-          <p className="p-4 text-muted-foreground">
-            Loaded by {source.label}: synthetic, with no document behind it.
-          </p>
         ) : (
-          <p className="p-4 text-muted-foreground">{source.label}: no document to show.</p>
+          <p className="p-4 text-muted-foreground">
+            {source.kind === "person"
+              ? `${source.label}: there is no document behind it.`
+              : source.kind === "provider"
+                ? `${source.label}: not read from a loss run, so there is no page to show.`
+                : `${source.label}: there is no page to show.`}
+          </p>
         )}
       </div>
     </aside>
@@ -638,7 +634,7 @@ function LossRunsPanel({ submission: s, can, onChanged }: PanelProps) {
         </div>
       )}
 
-      <div className={cn("grid gap-4", chosen && "xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]")}>
+      <div className={cn("grid gap-4", chosen && "2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]")}>
         <div className="min-w-0 space-y-2">
           <DataTable
             table={table}
