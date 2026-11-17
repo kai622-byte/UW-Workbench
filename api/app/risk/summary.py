@@ -49,9 +49,10 @@ def money(value: Decimal | str | int | float | None) -> str:
     if value is None:
         return "unknown"
     amount = Decimal(str(value))
+    sign, amount = ("-", -amount) if amount < 0 else ("", amount)
     if amount == amount.to_integral_value():
-        return f"${amount:,.0f}"
-    return f"${amount:,.2f}"
+        return f"{sign}${amount:,.0f}"
+    return f"{sign}${amount:,.2f}"
 
 
 def day(value: date | str | None) -> str:
@@ -524,7 +525,8 @@ def why_dropped(sentence: dict[str, Any], sources: Sources) -> str | None:
     """Why a sentence cannot be kept, or None if it can. Every date, month, reference
     and figure in it must be in a source it cites, exactly; a count may also be the
     number of claims it cites."""
-    text = str(sentence.get("text") or "").strip()
+    # Checked as it will be shown: identifiers the model wrote into it taken out.
+    text = clean_text(str(sentence.get("text") or ""))
     cites = [str(c).strip().strip("[]") for c in sentence.get("cites") or []]
     if not text:
         return "empty"

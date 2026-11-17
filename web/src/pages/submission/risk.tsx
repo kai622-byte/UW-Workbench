@@ -534,11 +534,17 @@ function LossRunsPanel({ submission: s, can, onChanged }: PanelProps) {
   const chosen = losses.data?.claims.find((c) => c.id === selected) ?? null;
 
   async function exportRows(): Promise<string[][]> {
-    const all = await api.losses(s.id, { ...query, page: 1, page_size: 500 });
+    // Every claim that matches, page by page.
+    const claims: Claim[] = [];
+    for (let next = 1; ; next++) {
+      const found = await api.losses(s.id, { ...query, page: next, page_size: 500 });
+      claims.push(...found.claims);
+      if (claims.length >= found.matched || found.claims.length === 0) break;
+    }
     return [
       ["Claim", "Line", "Date of loss", "Status", "Paid", "Reserved", "Incurred", "Description",
         "Source", "Excluded", "Reason"], // prettier-ignore
-      ...all.claims.map((c) => [
+      ...claims.map((c) => [
         c.claim_number ?? "unknown",
         c.line ? label(c.line) : "unknown",
         c.date_of_loss ?? "unknown",
@@ -827,7 +833,7 @@ function FindingsPanel(props: PanelProps) {
 
       <Card>
         <CardHeader>
-          <CardTitle>Needs a person</CardTitle>
+          <CardTitle>Notes and class commentary</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
           {f.notes.length === 0 && f.comments.length === 0 && (
@@ -835,7 +841,7 @@ function FindingsPanel(props: PanelProps) {
           )}
           {f.notes.length > 0 && (
             <div className="space-y-1">
-              <p className="text-xs text-faint">The appetite guide's notes</p>
+              <p className="text-xs text-faint">The appetite guide's notes: these need a person</p>
               <NoticeList
                 items={f.notes.map((n) => ({
                   kind: "waiting" as const,
@@ -851,7 +857,7 @@ function FindingsPanel(props: PanelProps) {
           )}
           {f.comments.length > 0 && (
             <div>
-              <p className="text-xs text-faint">Class commentary and other notes</p>
+              <p className="text-xs text-faint">Class commentary and notes on lines, for reading</p>
               <ul>
                 {f.comments.map((rule) => (
                   <RuleItem key={rule.rule_id} rule={rule} />

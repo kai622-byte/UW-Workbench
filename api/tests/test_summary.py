@@ -495,3 +495,16 @@ def test_a_rule_that_fired_on_two_lines_is_a_source_for_each(db: Session) -> Non
     ]
     assert len(rules) == len(rows)
     assert len({s.label for s in rules}) == len(rows)
+
+
+def test_a_negative_amount_keeps_its_sign_and_an_identifier_alone_is_empty() -> None:
+    assert summary.money(Decimal("-1234")) == "-$1,234"
+    sources = summary.Sources()
+    debit = sources.add("C", "claim", "Claim ZZ-1", f"paid {summary.money(Decimal('-1234'))}")
+
+    def kept(text: str) -> bool:
+        return summary.why_dropped({"text": text, "cites": [debit.id]}, sources) is None
+
+    assert kept("It was paid -$1,234.")
+    assert not kept("It was paid $1,234.")
+    assert summary.why_dropped({"text": "[C1]", "cites": [debit.id]}, sources) == "empty"
