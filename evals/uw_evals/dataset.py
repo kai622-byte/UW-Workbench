@@ -68,11 +68,12 @@ class SampleInbox:
     """Broker emails for submissions that are not in the seeded book (51 onwards), with
     the ground truth behind each. Tests upload these."""
 
-    def __init__(self, as_of: date = AS_OF, seeded: int = 50, fresh: int = 12) -> None:
-        # One submission more than the sample inbox uses, for the new-thread follow-up.
-        self.dataset = generate(as_of=as_of, count=seeded + fresh + 1)
-        self.emails = sample_inbox(self.dataset, seeded, seeded + fresh)
-        self._extra_submission = self.dataset.submissions[seeded + fresh]
+    def __init__(self, as_of: date = AS_OF, seeded: int = 50, window: int = 40) -> None:
+        # The same choice the sample inbox makes at start-up (`app.intake.startup`), and
+        # one submission past the window, for the new-thread follow-up.
+        self.dataset = generate(as_of=as_of, count=seeded + window + 1)
+        self.emails = sample_inbox(self.dataset, seeded, seeded + window)
+        self._extra_submission = self.dataset.submissions[seeded + window]
 
     def one(self, expected: str, submissions: int = 1) -> RenderedEmail:
         return next(

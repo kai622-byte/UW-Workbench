@@ -39,6 +39,7 @@ from uw_synth.models import (
     Submission,
     VehicleGroup,
     WorkersCompensationCoverage,
+    anniversary,
 )
 from uw_synth.vocab import IndustryProfile, SubIndustry
 
@@ -71,6 +72,7 @@ LINE_WORDS: dict[Line, str] = {
 # Brokers send business unevenly: the first few send most of it (contract section 8).
 BROKER_WEIGHTS = [30, 22, 15, 10, 8, 7, 5, 3]
 HISTORY_COUNT = 600
+QUOTES_IN_24_MONTHS = [24, 18, 13, 8, 6, 5, 3, 2]
 
 
 def _money(value: float, nearest: int = 1000) -> Decimal:
@@ -344,12 +346,13 @@ class _Generator:
             for (k, s, r), n in groups.items()
         ]
 
-    def sic(self, sub: SubIndustry) -> str | None:
-        roll = self.rng.random()
-        if roll < 0.03:
-            return None  # the broker gave none: the submission needs information
-        if roll < 0.06:
-            return vocab.UNMAPPED_SIC  # a code the appetite guide does not map
+    def sic(self, sub: SubIndustry, index: int) -> str | None:
+        """The insured's SIC code. Two insureds of the open book need information: one
+        gave no code, one gave a code the appetite guide does not map."""
+        if index == _NO_SIC:
+            return None
+        if index == _UNMAPPED_SIC:
+            return vocab.UNMAPPED_SIC
         return self.rng.choice(sub.sic_codes)
 
     def state_for(self, home_state: str) -> str:
@@ -469,6 +472,7 @@ class _Generator:
         sub: SubIndustry | None = None,
         broker: Broker | None = None,
         effective: date | None = None,
+        lines: list[Line] | None = None,
     ) -> tuple[Insured, Submission]:
         """One open submission. Given an insured (and its sub-industry), it is another
         submission for that insured: a renewal, a duplicate or a competing broker's."""
@@ -476,8 +480,8 @@ class _Generator:
         sub = sub or rng.choice(vocab.SUB_INDUSTRIES)
         profile = sub.profile
         home = rng.randrange(len(vocab.CITIES))
-        lines = sorted(rng.choices([m for m, _ in LINE_MIXES], [w for _, w in LINE_MIXES])[0],
-                       key=LINE_ORDER.index)  # fmt: skip
+        drawn = rng.choices([m for m, _ in LINE_MIXES], [w for _, w in LINE_MIXES])[0]
+        lines = sorted(lines or drawn, key=LINE_ORDER.index)
 
         # Received between yesterday and two weeks ago, for cover starting in 3 to 10 weeks.
         received_day = self.as_of - timedelta(days=rng.randint(1, 14))
@@ -517,7 +521,7 @@ class _Generator:
                 tax_id=f"00-{rng.randint(1000000, 9999999)}",
                 industry_code=profile.naics,
                 industry_description=profile.naics_description,
-                sic_code=self.sic(sub),
+                sic_code=self.sic(sub, index),
                 year_established=rng.randint(1962, self.as_of.year - 2),
                 mailing_address=locations[0].address,
                 annual_revenue=_money(revenue),
@@ -540,7 +544,7 @@ class _Generator:
             producer_id=producer.id,
             lines=lines,
             effective_date=effective,
-            expiration_date=effective.replace(year=effective.year + 1),
+            expiration_date=anniversary(effective),
             prior_carrier=carrier,
             email=self.email(
                 index,
@@ -578,6 +582,9 @@ class _Generator:
         rng = random.Random(f"{self.seed}:history")
         insureds: list[Insured] = []
         closed: list[ClosedSubmission] = []
+        # Quotes in the last 24 months per broker, largest first: three pass ten, so three
+        # brokers have enough history for a hit ratio and the rest do not (contract 8).
+        quota = dict(zip((b.id for b in brokers), QUOTES_IN_24_MONTHS, strict=False))
         for i in range(HISTORY_COUNT):
             broker = rng.choices(brokers, weights=BROKER_WEIGHTS[: len(brokers)])[0]
             sub = rng.choice(vocab.SUB_INDUSTRIES)
@@ -621,7 +628,15 @@ class _Generator:
                            key=LINE_ORDER.index)  # fmt: skip
             quoted_on: date | None = None
             ending: Ending
-            if rng.random() < 0.2:
+            # Within the last 24 months, quotes follow the broker's quota (below); before
+            # then, about 1 in 5 is quoted.
+            if received >= self.as_of - timedelta(days=730):
+                quoted_wanted = quota.get(broker.id, 0) > 0
+                if quoted_wanted:
+                    quota[broker.id] -= 1
+            else:
+                quoted_wanted = rng.random() < 0.2
+            if quoted_wanted:
                 quoted_on = received + timedelta(days=rng.randint(10, 40))
                 roll = rng.random()
                 ending = "bound" if roll < 0.4 else "lost" if roll < 0.9 else "withdrawn"
@@ -649,12 +664,41 @@ class _Generator:
             )
         return insureds, closed
 
+    def renewable(self, closed: list[ClosedSubmission]) -> list[ClosedSubmission]:
+        """Two bound history submissions whose cover ends 4 and 7 weeks from now, made from
+        the two oldest declined ones (outside the 24-month window, so the brokers' quote
+        counts are unchanged), so every dataset has renewals to find (m2a)."""
+        window = self.as_of - timedelta(days=730)
+        declined = sorted(
+            (i for i, h in enumerate(closed) if h.ending == "declined" and h.received_on < window),
+            key=lambda i: closed[i].received_on,
+        )
+        made = []
+        for weeks, index in zip((4, 7), declined, strict=False):
+            renews_on = self.as_of + timedelta(weeks=weeks)
+            effective = anniversary(renews_on, -1)
+            received = effective - timedelta(days=50)
+            quoted = received + timedelta(days=15)
+            closed[index] = closed[index].model_copy(
+                update={
+                    "received_on": received,
+                    "effective_date": effective,
+                    "quoted_on": quoted,
+                    "ending": "bound",
+                    "ended_on": quoted + timedelta(days=10),
+                }
+            )
+            made.append(closed[index])
+        return made
+
 
 # Where the clearance cases are planted in the open book: the submission at the first
 # index repeats the insured of the submission at the second (contract, m2a-clearance).
 _DUPLICATE = (9, 2)  # same broker
 _COMPETING = (13, 6)  # another broker
 _RENEWALS = (4, 17)  # renewals of bound history submissions
+_NO_SIC = 7  # an insured that gave no SIC code
+_UNMAPPED_SIC = 12  # one that gave a code the appetite guide does not map
 
 
 def generate(seed: int = 20261114, as_of: date | None = None, count: int = 50) -> Dataset:
@@ -667,15 +711,7 @@ def generate(seed: int = 20261114, as_of: date | None = None, count: int = 50) -
     submissions: list[Submission] = []
     by_id = {i.id: i for i in history_insureds}
     subs = {s.profile.naics: s for s in vocab.SUB_INDUSTRIES}
-    # Bound history submissions whose cover ends 3 to 10 weeks from now: renewal candidates.
-    renewable = [
-        h
-        for h in history
-        if h.ending == "bound"
-        and timedelta(days=21)
-        <= (h.effective_date.replace(year=h.effective_date.year + 1) - as_of)
-        <= timedelta(days=70)
-    ]
+    renewable = gen.renewable(history)
     for index in range(count):
         planted: str | None = None
         planted_with = None
@@ -683,12 +719,13 @@ def generate(seed: int = 20261114, as_of: date | None = None, count: int = 50) -
         sub = None
         broker = None
         effective = None
+        lines: list[Line] | None = None
         if index in _RENEWALS and renewable:
             earlier = renewable.pop(0)
             insured = by_id[earlier.insured_id]
             sub = subs[insured.industry_code]
             broker = next(b for b in brokers if b.id == earlier.broker_id)
-            effective = earlier.effective_date.replace(year=earlier.effective_date.year + 1)
+            effective = anniversary(earlier.effective_date)
             planted, planted_with = "renewal", earlier.id
         for later, other, kind in ((*_DUPLICATE, "duplicate"), (*_COMPETING, "competing_broker")):
             if index == later and other < len(submissions):
@@ -700,9 +737,17 @@ def generate(seed: int = 20261114, as_of: date | None = None, count: int = 50) -
                     same if kind == "duplicate" else next(b for b in brokers if b.id != same.id)
                 )
                 effective = first.effective_date + timedelta(days=gen.rng.randint(0, 20))
+                # The same lines: a repeat that clearance must catch.
+                lines = list(first.lines)
                 planted, planted_with = kind, first.id
         new_insured, submission = gen.submission(
-            index, brokers, insured=insured, sub=sub, broker=broker, effective=effective
+            index,
+            brokers,
+            insured=insured,
+            sub=sub,
+            broker=broker,
+            effective=effective,
+            lines=lines,
         )
         if planted:
             submission = submission.model_copy(

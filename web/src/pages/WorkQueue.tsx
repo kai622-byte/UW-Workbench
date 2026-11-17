@@ -28,7 +28,9 @@ const PAGE_SIZE = 50;
 /** An underwriter's home: what is ready to be worked. When it is empty, the queue opens
  * on the first tab, in this order, that has something in it. */
 const DEFAULT_TAB: QueueTab = "to_work";
-const OPENING_ORDER: QueueTab[] = ["to_work", "in_review", "arriving", "waiting", "ready_for_rating"];
+const OPENING_ORDER: QueueTab[] = [
+  "to_work", "in_review", "arriving", "waiting", "ready_for_rating", "bound", "closed",
+]; // prettier-ignore
 
 // Column ids are the API's sort keys. The API sorts; the table only shows the result.
 const columns = helper.columns([

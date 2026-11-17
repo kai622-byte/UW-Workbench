@@ -190,7 +190,9 @@ def test_a_person_enters_a_missing_sic_code(db: Session) -> None:
 
 
 def test_an_excess_limit_entered_by_hand_adds_the_excess_line(db: Session) -> None:
-    submission = _submission(db)
+    submission = next(
+        s for s in (open_submission(db, None, i) for i in range(30)) if "excess" not in s.lines
+    )
     facts.enter_value(db, submission, "coverage.excess.limit", "$10,000,000", _user(db))
     assert "excess" in submission.lines
     assert submission.requested_coverage["excess"]["limit"] == "10000000"

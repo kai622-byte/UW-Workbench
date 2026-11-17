@@ -36,13 +36,25 @@ if __name__ == "__main__":
     main()
 
 
-def sample_inbox(dataset: Dataset, start: int, end: int | None = None) -> list[RenderedEmail]:
-    """Broker emails for the submissions from `start` on: mostly complete packages, plus
-    one with late loss runs, one carrying two submissions and one that is not a submission."""
-    # By email come only lines the built-in reader reads: general liability, excess and
-    # property. Commercial auto and workers compensation arrive as outside deliveries.
+SAMPLE_SIZE = 8
+
+
+def sample_inbox(
+    dataset: Dataset, start: int, end: int | None = None, size: int = SAMPLE_SIZE
+) -> list[RenderedEmail]:
+    """Broker emails for `size` submissions from `start` on: mostly complete packages, plus
+    one with late loss runs, one carrying two submissions and one that is not a submission.
+
+    By email come only lines the built-in reader reads: general liability, excess and
+    property; commercial auto and workers compensation arrive as outside deliveries. Of
+    those, the sample takes the first three with property (full packages) and fills up
+    with the first of the rest, in the book's order."""
     readable = {"general_liability", "excess", "property"}
-    fresh = [s for s in dataset.submissions[start:end] if set(s.lines) <= readable]
+    eligible = [s for s in dataset.submissions[start:end] if set(s.lines) <= readable]
+    with_property = [s for s in eligible if "property" in s.lines][:3]
+    others = [s for s in eligible if s not in with_property][: max(0, size - len(with_property))]
+    chosen = {s.id for s in [*with_property, *others]}
+    fresh = [s for s in eligible if s.id in chosen]
     emails: list[RenderedEmail] = []
     # Two from the same broker travel in one email, if there are two.
     pair = next(

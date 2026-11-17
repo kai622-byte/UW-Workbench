@@ -35,6 +35,14 @@ ExposureBasis = Literal["payroll", "sales", "area"]
 LossStatus = Literal["open", "closed", "reopened"]
 
 
+def anniversary(day: date, years: int = 1) -> date:
+    """The same day `years` later; 29 February becomes 28 February in a common year."""
+    try:
+        return day.replace(year=day.year + years)
+    except ValueError:
+        return day.replace(year=day.year + years, day=28)
+
+
 class Model(BaseModel):
     model_config = ConfigDict(frozen=True)
 

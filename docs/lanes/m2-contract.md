@@ -93,10 +93,10 @@ Test results; screenshots of the queue and the submission file under `.context/`
 All three parts are on the branch `kai622-byte/m2-contract` (pull request #9).
 
 Part 3, where it differs from or adds to the list above:
-- The generator (0.3.0) draws from the owner's 15 sub-industries and 40 codes (`vocab.SUB_INDUSTRIES`, each borrowing the physical make-up of an earlier profile), keyed by `industry_key(name)`. About 1 in 30 insureds has no SIC code and about 1 in 30 a code the guide does not map (`9999`), so some submissions need information.
-- Planted for clearance: two renewals of bound history submissions, one duplicate (same insured and broker) and one competing broker, marked `planted` in the ground truth.
-- The closed history: 600 submissions, 8 brokers weighted 30:22:15:10:8:7:5:3; four brokers pass ten quotes in 24 months (checked by a test, which allows three or four). No premium is generated.
-- A statement of values comes only with property. The sample inbox carries only submissions whose lines the built-in reader reads (general liability, excess, property); it takes the eligible ones of the twelve after the seeded book.
+- The generator (0.3.0) draws from the owner's 15 sub-industries and 40 codes (`vocab.SUB_INDUSTRIES`, each borrowing the physical make-up of an earlier profile), keyed by `industry_key(name)`. One insured of the open book has no SIC code and one a code the guide does not map (`9999`), so some submissions need information.
+- Planted for clearance, for any seed: two renewals of bound history submissions (made from the two oldest declined ones), one duplicate (same insured, broker and lines, effective within 20 days) and one competing broker (the same, from another broker), marked `planted` in the ground truth.
+- The closed history: 600 submissions, 8 brokers weighted 30:22:15:10:8:7:5:3. Quotes in the last 24 months follow a quota per broker (24, 18, 13, 8, 6, 5, 3, 2), so three or four brokers pass ten for any seed (tested on several). No premium is generated.
+- A statement of values comes only with property. The sample inbox carries only submissions whose lines the built-in reader reads (general liability, excess, property); of the forty after the seeded book it takes the first three with property and fills up to eight with the first of the rest.
 - The loss run's table layout says which lines each policy period covers; the detail and workbook layouts do not yet, so periods are read only from that layout.
 - `synth/uw_synth/inputs/derive.py` writes the rules files, the guide's PDF and the profitability table; tests check the committed files are what it writes.
 - The seed: the open book stops at "extracted" with every value proposed and nobody assigned; the step `history` loads the closed history with outcomes marked `synthetic_history`.

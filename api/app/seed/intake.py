@@ -242,7 +242,7 @@ class _Loader:
                 submission.id,
                 "loss_period",
                 period_row.id,
-                period.model_dump(include={"line", "period_start", "period_end"}),
+                period.model_dump(include={"line", "period_start", "period_end", "carrier"}),
                 reviewed_at,
             )
 

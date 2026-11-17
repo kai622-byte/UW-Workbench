@@ -108,6 +108,7 @@ def test_seeded_fact_status_follows_the_stage(db: Session) -> None:
     rows = db.execute(
         select(Submission.stage, Fact.status, func.count())
         .join(Fact, Fact.submission_id == Submission.id)
+        .where(Submission.reference.startswith("SUB-"))
         .group_by(Submission.stage, Fact.status)
     ).all()
     by_stage = {(stage.value, status.value) for stage, status, _ in rows}

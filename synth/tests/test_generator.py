@@ -1,6 +1,7 @@
 from collections import Counter
 from datetime import date, timedelta
 
+import pytest
 from uw_synth import Dataset, generate, vocab
 
 AS_OF = date(2026, 11, 16)
@@ -79,8 +80,9 @@ def test_sic_codes_come_from_the_owners_mapping() -> None:
     assert None in given and vocab.UNMAPPED_SIC in given
 
 
-def test_clearance_cases_are_planted() -> None:
-    dataset = generate(as_of=AS_OF, count=50)
+@pytest.mark.parametrize("seed", [20261114, 3, 9, 18])
+def test_clearance_cases_are_planted(seed: int) -> None:
+    dataset = generate(seed=seed, as_of=AS_OF, count=50)
     by_id = {s.id: s for s in dataset.submissions}
     history = {h.id: h for h in dataset.history}
     planted = [s for s in dataset.submissions if s.planted]
@@ -100,12 +102,16 @@ def test_clearance_cases_are_planted() -> None:
             other = by_id[s.planted_with]
             assert other.insured_id == s.insured_id
             assert (other.broker_id == s.broker_id) == (s.planted == "duplicate")
+            # What clearance looks for: overlapping lines, effective dates within 60 days.
+            assert set(other.lines) & set(s.lines)
+            assert abs((s.effective_date - other.effective_date).days) <= 60
 
 
-def test_the_history_gives_three_or_four_brokers_enough_quotes() -> None:
+@pytest.mark.parametrize("seed", [20261114, 2, 4, 14])
+def test_the_history_gives_three_or_four_brokers_enough_quotes(seed: int) -> None:
     """About 600 closed submissions over 36 months across 8 brokers of uneven size, so that
     3 or 4 brokers pass ten quotes in 24 months and the rest do not (contract section 8)."""
-    dataset = generate(as_of=AS_OF, count=50)
+    dataset = generate(seed=seed, as_of=AS_OF, count=50)
     assert len(dataset.history) == 600
     assert all(AS_OF - timedelta(days=36 * 31) <= h.received_on < AS_OF for h in dataset.history)
     since = AS_OF - timedelta(days=730)
@@ -137,3 +143,10 @@ def test_the_sub_industries_are_the_owners() -> None:
     generated = {code: sub.key for sub in vocab.SUB_INDUSTRIES for code in sub.sic_codes}
     assert generated == mapping
     assert all(sub.key == industry_key(sub.name) for sub in vocab.SUB_INDUSTRIES)
+
+
+@pytest.mark.parametrize("seed", range(1, 25))
+def test_any_seed_generates(seed: int) -> None:
+    """Leap days and every other date the generator draws stay valid for any seed."""
+    dataset = generate(seed=seed, as_of=AS_OF, count=50)
+    assert all(s.expiration_date > s.effective_date for s in dataset.submissions)

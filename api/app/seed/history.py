@@ -10,15 +10,18 @@ outcome holds one only when a person or an import reported it.
 from __future__ import annotations
 
 from datetime import UTC, datetime, time
+from decimal import Decimal
 
 from uw_synth import models as synth
+from uw_synth.models import anniversary
 
 from app import activity
-from app.enums import ActorType, OutcomeKind, OutcomeSource, Stage
-from app.models import Outcome, Submission
+from app.enums import ActorType, FactSource, OutcomeKind, OutcomeSource, Stage
+from app.models import Fact, Outcome, Submission
 from app.seed.context import SeedContext
 
 ACTOR = "synthetic history"
+PROVIDER = "synthetic-history"
 
 _ENDINGS: dict[str, Stage] = {
     "declined": Stage.DECLINED,
@@ -34,6 +37,7 @@ def _at(day: object) -> datetime:
 
 def run(context: SeedContext) -> None:
     db, org_id = context.db, context.organisation.id
+    insureds = {i.id: i for i in context.dataset.insureds}
     for closed in context.dataset.history:
         stage = _ENDINGS[closed.ending]
         submission = Submission(
@@ -45,7 +49,7 @@ def run(context: SeedContext) -> None:
             producer_id=closed.producer_id,
             lines=list(closed.lines),
             effective_date=closed.effective_date,
-            expiration_date=closed.effective_date.replace(year=closed.effective_date.year + 1),
+            expiration_date=anniversary(closed.effective_date),
             stage=stage,
             stage_entered_at=_at(closed.ended_on),
             received_at=_at(closed.received_on),
@@ -53,6 +57,28 @@ def run(context: SeedContext) -> None:
         )
         db.add(submission)
         db.flush()
+        # Every value a source supplies has its fact: here the import that stands behind it.
+        for subject_type, subject_id, field, value in (
+            ("submission", submission.id, "lines", list(closed.lines)),
+            ("submission", submission.id, "effective_date", closed.effective_date.isoformat()),
+            ("insured", closed.insured_id, "legal_name", insureds[closed.insured_id].legal_name),
+            ("insured", closed.insured_id, "tax_id", insureds[closed.insured_id].tax_id),
+        ):
+            db.add(
+                Fact(
+                    organisation_id=org_id,
+                    submission_id=submission.id,
+                    subject_type=subject_type,
+                    subject_id=subject_id,
+                    field=field,
+                    value=value,
+                    source_type=FactSource.PROVIDER,
+                    provider=PROVIDER,
+                    provider_version=context.dataset.generator_version,
+                    confidence=Decimal(1),
+                    flags=[],
+                )
+            )
         for outcome in _outcomes(closed):
             db.add(Outcome(organisation_id=org_id, submission_id=submission.id, **outcome))
         activity.record(

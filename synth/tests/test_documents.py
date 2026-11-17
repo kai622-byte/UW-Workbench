@@ -160,15 +160,16 @@ def test_a_follow_up_replies_to_the_first_email() -> None:
 
 
 def test_the_sample_inbox_has_every_kind_of_email() -> None:
-    dataset = generate(as_of=AS_OF, count=58)
+    dataset = generate(as_of=AS_OF, count=90)
     emails = sample_inbox(dataset, 50)
     assert {e.expected for e in emails} == {"new_submission", "follow_up", "unrelated"}
     assert any(len(e.submission_references) == 2 for e in emails)
     carried = {ref for e in emails for ref in e.submission_references}
     # Only lines the built-in reader reads come by email; the others arrive as deliveries.
     readable = {"general_liability", "excess", "property"}
-    assert carried == {s.reference for s in dataset.submissions[50:] if set(s.lines) <= readable}
-    lines = {line for s in dataset.submissions if s.reference in carried for line in s.lines}
+    chosen = [s for s in dataset.submissions if s.reference in carried]
+    assert len(chosen) == 8 and all(set(s.lines) <= readable for s in chosen)
+    lines = {line for s in chosen for line in s.lines}
     assert {"general_liability", "excess", "property"} <= lines
 
 
