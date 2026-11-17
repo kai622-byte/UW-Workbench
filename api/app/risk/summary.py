@@ -229,20 +229,21 @@ def gather(db: Session, submission: Submission) -> Sources:
         likelihood = factors.get("likelihood") or {}
         if likelihood.get("words"):
             found.add("S", "score", "Likelihood to bind", str(likelihood["words"]))
-        seen: set[str] = set()
+        seen: set[tuple[str, str]] = set()
         entries = [(e, "") for e in factors.get("submission_rules", [])] + [
             (e, row["label"]) for row in factors.get("lines", []) for e in row.get("rules", [])
         ]
         for entry, on in entries:
-            if entry["rule_id"] in seen:
+            # One source per rule and line it fired on, so each line's finding has one.
+            if (entry["rule_id"], on) in seen:
                 continue
-            seen.add(entry["rule_id"])
+            seen.add((entry["rule_id"], on))
             where = f" on {on.lower()}" if on else ""
             found.add(
                 "R",
                 "rule",
-                f"Appetite rule {entry['name']}",
-                f"{entry['word']}{where}: {entry.get('message') or ''}".strip(": "),
+                f"Appetite rule {entry['name']}{where}",
+                f"{entry['word']}: {entry.get('message') or ''}".strip(": "),
                 rule_id=entry["rule_id"],
             )
         for item in factors.get("unevaluated", []):
@@ -373,13 +374,17 @@ _MONTHS = (
     "January", "February", "March", "April", "May", "June", "July", "August", "September",
     "October", "November", "December",
 )  # fmt: skip
-_MONTH = "|".join(_MONTHS)
-_DATE_DMY = re.compile(rf"\b(\d{{1,2}})\s+({_MONTH})\s+(\d{{4}})\b")
-_DATE_MDY = re.compile(rf"\b({_MONTH})\s+(\d{{1,2}}),?\s+(\d{{4}})\b")
+# A month by name or short name, in any case ("March", "mar", "Sept.").
+_MONTH = (
+    r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?"
+    r"|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?"
+)
+_DATE_DMY = re.compile(rf"\b(\d{{1,2}})\s+({_MONTH})\s+(\d{{4}})\b", re.IGNORECASE)
+_DATE_MDY = re.compile(rf"\b({_MONTH})\s+(\d{{1,2}}),?\s+(\d{{4}})\b", re.IGNORECASE)
 _DATE_ISO = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
-_MONTH_YEAR = re.compile(rf"\b({_MONTH})\s+(\d{{4}})\b")
-# A reference such as a claim number, a class code or a tax ID: hyphenated, two digits
-# or more. It must appear as written in a cited source.
+_MONTH_YEAR = re.compile(rf"\b({_MONTH})\s+(\d{{4}})\b", re.IGNORECASE)
+# A reference such as a claim number, a class code or a tax ID: hyphenated, with a
+# digit. It must be, whole, a reference in a cited source.
 _REFERENCE = re.compile(r"(?<![\w-])[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+(?![\w-])")
 # A record named by its number in a source's label ("Vehicle group 1", "Location 2,
 # building 3"): a name, not a figure, when the label cited says so.
@@ -419,25 +424,36 @@ _WORD = re.compile(rf"\b({'|'.join(_NUMBER_WORDS)})\b", re.IGNORECASE)
 
 @dataclass(frozen=True)
 class Figure:
-    value: Decimal
-    # Half a unit of the last digit shown: how far a rounded figure may be from its source.
+    value: Decimal  # negative when written with a minus sign
+    # Always zero: a figure must equal its source. Kept so a rounding rule is one place.
     tolerance: Decimal
 
 
 def figures(text: str) -> list[Figure]:
     found = []
-    for match in _FIGURE.finditer(_IDS.sub(" ", text)):
+    clean = _IDS.sub(" ", text)
+    for match in _FIGURE.finditer(clean):
         digits = match.group(1).rstrip(",").replace(",", "")
         try:
             value = Decimal(digits)
         except InvalidOperation:
             continue
         suffix = (match.group(2) or "").lower()
-        scale = _SCALE.get(suffix, Decimal(1))
-        decimals = len(digits.split(".")[1]) if "." in digits else 0
-        tolerance = (scale * Decimal(5) / Decimal(10) ** (decimals + 1)) if suffix else Decimal(0)
-        found.append(Figure(value * scale, tolerance))
+        value *= _SCALE.get(suffix, Decimal(1))
+        # "-$1,234" or the same with U+2212: a minus sign at the start of a word, not a hyphen in a
+        # range or a reference.
+        at = match.start()
+        before = clean[at - 1] if at > 0 else ""
+        if before in ("-", "\u2212") and (
+            at < 2 or clean[at - 2].isspace() or clean[at - 2] == "("
+        ):
+            value = -value
+        found.append(Figure(value, Decimal(0)))
     return found
+
+
+def _month(name: str) -> int:
+    return [m[:3].lower() for m in _MONTHS].index(name[:3].lower()) + 1
 
 
 def _dates(text: str) -> tuple[set[date], str]:
@@ -451,18 +467,18 @@ def _dates(text: str) -> tuple[set[date], str]:
             return match.group(0)  # not a date after all: left for the figure check
         return " "
 
-    month = {name: i + 1 for i, name in enumerate(_MONTHS)}
     text = _DATE_ISO.sub(lambda m: take(m, int(m[1]), int(m[2]), int(m[3])), text)
-    text = _DATE_DMY.sub(lambda m: take(m, int(m[3]), month[m[2]], int(m[1])), text)
-    text = _DATE_MDY.sub(lambda m: take(m, int(m[3]), month[m[1]], int(m[2])), text)
+    text = _DATE_DMY.sub(lambda m: take(m, int(m[3]), _month(m[2]), int(m[1])), text)
+    text = _DATE_MDY.sub(lambda m: take(m, int(m[3]), _month(m[1]), int(m[2])), text)
     return found, text
 
 
 def _references(text: str) -> tuple[set[str], str]:
+    """The references written in `text` (hyphenated, with a digit), and the rest."""
     found: set[str] = set()
 
     def take(match: re.Match[str]) -> str:
-        if sum(ch.isdigit() for ch in match.group(0)) < 2:
+        if not any(ch.isdigit() for ch in match.group(0)):
             return match.group(0)
         found.add(match.group(0).lower())
         return " "
@@ -473,7 +489,7 @@ def _references(text: str) -> tuple[set[str], str]:
 @dataclass
 class _Cited:
     dates: set[date]
-    references: str  # every cited label and text, lower case, to find a reference in
+    references: set[str]  # every reference in a cited label or text, lower case
     names: set[str]  # records named by number in a cited label, lower case
     values: list[Decimal]
     counts: set[Decimal]
@@ -482,16 +498,17 @@ class _Cited:
 def _cited(sources: Sources, cites: list[str]) -> _Cited:
     dates: set[date] = set()
     values: list[Decimal] = []
-    blob = []
+    references: set[str] = set()
     for c in cites:
         source = sources.items[c]
-        blob.append(f"{source.label} {source.text}".lower())
-        label_dates, _ = _dates(source.label)
+        label_dates, label_rest = _dates(source.label)
         text_dates, rest = _dates(source.text)
         dates |= label_dates | text_dates
+        references |= _references(label_rest)[0]
         # Only a source's value vouches for a figure; its label names it (a policy year,
         # a building) and holds no value.
-        _, rest = _references(rest)
+        found, rest = _references(rest)
+        references |= found
         values += [f.value for f in figures(rest)]
     claims = sum(1 for c in cites if sources.items[c].kind == "claim")
     counts = {Decimal(claims)} if claims else set()
@@ -500,13 +517,13 @@ def _cited(sources: Sources, cites: list[str]) -> _Cited:
         for c in cites
         for m in _NAMED.finditer(sources.items[c].label)
     }
-    return _Cited(dates, " ".join(blob), names, values, counts)
+    return _Cited(dates, references, names, values, counts)
 
 
 def why_dropped(sentence: dict[str, Any], sources: Sources) -> str | None:
-    """Why a sentence cannot be kept, or None if it can. Every date, reference and
-    figure in it must be in a source it cites; a count may also be the number of claims
-    it cites."""
+    """Why a sentence cannot be kept, or None if it can. Every date, month, reference
+    and figure in it must be in a source it cites, exactly; a count may also be the
+    number of claims it cites."""
     text = str(sentence.get("text") or "").strip()
     cites = [str(c).strip().strip("[]") for c in sentence.get("cites") or []]
     if not text:
@@ -522,23 +539,20 @@ def why_dropped(sentence: dict[str, Any], sources: Sources) -> str | None:
     for day_ in sorted(written - cited.dates):
         return f"the date {day_.isoformat()} is not in a cited source"
     for match in _MONTH_YEAR.finditer(rest):
-        month = _MONTHS.index(match[1]) + 1
+        month = _month(match[1])
         if not any(d.month == month and d.year == int(match[2]) for d in cited.dates):
             return f"the month {match[0]} is not in a cited source"
     rest = _MONTH_YEAR.sub(" ", rest)
-    references, rest = _references(rest)
-    for reference in sorted(references):
-        if reference not in cited.references:
-            return f"the reference {reference.upper()} is not in a cited source"
     rest = _PERIOD.sub(" ", rest)
+    references, rest = _references(rest)
+    for reference in sorted(references - cited.references):
+        return f"the reference {reference.upper()} is not in a cited source"
     rest = _NAMED.sub(
         lambda m: " " if " ".join(m[0].lower().split()) in cited.names else m[0], rest
     )
     years = {Decimal(d.year) for d in cited.dates}
     for figure in figures(rest):
-        if any(abs(figure.value - v) <= figure.tolerance for v in cited.values):
-            continue
-        if figure.value in years or figure.value in cited.counts:
+        if figure.value in cited.values or figure.value in years or figure.value in cited.counts:
             continue
         return f"the figure {figure.value.normalize():f} is not in a cited source"
     for match in _WORD.finditer(rest):
@@ -546,6 +560,11 @@ def why_dropped(sentence: dict[str, Any], sources: Sources) -> str | None:
         if value not in cited.values and value not in cited.counts:
             return f"the number {match[1].lower()} is not in a cited source"
     return None
+
+
+def clean_text(text: str) -> str:
+    """A kept sentence as shown: any identifier the model wrote into it taken out."""
+    return re.sub(r"\s+([.,;:])", r"\1", _IDS.sub("", text)).strip()
 
 
 @dataclass
@@ -570,7 +589,7 @@ def check(data: dict[str, Any], submission: Submission, sources: Sources) -> Che
                 continue
             cites = list(dict.fromkeys(str(c).strip().strip("[]") for c in sentence["cites"]))
             cited.update(cites)
-            result.append({"text": str(sentence["text"]).strip(), "cites": cites})
+            result.append({"text": clean_text(str(sentence["text"])), "cites": cites})
             kept += 1
         return result
 
@@ -612,7 +631,7 @@ def _id_order(source_id: str) -> tuple[str, int]:
 
 
 class NothingKept(ValueError):
-    """The model answered, but no sentence passed the checks."""
+    """The model answered, but no opening sentence passed the checks."""
 
 
 def current(db: Session, submission: Submission) -> SubmissionSummary | None:
@@ -646,9 +665,10 @@ def write(
         max_tokens=16000,
     )
     checked = check(reply.data, submission, sources)
-    if checked.kept == 0:
+    if not checked.sections["opening"]:
         raise NothingKept(
-            f"No sentence of the summary passed the checks ({checked.dropped} dropped)"
+            "No opening sentence of the summary passed the checks"
+            f" ({checked.kept} other sentences kept, {checked.dropped} dropped)"
         )
     earlier = current(db, submission)
     if earlier is not None:
@@ -739,12 +759,12 @@ def changed_sources(db: Session, submission: Submission, summary: SubmissionSumm
     """The cited sources that no longer say what they said when the summary was written:
     a value, a rule result or score, the loss history, a finding hidden or fetched again,
     or something missing that has since arrived."""
-    now = {_source_key(s): s.text for s in gather(db, submission).items.values()}
+    now = {_source_key(s): (s.label, s.text) for s in gather(db, submission).items.values()}
     cited = (summary.sections or {}).get("sources", {})
     return [
         source_id
         for source_id, source in cited.items()
-        if now.get(_source_key(source)) != source["text"]
+        if now.get(_source_key(source)) != (source["label"], source["text"])
     ]
 
 

@@ -175,6 +175,14 @@ def _text(row: ClaimRow) -> str:
         row.source.label,
         c.excluded_reason,
     ]
+    # Dates as stored and as shown ("2025-03-14", "Mar 14, 2025"); amounts with and
+    # without their commas, so what is on screen can be searched.
+    for day in (c.date_of_loss, c.date_reported):
+        if day is not None:
+            parts += [day.isoformat(), f"{day:%b} {day.day}, {day.year}"]
+    for amount in (c.paid, c.reserved, c.incurred):
+        if amount is not None:
+            parts += [f"{amount:.0f}", f"{amount:,.0f}", f"${amount:,.0f}"]
     return " ".join(p for p in parts if p).lower()
 
 

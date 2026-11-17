@@ -47,9 +47,14 @@ export interface Losses {
   unplaced: number;
   outside_years: number;
   excluded: number;
+  /** One page of the claims that match the search. */
   claims: Claim[];
   /** Claims on the submission, before the search. */
   total: number;
+  /** Claims that match the search. */
+  matched: number;
+  page: number;
+  page_size: number;
 }
 
 export type ClaimSort =
@@ -67,6 +72,8 @@ export interface LossesQuery {
   q?: string;
   sort?: ClaimSort;
   order?: "asc" | "desc";
+  page?: number;
+  page_size?: number;
 }
 
 /** A claim added by hand. An amount left empty is missing, not zero. */
