@@ -30,7 +30,7 @@ The work queue's "To work" tab is ranked by priority score, each row with its ti
 
 ## Left for depth
 
-The triage design assistant, a drafted decline letter, assignment rules, the outcome import, hit ratio by industry type, declining one line of a submission.
+The triage design assistant, a drafted decline letter, assignment rules, the outcome import, hit ratio by industry type, declining one line of a submission. Added on 18 November 2026 (plan Step 5): flags from the playbook in the score and its reasons, including flags a model spotted (design decision 19); a modelled likelihood to bind, fitted at work; the SIC code as a queue column; the structure of the score, after the carrier's discussion.
 
 ## Files
 

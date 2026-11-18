@@ -30,7 +30,7 @@ Sign in as the CUO and open the CUO view. Load the expected appetite rules file:
 
 ## Left for depth
 
-Counts by outcome over time, test runs against past submissions, comparing two versions side by side, conditions grouped with "any", an expiry date, a priority and a team on a rule, switching a rule off outside a version.
+Counts by outcome over time, test runs against past submissions, comparing two versions side by side, conditions grouped with "any", an expiry date, a priority and a team on a rule, switching a rule off outside a version. Added on 18 November 2026 (plan Step 5): playbook versions and their rule-format flags, run by the same evaluator and approved the same way; hazard and crime grades as fields a rule can test.
 
 ## Files
 

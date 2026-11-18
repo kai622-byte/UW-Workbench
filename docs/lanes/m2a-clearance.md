@@ -33,7 +33,7 @@ Open the clearance queue: submissions waiting on a flag, each beside the submiss
 
 ## Left for depth
 
-Sanctions screening, the missing-document check, the drafted email to the broker. From amendment 1 (contract section 10.3): the broker of record letter and its rescission window, the 90-day timing window, the 60-day expiry with escalation and revocation, scope per policy term, wholesale chains, and the clearance settings record.
+Sanctions screening, the missing-document check, the drafted email to the broker. From amendment 1 (contract section 10.3): the broker of record letter and its rescission window, the 90-day timing window, the 60-day expiry with escalation and revocation, scope per policy term, wholesale chains, and the clearance settings record. Added on 18 November 2026 (plan Step 5): the broker's office as a record; named insureds read into the match (each organisation under the first named insured).
 
 ## Follow-up after the merge (amendment 1, A-C6)
 
