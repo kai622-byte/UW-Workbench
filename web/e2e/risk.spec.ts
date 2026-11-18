@@ -40,6 +40,7 @@ test("the Loss runs topic shows the grid and the claims, and a claim is excluded
   await signIn(page, "Priya Venkataraman");
   const region = await openLossRuns(page);
   await expect(region.getByText(/5 policy years before/)).toBeVisible();
+  await expect(region.getByText(/undeveloped, untrended/)).toBeVisible();
   await expect(region.getByRole("columnheader", { name: "5 years" })).toBeVisible();
 
   const row = region

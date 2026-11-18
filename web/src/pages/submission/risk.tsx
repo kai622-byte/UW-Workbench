@@ -171,7 +171,7 @@ function LossGridCard({ losses }: { losses: Losses }) {
       <CardHeader className="flex flex-row flex-wrap items-baseline justify-between gap-2">
         <CardTitle>Loss history by line</CardTitle>
         <p className="text-muted-foreground">
-          5 policy years before {formatDate(losses.effective_date)} · claims and incurred
+          5 policy years before {formatDate(losses.effective_date)} · claims and incurred · undeveloped, untrended
         </p>
       </CardHeader>
       <CardContent className="space-y-2">
