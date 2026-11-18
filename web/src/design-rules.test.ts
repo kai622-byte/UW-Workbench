@@ -220,7 +220,8 @@ describe.each(Object.entries(THEMES))("the %s theme", (_, theme) => {
     (mark, surface) => expect(ratio(mark, surface)).toBeGreaterThanOrEqual(3),
   );
 
-  it.each(CHARTS.flatMap((chart) => SURFACES.map((surface) => [chart, surface])))(
+  // Charts are never drawn in the side menu (the rail).
+  it.each(CHARTS.flatMap((chart) => SURFACES.filter((s) => s !== "rail").map((surface) => [chart, surface])))(
     "the %s chart colour stands out on %s (3:1)",
     (chart, surface) => expect(ratio(chart, surface)).toBeGreaterThanOrEqual(3),
   );

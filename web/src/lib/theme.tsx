@@ -125,10 +125,24 @@ export function useTheme(): ThemeState {
  * stored one before the first paint.
  */
 export const PALETTE_KEY = "uw-palette";
-export type PaletteChoice = "monochrome" | "ciel" | "sable" | "paysage";
+export type PaletteChoice =
+  | "monochrome"
+  | "ciel"
+  | "brume"
+  | "ivoire"
+  | "profond"
+  | "ardoise"
+  | "lagune"
+  | "sable"
+  | "paysage";
 export const PALETTE_CHOICES: { value: PaletteChoice; label: string }[] = [
   { value: "monochrome", label: "Monochrome" },
   { value: "ciel", label: "Ciel (blues)" },
+  { value: "brume", label: "Brume (misty blue)" },
+  { value: "ivoire", label: "Ciel et ivoire" },
+  { value: "profond", label: "Ciel profond (deeper)" },
+  { value: "ardoise", label: "Ardoise (slate)" },
+  { value: "lagune", label: "Lagune (blue-green)" },
   { value: "sable", label: "Sable (sands)" },
   { value: "paysage", label: "Paysage (greens)" },
 ];

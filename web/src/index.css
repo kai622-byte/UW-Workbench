@@ -217,6 +217,176 @@
   --ring: #a9d09a;
 }
 
+/* Brume: a misty grey-blue, the quietest of the blues. */
+:root[data-palette="brume"][data-theme="light"] {
+  --background: #f5f7f8;
+  --card: #f5f7f8;
+  --rail: #e7edf0;
+  --muted: #edf1f3;
+  --accent: #e0e8ec;
+  --border: #d6dee2;
+  --input: #76878e;
+  --foreground: #141c21;
+  --muted-foreground: #3f4c53;
+  --faint: #55626a;
+  --disabled: #97a5ab;
+  --primary: #3c5866;
+  --primary-foreground: #ffffff;
+  --ring: #3c5866;
+}
+:root[data-palette="brume"][data-theme="dark"] {
+  --background: #15191c;
+  --card: #15191c;
+  --rail: #1b2125;
+  --muted: #1a1f23;
+  --accent: #262e33;
+  --border: #293136;
+  --input: #717f86;
+  --foreground: #eaeef0;
+  --muted-foreground: #b0bbc1;
+  --faint: #96a2a8;
+  --disabled: #535e64;
+  --primary: #b4c8d2;
+  --primary-foreground: #15191c;
+  --ring: #b4c8d2;
+}
+
+/* Ciel et ivoire: a warm ivory page with a céruléen side menu. */
+:root[data-palette="ivoire"][data-theme="light"] {
+  --background: #faf8f3;
+  --card: #faf8f3;
+  --rail: #e1ecf0;
+  --muted: #f2f0ea;
+  --accent: #e9e6dc;
+  --border: #e0ddd3;
+  --input: #828079;
+  --foreground: #18191a;
+  --muted-foreground: #46494b;
+  --faint: #5b5e60;
+  --disabled: #a6a6a0;
+  --primary: #1d5a72;
+  --primary-foreground: #ffffff;
+  --ring: #1d5a72;
+}
+:root[data-palette="ivoire"][data-theme="dark"] {
+  --background: #1b1a18;
+  --card: #1b1a18;
+  --rail: #16252c;
+  --muted: #22211e;
+  --accent: #33312c;
+  --border: #37352f;
+  --input: #7b7870;
+  --foreground: #f2efe8;
+  --muted-foreground: #bfbbb2;
+  --faint: #a5a198;
+  --disabled: #5f5c56;
+  --primary: #8ccbe0;
+  --primary-foreground: #0d1a1f;
+  --ring: #8ccbe0;
+}
+
+/* Ciel profond: the same calm, a deeper blue frame. */
+:root[data-palette="profond"][data-theme="light"] {
+  --background: #f2f6f8;
+  --card: #f2f6f8;
+  --rail: #d8e6ec;
+  --muted: #e7eff2;
+  --accent: #dbe8ee;
+  --border: #cddce2;
+  --input: #66808a;
+  --foreground: #0c1b23;
+  --muted-foreground: #344a54;
+  --faint: #4a5e67;
+  --disabled: #8ca2aa;
+  --primary: #164a61;
+  --primary-foreground: #ffffff;
+  --ring: #164a61;
+}
+:root[data-palette="profond"][data-theme="dark"] {
+  --background: #0f1a20;
+  --card: #0f1a20;
+  --rail: #132a35;
+  --muted: #14222a;
+  --accent: #1f3440;
+  --border: #22343e;
+  --input: #698591;
+  --foreground: #e6f0f4;
+  --muted-foreground: #a6bec8;
+  --faint: #8ca5af;
+  --disabled: #4a6069;
+  --primary: #7fc4dd;
+  --primary-foreground: #0b1a21;
+  --ring: #7fc4dd;
+}
+
+/* Ardoise: slate blue-grey, cool and even. */
+:root[data-palette="ardoise"][data-theme="light"] {
+  --background: #f4f5f7;
+  --card: #f4f5f7;
+  --rail: #e2e6ec;
+  --muted: #eceef2;
+  --accent: #e3e6ec;
+  --border: #d5d9e0;
+  --input: #78808c;
+  --foreground: #16191f;
+  --muted-foreground: #424854;
+  --faint: #575e6a;
+  --disabled: #9ba1aa;
+  --primary: #3a4a63;
+  --primary-foreground: #ffffff;
+  --ring: #3a4a63;
+}
+:root[data-palette="ardoise"][data-theme="dark"] {
+  --background: #16181d;
+  --card: #16181d;
+  --rail: #1d2129;
+  --muted: #1b1e24;
+  --accent: #282d36;
+  --border: #2b3039;
+  --input: #737b88;
+  --foreground: #eceef2;
+  --muted-foreground: #b3b8c2;
+  --faint: #999fa9;
+  --disabled: #555b65;
+  --primary: #b9c6dc;
+  --primary-foreground: #16181d;
+  --ring: #b9c6dc;
+}
+
+/* Lagune: céruléen leaning to green, like shallow water. */
+:root[data-palette="lagune"][data-theme="light"] {
+  --background: #f3f8f7;
+  --card: #f3f8f7;
+  --rail: #dceeeb;
+  --muted: #e9f2f0;
+  --accent: #d9eae7;
+  --border: #d0e0dd;
+  --input: #6c8885;
+  --foreground: #0e1d1c;
+  --muted-foreground: #384e4c;
+  --faint: #4d6462;
+  --disabled: #93aaa7;
+  --primary: #1c5e5c;
+  --primary-foreground: #ffffff;
+  --ring: #1c5e5c;
+}
+:root[data-palette="lagune"][data-theme="dark"] {
+  --background: #111c1b;
+  --card: #111c1b;
+  --rail: #152927;
+  --muted: #162321;
+  --accent: #20352f;
+  --border: #233532;
+  --input: #6b8784;
+  --foreground: #e7f2f0;
+  --muted-foreground: #a8c2be;
+  --faint: #8ea8a4;
+  --disabled: #4c625f;
+  --primary: #86d0c8;
+  --primary-foreground: #0c1c1b;
+  --ring: #86d0c8;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
