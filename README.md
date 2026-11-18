@@ -134,7 +134,7 @@ The test set is 72 documents from 24 synthetic submissions (2,710 labelled value
 
 - **What you see.** After the gate, the workbench with the 50 seeded synthetic submissions. The `main` link also takes in the sample broker emails on its first start and reads them with Claude, so the review screen has real extracted documents to look at. Then pick any of the synthetic users above; there is no second password. Never real data.
 - **It sleeps when nobody uses it.** The first visit after a quiet spell takes up to a minute while it wakes; after that it is quick.
-- **Where the link appears.** Every push to `main` updates `uw-workbench-main`; every push to a lane's branch (`m2a-clearance`, or `kai622-byte/m2a-clearance` as Conductor names it) updates `uw-workbench-m2a`. Deleting the branch removes its link, database, document folder and any mailbox job. The link is shown in the GitHub Actions run summary ("Review link"), and Claude posts it in the conversation.
+- **Where the link appears.** Every push to `main` updates `uw-workbench-main`; every push to a lane's branch (`m2a-clearance`, or `kai622-byte/m2a-clearance` with the owner's prefix) updates `uw-workbench-m2a`. Deleting the branch removes its link, database, document folder and any mailbox job. The link is shown in the GitHub Actions run summary ("Review link").
 - **The model key** goes only to the links named in the `REVIEW_MODEL_KEY_LINKS` repository variable (`main` when unset; a lane is added when its work order says it calls the model). Test copies never get it.
 - **A green build means a working link behind a working gate.** A new version is started beside the running one, reachable only from the build's own address; the build checks through the gate that it answers, that its database and document storage work and that a demo user can sign in, and that a request without a gate session is refused. Only then does it take the traffic and open to the internet. If a check fails, the previous version keeps running. Then the build starts a throwaway copy (same images, its own empty database, no gate, no API key, reachable only from the build), runs the browser tests in `web/e2e` against it, and deletes it. The tests never touch what you are reviewing.
 
@@ -150,7 +150,7 @@ The test set is 72 documents from 24 synthetic submissions (2,710 labelled value
 
    It takes about 15 minutes, mostly creating the database. Near the middle it asks for an Anthropic API key: use a separate key with a low monthly spending limit, because anyone with a link can make it read documents. Press Enter to skip; emails are then stored and wait for a person, and you can add a key later with the command the run summary shows.
 3. Name who may open the links: `GATE_USERS="you@example.com" infra/azure/setup-review-gate.sh` (signed in to Azure and GitHub as the directory's owner). Run it again to change the list or renew its secret (`ROTATE_SECRET=1`, yearly).
-4. Tell Claude it has finished. The next push publishes the link.
+4. That is all: the next push publishes the link.
 
 The script is safe to run again: it reuses what exists. It handles a new Azure account, where the smallest database size is not offered in every region, and where a failed attempt can hold a server name for a while.
 

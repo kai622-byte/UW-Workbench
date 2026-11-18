@@ -327,7 +327,7 @@ def _queue_total(
 
 BARS: list[dict[str, str]] = [
     {"effective_from": (TODAY - timedelta(days=365)).isoformat()},
-    # Bar filters that rows of the same kind would otherwise replace (Codex, round 1).
+    # Bar filters that rows of the same kind would otherwise replace.
     {"line": "general_liability", "state": "TX"},
     {"tier": "attractive", "stage": "triaged"},
     {"open": "true", "industry_type": "unknown"},
