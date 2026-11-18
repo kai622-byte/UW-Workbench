@@ -17,7 +17,7 @@ import { MarkIcon, Marked } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
 import { api, type ThemeChoice } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { THEME_CHOICES, useTheme } from "@/lib/theme";
+import { PALETTE_CHOICES, THEME_CHOICES, usePalette, useTheme, type PaletteChoice } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { ApprovalsNavLabel } from "@/pages/Approvals";
 import { CuoNavLabel } from "@/pages/cuo";
@@ -37,6 +37,7 @@ const NAVIGATION: { to: string; label: ReactNode; icon: LucideIcon; permission?:
 export function AppShell() {
   const { user, signOut } = useAuth();
   const theme = useTheme();
+  const [palette, setPalette] = usePalette();
   // How many emails are waiting for a person, shown beside the intake link.
   const waiting = useQuery({
     queryKey: ["emails", "waiting"],
@@ -59,7 +60,7 @@ export function AppShell() {
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
       {/* A sidebar on a wide screen; on a phone, a bar on top and the account at the foot. */}
-      <aside className="contents md:sticky md:top-0 md:flex md:h-screen md:w-56 md:shrink-0 md:flex-col md:border-r">
+      <aside className="contents md:sticky md:top-0 md:flex md:h-screen md:w-56 md:shrink-0 md:flex-col md:border-r md:bg-rail">
         <div className="border-b md:flex md:flex-1 md:flex-col md:border-b-0">
           <div className="px-4 pt-4 pb-2 md:pt-5 md:pb-4">
             <p>Underwriting workbench</p>
@@ -107,6 +108,20 @@ export function AppShell() {
               onChange={(event) => theme.setChoice(event.target.value as ThemeChoice)}
             >
               {THEME_CHOICES.map((choice) => (
+                <option key={choice.value} value={choice.value}>
+                  {choice.label}
+                </option>
+              ))}
+            </NativeSelect>
+          </label>
+          <label className="mt-3 block text-xs">
+            <span className="mb-1 block text-faint">Palette</span>
+            <NativeSelect
+              aria-label="Palette"
+              value={palette}
+              onChange={(event) => setPalette(event.target.value as PaletteChoice)}
+            >
+              {PALETTE_CHOICES.map((choice) => (
                 <option key={choice.value} value={choice.value}>
                   {choice.label}
                 </option>

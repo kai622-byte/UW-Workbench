@@ -117,3 +117,42 @@ export function useTheme(): ThemeState {
   if (!value) throw new Error("useTheme must be used inside ThemeProvider");
   return value;
 }
+
+/*
+ * The palette: monochrome, or Ciel (céruléen and sky, the owner's choice of 18 November
+ * 2026). Kept in this browser; index.html applies it before the first paint.
+ */
+export const PALETTE_KEY = "uw-palette";
+export type PaletteChoice = "monochrome" | "ciel";
+export const PALETTE_CHOICES: { value: PaletteChoice; label: string }[] = [
+  { value: "monochrome", label: "Monochrome" },
+  { value: "ciel", label: "Ciel (céruléen)" },
+];
+
+function storedPalette(): PaletteChoice {
+  try {
+    const value = localStorage.getItem(PALETTE_KEY);
+    if (PALETTE_CHOICES.some((choice) => choice.value === value)) return value as PaletteChoice;
+  } catch {
+    // storage blocked; the default
+  }
+  return "monochrome";
+}
+
+function applyPalette(choice: PaletteChoice) {
+  if (choice === "monochrome") delete document.documentElement.dataset.palette;
+  else document.documentElement.dataset.palette = choice;
+}
+
+export function usePalette(): [PaletteChoice, (next: PaletteChoice) => void] {
+  const [palette, setPalette] = useState<PaletteChoice>(storedPalette);
+  useEffect(() => {
+    applyPalette(palette);
+    try {
+      localStorage.setItem(PALETTE_KEY, palette);
+    } catch {
+      // storage blocked; it lasts until the page is left
+    }
+  }, [palette]);
+  return [palette, setPalette];
+}
