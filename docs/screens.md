@@ -18,6 +18,7 @@ Monochrome. Three text shades set well apart and one weight; size and shade carr
 | Reasons | What is behind a score, each leading to its evidence |
 | Conflicts | Values that disagree across documents |
 | Submission file, topics | One submission, organised by subject |
+| Undeveloped, untrended | Losses as the loss runs report them: not developed to ultimate and not brought to today's cost level |
 | Waiting on broker | A person has asked the broker for something |
 
 ## 1. The shell
@@ -52,6 +53,7 @@ Queue
 - "To work" is ordered by priority; every other tab by time in stage.
 - A renewal carries the word "Renewal" after the insured's name. m2a
 - Later: a board layout, tick-boxes for bulk actions, a menu on each row.
+- Later (section 12): a column for the SIC code behind the industry type, in the column chooser.
 
 ## 3. Submission file
 
@@ -85,7 +87,7 @@ Assigned to H. Varga [change]      (● Waiting on broker since 12 Nov: loss run
 
 Who builds which topic: Overview frame, Insured, Coverages, Vehicles, Liability classes, Files, Activity: contract. Clearance, Renewal: m2a. Triage: m2c. Loss runs, Findings, Workplace safety, the summary: m2d. Insured values, Construction and protection, Premises, Hazard and crime grades: m2i. Endorsements and hand-off, Outcomes: m2e.
 
-Later: several files open at once; a business description written by a model; text for the broker drafted here, to copy (the workbench sends nothing).
+Later: a business description written by a model; text for the broker drafted here, to copy (the workbench sends nothing). Decided on 18 November 2026 for the depth pass (section 12): the file becomes one long page, with the topics on the left leading to their place on it; several files open at once, as tabs; and new topics for exposure and for the named insureds.
 
 ## 4. Triage topic (m2c)
 
@@ -108,7 +110,7 @@ How the score is worked out ▸
 ## 5. Loss runs topic (m2d)
 
 ```
-Loss runs                                       5 policy years before 01 Jan 2027
+Loss runs                                       5 policy years before 01 Jan 2027 · undeveloped, untrended
             2022      2023      2024      2025      2026
  GL         0         1 · 12k   0         2 · 48k   no loss run          ← "no loss run" and "unknown", never zero
  Property   0         0         1 · unknown         0         0
@@ -119,6 +121,8 @@ Loss runs                                       5 policy years before 01 Jan 202
  GL-90114   GL    19 Aug 25  Closed  16,000   0         loss-run.pdf p2  ▸     │                                              │
  PR-1022    (excluded: duplicate of GL-88213)   [Include]                      └──────────────────────────────────────────────┘
 ```
+
+The words "undeveloped, untrended" beside the grid are the owner's call of 18 November 2026, to be in place before the demo. Later (section 12): a second view of the same grid, developed and trended.
 
 ## 6. Property topics (m2i)
 
@@ -137,6 +141,8 @@ Hazard and crime grades      Synthetic · fetched 12 Nov 09:20   [Refresh]
  Flood  High  ▂▂▇▅      Hail  Low      Lightning  Low      Tornado  Moderate      Storm surge  High      Earthquake  Very low
  Burglary  Moderate     Theft  Low     Vandalism  Low                                 the spread is across the 4 premises
 ```
+
+Later (section 12): a person adds, corrects or removes a premises here; crime grades for violent crime; insured value by hazard grade; a map.
 
 ## 7. Clearance queue and topic (m2a)
 
@@ -213,20 +219,132 @@ Team          Underwriter   Submissions   Quoted   Quote rate   Bound   Bind rat
 Producers     [Brokers] [Producers]     Submissions · Quoted · Bound · Quote rate · Bind rate · Bound of submissions
 ```
 
-Every count opens the queue with the same filters. Premium appears only as a list of what outcomes recorded. Later: premium totals, a forecast, a map.
+Every count opens the queue with the same filters. Premium appears only as a list of what outcomes recorded. Later: premium totals, a forecast, a map. Decided on 18 November 2026 for the depth pass (section 12): more periods, targets set against the part of the year gone, rates over time, and the broker's office.
 
 ## 11. Intake, email and review screens
 
 Built in milestone 1 and unchanged, except that the review screen now shows the new fields (SIC code, each line's governing state, vehicles, loss periods) and that the loss-run topic reuses its document view.
+
+## 12. Decided for the depth pass (18 November 2026)
+
+From the owner's notes after walking the review link. None of it is built before the demo, except the words "undeveloped, untrended" on the loss grid (section 5). "depth contract" in the margin means the part waits for the depth contract step (plan section 11, Step 5), because it needs a record, a field or an action the workbench does not have yet; the other parts need only the screen and the API.
+
+### The submission file as one long page
+
+```
+‹ Queue      [Larchmere Hotels LLC ×] [Ironvale HVAC Inc. ×] [Mossbank Rentals Co. ×]                     several files open, as tabs
+Larchmere Hotels LLC   Renewal   ·   Effective 01 Jan 2027   ·   …   ·   In review                         the header stays in view
+
+┌ Topics ─────────────────┐  Overview
+│ Overview                │   … score, summary, conflicts, renewal …
+│ Insured                 │
+│ Named insureds          │  Insured
+│ Coverages               │   …
+│ Exposure       (●)      │
+│ Clearance               │  Named insureds                                                                depth contract
+│ …                       │   …
+└─────────────────────────┘  Coverages
+   stays in view; the topic      …
+   being read is the selected    every topic follows on the one page, in the order of the list
+   one (grey fill)
+```
+
+- Choosing a topic on the left scrolls the page to it; the list follows the reader down the page.
+- A topic with nothing for this submission stays greyed in the list and has no part on the page. A topic that needs attention keeps its ochre dot in the list and says why where it sits on the page.
+- A topic's data is fetched as the reader nears it, so a long file opens as fast as a short one.
+- Each open file is a tab above the header; the open files are part of the address, so a reload keeps them. Closing the last one returns to the queue.
+- The owner's name for this view is "UW analysis". Where the view needs a name on screen (the page title, the menu), that is the name; the documents go on calling it the submission file.
+
+### Named insureds topic (depth contract)
+
+```
+Named insureds     6 organisations under Larchmere Hotels LLC        from: schedule of named insureds p1 · the broker's email
+ Larchmere Hotels LLC                 first named insured
+ ├ Larchmere Savannah LLC             subsidiary        hotel operations, GA         ▸ source
+ ├ Larchmere Catering Inc.            subsidiary        food and liquor service      ▸ source
+ └ Harbor St Holdings LLC             affiliate         owns the premises            ▸ source
+ [Add an organisation]
+```
+
+Every organisation the submission asks to cover, under the first named insured, each with how it is related and where that was read (a document, or the broker's email). A person adds, corrects or removes one. With no list supplied the topic says "not supplied", and the missing-document check asks for it.
+
+### Exposure topic (depth contract)
+
+```
+Exposure                                                                              which measures, per line: set by the research (plan Step 5)
+ General liability      Sales 4.6M  ▸     Payroll 1.2M ▸     Area 212,000 sq ft ▸      by class ▂▅▇▃      by year ▂▃▅▇   2 years unknown
+ Workers compensation   Payroll 1.2M ▸    Employees 84 ▸                               by class ▂▇▃       by state ▇▂
+ Commercial auto        Vehicles 23 ▸                                                  by type ▇▅▂        by radius ▅▇▂
+ Excess                 Underlying limits ▸
+ Property               48.2M · 4 premises ▸                                           [All premises | one premises ▾]   by premises ▂▅▇▃   map
+
+ Catastrophe            Flood  High at 2 premises · 21.4M of 48.2M      Hail  Low      Tornado  Moderate   …      Synthetic · fetched 12 Nov
+ Crime                  Burglary  Moderate    Theft  Low    Vandalism  Low    violent crime grades …              Synthetic
+```
+
+- One row per requested line, each measure with its source; a chart by class, state, type or year where the measure has parts. Property is shown for all premises together or for one.
+- The catastrophe and crime rows read the grades of the Hazard and crime grades topic and add the insured value at each grade. Grades for violent crime are new subjects (depth contract).
+- A measure not supplied is "unknown" and counted, as everywhere.
+- On a renewal, the Renewal topic compares each measure with the earlier term.
+
+### Loss runs: developed and trended (depth contract)
+
+```
+Loss runs      [As reported: undeveloped, untrended | Developed and trended]        factors v2, loaded by <actuary> 03 Nov ▸
+            2022        2023        2024        2025        2026
+ GL         0           1 · 14.1k   0           2 · 71.3k   no loss run
+            per 1M of sales   —     3.2k        —           15.5k                   only where the year's exposure is known
+```
+
+The second view applies the development and trend factors for the line, loaded by the pricing actuary and by nobody else, and sets the result against the year's exposure. It shows which factors it used. It never produces a premium. A year without a loss run, or without its exposure, stays "no loss run" or "unknown".
+
+### Flags from the playbook (depth contract)
+
+The Score card and the Triage topic gain the flags that come from the playbook: the experienced underwriter's knowledge of what to look for in an industry, a document separate from the appetite guide. A flag a model spotted in the documents (an infestation notice, say) is shown inside "Written by AI" with the page and words it rests on, and says whether a person has confirmed it. A flag from a crime grade names the grade and the premises.
+
+### Premises: add, correct, remove (depth contract)
+
+```
+Premises   …   [Add a premises]
+ ▸ 12 Harbor St, Savannah GA      18.4M   …   3 buildings      [Edit] [Remove…]       a removal asks for a reason and is logged
+```
+
+### Portfolio
+
+```
+[Effective: last month ▾]     last month · last quarter · this year · last year · last 365 days and later · any · between…
+[Overview] [Exposures] [Targets] [Team] [Producers] [Over time]
+
+Targets      as of 18 Nov: 88% of the year gone
+             Line / industry type / state:   actual ▇▇▇▇▇░░ target for the year · ▏expected by today      in counts
+
+Over time    [By month | By quarter]    [Underwriter ▾]
+             Quote rate  ▂▃▅▅▆      Bind rate  ▃▃▂▄▅      Share Attractive  ▅▅▆▆▇      Submissions  ▂▅▇▅▃
+             by effective date; each point opens its submissions in the queue
+
+Producers    [Brokers] [Offices] [Producers]                                                             depth contract (the office)
+Exposures    by state: a map beside the bars
+```
+
+- "Expected by today" is the year's target times the share of the year gone, counted in days.
+- "Over time" is read by the roles that read the portfolio today (the underwriting manager and above, and the pricing actuary); choosing an underwriter shows that person's series.
+- A broker's office is a record of its own (depth contract): the queue, the file header and the hit ratio name it.
+- Viewing the book as an earlier version of the rules and settings would have scored it waits for test runs against past submissions (plan Step 5).
+- Loss ratio waits for a connection to the company's system of record for premium and losses, after the depth pass.
+
+### Suggestions (depth contract)
+
+A person on any screen can write a suggestion for the workbench in their own words. A model restates it in the workbench's own names for things and sorts it under a subject; the person confirms the wording before it is kept. Suggestions are listed for people to read, beside Feedback. Nothing acts on one.
 
 ## What the requirements document asked for that is not on any screen
 
 | Asked for | Where it stands |
 |---|---|
 | Rating, quote options, forms and quote documents, binding | Out of scope (contract C11) |
-| Reply to the broker with templates | Depth pass, as drafts to copy: the workbench never sends to a broker (C14) |
+| Reply to the broker with templates | Depth pass, as drafts to copy: the workbench never sends to a broker (C14). Named templates (missing loss runs, missing list of named insureds). No switch for attachments and no indication template: dropped by the owner on 18 November 2026 |
 | News, legal filings, licences, recalls and similar topics | Depth pass, when sources are licensed; the workplace safety topic sets the pattern |
 | Per-premises profile of class-specific attributes | Depth pass |
-| Board layout, bulk actions, several files open at once | Depth pass |
+| Board layout, bulk actions | Depth pass |
+| Several files open at once | Depth pass, as tabs (section 12) |
 | Rules that set a status, send an email or refer | Not planned: a person decides (C6) |
 | An assistant on every screen | Depth pass; in the first iteration it is in the appetite guide and writes the summary |

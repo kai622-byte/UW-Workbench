@@ -28,7 +28,7 @@ Open the portfolio as the head of the profit centre. One filter bar serves five 
 
 ## Left for depth
 
-Targets feeding the ranking, premium totals and a premium-based mix, a forecast, a map, loss ratio, what-if views, hit ratio by industry type.
+Targets feeding the ranking, premium totals and a premium-based mix, a forecast, a map, loss ratio, what-if views, hit ratio by industry type. Added on 18 November 2026 (plan Step 5): periods of last month and last quarter; views by month and by quarter; targets set against the share of the year gone; rates and tier mix over time, narrowed to one underwriter; the broker's office in the producer view; the book as an earlier version would have scored it. Loss ratio waits for the carrier's system of record, after depth.
 
 ## Files
 

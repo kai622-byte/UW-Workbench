@@ -26,7 +26,7 @@ Rules on a location or a building are `m2b-rules`' work and already run at triag
 
 ## Left for depth
 
-The per-premises profile of class-specific attributes with a likelihood for each inferred one; a map; grades as rule fields; accumulation across the book; real sources.
+The per-premises profile of class-specific attributes with a likelihood for each inferred one; a map; grades as rule fields; accumulation across the book; real sources. Added on 18 November 2026 (plan Step 5): crime grades for violent crime; insured value at each hazard grade; a premises added, corrected or removed by a person.
 
 ## Files
 
