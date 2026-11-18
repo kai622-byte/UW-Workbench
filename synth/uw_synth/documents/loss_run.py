@@ -231,6 +231,19 @@ def _pdf_detail(
         size=8,
     )
     pdf.down(4)
+    # The policies the report covers, by line, whether or not they had claims.
+    covered = _covered(submission)
+    if covered:
+        pdf.line("POLICIES COVERED", size=9, bold=True)
+        for i, period in covered:
+            pdf.ensure(13)
+            key = f"loss_periods[{i}]"
+            code = f.LINE_CODES[period.line]
+            start_text, end_text = f.date_iso(period.period_start), f.date_iso(period.period_end)
+            pair(MARGIN, "Coverage", code, f"{key}.line", period.line)
+            pair(MARGIN + 180, "Term from", start_text, f"{key}.period_start", period.period_start)
+            pair(MARGIN + 360, "Term to", end_text, f"{key}.period_end", period.period_end)
+            pdf.down(13)
     pdf.rule(gap=12)
     if not claims:
         pdf.line("No claims have been reported during the experience period.", size=9)

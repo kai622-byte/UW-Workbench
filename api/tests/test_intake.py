@@ -107,11 +107,23 @@ def test_loss_runs_arrive_as_claims_with_a_status(
     upload: Upload, model: AnswerKeyModel, inbox: Inbox, db: Session
 ) -> None:
     # The emails with the most claims, across PDF and spreadsheet loss runs.
-    with_claims = sorted(
-        (e for e in inbox.emails if len(e.submission_references) == 1 and len(e.documents) == 3),
+    def layout(e: Any) -> str:
+        return str(next(d.layout for d in e.documents if d.kind == "loss_run"))
+
+    by_claims = sorted(
+        (
+            e
+            for e in inbox.emails
+            if len(e.submission_references) == 1
+            and any(d.kind == "loss_run" for d in e.documents)
+            and any(d.kind == "application" for d in e.documents)
+        ),
         key=lambda e: -len(inbox.truth(e.submission_references[0])[0].losses),
-    )[:3]
-    assert len({e.documents[2].layout for e in with_claims}) >= 2
+    )
+    # The one with the most claims for each loss run layout, then the next ones.
+    first = list({layout(e): e for e in reversed(by_claims)}.values())
+    with_claims = (first + [e for e in by_claims if e not in first])[:3]
+    assert len({layout(e) for e in with_claims}) >= 2
     for rendered in with_claims:
         email = upload(rendered)
         truth, _ = inbox.truth(rendered.submission_references[0])
