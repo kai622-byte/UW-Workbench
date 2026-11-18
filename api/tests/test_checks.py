@@ -77,17 +77,69 @@ def _documents(inbox: Inbox, variant: Variant) -> list[RenderedDocument]:
 
 PDFS = Variant(application="plain", statement_of_values="pdf", loss_run="pdf_table")
 SHEETS = Variant(application="boxed", statement_of_values="xlsx_titled", loss_run="xlsx_block")
+DETAIL = Variant(application="plain", statement_of_values="pdf", loss_run="pdf_detail")
 
 
 def test_a_correct_reading_passes_every_check(inbox: Inbox) -> None:
-    for variant in (PDFS, SHEETS):
+    for variant in (PDFS, SHEETS, DETAIL):
         for document in _documents(inbox, variant):
             kind = DocumentType(document.kind)
             values, findings = checks.check_result(_stored(document), kind, _result(document))
             assert len(values) == len(document.labels)
             assert all(v.evidence == Evidence.VERIFIED for v in values), document.layout
             assert all(not v.flags for v in values)
-            assert [f for f in findings if f.severity != "info"] == [], document.layout
+            problems = [f for f in findings if f.severity != "info"]
+            if document.layout == "xlsx_block":
+                # The spreadsheet layout lists claims but states no policy periods by line.
+                assert [f.code for f in problems] == ["loss_run_not_by_line"]
+            else:
+                assert problems == [], document.layout
+
+
+def test_a_loss_run_must_be_by_line_of_business(inbox: Inbox) -> None:
+    table = next(d for d in _documents(inbox, PDFS) if d.kind == "loss_run")
+    periods = [label for label in table.labels if label.field.startswith("loss_periods[")]
+    assert periods, "the table layout states its policy periods by line"
+
+    def codes(**changes: dict[str, Any] | None) -> dict[str, checks.Finding]:
+        _, findings = checks.check_result(
+            _stored(table), DocumentType.LOSS_RUN, _result(table, **changes)
+        )
+        return {f.code: f for f in findings}
+
+    assert "loss_run_not_by_line" not in codes()
+
+    # No policy period by line at all: an error, in the owner's words.
+    found = codes(**{label.field: None for label in periods})["loss_run_not_by_line"]
+    assert found.severity == "error"
+    assert found.message == (
+        "Loss run needs to be by line of business: it gives no policy periods by line"
+    )
+
+    # Periods for one line only, while the loss run lists claims on another.
+    lines = {
+        label.field.split(".")[0]: label.value for label in periods if label.field.endswith(".line")
+    }
+    kept = sorted(set(lines.values()))[0]
+    dropped = {label.field: None for label in periods if lines[label.field.split(".")[0]] != kept}
+    claimed = {
+        label.value for label in table.labels
+        if label.field.startswith("claims[") and label.field.endswith(".line")
+    }  # fmt: skip
+    assert ("loss_run_not_by_line" in codes(**dropped)) == bool(claimed - {kept})
+
+
+def test_the_submission_needs_attention_for_a_loss_run_not_by_line() -> None:
+    loss_run = checks.DocumentValues(
+        uuid.uuid4(), "claims-detail.pdf", DocumentType.LOSS_RUN,
+        {"claims[0].claim_number": "C-1", "claims[0].line": "property"},
+    )  # fmt: skip
+    (found,) = [f for f in checks.cross_document([loss_run]) if f.code == "loss_run_not_by_line"]
+    assert found.severity == "error"
+    assert found.message == (
+        "claims-detail.pdf: Loss run needs to be by line of business: it gives no policy "
+        "periods by line"
+    )
 
 
 def test_a_quote_that_is_not_on_the_page_is_caught(inbox: Inbox) -> None:

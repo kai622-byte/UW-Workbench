@@ -2,10 +2,10 @@
 effective date (contract sections 4.2 and 5, plan section 10).
 
 A year a loss run covers and that had no claims is zero. A year no loss run covers is
-"no loss run", never zero; the claims listed in it are added up and shown as "at
-least". A total that takes in a claim without a paid or reserved amount is "unknown",
-and so is a year a claim with no date of loss or no line may fall in. Excluded claims
-are listed in the claims table but left out of every figure here.
+"no loss run", never zero. A total that takes in a claim without a paid or reserved
+amount is "unknown", and so is a year a claim with no date of loss or no line may fall
+in. Excluded claims are listed in the claims table but left out of
+every figure here.
 """
 
 from __future__ import annotations
@@ -76,14 +76,12 @@ def cell(covered: bool, claims: list[Loss], uncertain: bool = False) -> LossGrid
         return LossGridCell(count=None, paid=None, reserved=None, incurred=None, state="unknown")
     if not covered:
         # Claims may be listed for a year no loss run covers (a claim added by hand, a
-        # loss run that does not state its periods). Their amounts are added up, but the
-        # state stays "no_loss_run": the year may hold claims nobody listed, so the sum is
-        # what is known so far ("at least"), never the year's losses.
+        # loss run that does not state its periods): they are counted, never totalled.
         return LossGridCell(
             count=len(claims) or None,
-            paid=_sum([c.paid for c in claims]) if claims else None,
-            reserved=_sum([c.reserved for c in claims]) if claims else None,
-            incurred=_sum([c.incurred for c in claims]) if claims else None,
+            paid=None,
+            reserved=None,
+            incurred=None,
             state="no_loss_run",
         )
     paid = _sum([c.paid for c in claims])

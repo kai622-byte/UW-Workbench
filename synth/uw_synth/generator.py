@@ -47,7 +47,9 @@ from uw_synth.vocab import IndustryProfile, SubIndustry
 # vehicles, covered policy periods, planted clearance cases and a closed history.
 # 0.4.0: the closed history also carries each line's governing state and limits, premises
 # (with values on property) and vehicles, for the portfolio (m2g). The open book is unchanged.
-GENERATOR_VERSION = "0.4.0"
+# 0.5.0: loss runs give their policy periods by line in both PDF layouts (the one-block-
+# per-claim layout gained "Policies covered"), and two in three loss runs are PDFs.
+GENERATOR_VERSION = "0.5.0"
 _NAMESPACE = UUID("6f0c8a52-3d1e-4c7b-9a40-5b1d2e7f9c11")
 INBOX = "submissions@workbench.example"
 

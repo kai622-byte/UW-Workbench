@@ -25,6 +25,7 @@ from uw_synth.documents.model import (
     APPLICATION_STYLES,
     LOSS_RUN_LAYOUTS,
     SOV_FORMATS,
+    LossRunLayout,
     RenderedDocument,
     RenderedEmail,
     Variant,
@@ -39,8 +40,16 @@ def default_variant(dataset: Dataset, submission: Submission) -> Variant:
     return Variant(
         application=rng.choice(APPLICATION_STYLES),
         statement_of_values=rng.choice(SOV_FORMATS),
-        loss_run=rng.choice(LOSS_RUN_LAYOUTS),
+        loss_run=rng.choice(DEFAULT_LOSS_RUN_LAYOUTS),
     )
+
+
+# Most loss runs a broker sends give their policy periods by line (the two PDF layouts);
+# one in three is a spreadsheet that does not, so "Loss run needs to be by line of
+# business" is still seen.
+DEFAULT_LOSS_RUN_LAYOUTS: tuple[LossRunLayout, ...] = (
+    "pdf_table", "pdf_table", "pdf_detail", "pdf_detail", "xlsx_flat", "xlsx_block",
+)  # fmt: skip
 
 
 def cycled_variant(index: int) -> Variant:

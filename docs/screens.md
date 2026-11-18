@@ -113,8 +113,7 @@ How the score is worked out ▸
 Loss runs                                       5 policy years before 01 Jan 2027 · undeveloped, untrended
             2022      2023      2024      2025      2026
  GL         0         1 · 12k   0         2 · 48k   no loss run          ← "no loss run" and "unknown", never zero
- Property   0         0         1 · unknown         0         no loss run
-                                                              1 claim listed · at least 117.7k   ← claims listed in a year no loss run covers
+ Property   0         0         1 · unknown         0         0
 
 [ Search… ] [Columns ▾] [Export]   [Add a claim]                              ┌ larchmere-loss-run.pdf   page 2 of 3  [−][+] ─┐
  Claim      Line  Loss date  Status  Paid     Reserved  Source                 │                                              │
@@ -124,6 +123,8 @@ Loss runs                                       5 policy years before 01 Jan 202
 ```
 
 The words "undeveloped, untrended" beside the grid are the owner's call of 18 November 2026, to be in place before the demo. Later (section 12): a second view of the same grid, developed and trended.
+
+A loss run must be by line of business (the owner, 18 November 2026): one that gives no policy periods by line, or none for a line it lists claims on, fails a check of its reading with the error "Loss run needs to be by line of business", and the submission needs attention for it. The grid still says "no loss run" for the years it leaves uncovered.
 
 ## 6. Property topics (m2i)
 

@@ -6,6 +6,7 @@ before they become facts:
 - each value names a field the schema has, and can be read as that field's type;
 - the quoted text is on the stated page or in the stated cell;
 - loss-run claims add up to the stated totals, and each has a status and a date;
+- a loss run is by line of business: it gives its policy periods for each line it lists;
 - a statement of values adds up to its stated total;
 - values agree across the documents of one submission.
 
@@ -251,10 +252,32 @@ def _money(amount: Decimal) -> str:
     return f"{amount:,.2f}"
 
 
+LOSS_RUN_BY_LINE = "Loss run needs to be by line of business"
+
+
+def _not_by_line(
+    claims: dict[int, dict[str, Any]], periods: dict[int, dict[str, Any]]
+) -> str | None:
+    """Why a loss run is not by line of business, or None when it is: it must give its
+    policy periods by line, and for every line it lists a claim on. Without them a year
+    with no claims cannot be told from a year the loss run leaves out."""
+    stated = {str(p["line"]) for p in periods.values() if p.get("line")}
+    if not stated:
+        return f"{LOSS_RUN_BY_LINE}: it gives no policy periods by line"
+    without = sorted({str(c["line"]) for c in claims.values() if c.get("line")} - stated)
+    if without:
+        named = ", ".join(line.replace("_", " ") for line in without)
+        return f"{LOSS_RUN_BY_LINE}: it lists {named} claims but gives no policy periods for them"
+    return None
+
+
 def _loss_run(values: list[CheckedValue]) -> list[Finding]:
     findings: list[Finding] = []
     claims = _items(values, "claims")
     stated = _single(values, "loss_run")
+    problem = _not_by_line(claims, _items(values, "loss_periods"))
+    if problem:
+        findings.append(Finding("loss_run_not_by_line", "error", problem))
 
     for index, claim in claims.items():
         missing = [
@@ -498,4 +521,14 @@ def cross_document(
                             [(application.filename, there), (document.filename, here)],
                             [f"buildings[{index}].{part}"],
                         )
+
+    # Each loss run, by line of business: this one goes to the submission's attention too.
+    for document in documents:
+        if document.kind != DocumentType.LOSS_RUN:
+            continue
+        problem = _not_by_line(document.items("claims"), document.items("loss_periods"))
+        if problem:
+            findings.append(
+                Finding("loss_run_not_by_line", "error", f"{document.filename}: {problem}")
+            )
     return findings

@@ -121,8 +121,7 @@ function Clipped({ text, length = 30 }: { text: string | null; length?: number }
 
 // -- the loss grid ---------------------------------------------------------------------------
 
-/** One cell: "0", "2 · $48,000", "1 · unknown", or "no loss run" with any claims listed
- * shown as "at least" their incurred. */
+/** One cell: "0", "2 · $48,000", "1 · unknown" or "no loss run". */
 function GridCell({ cell }: { cell: LossGridCell | undefined }) {
   if (!cell) return <span className="text-faint">-</span>;
   if (cell.state === "no_loss_run") {
@@ -132,14 +131,6 @@ function GridCell({ cell }: { cell: LossGridCell | undefined }) {
         {cell.count ? (
           <span className="block text-xs text-faint">
             {cell.count} claim{cell.count === 1 ? "" : "s"} listed
-            {cell.incurred === null ? (
-              " · incurred unknown"
-            ) : (
-              <>
-                {" · at least "}
-                <Amount value={cell.incurred} />
-              </>
-            )}
           </span>
         ) : null}
       </span>
@@ -223,8 +214,7 @@ function LossGridCard({ losses }: { losses: Losses }) {
         {grid.lines.length === 0 && <p className="text-muted-foreground">No lines requested.</p>}
         <p className="text-xs text-faint">
           A year no loss run covers says "no loss run", and a total with a claim that has no
-          amount says "unknown"; neither is counted as zero. Claims listed in a year no loss
-          run covers are shown as "at least": that year may hold claims not listed.
+          amount says "unknown"; neither is counted as zero.
           {losses.excluded > 0 &&
             ` ${losses.excluded} excluded claim${losses.excluded === 1 ? " is" : "s are"} left out.`}
           {losses.unplaced > 0 &&
