@@ -150,6 +150,28 @@ def test_the_loss_grid_says_zero_no_loss_run_and_unknown(db: Session) -> None:
     assert grid.totals["general_liability"].state == "no_loss_run"
 
 
+def test_claims_listed_in_a_year_no_loss_run_covers_are_added_up_as_at_least(
+    db: Session,
+) -> None:
+    submission = _in_review(db)
+    _history(db, submission)
+    db.add(_claim(submission, "GL-D", Line.GENERAL_LIABILITY, date(2026, 5, 2), "36300", "81400"))
+    db.flush()
+    db.expire(submission, ["losses"])
+    grid = loss_grid(submission)
+    assert grid is not None
+    year = grid.out.cells["general_liability"]["2026"]
+    # Still "no loss run": the year may hold claims nobody listed.
+    assert year.state == "no_loss_run" and year.count == 1
+    assert (year.paid, year.reserved, year.incurred) == (
+        Decimal("36300.00"), Decimal("81400.00"), Decimal("117700.00"),
+    )  # fmt: skip
+    # The five years together stay "no loss run" too; a claim with no reserve (2025)
+    # leaves their incurred unknown, not smaller.
+    total = grid.totals["general_liability"]
+    assert total.state == "no_loss_run" and total.count == 4 and total.incurred is None
+
+
 def test_an_excluded_claim_leaves_the_totals_and_the_calculated_values_and_stays_listed(
     client: TestClient, sign_in: SignIn, db: Session
 ) -> None:
