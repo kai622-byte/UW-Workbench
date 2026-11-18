@@ -119,32 +119,14 @@ export function useTheme(): ThemeState {
 }
 
 /*
- * Trial palettes (the owner, 18 November 2026): a more colourful look after Le
- * Corbusier's colour keyboards, to try beside the monochrome default. Kept in this
- * browser only, not on the account, while they are on trial. index.html applies the
- * stored one before the first paint.
+ * The palette: monochrome, or Ciel (céruléen and sky, the owner's choice of 18 November
+ * 2026). Kept in this browser; index.html applies it before the first paint.
  */
 export const PALETTE_KEY = "uw-palette";
-export type PaletteChoice =
-  | "monochrome"
-  | "ciel"
-  | "brume"
-  | "ivoire"
-  | "profond"
-  | "ardoise"
-  | "lagune"
-  | "sable"
-  | "paysage";
+export type PaletteChoice = "monochrome" | "ciel";
 export const PALETTE_CHOICES: { value: PaletteChoice; label: string }[] = [
   { value: "monochrome", label: "Monochrome" },
-  { value: "ciel", label: "Ciel (blues)" },
-  { value: "brume", label: "Brume (misty blue)" },
-  { value: "ivoire", label: "Ciel et ivoire" },
-  { value: "profond", label: "Ciel profond (deeper)" },
-  { value: "ardoise", label: "Ardoise (slate)" },
-  { value: "lagune", label: "Lagune (blue-green)" },
-  { value: "sable", label: "Sable (sands)" },
-  { value: "paysage", label: "Paysage (greens)" },
+  { value: "ciel", label: "Ciel (céruléen)" },
 ];
 
 function storedPalette(): PaletteChoice {

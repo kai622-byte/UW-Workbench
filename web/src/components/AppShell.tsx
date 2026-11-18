@@ -115,7 +115,7 @@ export function AppShell() {
             </NativeSelect>
           </label>
           <label className="mt-3 block text-xs">
-            <span className="mb-1 block text-faint">Palette (trial)</span>
+            <span className="mb-1 block text-faint">Palette</span>
             <NativeSelect
               aria-label="Palette"
               value={palette}

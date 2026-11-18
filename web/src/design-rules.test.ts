@@ -136,7 +136,7 @@ const DEFAULTS = {
   light: block(':root[data-theme="light"]'),
   dark: block(':root[data-theme="dark"]'),
 };
-// The trial palettes (index.css) change some tokens of the light or dark default.
+// The other palette (Ciel, index.css) changes some tokens of the light or dark default.
 const TRIALS = [...CSS.matchAll(/:root\[data-palette="([\w-]+)"\]\[data-theme="(light|dark)"\]/g)].map(
   ([selector, name = "", mode = "light"]) => ({ name: `${name} ${mode}`, mode: mode as "light" | "dark", selector }),
 );
