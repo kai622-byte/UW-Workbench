@@ -40,6 +40,8 @@
   --card: #f9f9f8;
   --card-foreground: var(--foreground);
   --muted: #f2f2f0;
+  /* The menu down the side: the page itself, unless a trial palette tints it. */
+  --rail: #f9f9f8;
   --accent: #e5e5e1;
   --accent-foreground: var(--foreground);
   --border: #dcdcd8;
@@ -79,6 +81,7 @@
   --card: #1c1b19;
   --card-foreground: var(--foreground);
   --muted: #232220;
+  --rail: #1c1b19;
   --accent: #34322d;
   --accent-foreground: var(--foreground);
   --border: #383631;
@@ -103,12 +106,124 @@
   --chart-5: #4a9a5c;
 }
 
+/*
+ * Trial palettes (the owner, 18 November 2026: "a bit more colourful", each with a dark
+ * mode, after Le Corbusier's colour keyboards of 1931). Chosen in the side menu, kept in
+ * this browser only; the default above stays monochrome. Each tints the page, the side
+ * menu, the selected item, the field edges and the dark button; the marks, their washes,
+ * the charts and the document paper are the default's, so colour on a mark still means
+ * "look here". src/design-rules.test.ts checks the contrast of every one.
+ */
+
+/* Ciel: céruléen and sky, a cool plaster page. */
+:root[data-palette="ciel"][data-theme="light"] {
+  --background: #f4f7f8;
+  --card: #f4f7f8;
+  --rail: #e3edf1;
+  --muted: #eaf1f3;
+  --accent: #dde9ee;
+  --border: #d2dfe4;
+  --input: #6f8790;
+  --foreground: #0f1d24;
+  --muted-foreground: #3a4e57;
+  --faint: #50636b;
+  --disabled: #92a4aa;
+  --primary: #1d5a72;
+  --primary-foreground: #ffffff;
+  --ring: #1d5a72;
+}
+:root[data-palette="ciel"][data-theme="dark"] {
+  --background: #121c21;
+  --card: #121c21;
+  --rail: #172730;
+  --muted: #17242a;
+  --accent: #20323a;
+  --border: #25363d;
+  --input: #6d848d;
+  --foreground: #e8f1f4;
+  --muted-foreground: #a9bec6;
+  --faint: #8fa5ad;
+  --disabled: #4f6168;
+  --primary: #8ccbe0;
+  --primary-foreground: #0d1a1f;
+  --ring: #8ccbe0;
+}
+
+/* Sable: sand and ochre light, burnt umber for the dark button. */
+:root[data-palette="sable"][data-theme="light"] {
+  --background: #faf6ee;
+  --card: #faf6ee;
+  --rail: #f1e7d4;
+  --muted: #f4ede0;
+  --accent: #efe5d1;
+  --border: #e3d8c4;
+  --input: #8a7e6c;
+  --foreground: #1f1a12;
+  --muted-foreground: #4f4636;
+  --faint: #645a49;
+  --disabled: #a79c86;
+  --primary: #5b3a22;
+  --primary-foreground: #ffffff;
+  --ring: #5b3a22;
+}
+:root[data-palette="sable"][data-theme="dark"] {
+  --background: #1d1914;
+  --card: #1d1914;
+  --rail: #29221a;
+  --muted: #241f19;
+  --accent: #3a3125;
+  --border: #3b3328;
+  --input: #84796b;
+  --foreground: #f3ecdf;
+  --muted-foreground: #c6bba8;
+  --faint: #aba08e;
+  --disabled: #675e51;
+  --primary: #e9d3ad;
+  --primary-foreground: #1d1914;
+  --ring: #e9d3ad;
+}
+
+/* Paysage: vert anglais and pale leaf green. */
+:root[data-palette="paysage"][data-theme="light"] {
+  --background: #f5f7f2;
+  --card: #f5f7f2;
+  --rail: #e2eadb;
+  --muted: #edf1e8;
+  --accent: #e0e9d9;
+  --border: #d5dfcd;
+  --input: #74836e;
+  --foreground: #131c12;
+  --muted-foreground: #3c4b39;
+  --faint: #52604d;
+  --disabled: #96a390;
+  --primary: #2e5b3c;
+  --primary-foreground: #ffffff;
+  --ring: #2e5b3c;
+}
+:root[data-palette="paysage"][data-theme="dark"] {
+  --background: #141a14;
+  --card: #141a14;
+  --rail: #1b261b;
+  --muted: #1a211a;
+  --accent: #28352a;
+  --border: #2b372b;
+  --input: #6e7e6b;
+  --foreground: #ebf1e7;
+  --muted-foreground: #b0c0ab;
+  --faint: #95a690;
+  --disabled: #536150;
+  --primary: #a9d09a;
+  --primary-foreground: #122012;
+  --ring: #a9d09a;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
   --color-muted: var(--muted);
+  --color-rail: var(--rail);
   --color-muted-foreground: var(--muted-foreground);
   --color-faint: var(--faint);
   --color-disabled: var(--disabled);

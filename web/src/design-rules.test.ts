@@ -132,10 +132,22 @@ function resolve(raw: Palette): Palette {
   return out;
 }
 
-const THEMES: Record<string, Palette> = {
-  light: resolve(block(':root[data-theme="light"]')),
-  dark: resolve(block(':root[data-theme="dark"]')),
+const DEFAULTS = {
+  light: block(':root[data-theme="light"]'),
+  dark: block(':root[data-theme="dark"]'),
 };
+// The trial palettes (index.css) change some tokens of the light or dark default.
+const TRIALS = [...CSS.matchAll(/:root\[data-palette="([\w-]+)"\]\[data-theme="(light|dark)"\]/g)].map(
+  ([selector, name = "", mode = "light"]) => ({ name: `${name} ${mode}`, mode: mode as "light" | "dark", selector }),
+);
+const THEMES: Record<string, Palette> = {
+  light: resolve(DEFAULTS.light),
+  dark: resolve(DEFAULTS.dark),
+  ...Object.fromEntries(
+    TRIALS.map(({ name, mode, selector }) => [name, resolve({ ...DEFAULTS[mode], ...block(selector) })]),
+  ),
+};
+const MONOCHROME = new Set(["light", "dark"]);
 
 function rgb(hex: string | undefined): [number, number, number] {
   const match = /^#([0-9a-f]{6})$/i.exec(hex ?? "");
@@ -166,7 +178,7 @@ function blend(top: string | undefined, alpha: number, under: string | undefined
 }
 
 const COLOUR_TOKENS = [
-  "background", "foreground", "muted-foreground", "faint", "disabled", "card", "muted", "accent",
+  "background", "foreground", "muted-foreground", "faint", "disabled", "card", "muted", "accent", "rail",
   "border", "input", "primary", "primary-foreground", "ring", "paper", "highlight",
   "mark-ochre", "mark-ultramarine", "mark-sienna", "mark-vermilion",
   "mark-ochre-wash", "mark-ultramarine-wash", "mark-sienna-wash", "mark-vermilion-wash",
@@ -176,7 +188,7 @@ const MARKS = ["mark-ochre", "mark-ultramarine", "mark-sienna", "mark-vermilion"
 const WASHES = MARKS.map((mark) => `${mark}-wash`);
 const CHARTS = ["chart-1", "chart-2", "chart-3", "chart-4", "chart-5"];
 const TEXT = ["foreground", "muted-foreground", "faint"];
-const SURFACES = ["background", "card", "muted", "accent"];
+const SURFACES = ["background", "card", "muted", "accent", "rail"];
 
 describe.each(Object.entries(THEMES))("the %s theme", (_, theme) => {
   const ratio = (a: string, b: string) => contrast(rgb(theme[a]), rgb(theme[b]));
@@ -185,7 +197,7 @@ describe.each(Object.entries(THEMES))("the %s theme", (_, theme) => {
     for (const token of COLOUR_TOKENS) expect(theme[token], token).toMatch(/^#[0-9a-f]{6}$/i);
   });
 
-  it("is monochrome apart from the marks, the charts and the source highlight", () => {
+  it.skipIf(!MONOCHROME.has(_))("is monochrome apart from the marks, the charts and the source highlight", () => {
     const coloured = [...MARKS, ...WASHES, ...CHARTS, "highlight"];
     for (const token of COLOUR_TOKENS.filter((t) => !coloured.includes(t))) {
       const [r, g, b] = rgb(theme[token]);
@@ -224,7 +236,7 @@ describe.each(Object.entries(THEMES))("the %s theme", (_, theme) => {
 
   it("the disabled shade is clearly fainter than faint text, and still visible", () => {
     // Every surface a disabled control sits on: the page, a panel, a hovered row.
-    for (const surface of ["background", "card", "muted"]) {
+    for (const surface of ["background", "card", "muted", "rail"]) {
       expect(ratio("disabled", surface), surface).toBeLessThan(3);
       expect(ratio("disabled", surface), surface).toBeGreaterThanOrEqual(2);
       expect(ratio("faint", surface) / ratio("disabled", surface), surface).toBeGreaterThanOrEqual(2);
@@ -241,7 +253,7 @@ describe.each(Object.entries(THEMES))("the %s theme", (_, theme) => {
   });
 
   it("field borders stand out (3:1)", () => {
-    for (const surface of ["background", "card"]) {
+    for (const surface of ["background", "card", "rail"]) {
       expect(ratio("input", surface), surface).toBeGreaterThanOrEqual(3);
     }
   });
