@@ -113,7 +113,8 @@ How the score is worked out ▸
 Loss runs                                       5 policy years before 01 Jan 2027 · undeveloped, untrended
             2022      2023      2024      2025      2026
  GL         0         1 · 12k   0         2 · 48k   no loss run          ← "no loss run" and "unknown", never zero
- Property   0         0         1 · unknown         0         0
+ Property   0         0         1 · unknown         0         no loss run
+                                                              1 claim listed · at least 117.7k   ← claims listed in a year no loss run covers
 
 [ Search… ] [Columns ▾] [Export]   [Add a claim]                              ┌ larchmere-loss-run.pdf   page 2 of 3  [−][+] ─┐
  Claim      Line  Loss date  Status  Paid     Reserved  Source                 │                                              │

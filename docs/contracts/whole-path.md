@@ -409,7 +409,7 @@ The contract's code adds the shapes below to `app/schemas.py` and the matching t
 | `PortfolioTargetOut`, `PortfolioTargetIn` | Targets |
 | `VehicleGroupOut`, `LossPeriodOut` | The new records on a submission |
 | `RenewalComparisonOut` | For a renewal: each field with the earlier value and the new one, the source of each, and whether they differ |
-| `LossGridOut`, `MissingItemOut` | The risk screen's grid of line by policy year (count, paid, reserved, incurred, each a value, "unknown" or "no loss run") and its list of what is missing |
+| `LossGridOut`, `MissingItemOut` | The risk screen's grid of line by policy year (count, paid, reserved, incurred, each a value, "unknown" or "no loss run"; in a year no loss run covers, the claims listed are added up and shown as "at least") and its list of what is missing |
 | `HitRatioOut` | A broker's binds, quotes, ratio, adjusted ratio, the book average, the level, and whether there is enough history |
 | `OutsideFindingOut`, `LocationGradeOut` | An outside finding; a location's grades |
 | `SummaryOut` | The summary's sections, each sentence with its citations, what is missing, the model, when it was written and whether a value has changed since |
