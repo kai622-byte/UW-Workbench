@@ -286,3 +286,20 @@ def _log(db: Session, submission: Submission, user: User, action: str, summary: 
         user=user,
         details={"field": fact.field, "value": fact.value},
     )
+
+
+# -- a fact's provider in words ---------------------------------------------------------
+
+# The synthetic stand-ins write these provider names (app/seed); a person reads words.
+_PROVIDER_WORDS = {
+    "synthetic-seed": "synthetic seed data",
+    "synthetic-history": "the synthetic closed history",
+    "builtin": "the workbench's reader",
+}
+
+
+def provider_words(provider: str | None) -> str:
+    """Who supplied a value, as a person reads it: never a raw key such as "synthetic-seed"."""
+    if not provider:
+        return "an unnamed source"
+    return _PROVIDER_WORDS.get(provider, provider)

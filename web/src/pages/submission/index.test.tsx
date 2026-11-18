@@ -141,7 +141,7 @@ describe("the submission file", () => {
     await user.click(screen.getByRole("button", { name: "Insured" }));
     const region = screen.getByRole("region", { name: "Insured" });
     expect(region).toHaveTextContent("00-1234567");
-    expect(region).toHaveTextContent("Annual payrollUnknown");
+    expect(region).toHaveTextContent("Annual payrollunknown");
     expect(region).toHaveTextContent("Industry typeRestaurants · Hospitality");
     expect(region).toHaveTextContent("SIC code7642");
   });
@@ -164,7 +164,7 @@ describe("insured values", () => {
     renderFile();
     await screen.findByRole("heading", { name: "Larchmere Kitchen LLC" });
     const card = screen.getByRole("heading", { name: "Insured values" }).closest("section")!;
-    expect(card).toHaveTextContent("Unknown");
+    expect(card).toHaveTextContent("unknown");
     expect(card).toHaveTextContent("At least $2,500,000: some values were not given");
     expect(card).not.toHaveTextContent("$0");
     Object.assign(submission, { lines: ["general_liability"], known_insured_value: "0" });

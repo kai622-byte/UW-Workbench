@@ -214,7 +214,8 @@ function Breakdown({
                 <TableRow className="hover:bg-transparent">
                   <TableHead>{name.replace(/^./, (c) => c.toUpperCase())}</TableHead>
                   <TableHead className="text-right">{e.label}</TableHead>
-                  <TableHead className="text-right">Submissions</TableHead>
+                  {/* With submissions as the measure, the measure is the count: once. */}
+                  {e.measure !== "submissions" && <TableHead className="text-right">Submissions</TableHead>}
                   {counted && <TableHead className="text-right">Lacking it</TableHead>}
                 </TableRow>
               </TableHeader>
@@ -241,9 +242,11 @@ function Breakdown({
                         show(e, r.value)
                       )}
                     </TableCell>
-                    <TableCell className="text-right">
-                      <CountLink bar={bar} queue={r.queue} count={r.submissions} label={`submissions, ${r.label}`} />
-                    </TableCell>
+                    {e.measure !== "submissions" && (
+                      <TableCell className="text-right">
+                        <CountLink bar={bar} queue={r.queue} count={r.submissions} label={`submissions, ${r.label}`} />
+                      </TableCell>
+                    )}
                     {counted && (
                       <TableCell className="text-right tabular-nums">
                         {r.lacking ? (

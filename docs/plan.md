@@ -430,7 +430,7 @@ Each slice is real end to end or absent. Before the first lane starts: the model
 
 **Order.** Start `m2b-rules` and `m2a-clearance`. Until one merges, no third lane opens. After each merge, start lanes in this order until three are open or none is eligible: `m2c-triage`, `m2h-appetite-upload`, `m2e-handoff`, `m2d-risk`, `m2i-property`, `m2g-portfolio`, `m2f-ingestion`. `m2c-triage` needs both first lanes merged, so after the first merge the third lane is `m2h-appetite-upload` if `m2b-rules` merged, and none if only `m2a-clearance` did.
 
-**Status, 17 November 2026.** Merged: `m2a-clearance` (pull requests #11 and #15) and `m2b-rules` (#10); their branches and review links are removed. Eligible next, in order: `m2c-triage` (both first lanes merged) and `m2h-appetite-upload`.
+**Status, 17 November 2026.** All nine lanes are merged (`m2f-ingestion` last, #29); their branches and review links are removed. Next: the design pass (Step 3b), on branch `m3b-design`.
 
 **`m2g-portfolio`, choices made in the lane (17 November 2026; the owner approved 1 and 2, 3 and 4 await their review).** (1) The work queue gained the portfolio's filters (effective date range, producer, segment, governing state, "unknown" industry type and state, not yet triaged, open, outcome, stage reached) and an "All" tab, so every portfolio count opens exactly its submissions; the conditions live in `app/portfolio/filters.py` and the queue calls them. (2) Generator 0.4.0: the closed history also carries each line's governing state and limits, premises (with values on property), vehicles, and an assigned underwriter, each with its fact; the history has no tier, since triage never ran on it. (3) The portfolio opens on effective dates from 365 days ago with no end date, so the open book, whose cover starts in the coming weeks, is in it. (4) "Quoted" counts a quoted outcome, or a bound or lost one (recording either creates the quote). (5) At the owner's request the distributions by industry type and state get charts in colour, after Le Corbusier's Polychromie architecturale: industry types coloured by segment, states in one hue; the only colour outside the marks, confined to `components/ui/chart.tsx` (AGENTS.md, Web).
 
@@ -438,7 +438,9 @@ Each slice is real end to end or absent. Before the first lane starts: the model
 
 ### Step 3b. Design pass before the demo
 
-Every lane builds to the M1b design rules. Before the demo, one pass walks the whole path on the `main` link for look and feel, and the owner signs it off.
+Every lane builds to the M1b design rules. Before the demo, one pass walks the whole path for look and feel, and the owner signs it off. Agents cannot sign in through the gate, so the pass walks every screen in both themes on its own stack and publishes its fixes on its own link (`m3b-design`, which gets the model key so the appetite upload and the summary can be seen).
+
+**The owner's calls in the pass (17 November 2026).** (1) More contrast: the text shades are set further apart, hairlines and the selected fill are firmer (the hairline limit rises from 1.25:1 to 1.45:1), and a fourth shade, disabled, marks a control that cannot be used now, so what is greyed out can be told from what is available. (2) More of Le Corbusier's colour for what needs attention, still only from the marks and always with words: marks a size larger; a notice that waits, is held or failed sits on a pale wash of its pigment with a rule of the pigment at its left; counts that wait on the reader carry the ochre dot (queue tabs, Clearance and Approvals in the menu); routine states lose their ochre (a claim's unconfirmed values). A coloured edge on queue rows was offered and declined. (3) Every layout, wording and behaviour finding of the pass is fixed in it.
 
 ### Step 4. The demo
 

@@ -79,7 +79,8 @@ def _source(claim_facts: list[Fact], documents: dict[uuid.UUID, Document],
         return Source("person", f"Added by {who or 'a person'}")
     if lead.source_type == FactSource.PROVIDER and lead.provider:
         if "synthetic" in lead.provider:
-            return Source("provider", "Synthetic seed")
+            words = facts.provider_words(lead.provider)
+            return Source("provider", words[0].upper() + words[1:])
         version = f" {lead.provider_version}" if lead.provider_version else ""
         return Source("provider", f"{lead.provider}{version}, no document")
     return Source("unknown", "unknown")

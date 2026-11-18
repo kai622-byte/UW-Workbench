@@ -156,6 +156,9 @@ describe("WorkQueuePage", () => {
     expect(screen.getByText("2 submissions")).toBeInTheDocument();
     expect(lastQueueRequest().get("tab")).toBe("to_work");
     expect(screen.getByRole("button", { name: "To work 2" })).toHaveAttribute("aria-current", "page");
+    // A tab whose rows wait on a person shows its count with the waiting mark; others do not.
+    expect(screen.getByRole("button", { name: "Arriving 1" }).querySelector('[data-mark="waiting"]')).not.toBeNull();
+    expect(screen.getByRole("button", { name: "To work 2" }).querySelector("[data-mark]")).toBeNull();
 
     const headers = screen.getAllByRole("columnheader").map((h) => h.textContent);
     expect(headers).toEqual([
@@ -203,7 +206,7 @@ describe("WorkQueuePage", () => {
     expect(within(tooltip).getByText(/suggested: decline this line/)).toBeInTheDocument();
     const second = within(screen.getAllByRole("row")[2]!);
     expect(second.getByText("Needs information")).toBeInTheDocument();
-    expect(second.getByText("Unknown: no SIC code")).toBeInTheDocument();
+    expect(second.getByText("unknown: no SIC code")).toBeInTheDocument();
   });
 
   it("filters by industry type, tier, score and renewal through the API", async () => {

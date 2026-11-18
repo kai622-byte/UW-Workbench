@@ -253,9 +253,9 @@ function claimColumns(selected: string, onSelect: (id: string) => void, canExclu
               </span>
             ) : (
               c.proposed.length > 0 && (
-                <Marked kind="waiting" className="text-xs whitespace-nowrap text-muted-foreground">
-                  {c.proposed.length} unconfirmed
-                </Marked>
+                // Routine: every value read from a loss run starts proposed. Plain words, so
+                // the ochre stays for what needs a person (Step 3b).
+                <span className="block text-xs whitespace-nowrap text-faint">{c.proposed.length} unconfirmed</span>
               )
             )}
             {canExclude && (
@@ -691,7 +691,11 @@ function RuleItem({ rule }: { rule: FiredRule }) {
       {rule.wording && <p className="text-xs text-faint">{rule.wording}</p>}
       {rule.passage && (
         <p className="text-xs text-faint">
-          {rule.passage.locator ? `${rule.passage.locator}: ` : ""}"{rule.passage.text}"
+          {/* A rules file names a cell and has no text of its own: the text is the cell's
+              name, so it is said once. */}
+          {rule.passage.locator && rule.passage.locator !== rule.passage.text
+            ? `${rule.passage.locator}: “${rule.passage.text}”`
+            : `Passage ${rule.passage.locator ?? `“${rule.passage.text}”`}`}
         </p>
       )}
     </li>

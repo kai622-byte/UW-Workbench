@@ -44,8 +44,18 @@ export function AppShell() {
     enabled: user !== null,
     refetchInterval: 30_000,
   });
+  // How many clearance flags wait on a person, beside the clearance link.
+  const flags = useQuery({
+    queryKey: ["clearance", "waiting-count"],
+    queryFn: () => api.clearanceQueue({ tab: "waiting", page_size: 1 }),
+    enabled: user !== null,
+    refetchInterval: 30_000,
+  });
   if (!user) return null;
-  const counts: Record<string, number | undefined> = { "/intake": waiting.data?.needs_review };
+  const counts: Record<string, number | undefined> = {
+    "/intake": waiting.data?.needs_review,
+    "/clearance": flags.data?.tabs?.find((t) => t.key === "waiting")?.count,
+  };
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
       {/* A sidebar on a wide screen; on a phone, a bar on top and the account at the foot. */}
@@ -76,7 +86,7 @@ export function AppShell() {
                     aria-label={`${counts[to]} waiting`}
                     className="ml-auto inline-flex items-center gap-1.5 pl-1 text-xs"
                   >
-                    <MarkIcon kind="waiting" className="size-2.5" />
+                    <MarkIcon kind="waiting" className="size-3" />
                     {counts[to]}
                   </span>
                 ) : null}

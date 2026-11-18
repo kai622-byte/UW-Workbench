@@ -22,6 +22,12 @@ import { canCorrect } from "@/lib/intake";
 import { attentionMark, EMAIL_STATUS_MARK } from "@/lib/status";
 
 /** Broker emails as they arrive: upload one, and resolve the ones that need a person. */
+/** A reader's configured name in words (the API reports the setting's value). */
+const PROVIDER_WORDS: Record<string, string> = {
+  builtin: "the workbench's reader",
+  "in-house": "the in-house reader",
+};
+
 export function IntakePage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
@@ -114,13 +120,13 @@ export function IntakePage() {
             {config.data.slots.map((slot) => (
               <span key={slot.slot}>
                 <span className="text-muted-foreground">{label(slot.slot)} read by </span>
-                <span>{slot.provider}</span>
+                <span>{PROVIDER_WORDS[slot.provider] ?? slot.provider}</span>
               </span>
             ))}
             {config.data.model === "not_configured" ? (
               <Marked kind="held" role="status">
-                No language model is configured. Emails are stored, then wait here until
-                ANTHROPIC_API_KEY is set.
+                No language model is configured. Emails are stored, then wait here until a
+                model key is configured.
               </Marked>
             ) : (
               <span className="text-muted-foreground">

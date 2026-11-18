@@ -6,7 +6,7 @@ How to read a sketch: `[ … ]` is a control, `( … )` is a mark with its words
 
 ## The look, in one paragraph
 
-Monochrome. Three text shades and one weight; size and shade carry the hierarchy. Panels in the page colour with hairline borders, no shadows. One dark button per screen. Colour appears only on the five marks, always with words: ochre dot (waits on you), ultramarine ring (in progress), sienna diamond (held), vermilion triangle (failed), grey tick (done). A tier is words, with a mark only when it asks for attention: Adverse carries the sienna diamond, Caution the ochre dot, Attractive and Note none. Text a model wrote sits inside the "Written by AI" label. Every table is the one shared table.
+Monochrome. Three text shades set well apart and one weight; size and shade carry the hierarchy; a control that cannot be used now is drawn in a fourth, paler shade. Panels in the page colour with hairline borders, no shadows. One dark button per screen. Colour appears only on the five marks, always with words: ochre dot (waits on you), ultramarine ring (in progress), sienna diamond (held), vermilion triangle (failed), grey tick (done). A notice that waits on you, is held or failed sits on a pale wash of its colour with a rule of the colour at its left; a count that waits on you (a queue tab, a menu item) carries the ochre dot. A tier is words, with a mark only when it asks for attention: Adverse carries the sienna diamond, Caution the ochre dot, Attractive and Note none. Text a model wrote sits inside the "Written by AI" label. Every table is the one shared table.
 
 ## The words
 

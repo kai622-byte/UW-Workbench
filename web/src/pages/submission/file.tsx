@@ -55,23 +55,23 @@ function InsuredFields({ submission: s }: { submission: SubmissionDetail }) {
       <Field name="Industry type">
         <IndustryWords submission={s} />
       </Field>
-      <Field name="SIC code">{s.insured.sic_code ?? <span className="text-faint">Unknown</span>}</Field>
+      <Field name="SIC code">{s.insured.sic_code ?? <span className="text-faint">unknown</span>}</Field>
       <Field name="Nature of business">
-        {s.insured.industry_description ?? <span className="text-faint">Unknown</span>}
+        {s.insured.industry_description ?? <span className="text-faint">unknown</span>}
         <span className="block text-xs text-faint">NAICS {s.insured.industry_code ?? "unknown"}</span>
       </Field>
-      <Field name="Federal tax ID">{s.insured.tax_id ?? <span className="text-faint">Unknown</span>}</Field>
+      <Field name="Federal tax ID">{s.insured.tax_id ?? <span className="text-faint">unknown</span>}</Field>
       <Field name="Year established">
-        {s.insured.year_established ?? <span className="text-faint">Unknown</span>}
+        {s.insured.year_established ?? <span className="text-faint">unknown</span>}
       </Field>
-      <Field name="Employees">{s.insured.employees ?? <span className="text-faint">Unknown</span>}</Field>
+      <Field name="Employees">{s.insured.employees ?? <span className="text-faint">unknown</span>}</Field>
       <Field name="Annual revenue">
-        {s.insured.annual_revenue ? formatMoney(s.insured.annual_revenue) : <span className="text-faint">Unknown</span>}
+        {s.insured.annual_revenue ? formatMoney(s.insured.annual_revenue) : <span className="text-faint">unknown</span>}
       </Field>
       <Field name="Annual payroll">
-        {s.insured.annual_payroll ? formatMoney(s.insured.annual_payroll) : <span className="text-faint">Unknown</span>}
+        {s.insured.annual_payroll ? formatMoney(s.insured.annual_payroll) : <span className="text-faint">unknown</span>}
       </Field>
-      <Field name="Current carrier">{s.prior_carrier ?? <span className="text-faint">Unknown</span>}</Field>
+      <Field name="Current carrier">{s.prior_carrier ?? <span className="text-faint">unknown</span>}</Field>
     </dl>
   );
 }
@@ -168,7 +168,7 @@ export function CoveragesTopic({ submission: s }: PanelProps) {
                 <span className="block text-xs text-faint">{s.producer.email}</span>
               </>
             ) : (
-              <span className="text-faint">Unknown</span>
+              <span className="text-faint">unknown</span>
             )}
           </Field>
           <Field name="Received">{formatDateTime(s.received_at)}</Field>
@@ -265,7 +265,7 @@ function InsuredValuesCard({ submission: s }: PanelProps) {
           <p className="text-lg tabular-nums">{formatMoney(s.total_insured_value)}</p>
         ) : (
           <>
-            <p className="text-lg">Unknown</p>
+            <p className="text-lg">unknown</p>
             {Number(s.known_insured_value) > 0 && (
               <Marked kind="waiting" className="text-muted-foreground">
                 At least {formatMoney(s.known_insured_value)}: some values were not given

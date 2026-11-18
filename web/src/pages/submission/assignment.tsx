@@ -20,7 +20,13 @@ export function useAssignment(id: string, onChanged: (updated?: SubmissionDetail
     controls: (s: SubmissionDetail, can: (action: string) => boolean): ReactNode => (
       <>
         {can("claim") && (
-          <Button onClick={() => claim.mutate()} disabled={claim.isPending}>
+          // The page's main action while the work is still ahead; once handed off, only
+          // outcomes remain, so it steps back to an outline (Step 3b).
+          <Button
+            variant={s.stage === "ready_for_rating" ? "outline" : "default"}
+            onClick={() => claim.mutate()}
+            disabled={claim.isPending}
+          >
             Assign to me
           </Button>
         )}

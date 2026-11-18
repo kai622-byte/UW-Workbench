@@ -131,16 +131,13 @@ export function ReasonLists({
             <ul className="mt-0.5 space-y-0.5">
               {items.map((reason, index) => {
                 const anchor = reasonAnchor(reason.link);
-                const text = (
-                  <>
-                    <span aria-hidden className="mr-1.5 inline-block w-2 text-muted-foreground">
+                const text = reason.text;
+                // The sign hangs in its own column, so wrapped words line up under the words.
+                return (
+                  <li key={index} className="flex gap-1.5">
+                    <span aria-hidden className="w-2 shrink-0 text-center text-muted-foreground">
                       {SIGN(reason.helps)}
                     </span>
-                    {reason.text}
-                  </>
-                );
-                return (
-                  <li key={index} className="flex">
                     {submissionId && anchor ? (
                       <Link
                         to={{ pathname: `/submissions/${submissionId}`, search: "?topic=triage", hash: anchor }}
@@ -282,13 +279,21 @@ function Decisions({ submission: s, can, onChanged }: PanelProps) {
 
 // -- the pieces of the topic ---------------------------------------------------------------------
 
+/** A field's key in words: "sic_code" is "SIC code". */
+function fieldWords(field: string): string {
+  const words = field
+    .replaceAll("_", " ")
+    .replace(/\b(sic|naics|fein|tiv)\b/gi, (w) => w.toUpperCase());
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 function FactsRead({ facts }: { facts: RuleApplied["facts"] }) {
   if (facts.length === 0) return null;
   return (
     <span className="text-xs text-faint">
-      read{" "}
+      Read:{" "}
       {facts
-        .map((f) => `${f.field.replaceAll("_", " ")} (${f.status ?? "proposed"})`)
+        .map((f) => `${fieldWords(f.field)} (${f.status ?? "proposed"})`)
         .join(", ")}
     </span>
   );
@@ -349,7 +354,7 @@ function LineRow({ line, industry }: { line: TriageLine; industry: string | null
           </ul>
         )}
       </td>
-      <td className="py-2 whitespace-nowrap">
+      <td className="min-w-44 py-2">
         {p.tier ? (
           <span>
             Tier {p.tier}
@@ -496,7 +501,9 @@ export function TriagePanel(props: PanelProps) {
         <Decisions {...props} />
       </header>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      {/* Stacked, so the reasons get the page's width (Step 3b: side by side, "Why" was a
+          column a few words wide). */}
+      <div className="space-y-6">
         <Section title="Appetite and book fit">
           <p className="text-muted-foreground">
             Industry type{" "}
@@ -514,7 +521,7 @@ export function TriagePanel(props: PanelProps) {
                 <tr className="border-b">
                   <th className="py-1.5 pr-3 font-normal">Line</th>
                   <th className="py-1.5 pr-3 font-normal">Tier</th>
-                  <th className="py-1.5 pr-3 font-normal">Why</th>
+                  <th className="w-1/2 py-1.5 pr-3 font-normal">Why</th>
                   <th className="py-1.5 font-normal">
                     Profitability
                     {t.profitability_synthetic && <span className="ml-1">(synthetic table)</span>}
@@ -555,7 +562,7 @@ export function TriagePanel(props: PanelProps) {
 
         <Section title="Likelihood to bind" id="likelihood">
           {t.likelihood ? (
-            <div className="space-y-2">
+            <div className="max-w-prose space-y-2">
               <p className="text-lg">{t.likelihood.level_words}</p>
               <p>{t.likelihood.words}</p>
               <p className="text-xs text-faint">
@@ -570,7 +577,7 @@ export function TriagePanel(props: PanelProps) {
               </p>
             </div>
           ) : (
-            <p className="text-faint">Unknown</p>
+            <p className="text-faint">unknown</p>
           )}
         </Section>
       </div>

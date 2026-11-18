@@ -1,7 +1,9 @@
-import { Navigate, Route, Routes } from "react-router";
+import type { ReactNode } from "react";
+import { Link, Navigate, Route, Routes } from "react-router";
 
 import { AppShell } from "@/components/AppShell";
 import { ClearancePage } from "@/pages/Clearance";
+import { Notice } from "@/components/ui/marks";
 import { useAuth } from "@/lib/auth";
 import { ApprovalsPage } from "@/pages/Approvals";
 import { CuoPage } from "@/pages/cuo";
@@ -32,12 +34,31 @@ export function App() {
         <Route path="/intake/emails/:id" element={<EmailPage />} />
         <Route path="/submissions/:id" element={<SubmissionPage />} />
         <Route path="/submissions/:id/review" element={<ReviewPage />} />
-        <Route path="/cuo/:panel?" element={<CuoPage />} />
-        <Route path="/approvals" element={<ApprovalsPage />} />
-        <Route path="/portfolio/:view?" element={<PortfolioPage />} />
-        <Route path="/ingestion" element={<IngestionPage />} />
+        <Route path="/cuo/:panel?" element={<Gate permission="config:read"><CuoPage /></Gate>} />
+        <Route path="/approvals" element={<Gate permission="config:approve"><ApprovalsPage /></Gate>} />
+        <Route path="/portfolio/:view?" element={<Gate permission="portfolio:read"><PortfolioPage /></Gate>} />
+        <Route path="/ingestion" element={<Gate permission="ingestion:manage"><IngestionPage /></Gate>} />
         <Route path="*" element={<Navigate to="/queue" replace />} />
       </Route>
     </Routes>
+  );
+}
+
+/**
+ * A page opened by its address by someone whose roles do not open it: say so, rather
+ * than wait on requests the API refuses. The API still enforces every permission.
+ */
+function Gate({ permission, children }: { permission: string; children: ReactNode }) {
+  const { user } = useAuth();
+  if (user?.permissions.includes(permission)) return children;
+  return (
+    <div className="max-w-xl space-y-3">
+      <Notice kind="held" role="alert">
+        Your role does not open this page. Ask whoever manages access if you need it.
+      </Notice>
+      <Link to="/queue" className="link">
+        Back to the work queue
+      </Link>
+    </div>
   );
 }

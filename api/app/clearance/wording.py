@@ -44,8 +44,13 @@ def _lines(lines: list[str]) -> str:
     return ", ".join(words[:-1]) + " and " + words[-1]
 
 
+def date_words(day: date) -> str:
+    """A date as the screens write it: "Jan 17, 2027" (web/src/lib/format.ts, formatDate)."""
+    return f"{day:%b} {day.day}, {day.year}"
+
+
 def _date(value: str | None) -> str:
-    return date.fromisoformat(value).strftime("%d %b %Y") if value else "unknown"
+    return date_words(date.fromisoformat(value)) if value else "unknown"
 
 
 def _tax(verdict: str) -> str:

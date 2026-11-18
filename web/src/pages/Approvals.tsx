@@ -36,7 +36,7 @@ export function ApprovalsNavLabel() {
           aria-label={`${count} waiting`}
           className="ml-auto inline-flex items-center gap-1.5 pl-1 text-xs"
         >
-          <MarkIcon kind="waiting" className="size-2.5" />
+          <MarkIcon kind="waiting" className="size-3" />
           {count}
         </span>
       )}
@@ -48,11 +48,11 @@ export function ApprovalsPage() {
   const waiting = useWaiting();
   const count = waiting.data?.length;
   return (
-    <div className="max-w-4xl">
+    <div>
       <header className="flex items-baseline justify-between gap-4">
         <h1 className="text-xl tracking-tight">Approvals</h1>
         <p className="text-muted-foreground" aria-live="polite">
-          {count === undefined ? "Loading…" : `waiting ${count}`}
+          {count === undefined ? "Loading…" : `${count} waiting`}
         </p>
       </header>
       {waiting.isError && (
@@ -61,7 +61,7 @@ export function ApprovalsPage() {
         </Notice>
       )}
       {count === 0 && <p className="mt-4 text-muted-foreground">Nothing waits for approval.</p>}
-      <ul className="mt-4 space-y-3">
+      <ul className="mt-4 max-w-4xl space-y-3">
         {waiting.data?.map((version) => (
           <Waiting key={version.id} version={version} />
         ))}

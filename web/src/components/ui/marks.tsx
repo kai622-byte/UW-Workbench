@@ -12,6 +12,10 @@ import { cn } from "@/lib/utils";
  *   held      burnt sienna diamond      held: cannot go on until something changes
  *   failed    vermilion triangle        failed
  *   done      dark tick, no colour      good news stays grey
+ *
+ * A notice that waits on the reader, is held or failed also sits on a pale wash of its
+ * mark's pigment with a rule of the full pigment at its left edge (the owner's call,
+ * 2026-11-17, Step 3b). The words stay in the text colours.
  */
 export type MarkKind = "waiting" | "progress" | "held" | "failed" | "done";
 
@@ -32,7 +36,7 @@ export function MarkIcon({ kind, className }: { kind: MarkKind; className?: stri
       aria-hidden
       data-mark={kind}
       viewBox="0 0 12 12"
-      className={cn("inline-block size-3 shrink-0", className)}
+      className={cn("inline-block size-3.5 shrink-0", className)}
     >
       {kind === "waiting" && <circle cx="6" cy="6" r="4" className="fill-mark-ochre" />}
       {kind === "progress" && (
@@ -74,7 +78,7 @@ export function Marked({
 }: { kind?: MarkKind | null; children: ReactNode } & ComponentProps<"span">) {
   return (
     <span className={cn("inline-flex items-start gap-1.5", className)} {...props}>
-      {kind && <MarkIcon kind={kind} className="mt-[0.3em]" />}
+      {kind && <MarkIcon kind={kind} className="mt-[0.2em]" />}
       <span className="min-w-0">{children}</span>
     </span>
   );
@@ -95,22 +99,44 @@ export function Tag({
       )}
       {...props}
     >
-      {kind && <MarkIcon kind={kind} className="size-2.5" />}
+      {kind && <MarkIcon kind={kind} className="size-3" />}
       {children}
     </span>
   );
 }
 
-/** A line of text that needs noticing: an error, a hold, something waiting. */
+/** The wash and edge rule behind a notice, by kind; in progress and done have none. */
+const WASH: Record<MarkKind, string> = {
+  waiting: "border-l-2 border-mark-ochre bg-mark-ochre-wash",
+  held: "border-l-2 border-mark-sienna bg-mark-sienna-wash",
+  failed: "border-l-2 border-mark-vermilion bg-mark-vermilion-wash",
+  progress: "",
+  done: "",
+};
+
+/** The wash for a kind, with its padding, for anything that should read as a notice. */
+export function washFor(kind: MarkKind): string {
+  return WASH[kind] ? cn(WASH[kind], "rounded-r-sm px-2.5 py-1.5") : "";
+}
+
+/**
+ * A line of text that needs noticing: an error, a hold, something waiting. `plain`
+ * leaves out the wash, for a notice inside a row or a field that is itself the notice.
+ */
 export function Notice({
   kind,
+  plain = false,
   children,
   className,
   ...props
-}: { kind: MarkKind; children: ReactNode } & ComponentProps<"p">) {
+}: { kind: MarkKind; plain?: boolean; children: ReactNode } & ComponentProps<"p">) {
   return (
-    <p className={cn("flex items-start gap-2 animate-enter", className)} {...props}>
-      <MarkIcon kind={kind} className="mt-[0.3em]" />
+    <p
+      data-notice={kind}
+      className={cn("flex items-start gap-2 animate-enter", !plain && washFor(kind), className)}
+      {...props}
+    >
+      <MarkIcon kind={kind} className="mt-[0.2em]" />
       <span className="min-w-0">{children}</span>
     </p>
   );
@@ -119,14 +145,15 @@ export function Notice({
 /** A list of things that need noticing, each with its own mark. */
 export function NoticeList({
   items,
+  plain = false,
   className,
   ...props
-}: { items: { kind: MarkKind; text: ReactNode }[] } & ComponentProps<"ul">) {
+}: { items: { kind: MarkKind; text: ReactNode }[]; plain?: boolean } & ComponentProps<"ul">) {
   return (
     <ul className={cn("space-y-1", className)} {...props}>
       {items.map((item, index) => (
-        <li key={index} className="flex items-start gap-2">
-          <MarkIcon kind={item.kind} className="mt-[0.3em]" />
+        <li key={index} data-notice={item.kind} className={cn("flex items-start gap-2", !plain && washFor(item.kind))}>
+          <MarkIcon kind={item.kind} className="mt-[0.2em]" />
           <span className="min-w-0">{item.text}</span>
         </li>
       ))}

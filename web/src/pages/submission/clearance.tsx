@@ -228,7 +228,7 @@ function Flag({ item, canResolve, onResolved, clearedAt }: {
           ) : item.other_insured ? (
             <p>{item.other_insured.legal_name}</p>
           ) : (
-            <p className="text-faint">Unknown</p>
+            <p className="text-faint">unknown</p>
           )}
           {item.other_insured && (
             <p className="mt-1 text-xs text-muted-foreground">

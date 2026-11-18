@@ -4,7 +4,8 @@
  *   - a colour, shadow or gradient outside the theme in src/index.css;
  *   - one of the four mark colours outside the shared marks (src/components/ui/marks.tsx);
  *   - bold text;
- *   - text or marks below WCAG AA contrast, in the light or the dark theme.
+ *   - text or marks below WCAG AA contrast, in the light or the dark theme;
+ *   - the disabled shade on anything but a control that cannot be used.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -51,6 +52,12 @@ const RULES: { name: string; pattern: RegExp; allowedIn?: string[] }[] = [
     allowedIn: [MARKS_FILE],
   },
   {
+    // The disabled shade is below text contrast (WCAG exempts inactive controls), so it
+    // is only ever applied through the disabled state, never to a value.
+    name: "the disabled shade outside a disabled state",
+    pattern: /(?<![\w-]disabled:|^disabled:|["'`\s]disabled:)\b(text|border|fill|stroke|bg)-disabled\b/,
+  },
+  {
     name: "a chart colour outside the shared chart",
     pattern: /\bchart-[1-9]\b/,
     allowedIn: [CHART_FILE],
@@ -81,6 +88,9 @@ describe("design rules in the source", () => {
     expect(breaches('className="fill-mark-ochre"', MARKS_FILE)).toEqual([]);
     expect(breaches('className="bg-chart-2"')).toContain("a chart colour outside the shared chart");
     expect(breaches('className="bg-chart-2"', CHART_FILE)).toEqual([]);
+    expect(breaches('className="text-disabled"')).toContain("the disabled shade outside a disabled state");
+    expect(breaches('className="disabled:text-disabled aria-disabled:text-disabled"')).toEqual([]);
+    expect(breaches('className="fill-mark-ochre-wash"')).toContain("a mark colour outside the shared marks");
     // Ordinary utilities pass.
     expect(breaches('className="text-xs text-muted-foreground border-b bg-accent ring-2 font-normal"')).toEqual([]);
   });
@@ -156,12 +166,14 @@ function blend(top: string | undefined, alpha: number, under: string | undefined
 }
 
 const COLOUR_TOKENS = [
-  "background", "foreground", "muted-foreground", "faint", "card", "muted", "accent",
+  "background", "foreground", "muted-foreground", "faint", "disabled", "card", "muted", "accent",
   "border", "input", "primary", "primary-foreground", "ring", "paper", "highlight",
   "mark-ochre", "mark-ultramarine", "mark-sienna", "mark-vermilion",
+  "mark-ochre-wash", "mark-ultramarine-wash", "mark-sienna-wash", "mark-vermilion-wash",
   "chart-1", "chart-2", "chart-3", "chart-4", "chart-5",
 ]; // prettier-ignore
 const MARKS = ["mark-ochre", "mark-ultramarine", "mark-sienna", "mark-vermilion"];
+const WASHES = MARKS.map((mark) => `${mark}-wash`);
 const CHARTS = ["chart-1", "chart-2", "chart-3", "chart-4", "chart-5"];
 const TEXT = ["foreground", "muted-foreground", "faint"];
 const SURFACES = ["background", "card", "muted", "accent"];
@@ -174,7 +186,7 @@ describe.each(Object.entries(THEMES))("the %s theme", (_, theme) => {
   });
 
   it("is monochrome apart from the marks, the charts and the source highlight", () => {
-    const coloured = [...MARKS, ...CHARTS, "highlight"];
+    const coloured = [...MARKS, ...WASHES, ...CHARTS, "highlight"];
     for (const token of COLOUR_TOKENS.filter((t) => !coloured.includes(t))) {
       const [r, g, b] = rgb(theme[token]);
       // Warm greys are allowed a slight tint.
@@ -201,10 +213,30 @@ describe.each(Object.entries(THEMES))("the %s theme", (_, theme) => {
     (chart, surface) => expect(ratio(chart, surface)).toBeGreaterThanOrEqual(3),
   );
 
-  it("box outlines and dividers stay faint (no more than 1.25:1)", () => {
-    // The owner's call (2026-11-15): panels should barely show their edges.
+  it.each(TEXT.flatMap((text) => WASHES.map((wash) => [text, wash])))(
+    "%s text reads on the %s behind a notice (4.5:1)",
+    (text, wash) => expect(ratio(text, wash)).toBeGreaterThanOrEqual(4.5),
+  );
+
+  it.each(MARKS.map((mark) => [mark, `${mark}-wash`]))("the %s mark stands out on its wash (3:1)", (mark, wash) =>
+    expect(ratio(mark, wash)).toBeGreaterThanOrEqual(3),
+  );
+
+  it("the disabled shade is clearly fainter than faint text, and still visible", () => {
+    // Every surface a disabled control sits on: the page, a panel, a hovered row.
+    for (const surface of ["background", "card", "muted"]) {
+      expect(ratio("disabled", surface), surface).toBeLessThan(3);
+      expect(ratio("disabled", surface), surface).toBeGreaterThanOrEqual(2);
+      expect(ratio("faint", surface) / ratio("disabled", surface), surface).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  it("box outlines and dividers stay light (no more than 1.45:1)", () => {
+    // The owner's calls: panels barely show their edges (2026-11-15), raised so edges
+    // and the selected item read (2026-11-17, Step 3b).
     for (const surface of ["background", "card"]) {
-      expect(ratio("border", surface), surface).toBeLessThanOrEqual(1.25);
+      expect(ratio("border", surface), surface).toBeLessThanOrEqual(1.45);
+      expect(ratio("accent", surface), surface).toBeLessThanOrEqual(1.45);
     }
   });
 

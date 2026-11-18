@@ -283,7 +283,7 @@ function Attachment({ document }: { document: DocumentInfo }) {
         </span>
       </div>
       {failed && (
-        <Notice kind="failed" role="alert" className="mt-1">
+        <Notice kind="failed" plain role="alert" className="mt-1">
           {failed}
         </Notice>
       )}
@@ -295,6 +295,7 @@ function Attachment({ document }: { document: DocumentInfo }) {
       </p>
       {problems.length > 0 && (
         <NoticeList
+          plain
           className="mt-1 space-y-0.5 text-xs"
           items={problems.map((finding) => ({
             kind: findingMark(finding),
