@@ -544,5 +544,5 @@ Answered on 17 November 2026 (second round):
 Still open; the default stands until the owner answers otherwise:
 
 1. **The rescission window.** 5 business days is approved as the default (A-P6); carriers use 5 to 10.
-2. **Documents in the minimum.** Should an application, or loss runs, be required to qualify (A-P1)?
+2. **Documents in the minimum.** Answered by the owner on 18 November 2026: none. The four values of A-P1 are the minimum; no application or loss run is required to qualify.
 3. **A holiday calendar** for business days, or Monday to Friday only (A-P6)?

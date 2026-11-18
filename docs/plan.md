@@ -621,6 +621,6 @@ Decided by the owner on 18 November 2026 (notes on the built workbench; Step 5, 
 
 Open after these notes:
 
-11. Whether an application or loss runs must be among the documents for a submission to qualify for clearance (contract section 10.5, question 2). The owner's note says the minimum to clear should be less than what the insights need, which points to "no"; to be confirmed.
+11. Settled on 18 November 2026: no document is required for a submission to qualify for clearance. The four values are the minimum (contract section 10, A-P1); the underwriter asks for the rest while the submission moves on.
 12. Settled on 18 November 2026 as proposed: the CUO submits the playbook the underwriting lead writes and the head of the profit centre approves it; a flag a model spotted counts before a person confirms it, shown as not yet confirmed.
-13. Settled on 18 November 2026: the owner's licence for the bureaus' class tables is personal and allows them here. They come in only as the owner's files (Step 5). To check at the move to work: that the carrier's own licence covers them once the repository is transferred (section 12).
+13. Settled on 18 November 2026: the owner's licence for the bureaus' class tables is personal and allows them here. They come in only as the owner's files (Step 5).
