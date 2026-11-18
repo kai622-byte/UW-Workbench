@@ -34,7 +34,7 @@ Open a submission in review. **Loss runs:** the claims as a table beside the los
 
 ## Left for depth
 
-Text for the broker drafted from the submission, with templates, for a person to copy (the workbench sends nothing); marking large losses against a threshold the CUO sets; splitting paid and reserved into loss and expense; more outside sources (news, legal filings, licences and the like); a question panel. Added on 18 November 2026 (plan Step 5): the exposure topic, after the research on exposure measures; the named insureds topic; the loss grid developed and trended with the pricing actuary's factors and set against exposure; reading the documents for what a playbook passage describes; named templates for the drafts to copy (missing loss runs, missing list of named insureds).
+Text for the broker drafted from the submission, with templates, for a person to copy (the workbench sends nothing); marking large losses against a threshold the CUO sets; splitting paid and reserved into loss and expense; more outside sources (news, legal filings, licences and the like); a question panel. Added on 18 November 2026 (plan Step 5): the exposure topic, after the research on exposure measures; the named insureds topic; the loss grid developed and trended with the pricing actuary's factors and set against exposure; reading the documents for what a playbook passage describes; named templates for the drafts to copy (missing loss runs, missing list of named insureds), with the attachment switch and the two indication controls drawn as not available yet.
 
 ## Files
 

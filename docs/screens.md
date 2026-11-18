@@ -332,6 +332,18 @@ Exposures    by state: a map beside the bars
 - Viewing the book as an earlier version of the rules and settings would have scored it waits for test runs against past submissions (plan Step 5).
 - Loss ratio waits for a connection to the company's system of record for premium and losses, after the depth pass.
 
+### Drafts to copy
+
+```
+Draft for the broker     Template [Missing loss runs ▾]      missing loss runs · missing list of named insureds
+ ┌──────────────────────────────────────────────────────────────┐
+ │ … the text, written from what the file is missing …           │     [Copy]
+ └──────────────────────────────────────────────────────────────┘
+ ( Add attachments )   ( Indication ▾ )   ( Indication sent )          drawn in the disabled shade: "Not available yet"
+```
+
+The three controls on the last line cannot be used and say so (the owner, 18 November 2026). They show where the workbench may go; nothing behind them is built, and nothing is sent or priced. The panel has one working action: copy.
+
 ### Suggestions (depth contract)
 
 A person on any screen can write a suggestion for the workbench in their own words. A model restates it in the workbench's own names for things and sorts it under a subject; the person confirms the wording before it is kept. Suggestions are listed for people to read, beside Feedback. Nothing acts on one.
@@ -341,7 +353,7 @@ A person on any screen can write a suggestion for the workbench in their own wor
 | Asked for | Where it stands |
 |---|---|
 | Rating, quote options, forms and quote documents, binding | Out of scope (contract C11) |
-| Reply to the broker with templates | Depth pass, as drafts to copy: the workbench never sends to a broker (C14). Named templates (missing loss runs, missing list of named insureds). No switch for attachments and no indication template: dropped by the owner on 18 November 2026 |
+| Reply to the broker with templates | Depth pass, as drafts to copy: the workbench never sends to a broker (C14). Named templates (missing loss runs, missing list of named insureds). The switch for attachments, the indication template and the indication-sent mark are drawn as not available yet (section 12) |
 | News, legal filings, licences, recalls and similar topics | Depth pass, when sources are licensed; the workplace safety topic sets the pattern |
 | Per-premises profile of class-specific attributes | Depth pass |
 | Board layout, bulk actions | Depth pass |
