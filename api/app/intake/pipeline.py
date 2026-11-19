@@ -15,7 +15,7 @@ from datetime import UTC, date, datetime
 from typing import Any
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from app import activity, llm, storage, waiting, workflow
 from app.enums import (
@@ -723,9 +723,14 @@ ALREADY_READ_AGAIN_MESSAGE = (
 def has_been_read(document: Document) -> bool:
     """Whether a provider has read values from the document. Reading it again would spend a
     model call twice; a read that failed, or found nothing, may be tried again. A document
-    an outside product delivered came with its values, so it counts as read."""
+    an outside product delivered counts as read when a delivered value cites it."""
     if document.delivery_id is not None:
-        return True
+        db = object_session(document)
+        cited = db is not None and db.scalar(
+            select(Fact.id).where(Fact.document_id == document.id).limit(1)
+        )
+        if cited:
+            return True
     return any(run.status == RunStatus.SUCCEEDED and run.value_count > 0 for run in document.runs)
 
 

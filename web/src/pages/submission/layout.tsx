@@ -344,7 +344,6 @@ export function TopicSection(props: {
   /** Drawn now, whether near or not: the first topic, or the one the person went to. */
   eager: boolean;
   attention: string | null;
-  offset: number;
   panel: PanelProps;
 }) {
   const { topic, panel } = props;
@@ -356,7 +355,6 @@ export function TopicSection(props: {
       id={sectionId(topic.key)}
       aria-label={topic.label}
       className={cn("space-y-4", !props.first && "border-t pt-4")}
-      style={{ scrollMarginTop: props.offset + 16 }}
     >
       {/* The section is named by its label already; the topic's own card titles are its headings. */}
       {!props.first && (

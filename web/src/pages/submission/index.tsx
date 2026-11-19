@@ -246,7 +246,6 @@ export function SubmissionPage() {
               first={index === 0}
               eager={index === 0 || topic.key === page.reading}
               attention={index === 0 ? null : attention(topic)}
-              offset={headerHeight}
               panel={panel}
             />
           ))}
