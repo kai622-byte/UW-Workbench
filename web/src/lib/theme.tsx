@@ -104,6 +104,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, [palette]);
 
   const save = useMutation({
+    // One save at a time, in the order chosen: two quick choices sent together could
+    // reach the account in the other order and leave the earlier one saved.
+    scope: { id: "account-display" },
     mutationFn: (changes: { theme?: ThemeChoice; palette?: PaletteChoice }) => api.updateMe(changes),
     onSuccess: (me) => queryClient.setQueryData(["me"], me),
     // Put back what the account really holds.
