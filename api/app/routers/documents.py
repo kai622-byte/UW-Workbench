@@ -44,6 +44,9 @@ def document_out(document: Document) -> DocumentOut:
         size_bytes=document.size_bytes,
         page_count=document.page_count,
         classification=document.classification,
+        classified_as=document.classified_as,
+        type_set_by_user_id=document.type_set_by_user_id,
+        already_read=pipeline.has_been_read(document),
         submission_id=document.submission_id,
         inbound_email_id=document.inbound_email_id,
         latest_run=RunOut.model_validate(run) if run else None,
@@ -122,11 +125,15 @@ def set_document_type(
     document_id: uuid.UUID,
     body: SetDocumentTypeRequest,
 ) -> DocumentOut:
-    """A person says what a document is. It is then read by the provider for that type."""
+    """A person says what a document is. One not read yet is then read by the provider for
+    that type; one already read is not read again (409), so no model call is spent twice."""
     document = _get_document(db, user, document_id)
     _check_manage(db, user, document)
     if body.type != document.type:
-        pipeline.set_document_type(db, document, body.type, user)
+        try:
+            pipeline.set_document_type(db, document, body.type, user)
+        except pipeline.AlreadyRead as exc:
+            raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
         db.flush()
         if document.submission_id is not None and is_extractable(document):
             db.commit()

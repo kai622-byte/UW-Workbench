@@ -25,6 +25,7 @@ import {
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatDateTime, label } from "@/lib/format";
+import { topicSearch } from "@/lib/url-state";
 
 import type { OverviewCard, PanelProps } from "./shared";
 
@@ -42,7 +43,7 @@ function sourceLink(submissionId: string, source: SummarySource): string {
     case "fact":
       return `${file}/review`;
     case "claim":
-      return `${file}?topic=loss_runs&claim=${String(source.ref.loss_id ?? "")}`;
+      return `${file}${topicSearch("loss_runs", { claim: String(source.ref.loss_id ?? "") })}`;
     case "grid":
       return `${file}?topic=loss_runs`;
     case "score":

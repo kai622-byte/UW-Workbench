@@ -31,6 +31,7 @@ from app.models import (
     InboundEmail,
     Organisation,
     Submission,
+    User,
 )
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select, text
@@ -442,6 +443,23 @@ def test_a_document_the_model_cannot_place_waits_for_a_person_to_say_what_it_is(
     assert len(db.get_one(Submission, submission.id).losses) == len(truth.losses)
     done = client.get(f"/api/intake/emails/{email['id']}", headers=sign_in("dexter")).json()
     assert done["status"] == "processed", done["attention"]
+    # The model's own answer stays beside the person's choice (depth contract DP20).
+    assert document.classified_as == DocumentType.OTHER
+    assert document.type_set_by_user_id == db.scalar(
+        select(User.id).where(User.email.startswith("dexter.lindgren"))
+    )
+    shown = client.get(f"/api/documents/{unknown['id']}", headers=sign_in("dexter")).json()
+    assert shown["classified_as"] == "other" and shown["already_read"] is True
+
+    # Read once, it is not read again as another type: a new file is asked for.
+    runs = len(document.runs)
+    again = client.post(url, headers=sign_in("dexter"), json={"type": "application"})
+    assert again.status_code == 409
+    assert "upload it again as a new file" in again.json()["detail"]
+    db.expire_all()
+    document = db.get_one(Document, uuid.UUID(unknown["id"]))
+    assert document.type == DocumentType.LOSS_RUN
+    assert len(document.runs) == runs
 
 
 def test_who_may_upload(upload: Upload, model: AnswerKeyModel, inbox: Inbox) -> None:

@@ -53,6 +53,9 @@ const documents: DocumentInfo[] = [
     size_bytes: 20_000,
     page_count: 1,
     classification: null,
+    classified_as: null,
+    type_set_by_user_id: null,
+    already_read: false,
     submission_id: "s1",
     inbound_email_id: "e1",
     latest_run: run("builtin"),
@@ -66,6 +69,9 @@ const documents: DocumentInfo[] = [
     size_bytes: 9_000,
     page_count: 1,
     classification: null,
+    classified_as: null,
+    type_set_by_user_id: null,
+    already_read: false,
     submission_id: "s1",
     inbound_email_id: "e1",
     latest_run: {
@@ -401,7 +407,7 @@ describe("ReviewPage", () => {
     expect(screen.queryByRole("button", { name: "Confirm" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Correct" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /verified, unflagged/ })).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Document type")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Read this document as")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Read again" })).not.toBeInTheDocument();
   });
 });

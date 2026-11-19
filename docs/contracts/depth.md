@@ -24,7 +24,7 @@ The rule format (whole-path section 5, plan section 10) is **unchanged**. Condit
 
 ### Proposed as defaults, and the owner's answers of 19 November 2026
 
-Approved as written: DP1, DP3 to DP20 and DP22. Changed by the owner: DP21. Settled by the owner as way B of section 10: DP2. The alternative beside each is kept as the record of what was not chosen. **Q** marks a question the owner was asked (section 10).
+Approved as written: DP1, DP3 to DP19 and DP22. Changed by the owner: DP21, and DP20 when Part 2 was built (19 November 2026). Settled by the owner as way B of section 10: DP2. The alternative beside each is kept as the record of what was not chosen. **Q** marks a question the owner was asked (section 10).
 
 | # | Decision | Default | The alternative |
 |---|---|---|---|
@@ -47,7 +47,7 @@ Approved as written: DP1, DP3 to DP20 and DP22. Changed by the owner: DP21. Sett
 | DP17 | The settable date | On a review link only, switched on by a setting with an off default, the administrator sets "today" for the organisation. Every clock, window and the tick read it through one function, `app.clock.today`. It can only move forward. Never available at work | Run the tick with a date argument only |
 | DP18 | The version guard | A submission carries a counter that rises with every change to it or to its records. Every action sends the counter the screen was drawn from; when it has moved, the action is refused with "this file has changed since you opened it" and the screen reloads. Reading is never refused | Compare timestamps |
 | DP19 | The palette is saved on the account | `app_user.palette`, beside the theme | Keep it in the browser |
-| DP20 | The model's classification of a document is kept | When a person changes a document's type, the model's own answer stays on the record beside the person's choice, and the screen asks before reading the document again | As today: overwritten |
+| DP20 | The model's classification of a document is kept | When a person changes a document's type, the model's own answer stays on the record beside the person's choice. **Changed by the owner on 19 November 2026:** a document already read is not read again. Choosing another type for it is refused with a message that it has been read and asks for the file to be uploaded again as a new one, so no model call is spent twice on the same document. A document not read yet (not classified, or of a type not read) is read once its type is set | As written before: the screen asks before reading the document again; or as before the depth pass: overwritten and read again |
 | DP21 **Q11** | Who reads suggestions | The owner's answer: the CUO and above (the configuration owner and the configuration approver), and a new technical role for the build, whose holder reads them too. The person who wrote one reads their own. A new permission, `suggestion:read`, carries it (section 2) | The roles with `config:read`; or everyone |
 | DP22 **Q12** | The order of the build | Three contract parts on Opus, then the lanes in the plan's order (section 9). The first part is the machinery everything else stands on: the event record, the waiting-on record, the tick, the version guard, the settable date and the long page | The owner names what comes first |
 

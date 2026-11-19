@@ -1,5 +1,6 @@
-import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileText } from "lucide-react";
+import { useEffect } from "react";
 import { Link, useParams } from "react-router";
 
 import { StageBadge } from "@/components/StageBadge";
@@ -8,13 +9,13 @@ import { api, type SubmissionDetail } from "@/lib/api";
 import { formatDate, formatDuration, label } from "@/lib/format";
 import { useOpenFile } from "@/lib/open-file";
 import { useUrlState } from "@/lib/url-state";
-import { cn } from "@/lib/utils";
 
 import { useAssignment } from "./assignment";
 import { CLEARANCE_TOPICS, RENEWAL_CARD } from "./clearance";
 import { address, CoveragesTopic, FILE_CARDS, InsuredTopic, VehiclesTopic } from "./file";
 import { HANDOFF_TOPICS } from "./handoff";
 import { DocumentsPanel, ExposuresPanel, LocationsPanel, LossesPanel } from "./intake";
+import { FileTabs, TopicList, TopicSection, useFileTabs, useHeight, useLongPage, useTopicInAddress } from "./layout";
 import { BackLink, byKey, type OverviewCard, type PanelProps, type Topic } from "./shared";
 import { PROPERTY_CARD, PROPERTY_TOPICS } from "./property";
 import { RISK_TOPICS, WAITING_CARD } from "./risk";
@@ -98,8 +99,25 @@ export function SubmissionPage() {
   const queryClient = useQueryClient();
   const submission = useQuery({ queryKey: ["submission", id], queryFn: () => api.submission(id) });
   useOpenFile(id, submission);
-  // Every topic's own data loads at the same time as the submission, not after it.
-  useQueries({ queries: TOPICS.flatMap((topic) => topic.content.queries?.(id) ?? []) });
+  const tabs = useFileTabs(id);
+  const { ref: headerRef, height: headerHeight } = useHeight<HTMLElement>();
+  const s = submission.data;
+  const available = (topic: Topic) => !!s && (!topic.hasData || topic.hasData(s));
+  const shown = TOPICS.filter(available);
+  const page = useLongPage(
+    shown.map((t) => t.key),
+    headerHeight,
+  );
+  useTopicInAddress(
+    shown.map((t) => t.key),
+    page.goTo,
+  );
+  useEffect(() => {
+    document.title = s ? `${s.insured.legal_name} · UW analysis` : "UW analysis";
+    return () => {
+      document.title = "Underwriting workbench";
+    };
+  }, [s]);
 
   // Every action answers with the updated submission; the queue and log are refreshed.
   function changed(updated?: SubmissionDetail) {
@@ -109,39 +127,54 @@ export function SubmissionPage() {
   }
   const assignment = useAssignment(id, changed);
 
+  const top = (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <BackLink />
+      <FileTabs current={id} tabs={tabs} />
+    </div>
+  );
+
   if (submission.isPending) {
     return (
-      <p className="text-muted-foreground">
-        <Working>Loading…</Working>
-      </p>
+      <div className="space-y-4">
+        {top}
+        <p className="text-muted-foreground">
+          <Working>Loading…</Working>
+        </p>
+      </div>
     );
   }
-  if (submission.isError) {
+  if (submission.isError || !s) {
     return (
-      <div>
-        <BackLink />
-        <Notice kind="failed" role="alert" className="mt-4">
-          {submission.error.message}
+      <div className="space-y-4">
+        {top}
+        <Notice kind="failed" role="alert">
+          {submission.error?.message ?? "This file could not be opened."}
         </Notice>
       </div>
     );
   }
 
-  const s = submission.data;
   // The API says what may be done next; the page never works it out from the stage.
   const can = (name: string) => s.allowed_actions.some((a) => a.name === name && a.allowed);
   const actionError = assignment.error;
-  const available = (topic: Topic) => !topic.hasData || topic.hasData(s);
-  const asked = TOPICS.find((t) => t.key === url.get("topic"));
-  const open = asked && available(asked) ? asked : TOPICS[0]!;
-  const Content = open.content;
+  const attention = (topic: Topic) => (available(topic) ? (topic.attention?.(s) ?? null) : null);
   const where = address(s);
+  const panel = { submission: s, can, onChanged: changed };
+
+  function choose(key: string) {
+    page.goTo(key);
+    // The address names the topic, so a link or a reload comes back to it.
+    url.update({ topic: key === "overview" ? "" : key });
+  }
 
   return (
-    <div className="space-y-4">
-      <BackLink />
-
-      <header className="space-y-2">
+    <div>
+      <header
+        ref={headerRef}
+        className="sticky top-0 z-10 -mx-4 -mt-5 space-y-2 border-b bg-background px-4 pb-3 pt-5 md:-mx-6 md:px-6"
+      >
+        {top}
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-xl tracking-tight">{s.insured.legal_name}</h1>
@@ -178,53 +211,35 @@ export function SubmissionPage() {
             {s.waiting_reason ? `: ${s.waiting_reason}` : ""}
           </Marked>
         )}
+        {actionError && (
+          <Notice kind="failed" role="alert">
+            {actionError.message}
+          </Notice>
+        )}
       </header>
-      {actionError && (
-        <Notice kind="failed" role="alert">
-          {actionError.message}
-        </Notice>
-      )}
 
-      <div className="flex flex-col gap-6 md:flex-row md:items-start">
-        <nav aria-label="Topics" className="shrink-0 md:w-52">
-          <ul className="space-y-0.5">
-            {TOPICS.map((topic) => {
-              const enabled = available(topic);
-              const why = enabled ? (topic.attention?.(s) ?? null) : null;
-              const current = topic.key === open.key;
-              return (
-                <li key={topic.key}>
-                  <button
-                    type="button"
-                    disabled={!enabled}
-                    aria-current={current ? "page" : undefined}
-                    title={enabled ? (why ?? undefined) : "Nothing here for this submission"}
-                    onClick={() => url.update({ topic: topic.key === "overview" ? "" : topic.key })}
-                    className={cn(
-                      "flex w-full flex-col items-start gap-0.5 rounded-md px-3 py-1.5 text-left",
-                      current ? "bg-accent text-foreground" : "text-muted-foreground",
-                      "hover:text-foreground disabled:cursor-default disabled:text-disabled",
-                    )}
-                  >
-                    <span>{topic.label}</span>
-                    {why && (
-                      <Marked kind="waiting" className="text-xs text-muted-foreground">
-                        {why}
-                      </Marked>
-                    )}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </nav>
-
-        <section aria-label={open.label} className="min-w-0 flex-1 space-y-4 animate-enter" key={open.key}>
-          {open.key !== "overview" && open.attention?.(s) && (
-            <Notice kind="waiting">{open.attention(s)}</Notice>
-          )}
-          <Content submission={s} can={can} onChanged={changed} />
-        </section>
+      <div className="mt-4 flex flex-col gap-6 md:flex-row md:items-start">
+        <TopicList
+          topics={TOPICS}
+          available={available}
+          attention={attention}
+          reading={page.reading}
+          onChoose={choose}
+          top={headerHeight}
+        />
+        <div className="min-w-0 flex-1 space-y-6">
+          {shown.map((topic, index) => (
+            <TopicSection
+              key={`${id}:${topic.key}`}
+              topic={topic}
+              first={index === 0}
+              eager={index === 0 || topic.key === page.reading}
+              attention={index === 0 ? null : attention(topic)}
+              offset={headerHeight}
+              panel={panel}
+            />
+          ))}
+        </div>
       </div>
     </div>
   );

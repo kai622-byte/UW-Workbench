@@ -322,6 +322,7 @@ def _classify(db: Session, document: Document, attention: list[dict[str, str]]) 
             attention.append(_note("model_error", f"Classifying {document.filename} failed: {exc}"))
             return
         document.classification = previous
+        document.classified_as = DocumentType(previous["type"])
         activity.record(
             db,
             organisation_id=document.organisation_id,
@@ -703,9 +704,30 @@ def resolve_email(
     )
 
 
+class AlreadyRead(Exception):
+    """A person set another type for a document that has been read (the owner, 19 Nov 2026)."""
+
+
+ALREADY_READ_MESSAGE = (
+    "This document has already been read, so it is not read again as another type. "
+    "To read it as another type, upload it again as a new file."
+)
+
+
+def has_been_read(document: Document) -> bool:
+    """Whether a provider has read the document. Reading it again costs a model call."""
+    return latest_run(document, RunStatus.SUCCEEDED) is not None
+
+
 def set_document_type(db: Session, document: Document, kind: DocumentType, user: User) -> None:
+    """A person says what a document is. The model's own answer stays in `classified_as`
+    (depth contract DP20). A document already read is not read again: the person is
+    asked for a new file instead, so no model call is spent on it twice."""
+    if has_been_read(document):
+        raise AlreadyRead(ALREADY_READ_MESSAGE)
     previous = document.type
     document.type = kind
+    document.type_set_by_user_id = user.id
     document.classification = {
         "by": "user",
         "user_id": str(user.id),

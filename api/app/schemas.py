@@ -421,6 +421,11 @@ class DocumentOut(BaseModel):
     size_bytes: int
     page_count: int | None
     classification: dict[str, Any] | None
+    # The model's own answer, kept beside a person's choice (DP20), and who chose.
+    classified_as: DocumentType | None
+    type_set_by_user_id: uuid.UUID | None
+    # A document read once is not read again as another type: a new file is asked for.
+    already_read: bool
     submission_id: uuid.UUID | None
     inbound_email_id: uuid.UUID | None
     latest_run: RunOut | None

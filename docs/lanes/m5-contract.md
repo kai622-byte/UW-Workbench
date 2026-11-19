@@ -109,7 +109,23 @@ Choices made while building, for the owner to confirm or change:
 
 
 
-`docs/screens.md` section 12: every topic follows on one page, the list on the left scrolls to a topic and follows the reader, a topic's data is fetched as the reader nears it, several files open as tabs kept in the address, the name "UW analysis" where the view needs one. `TOPICS` and `OVERVIEW_CARDS` keep their shape, so no lane's topic file changes. With it, the depth contract's DP20: a document keeps the model's classification beside a person's choice (`classified_as`, `type_set_by_user_id`), the control reads "Read this document as", and it asks before reading again.
+## Part 2: the submission file as one long page
+
+`docs/screens.md` section 12: every topic follows on one page, the list on the left scrolls to a topic and follows the reader, a topic's data is fetched as the reader nears it, several files open as tabs kept in the address, the name "UW analysis" where the view needs one. `TOPICS` and `OVERVIEW_CARDS` keep their shape, so no lane's topic file changes. With it, the depth contract's DP20: a document keeps the model's classification beside a person's choice (`classified_as`, `type_set_by_user_id`), the control reads "Read this document as", and a document already read is not read again (the owner's change, below).
+
+### As built (19 November 2026)
+
+The owner's answers before the build: opening a file that is already open switches to its tab; there is no limit on tabs; closing the tab shown moves to the tab beside it, and closing the last returns to the queue; and a document already read is **not read again**: choosing another type for it is refused with "This document has already been read, so it is not read again as another type. To read it as another type, upload it again as a new file.", to spend no model call twice (DP20 as changed).
+
+Choices made while building, for the owner to confirm or change:
+
+- **The open files** are in the address (`files=id,id`), and the browser tab remembers them, so a link from the queue, the brief or another file adds a tab without losing the others. A file that can no longer be opened leaves the tabs.
+- **Each topic keeps its own state in the address** under its key (`premises.sort`, `loss_runs.page`, `loss_runs.claim`), so the loss runs table and the premises table no longer move each other now that both are on one page. `topic` stays the page's. `topicSearch` in `lib/url-state.ts` writes a link to a topic with its state.
+- **Fetched as the reader nears it:** a topic is drawn, and its queries started, when it comes within 800 pixels of the screen, or at once when the person chooses it in the list; once drawn it stays.
+- **The topic being read** is the last whose start has passed under the header; one chosen in the list stays selected until the person scrolls by themselves. The list marks it with `aria-current="location"`.
+- **Each topic's part** starts with its name in small faint words over a hairline; the topic's own cards keep their titles as the headings.
+- **"UW analysis"** is the browser tab's title (`<insured> · UW analysis`); the menu has no entry for one file, so the name appears nowhere else.
+- **Migration 0017** adds `classified_as` and `type_set_by_user_id` and fills them from the classification each document already held.
 
 ## Part 3: the records and the synthetic world (outline)
 
