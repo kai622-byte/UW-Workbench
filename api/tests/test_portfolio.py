@@ -42,16 +42,12 @@ SignIn = Callable[[str], dict[str, str]]
 TODAY = date.today()
 
 
-def _person(db: Session, key: RoleKey) -> User:
-    return next(u for u in db.scalars(select(User)) if key in u.role_keys)
-
-
 class Book:
     """A small constructed book under a broker of its own, so its counts are exact."""
 
-    def __init__(self, db: Session) -> None:
+    def __init__(self, db: Session, person: Callable[[RoleKey], User]) -> None:
         self.db = db
-        self.org = _person(db, RoleKey.UNDERWRITER).organisation_id
+        self.org = person(RoleKey.UNDERWRITER).organisation_id
         self.broker = Broker(
             organisation_id=self.org,
             name=f"Constructed Brokers {uuid.uuid4().hex[:6]}",
@@ -160,8 +156,8 @@ class Book:
 
 
 @pytest.fixture
-def book(db: Session) -> Iterator[Book]:
-    yield Book(db)
+def book(db: Session, person: Callable[[RoleKey], User]) -> Iterator[Book]:
+    yield Book(db, person)
 
 
 def test_the_flow_counts_quotes_and_binds_from_outcomes(db: Session, book: Book) -> None:
@@ -453,11 +449,13 @@ def test_the_cuo_sets_a_target_and_sees_the_mix_against_it(
     )
 
 
-def test_the_seeded_cuo_set_targets_for_the_year(db: Session) -> None:
+def test_the_seeded_cuo_set_targets_for_the_year(
+    db: Session, person: Callable[[RoleKey], User]
+) -> None:
     targets = db.scalars(select(PortfolioTarget)).all()
     assert {t.dimension for t in targets} == set(TargetDimension)
     assert {t.measure for t in targets} == set(TargetMeasure)
-    owner = _person(db, RoleKey.CONFIGURATION_OWNER)
+    owner = person(RoleKey.CONFIGURATION_OWNER)
     logged = db.scalars(
         select(ActivityEvent).where(ActivityEvent.action == "portfolio.target_set")
     ).all()

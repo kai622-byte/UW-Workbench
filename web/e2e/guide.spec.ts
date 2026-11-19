@@ -1,6 +1,8 @@
 import { fileURLToPath } from "node:url";
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+
+import { signIn } from "./helpers";
 
 /*
  * The appetite guide uploaded (`m2h-appetite-upload`), on the test twin, which never has a
@@ -16,12 +18,6 @@ const GUIDE_PDF = fileURLToPath(
 );
 
 test.use({ trace: "retain-on-failure" });
-
-async function signIn(page: Page, name: string) {
-  await page.goto("/");
-  await page.getByText(name, { exact: true }).click();
-  await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
-}
 
 test("upload a guide and walk through its passages without a model", async ({ page }) => {
   await signIn(page, "Margarethe Oyelaran");

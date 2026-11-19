@@ -1,4 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+
+import { signIn } from "./helpers";
 
 /*
  * Triage on the seeded book (lane m2c-triage): the seed's triage step scored every
@@ -6,12 +8,6 @@ import { expect, test, type Page } from "@playwright/test";
  * row and its reasons on hover; a submission's Triage topic explains the score in two
  * parts; a person declines one whose decline is suggested, with a reason.
  */
-
-async function signIn(page: Page, name: string) {
-  await page.goto("/");
-  await page.getByText(name, { exact: true }).click();
-  await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
-}
 
 test("To work is ranked by score, with the reasons on hover", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");

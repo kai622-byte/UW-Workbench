@@ -44,13 +44,14 @@ from alembic import command
 from app import llm
 from app.auth.deps import SESSION_HEADER
 from app.db import get_db, get_engine
+from app.enums import RoleKey
 from app.intake import pipeline
 from app.intake.jobs import get_scheduler
 from app.main import app
-from app.models import Document, InboundEmail
+from app.models import Document, InboundEmail, User
 from app.seed import EMAIL_DOMAIN, _alembic_config, seed
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine
+from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 from uw_evals.answer_key_model import AnswerKeyModel, Tamper
 from uw_evals.dataset import SampleInbox as Inbox
@@ -152,6 +153,16 @@ def sign_in(client: TestClient) -> Callable[[str], dict[str, str]]:
         return {SESSION_HEADER: response.json()["access_token"]}
 
     return _sign_in
+
+
+@pytest.fixture
+def person(db: Session) -> Callable[[RoleKey], User]:
+    """The first seeded user who holds a role, found in the test's session."""
+
+    def _person(key: RoleKey) -> User:
+        return next(u for u in db.scalars(select(User)) if key in u.role_keys)
+
+    return _person
 
 
 # -- intake ----------------------------------------------------------------------

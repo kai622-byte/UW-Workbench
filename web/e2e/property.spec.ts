@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { signIn } from "./helpers";
+
 /*
  * Property on the seeded book (lane m2i-property): the seed's property step fetched the
  * hazard and crime grades for each property submission in review. Such a submission
@@ -7,12 +9,6 @@ import { expect, test, type Page } from "@playwright/test";
  * and the grades, labelled synthetic. A submission with no property line shows the
  * property topics greyed. Runs on the twin with no model key.
  */
-
-async function signIn(page: Page, name: string) {
-  await page.goto("/");
-  await page.getByText(name, { exact: true }).click();
-  await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
-}
 
 /** Open the first submission in review whose lines do (or do not) include property. */
 async function openInReview(page: Page, property: boolean) {

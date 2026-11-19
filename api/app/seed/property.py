@@ -8,19 +8,15 @@ from __future__ import annotations
 from sqlalchemy import select
 
 from app.enums import RoleKey, Stage
-from app.models import Submission, User
+from app.models import Submission
 from app.property import grades
 from app.property.values import has_property
 from app.seed.context import SeedContext
 
 
-def _holder(context: SeedContext, key: RoleKey) -> User:
-    return next(u for u in context.users.values() if key in u.role_keys)
-
-
 def run(context: SeedContext) -> None:
     db, org = context.db, context.organisation
-    underwriter = _holder(context, RoleKey.UNDERWRITER)
+    underwriter = context.holder(RoleKey.UNDERWRITER)
     in_review = db.scalars(
         select(Submission)
         .where(Submission.organisation_id == org.id, Submission.stage == Stage.IN_REVIEW)

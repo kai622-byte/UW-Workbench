@@ -53,10 +53,6 @@ OUTCOMES: tuple[tuple[OutcomeKind, Decimal | None], ...] = (
 )
 
 
-def _holder(context: SeedContext, key: RoleKey) -> User:
-    return next(u for u in context.users.values() if key in u.role_keys)
-
-
 def _adjust_one(context: SeedContext, submission: Submission, underwriter: User) -> None:
     """Remove the first recommendation on the first line and add another in its place."""
     db = context.db
@@ -92,9 +88,9 @@ def _adjust_one(context: SeedContext, submission: Submission, underwriter: User)
 
 def run(context: SeedContext) -> None:
     db, org = context.db, context.organisation
-    owner = _holder(context, RoleKey.CONFIGURATION_OWNER)
-    approver = _holder(context, RoleKey.CONFIGURATION_APPROVER)
-    underwriter = _holder(context, RoleKey.UNDERWRITER)
+    owner = context.holder(RoleKey.CONFIGURATION_OWNER)
+    approver = context.holder(RoleKey.CONFIGURATION_APPROVER)
+    underwriter = context.holder(RoleKey.UNDERWRITER)
     as_of = context.dataset.as_of
 
     version = load_rules_file(

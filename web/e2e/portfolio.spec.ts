@@ -1,15 +1,11 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+
+import { signIn } from "./helpers";
 
 /*
  * The portfolio on the seeded book (lane m2g-portfolio): the five views behind one filter
  * bar, one count followed through to the work queue, and a target set by the CUO.
  */
-
-async function signIn(page: Page, name: string) {
-  await page.goto("/");
-  await page.getByText(name, { exact: true }).click();
-  await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
-}
 
 test("the five views, and a count followed through to the queue", async ({ page }) => {
   await signIn(page, "Silas Thorvaldsen");

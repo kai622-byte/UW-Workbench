@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { signIn } from "./helpers";
+
 /*
  * Risk analysis on the seeded book (lane m2d-risk): the seed's triage step moved part of
  * the book on to review and the risk step looked up workplace safety for it. A
@@ -7,12 +9,6 @@ import { expect, test, type Page } from "@playwright/test";
  * person excludes a claim with a reason and includes it again; the Findings topic says
  * what the rules found and what is missing. Runs on the twin with no model key.
  */
-
-async function signIn(page: Page, name: string) {
-  await page.goto("/");
-  await page.getByText(name, { exact: true }).click();
-  await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
-}
 
 /** A submission in review with at least one claim, opened at its Loss runs topic. */
 async function openLossRuns(page: Page) {

@@ -43,7 +43,7 @@ from app.extraction import fields
 from app.extraction.interface import ExtractedValue, ExtractionResult, PageText, StoredDocument
 from app.intake import apply, checks, text
 from app.intake.checks import CROSS_DOCUMENT_PREFIX, CheckedValue, DocumentValues, Finding
-from app.intake.pipeline import _next_reference
+from app.intake.pipeline import next_reference
 from app.models import (
     Broker,
     Document,
@@ -474,7 +474,7 @@ def _open_submission(
     submission = Submission(
         id=uuid.uuid4(),
         organisation_id=organisation_id,
-        reference=_next_reference(db, organisation_id, received.year),
+        reference=next_reference(db, organisation_id, received.year),
         insured_id=insured.id,
         broker_id=broker.id,
         producer_id=producer.id if producer else None,

@@ -1,5 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
+import { signIn, topic } from "./helpers";
+
 /*
  * Ingestion as one replaceable stage (lane m2f-ingestion). The administrator creates a
  * sender and copies its key, shown once; an outside product delivers with it. A fresh
@@ -13,18 +15,9 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 const LINES = ["general_liability", "commercial_auto", "workers_compensation", "excess", "property"] as const;
 type Line = (typeof LINES)[number];
 
-async function signIn(page: Page, name: string) {
-  // Signed out first: this test signs in as more than one person.
-  await page.goto("/");
-  await page.evaluate(() => localStorage.removeItem("uw.session.token"));
-  await page.goto("/");
-  await page.getByText(name, { exact: true }).click();
-  await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
-}
-
 /** A new sender's key, created on the Ingestion page; and a known broker's address. */
 async function newKey(page: Page): Promise<{ key: string; brokerEmail: string }> {
-  await signIn(page, "Rowan Castellane");
+  await signIn(page, "Rowan Castellane", { signOutFirst: true });
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Ingestion" }).click();
   const form = page.getByRole("form", { name: "Create a sender" });
   await form.getByRole("textbox", { name: "Sender" }).fill(`Browser test ${Date.now()}`);
@@ -117,10 +110,6 @@ async function deliver(request: APIRequestContext, key: string | null, body: unk
   });
 }
 
-function topic(page: Page, name: string) {
-  return page.getByRole("navigation", { name: "Topics" }).getByRole("button", { name });
-}
-
 test("a delivery with no key or a wrong key is refused", async ({ page, request }) => {
   const { key, brokerEmail } = await newKey(page);
   const body = delivery("excess", brokerEmail, `${Date.now()}`);
@@ -155,7 +144,7 @@ for (const line of LINES) {
     expect(landed.status).toBe("processed");
 
     // Cleared and triaged by the listeners, as for any submission.
-    await signIn(page, "Priya Venkataraman");
+    await signIn(page, "Priya Venkataraman", { signOutFirst: true });
     const url = `/submissions/${landed.submission_id}`;
     await expect(async () => {
       await page.goto(url);
@@ -176,7 +165,7 @@ for (const line of LINES) {
       await move.click();
     } else {
       const manager = await browser.newPage();
-      await signIn(manager, "Constance Achterberg");
+      await signIn(manager, "Constance Achterberg", { signOutFirst: true });
       await manager.goto(url);
       await topic(manager, "Triage").click();
       await manager.getByRole("button", { name: "Send on to review…" }).click();

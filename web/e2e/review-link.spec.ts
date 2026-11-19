@@ -1,6 +1,8 @@
 import { fileURLToPath } from "node:url";
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+
+import { signIn } from "./helpers";
 
 /*
  * Runs against a freshly deployed app with the seeded synthetic book and no language
@@ -14,12 +16,6 @@ import { expect, test, type Page } from "@playwright/test";
 const EMAIL = fileURLToPath(
   new URL("./fixtures/broker-email.eml", import.meta.url),
 );
-
-async function signIn(page: Page, name: string) {
-  await page.goto("/");
-  await page.getByText(name, { exact: true }).click();
-  await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
-}
 
 test("the API answers with its database and document storage", async ({
   request,

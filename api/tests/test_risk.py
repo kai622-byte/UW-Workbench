@@ -53,10 +53,6 @@ SignIn = Callable[[str], dict[str, str]]
 EFFECTIVE = date(2027, 1, 1)
 
 
-def _person(db: Session, key: RoleKey) -> User:
-    return next(u for u in db.scalars(select(User)) if key in u.role_keys)
-
-
 def _in_review(db: Session) -> Submission:
     return db.scalars(
         select(Submission)
@@ -151,7 +147,7 @@ def test_the_loss_grid_says_zero_no_loss_run_and_unknown(db: Session) -> None:
 
 
 def test_an_excluded_claim_leaves_the_totals_and_the_calculated_values_and_stays_listed(
-    client: TestClient, sign_in: SignIn, db: Session
+    client: TestClient, sign_in: SignIn, db: Session, person: Callable[[RoleKey], User]
 ) -> None:
     submission = _in_review(db)
     claims = _history(db, submission)
@@ -182,7 +178,7 @@ def test_an_excluded_claim_leaves_the_totals_and_the_calculated_values_and_stays
     listed = {c["claim_number"]: c for c in body["claims"]}
     assert listed["GL-C"]["excluded"] is True
     assert listed["GL-C"]["excluded_reason"] == "Duplicate of GL-B"
-    assert listed["GL-C"]["excluded_by"] == _person(db, RoleKey.UNDERWRITER).name
+    assert listed["GL-C"]["excluded_by"] == person(RoleKey.UNDERWRITER).name
     cell = body["grid"]["cells"]["general_liability"]["2025"]
     assert (cell["count"], cell["incurred"], cell["state"]) == (1, "2000.00", "known")
     db.expire_all()
@@ -192,7 +188,7 @@ def test_an_excluded_claim_leaves_the_totals_and_the_calculated_values_and_stays
         select(Fact).where(Fact.subject_id == claims["C"].id, Fact.field == "excluded")
     ).one()
     assert fact.value is True and fact.source_type == FactSource.USER
-    assert fact.source_user_id == _person(db, RoleKey.UNDERWRITER).id
+    assert fact.source_user_id == person(RoleKey.UNDERWRITER).id
 
     again = client.post(
         path, headers=headers, json={"excluded": False, "reason": "Not a duplicate"}
@@ -208,7 +204,7 @@ def test_an_excluded_claim_leaves_the_totals_and_the_calculated_values_and_stays
 
 
 def test_a_claim_added_by_hand_has_facts_naming_the_person(
-    client: TestClient, sign_in: SignIn, db: Session
+    client: TestClient, sign_in: SignIn, db: Session, person: Callable[[RoleKey], User]
 ) -> None:
     submission = _in_review(db)
     _history(db, submission)
@@ -231,7 +227,7 @@ def test_a_claim_added_by_hand_has_facts_naming_the_person(
     assert claim["source"]["label"].startswith("Added by ")
     cell = response.json()["grid"]["cells"]["general_liability"]["2024"]
     assert (cell["count"], cell["state"]) == (1, "unknown")
-    dexter = _person(db, RoleKey.UNDERWRITING_ASSISTANT)
+    dexter = person(RoleKey.UNDERWRITING_ASSISTANT)
     facts = db.scalars(select(Fact).where(Fact.subject_id == uuid.UUID(claim["id"]))).all()
     assert {f.field for f in facts} == {"claim_number", "line", "date_of_loss", "paid"}
     assert all(f.source_user_id == dexter.id and f.status == FactStatus.CONFIRMED for f in facts)
