@@ -98,7 +98,10 @@ def items_for(
     """What the person's brief for `as_of` says, in order: their files, then approvals,
     then unassigned work."""
     settings = _settings(db, organisation)
-    now = clock.now(db, organisation)
+    # The day being written, at the present time of day: when today moves several days at
+    # once, each day's brief counts its waits from its own day.
+    present = datetime.now(clock.zone(db, organisation))
+    now = present.replace(year=as_of.year, month=as_of.month, day=as_of.day).astimezone(UTC)
     found: list[dict[str, Any]] = []
     mine = {
         s.id: s

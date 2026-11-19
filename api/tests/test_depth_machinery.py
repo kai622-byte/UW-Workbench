@@ -656,3 +656,38 @@ def test_the_palette_is_saved_on_the_account(client: TestClient, sign_in: SignIn
     again = client.patch("/api/me", headers=headers, json={"theme": "dark"}).json()
     assert (again["palette"], again["theme"]) == ("ciel", "dark")
     assert theme != "dark" or again["theme"] == "dark"
+
+
+def test_each_days_brief_counts_from_its_own_day(db: Session) -> None:
+    organisation = _organisation(db)
+    priya = next(u for u in db.scalars(select(User)) if u.name.startswith("Priya"))
+    submission = _open(db, 5)
+    if submission.waiting is not None:
+        submission = _open(db, 6)
+    submission.assigned_underwriter_id = priya.id
+    waiting.set_waiting(db, submission, WaitingParty.BROKER, "Loss runs", None, priya, summary="w")
+    assert submission.waiting is not None
+    submission.waiting.since = datetime.now(UTC) - timedelta(days=5)
+    db.flush()
+    today = clock.today(db, organisation)
+
+    def said(as_of: date) -> list[str]:
+        items = briefs.items_for(db, organisation, priya, as_of, datetime.now(UTC))
+        return [i["text"] for i in items if i.get("submission_id") == str(submission.id)]
+
+    assert said(today) == []  # five days is within the follow-up days
+    assert said(today + timedelta(days=3)) == ["Waited on the broker for Loss runs for 8 days"]
+
+
+def test_a_person_added_after_the_first_seed_is_added_to_an_existing_database(
+    db: Session,
+) -> None:
+    from app.seed.organisation import add_missing_people
+
+    lead = _person(db, RoleKey.TECHNICAL_LEAD)
+    db.execute(text("DELETE FROM user_role WHERE user_id = :id"), {"id": lead.id})
+    db.execute(text("DELETE FROM app_user WHERE id = :id"), {"id": lead.id})
+    db.expunge_all()
+    assert add_missing_people(db) == ["Wendeline Marchetti"]
+    assert add_missing_people(db) == []
+    assert RoleKey.TECHNICAL_LEAD in _person(db, RoleKey.TECHNICAL_LEAD).role_keys

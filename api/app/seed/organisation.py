@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.enums import AuthorityKind, Line, RoleKey
@@ -96,3 +97,29 @@ def seed_organisation(db: Session) -> tuple[Organisation, dict[str, User]]:
     for user in users.values():
         db.refresh(user)
     return organisation, users
+
+
+def add_missing_people(db: Session) -> list[str]:
+    """On a database seeded before a role or person was added here (the technical lead,
+    depth contract section 2), add the people that are missing, with their roles. The
+    roles themselves come with their migrations. Returns the names added."""
+    added: list[str] = []
+    for organisation in db.scalars(select(Organisation)).all():
+        roles = {
+            r.key: r
+            for r in db.scalars(select(Role).where(Role.organisation_id == organisation.id))
+        }
+        known = set(db.scalars(select(User.email).where(User.organisation_id == organisation.id)))
+        for name, title, role, authority in USERS:
+            # People with authority limits come only with a full seed, never topped up.
+            if _email(name) in known or role not in roles or authority:
+                continue
+            user = User(organisation_id=organisation.id, email=_email(name), name=name, title=title)
+            db.add(user)
+            db.flush()
+            db.add(
+                UserRole(organisation_id=organisation.id, user_id=user.id, role_id=roles[role].id)
+            )
+            added.append(name)
+    db.flush()
+    return added

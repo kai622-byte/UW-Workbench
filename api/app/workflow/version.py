@@ -26,6 +26,8 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 
 from fastapi import Request
+from sqlalchemy import select
+from sqlalchemy.orm import object_session
 
 from app.models import Submission
 
@@ -53,11 +55,11 @@ _expected: ContextVar[Expected | None] = ContextVar("expected_submission_version
 class FileChanged(Exception):
     """The submission has changed since the screen was drawn."""
 
-    def __init__(self, submission: Submission, expected: int) -> None:
+    def __init__(self, submission: Submission, expected: int, current: int | None = None) -> None:
         super().__init__(FILE_CHANGED_MESSAGE)
         self.submission_id = submission.id
         self.expected = expected
-        self.current = submission.version
+        self.current = submission.version if current is None else current
 
 
 async def read_expected_version(request: Request) -> None:
@@ -78,8 +80,17 @@ def check(submission: Submission) -> None:
     expected = _expected.get()
     if expected is None or expected.version is None or submission.id in expected.passed:
         return
-    if expected.version != submission.version:
-        raise FileChanged(submission, expected.version)
+    # Compared under a row lock held to the end of the request's transaction, so two
+    # requests drawn from the same version cannot both pass: the second waits, then sees
+    # the version the first raised.
+    db = object_session(submission)
+    current = submission.version
+    if db is not None:
+        current = db.execute(
+            select(Submission.version).where(Submission.id == submission.id).with_for_update()
+        ).scalar_one()
+    if expected.version != current:
+        raise FileChanged(submission, expected.version, current)
     expected.passed.add(submission.id)
 
 

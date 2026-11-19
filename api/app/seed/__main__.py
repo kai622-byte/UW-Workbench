@@ -11,6 +11,7 @@ from uw_synth import generate
 
 from app.db import get_sessionmaker
 from app.seed import _alembic_config, is_seeded, seed
+from app.seed.organisation import add_missing_people
 
 
 def main() -> None:
@@ -38,6 +39,10 @@ def main() -> None:
 
     with get_sessionmaker()() as db:
         if is_seeded(db):
+            added = add_missing_people(db)
+            db.commit()
+            if added:
+                print(f"Added the people a later step brought: {', '.join(added)}.")
             print("Database already has data; not seeding. Use --reset to start again.")
             return
         dataset = generate(
