@@ -197,17 +197,25 @@ def _backfill() -> None:
         FROM activity_event a JOIN (VALUES {_values(_STAGE_KINDS)}) AS m(stage, kind)
           ON m.stage = a.details->>'to_stage'
         WHERE a.action = 'submission.stage_changed'
+          -- An ending from ready for rating comes from an outcome, counted below.
+          AND NOT (a.details->>'from_stage' = 'ready_for_rating'
+                   AND a.details->>'to_stage' IN ('bound', 'lost', 'withdrawn', 'declined',
+                                                  'blocked'))
         """
     )
-    # A quoted outcome a person recorded.
+    # An outcome a person recorded, at the date it happened, not when it was entered.
     op.execute(
         f"""
         {insert}
-        SELECT gen_random_uuid(), a.organisation_id, 'quoted', a.occurred_at, a.submission_id,
-               {_ACTOR}, a.actor_user_id, NULL, NULL, a.subject_type, a.subject_id,
-               '{{}}'::jsonb, a.id
+        SELECT gen_random_uuid(), a.organisation_id, a.details->>'kind',
+               ((a.details->>'occurred_on')::date + time '12:00') AT TIME ZONE 'UTC',
+               a.submission_id, {_ACTOR}, a.actor_user_id,
+               CASE WHEN a.details->>'kind' = 'quoted' THEN NULL ELSE 'ready_for_rating' END,
+               CASE WHEN a.details->>'kind' = 'quoted' THEN NULL ELSE a.details->>'kind' END,
+               a.subject_type, a.subject_id, '{{}}'::jsonb, a.id
         FROM activity_event a
-        WHERE a.action = 'outcome.recorded' AND a.details->>'kind' = 'quoted'
+        WHERE a.action = 'outcome.recorded'
+          AND a.details->>'kind' IN ('quoted', 'bound', 'lost', 'withdrawn')
         """
     )
     # The synthetic history: opened when received, quoted when quoted, and its ending.

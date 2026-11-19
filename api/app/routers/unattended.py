@@ -56,6 +56,8 @@ class BriefOut(BaseModel):
     for_date: date
     # Empty until the tick has written it; an empty list is a brief with nothing in it.
     written: bool
+    # Briefs are written Monday to Friday (DP16); on a weekend there is none to wait for.
+    working_day: bool
     items: list[BriefItemOut]
     written_at: datetime | None
     opened_at: datetime | None
@@ -141,6 +143,7 @@ def _brief_out(db: DbSession, user: User, for_date: date, brief: Brief | None) -
     return BriefOut(
         for_date=for_date,
         written=brief is not None,
+        working_day=for_date.weekday() < 5,
         items=[BriefItemOut.model_validate(i) for i in (brief.items if brief else [])],
         written_at=brief.written_at if brief else None,
         opened_at=brief.opened_at if brief else None,

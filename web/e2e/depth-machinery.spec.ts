@@ -35,8 +35,10 @@ test("the brief is written for the day after today moves forward", async ({ brow
     const response = await fetch("/api/clock", { headers: { "X-Workbench-Session": token } });
     return ((await response.json()) as { today: string }).today;
   });
+  // The next working day: briefs are written Monday to Friday.
   const next = new Date(`${today}T12:00:00Z`);
-  next.setUTCDate(next.getUTCDate() + 1);
+  do next.setUTCDate(next.getUTCDate() + 1);
+  while (next.getUTCDay() === 0 || next.getUTCDay() === 6);
   const form = admin.getByRole("region", { name: "Move today forward" });
   await form.getByLabel("New today").fill(next.toISOString().slice(0, 10));
   await form.getByRole("button", { name: "Move today forward" }).click();

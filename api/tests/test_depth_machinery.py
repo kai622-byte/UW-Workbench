@@ -18,6 +18,7 @@ from app.enums import (
     ActorType,
     EventActor,
     EventKind,
+    OutcomeKind,
     RoleKey,
     Stage,
     SuggestionStatus,
@@ -26,6 +27,7 @@ from app.enums import (
     WaitingEndedBy,
     WaitingParty,
 )
+from app.handoff import outcomes
 from app.models import (
     ActivityEvent,
     Brief,
@@ -92,6 +94,14 @@ def _events(db: Session, submission: Submission) -> list[Event]:
             select(Event).where(Event.submission_id == submission.id).order_by(Event.occurred_at)
         )
     )
+
+
+def _working(day: date) -> date:
+    """`day`, or the Monday after it when it falls on a weekend: briefs are written on
+    working days only."""
+    while day.weekday() >= 5:
+        day += timedelta(days=1)
+    return day
 
 
 @pytest.fixture
@@ -169,10 +179,15 @@ def test_moves_set_completed_and_closed_and_write_their_events(db: Session) -> N
     db.flush()
     assert submission.completed_at is not None
     assert submission.closed_at is None
-    move_stage(db, submission, Stage.WITHDRAWN, user=person, reason="The broker withdrew it")
+    # An ending from ready for rating is a recorded outcome: its event takes the date the
+    # outcome happened, not the moment it was entered.
+    happened = clock.today(db, submission.organisation_id) - timedelta(days=2)
+    outcomes.record(db, submission, person, kind=OutcomeKind.WITHDRAWN, occurred_on=happened)
     db.flush()
     assert submission.closed_at is not None
-    kinds = [e.kind for e in _events(db, submission)]
+    kinds = [e.kind for e in _events(db, submission) if e.kind != EventKind.WITHDRAWN] + [
+        EventKind.WITHDRAWN
+    ]
     tail = kinds[-5:]
     assert tail == [
         EventKind.CLEARED,
@@ -181,6 +196,10 @@ def test_moves_set_completed_and_closed_and_write_their_events(db: Session) -> N
         EventKind.COMPLETED,
         EventKind.WITHDRAWN,
     ]
+    withdrawn = next(e for e in _events(db, submission) if e.kind == EventKind.WITHDRAWN)
+    assert withdrawn.occurred_at.date() == happened
+    assert withdrawn.stage_to == Stage.WITHDRAWN
+    assert kinds.count(EventKind.WITHDRAWN) == 1
     completed = next(e for e in _events(db, submission) if e.kind == EventKind.COMPLETED)
     assert completed.stage_from == Stage.IN_REVIEW
     assert completed.stage_to == Stage.READY_FOR_RATING
@@ -260,6 +279,9 @@ def test_the_migration_backfills_events_times_and_waits(engine: Engine, dataset:
     stage_changes = scalar(
         "SELECT count(*) FROM activity_event WHERE action = 'submission.stage_changed'"
         " AND details->>'to_stage' <> 'received'"
+        # An ending from ready for rating is counted from its outcome instead.
+        " AND NOT (details->>'from_stage' = 'ready_for_rating'"
+        " AND details->>'to_stage' IN ('bound', 'lost', 'withdrawn', 'declined', 'blocked'))"
     )
     waiting_before = scalar("SELECT count(*) FROM waiting_on WHERE ended_at IS NULL")
     assert waiting_before >= 1
@@ -459,7 +481,7 @@ def outcome_allowed(db: Session, day: date) -> bool:
 
 def test_the_tick_is_safe_to_run_twice(db: Session) -> None:
     organisation = _organisation(db)
-    day = clock.today(db, organisation)
+    day = _working(clock.today(db, organisation))
     tick.run(db, organisation, day)
     priya = _person(db, RoleKey.UNDERWRITER, 1)
     first = db.scalars(select(Brief).where(Brief.user_id == priya.id, Brief.for_date == day)).one()
@@ -483,7 +505,7 @@ def test_a_failing_job_does_not_stop_the_brief(
 ) -> None:
     monkeypatch.setattr(tick, "JOBS", ("tests.test_depth_machinery:boom", *tick.JOBS))
     organisation = _organisation(db)
-    day = clock.today(db, organisation) + timedelta(days=40)
+    day = _working(clock.today(db, organisation) + timedelta(days=40))
     run = tick.run(db, organisation, day)
     assert run.status == TickStatus.FAILED
     assert "error" in run.jobs["boom"]
@@ -507,8 +529,10 @@ def test_a_brief_holds_only_its_own_persons_files(
     assert wait is not None
     wait.since = datetime.now(UTC) - timedelta(days=10)  # past the follow-up days
     db.flush()
-    tick.run(db, organisation, clock.today(db, organisation))
-    mine = client.get("/api/brief", headers=sign_in("priya")).json()
+    today = clock.today(db, organisation)
+    day = _working(today)
+    tick.run(db, organisation, day)
+    mine = client.get(f"/api/brief/{day.isoformat()}", headers=sign_in("priya")).json()
     assert mine["written"] is True
     assigned = {
         str(s.id)
@@ -519,12 +543,12 @@ def test_a_brief_holds_only_its_own_persons_files(
     ids = {i["submission_id"] for i in mine["items"] if i.get("submission_id")}
     assert ids <= assigned
     texts = [(i["reference"], i["text"]) for i in mine["items"]]
-    assert (submission.reference, "Waited on the broker for Loss runs for 10 days") in texts
-    others = client.get("/api/brief", headers=sign_in("halima")).json()
+    waited = 10 + (day - today).days
+    assert (submission.reference, f"Waited on the broker for Loss runs for {waited} days") in texts
+    others = client.get(f"/api/brief/{day.isoformat()}", headers=sign_in("halima")).json()
     assert all(i.get("submission_id") != str(submission.id) for i in others["items"])
     # Opening marks it read.
-    day = mine["for_date"]
-    opened = client.post(f"/api/brief/{day}/opened", headers=sign_in("priya")).json()
+    opened = client.post(f"/api/brief/{day.isoformat()}/opened", headers=sign_in("priya")).json()
     assert opened["opened_at"] is not None
 
 
@@ -691,3 +715,13 @@ def test_a_person_added_after_the_first_seed_is_added_to_an_existing_database(
     assert add_missing_people(db) == ["Wendeline Marchetti"]
     assert add_missing_people(db) == []
     assert RoleKey.TECHNICAL_LEAD in _person(db, RoleKey.TECHNICAL_LEAD).role_keys
+
+
+def test_no_brief_is_written_on_a_weekend(db: Session) -> None:
+    organisation = _organisation(db)
+    saturday = clock.today(db, organisation) + timedelta(days=60)
+    while saturday.weekday() != 5:
+        saturday += timedelta(days=1)
+    run = tick.run(db, organisation, saturday)
+    assert run.jobs["write_briefs"]["briefs"] == 0
+    assert db.scalar(select(func.count()).select_from(Brief).where(Brief.for_date == saturday)) == 0

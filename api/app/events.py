@@ -77,18 +77,38 @@ def _noon(day: str | None) -> datetime | None:
 
 
 def _stage_changed(entry: ActivityEvent) -> list[Spec]:
+    moved_from = Stage(entry.details["from_stage"])
     moved_to = Stage(entry.details["to_stage"])
     kind = _STAGE_KINDS.get(moved_to)
-    if kind is None:
+    # An ending from ready for rating comes from a recorded outcome, whose own entry makes
+    # the event at the date the outcome happened (`_outcome`).
+    if kind is None or (moved_from == Stage.READY_FOR_RATING and kind in ENDING_KINDS):
         return []
-    return [Spec(kind, stage_from=Stage(entry.details["from_stage"]), stage_to=moved_to)]
+    return [Spec(kind, stage_from=moved_from, stage_to=moved_to)]
+
+
+_OUTCOME_KINDS = {
+    "quoted": EventKind.QUOTED,
+    "bound": EventKind.BOUND,
+    "lost": EventKind.LOST,
+    "withdrawn": EventKind.WITHDRAWN,
+}
 
 
 def _outcome(entry: ActivityEvent) -> list[Spec]:
-    """A quote makes `quoted`; bound and lost make theirs through the stage change."""
-    if entry.details.get("kind") == "quoted":
-        return [Spec(EventKind.QUOTED)]
-    return []
+    """A recorded outcome, at the date it happened, not the moment it was entered."""
+    kind = _OUTCOME_KINDS.get(str(entry.details.get("kind")))
+    if kind is None:
+        return []
+    ending = Stage(kind.value) if kind in ENDING_KINDS else None
+    return [
+        Spec(
+            kind,
+            occurred_at=_noon(entry.details.get("occurred_on")),
+            stage_from=Stage.READY_FOR_RATING if ending else None,
+            stage_to=ending,
+        )
+    ]
 
 
 def _imported(entry: ActivityEvent) -> list[Spec]:

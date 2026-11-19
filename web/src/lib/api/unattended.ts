@@ -30,6 +30,8 @@ export interface Brief {
   for_date: string;
   /** False until the scheduled work has written the brief for that day. */
   written: boolean;
+  /** Briefs are written Monday to Friday; on a weekend there is none to wait for. */
+  working_day: boolean;
   items: BriefItem[];
   written_at: string | null;
   opened_at: string | null;

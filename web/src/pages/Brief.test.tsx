@@ -66,6 +66,7 @@ function renderBrief() {
 const base: Brief = {
   for_date: "2026-11-20",
   written: true,
+  working_day: true,
   items: [],
   written_at: "2026-11-20T11:00:00Z",
   opened_at: null,
@@ -120,6 +121,12 @@ describe("the brief", () => {
     brief = { ...base, written: false, written_at: null };
     renderBrief();
     expect(await screen.findByText("Today's brief has not been written yet.")).toBeInTheDocument();
+  });
+
+  it("says no brief is written on a weekend", async () => {
+    brief = { ...base, written: false, written_at: null, working_day: false };
+    renderBrief();
+    expect(await screen.findByText(/No brief is written on a weekend/)).toBeInTheDocument();
     expect(openedCalls).toEqual([]);
   });
 
