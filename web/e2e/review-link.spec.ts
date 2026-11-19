@@ -46,12 +46,16 @@ test("an underwriter sees the seeded work queue and a submission", async ({
   const topics = page.getByRole("navigation", { name: "Topics" });
   await expect(topics.getByRole("button", { name: "Overview" })).toHaveAttribute(
     "aria-current",
-    "page",
+    "location",
   );
   await topics.getByRole("button", { name: "Coverages" }).click();
   await expect(
     page.getByRole("region", { name: "Coverages" }).getByText("Coverages requested"),
   ).toBeVisible();
+  await expect(topics.getByRole("button", { name: "Coverages" })).toHaveAttribute(
+    "aria-current",
+    "location",
+  );
   await expect(
     page.getByRole("button", { name: "Assign to me" }),
   ).toBeVisible();

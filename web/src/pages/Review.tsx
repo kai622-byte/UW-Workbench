@@ -393,8 +393,11 @@ function DocumentBar(props: {
         </p>
         {canManage && (
           <div className="flex items-center gap-2">
+            <label htmlFor={`type-${document.id}`} className="text-muted-foreground">
+              Read this document as
+            </label>
             <NativeSelect
-              aria-label="Document type"
+              id={`type-${document.id}`}
               className="w-44"
               value={document.type}
               disabled={retype.isPending || busy}
@@ -407,7 +410,8 @@ function DocumentBar(props: {
                 </option>
               ))}
             </NativeSelect>
-            {document.latest_run && (
+            {/* Only a read that failed is tried again; one already read is not read twice. */}
+            {document.latest_run && !document.already_read && (
               <Button
                 size="sm"
                 variant="outline"
@@ -421,6 +425,11 @@ function DocumentBar(props: {
           </div>
         )}
       </div>
+      {document.type_set_by_user_id && document.classified_as && document.classified_as !== document.type && (
+        <p className="text-faint">
+          Set by a person; the model read it as {label(document.classified_as).toLowerCase()}.
+        </p>
+      )}
       {error && (
         <Notice kind="failed" role="alert">
           {error.message}

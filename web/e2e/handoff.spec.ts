@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { signIn, topic } from "./helpers";
+import { fileStage, signIn, topic } from "./helpers";
 
 /*
  * The hand-off on the seeded book (lane m2e-handoff): the seed's hand-off step approved
@@ -65,7 +65,7 @@ test("adjust the endorsements, hand off, record quoted then bound", async ({ pag
   // Hand off: ready for rating, and the topic says who and when.
   await panel.getByRole("button", { name: "Hand off ready for rating" }).click();
   await expect(panel.getByText(/Handed off ready for rating by Priya/)).toBeVisible();
-  await expect(page.getByText("Ready for rating").first()).toBeVisible();
+  await expect(fileStage(page, "Ready for rating")).toBeVisible();
 
   // Quoted, with the premium as reported; then bound.
   await topic(page, "Outcomes").click();

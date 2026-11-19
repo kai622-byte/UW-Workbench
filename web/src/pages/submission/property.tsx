@@ -42,7 +42,7 @@ import {
   type ValueSum,
 } from "@/lib/api";
 import { formatDateTime, formatMoney, formatNumber, label } from "@/lib/format";
-import { useUrlState } from "@/lib/url-state";
+import { topicSearch, useUrlState } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 
 import { Field, numeric, type OverviewCard, type PanelProps, type Topic } from "./shared";
@@ -234,7 +234,7 @@ function InsuredValuesPanel({ submission: s }: PanelProps) {
         <CardHeader className="flex flex-row flex-wrap items-baseline justify-between gap-2">
           <CardTitle>{named} by premises</CardTitle>
           <Link
-            to={`?topic=premises&sort=${measure === "total" ? "total" : `${measure}_value`}&order=desc`}
+            to={topicSearch("premises", { sort: measure === "total" ? "total" : `${measure}_value`, order: "desc" })}
             className="link text-xs"
           >
             Open as a table

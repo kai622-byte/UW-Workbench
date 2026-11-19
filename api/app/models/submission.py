@@ -240,6 +240,15 @@ class Document(Base, IdMixin, TenantMixin, TimestampMixin):
     type: Mapped[DocumentType] = mapped_column(
         text_enum(DocumentType, "document_type"), default=DocumentType.UNKNOWN
     )
+    # The model's own answer, kept when a person sets the type (depth contract DP20);
+    # empty for a document the model never classified (one an outside product delivered).
+    classified_as: Mapped[DocumentType | None] = mapped_column(
+        text_enum(DocumentType, "document_classified_as")
+    )
+    # Who set the type, when a person did.
+    type_set_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("app_user.id", ondelete="SET NULL")
+    )
     filename: Mapped[str] = mapped_column(String(300))
     content_type: Mapped[str] = mapped_column(String(100))
     storage_key: Mapped[str] = mapped_column(String(500))

@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
-import { signIn, topic } from "./helpers";
+import { fileStage, signIn, topic } from "./helpers";
 
 /*
  * Ingestion as one replaceable stage (lane m2f-ingestion). The administrator creates a
@@ -148,7 +148,7 @@ for (const line of LINES) {
     const url = `/submissions/${landed.submission_id}`;
     await expect(async () => {
       await page.goto(url);
-      await expect(page.getByText("Triaged").first()).toBeVisible({ timeout: 3_000 });
+      await expect(fileStage(page, "Triaged")).toBeVisible({ timeout: 3_000 });
     }).toPass({ timeout: 90_000 });
 
     // Its values name the product that delivered them, marked as sent without a source.
@@ -171,17 +171,24 @@ for (const line of LINES) {
       await manager.getByRole("button", { name: "Send on to review…" }).click();
       await manager.getByRole("textbox").last().fill("Browser test: the missing values follow");
       await manager.getByRole("button", { name: "Send on to review", exact: true }).click();
-      await expect(manager.getByText("In review").first()).toBeVisible();
+      await expect(fileStage(manager, "In review")).toBeVisible();
       await manager.close();
       await page.reload();
     }
-    await expect(page.getByText("In review").first()).toBeVisible();
+    await expect(fileStage(page, "In review")).toBeVisible();
 
     // Handed off ready for rating.
     await topic(page, "Endorsements, hand-off").click();
     const panel = page.getByRole("region", { name: "Endorsements, hand-off" });
-    await panel.getByRole("button", { name: "Hand off ready for rating" }).click();
-    await expect(panel.getByText(/Handed off ready for rating by Priya/)).toBeVisible();
-    await expect(page.getByText("Ready for rating").first()).toBeVisible();
+    // The recommendations follow the move to review in the background, and the hand-off
+    // is refused until they have run: try again, as a person would.
+    await expect(async () => {
+      const done = panel.getByText(/Handed off ready for rating by Priya/);
+      if (!(await done.isVisible())) {
+        await panel.getByRole("button", { name: "Hand off ready for rating" }).click({ timeout: 5_000 });
+      }
+      await expect(done).toBeVisible({ timeout: 10_000 });
+    }).toPass({ timeout: 60_000 });
+    await expect(fileStage(page, "Ready for rating")).toBeVisible();
   });
 }

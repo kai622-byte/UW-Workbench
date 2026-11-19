@@ -159,6 +159,31 @@ def test_a_delivery_in_each_line_lands_as_a_submission(
         assert document.inbound_email_id is None
 
 
+def test_a_delivered_document_came_with_its_values_and_is_not_read_again(
+    client: TestClient,
+    db: Session,
+    key: str,
+    batch: dict[str, Any],
+    sign_in: Callable[[str], dict[str, str]],
+) -> None:
+    out = _post(client, key, batch["general_liability"]).json()
+    submission = _submission(db, out)
+    document = next(
+        d
+        for d in db.scalars(select(Document).where(Document.submission_id == submission.id))
+        if d.type == DocumentType.APPLICATION
+    )
+    headers = sign_in("dexter")
+    typed = client.post(
+        f"/api/documents/{document.id}/type", headers=headers, json={"type": "loss_run"}
+    )
+    assert typed.status_code == 409
+    assert client.post(f"/api/documents/{document.id}/extract", headers=headers).status_code == 409
+    db.expire_all()
+    assert db.get_one(Document, document.id).type == DocumentType.APPLICATION
+    assert db.get_one(Document, document.id).runs == []
+
+
 def test_commercial_auto_brings_its_vehicles_state_and_limit_unevidenced(
     client: TestClient, db: Session, key: str, batch: dict[str, Any], truth: Dataset
 ) -> None:

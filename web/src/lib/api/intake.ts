@@ -29,6 +29,11 @@ export interface DocumentInfo {
   size_bytes: number;
   page_count: number | null;
   classification: { by?: string; confidence?: number; reason?: string } | null;
+  /** The model's own answer, kept when a person sets the type. */
+  classified_as: DocumentType | null;
+  type_set_by_user_id: string | null;
+  /** Read once already: another type is refused, and a new file asked for. */
+  already_read: boolean;
   submission_id: string | null;
   inbound_email_id: string | null;
   latest_run: ExtractionRun | null;
