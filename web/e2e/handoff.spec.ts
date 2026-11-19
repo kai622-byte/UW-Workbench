@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { signIn, topic } from "./helpers";
+
 /*
  * The hand-off on the seeded book (lane m2e-handoff): the seed's hand-off step approved
  * the endorsement rules and recommended endorsements on every submission in review. An
@@ -7,21 +9,36 @@ import { expect, test, type Page } from "@playwright/test";
  * off ready for rating, then records it quoted and bound with the premium as reported.
  */
 
-async function signIn(page: Page, name: string) {
-  await page.goto("/");
-  await page.getByText(name, { exact: true }).click();
-  await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
-}
+/**
+ * A submission in review of this test's own. The clearance test resolves the flag waiting
+ * on a person, which blocks the other submission it names, one in review: so skip every
+ * submission a waiting flag names. Take the last that is left, as the other tests that
+ * open a submission in review take the first.
+ */
+async function openOwnInReview(page: Page) {
+  await page.goto("/clearance");
+  const waiting = page.getByRole("button", { name: /^Waiting on a person \d+$/ });
+  await expect(waiting).toBeVisible();
+  const flags = Number((await waiting.textContent())!.match(/\d+/)![0]);
+  const flagged = page.getByRole("table", { name: /^Clearance/ }).locator("tbody a[href^='/submissions/']");
+  if (flags > 0) await expect(flagged.first()).toBeVisible();
+  const named = new Set(await flagged.evaluateAll((links) => links.map((a) => a.getAttribute("href"))));
 
-function topic(page: Page, name: string) {
-  return page.getByRole("navigation", { name: "Topics" }).getByRole("button", { name });
+  await page.goto("/queue?tab=in_review");
+  const rows = page.getByRole("table", { name: /Work queue/ }).locator("tbody tr");
+  await expect(rows.first()).toBeVisible();
+  const hrefs = await rows.evaluateAll((trs) =>
+    trs.map((tr) => tr.querySelector("a[href^='/submissions/']")?.getAttribute("href") ?? null),
+  );
+  const own = hrefs.filter((href) => href && !named.has(href)).at(-1);
+  expect(own, "a submission in review that no clearance flag names").toBeTruthy();
+  await page.goto(own!);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 }
 
 test("adjust the endorsements, hand off, record quoted then bound", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
-  await page.goto("/queue?tab=in_review");
-  await page.getByRole("row").nth(1).getByRole("link").first().click();
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await openOwnInReview(page);
 
   await topic(page, "Endorsements, hand-off").click();
   const panel = page.getByRole("region", { name: "Endorsements, hand-off" });

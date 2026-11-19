@@ -38,10 +38,6 @@ from sqlalchemy.orm import Session
 SignIn = Callable[[str], dict[str, str]]
 
 
-def _person(db: Session, key: RoleKey) -> User:
-    return next(u for u in db.scalars(select(User)) if key in u.role_keys)
-
-
 @dataclass
 class Book:
     db: Session
@@ -306,8 +302,10 @@ def test_the_stand_in_is_deterministic_and_leans_by_place() -> None:
     assert all(g in {"high", "very_high"} for g in quake)
 
 
-def test_requesting_grades_stores_them_all_synthetic(book: Book) -> None:
-    underwriter = _person(book.db, RoleKey.UNDERWRITER)
+def test_requesting_grades_stores_them_all_synthetic(
+    book: Book, person: Callable[[RoleKey], User]
+) -> None:
+    underwriter = person(RoleKey.UNDERWRITER)
     assert sources()[OutsideSource.LOCATION_GRADES] is SOURCE
     first = grades.request(book.db, book.submission, underwriter)
     second = grades.request(book.db, book.submission, underwriter)
@@ -329,8 +327,10 @@ def test_requesting_grades_stores_them_all_synthetic(book: Book) -> None:
     assert len(events) == 1 and "synthetic" in events[0].summary
 
 
-def test_the_grades_topic_spreads_each_peril_across_the_premises(book: Book) -> None:
-    underwriter = _person(book.db, RoleKey.UNDERWRITER)
+def test_the_grades_topic_spreads_each_peril_across_the_premises(
+    book: Book, person: Callable[[RoleKey], User]
+) -> None:
+    underwriter = person(RoleKey.UNDERWRITER)
     grades.request(book.db, book.submission, underwriter)
     out = grades.grades(book.db, book.submission)
     assert out.synthetic and out.fetched_at is not None and out.fetches == 1
@@ -431,11 +431,11 @@ def test_stories_not_given_are_counted(book: Book) -> None:
     assert (third.stories.high, third.stories.unknown) == (None, 1)
 
 
-def test_an_incomplete_address_gets_no_grade(book: Book) -> None:
+def test_an_incomplete_address_gets_no_grade(book: Book, person: Callable[[RoleKey], User]) -> None:
     location = next(loc for loc in book.submission.locations if loc.number == 2)
     location.street = ""
     book.db.flush()
-    result = grades.request(book.db, book.submission, _person(book.db, RoleKey.UNDERWRITER))
+    result = grades.request(book.db, book.submission, person(RoleKey.UNDERWRITER))
     stored = book.db.scalars(
         select(LocationGrade).where(LocationGrade.result_id == result.id)
     ).all()
@@ -466,8 +466,10 @@ def test_a_submission_without_a_property_line_cannot_fetch_grades(
                           headers=headers).json()["rows"]) == 3  # fmt: skip
 
 
-def test_the_api_names_the_perils_graded_high(book: Book) -> None:
-    grades.request(book.db, book.submission, _person(book.db, RoleKey.UNDERWRITER))
+def test_the_api_names_the_perils_graded_high(
+    book: Book, person: Callable[[RoleKey], User]
+) -> None:
+    grades.request(book.db, book.submission, person(RoleKey.UNDERWRITER))
     out = grades.grades(book.db, book.submission)
     order = list(Grade)
     expected = {

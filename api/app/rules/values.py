@@ -80,8 +80,11 @@ def five_years_before(day: date) -> date:
         return day.replace(year=day.year - 5, day=28)
 
 
-def _covered(periods: list[tuple[date, date]], start: date, end: date) -> bool:
-    """Whether the periods, joined end to start (a day's gap allowed), cover start to end."""
+def periods_cover(periods: list[tuple[date, date]], start: date, end: date) -> bool:
+    """Whether the periods, joined end to start (a day's gap allowed), cover start to end.
+
+    The one test of coverage: the rules use it for the loss-run years, and the loss grid
+    (`app.risk.grid`) uses it to tell a year with no loss run from a year with no losses."""
     reached = start
     for period_start, period_end in sorted(periods):
         if period_start > reached + timedelta(days=1):
@@ -335,7 +338,7 @@ class Reader:
                 facts += self.fact("loss_period", period.id, "period_start")
                 facts += self.fact("loss_period", period.id, "period_end")
             periods = [(p.period_start, p.period_end) for p in covering]
-            if not _covered(periods, start, end):
+            if not periods_cover(periods, start, end):
                 return Read(None, facts)
         count = 0
         total = Decimal(0)

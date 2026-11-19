@@ -22,12 +22,8 @@ SignIn = Callable[[str], dict[str, str]]
 TODAY = date.today()
 
 
-def _person(db: Session, key: RoleKey) -> User:
-    return next(u for u in db.scalars(select(User)) if key in u.role_keys)
-
-
 @pytest.fixture
-def ready(db: Session) -> Submission:
+def ready(db: Session, person: Callable[[RoleKey], User]) -> Submission:
     """A seeded submission in review, handed off: ready for rating with no outcome."""
     submission = db.scalars(
         select(Submission)
@@ -36,7 +32,7 @@ def ready(db: Session) -> Submission:
         .limit(1)
     ).one()
     endorsements.recommend_on_review(db, submission)
-    actions.hand_off(db, submission, _person(db, RoleKey.UNDERWRITER))
+    actions.hand_off(db, submission, person(RoleKey.UNDERWRITER))
     db.flush()
     assert submission.stage == Stage.READY_FOR_RATING
     return submission
@@ -159,7 +155,9 @@ def test_premium_written_with_more_places_but_the_same_value_is_kept(
         outcomes.check_premium(Decimal("1e14"))
 
 
-def test_outcomes_wait_for_the_hand_off(client: TestClient, sign_in: SignIn, db: Session) -> None:
+def test_outcomes_wait_for_the_hand_off(
+    client: TestClient, sign_in: SignIn, db: Session, person: Callable[[RoleKey], User]
+) -> None:
     submission = db.scalars(
         select(Submission)
         .where(Submission.reference.startswith("SUB-"), Submission.stage == Stage.IN_REVIEW)
@@ -170,7 +168,7 @@ def test_outcomes_wait_for_the_hand_off(client: TestClient, sign_in: SignIn, db:
         outcomes.record(
             db,
             submission,
-            _person(db, RoleKey.UNDERWRITER),
+            person(RoleKey.UNDERWRITER),
             kind=OutcomeKind.QUOTED,
             occurred_on=TODAY,
         )

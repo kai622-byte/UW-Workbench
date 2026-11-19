@@ -1,6 +1,8 @@
 import { fileURLToPath } from "node:url";
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+
+import { signIn } from "./helpers";
 
 /*
  * The appetite rules end to end (`m2b-rules`): the configuration owner loads the
@@ -15,12 +17,6 @@ const RULES_FILE = fileURLToPath(
 
 // Keep a trace when it fails, so a failure on the Azure twin shows its network calls.
 test.use({ trace: "retain-on-failure" });
-
-async function signIn(page: Page, name: string) {
-  await page.goto("/");
-  await page.getByText(name, { exact: true }).click();
-  await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
-}
 
 test("load, confirm and submit as the owner; approve as the approver", async ({ page }) => {
   await signIn(page, "Margarethe Oyelaran");

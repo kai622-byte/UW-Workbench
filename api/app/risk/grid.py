@@ -17,7 +17,7 @@ from typing import Literal
 
 from app.enums import Line
 from app.models import Loss, Submission
-from app.rules.values import _covered  # the one test of coverage the rules use
+from app.rules.values import periods_cover  # the one test of coverage the rules use
 from app.schemas import LossGridCell, LossGridOut
 
 YEARS = 5
@@ -142,7 +142,7 @@ def loss_grid(submission: Submission) -> Grid | None:
         every_year = True
         in_line: list[Loss] = []
         for year in years:
-            covered = _covered(periods, year.start, year.end)
+            covered = periods_cover(periods, year.start, year.end)
             every_year = every_year and covered
             claims = [
                 c

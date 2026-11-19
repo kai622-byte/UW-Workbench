@@ -52,10 +52,6 @@ from uw_synth.inputs import APPETITE_RULES
 SignIn = Callable[[str], dict[str, str]]
 
 
-def _person(db: Session, key: RoleKey) -> User:
-    return next(u for u in db.scalars(select(User)) if key in u.role_keys)
-
-
 def _triaged(db: Session, state: ScoreState) -> Submission:
     found = db.scalars(
         select(Submission)
@@ -67,15 +63,15 @@ def _triaged(db: Session, state: ScoreState) -> Submission:
     return found
 
 
-def _new_appetite_version(db: Session) -> ConfigVersion:
+def _new_appetite_version(db: Session, person: Callable[[RoleKey], User]) -> ConfigVersion:
     """A second appetite version, loaded, confirmed, submitted and approved by two people."""
-    owner = _person(db, RoleKey.CONFIGURATION_OWNER)
+    owner = person(RoleKey.CONFIGURATION_OWNER)
     version = load_rules_file(
         db, owner, ConfigKind.APPETITE_RULES, APPETITE_RULES.read_bytes(), "again.xlsx"
     )
     versions.decide_all(db, owner, version, Decision.CONFIRMED)
     approval.submit(db, owner, version)
-    approval.approve(db, _person(db, RoleKey.CONFIGURATION_APPROVER), version)
+    approval.approve(db, person(RoleKey.CONFIGURATION_APPROVER), version)
     db.flush()
     return version
 
@@ -177,12 +173,12 @@ def test_without_approved_settings_triage_waits_and_says_so(db: Session) -> None
 
 
 def test_a_changed_fact_reruns_under_the_triaged_version_and_rescore_moves_on(
-    client: TestClient, sign_in: SignIn, db: Session
+    client: TestClient, sign_in: SignIn, db: Session, person: Callable[[RoleKey], User]
 ) -> None:
     submission = _triaged(db, ScoreState.NEEDS_INFORMATION)
     triaged_under = current_evaluation(db, submission, EvaluationKind.APPETITE_RULES)
     assert triaged_under is not None
-    newer = _new_appetite_version(db)
+    newer = _new_appetite_version(db, person)
 
     # A person enters the missing SIC code: triage runs again under the triaged version.
     code = db.scalars(
@@ -230,14 +226,16 @@ def test_a_changed_fact_reruns_under_the_triaged_version_and_rescore_moves_on(
     assert response.json()["appetite_is_current"] is True
 
 
-def test_confirming_a_value_reruns_so_reasons_show_confirmed(db: Session) -> None:
+def test_confirming_a_value_reruns_so_reasons_show_confirmed(
+    db: Session, person: Callable[[RoleKey], User]
+) -> None:
     submission = _triaged(db, ScoreState.SCORED)
     fact = db.scalars(
         select(Fact).where(Fact.subject_id == submission.insured_id, Fact.field == "sic_code")
     ).first()
     assert fact is not None and fact.status == FactStatus.PROPOSED
     before = current_score(db, submission)
-    reviewer = _person(db, RoleKey.UNDERWRITER)
+    reviewer = person(RoleKey.UNDERWRITER)
     fact.status = FactStatus.CONFIRMED
     fact.reviewed_by_user_id = reviewer.id
     fact.reviewed_at = datetime.now(UTC)

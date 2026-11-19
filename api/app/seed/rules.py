@@ -12,20 +12,15 @@ from uw_synth.inputs import APPETITE_RULES
 
 from app import approval
 from app.enums import ConfigKind, Decision, RoleKey, VersionOrigin
-from app.models import User
 from app.rules import versions
 from app.rules.loader import load_rules_file
 from app.seed.context import SeedContext
 
 
-def _holder(context: SeedContext, key: RoleKey) -> User:
-    return next(u for u in context.users.values() if key in u.role_keys)
-
-
 def run(context: SeedContext) -> None:
     db = context.db
-    owner = _holder(context, RoleKey.CONFIGURATION_OWNER)
-    approver = _holder(context, RoleKey.CONFIGURATION_APPROVER)
+    owner = context.holder(RoleKey.CONFIGURATION_OWNER)
+    approver = context.holder(RoleKey.CONFIGURATION_APPROVER)
     version = load_rules_file(
         db,
         owner,

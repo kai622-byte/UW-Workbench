@@ -1,16 +1,12 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+
+import { signIn } from "./helpers";
 
 /*
  * Clearance on the seeded book (lane m2a-clearance): the generator plants a competing
  * broker, which waits on a person in the clearance queue. Resolving it with "This one
  * proceeds" clears this submission and ends the other as blocked.
  */
-
-async function signIn(page: Page, name: string) {
-  await page.goto("/");
-  await page.getByText(name, { exact: true }).click();
-  await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
-}
 
 test("resolving a competing-broker flag changes both submissions", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");

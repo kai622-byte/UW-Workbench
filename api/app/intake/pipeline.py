@@ -348,7 +348,9 @@ def _classify(db: Session, document: Document, attention: list[dict[str, str]]) 
 # -- 4. decide which submission each document belongs to ---------------------------
 
 
-def _next_reference(db: Session, organisation_id: uuid.UUID, year: int) -> str:
+def next_reference(db: Session, organisation_id: uuid.UUID, year: int) -> str:
+    """The next free submission reference in the organisation for the year, SUB-<year>-00001
+    on. Every new submission takes its reference from here, by email or by delivery."""
     prefix = f"SUB-{year}-"
     last = db.scalar(
         select(func.max(Submission.reference)).where(
@@ -424,7 +426,7 @@ def _create_submission(
     submission = Submission(
         id=uuid.uuid4(),
         organisation_id=organisation_id,
-        reference=_next_reference(db, organisation_id, email.received_at.year),
+        reference=next_reference(db, organisation_id, email.received_at.year),
         insured_id=insured.id,
         broker_id=broker.id,
         producer_id=producer.id if producer else None,

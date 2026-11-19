@@ -53,10 +53,6 @@ from uw_synth.inputs import ENDORSEMENT_RULES
 SignIn = Callable[[str], dict[str, str]]
 
 
-def _person(db: Session, key: RoleKey) -> User:
-    return next(u for u in db.scalars(select(User)) if key in u.role_keys)
-
-
 def _grid() -> dict[tuple[str, str], set[str]]:
     """(industry type, line) → the endorsement codes the owner's grid gives, read from
     the derived rules file."""
@@ -117,18 +113,20 @@ def _changed_rules_file(industry: str, line: str, frm: str, to: str) -> bytes:
 # -- the seeded book and the owner's grid ------------------------------------------------
 
 
-def test_the_seed_approved_the_endorsement_rules_through_two_people(db: Session) -> None:
+def test_the_seed_approved_the_endorsement_rules_through_two_people(
+    db: Session, person: Callable[[RoleKey], User]
+) -> None:
     version = db.scalars(
         select(ConfigVersion).where(
             ConfigVersion.kind == ConfigKind.ENDORSEMENT_RULES,
             ConfigVersion.status == VersionStatus.APPROVED,
         )
     ).one()
-    owner = _person(db, RoleKey.CONFIGURATION_OWNER)
+    owner = person(RoleKey.CONFIGURATION_OWNER)
     assert version.created_by_user_id == owner.id
     rounds = db.scalars(select(Approval).where(Approval.version_id == version.id)).all()
     assert [(r.submitted_by_user_id, r.decided_by_user_id) for r in rounds] == [
-        (owner.id, _person(db, RoleKey.CONFIGURATION_APPROVER).id)
+        (owner.id, person(RoleKey.CONFIGURATION_APPROVER).id)
     ]
     handed = db.scalars(
         select(ActivityEvent).where(ActivityEvent.action == "handoff.handed_off")
@@ -161,13 +159,13 @@ def test_each_requested_line_gets_exactly_its_endorsements_from_the_grid(db: Ses
 
 
 def test_no_sic_code_gives_could_not_be_evaluated_not_an_empty_set(
-    client: TestClient, sign_in: SignIn, db: Session
+    client: TestClient, sign_in: SignIn, db: Session, person: Callable[[RoleKey], User]
 ) -> None:
     submission = _triaged(db, ScoreState.NEEDS_INFORMATION)
     assert not (submission.insured.sic_code or "").strip() or not isinstance(
         industry_of(db, submission), Industry
     )
-    manager = _person(db, RoleKey.UNDERWRITING_MANAGER)
+    manager = person(RoleKey.UNDERWRITING_MANAGER)
     triage_actions.send_on_to_review(db, submission, manager, "Broker will send the class")
     endorsements.on_stage(db, submission, moves.Move(Stage.TRIAGED, Stage.IN_REVIEW))
     evaluation = current_evaluation(db, submission, EvaluationKind.ENDORSEMENT_RULES)
@@ -185,9 +183,11 @@ def test_no_sic_code_gives_could_not_be_evaluated_not_an_empty_set(
         assert line["could_not_evaluate_labels"] == ["Industry type"]
 
 
-def test_the_listener_recommends_on_entering_review_once(db: Session) -> None:
+def test_the_listener_recommends_on_entering_review_once(
+    db: Session, person: Callable[[RoleKey], User]
+) -> None:
     submission = _triaged(db, ScoreState.SCORED)
-    triage_actions.move_to_review(db, submission, _person(db, RoleKey.UNDERWRITER))
+    triage_actions.move_to_review(db, submission, person(RoleKey.UNDERWRITER))
     move = moves.Move(Stage.TRIAGED, Stage.IN_REVIEW)
     endorsements.on_stage(db, submission, move)
     first = current_evaluation(db, submission, EvaluationKind.ENDORSEMENT_RULES)
@@ -207,7 +207,9 @@ def test_the_listener_recommends_on_entering_review_once(db: Session) -> None:
     assert {f["field"] for f in basis.facts} >= {"sic_code", "lines"}
 
 
-def test_without_approved_endorsement_rules_it_waits_and_says_so(db: Session) -> None:
+def test_without_approved_endorsement_rules_it_waits_and_says_so(
+    db: Session, person: Callable[[RoleKey], User]
+) -> None:
     for version in db.scalars(
         select(ConfigVersion).where(
             ConfigVersion.kind == ConfigKind.ENDORSEMENT_RULES,
@@ -217,13 +219,13 @@ def test_without_approved_endorsement_rules_it_waits_and_says_so(db: Session) ->
         version.status = VersionStatus.SUPERSEDED
     db.flush()
     submission = _triaged(db, ScoreState.SCORED)
-    triage_actions.move_to_review(db, submission, _person(db, RoleKey.UNDERWRITER))
+    triage_actions.move_to_review(db, submission, person(RoleKey.UNDERWRITER))
     assert endorsements.recommend_on_review(db, submission) is None
     assert [a["code"] for a in submission.attention if a["code"] == endorsements.WAITING] == [
         endorsements.WAITING
     ]
     with pytest.raises(endorsements.Refused):
-        endorsements.run_again(db, submission, _person(db, RoleKey.UNDERWRITER))
+        endorsements.run_again(db, submission, person(RoleKey.UNDERWRITER))
 
 
 # -- adjusting -------------------------------------------------------------------------------
@@ -281,10 +283,10 @@ def test_a_change_needs_a_reason_and_is_logged(
 
 
 def test_running_again_keeps_a_persons_changes_and_says_what_differs(
-    client: TestClient, sign_in: SignIn, db: Session
+    client: TestClient, sign_in: SignIn, db: Session, person: Callable[[RoleKey], User]
 ) -> None:
     submission = _in_review(db)[0]
-    underwriter = _person(db, RoleKey.UNDERWRITER)
+    underwriter = person(RoleKey.UNDERWRITER)
     line = submission.lines[0]
     codes = sorted(_selected(db, submission)[line], key=endorsements.code_order)
     extra = next(str(n) for n in range(1, 16) if str(n) not in codes)
@@ -305,7 +307,9 @@ def test_running_again_keeps_a_persons_changes_and_says_what_differs(
     assert _selected(db, submission)[line] == (set(codes) - {codes[0]}) | {extra}
 
 
-def test_a_changed_fact_names_the_endorsement_selection(db: Session) -> None:
+def test_a_changed_fact_names_the_endorsement_selection(
+    db: Session, person: Callable[[RoleKey], User]
+) -> None:
     submission = _in_review(db)[0]
     fact = db.scalars(
         select(Fact).where(
@@ -323,7 +327,7 @@ def test_a_changed_fact_names_the_endorsement_selection(db: Session) -> None:
     assert flagged, "a person is told the endorsement selection may no longer hold"
     # Nothing is reversed: the selection stands until a person runs it again.
     assert _selected(db, submission)
-    endorsements.run_again(db, submission, _person(db, RoleKey.UNDERWRITER))
+    endorsements.run_again(db, submission, person(RoleKey.UNDERWRITER))
     assert not [
         a for a in submission.attention if a.get("decision") == DecisionKind.ENDORSEMENT_SELECTION
     ]
@@ -332,10 +336,12 @@ def test_a_changed_fact_names_the_endorsement_selection(db: Session) -> None:
 # -- versions ---------------------------------------------------------------------------------
 
 
-def test_a_draft_version_changes_nothing_until_approved(db: Session) -> None:
-    owner = _person(db, RoleKey.CONFIGURATION_OWNER)
-    approver = _person(db, RoleKey.CONFIGURATION_APPROVER)
-    underwriter = _person(db, RoleKey.UNDERWRITER)
+def test_a_draft_version_changes_nothing_until_approved(
+    db: Session, person: Callable[[RoleKey], User]
+) -> None:
+    owner = person(RoleKey.CONFIGURATION_OWNER)
+    approver = person(RoleKey.CONFIGURATION_APPROVER)
+    underwriter = person(RoleKey.UNDERWRITER)
     first, second = (
         db.scalars(
             select(Submission)
@@ -445,22 +451,26 @@ def test_the_hand_off_is_logged_with_its_endorsement_set(
     assert client.post(url, headers=sign_in("priya"), json=change).status_code == 409
 
 
-def test_nothing_about_rating_inputs_blocks_the_hand_off(db: Session) -> None:
+def test_nothing_about_rating_inputs_blocks_the_hand_off(
+    db: Session, person: Callable[[RoleKey], User]
+) -> None:
     """A submission sent on without its SIC code, with no recommendations, is handed off."""
     submission = _triaged(db, ScoreState.NEEDS_INFORMATION)
     triage_actions.send_on_to_review(
-        db, submission, _person(db, RoleKey.UNDERWRITING_MANAGER), "Rated on the phone details"
+        db, submission, person(RoleKey.UNDERWRITING_MANAGER), "Rated on the phone details"
     )
     endorsements.recommend_on_review(db, submission)
-    actions.hand_off(db, submission, _person(db, RoleKey.UNDERWRITER))
+    actions.hand_off(db, submission, person(RoleKey.UNDERWRITER))
     assert submission.stage == Stage.READY_FOR_RATING
     assert not db.scalars(
         select(EndorsementSelection).where(EndorsementSelection.submission_id == submission.id)
     ).all()
 
 
-def test_a_recommendation_that_names_no_line_is_not_dropped_silently(db: Session) -> None:
-    owner = _person(db, RoleKey.CONFIGURATION_OWNER)
+def test_a_recommendation_that_names_no_line_is_not_dropped_silently(
+    db: Session, person: Callable[[RoleKey], User]
+) -> None:
+    owner = person(RoleKey.CONFIGURATION_OWNER)
     submission = _triaged(db, ScoreState.SCORED)
     industry = industry_of(db, submission)
     assert isinstance(industry, Industry)
@@ -478,18 +488,20 @@ def test_a_recommendation_that_names_no_line_is_not_dropped_silently(db: Session
     )
     versions.decide_all(db, owner, version, Decision.CONFIRMED)
     approval.submit(db, owner, version)
-    approval.approve(db, _person(db, RoleKey.CONFIGURATION_APPROVER), version)
+    approval.approve(db, person(RoleKey.CONFIGURATION_APPROVER), version)
     db.flush()
-    triage_actions.move_to_review(db, submission, _person(db, RoleKey.UNDERWRITER))
+    triage_actions.move_to_review(db, submission, person(RoleKey.UNDERWRITER))
     endorsements.recommend_on_review(db, submission)
     items = [a for a in submission.attention if a["code"] == endorsements.UNPLACED]
     assert len(items) == 1 and "a person decides" in items[0]["message"]
 
 
-def test_the_hand_off_waits_for_the_first_recommendations(db: Session) -> None:
+def test_the_hand_off_waits_for_the_first_recommendations(
+    db: Session, person: Callable[[RoleKey], User]
+) -> None:
     """Moved to review a moment ago, before the listener ran: the hand-off is refused."""
     submission = _triaged(db, ScoreState.SCORED)
-    underwriter = _person(db, RoleKey.UNDERWRITER)
+    underwriter = person(RoleKey.UNDERWRITER)
     triage_actions.move_to_review(db, submission, underwriter)
     with pytest.raises(endorsements.Refused, match="have not run yet"):
         actions.hand_off(db, submission, underwriter)
