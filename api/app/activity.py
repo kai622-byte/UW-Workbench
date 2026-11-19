@@ -9,7 +9,7 @@ from typing import Any
 from sqlalchemy import text, update
 from sqlalchemy.orm import Session
 
-from app import events
+from app import events, listeners
 from app.enums import ActorType
 from app.models import ActivityEvent, Submission, User
 
@@ -34,7 +34,11 @@ def record(
 
     In the same transaction it writes the events the action makes (`app.events`) and,
     when the entry names a submission, raises that submission's version (DP18), so
-    nothing else has to remember to."""
+    nothing else has to remember to. Work a listener does after a committed change
+    (`app.listeners`: clearance after extraction, triage after clearance, the rules and
+    endorsements on entering review) does not raise it again: it follows from a change
+    the version already counts, and would otherwise refuse the very person whose action
+    started it a moment after their screen was redrawn."""
     if user is None and (actor_type in (None, ActorType.USER) or not actor_label):
         raise ValueError("an event needs a user, or a non-user actor type with a label")
     event = ActivityEvent(
@@ -55,7 +59,7 @@ def record(
     )
     db.add(event)
     events.write_for(db, event)
-    if submission_id is not None:
+    if submission_id is not None and not db.info.get(listeners.FOLLOW_UP):
         bump_version(db, submission_id)
     return event
 

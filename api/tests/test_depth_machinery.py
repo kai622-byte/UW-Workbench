@@ -12,9 +12,10 @@ from typing import Any
 
 import pytest
 from alembic import command
-from app import activity, clock, events, llm, tick, waiting
+from app import activity, clock, events, listeners, llm, tick, waiting
 from app.config import get_settings
 from app.enums import (
+    ActorType,
     EventActor,
     EventKind,
     RoleKey,
@@ -349,6 +350,31 @@ def test_every_entry_naming_the_submission_raises_its_version(db: Session) -> No
     )  # fmt: skip
     db.flush()
     assert submission.version == before + 1
+
+
+def test_work_a_listener_does_after_a_change_does_not_raise_the_version_again(
+    db: Session,
+) -> None:
+    submission = _extracted(db)
+    before = submission.version
+    db.info[listeners.FOLLOW_UP] = True
+    try:
+        activity.record(
+            db,
+            organisation_id=submission.organisation_id,
+            action="rules.evaluated",
+            subject_type="submission",
+            subject_id=submission.id,
+            submission_id=submission.id,
+            summary="Ran the appetite rules",
+            actor_type=ActorType.SYSTEM,
+            actor_label="rules",
+        )
+        db.flush()
+    finally:
+        db.info.pop(listeners.FOLLOW_UP)
+    db.refresh(submission)
+    assert submission.version == before
 
 
 # -- waiting on ---------------------------------------------------------------------

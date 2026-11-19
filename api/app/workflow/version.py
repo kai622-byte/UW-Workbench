@@ -7,6 +7,10 @@ it with the submission's and refuses with 409 `file_changed` when it has moved. 
 is never refused, and work that is not a person's request (background jobs, the tick)
 is not compared.
 
+What a listener writes after a committed change (the rules and endorsements on entering
+review, triage after clearance) does not raise the version: it follows from a change the
+version already counts (`app.activity.record`).
+
 The header is read once per request by `read_expected_version`, a dependency of the
 whole API, into a context variable, so no route has to pass it along.
 
