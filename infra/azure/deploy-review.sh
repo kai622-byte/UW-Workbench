@@ -368,6 +368,24 @@ check() {
   echo "$base answers, its database and storage work, and a demo account signs in."
 }
 
+# Azure's sign-in for this build comes from GitHub's short-lived token, which runs out
+# after about ten minutes. A first start can take longer than that to seed, so after the
+# long wait the build signs in again with a fresh token (only on GitHub; locally the
+# person's own sign-in lasts).
+LOGIN_CLIENT_ID=$(az account show --query user.name -o tsv)
+fresh_login() {
+  if [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] || [ -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]; then
+    return 0
+  fi
+  local token
+  token=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+    "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=api://AzureADTokenExchange" | jq -r .value)
+  echo "::add-mask::$token"
+  az login --service-principal -u "$LOGIN_CLIENT_ID" --tenant "$TENANT_ID" \
+    --federated-token "$token" --only-show-errors >/dev/null
+  az account set --subscription "$SUBSCRIPTION_ID" --only-show-errors
+}
+
 # How long `check` waits: 6 minutes, or 25 on a first start (a new link or a test twin),
 # whose database is empty and is migrated and seeded before the API answers. The checks'
 # own requests keep the app awake meanwhile, so it is not put to sleep half seeded.
@@ -401,11 +419,13 @@ if [ "$TWIN" = true ]; then
   write_spec true latest
   put_app
   check "$URL"
+  fresh_login
 elif [ "$FIRST" = true ]; then
   step "Creating $APP, reachable only from the runner"
   write_spec true latest
   put_app
   check "$URL"
+  fresh_login
   step "Applying the gate"
   register_return_address
   put_gate
