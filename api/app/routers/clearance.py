@@ -4,14 +4,14 @@ a flag, and the renewal mark with the earlier values beside the new ones."""
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime, time
+from datetime import datetime, time
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
-from app import workflow
+from app import clock, workflow
 from app.auth.deps import DbSession, require
 from app.auth.permissions import Permission
 from app.clearance import engine, renewal, wording
@@ -188,14 +188,18 @@ def _findings_query(organisation_id: uuid.UUID, tab: ClearanceTab, q: str | None
     return query.where(ClearanceFinding.status == FindingStatus.RESOLVED)
 
 
-def _today() -> datetime:
-    return datetime.combine(datetime.now(UTC).date(), time(0, 0), tzinfo=UTC)
+def _today(db: Session, organisation_id: uuid.UUID) -> datetime:
+    """The start of the real day in the organisation's time zone, for "cleared today":
+    it is compared with when clearance was written, which is real time."""
+    return datetime.combine(
+        clock.real_today(db, organisation_id), time(0, 0), tzinfo=clock.zone(db, organisation_id)
+    )
 
 
-def _cleared_query(organisation_id: uuid.UUID, q: str | None) -> Any:
+def _cleared_query(db: Session, organisation_id: uuid.UUID, q: str | None) -> Any:
     query = (
         _cleared_events(organisation_id)
-        .where(ActivityEvent.occurred_at >= _today())
+        .where(ActivityEvent.occurred_at >= _today(db, organisation_id))
         .join(Submission, Submission.id == ActivityEvent.submission_id)
         .join(Insured, Insured.id == Submission.insured_id)
     )
@@ -254,14 +258,14 @@ def clearance_queue(
                 _not_qualifying_query(org, q),
             ),
             ("resolved", TAB_LABELS["resolved"], _findings_query(org, "resolved", q)),
-            ("cleared_today", TAB_LABELS["cleared_today"], _cleared_query(org, q)),
+            ("cleared_today", TAB_LABELS["cleared_today"], _cleared_query(db, org, q)),
         )
     ]
     descending = order == "desc"
     rows: list[ClearanceRowOut] = []
     when: Any
     if tab == "cleared_today":
-        query = _cleared_query(org, q)
+        query = _cleared_query(db, org, q)
         when = ActivityEvent.occurred_at
     elif tab == "not_qualifying":
         query = _not_qualifying_query(org, q)

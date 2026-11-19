@@ -7,7 +7,7 @@ from decimal import Decimal
 from sqlalchemy.orm import Session
 
 from app.enums import AuthorityKind, Line, RoleKey
-from app.models import AuthorityLimit, Organisation, Role, User, UserRole
+from app.models import AuthorityLimit, Organisation, Role, TickSettings, User, UserRole
 
 ORGANISATION = ("Quillfeather Insurance Company", "quillfeather")
 EMAIL_DOMAIN = "quillfeather.example"
@@ -27,6 +27,8 @@ ROLES: list[tuple[RoleKey, str, str]] = [
      "Owns the appetite guide, endorsement rules, score settings and targets; submits changes"),
     (RoleKey.CONFIGURATION_APPROVER, "Head of the profit centre",
      "Approves or returns the changes the configuration owner submits"),
+    (RoleKey.TECHNICAL_LEAD, "Technical lead",
+     "Builds and maintains the workbench; reads suggestions and feedback"),
 ]  # fmt: skip
 
 # (name, title, role, authority: max insured value, max liability limit, max premium)
@@ -42,6 +44,7 @@ USERS: list[tuple[str, str, RoleKey, tuple[int, int, int] | None]] = [
     ("Rowan Castellane", "Administrator", RoleKey.ADMINISTRATOR, None),
     ("Margarethe Oyelaran", "Chief Underwriting Officer", RoleKey.CONFIGURATION_OWNER, None),
     ("Silas Thorvaldsen", "Head of the Profit Centre", RoleKey.CONFIGURATION_APPROVER, None),
+    ("Wendeline Marchetti", "Technical Lead", RoleKey.TECHNICAL_LEAD, None),
 ]  # fmt: skip
 
 
@@ -58,6 +61,7 @@ def seed_organisation(db: Session) -> tuple[Organisation, dict[str, User]]:
         for key, name, description in ROLES
     }
     db.add_all(roles.values())
+    db.add(TickSettings(organisation_id=organisation.id))
     db.flush()
     users: dict[str, User] = {}
     for name, title, role, authority in USERS:

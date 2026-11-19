@@ -37,6 +37,7 @@ from app.models import (
     OutsideFinding,
     Submission,
     User,
+    WaitingOn,
 )
 from app.outside import sources
 from app.outside.workplace_safety import SOURCE, _answer
@@ -56,7 +57,12 @@ EFFECTIVE = date(2027, 1, 1)
 def _in_review(db: Session) -> Submission:
     return db.scalars(
         select(Submission)
-        .where(Submission.stage == Stage.IN_REVIEW, Submission.waiting_on_broker_since.is_(None))
+        .where(
+            Submission.stage == Stage.IN_REVIEW,
+            ~select(WaitingOn.id)
+            .where(WaitingOn.submission_id == Submission.id, WaitingOn.ended_at.is_(None))
+            .exists(),
+        )
         .order_by(Submission.reference)
         .limit(1)
     ).one()

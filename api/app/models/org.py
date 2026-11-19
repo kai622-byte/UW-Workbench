@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import uuid
+from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import Boolean, ForeignKey, Numeric, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, ForeignKey, Numeric, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.enums import AuthorityKind, Line, RoleKey, Theme
+from app.enums import AuthorityKind, Line, Palette, RoleKey, Theme
 from app.models.base import Base, IdMixin, TenantMixin, TimestampMixin, text_enum
 
 
@@ -19,6 +20,13 @@ class Organisation(Base, IdMixin, TimestampMixin):
 
     name: Mapped[str] = mapped_column(String(200))
     slug: Mapped[str] = mapped_column(String(80), unique=True)
+    # Where "today" is reckoned (depth contract DP16, DP17): the brief's hour, windows, days.
+    timezone: Mapped[str] = mapped_column(
+        String(60), default="America/New_York", server_default="America/New_York"
+    )
+    # "Today" as an administrator set it on a review link (DP17). Read only through
+    # `app.clock`, and only when the setting ALLOW_SET_DATE is on; empty at work.
+    today_override: Mapped[date | None] = mapped_column(Date)
 
 
 class Role(Base, IdMixin, TenantMixin):
@@ -54,6 +62,12 @@ class User(Base, IdMixin, TenantMixin, TimestampMixin):
     # Light, dark or whatever the device is set to; follows the person to any device.
     theme: Mapped[Theme] = mapped_column(
         text_enum(Theme, "theme"), default=Theme.DEVICE, server_default=Theme.DEVICE.value
+    )
+    # Monochrome or Ciel (DP19); follows the person to any device, like the theme.
+    palette: Mapped[Palette] = mapped_column(
+        text_enum(Palette, "palette"),
+        default=Palette.MONOCHROME,
+        server_default=Palette.MONOCHROME.value,
     )
 
     # Read-only: grant a role by adding a UserRole row, which carries the organisation.

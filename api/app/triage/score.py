@@ -26,6 +26,7 @@ from typing import Any
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from app import clock
 from app.enums import (
     Decision,
     Line,
@@ -132,7 +133,7 @@ def work_out(
 ) -> Worked:
     """The score of `submission` from `evaluation` (a run of appetite rules) and
     `settings`, with everything behind it. Writes nothing."""
-    as_of = as_of or datetime.now(UTC).date()
+    as_of = as_of or clock.today(db, submission.organisation_id)
     org = submission.organisation_id
     if evaluation.organisation_id != org:
         raise ValueError("The evaluation belongs to another organisation")

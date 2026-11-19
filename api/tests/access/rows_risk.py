@@ -4,7 +4,8 @@ outside data and the summary (`m2d-risk`)."""
 from app.auth.permissions import Permission as P
 from app.enums import RoleKey as R
 
-EVERYONE = set(R)
+# Everyone who reads submissions: every role but the technical lead (depth contract 2).
+EVERYONE = set(R) - {R.TECHNICAL_LEAD}
 READ = P.SUBMISSION_READ
 REVIEWERS = {R.UNDERWRITER, R.UNDERWRITING_ASSISTANT, R.UNDERWRITING_MANAGER}
 NOTERS = {R.UNDERWRITER, R.UNDERWRITING_ASSISTANT, R.UNDERWRITING_MANAGER, R.CONFIGURATION_OWNER}

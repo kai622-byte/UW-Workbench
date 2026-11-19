@@ -43,10 +43,12 @@ from app.enums import (
     Stage,
     TruckSize,
     VehicleType,
+    WaitingParty,
 )
 from app.models.base import Base, IdMixin, TenantMixin, TimestampMixin, text_enum
 from app.models.market import AddressMixin, Broker, Insured, Producer
 from app.models.org import User
+from app.models.unattended import WaitingOn
 
 _LINES = ", ".join(f"'{line.value}'" for line in Line)
 
@@ -88,10 +90,13 @@ class Submission(Base, IdMixin, TenantMixin, TimestampMixin):
     attention: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, default=list, server_default="[]"
     )
-    # Set when a person asks the broker for something; cleared when the broker's
-    # follow-up email arrives or a person marks it replied.
-    waiting_on_broker_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    waiting_reason: Mapped[str | None] = mapped_column(Text)
+    # Rises by one with every change to the submission or its records (depth contract
+    # DP18), in `app.activity.record`. An action sends the version its screen was drawn
+    # from and is refused when it has moved (`app.workflow.ensure_allowed`).
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    # Handed off ready for rating (DP1), and ended: set by `move_stage`, never by hand.
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     is_renewal: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     renewal_of_submission_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("submission.id"))
     # Current values of the fields the configuration owner added, by key (with a fact
@@ -118,6 +123,24 @@ class Submission(Base, IdMixin, TenantMixin, TimestampMixin):
     documents: Mapped[list[Document]] = relationship(
         order_by="Document.created_at, Document.filename"
     )
+    # Who the file waits on now, if anyone (`app.waiting`): the one row not yet ended.
+    waiting: Mapped[WaitingOn | None] = relationship(
+        primaryjoin="and_(WaitingOn.submission_id == Submission.id, WaitingOn.ended_at.is_(None))",
+        lazy="selectin",
+        viewonly=True,
+        uselist=False,
+    )
+
+    @property
+    def waiting_on_broker_since(self) -> datetime | None:
+        """When the file started waiting on the broker, if it does (m2d-risk's words)."""
+        waiting = self.waiting
+        return waiting.since if waiting and waiting.party == WaitingParty.BROKER else None
+
+    @property
+    def waiting_reason(self) -> str | None:
+        waiting = self.waiting
+        return waiting.thing if waiting and waiting.party == WaitingParty.BROKER else None
 
 
 class InboundEmail(Base, IdMixin, TenantMixin, TimestampMixin):

@@ -6,54 +6,38 @@ to the broker: the person asks in their own mail.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
-
 from sqlalchemy.orm import Session
 
-from app import activity
+from app import waiting
+from app.enums import WaitingEndedBy, WaitingParty
 from app.models import Submission, User
 
-
-class Refused(ValueError):
-    """Why the mark cannot be changed, in words for the person."""
+Refused = waiting.Refused
 
 
 def mark_waiting(db: Session, submission: Submission, user: User, reason: str | None) -> None:
     text = (reason or "").strip()
     if not text:
         raise Refused("Say what was asked of the broker")
-    if submission.waiting_on_broker_since is not None:
-        raise Refused("Already waiting on the broker")
-    submission.waiting_on_broker_since = datetime.now(UTC)
-    submission.waiting_reason = text
-    activity.record(
+    waiting.set_waiting(
         db,
-        organisation_id=submission.organisation_id,
-        action="submission.waiting_on_broker",
-        subject_type="submission",
-        subject_id=submission.id,
-        submission_id=submission.id,
+        submission,
+        WaitingParty.BROKER,
+        text,
+        None,
+        user,
         summary=f"Waiting on the broker: {text}",
-        user=user,
         details={"reason": text},
     )
 
 
 def mark_replied(db: Session, submission: Submission, user: User, note: str | None = None) -> None:
-    if submission.waiting_on_broker_since is None:
-        raise Refused("Not waiting on the broker")
-    asked = submission.waiting_reason
-    submission.waiting_on_broker_since = None
-    submission.waiting_reason = None
     text = (note or "").strip() or None
-    activity.record(
+    waiting.end_waiting(
         db,
-        organisation_id=submission.organisation_id,
-        action="submission.broker_replied",
-        subject_type="submission",
-        subject_id=submission.id,
-        submission_id=submission.id,
+        submission,
+        WaitingEndedBy.PERSON,
+        user,
         summary="The broker replied" + (f": {text}" if text else ""),
-        user=user,
-        details={"asked": asked, "note": text},
+        details={"note": text},
     )

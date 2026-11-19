@@ -137,7 +137,8 @@ def test_activity_log_rejects_update_delete_and_truncate(db: Session) -> None:
     for statement in [
         "UPDATE activity_event SET summary = 'rewritten' WHERE id = :id",
         "DELETE FROM activity_event WHERE id = :id",
-        "TRUNCATE activity_event",
+        # CASCADE, so the event record that refers to it is what refuses (also append-only).
+        "TRUNCATE activity_event CASCADE",
     ]:
         with pytest.raises(DBAPIError, match="append-only"), db.begin_nested():
             db.execute(text(statement), {"id": event_id})

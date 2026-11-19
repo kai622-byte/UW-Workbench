@@ -1,0 +1,311 @@
+"""The event record (depth contract DP5, section 5): one row per thing that happened.
+
+`app.activity.record` calls `write_for` in the same transaction as the activity entry;
+nothing else writes events, except `file_opened`, which has no activity entry (DP4).
+`MAPPED` says which event an activity action makes: a kind, or a function of the entry
+when the kind depends on what it says (a stage change, an outcome). `NOT_EVENTS` lists
+the actions that make none. A test fails when an action in the code is in neither, so a
+new action cannot be forgotten. Kinds whose actions arrive with a lane are in the
+vocabulary (`EventKind`) and are mapped by that lane with one line here.
+
+What an event holds is fixed per kind (`MEASURES`): counts and codes, never a person's
+words, so the record is append-only with no exception.
+"""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, time
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+from app.enums import ActorType, EventActor, EventKind, Stage
+from app.models import ActivityEvent, Event
+
+
+@dataclass(frozen=True)
+class Spec:
+    """One event an activity entry makes; empty fields come from the entry."""
+
+    kind: EventKind
+    occurred_at: datetime | None = None
+    stage_from: Stage | None = None
+    stage_to: Stage | None = None
+    actor: EventActor | None = None
+    subject_type: str | None = None
+    subject_id: uuid.UUID | None = None
+    measures: dict[str, Any] = field(default_factory=dict)
+
+
+# The keys each kind's measures may carry; anything else in a Spec is dropped.
+MEASURES: dict[EventKind, tuple[str, ...]] = {
+    EventKind.SCORED: ("state", "value", "tier"),
+    EventKind.CLEARANCE_FLAG_OPENED: ("finding_kind",),
+    EventKind.DOCUMENT_READ: ("values",),
+    EventKind.ASSIGNED: ("to_user_id",),
+    EventKind.WAITING_STARTED: ("party",),
+    EventKind.WAITING_ENDED: ("party", "ended_by"),
+    EventKind.VERSION_SUBMITTED: ("config_kind",),
+    EventKind.VERSION_APPROVED: ("config_kind",),
+    EventKind.TABLE_LOADED: ("table",),
+}
+
+_STAGE_KINDS: dict[Stage, EventKind] = {
+    Stage.EXTRACTED: EventKind.EXTRACTED,
+    Stage.CLEARED: EventKind.CLEARED,
+    Stage.TRIAGED: EventKind.TRIAGED,
+    Stage.IN_REVIEW: EventKind.MOVED_TO_REVIEW,
+    Stage.READY_FOR_RATING: EventKind.COMPLETED,
+    Stage.DECLINED: EventKind.DECLINED,
+    Stage.WITHDRAWN: EventKind.WITHDRAWN,
+    Stage.BLOCKED: EventKind.BLOCKED,
+    Stage.BOUND: EventKind.BOUND,
+    Stage.LOST: EventKind.LOST,
+}
+ENDING_KINDS = frozenset(
+    {EventKind.DECLINED, EventKind.WITHDRAWN, EventKind.BLOCKED, EventKind.BOUND, EventKind.LOST}
+)
+
+
+def _noon(day: str | None) -> datetime | None:
+    if not day:
+        return None
+    return datetime.combine(datetime.fromisoformat(day).date(), time(12, 0), tzinfo=UTC)
+
+
+def _stage_changed(entry: ActivityEvent) -> list[Spec]:
+    moved_to = Stage(entry.details["to_stage"])
+    kind = _STAGE_KINDS.get(moved_to)
+    if kind is None:
+        return []
+    return [Spec(kind, stage_from=Stage(entry.details["from_stage"]), stage_to=moved_to)]
+
+
+def _outcome(entry: ActivityEvent) -> list[Spec]:
+    """A quote makes `quoted`; bound and lost make theirs through the stage change."""
+    if entry.details.get("kind") == "quoted":
+        return [Spec(EventKind.QUOTED)]
+    return []
+
+
+def _imported(entry: ActivityEvent) -> list[Spec]:
+    """The synthetic history, standing in for an outcome import: opened when received,
+    quoted when quoted, and its ending, at the dates the history has."""
+    details = entry.details
+    found = [
+        Spec(
+            EventKind.SUBMISSION_OPENED,
+            occurred_at=_noon(details.get("received_on")),
+            actor=EventActor.IMPORT,
+        )
+    ]
+    if details.get("quoted_on"):
+        found.append(
+            Spec(EventKind.QUOTED, occurred_at=_noon(details["quoted_on"]), actor=EventActor.IMPORT)
+        )
+    ending = details.get("stage")
+    if ending and (kind := _STAGE_KINDS.get(Stage(ending))) in ENDING_KINDS:
+        found.append(Spec(kind, stage_to=Stage(ending), actor=EventActor.IMPORT))
+    return found
+
+
+def _measured(kind: EventKind, **keys: str) -> Callable[[ActivityEvent], list[Spec]]:
+    """`kind`, with measures read from the entry's details: {measure: detail key}."""
+
+    def make(entry: ActivityEvent) -> list[Spec]:
+        measures = {name: entry.details.get(source) for name, source in keys.items()}
+        return [Spec(kind, measures=measures)]
+
+    return make
+
+
+def _waiting(kind: EventKind) -> Callable[[ActivityEvent], list[Spec]]:
+    def make(entry: ActivityEvent) -> list[Spec]:
+        measures = {"party": entry.details.get("party", "broker")}
+        if kind == EventKind.WAITING_ENDED:
+            measures["ended_by"] = entry.details.get("ended_by")
+        return [Spec(kind, measures=measures)]
+
+    return make
+
+
+Mapping = EventKind | Callable[[ActivityEvent], list[Spec]]
+
+MAPPED: dict[str, Mapping] = {
+    # Arriving
+    "email.received": EventKind.EMAIL_RECEIVED,
+    "delivery.received": EventKind.DELIVERY_RECEIVED,
+    "submission.document_added": EventKind.DOCUMENT_RECEIVED,
+    "document.extracted": _measured(EventKind.DOCUMENT_READ, values="values"),
+    "submission.received": EventKind.SUBMISSION_OPENED,
+    "submission.imported": _imported,
+    # Every stage: extracted, cleared, triaged, moved to review, completed, the endings
+    "submission.stage_changed": _stage_changed,
+    # Clearance
+    "clearance.flag_raised": _measured(EventKind.CLEARANCE_FLAG_OPENED, finding_kind="kind"),
+    "clearance.flag_resolved": EventKind.CLEARANCE_FLAG_RESOLVED,
+    # Triage
+    "triage.scored": _measured(EventKind.SCORED, state="state", value="value", tier="tier"),
+    "submission.assigned": _measured(EventKind.ASSIGNED, to_user_id="to_user_id"),
+    # Review
+    "submission.waiting_on_broker": _waiting(EventKind.WAITING_STARTED),
+    "submission.broker_replied": _waiting(EventKind.WAITING_ENDED),
+    "submission.waiting_on": _waiting(EventKind.WAITING_STARTED),
+    "submission.waiting_ended": _waiting(EventKind.WAITING_ENDED),
+    "summary.written": EventKind.SUMMARY_WRITTEN,
+    "fact.confirmed": EventKind.VALUE_CONFIRMED,
+    "fact.overridden": EventKind.VALUE_CORRECTED,
+    "fact.entered": EventKind.VALUE_CORRECTED,
+    # Hand-off and after
+    "outcome.recorded": _outcome,
+    # Configuration
+    "config.submitted": _measured(EventKind.VERSION_SUBMITTED, config_kind="kind"),
+    "config.approved": _measured(EventKind.VERSION_APPROVED, config_kind="kind"),
+    "config.loaded": lambda entry: [Spec(EventKind.TABLE_LOADED, measures={"table": "rules"})],
+    "profitability.loaded": lambda entry: [
+        Spec(EventKind.TABLE_LOADED, measures={"table": "profitability"})
+    ],
+}
+
+# Actions that make no event: corrections of the record itself, configuration drafting,
+# housekeeping, and steps whose event is the stage change they lead to.
+NOT_EVENTS: frozenset[str] = frozenset(
+    {
+        "claim.excluded",
+        "claim.included",
+        "clearance.cleared_without_minimum",  # the stage change to cleared is the event
+        "clearance.flag_withdrawn",
+        "clearance.same_insured_confirmed",
+        "clearance.same_insured_matched",
+        "config.discarded",
+        "config.drafted",
+        "config.edited",
+        "config.returned",
+        "delivery.failed",
+        "delivery.processed",
+        "delivery.rejected",
+        "delivery.taken_in_again",
+        "delivery.waiting",
+        "document.classified",
+        "document.extraction_failed",
+        "email.deleted",
+        "email.read",
+        "email.resolved",
+        "feedback.given",
+        "field.added",
+        "field.changed",
+        "field.rejected",
+        "field.retired",
+        "guide.ask_again",
+        "guide.asked",
+        "guide.asking_failed",
+        "guide.drafted",
+        "guide.drafting",
+        "guide.drafting_failed",
+        "guide.message",
+        "guide.replied",
+        "guide.reply_failed",
+        "guide.uploaded",
+        "handoff.endorsement_added",
+        "handoff.endorsement_removed",
+        "handoff.handed_off",  # the stage change to ready for rating is `completed`
+        "handoff.recommended",
+        "handoff.waiting",
+        "ingestion.key_issued",
+        "ingestion.key_revoked",
+        "ingestion.sender_created",
+        "outside_data.requested",
+        "outside_finding.hidden",
+        "outside_finding.shown",
+        "passage.decided",
+        "portfolio.target_removed",
+        "portfolio.target_set",
+        "record.added",
+        "rule.added",
+        "rule.decided",
+        "rule.edited",
+        "rule.kept",
+        "rule.removed",
+        "rules.decided",
+        "rules.evaluated",
+        "submission.follow_up_failed",
+        "submission.note_added",
+        "submission.renewal_cleared",
+        "submission.renewal_marked",
+        "submission.unassigned",
+        "summary.not_written",
+        "summary.stale",
+        "triage.waiting",
+        "view.deleted",
+        "view.saved",
+        # The depth contract's own actions.
+        "clock.set",
+        "suggestion.written",
+        "suggestion.kept",
+        "suggestion.withdrawn",
+        "tick.settings_changed",
+    }
+)
+
+_ACTORS = {
+    ActorType.USER: EventActor.PERSON,
+    ActorType.SYSTEM: EventActor.SYSTEM,
+    ActorType.MODEL: EventActor.MODEL,
+}
+
+
+def specs_for(entry: ActivityEvent) -> list[Spec]:
+    """The events an activity entry makes; none for an action that makes none."""
+    mapping = MAPPED.get(entry.action)
+    if mapping is None:
+        return []
+    if isinstance(mapping, EventKind):
+        return [Spec(mapping)]
+    return mapping(entry)
+
+
+def write_for(db: Session, entry: ActivityEvent) -> list[Event]:
+    """Write the events `entry` makes, in the caller's transaction."""
+    written = []
+    for spec in specs_for(entry):
+        allowed = MEASURES.get(spec.kind, ())
+        event = Event(
+            organisation_id=entry.organisation_id,
+            kind=spec.kind,
+            occurred_at=spec.occurred_at or entry.occurred_at,
+            submission_id=entry.submission_id,
+            actor_type=spec.actor or _ACTORS[entry.actor_type],
+            actor_user_id=entry.actor_user_id,
+            stage_from=spec.stage_from,
+            stage_to=spec.stage_to,
+            subject_type=spec.subject_type or entry.subject_type,
+            subject_id=spec.subject_id or entry.subject_id,
+            measures={k: v for k, v in spec.measures.items() if k in allowed},
+            activity_event_id=entry.id,
+        )
+        db.add(event)
+        written.append(event)
+    return written
+
+
+def file_opened(
+    db: Session, *, organisation_id: uuid.UUID, submission_id: uuid.UUID, user_id: uuid.UUID
+) -> Event:
+    """A person opened a submission file (DP4). No activity entry, and the file's
+    version does not move: opening changes nothing in it."""
+    event = Event(
+        organisation_id=organisation_id,
+        kind=EventKind.FILE_OPENED,
+        occurred_at=datetime.now(UTC),
+        submission_id=submission_id,
+        actor_type=EventActor.PERSON,
+        actor_user_id=user_id,
+        subject_type="submission",
+        subject_id=submission_id,
+        measures={},
+    )
+    db.add(event)
+    return event

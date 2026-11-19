@@ -66,6 +66,8 @@ def run(context: SeedContext) -> None:
             stage=stage,
             stage_entered_at=_at(closed.ended_on),
             received_at=_at(closed.received_on),
+            # The import stands in for the ending's move (DP1): closed when it ended.
+            closed_at=_at(closed.ended_on),
             requested_coverage=coverage,
             assigned_underwriter_id=underwriter.id if underwriter else None,
         )
@@ -159,7 +161,14 @@ def run(context: SeedContext) -> None:
             summary=f"Loaded from the synthetic history: {closed.ending}",
             actor_type=ActorType.SYSTEM,
             actor_label=ACTOR,
-            details={"synthetic": True, "ending": closed.ending},
+            # The dates the event record takes from the import (`app.events`).
+            details={
+                "synthetic": True,
+                "ending": closed.ending,
+                "stage": stage.value,
+                "received_on": closed.received_on.isoformat(),
+                "quoted_on": closed.quoted_on.isoformat() if closed.quoted_on else None,
+            },
             occurred_at=_at(closed.ended_on),
         )
     db.flush()

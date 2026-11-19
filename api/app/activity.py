@@ -6,11 +6,12 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import text
+from sqlalchemy import text, update
 from sqlalchemy.orm import Session
 
+from app import events
 from app.enums import ActorType
-from app.models import ActivityEvent, User
+from app.models import ActivityEvent, Submission, User
 
 
 def record(
@@ -28,11 +29,16 @@ def record(
     details: dict[str, Any] | None = None,
     occurred_at: datetime | None = None,
 ) -> ActivityEvent:
-    """Append one event. Pass `user` for a person, or `actor_type` and `actor_label`
-    for the system or a model."""
+    """Append one entry. Pass `user` for a person, or `actor_type` and `actor_label`
+    for the system or a model.
+
+    In the same transaction it writes the events the action makes (`app.events`) and,
+    when the entry names a submission, raises that submission's version (DP18), so
+    nothing else has to remember to."""
     if user is None and (actor_type in (None, ActorType.USER) or not actor_label):
         raise ValueError("an event needs a user, or a non-user actor type with a label")
     event = ActivityEvent(
+        id=uuid.uuid4(),
         organisation_id=organisation_id,
         actor_type=ActorType.USER if user is not None else actor_type,
         actor_user_id=user.id if user is not None else None,
@@ -48,7 +54,24 @@ def record(
         occurred_at=occurred_at or datetime.now(UTC),
     )
     db.add(event)
+    events.write_for(db, event)
+    if submission_id is not None:
+        bump_version(db, submission_id)
     return event
+
+
+def bump_version(db: Session, submission_id: uuid.UUID) -> None:
+    """Raise a submission's version by one, in the database, so two writers cannot both
+    raise it from the same number. The loaded object reads the new number when next used."""
+    db.execute(
+        update(Submission)
+        .where(Submission.id == submission_id)
+        .values(version=Submission.version + 1)
+        .execution_options(synchronize_session=False)
+    )
+    loaded = db.identity_map.get(db.identity_key(Submission, submission_id))
+    if loaded is not None:
+        db.expire(loaded, ["version"])
 
 
 REDACTED_SUMMARY = "Removed when the email it concerned was deleted"

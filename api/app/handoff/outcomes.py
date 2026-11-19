@@ -16,7 +16,7 @@ from decimal import Decimal
 from sqlalchemy import case, select
 from sqlalchemy.orm import Session
 
-from app import activity
+from app import activity, clock
 from app.enums import OutcomeKind, OutcomeSource, Stage
 from app.models import Outcome, Submission, User
 from app.workflow import moves
@@ -137,7 +137,7 @@ def record(
     if submission.stage != Stage.READY_FOR_RATING:
         raise Refused("Outcomes are recorded once the submission is ready for rating")
     # A day's grace: the person's today may be ahead of the server's.
-    if occurred_on > (today or date.today()) + timedelta(days=1):
+    if occurred_on > (today or clock.today(db, submission.organisation_id)) + timedelta(days=1):
         raise Refused("The date cannot be in the future")
     premium = check_premium(premium)
     text = (note or "").strip() or None

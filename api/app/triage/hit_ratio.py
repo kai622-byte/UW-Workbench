@@ -18,6 +18,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from sqlalchemy import and_, exists, func, select
 from sqlalchemy.orm import Session, aliased
 
+from app import clock
 from app.enums import OutcomeKind, OutcomeSource
 from app.models import Outcome, Submission
 from app.triage import settings as score_settings
@@ -164,7 +165,7 @@ def hit_ratio(
     """A broker's record before `as_of` (today if none), with k and the minimum from the
     current score settings unless given. `counts` may be passed when many brokers are
     worked out at once."""
-    as_of = as_of or date.today()
+    as_of = as_of or clock.today(db, organisation_id)
     if k is None or min_quotes is None:
         current = score_settings.current(db, organisation_id)
         k = k if k is not None else (current.hit_ratio_k if current else Decimal(10))

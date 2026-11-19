@@ -14,7 +14,7 @@ from sqlalchemy import DateTime, ForeignKey, Index, String, Text, func
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.enums import ActorType
+from app.enums import ActorType, EventActor, EventKind, Line, Stage
 from app.models.base import Base, IdMixin, TenantMixin, text_enum
 from app.models.org import User
 
@@ -42,3 +42,36 @@ class ActivityEvent(Base, IdMixin, TenantMixin):
     details: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
 
     actor_user: Mapped[User | None] = relationship(lazy="joined")
+
+
+class Event(Base, IdMixin, TenantMixin):
+    """One thing that happened, to count from (depth contract DP5, section 5).
+
+    Append-only by a database trigger, like the activity log, and with no exception:
+    an event holds no words of a person's. Written only through `app.events`, from
+    `app.activity.record`. `submission_id` carries no foreign key, so the count
+    survives a submission deleted with its email.
+    """
+
+    __tablename__ = "event"
+    __table_args__ = (
+        Index("ix_event_submission", "submission_id", "occurred_at"),
+        Index("ix_event_kind", "organisation_id", "kind", "occurred_at"),
+    )
+
+    kind: Mapped[EventKind] = mapped_column(text_enum(EventKind, "event_kind"))
+    # When it happened; for an import, the time the file reports.
+    occurred_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    submission_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    line: Mapped[Line | None] = mapped_column(text_enum(Line, "line"))
+    actor_type: Mapped[EventActor] = mapped_column(text_enum(EventActor, "event_actor"))
+    actor_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id"))
+    stage_from: Mapped[Stage | None] = mapped_column(text_enum(Stage, "stage_from"))
+    stage_to: Mapped[Stage | None] = mapped_column(text_enum(Stage, "stage_to"))
+    subject_type: Mapped[str | None] = mapped_column(String(40))
+    subject_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    # A fixed set of keys for each kind (`app.events.MEASURES`).
+    measures: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    activity_event_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("activity_event.id"))

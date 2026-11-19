@@ -40,7 +40,7 @@ def test_queue_lists_the_open_book(client: TestClient, sign_in: SignIn) -> None:
     assert len(page["items"]) == OPEN_BOOK
     row = page["items"][0]
     assert set(row) == {
-        "id", "reference", "insured", "broker", "lines", "effective_date", "stage",
+        "id", "reference", "version", "insured", "broker", "lines", "effective_date", "stage",
         "stage_label", "stage_entered_at", "received_at", "assigned_underwriter",
         "waiting_on_broker_since", "waiting_reason", "is_renewal", "industry_type",
         "industry_missing", "score", "score_state", "tier", "reasons",

@@ -8,9 +8,10 @@ from datetime import UTC, datetime
 from typing import Any
 
 import pytest
-from app.enums import EmailLinkRole, EmailSource, Stage
+from app import waiting
+from app.enums import EmailLinkRole, EmailSource, RoleKey, Stage, WaitingParty
 from app.intake import pipeline
-from app.models import ActivityEvent, InboundEmail, Submission
+from app.models import ActivityEvent, InboundEmail, Submission, User, WaitingOn
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -50,7 +51,9 @@ def test_each_tab_holds_its_stages(client: TestClient, sign_in: SignIn, db: Sess
     # counted in the waiting tab and not in its stage's.
     waiting = Counter(
         db.scalars(
-            select(Submission.stage).where(Submission.waiting_on_broker_since.is_not(None))
+            select(Submission.stage)
+            .join(WaitingOn, WaitingOn.submission_id == Submission.id)
+            .where(WaitingOn.ended_at.is_(None), WaitingOn.party == WaitingParty.BROKER)
         ).all()
     )
     assert counts["to_work"] == stages[Stage.TRIAGED] - waiting[Stage.TRIAGED]
@@ -68,15 +71,21 @@ def test_counts_follow_the_other_filters(client: TestClient, sign_in: SignIn) ->
     assert counts["to_work"] == _total(client, headers, line="general_liability", tab="to_work")
 
 
+def _wait(db: Session, submission: Submission) -> None:
+    person = next(u for u in db.scalars(select(User)) if RoleKey.UNDERWRITER in u.role_keys)
+    waiting.set_waiting(
+        db, submission, WaitingParty.BROKER, "Asked for loss runs", None, person,
+        summary="Waiting on the broker: Asked for loss runs",
+    )  # fmt: skip
+
+
 def test_a_waiting_submission_moves_to_the_waiting_tab(
     client: TestClient, sign_in: SignIn, db: Session
 ) -> None:
     headers = sign_in("priya")
     submission = open_submission(db, Stage.TRIAGED)
     before = _tabs(client, headers)
-    submission.waiting_on_broker_since = datetime.now(UTC)
-    submission.waiting_reason = "Asked for loss runs"
-    db.flush()
+    _wait(db, submission)
 
     after = _tabs(client, headers)
     assert after["waiting"] == before["waiting"] + 1
@@ -101,9 +110,7 @@ def test_a_follow_up_email_clears_the_waiting_mark(db: Session) -> None:
     )
     db.add(email)
     db.flush()
-    submission.waiting_on_broker_since = datetime.now(UTC)
-    submission.waiting_reason = "Asked for loss runs"
-    db.flush()
+    _wait(db, submission)
 
     pipeline._link(db, email, submission, EmailLinkRole.FOLLOW_UP)
     db.flush()

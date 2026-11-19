@@ -57,3 +57,18 @@ def require(permission: Permission) -> Callable[[User], User]:
         return user
 
     return check
+
+
+def require_any(*permissions: Permission) -> Callable[[User], User]:
+    """Like `require`, for a route any one of several permissions opens (reading feedback
+    is `config:read` or `feedback:read`, depth contract section 2)."""
+
+    def check(user: CurrentUser) -> User:
+        if not any(has_permission(user.role_keys, p) for p in permissions):
+            listed = " or ".join(p.value for p in permissions)
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN, f"Your role does not allow this ({listed})"
+            )
+        return user
+
+    return check

@@ -10,6 +10,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 
+from app import clock
 from app.auth.deps import DbSession, require
 from app.auth.permissions import Permission
 from app.enums import Line, Stage
@@ -111,7 +112,9 @@ def mix(
     year: Annotated[int | None, Query(ge=2000, le=2100)] = None,
 ) -> TargetsViewOut:
     """Counts by line, industry type and state for the year, beside the targets."""
-    return views.targets_view(db, user.organisation_id, f, year or date.today().year)
+    return views.targets_view(
+        db, user.organisation_id, f, year or clock.today(db, user.organisation_id).year
+    )
 
 
 @router.get("/team")
@@ -146,7 +149,7 @@ def brokers(
         db,
         user.organisation_id,
         f,
-        as_of=as_of or date.today(),
+        as_of=as_of or clock.today(db, user.organisation_id),
         q=q,
         sort=sort,
         order=order,
