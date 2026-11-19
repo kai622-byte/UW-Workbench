@@ -8,7 +8,6 @@ fields need `config:edit`; approving and returning need `config:approve`.
 from __future__ import annotations
 
 import uuid
-from decimal import Decimal
 from typing import Annotated, Any, Literal
 
 from fastapi import (
@@ -33,41 +32,28 @@ from app.enums import (
     CustomFieldStatus,
     Decision,
     Line,
-    RoleKey,
     RuleOutcome,
     RuleSubject,
-    VersionStatus,
 )
 from app.models import (
-    Approval,
     ConfigVersion,
     CustomField,
     GuideNote,
-    IndustryType,
-    Role,
     Rule,
-    SicMapping,
     User,
 )
-from app.people import user_summary
 from app.routers.common import no_store
-from app.rules import added_fields, versions
+from app.rules import added_fields, shapes, versions
 from app.rules.check import RuleRefused
 from app.rules.loader import LoadRefused, load_rules_file
-from app.rules.vocabulary import Vocabulary, vocabulary
-from app.rules.wording import word_rule
+from app.rules.vocabulary import vocabulary
 from app.schemas import (
     ApprovalDecisionIn,
-    ApprovalOut,
     CustomFieldIn,
     CustomFieldOut,
-    IndustryTypeOut,
     NoteOut,
     RuleIn,
-    RuleOut,
-    SicMappingOut,
     SubmitVersionIn,
-    VersionOut,
 )
 
 router = APIRouter(prefix="/config", tags=["config"], dependencies=[Depends(no_store)])
@@ -79,56 +65,7 @@ Approver = Annotated[User, Depends(require(Permission.CONFIG_APPROVE))]
 MAX_FILE_BYTES = 10 * 1024 * 1024
 
 
-# -- shapes only these routes return (contract section 7 allows a lane its own) --------
-
-
-class ConfigOverview(BaseModel):
-    owner_title: str
-    approver_title: str
-    waiting: int
-
-
-class VersionDetail(VersionOut):
-    rule_count: int = 0
-    undecided: int = 0
-    rejected: int = 0
-    note_count: int = 0
-    sic_codes: int = 0
-    industry_types: int = 0
-    # Why it cannot be submitted yet; empty when it can (a draft) or when not a draft.
-    blockers: list[str] = Field(default_factory=list)
-
-
-class RuleRow(RuleOut):
-    # Submissions it fired on in their current run; only for the current version.
-    fired_on: int | None = None
-
-
-class RulePage(BaseModel):
-    items: list[RuleRow]
-    total: int
-    page: int
-    page_size: int
-    sets: list[str]
-
-
-class CatalogueFieldOut(BaseModel):
-    key: str
-    label: str
-    kind: str
-    subjects: list[RuleSubject]
-    lines: list[Line]
-    choices: list[str]
-    comparisons: list[str]
-    added: bool
-    active: bool
-    description: str
-
-
-class CatalogueOut(BaseModel):
-    fields: list[CatalogueFieldOut]
-    industry_types: list[IndustryTypeOut]
-    endorsements: list[str]
+# -- what these routes take ------------------------------------------------------------
 
 
 class DecisionIn(BaseModel):
@@ -143,11 +80,6 @@ class CustomFieldChangeIn(BaseModel):
     label: str = Field(min_length=1, max_length=200)
     choices: list[str] = []
     activate: bool = False
-
-
-class MappingOut(BaseModel):
-    industry_types: list[IndustryTypeOut]
-    sic_codes: list[SicMappingOut]
 
 
 # -- helpers ----------------------------------------------------------------------------
@@ -173,85 +105,6 @@ def _rule(db: Session, user: User, rule_id: uuid.UUID) -> Rule:
     return found
 
 
-def _version_out(db: Session, version: ConfigVersion) -> VersionOut:
-    rounds = db.scalars(
-        select(Approval).where(Approval.version_id == version.id).order_by(Approval.round)
-    ).all()
-    return VersionOut(
-        id=version.id,
-        kind=version.kind,
-        number=version.number,
-        status=version.status,
-        origin=version.origin,
-        based_on_version_id=version.based_on_version_id,
-        created_by=user_summary(db, version.created_by_user_id, version.organisation_id),
-        created_at=version.created_at,
-        approved_at=version.approved_at,
-        approvals=[
-            ApprovalOut(
-                id=a.id,
-                round=a.round,
-                submitted_by=user_summary(db, a.submitted_by_user_id, version.organisation_id),
-                submitted_at=a.submitted_at,
-                submitter_note=a.submitter_note,
-                decision=a.decision,
-                decided_by=user_summary(db, a.decided_by_user_id, version.organisation_id),
-                decided_at=a.decided_at,
-                comment=a.comment,
-            )
-            for a in rounds
-        ],
-    )
-
-
-def _count(db: Session, model: Any, version: ConfigVersion) -> int:
-    return len(db.scalars(select(model.id).where(model.version_id == version.id)).all())
-
-
-def _detail(db: Session, version: ConfigVersion) -> VersionDetail:
-    rules = db.scalars(select(Rule.decision).where(Rule.version_id == version.id)).all()
-    is_rules = version.kind in versions.RULE_KINDS
-    blockers: list[str] = []
-    if version.status == VersionStatus.DRAFT:
-        blockers = approval.READY[ConfigKind(version.kind)](db, version)
-    return VersionDetail(
-        **_version_out(db, version).model_dump(),
-        rule_count=len(rules),
-        undecided=sum(1 for d in rules if d == Decision.UNDECIDED),
-        rejected=sum(1 for d in rules if d == Decision.REJECTED),
-        note_count=_count(db, GuideNote, version) if is_rules else 0,
-        sic_codes=_count(db, SicMapping, version),
-        industry_types=_count(db, IndustryType, version),
-        blockers=blockers,
-    )
-
-
-def _rule_out(db: Session, vocab: Vocabulary, rule: Rule, fired: int | None = None) -> RuleRow:
-    endorsement = vocab.endorsement_by_id(rule.endorsement_id)
-    return RuleRow(
-        id=rule.id,
-        version_id=rule.version_id,
-        ordinal=rule.ordinal,
-        name=rule.name,
-        rule_set=rule.rule_set,
-        applies_to=rule.applies_to,
-        line=rule.line,
-        conditions=rule.conditions,
-        outcome=rule.outcome,
-        message=rule.message,
-        points=rule.points,
-        endorsement_code=endorsement.code if endorsement else None,
-        passage_id=rule.passage_id,
-        origin=rule.origin,
-        decision=rule.decision,
-        edited=rule.edited,
-        decided_by=user_summary(db, rule.decided_by_user_id, rule.organisation_id),
-        decided_at=rule.decided_at,
-        wording=word_rule(vocab, rule),
-        fired_on=fired,
-    )
-
-
 def _refused(exc: RuleRefused) -> HTTPException:
     return HTTPException(
         status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -265,36 +118,21 @@ def _conflict(exc: Exception) -> HTTPException:
     return HTTPException(status.HTTP_409_CONFLICT, message)
 
 
-def _title(db: Session, user: User, key: RoleKey) -> str:
-    found = db.scalar(
-        select(Role.name).where(Role.organisation_id == user.organisation_id, Role.key == key)
-    )
-    return found or key.value.replace("_", " ").capitalize()
-
-
 # -- the view and its versions ---------------------------------------------------------
 
 
 @router.get("")
-def overview(db: DbSession, user: Reader) -> ConfigOverview:
+def overview(db: DbSession, user: Reader) -> shapes.ConfigOverview:
     """The titles the view is headed with, and how many versions wait for approval."""
-    return ConfigOverview(
-        owner_title=_title(db, user, RoleKey.CONFIGURATION_OWNER),
-        approver_title=_title(db, user, RoleKey.CONFIGURATION_APPROVER),
-        waiting=len(approval.waiting(db, user.organisation_id)),
-    )
+    return shapes.overview(db, user)
 
 
 @router.get("/versions")
 def list_versions(
     db: DbSession, user: Reader, kind: ConfigKind | None = None
-) -> list[VersionDetail]:
+) -> list[shapes.VersionDetail]:
     """Every version, newest first, with its counts."""
-    query = select(ConfigVersion).where(ConfigVersion.organisation_id == user.organisation_id)
-    if kind is not None:
-        query = query.where(ConfigVersion.kind == kind)
-    found = db.scalars(query.order_by(ConfigVersion.kind, ConfigVersion.number.desc())).all()
-    return [_detail(db, v) for v in found]
+    return shapes.version_details(db, user, kind)
 
 
 @router.post("/versions/load", status_code=status.HTTP_201_CREATED)
@@ -303,7 +141,7 @@ async def load_version(
     user: Editor,
     file: Annotated[UploadFile, File()],
     kind: Annotated[ConfigKind, Form()] = ConfigKind.APPETITE_RULES,
-) -> VersionDetail:
+) -> shapes.VersionDetail:
     """Load a rules file as a new draft version. Every bad row is named, and then
     nothing is loaded."""
     content = await file.read(MAX_FILE_BYTES + 1)
@@ -321,52 +159,32 @@ async def load_version(
             ),
         ) from None
     db.commit()  # before answering, so the next read sees it
-    return _detail(db, version)
+    return shapes.version_detail(db, version)
 
 
 @router.get("/versions/{version_id}")
-def get_version(db: DbSession, user: Reader, version_id: uuid.UUID) -> VersionDetail:
-    return _detail(db, _version(db, user, version_id))
+def get_version(db: DbSession, user: Reader, version_id: uuid.UUID) -> shapes.VersionDetail:
+    return shapes.version_detail(db, _version(db, user, version_id))
 
 
 @router.get("/versions/{version_id}/mapping")
-def get_mapping(db: DbSession, user: Reader, version_id: uuid.UUID) -> MappingOut:
+def get_mapping(db: DbSession, user: Reader, version_id: uuid.UUID) -> shapes.MappingOut:
     """An appetite version's industry types and SIC codes."""
-    version = _version(db, user, version_id)
-    return MappingOut(
-        industry_types=[
-            IndustryTypeOut.model_validate(i)
-            for i in db.scalars(
-                select(IndustryType)
-                .where(IndustryType.version_id == version.id)
-                .order_by(IndustryType.segment, IndustryType.name)
-            )
-        ],
-        sic_codes=[
-            SicMappingOut.model_validate(m)
-            for m in db.scalars(
-                select(SicMapping)
-                .where(SicMapping.version_id == version.id)
-                .order_by(SicMapping.sic_code)
-            )
-        ],
-    )
+    return shapes.mapping(db, _version(db, user, version_id))
 
 
 @router.post("/versions/{version_id}/discard")
-def discard_version(db: DbSession, user: Editor, version_id: uuid.UUID) -> VersionDetail:
+def discard_version(db: DbSession, user: Editor, version_id: uuid.UUID) -> shapes.VersionDetail:
     version = _version(db, user, version_id)
     try:
         versions.discard(db, user, version)
     except versions.NotADraft as exc:
         raise _conflict(exc) from None
     db.commit()  # before answering, so the next read sees it
-    return _detail(db, version)
+    return shapes.version_detail(db, version)
 
 
 # -- rules -----------------------------------------------------------------------------
-
-_SORTS = {"ordinal", "name", "rule_set", "line", "outcome", "points", "decision", "fired_on"}
 
 
 @router.get("/versions/{version_id}/rules")
@@ -383,52 +201,27 @@ def list_rules(
     order: Literal["asc", "desc"] = "asc",
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=500)] = 50,
-) -> RulePage:
+) -> shapes.RulePage:
     """A version's rules: search, filters, sorting and pages, each worded by code. For
     the current version, how many submissions each fired on."""
-    version = _version(db, user, version_id)
-    vocab = vocabulary(db, user.organisation_id, version)
-    every = db.scalars(select(Rule).where(Rule.version_id == version.id)).all()
-    counts = (
-        versions.fired_counts(db, version) if version.status == VersionStatus.APPROVED else None
-    )
-    rows = [_rule_out(db, vocab, r, None if counts is None else counts.get(r.id, 0)) for r in every]
-    if q and q.strip():
-        needle = q.strip().casefold()
-        rows = [
-            r
-            for r in rows
-            if any(needle in t.casefold() for t in (r.name, r.rule_set, r.message, r.wording))
-        ]
-    if rule_set:
-        rows = [r for r in rows if r.rule_set == rule_set]
-    if outcome:
-        rows = [r for r in rows if r.outcome == outcome]
-    if line:
-        rows = [r for r in rows if r.line == line]
-    if decision:
-        rows = [r for r in rows if r.decision == decision]
-    key = sort if sort in _SORTS else "ordinal"
-
-    def sort_key(row: RuleRow) -> tuple[bool, Any]:
-        value = getattr(row, key)
-        if value is None:
-            return (True, "")
-        return (False, value if isinstance(value, int | Decimal) else str(value).casefold())
-
-    rows.sort(key=sort_key, reverse=order == "desc")
-    start = (page - 1) * page_size
-    return RulePage(
-        items=rows[start : start + page_size],
-        total=len(rows),
+    return shapes.rule_page(
+        db,
+        user,
+        _version(db, user, version_id),
+        q=q,
+        rule_set=rule_set,
+        outcome=outcome,
+        line=line,
+        decision=decision,
+        sort=sort,
+        order=order,
         page=page,
         page_size=page_size,
-        sets=sorted({r.rule_set for r in every}),
     )
 
 
 @router.post("/versions/{version_id}/rules", status_code=status.HTTP_201_CREATED)
-def add_rule(db: DbSession, user: Editor, version_id: uuid.UUID, body: RuleIn) -> RuleRow:
+def add_rule(db: DbSession, user: Editor, version_id: uuid.UUID, body: RuleIn) -> shapes.RuleRow:
     """Add a rule by hand to a draft. It is checked like a loaded rule, and undecided."""
     version = _version(db, user, version_id)
     try:
@@ -438,11 +231,11 @@ def add_rule(db: DbSession, user: Editor, version_id: uuid.UUID, body: RuleIn) -
     except versions.NotADraft as exc:
         raise _conflict(exc) from None
     db.commit()  # before answering, so the next read sees it
-    return _rule_out(db, vocabulary(db, user.organisation_id, version), rule)
+    return shapes.rule_row(db, vocabulary(db, user.organisation_id, version), rule)
 
 
 @router.put("/rules/{rule_id}")
-def edit_rule(db: DbSession, user: Editor, rule_id: uuid.UUID, body: RuleIn) -> RuleRow:
+def edit_rule(db: DbSession, user: Editor, rule_id: uuid.UUID, body: RuleIn) -> shapes.RuleRow:
     rule = _rule(db, user, rule_id)
     try:
         versions.edit_rule(db, user, rule, versions.spec_from(body), body.passage_id)
@@ -452,7 +245,7 @@ def edit_rule(db: DbSession, user: Editor, rule_id: uuid.UUID, body: RuleIn) -> 
         raise _conflict(exc) from None
     version = db.get_one(ConfigVersion, rule.version_id)
     db.commit()  # before answering, so the next read sees it
-    return _rule_out(db, vocabulary(db, user.organisation_id, version), rule)
+    return shapes.rule_row(db, vocabulary(db, user.organisation_id, version), rule)
 
 
 @router.delete("/rules/{rule_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -466,7 +259,9 @@ def remove_rule(db: DbSession, user: Editor, rule_id: uuid.UUID) -> None:
 
 
 @router.post("/rules/{rule_id}/decision")
-def decide_rule(db: DbSession, user: Editor, rule_id: uuid.UUID, body: DecisionIn) -> RuleRow:
+def decide_rule(
+    db: DbSession, user: Editor, rule_id: uuid.UUID, body: DecisionIn
+) -> shapes.RuleRow:
     """Confirm or reject one rule of a draft (or make it undecided again)."""
     rule = _rule(db, user, rule_id)
     try:
@@ -475,13 +270,13 @@ def decide_rule(db: DbSession, user: Editor, rule_id: uuid.UUID, body: DecisionI
         raise _conflict(exc) from None
     version = db.get_one(ConfigVersion, rule.version_id)
     db.commit()  # before answering, so the next read sees it
-    return _rule_out(db, vocabulary(db, user.organisation_id, version), rule)
+    return shapes.rule_row(db, vocabulary(db, user.organisation_id, version), rule)
 
 
 @router.post("/versions/{version_id}/decide-all")
 def decide_all(
     db: DbSession, user: Editor, version_id: uuid.UUID, body: DecideAllIn
-) -> VersionDetail:
+) -> shapes.VersionDetail:
     """Confirm or reject every undecided rule and note of a draft at once."""
     version = _version(db, user, version_id)
     try:
@@ -489,20 +284,12 @@ def decide_all(
     except versions.NotADraft as exc:
         raise _conflict(exc) from None
     db.commit()  # before answering, so the next read sees it
-    return _detail(db, version)
+    return shapes.version_detail(db, version)
 
 
 @router.get("/versions/{version_id}/notes")
 def list_notes(db: DbSession, user: Reader, version_id: uuid.UUID) -> list[NoteOut]:
-    version = _version(db, user, version_id)
-    return [
-        NoteOut.model_validate(n)
-        for n in db.scalars(
-            select(GuideNote)
-            .where(GuideNote.version_id == version.id)
-            .order_by(GuideNote.created_at)
-        )
-    ]
+    return shapes.notes(db, _version(db, user, version_id))
 
 
 @router.post("/notes/{note_id}/decision")
@@ -523,50 +310,12 @@ def get_catalogue(
     version_id: uuid.UUID | None = None,
     applies_to: RuleSubject | None = None,
     line: Line | None = None,
-) -> CatalogueOut:
+) -> shapes.CatalogueOut:
     """The fields a rule may test, with the comparisons each takes and its choices, for
     the rule form; with a version, also that draft's proposed fields. Given what a rule
     applies to (and its line), only the fields such a rule may test."""
     version = _version(db, user, version_id) if version_id else None
-    vocab = vocabulary(db, user.organisation_id, version)
-    out = []
-    for found in vocab.fields.values():
-        if applies_to is not None and vocab.field(applies_to, found.key, line) is None:
-            continue
-        comparisons = [
-            c
-            for c in (
-                "equals",
-                "is_not",
-                "is_one_of",
-                "is_not_one_of",
-                "greater_than",
-                "less_than",
-                "is_missing",
-            )
-            if found.takes(c)
-        ]
-        out.append(
-            CatalogueFieldOut(
-                key=found.key,
-                label=found.label,
-                kind=found.kind,
-                subjects=list(found.subjects),
-                lines=list(found.lines),
-                choices=list(found.choices),
-                comparisons=comparisons,
-                added=found.key in vocab.added,
-                active=vocab.is_active(found.key),
-                description=found.description,
-            )
-        )
-    return CatalogueOut(
-        fields=out,
-        industry_types=[
-            IndustryTypeOut.model_validate(i) for i in (vocab.industries or {}).values()
-        ],
-        endorsements=sorted(vocab.endorsements, key=lambda c: (len(c), c)),
-    )
+    return shapes.catalogue(db, user, version, applies_to, line)
 
 
 # -- submitting and approving ------------------------------------------------------------
@@ -575,7 +324,7 @@ def get_catalogue(
 @router.post("/versions/{version_id}/submit")
 def submit_version(
     db: DbSession, user: Editor, version_id: uuid.UUID, body: SubmitVersionIn
-) -> VersionDetail:
+) -> shapes.VersionDetail:
     """Send a draft for approval. Refused while anything in it is undecided."""
     version = _version(db, user, version_id)
     try:
@@ -583,13 +332,13 @@ def submit_version(
     except approval.ApprovalRefused as exc:
         raise _conflict(exc) from None
     db.commit()  # before answering, so the next read sees it
-    return _detail(db, version)
+    return shapes.version_detail(db, version)
 
 
 @router.post("/versions/{version_id}/approve")
 def approve_version(
     db: DbSession, user: Approver, version_id: uuid.UUID, body: ApprovalDecisionIn
-) -> VersionDetail:
+) -> shapes.VersionDetail:
     """Approve a submitted version: it becomes current. Not your own submission."""
     version = _version(db, user, version_id)
     try:
@@ -597,13 +346,13 @@ def approve_version(
     except approval.ApprovalRefused as exc:
         raise _conflict(exc) from None
     db.commit()  # before answering, so the next read sees it
-    return _detail(db, version)
+    return shapes.version_detail(db, version)
 
 
 @router.post("/versions/{version_id}/return")
 def return_version(
     db: DbSession, user: Approver, version_id: uuid.UUID, body: ApprovalDecisionIn
-) -> VersionDetail:
+) -> shapes.VersionDetail:
     """Return a submitted version with a comment: it is a draft again."""
     version = _version(db, user, version_id)
     try:
@@ -611,14 +360,14 @@ def return_version(
     except approval.ApprovalRefused as exc:
         raise _conflict(exc) from None
     db.commit()  # before answering, so the next read sees it
-    return _detail(db, version)
+    return shapes.version_detail(db, version)
 
 
 @router.get("/approvals")
-def list_waiting(db: DbSession, user: Approver) -> list[VersionDetail]:
+def list_waiting(db: DbSession, user: Approver) -> list[shapes.VersionDetail]:
     """What waits for approval, oldest first (contract section 3: `config:approve`). The
     owner sees a version's status in the view itself."""
-    return [_detail(db, v) for v in approval.waiting(db, user.organisation_id)]
+    return [shapes.version_detail(db, v) for v in approval.waiting(db, user.organisation_id)]
 
 
 # -- added fields --------------------------------------------------------------------------
@@ -626,12 +375,7 @@ def list_waiting(db: DbSession, user: Approver) -> list[VersionDetail]:
 
 @router.get("/fields")
 def list_fields(db: DbSession, user: Reader) -> list[CustomFieldOut]:
-    found = db.scalars(
-        select(CustomField)
-        .where(CustomField.organisation_id == user.organisation_id)
-        .order_by(CustomField.status, CustomField.label)
-    )
-    return [CustomFieldOut.model_validate(f) for f in found]
+    return shapes.fields(db, user)
 
 
 @router.post("/fields", status_code=status.HTTP_201_CREATED)
