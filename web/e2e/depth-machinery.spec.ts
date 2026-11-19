@@ -115,34 +115,41 @@ test("an action on a file that changed since it was opened is refused and reload
   const file = first.url();
   await activity(first).click();
 
-  // Someone else adds a note to the same file after it was opened.
+  // Someone else adds a note to the same file after it was opened. Wait for the API to
+  // have saved it: the words typed in the note box would match on screen before then.
   const second = await asPerson(browser, "Halima Osei");
   await second.goto(file);
   await activity(second).click();
   await second.getByLabel("Note").fill("Called the broker");
-  const secondSent = second.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/notes"));
-  await second.getByRole("button", { name: "Add note" }).click();
-  const secondVersion = (await secondSent).headers()["x-submission-version"];
-  await expect(second.getByText("Called the broker").first()).toBeVisible();
-
-  await first.getByLabel("Note").fill("Checked the loss runs");
-  const sent = first.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/notes"));
-  await first.getByRole("button", { name: "Add note" }).click();
-  // The note carries the version this screen was drawn from, which the other person's
-  // note has since moved past.
-  const header = (await sent).headers()["x-submission-version"];
-  expect(header, "the note sent the version the file was opened at").toBeDefined();
-  expect(Number(header), "the other person's note moved the version on").toBeLessThan(
-    Number(secondVersion) + 1,
+  const saved = second.waitForResponse(
+    (r) => r.request().method() === "POST" && r.url().endsWith("/notes"),
   );
+  await second.getByRole("button", { name: "Add note" }).click();
+  expect((await saved).status(), "the other person's note was saved").toBe(201);
+
+  // This screen was drawn before that note: its change is refused and the file reloads.
+  await first.getByLabel("Note").fill("Checked the loss runs");
+  const refused = first.waitForResponse(
+    (r) => r.request().method() === "POST" && r.url().endsWith("/notes"),
+  );
+  await first.getByRole("button", { name: "Add note" }).click();
+  const answer = await refused;
+  expect(answer.status()).toBe(409);
+  expect((await answer.json()).code).toBe("file_changed");
   await expect(
     first.getByText(
       "This file has changed since you opened it. It has been reloaded: check it and try again.",
     ).first(),
   ).toBeVisible();
-  // Reloaded: the other person's note is on screen now.
-  await expect(first.getByText("Called the broker").first()).toBeVisible();
+  // Reloaded: the other person's note is in the activity now, not only in a note box.
+  await expect(first.getByRole("listitem").filter({ hasText: "Called the broker" })).toBeVisible();
   // Tried again on the reloaded file, it goes through.
+  const again = first.waitForResponse(
+    (r) => r.request().method() === "POST" && r.url().endsWith("/notes"),
+  );
   await first.getByRole("button", { name: "Add note" }).click();
-  await expect(first.getByText("Checked the loss runs").first()).toBeVisible();
+  expect((await again).status()).toBe(201);
+  await expect(
+    first.getByRole("listitem").filter({ hasText: "Checked the loss runs" }),
+  ).toBeVisible();
 });
