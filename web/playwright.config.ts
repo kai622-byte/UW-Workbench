@@ -10,7 +10,9 @@ export default defineConfig({
   reporter: [["list"], ["html", { open: "never" }]],
   use: {
     baseURL: process.env.E2E_BASE_URL ?? "http://localhost:5173",
-    trace: "off",
+    // On the Azure twin, keep the trace of a test that failed its first try (a flaky one
+    // included), so what it sent and got back can be read afterwards.
+    trace: process.env.CI ? "retain-on-first-failure" : "off",
     screenshot: "only-on-failure",
     // An app that was asleep can take a while to answer its first request.
     navigationTimeout: 120_000,

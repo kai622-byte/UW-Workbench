@@ -129,12 +129,17 @@ jobs:
         run: pnpm test:e2e
         env:
           E2E_BASE_URL: ${{ steps.twin.outputs.url }}
+      # Kept after every run, not only a failed one: a test that failed and then passed on
+      # its retry leaves its first try's trace here.
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: always()
         with:
           name: playwright-report-azure
-          path: web/playwright-report/
+          path: |
+            web/playwright-report/
+            web/test-results/
           retention-days: 7
+          if-no-files-found: ignore
       # Signed in again: the first sign-in's token runs out after about ten minutes, and a
       # first start that seeds an empty database, then the tests, can take longer.
       - uses: azure/login@v2
