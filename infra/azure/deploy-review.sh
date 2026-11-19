@@ -261,7 +261,10 @@ write_spec() {
               { name: "AZURE_CLIENT_ID", value: $identityClientId },
               { name: "MODEL_MODE", value: "live" },
               { name: "INTAKE_RESUME_ON_START", value: "true" },
-              { name: "SAMPLE_INBOX_ON_FIRST_START", value: $sampleInbox }
+              { name: "SAMPLE_INBOX_ON_FIRST_START", value: $sampleInbox },
+              # A review link only: the administrator may move "today" forward (depth
+              # contract DP17). Never set anywhere else, so it is off at work.
+              { name: "ALLOW_SET_DATE", value: "true" }
             ] + (if $anthropicKey == "" then [] else [ { name: "ANTHROPIC_API_KEY", secretRef: "anthropic-api-key" } ] end)
               # The app only shows the mailbox and its last check; the job reads it.
               + (if $mailbox == "" then [] else [ { name: "INTAKE_MAILBOX", value: $mailbox } ] end))
@@ -342,7 +345,7 @@ gate_token() {
 check() {
   local base="$1" auth=() health="" status
   if [ -n "${2:-}" ]; then auth=(-H "Authorization: Bearer $2"); fi
-  for _ in $(seq 1 36); do
+  for _ in $(seq 1 "$CHECK_TRIES"); do
     health=$(curl -fsS -m 20 "${auth[@]}" "$base/api/health" 2>/dev/null || true)
     if [ -n "$health" ] && [ "$(jq -r '.database + "/" + .storage' <<<"$health" 2>/dev/null)" = "ok/ok" ]; then
       break
@@ -350,7 +353,7 @@ check() {
     sleep 10
   done
   if [ "$(jq -r '.database + "/" + .storage' <<<"${health:-"{}"}" 2>/dev/null)" != "ok/ok" ]; then
-    echo "$base didn't answer with a working database and storage within 6 minutes." >&2
+    echo "$base didn't answer with a working database and storage within $((CHECK_TRIES / 6)) minutes." >&2
     echo "Last answer: ${health:-none}" >&2
     az containerapp logs show -n "$APP" -g "$RG" --container api --tail 50 --format text >&2 || true
     return 1
@@ -364,6 +367,12 @@ check() {
   fi
   echo "$base answers, its database and storage work, and a demo account signs in."
 }
+
+# How long `check` waits: 6 minutes, or 25 on a first start (a new link or a test twin),
+# whose database is empty and is migrated and seeded before the API answers. The checks'
+# own requests keep the app awake meanwhile, so it is not put to sleep half seeded.
+CHECK_TRIES=36
+if [ "$FIRST" = true ] || [ "$TWIN" = true ]; then CHECK_TRIES=150; fi
 
 revision_url() {
   echo "https://$(az containerapp revision show -n "$APP" -g "$RG" --revision "$1" \
@@ -488,6 +497,53 @@ elif az rest --method get --uri "$JOB_URI" >/dev/null 2>&1; then
   # This link no longer watches the mailbox (another link does, or it was removed).
   az rest --method delete --uri "$JOB_URI" --only-show-errors >/dev/null
   echo "Stopped checking the mailbox from $APP."
+fi
+# The scheduled work (depth contract section 7): a job every hour runs the tick for each
+# organisation whose brief hour has come in its own time zone and has not yet run today,
+# so the brief is written once a day at 06:00 US Eastern whatever the season. Not on a
+# test twin, which lives only for its browser tests.
+TICK_JOB="uw-workbench-${LINK}-tick"
+TICK_URI="https://management.azure.com/subscriptions/$SUBSCRIPTION_ID/resourceGroups/$RG/providers/Microsoft.App/jobs/$TICK_JOB?$API_VERSION"
+if [ "$TWIN" = false ]; then
+  step "The daily brief: a job every hour, writing each brief once its hour has come"
+  jq -n \
+    --arg location "$LOCATION" --arg envId "$ENV_ID" --arg identity "$IDENTITY_ID" \
+    --arg identityClientId "$IDENTITY_CLIENT_ID" --arg registry "$REGISTRY" \
+    --arg apiImage "$API_IMAGE" --arg databaseUrl "$DATABASE_URL" \
+    --arg storageUrl "$STORAGE_URL" --arg documents "$DOCUMENTS" '
+  {
+    location: $location,
+    identity: { type: "UserAssigned", userAssignedIdentities: { ($identity): {} } },
+    properties: {
+      environmentId: $envId,
+      configuration: {
+        triggerType: "Schedule",
+        scheduleTriggerConfig: { cronExpression: "7 * * * *", parallelism: 1, replicaCompletionCount: 1 },
+        replicaTimeout: 1800,
+        replicaRetryLimit: 0,
+        registries: [ { server: $registry, identity: $identity } ],
+        secrets: [ { name: "database-url", value: $databaseUrl } ]
+      },
+      template: {
+        containers: [ {
+          name: "tick", image: $apiImage,
+          command: [ "python", "-m", "app.tick", "--if-due" ],
+          resources: { cpu: 0.25, memory: "0.5Gi" },
+          env: [
+            { name: "DATABASE_URL", secretRef: "database-url" },
+            { name: "AZURE_STORAGE_ACCOUNT_URL", value: $storageUrl },
+            { name: "AZURE_STORAGE_CONTAINER", value: $documents },
+            { name: "AZURE_CLIENT_ID", value: $identityClientId },
+            { name: "ALLOW_SET_DATE", value: "true" },
+            { name: "TICK_ON_SCHEDULE", value: "true" }
+          ]
+        } ]
+      }
+    }
+  }' >"$WORK/tick.json"
+  az rest --method put --uri "$TICK_URI" --body "@$WORK/tick.json" \
+    --headers "Content-Type=application/json" --only-show-errors >/dev/null
+  echo "Writing each brief once a day at its brief hour."
 fi
 if [ -n "${GITHUB_OUTPUT:-}" ]; then echo "url=$URL" >>"$GITHUB_OUTPUT"; fi
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ "$TWIN" = false ]; then

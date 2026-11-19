@@ -11,6 +11,7 @@ import { reasonAnchor, TriagePanel } from "./triage";
 
 const submission = {
   id: "s1",
+  version: 1,
   stage: "triaged",
   lines: ["general_liability", "excess"],
   score_state: "scored",

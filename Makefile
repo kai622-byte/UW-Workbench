@@ -5,7 +5,7 @@
 dotenv = $(shell sed -n 's/^$(1)=//p' .env 2>/dev/null | tail -1)
 API_PORT ?= $(or $(call dotenv,API_PORT),8000)
 WEB_PORT ?= $(or $(call dotenv,WEB_PORT),5173)
-.PHONY: help up down reset install services api web seed reseed inbox deliver poll eval eval-record lint typecheck test check fmt
+.PHONY: help up down reset install services api web seed reseed inbox deliver poll tick eval eval-record lint typecheck test check fmt
 
 help: ## List the commands
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
@@ -50,6 +50,9 @@ deliver: ## Post synthetic deliveries, one per line: make deliver KEY=wbk_... [U
 
 poll: ## Take in .eml files waiting in the local mailbox folder (.local/mailbox)
 	cd api && uv run python -m app.intake.poll
+
+tick: ## Run the scheduled work now for today: each person's brief
+	cd api && uv run python -m app.tick
 
 # -- extraction accuracy ----------------------------------------------------------
 

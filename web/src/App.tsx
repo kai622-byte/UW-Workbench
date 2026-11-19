@@ -6,14 +6,17 @@ import { ClearancePage } from "@/pages/Clearance";
 import { Notice } from "@/components/ui/marks";
 import { useAuth } from "@/lib/auth";
 import { ApprovalsPage } from "@/pages/Approvals";
+import { BriefPage } from "@/pages/Brief";
 import { CuoPage } from "@/pages/cuo";
 import { EmailPage } from "@/pages/Email";
+import { FeedbackPage } from "@/pages/Feedback";
 import { IngestionPage } from "@/pages/Ingestion";
 import { IntakePage } from "@/pages/Intake";
 import { PortfolioPage } from "@/pages/portfolio";
 import { ReviewPage } from "@/pages/Review";
 import { SignInPage } from "@/pages/SignIn";
 import { SubmissionPage } from "@/pages/submission";
+import { SuggestionsPage } from "@/pages/Suggestions";
 import { WorkQueuePage } from "@/pages/WorkQueue";
 
 export function App() {
@@ -24,21 +27,26 @@ export function App() {
   if (!user) {
     return <SignInPage />;
   }
+  // A role that reads no submissions (the technical lead's) starts on its brief.
+  const home = user.permissions.includes("submission:read") ? "/queue" : "/brief";
   return (
     <Routes>
       <Route element={<AppShell />}>
-        <Route index element={<Navigate to="/queue" replace />} />
-        <Route path="/queue" element={<WorkQueuePage />} />
-        <Route path="/intake" element={<IntakePage />} />
-        <Route path="/clearance" element={<ClearancePage />} />
-        <Route path="/intake/emails/:id" element={<EmailPage />} />
-        <Route path="/submissions/:id" element={<SubmissionPage />} />
-        <Route path="/submissions/:id/review" element={<ReviewPage />} />
+        <Route index element={<Navigate to={home} replace />} />
+        <Route path="/queue" element={<Gate permission="submission:read"><WorkQueuePage /></Gate>} />
+        <Route path="/brief" element={<BriefPage />} />
+        <Route path="/intake" element={<Gate permission="submission:read"><IntakePage /></Gate>} />
+        <Route path="/clearance" element={<Gate permission="submission:read"><ClearancePage /></Gate>} />
+        <Route path="/intake/emails/:id" element={<Gate permission="submission:read"><EmailPage /></Gate>} />
+        <Route path="/submissions/:id" element={<Gate permission="submission:read"><SubmissionPage /></Gate>} />
+        <Route path="/submissions/:id/review" element={<Gate permission="submission:read"><ReviewPage /></Gate>} />
+        <Route path="/feedback" element={<Gate permission={["feedback:read", "config:read"]}><FeedbackPage /></Gate>} />
+        <Route path="/suggestions" element={<Gate permission="suggestion:read"><SuggestionsPage /></Gate>} />
         <Route path="/cuo/:panel?" element={<Gate permission="config:read"><CuoPage /></Gate>} />
         <Route path="/approvals" element={<Gate permission="config:approve"><ApprovalsPage /></Gate>} />
         <Route path="/portfolio/:view?" element={<Gate permission="portfolio:read"><PortfolioPage /></Gate>} />
         <Route path="/ingestion" element={<Gate permission="ingestion:manage"><IngestionPage /></Gate>} />
-        <Route path="*" element={<Navigate to="/queue" replace />} />
+        <Route path="*" element={<Navigate to={home} replace />} />
       </Route>
     </Routes>
   );
@@ -46,18 +54,21 @@ export function App() {
 
 /**
  * A page opened by its address by someone whose roles do not open it: say so, rather
- * than wait on requests the API refuses. The API still enforces every permission.
+ * than wait on requests the API refuses. The API still enforces every permission. With
+ * several permissions, any one of them opens the page.
  */
-function Gate({ permission, children }: { permission: string; children: ReactNode }) {
+function Gate({ permission, children }: { permission: string | string[]; children: ReactNode }) {
   const { user } = useAuth();
-  if (user?.permissions.includes(permission)) return children;
+  const any = typeof permission === "string" ? [permission] : permission;
+  if (any.some((p) => user?.permissions.includes(p))) return children;
+  const readsSubmissions = user?.permissions.includes("submission:read");
   return (
     <div className="max-w-xl space-y-3">
       <Notice kind="held" role="alert">
         Your role does not open this page. Ask whoever manages access if you need it.
       </Notice>
-      <Link to="/queue" className="link">
-        Back to the work queue
+      <Link to={readsSubmissions ? "/queue" : "/brief"} className="link">
+        {readsSubmissions ? "Back to the work queue" : "Back to your brief"}
       </Link>
     </div>
   );

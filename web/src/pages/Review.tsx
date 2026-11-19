@@ -20,6 +20,7 @@ import {
 } from "@/lib/api";
 import { CONFIDENCE_HELP, lowNote, percent, SLOT_NAMES } from "@/lib/confidence";
 import { formatDateTime, formatValue, label } from "@/lib/format";
+import { useOpenFile } from "@/lib/open-file";
 import { attentionMark, findingMark, runMark } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
@@ -45,6 +46,7 @@ export function ReviewPage() {
   );
 
   const submission = useQuery({ queryKey: ["submission", id], queryFn: () => api.submission(id) });
+  useOpenFile(id, submission);
   // A run that differs from the one before the request means the reading has finished.
   const stillReading = (list: DocumentInfo[] | undefined) => {
     if (!waitingFor) return false;

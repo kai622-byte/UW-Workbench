@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppShell } from "@/components/AppShell";
 import { session, type Me, type ThemeChoice } from "@/lib/api";
 import { AuthProvider } from "@/lib/auth";
-import { resolveTheme, THEME_KEY, ThemeProvider } from "@/lib/theme";
+import { PALETTE_KEY, resolveTheme, THEME_KEY, ThemeProvider } from "@/lib/theme";
 
 const me: Me = {
   id: "u1",
@@ -19,13 +19,16 @@ const me: Me = {
   organisation: { id: "o1", name: "Quillfeather Insurance Company" },
   permissions: ["intake:manage"],
   theme: "dark",
+  palette: "ciel",
 };
 
 let saved: ThemeChoice[];
+let savedPalettes: string[];
 let deviceIsDark: boolean;
 
 beforeEach(() => {
   saved = [];
+  savedPalettes = [];
   deviceIsDark = false;
   session.set("test-token");
   delete document.documentElement.dataset.theme;
@@ -42,9 +45,10 @@ beforeEach(() => {
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(input), "http://localhost");
       if (url.pathname === "/api/me" && init?.method === "PATCH") {
-        const { theme } = JSON.parse(String(init.body)) as { theme: ThemeChoice };
-        saved.push(theme);
-        return new Response(JSON.stringify({ ...me, theme }), { status: 200 });
+        const changes = JSON.parse(String(init.body)) as { theme?: ThemeChoice; palette?: string };
+        if (changes.theme) saved.push(changes.theme);
+        if (changes.palette) savedPalettes.push(changes.palette);
+        return new Response(JSON.stringify({ ...me, ...changes }), { status: 200 });
       }
       if (url.pathname === "/api/me") return new Response(JSON.stringify(me), { status: 200 });
       return new Response(
@@ -91,6 +95,18 @@ describe("theme", () => {
     await waitFor(() => expect(saved).toEqual(["light"]));
     expect(document.documentElement.dataset.theme).toBe("light");
     expect(localStorage.getItem(THEME_KEY)).toBe("light");
+  });
+
+  it("takes the palette from the account, saves a new one there, and keeps the browser copy", async () => {
+    const user = userEvent.setup();
+    renderShell();
+    expect(await screen.findByLabelText("Palette")).toHaveValue("ciel");
+    await waitFor(() => expect(document.documentElement.dataset.palette).toBe("ciel"));
+    expect(localStorage.getItem(PALETTE_KEY)).toBe("ciel");
+    await user.selectOptions(screen.getByLabelText("Palette"), "Monochrome");
+    await waitFor(() => expect(savedPalettes).toEqual(["monochrome"]));
+    expect(document.documentElement.dataset.palette).toBeUndefined();
+    expect(localStorage.getItem(PALETTE_KEY)).toBe("monochrome");
   });
 
   it("matches the device when asked to", async () => {

@@ -21,6 +21,7 @@ make seed | make reseed     # migrate + seed if empty | wipe and seed again
 make api | make web         # run API / web app on the host
 make inbox                  # render sample broker emails to synth/out/inbox, to upload on the Intake page
 make poll                   # check the mailbox once: INTAKE_MAILBOX through Graph, else .local/mailbox
+make tick                   # run the scheduled work now for today (each person's brief)
 make eval                   # accuracy per field from recorded model responses (CI runs this)
 make eval-record            # same, calling the model for anything not recorded (needs ANTHROPIC_API_KEY)
 make check                  # lint + typecheck + test for Python and web (what CI runs)

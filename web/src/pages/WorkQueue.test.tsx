@@ -36,6 +36,7 @@ function row(n: number, overrides: Partial<SubmissionListItem> = {}): Submission
     effective_date: "2026-12-01",
     stage: "triaged",
     stage_label: "Triaged",
+    version: 1,
     stage_entered_at: new Date(Date.now() - 3 * 3_600_000).toISOString(),
     received_at: "2026-11-10T09:00:00Z",
     assigned_underwriter: null,

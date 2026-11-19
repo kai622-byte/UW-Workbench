@@ -30,6 +30,8 @@ export interface QueueTabCount {
 
 export interface SubmissionListItem {
   id: string;
+  /** The version guard's counter: rises with every change to the file (DP18). */
+  version: number;
   reference: string;
   insured: { id: string; legal_name: string };
   broker: { id: string; name: string };

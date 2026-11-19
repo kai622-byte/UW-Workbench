@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { api, type Me, type ThemeChoice } from "@/lib/api";
+import { api, type Me, type PaletteChoice, type ThemeChoice } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
 /*
@@ -59,6 +59,8 @@ function apply(choice: ThemeChoice) {
 interface ThemeState {
   choice: ThemeChoice;
   setChoice: (choice: ThemeChoice) => void;
+  palette: PaletteChoice;
+  setPalette: (palette: PaletteChoice) => void;
   error: Error | null;
 }
 
@@ -87,8 +89,22 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     return () => media?.removeEventListener("change", follow);
   }, [choice]);
 
+  // The palette, kept the same way: the account's wins once signed in.
+  const [localPalette, setLocalPalette] = useState<PaletteChoice>(storedPalette);
+  const [paletteFromAccount, setPaletteFromAccount] = useState(user?.palette);
+  if (user?.palette && user.palette !== paletteFromAccount) {
+    setPaletteFromAccount(user.palette);
+    setLocalPalette(user.palette);
+  }
+  const palette = user?.palette ?? localPalette;
+
+  useEffect(() => {
+    applyPalette(palette);
+    rememberPalette(palette);
+  }, [palette]);
+
   const save = useMutation({
-    mutationFn: (theme: ThemeChoice) => api.updateMe({ theme }),
+    mutationFn: (changes: { theme?: ThemeChoice; palette?: PaletteChoice }) => api.updateMe(changes),
     onSuccess: (me) => queryClient.setQueryData(["me"], me),
     // Put back what the account really holds.
     onError: () => void queryClient.invalidateQueries({ queryKey: ["me"] }),
@@ -100,14 +116,24 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       setLocal(next);
       if (!user) return;
       queryClient.setQueryData<Me | null>(["me"], (me) => (me ? { ...me, theme: next } : me));
-      mutate(next);
+      mutate({ theme: next });
+    },
+    [user, queryClient, mutate],
+  );
+
+  const setPalette = useCallback(
+    (next: PaletteChoice) => {
+      setLocalPalette(next);
+      if (!user) return;
+      queryClient.setQueryData<Me | null>(["me"], (me) => (me ? { ...me, palette: next } : me));
+      mutate({ palette: next });
     },
     [user, queryClient, mutate],
   );
 
   const value = useMemo(
-    () => ({ choice, setChoice, error: save.error }),
-    [choice, setChoice, save.error],
+    () => ({ choice, setChoice, palette, setPalette, error: save.error }),
+    [choice, setChoice, palette, setPalette, save.error],
   );
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
@@ -120,10 +146,11 @@ export function useTheme(): ThemeState {
 
 /*
  * The palette: monochrome, or Ciel (céruléen and sky, the owner's choice of 18 November
- * 2026). Kept in this browser; index.html applies it before the first paint.
+ * 2026). Saved on the account like the theme, and kept in this browser for the sign-in
+ * page; index.html applies the browser's copy before the first paint.
  */
 export const PALETTE_KEY = "uw-palette";
-export type PaletteChoice = "monochrome" | "ciel";
+export type { PaletteChoice };
 export const PALETTE_CHOICES: { value: PaletteChoice; label: string }[] = [
   { value: "monochrome", label: "Monochrome" },
   { value: "ciel", label: "Ciel (céruléen)" },
@@ -144,15 +171,15 @@ function applyPalette(choice: PaletteChoice) {
   else document.documentElement.dataset.palette = choice;
 }
 
+function rememberPalette(choice: PaletteChoice) {
+  try {
+    localStorage.setItem(PALETTE_KEY, choice);
+  } catch {
+    // storage blocked; the account still has it
+  }
+}
+
 export function usePalette(): [PaletteChoice, (next: PaletteChoice) => void] {
-  const [palette, setPalette] = useState<PaletteChoice>(storedPalette);
-  useEffect(() => {
-    applyPalette(palette);
-    try {
-      localStorage.setItem(PALETTE_KEY, palette);
-    } catch {
-      // storage blocked; it lasts until the page is left
-    }
-  }, [palette]);
+  const { palette, setPalette } = useTheme();
   return [palette, setPalette];
 }

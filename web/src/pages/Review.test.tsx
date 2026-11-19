@@ -240,6 +240,7 @@ beforeEach(() => {
           insured: { id: "i1", legal_name: "Acme Print LLC" },
           stage: "extracted",
           stage_label: "Extracted",
+          version: 1,
           attention: [
             {
               code: "insured_name_differs",

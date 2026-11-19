@@ -1,0 +1,132 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { AppShell } from "@/components/AppShell";
+import { FILE_CHANGED, openFile, post, session, type Me } from "@/lib/api";
+import { AuthProvider } from "@/lib/auth";
+import { ThemeProvider } from "@/lib/theme";
+
+const reader: Me = {
+  id: "u9",
+  name: "Wendy Example",
+  title: null,
+  email: "wendy@quillfeather.example",
+  roles: [{ key: "technical_lead", name: "Lead (from data)" }],
+  authority_limits: [],
+  organisation: { id: "o1", name: "Quillfeather Insurance Company" },
+  permissions: ["suggestion:give", "suggestion:read", "feedback:read"],
+};
+const underwriter: Me = {
+  ...reader,
+  roles: [{ key: "underwriter", name: "Underwriter (from data)" }],
+  permissions: ["submission:read", "suggestion:give"],
+};
+
+let me: Me;
+let brief: { written: boolean; opened_at: string | null };
+let requested: string[];
+
+beforeEach(() => {
+  requested = [];
+  brief = { written: true, opened_at: null };
+  session.set("test-token");
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
+  );
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input), "http://localhost").pathname;
+      requested.push(path);
+      if (path === "/api/me") return new Response(JSON.stringify(me));
+      if (path === "/api/brief") {
+        return new Response(
+          JSON.stringify({ for_date: "2026-11-20", items: [], written_at: null, earlier: [], ...brief }),
+        );
+      }
+      if (init?.method === "POST") {
+        return new Response(
+          JSON.stringify({
+            detail: "This file has changed since you opened it. It has been reloaded: check it and try again.",
+            code: FILE_CHANGED,
+            version: 3,
+          }),
+          { status: 409 },
+        );
+      }
+      return new Response(
+        JSON.stringify({ items: [], total: 0, page: 1, page_size: 50, needs_review: 0, tabs: [] }),
+      );
+    }),
+  );
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+function renderShell() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={["/brief"]}>
+        <AuthProvider>
+          <ThemeProvider>
+            <Routes>
+              <Route element={<AppShell />}>
+                <Route path="/brief" element={<p>Brief page</p>} />
+              </Route>
+            </Routes>
+          </ThemeProvider>
+        </AuthProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+describe("the shell", () => {
+  it("gives a role that reads no submissions only its brief, feedback and suggestions", async () => {
+    me = reader;
+    renderShell();
+    const nav = await screen.findByRole("navigation", { name: "Main" });
+    const names = within(nav)
+      .getAllByRole("link")
+      .map((link) => link.getAttribute("href"));
+    expect(names).toEqual(["/brief", "/feedback", "/suggestions"]);
+    expect(requested).not.toContain("/api/emails");
+    expect(screen.getByText("Lead (from data)")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Suggest" })).toBeInTheDocument();
+  });
+
+  it("puts the ochre dot on Brief while today's brief is written and unopened", async () => {
+    me = underwriter;
+    renderShell();
+    const link = await screen.findByRole("link", { name: /Brief/ });
+    await waitFor(() => expect(within(link).getByLabelText("1 waiting")).toBeInTheDocument());
+  });
+
+  it("has no dot once the brief is opened", async () => {
+    me = underwriter;
+    brief = { written: true, opened_at: "2026-11-20T12:00:00Z" };
+    renderShell();
+    const link = await screen.findByRole("link", { name: /Brief/ });
+    await waitFor(() => expect(requested).toContain("/api/brief"));
+    expect(within(link).queryByLabelText("1 waiting")).not.toBeInTheDocument();
+  });
+
+  it("says once, in the shell, that the file changed and was reloaded", async () => {
+    me = underwriter;
+    renderShell();
+    await screen.findByRole("navigation", { name: "Main" });
+    const close = openFile.open("s1");
+    openFile.saw("s1", 2);
+    await post("/submissions/s1/claim").catch(() => {});
+    const notice = await screen.findByRole("status");
+    expect(notice).toHaveTextContent(
+      "This file has changed since you opened it. It has been reloaded: check it and try again.",
+    );
+    expect(notice).toHaveAttribute("data-notice", "waiting");
+    close();
+  });
+});

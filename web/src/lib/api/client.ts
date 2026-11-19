@@ -13,6 +13,8 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** The API's code for a refusal it names, such as `file_changed`. */
+    readonly code: string | null = null,
   ) {
     super(message);
   }
@@ -37,15 +39,104 @@ export const session = {
   },
 };
 
+/*
+ * The version guard (depth contract DP18), kept here so no screen has to remember it.
+ * While a submission file is open (the file page or the review page is mounted), the
+ * client holds its id and the version its screen was drawn from, and sends that version
+ * with every changing request. When the API answers that the file has changed since,
+ * the shell says so once and every query is fetched again.
+ */
+export const VERSION_HEADER = "X-Submission-Version";
+export const FILE_CHANGED = "file_changed";
+export const FILE_CHANGED_MESSAGE =
+  "This file has changed since you opened it. It has been reloaded: check it and try again.";
+
+const CHANGING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+interface OpenFileState {
+  id: string;
+  /** The version to send; null while it is not known (no header is sent then). */
+  version: number | null;
+  /** The highest version seen: versions only rise, so an older answer never wins. */
+  seen: number;
+  token: number;
+}
+
+let opened: OpenFileState | null = null;
+let openings = 0;
+const changedListeners = new Set<(submissionId: string) => void>();
+const touchedListeners = new Set<(submissionId: string) => void>();
+
+export const openFile = {
+  /**
+   * A page showing submission `id` is mounted. Returns the function that closes it, which
+   * does nothing if another page has opened a file since (React mounts twice in StrictMode).
+   */
+  open(id: string): () => void {
+    const token = ++openings;
+    if (opened?.id !== id) opened = { id, version: null, seen: 0, token };
+    else opened.token = token;
+    return () => {
+      if (opened?.token === token) opened = null;
+    };
+  },
+  /** The open file's version as an answer gave it. */
+  saw(id: string, version: number) {
+    if (!opened || opened.id !== id || version < opened.seen) return;
+    opened.version = version;
+    opened.seen = version;
+  },
+  get current(): { id: string; version: number | null } | null {
+    return opened ? { id: opened.id, version: opened.version } : null;
+  },
+  /** Called when the API refused a change because the open file had changed. */
+  onChanged(listener: (submissionId: string) => void): () => void {
+    changedListeners.add(listener);
+    return () => changedListeners.delete(listener);
+  },
+  /**
+   * Called after a change went through whose answer did not carry the file's new
+   * version: the file should be fetched again so the next change sends the right one.
+   */
+  onTouched(listener: (submissionId: string) => void): () => void {
+    touchedListeners.add(listener);
+    return () => touchedListeners.delete(listener);
+  },
+};
+
+/** Takes the open file's version from an answer that is (or holds) that submission. */
+function noteVersion(body: unknown): boolean {
+  if (!opened || typeof body !== "object" || body === null) return false;
+  const candidates = [body, (body as { submission?: unknown }).submission];
+  for (const candidate of candidates) {
+    if (typeof candidate !== "object" || candidate === null) continue;
+    const { id, version } = candidate as { id?: unknown; version?: unknown };
+    if (id === opened.id && typeof version === "number") {
+      openFile.saw(opened.id, version);
+      return true;
+    }
+  }
+  return false;
+}
+
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (session.token) headers.set(SESSION_HEADER, session.token);
   if (typeof init.body === "string")
     headers.set("Content-Type", "application/json");
+  const changing = CHANGING.has((init.method ?? "GET").toUpperCase());
+  const file = opened;
+  if (changing && file?.version != null) headers.set(VERSION_HEADER, String(file.version));
   const response = await send(path, { ...init, headers });
   // 204 No Content (a deletion) has no body to read.
-  if (response.status === 204) return undefined as T;
-  return (await response.json()) as T;
+  const body = response.status === 204 ? undefined : ((await response.json()) as T);
+  const noted = noteVersion(body);
+  if (changing && file && opened?.id === file.id && !noted) {
+    // The change may have moved the file's version: send none until it is fetched again.
+    opened.version = null;
+    for (const listener of touchedListeners) listener(file.id);
+  }
+  return body as T;
 }
 
 /** Sends a request and returns the response, or throws what the API said went wrong. */
@@ -53,9 +144,13 @@ async function send(path: string, init: RequestInit): Promise<Response> {
   const response = await fetch(`/api${path}`, init);
   if (!response.ok) {
     let message = response.statusText;
+    let code: string | null = null;
+    let version: unknown = null;
     try {
-      const body = (await response.json()) as { detail?: unknown };
+      const body = (await response.json()) as { detail?: unknown; code?: unknown; version?: unknown };
       if (typeof body.detail === "string") message = body.detail;
+      if (typeof body.code === "string") code = body.code;
+      version = body.version;
     } catch {
       // not JSON; keep the status text
     }
@@ -63,9 +158,24 @@ async function send(path: string, init: RequestInit): Promise<Response> {
       session.clear();
       onUnauthorised?.();
     }
-    throw new ApiError(response.status, message);
+    if (response.status === 409 && code === FILE_CHANGED && opened) {
+      const id = opened.id;
+      if (typeof version === "number") openFile.saw(id, version);
+      for (const listener of changedListeners) listener(id);
+    }
+    throw new ApiError(response.status, message, code);
   }
   return response;
+}
+
+/**
+ * A note that a person read something (a submission file opened). It changes no
+ * submission, so the version guard neither sends the version nor fetches the file again.
+ */
+export async function postReading(path: string): Promise<void> {
+  const headers = new Headers();
+  if (session.token) headers.set(SESSION_HEADER, session.token);
+  await send(path, { method: "POST", headers });
 }
 
 /** A stored file, fetched with the session token (an <a href> could not send it). */

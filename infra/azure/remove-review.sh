@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Removes one review link: its app, database, document folder and mailbox job, and its
+# Removes one review link: its app, database, document folder, mailbox and tick jobs, and its
 # sign-in return address on the gate. For a lane, its test twin goes too.
 #
 #   infra/azure/remove-review.sh m2a-verify   # the throwaway twin the browser tests used
@@ -39,12 +39,14 @@ gone() {
 remove_one() {
   local app="uw-workbench-$1" db="uw_workbench_${1//-/_}" folder="documents-$1"
   local job_uri="https://management.azure.com/subscriptions/$SUBSCRIPTION_ID/resourceGroups/$RG/providers/Microsoft.App/jobs/$app-mailbox?api-version=2024-03-01"
+  local tick_uri="https://management.azure.com/subscriptions/$SUBSCRIPTION_ID/resourceGroups/$RG/providers/Microsoft.App/jobs/$app-tick?api-version=2024-03-01"
   local fqdn
   fqdn=$(az containerapp show -n "$app" -g "$RG" --query properties.configuration.ingress.fqdn \
     -o tsv --only-show-errors 2>/dev/null || true)
   # Each delete may find nothing to delete; what counts is the check after.
   az containerapp delete -n "$app" -g "$RG" --yes --only-show-errors 2>/dev/null || true
   az rest --method delete --uri "$job_uri" --only-show-errors >/dev/null 2>&1 || true
+  az rest --method delete --uri "$tick_uri" --only-show-errors >/dev/null 2>&1 || true
   az postgres flexible-server db delete -g "$RG" --server-name "$AZURE_POSTGRES_SERVER" \
     --name "$db" --yes --only-show-errors 2>/dev/null || true
   az storage container delete --account-name "$AZURE_STORAGE_ACCOUNT" --auth-mode login \
@@ -65,6 +67,7 @@ remove_one() {
     left=()
     gone az containerapp show -n "$app" -g "$RG" --only-show-errors || left+=("app $app")
     gone az rest --method get --uri "$job_uri" --only-show-errors || left+=("mailbox job $app-mailbox")
+    gone az rest --method get --uri "$tick_uri" --only-show-errors || left+=("tick job $app-tick")
     gone az postgres flexible-server db show -g "$RG" --server-name "$AZURE_POSTGRES_SERVER" \
       --name "$db" --only-show-errors || left+=("database $db")
     case "$(az storage container exists --account-name "$AZURE_STORAGE_ACCOUNT" --auth-mode login \
@@ -74,7 +77,7 @@ remove_one() {
       *) echo "Could not tell whether $folder is gone." >&2; exit 1 ;;
     esac
     if [ "${#left[@]}" -eq 0 ]; then
-      echo "Removed $app, its database, document folder and any mailbox job."
+      echo "Removed $app, its database, document folder and any mailbox and tick jobs."
       return 0
     fi
     sleep 10
