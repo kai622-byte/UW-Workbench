@@ -12,14 +12,24 @@ from __future__ import annotations
 import json
 import uuid
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any, Literal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.enums import Decision
-from app.models import ConfigVersion, GuideNote, IndustryType, Rule, SicMapping
+from app import activity
+from app.enums import Decision, RuleOrigin
+from app.models import (
+    ConfigVersion,
+    GuideNote,
+    GuidePassage,
+    IndustryType,
+    Rule,
+    SicMapping,
+    User,
+)
 
 Change = Literal["new", "changed", "carried"]
 
@@ -220,3 +230,57 @@ def mapping_changes(db: Session, version: ConfigVersion) -> list[CodeChange]:
             description = f"{old[1] or 'none'} → {new[1]}" if described else (new[1] or old[1])
             out.append(CodeChange(code, "changed", description, old[0], new[0]))
     return out
+
+
+def keep(db: Session, user: User, version: ConfigVersion, old: Rule) -> Rule:
+    """Keep a rule of the base version that the new guide no longer has, unchanged: a
+    confirmed copy in the draft, on the passage at the same place in the new guide."""
+    passage_id = None
+    if old.passage_id:
+        before = db.get(GuidePassage, old.passage_id)
+        if before is not None and before.locator:
+            passage_id = db.scalar(
+                select(GuidePassage.id)
+                .where(
+                    GuidePassage.version_id == version.id, GuidePassage.locator == before.locator
+                )
+                .limit(1)
+            )
+    ordinal = (
+        db.scalar(select(func.max(Rule.ordinal)).where(Rule.version_id == version.id)) or 0
+    ) + 1
+    rule = Rule(
+        id=uuid.uuid4(),
+        organisation_id=version.organisation_id,
+        version_id=version.id,
+        passage_id=passage_id,
+        ordinal=ordinal,
+        name=old.name,
+        rule_set=old.rule_set,
+        applies_to=old.applies_to,
+        line=old.line,
+        conditions=old.conditions,
+        outcome=old.outcome,
+        message=old.message,
+        points=old.points,
+        endorsement_id=old.endorsement_id,
+        origin=RuleOrigin.CARRIED,
+        carried_from_rule_id=old.id,
+        drafting={"change": "kept"},
+        decision=Decision.CONFIRMED,
+        decided_by_user_id=user.id,
+        decided_at=datetime.now(UTC),
+    )
+    db.add(rule)
+    db.flush()
+    activity.record(
+        db,
+        organisation_id=user.organisation_id,
+        action="rule.kept",
+        subject_type="rule",
+        subject_id=rule.id,
+        summary=f"Kept the rule {rule.name!r}, which the new guide no longer has",
+        user=user,
+        details={"version_id": str(version.id), "carried_from_rule_id": str(old.id)},
+    )
+    return rule
