@@ -1,0 +1,251 @@
+# The depth contract
+
+**Draft of 19 November 2026, for the owner's review. Nothing here is built, and no code starts until the owner has approved it.** Written at the start of Step 5 (plan section 11), after the demo. It does for the depth pass what `whole-path.md` did for the thin slice: it fixes the decisions, the permissions, the actions, and every new record and field before a lane starts.
+
+It adds to `whole-path.md` and replaces nothing in it unless a row below says so. Where the two differ on something this document names, this document is right. The same conventions hold: every table has `id`, a non-null `organisation_id` and timestamps; fixed vocabularies are text with a CHECK constraint; money is `Numeric(16, 2)`; every value a person or a source supplies has a fact beside it; "→" marks a foreign key. The workbench as demonstrated is kept as the tag `demo-2026-11-18`.
+
+The rule format (whole-path section 5, plan section 10) is **unchanged**. Conditions grouped with "any", a rule on a share of the records, a rule on growth between years and a rule on a ratio of two measures all wait for the owner's discussion inside the carrier (exposure research, decision E16).
+
+## 1. Decisions
+
+### Already decided by the owner, and written into this contract as decided
+
+| # | Decision | Where it was decided |
+|---|---|---|
+| D1 | Clearance rules, Part B: broker of record letters, the 90-day window, a clearance that lasts 60 days, escalation and revocation, scope per term, wholesale chains, clearance settings | whole-path section 10.3, B1 to B5, adopted as written |
+| D2 | Exposure: one `exposure` record for every line, earlier years, a list of vehicles by identification number, underlying policies with their premium as reported, a premium for each line of an outcome, class tables, a roof year, the rule fields | `docs/exposure-research.md` sections 6.1 to 6.6, decisions E1 to E18, adopted as written |
+| D3 | Unattended work: two outputs (the file and the daily brief), nothing sent to a broker, and the list of what it never does | plan design decisions 16 to 18 |
+| D4 | The playbook: a document of its own in versions, submitted by the CUO and approved by the head of the profit centre; a flag a model spots counts from the moment it is recorded, shown as not yet confirmed, once per passage, by the points set for a flag | plan design decision 19 |
+| D5 | Named insureds; premises added, corrected and removed by a person; grades as rule fields; `wildfire` as a hazard subject; the broker's office; suggestions; losses developed and trended with factors only the pricing actuary loads | plan Step 5, the owner's notes of 18 November 2026 |
+| D6 | A modelled likelihood to bind is a version, submitted and approved like the score settings, fitted at work, and never refits itself | plan Step 5 |
+| D7 | Every event is kept for operations analysis; what it shows informs people and changes no rule, weight or score by itself | plan Step 5, the owner's note of 18 November 2026 |
+| D8 | A loss run must be by line of business; one that is not is an error and the submission needs attention | built on 18 November 2026 (pull request #36) |
+| D9 | Ciel is a palette a person may choose | built on 18 November 2026 (pull request #37) |
+
+### Proposed as defaults, for the owner to approve or change
+
+The draft is written on these defaults. The questions the owner is asked are marked **Q** and listed again in section 10.
+
+| # | Decision | Default | The alternative |
+|---|---|---|---|
+| DP1 **Q1** | What "completed" means in the event record | Two words. A submission is **completed** when it is handed off ready for rating (the underwriter's own work is done) and **closed** when it ends: bound, lost, declined, withdrawn or blocked. Both times are kept | One time only, the ending |
+| DP2 **Q2** | The time an indication goes out | A person may record **the date** an indication went out, with no amount and no text: an event, not an outcome. The workbench still prices nothing and sends nothing, so design decisions 6 and 17 stand. The "Indication sent" mark of `docs/screens.md` section 12 becomes this date; the indication template and the attachment switch stay "Not available yet" | Leave it out until the system of record supplies it |
+| DP3 **Q2** | The time a quote goes out | The quoted outcome's date, as today, entered by a person or the outcome import. An outcome may also carry a time of day where the source gives one | Dates only |
+| DP4 **Q3** | Events about people | Recorded: every action a person takes, and each time a person opens a submission file. Not recorded: time spent on a screen, scrolling, idle time. The operations views show times by stage, line, broker and team; a view by named person is open to the roles that read the portfolio's "Over time" by underwriter today | Record time on screen; or record no opens at all |
+| DP5 | Where events are kept | One new append-only record, `event`, written by `app.activity.record` in the same transaction as the activity log entry, from a fixed list of event kinds. The activity log stays the record for people to read; `event` is the record to count from. Nothing else writes it | Count from `activity_event` directly; its `action` and `details` were not designed to be counted |
+| DP6 **Q4** | Sanctions screening | A new outside source, `sanctions`, a synthetic stand-in at home. It screens the first named insured and every named insured when the submission is cleared, and again when a name changes. A possible match is an outside finding and a held attention item; a person with `clearance:resolve` marks it "not a match" or "confirmed match", with a reason. While a possible match is open the hand-off is not offered. Nothing is blocked or declined automatically | Screen at intake; or block automatically on a match |
+| DP7 **Q5** | Assignment rules | A short ordered list the underwriting manager keeps: line, segment, industry type, state and broker (any may be left open), giving one underwriter or a team taken in turn. The first rule that matches assigns an unassigned submission when it is triaged, and the file says which rule. A manager can always reassign. Changes are logged, without approval. Assigning is not a stage change | Suggest an underwriter and let a manager press assign |
+| DP8 **Q6** | The outcome import | A file in the workbench's own published layout (one row per outcome: the submission's reference, or the insured's name with the effective date; the kind; the date; the premium; a premium for each line; the date an indication went out). Rows that match no submission, or more than one, are listed for a person and nothing is guessed. The CRM's own export is mapped to this layout at work | Wait for the CRM's layout |
+| DP9 **Q7** | A quote that never got an outcome | After a number of days the CUO sets (90), the tick lists it in the brief of its underwriter as "quoted, no outcome". A person closes it. The tick ends nothing, by design decision 18 | The tick ends it as lost |
+| DP10 **Q8** | Removing one line from a submission | Built now (whole-path P3 left it for depth): a person with `triage:decide` drops a line with a reason. The line stays on the file, marked dropped, and leaves the tier, the score, the missing list and the hand-off | Leave it out again |
+| DP11 **Q9** | Violent crime grades | Two new crime subjects, `robbery` and `assault` | One subject, `violent_crime` |
+| DP12 | A removal is a mark, not a deletion | A premises, a building, an exposure row, an earlier year, an underlying policy, a vehicle and a named insured can each be removed by a person with a reason. The row stays, marked removed, shown struck through, and leaves every total and every rule, as an excluded claim does today | Delete the row |
+| DP13 | The factor table | Loaded by the pricing actuary alone (new permission `factors:load`), in numbered loads, logged without approval: it moves no score. Others read it. It never feeds a premium (design decision 6) | Approval by the head of the profit centre |
+| DP14 | The record of what was known at the quote | Written by code when a quoted outcome is recorded. For an imported or historic outcome it is written from the file as it then stands and marked "reconstructed", so a model fitted later can leave those out | Only from the day this is built |
+| DP15 | Where the likelihood model is fitted | At work. This contract builds the records, the load of a fitted model as a draft version, and the scoring from it. At home a model fitted on the synthetic history proves only that the plumbing works and is labelled synthetic | Fit at home too |
+| DP16 **Q10** | The brief | One per person per working day, written by the tick at 06:00 in the organisation's time zone, which becomes a setting (America/New_York at home). Read on a Brief page; no email, no pop-up (design decision 16) | Another hour; one per week |
+| DP17 | The settable date | On a review link only, switched on by a setting with an off default, the administrator sets "today" for the organisation. Every clock, window and the tick read it through one function, `app.clock.today`. It can only move forward. Never available at work | Run the tick with a date argument only |
+| DP18 | The version guard | A submission carries a counter that rises with every change to it or to its records. Every action sends the counter the screen was drawn from; when it has moved, the action is refused with "this file has changed since you opened it" and the screen reloads. Reading is never refused | Compare timestamps |
+| DP19 | The palette is saved on the account | `app_user.palette`, beside the theme | Keep it in the browser |
+| DP20 | The model's classification of a document is kept | When a person changes a document's type, the model's own answer stays on the record beside the person's choice, and the screen asks before reading the document again | As today: overwritten |
+| DP21 **Q11** | Who reads suggestions | The person reads their own; the roles with `config:read` read all of them, beside Feedback | Everyone reads all |
+| DP22 **Q12** | The order of the build | Three contract parts on Opus, then the lanes in the plan's order (section 9). The first part is the machinery everything else stands on: the event record, the waiting-on record, the tick, the version guard, the settable date and the long page | The owner names what comes first |
+
+## 2. Roles and permissions
+
+No new role. New permissions, declared by the contract's code; a lane adds none.
+
+| Permission | Allows | UW | UA | MGR | ACT | ADM | CUO | HPC |
+|---|---|---|---|---|---|---|---|---|
+| `clearance:revoke` | Revoke an escalated clearance (D1, B2) | | | | | | yes | yes |
+| `factors:load` | Load the development and trend factors | | | | yes | | | |
+| `assignment:manage` | Keep the assignment rules | | | yes | | | | |
+| `outcome:import` | Load an outcome import; settle its unmatched rows | | | yes | | | yes | |
+| `suggestion:give` | Write a suggestion | yes | yes | yes | yes | yes | yes | yes |
+| `operations:read` | The operations views over the event record | | | yes | yes | | yes | yes |
+| `clock:set` | Set "today" on a review link (DP17) | | | | | yes | | |
+
+Used as they are: `config:edit` and `config:approve` for a playbook version and a likelihood model version; `config:edit` for a class table, the clearance settings and the tick's day counts; `clearance:resolve` for a broker of record letter, an escalation and a sanctions match; `fact:review` for every add, correct and remove of DP12; `triage:decide` for dropping a line; `outcome:record` for the date of an indication; `config:read` for reading suggestions, replays and the calibration memo. A person reads their own brief with a session alone.
+
+## 3. Actions
+
+On a submission (each appears in `allowed_actions`, takes the version counter of DP18, and is logged):
+
+| Action | Label | While | Permission | Lane |
+|---|---|---|---|---|
+| `record_letter`, `reject_letter`, `record_rescission` | Record a broker of record letter; reject it; record a rescinding letter | extracted to in review | `clearance:resolve` | clearance |
+| `escalate_clearance` | Escalate a clearance kept alive without substance, with a reason | cleared to in review | `clearance:resolve` | clearance |
+| `revoke_clearance` | Revoke an escalated clearance, with a reason | escalated | `clearance:revoke` | clearance |
+| `resolve_sanctions_match` | Not a match, or confirmed match, with a reason | extracted to in review | `clearance:resolve` | clearance |
+| `drop_line`, `restore_line` | Drop a line with a reason; restore it | triaged, in review | `triage:decide` | triage |
+| `confirm_flag`, `dismiss_flag` | Confirm a flag a model spotted; dismiss it with a reason | triaged, in review | `fact:review` | appetite guide |
+| `add_row`, `remove_row`, `restore_row` | Add, remove (with a reason) or restore a premises, a building, an exposure row, an earlier year, an underlying policy, a vehicle or a named insured. One action each way, naming the kind of record | extracted to in review | `fact:review` | risk; property for premises and buildings |
+| `set_waiting_on` | Say who the file waits on, for what, and by when; clear it | extracted to ready for rating | `submission:note` | risk |
+| `copy_draft` | Write a draft for the broker from a template, and mark it copied | extracted to ready for rating | `submission:note` | risk |
+| `record_indication` | Record the date an indication went out (DP2) | ready for rating | `outcome:record` | hand-off |
+| `assign` (existing) | Now also done by an assignment rule, named in the log | triaged | (system) | triage |
+
+Not on a submission:
+
+| Action | Permission | Lane |
+|---|---|---|
+| Upload a playbook; decide its passages, rules and flags to look for; submit; approve or return | `config:edit`; `config:approve` | appetite guide |
+| Load a class table | `config:edit` | risk |
+| Change the clearance settings and the tick's day counts | `config:edit` | clearance |
+| Load the factor table; read it | `factors:load`; whoever reads a file | risk |
+| Keep the assignment rules | `assignment:manage` | triage |
+| Load an outcome import; settle unmatched rows | `outcome:import` | hand-off |
+| Load a fitted likelihood model as a draft; submit; approve | `config:edit`; `config:approve` | triage |
+| Run a replay of a version over the open book or the closed history; read it | `config:edit`; `config:read` | triage |
+| Write a suggestion; confirm its wording; read suggestions | `suggestion:give`; `config:read` | the contract's code |
+| Read your brief | signed in | the contract's code |
+| Read the operations views | `operations:read` | portfolio |
+| Set "today" | `clock:set` | the contract's code |
+
+## 4. Data dictionary
+
+### 4.1 Changes to records that exist
+
+| Record | Change |
+|---|---|
+| `organisation` | `timezone` (text, default America/New_York). `today_override` (a date, empty at work; DP17) |
+| `app_user` | `palette` (`monochrome`, `ciel`; default monochrome) |
+| `submission` | `version` (a counter, DP18). `completed_at` and `closed_at` (DP1; set by `move_stage`, never by hand). `office_id` → broker_office. `retail_broker_id` → broker. `cleared_until` and the escalation and revocation fields of whole-path B2. `dropped_lines` (JSON: line, reason, who, when; DP10). `waiting_on_broker_since` and `waiting_reason` are replaced by the `waiting_on` record; the migration carries them over |
+| `broker` | `kind` (`retailer`, `wholesaler`; default retailer) |
+| `producer` | `office_id` → broker_office |
+| `document` | `DocumentType` gains `named_insured_schedule`, `vehicle_schedule`, `broker_of_record_letter`. `classified_as` and `type_set_by_user_id` → (DP20) |
+| `outcome` | `occurred_at` (a time, may be empty; DP3). `import_id` → outcome_import. `OutcomeSource` gains `system_of_record`. Line premiums as D2 |
+| `outside_data_result` | `source` gains `sanctions` |
+| `outside_finding` | `kind` gains `sanctions_match`. `named_insured_id` →. `resolution` (`not_a_match`, `confirmed_match`), `resolved_by_user_id` →, `resolved_at`, `resolution_reason` |
+| `location_grade` | `subject` gains `wildfire`, `robbery`, `assault` |
+| `loss_period` | `valuation_date` (the date the loss run values its claims at; may be empty, and then the developed view says so) |
+| `config_version` | `kind` gains `playbook` and `bind_model` |
+| `rule_evaluation` | `kind` gains `playbook_rules` |
+| `score` | `playbook_version_id` →, `bind_model_version_id` → (both may be empty). `factors` names the playbook flags counted, each once per passage, and says for each spotted flag whether a person has confirmed it |
+| `clearance_finding` | `kind` gains `too_early`, `second_wholesaler` |
+| `location`, `building`, `vehicle_group` | `removed_at`, `removed_by_user_id` →, `removed_reason` (DP12). `building.roof_year` and the `vehicle_group` fields as D2 |
+| `liability_exposure` | Becomes `exposure` (D2) |
+| `decision_basis` | `decision` gains `line_dropped` |
+
+### 4.2 New records
+
+**Time and the brief**
+
+| Record | Fields | Notes |
+|---|---|---|
+| `event` | `kind`; `occurred_at`; `submission_id` → (may be empty); `line` (may be empty); `actor_type` (`person`, `system`, `model`, `import`); `actor_user_id` →; `stage_from`; `stage_to`; `subject_type`; `subject_id`; `measures` (JSON, a fixed set of keys for each kind); `activity_event_id` → | Append-only by a database trigger, like the activity log. Written only by `app.activity.record`. The kinds are section 5. `occurred_at` is when it happened, which for an import is the time the file reports |
+| `waiting_on` | `submission_id` →; `party` (`broker`, `underwriter`, `manager`, `configuration_owner`, `outside_source`); `thing`; `due_on`; `since`; `set_by_user_id` → (empty when the system set it); `ended_at`; `ended_by` (`reply`, `delivery`, `person`, `tick`) | For each open submission at most one row that has not ended: one party, one thing, one date |
+| `ask_item` | `submission_id` →; `kind` (`document`, `field`, `loss_run_year`, `loss_run_by_line`, `named_insureds`); `label`; `field`; `line`; `asked_on`; `received_on`; `received_by` (`email`, `delivery`, `person`) | The list of what is missing, worked out by code, as it was asked for. An item is ticked off when what it names arrives |
+| `draft` | `submission_id` →; `template` (`missing_information`, `missing_loss_runs`, `missing_named_insureds`, `follow_up`, `decline`); `body`; `items` (JSON: the ask items it names); `written_by` (`code`, `model`); `model`; `prompt_version`; `created_by_user_id` →; `copied_at` | Text for a person to copy. There is no sent time, because nothing is sent. A draft a model worded sits inside "Written by AI"; a decline draft states only the reason the person logged |
+| `brief` | `user_id` →; `for_date`; `items` (JSON: each names a submission, what changed or what is due, and where it came from); `written_at`; `opened_at` | One per person and day. The only notification channel |
+| `tick_run` | `as_of`; `started_at`; `finished_at`; `status`; `jobs` (JSON: what each job did, in counts) | One run of the scheduled work. Safe to run again for the same day |
+| `tick_settings` | `quote_no_outcome_days` (90); `follow_up_days` (7); `brief_hour` (6); `changed_by_user_id` → | The numbers of unattended work, changed by the CUO, logged without approval |
+
+**Clearance** (whole-path section 10.3, as written): `broker_of_record_letter`, `clearance_settings`.
+
+**Exposure** (exposure research section 6.2, as written): `exposure`, `exposure_period`, `vehicle`, `underlying_policy`, `outcome_line_premium`, `class_table`, `class_row`. Each of the first four also takes the removal mark of DP12.
+
+**The insured and the broker**
+
+| Record | Fields | Notes |
+|---|---|---|
+| `named_insured` | `submission_id` →; `name`; `relation` (`first_named`, `subsidiary`, `affiliate`, `parent`, `joint_venture`, `trading_name`, `other`); `relation_note`; `operations`; `state`; `tax_id` (may be empty); `under_named_insured_id` →; the removal mark | Every organisation the submission asks to cover. Exactly one `first_named`, which is the insured |
+| `broker_office` | `broker_id` →; `name`; `city`; `state` | Between broker and producer. A submission's office is read from the producer's, or entered |
+| `assignment_rule` | `ordinal`; `line`; `industry_segment`; `industry_type_key`; `state`; `broker_id` → (each may be empty, meaning any); `assign_to_user_id` → or `team` (JSON list of users, taken in turn); `active`; `changed_by_user_id` → | DP7 |
+
+**The playbook**
+
+| Record | Fields | Notes |
+|---|---|---|
+| (reused) `guide_document`, `guide_passage`, `rule`, `guide_note`, `config_thread`, `config_message` | under a version of kind `playbook` | A playbook rule returns `flag` or `comment` only. A passage that needs reading is kept as a "look for" (a `guide_note` with `origin` `look_for`), which the model reads submissions against |
+| `spotted_flag` | `submission_id` →; `version_id` →; `passage_id` →; `document_id` → or `outside_finding_id` →; `page`; `quote`; `evidence` (as for a fact); `statement`; `model`; `prompt_version`; `status` (`recorded`, `confirmed`, `dismissed`); `decided_by_user_id` →; `decided_at`; `reason`; `is_current` | A reading, checked by code like any other: a quote that is not on its page is kept, marked "source not found", and does not count. A dismissed flag moves nothing |
+
+**Losses developed and trended**
+
+| Record | Fields | Notes |
+|---|---|---|
+| `factor_load` | `number`; `filename`; `sha256`; `loaded_by_user_id` →; `note`; `row_count`; `is_current` | DP13 |
+| `factor_row` | `load_id` →; `line`; `kind` (`development`, `loss_trend`, `exposure_trend`); `maturity_months` (development); `measure` (exposure trend); `factor` (development) or `annual_rate` (trend) | A lookup. The developed view is worked out on screen from it and names the load |
+
+**Outcomes and the likelihood to bind**
+
+| Record | Fields | Notes |
+|---|---|---|
+| `outcome_import` | `filename`; `storage_key`; `sha256`; `loaded_by_user_id` →; `row_count`; `matched`; `unmatched` (JSON, for a person to settle); `status` | The file as received, stored once |
+| `quote_snapshot` | `submission_id` →; `outcome_id` →; `taken_at`; `known` (JSON: the broker, office, lines, industry type, tier, score and its factors, days to the effective date, counts of claims, the versions in force); `reconstructed` (yes/no) | DP14. What a model learns from |
+| `bind_model` | `version_id` → (one per version); `kind` (`adjusted_ratio`, `fitted`); `inputs` (JSON: the fields it reads); `coefficients` (JSON); `fitted_on` (JSON: how many outcomes, from when to when, and whether synthetic); `filename`; `sha256` | The current approved version gives the likelihood. With none, section 9b's adjusted ratio stands |
+| `replay_run`, `replay_result` | run: `requested_by_user_id` →; the versions replayed; `scope`; `ran_at`; `status`; counts. result: `run_id` →; `submission_id` →; `state`; `value`; `tier`; `factors` | A version run over the open book or the closed history. Never current, and it changes no score |
+| `calibration_memo` | `for_week`; `sections` (JSON, each figure with the outcomes behind it); `written_at` | Written by the tick each week. It reports; it changes no points and no weights |
+
+**People**
+
+| Record | Fields | Notes |
+|---|---|---|
+| `suggestion` | `user_id` →; `screen`; `said`; `restated`; `subject`; `model`; `prompt_version`; `status` (`drafted`, `kept`, `withdrawn`); `kept_at` | Kept only once the person confirms the wording. Nothing acts on one |
+
+### 4.3 The field schema
+
+Beside the paths of exposure research 6.3: `named_insureds[i].name`, `.relation`, `.operations`, `.state`, `.tax_id` (built-in reader from a schedule of named insureds and the email; delivery; a person); `broker.office` and `broker.retailer` (reader, delivery, a person); `loss_periods[i].valuation_date`; `sov.buildings[i].roof_year`. The published shape of a delivery gains the same paths, and every new reader prompt has its own version.
+
+### 4.4 The fields a rule can test
+
+As exposure research 6.5, and: a location's grades, one field per subject (`grade_flood` … `grade_assault`); a named insured (new: `relation`, `state`); the submission gains `named_insured_count`, `office`, `broker_kind`. Every held field of a record a rule can apply to is a rule field, premiums excepted (E18).
+
+## 5. The event record
+
+One row per thing that happened. The kinds, fixed in `app/enums.py`:
+
+- **Arriving:** `email_received`, `delivery_received`, `document_received`, `document_read`, `submission_opened` (the record made), `extracted`.
+- **Clearance:** `clearance_flag_opened`, `clearance_flag_resolved`, `cleared`, `clearance_lapsed`, `clearance_revoked`, `sanctions_screened`.
+- **Triage:** `triaged`, `scored`, `assigned`, `line_dropped`, `moved_to_review`, `declined`, `withdrawn`, `blocked`.
+- **Review:** `waiting_started`, `waiting_ended`, `draft_copied`, `ask_item_received`, `summary_written`, `value_confirmed`, `value_corrected`, `flag_spotted`, `flag_decided`.
+- **Hand-off and after:** `completed` (handed off ready for rating), `indication_sent`, `quoted`, `bound`, `lost`.
+- **People:** `file_opened` (DP4).
+- **Configuration:** `version_submitted`, `version_approved`, `table_loaded`.
+
+Worked out from it and never stored, as one database view per question so the figures are the same on every screen: for each submission the first time of each milestone and the working time between them (received to extracted, to cleared, to triaged, to review, to completed, to quoted, to closed; time waiting on the broker taken out and shown apart); by line, industry type, tier, broker, office, team and month. The quote ratio and bind ratio are the portfolio's, counted as section 9b counts them. Every figure opens the submissions behind it.
+
+The seeded history carries only the times the synthetic import would: received, quoted and the ending. Its other times are unknown and shown so.
+
+## 6. The score
+
+Unchanged in structure (the owner expects to revisit it after discussion at the carrier). Three additions: a playbook flag takes the flag's points, once per playbook passage; a dropped line leaves the tier and the score; when a `bind_model` version is approved, the likelihood factor comes from it in place of the adjusted ratio, capped as before, and the score names the version.
+
+## 7. What unattended work does
+
+The tick runs once a day and after `clock:set`. Its jobs, each safe to run again: open the clearance window for submissions held as too early; lapse clearances past `cleared_until`; make a broker of record letter effective when its rescission days have passed; list quotes with no outcome (DP9); write follow-up drafts for asks past `follow_up_days`; refresh rule results, scores and summaries marked stale by a changed fact; write each person's brief; weekly, the appetite replay over the open book and the calibration memo. It never declines, moves a stage, confirms a fact, sends anything or changes a point or a weight.
+
+## 8. Synthetic inputs
+
+Generator 0.6.0, deterministic as before: offices under every broker, two wholesalers and the planted wholesale cases; named insureds with a schedule on a third of submissions; a schedule of vehicles on commercial auto; everything of exposure research 6.9; valuation dates on loss runs; a playbook the owner writes (two or three pages, invented) with its expected flags; one planted document that a "look for" should find; a sanctions stand-in list with one planted near match; a factor table labelled synthetic; an outcome import file for the closed history, which takes the place of the seed's hand-built history step; times of day on the seeded events. Needed from the owner: the invented playbook. Nothing else.
+
+## 9. The build
+
+Contract code, on Opus, in three parts, each reviewed by Codex and each with its migrations numbered in sequence from 0010:
+
+1. **The machinery:** vocabularies, permissions, `event` and its writer, `waiting_on`, the tick and `tick_settings`, the version guard, `app.clock`, the palette on the account, the Brief page, suggestions.
+2. **The submission file as one long page,** with several files open as tabs (`docs/screens.md` section 12), and the document type fix of DP20.
+3. **Records and the synthetic world:** every other record of section 4, the field schema, the rule catalogue, generator 0.6.0, the seed.
+
+Then one lane per stage, in the plan's order, at most three open: **triage** (assignment rules, dropping a line, the likelihood model, replays, the triage design assistant), **appetite guide** (the playbook and its flags), **clearance** (Part B, sanctions), **risk** (exposure, named insureds, developed and trended losses, waiting on, the prepared ask and drafts), **property** (premises actions, roof year, new grades, grades in rules), **hand-off** (the outcome import, line premiums, the date of an indication, the snapshot at the quote), **portfolio** (the owner's portfolio notes, exposure views, premium as reported, the operations views). Work orders are written after this contract is approved.
+
+Not in this contract: the rule format; the structure of the score; loss ratio; the bureaus' class tables; anything that rates, prices or sends.
+
+## 10. Questions for the owner
+
+Each has a default above; "as proposed" to all of them is a complete answer.
+
+1. **Completed** (DP1): is "completed" the hand-off, with "closed" for the ending?
+2. **Indication and quote times** (DP2, DP3): may a person record the date an indication went out, with no amount? It makes one of the three "Not available yet" controls real, as a date only.
+3. **People in the data** (DP4): record each opening of a file, and no time on screen? And who may see figures by named underwriter?
+4. **Sanctions** (DP6): screen at clearance, a person resolves each possible match, and no hand-off while one is open?
+5. **Assignment** (DP7): do the rules assign by themselves at triage, or only suggest?
+6. **The outcome import** (DP8): our own layout now, mapped to the CRM's export at work?
+7. **A quote with no outcome** (DP9): listed in the brief after 90 days for a person to close, or closed by the workbench?
+8. **Dropping a line** (DP10): build it now?
+9. **Violent crime** (DP11): robbery and assault, or one grade?
+10. **The brief** (DP16): each working day at 06:00, in which time zone?
+11. **Suggestions** (DP21): read by the CUO view's readers, or by everyone?
+12. **Order** (DP22): is the machinery first right, or is something else more urgent after the demo?
+
+Still open from amendment 1: the rescission window (5 business days stands) and a holiday calendar (none stands).
