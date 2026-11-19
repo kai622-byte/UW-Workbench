@@ -41,6 +41,16 @@ def listed(db: Session, organisation_id: uuid.UUID, year: int | None) -> list[Po
     )
 
 
+def get(db: Session, organisation_id: uuid.UUID, target_id: uuid.UUID) -> PortfolioTarget | None:
+    """The organisation's target with this id, or None."""
+    return db.scalar(
+        select(PortfolioTarget).where(
+            PortfolioTarget.id == target_id,
+            PortfolioTarget.organisation_id == organisation_id,
+        )
+    )
+
+
 def label(db: Session, organisation_id: uuid.UUID, dimension: TargetDimension, key: str) -> str:
     """What the target is for, in words; raises TargetError for a key nothing has."""
     if dimension == TargetDimension.LINE:
