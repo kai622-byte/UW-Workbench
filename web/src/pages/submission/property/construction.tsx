@@ -1,0 +1,110 @@
+/** The Construction and protection topic. */
+
+import { useQuery } from "@tanstack/react-query";
+
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { BarChart, type BarDatum } from "@/components/ui/chart";
+import { Failed, Loading, Unknown } from "@/components/ui/states";
+import { type Bucket, type Sprinklered } from "@/lib/api";
+import { formatNumber, label, plural } from "@/lib/format";
+
+import { Field, type PanelProps } from "../shared";
+import { SPRINKLERED_WORD, sumText, shortSum, constructionQuery } from "./common";
+
+// -- construction, occupancy and protection ----------------------------------------------------
+
+function bucketWord(dimension: string, key: string): string {
+  if (key === "unknown") return "Unknown";
+  if (dimension === "construction") return label(key).replace(/^./, (c) => c.toUpperCase());
+  if (dimension === "protection_class") return `Class ${key}`;
+  if (dimension === "sprinklered") return SPRINKLERED_WORD[key as Sprinklered] ?? key;
+  return key;
+}
+
+function Distribution({ title, dimension, buckets }: { title: string; dimension: string; buckets: Bucket[] }) {
+  const data: BarDatum[] = buckets.map((b) => ({
+    key: b.key,
+    label: bucketWord(dimension, b.key),
+    value: b.count,
+    display: `${b.count} · ${shortSum(b.value)}`,
+    slot: b.key === "unknown" ? null : 1,
+    unknown: b.key === "unknown",
+    detail: `${plural(b.count, "building")}, insured value ${sumText(b.value)}`,
+  }));
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{title}</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-2">
+        {data.length === 0 ? (
+          <p className="text-muted-foreground">No buildings.</p>
+        ) : (
+          <BarChart label={`Buildings by ${title.toLowerCase()}`} data={data} />
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+export function ConstructionPanel({ submission: s }: PanelProps) {
+  const found = useQuery(constructionQuery(s.id));
+  if (found.isError) return <Failed what="construction and protection" error={found.error} />;
+  if (!found.data) return <Loading what="construction and protection" />;
+  const c = found.data;
+  const range = (low: number | null, high: number | null, unknown: number, word = "") =>
+    low === null ? (
+      <Unknown />
+    ) : (
+      <>
+        <span className="tabular-nums">
+          {word}
+          {low === high ? low : `${low} to ${high}`}
+        </span>
+        {unknown > 0 && <span className="block text-xs text-muted-foreground">{unknown} unknown</span>}
+      </>
+    );
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader>
+          <CardTitle>Construction, occupancy and protection</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <dl className="grid gap-4 sm:grid-cols-4">
+            <Field name="Buildings">
+              <span className="text-lg tabular-nums">{c.buildings}</span>
+            </Field>
+            <Field name="Year built">{range(c.year_built.low, c.year_built.high, c.year_built.unknown)}</Field>
+            <Field name="Protection class">
+              {range(c.protection.low, c.protection.high, c.protection.unknown)}
+            </Field>
+            <Field name="Average building area">
+              {c.average_area !== null ? (
+                <span className="tabular-nums">{formatNumber(c.average_area)} sq ft</span>
+              ) : (
+                <Unknown />
+              )}
+              <span className="block text-xs text-muted-foreground">
+                Over {plural(c.area_averaged, "building")}
+                {c.area_left_out > 0 ? `; ${c.area_left_out} left out, area unknown` : ""}
+              </span>
+            </Field>
+          </dl>
+        </CardContent>
+      </Card>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Distribution title="Construction" dimension="construction" buckets={c.construction} />
+        <Distribution title="Sprinklered" dimension="sprinklered" buckets={c.sprinklered} />
+        <Distribution title="Decade built" dimension="decade_built" buckets={c.decade_built} />
+        <Distribution title="Protection class" dimension="protection_class" buckets={c.protection_class} />
+        <Distribution title="Occupancy" dimension="occupancy" buckets={c.occupancy} />
+      </div>
+      <p className="text-xs text-faint">
+        Each bar gives the number of buildings and their insured value (≥: at least, a value was not
+        given). Every building is counted, those with the value unknown included.
+      </p>
+    </div>
+  );
+}
+ConstructionPanel.queries = (id: string) => [constructionQuery(id)];
