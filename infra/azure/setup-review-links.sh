@@ -332,5 +332,5 @@ set_var AZURE_APPS_IDENTITY "$IDENTITY"
 set_var AZURE_STORAGE_ACCOUNT "$STORAGE"
 
 step "Done"
-echo "Review links are set up. Tell Claude, and it will publish the link for the current milestone."
+echo "Review links are set up. The next push publishes the link for the current milestone."
 echo "Set a budget alert if you haven't: Azure portal > Cost Management > Budgets (for example \$30/month)."

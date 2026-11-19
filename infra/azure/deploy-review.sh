@@ -492,7 +492,7 @@ fi
 if [ -n "${GITHUB_OUTPUT:-}" ]; then echo "url=$URL" >>"$GITHUB_OUTPUT"; fi
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ "$TWIN" = false ]; then
   if [ "${MODEL:-}" = "configured" ]; then
-    READING="Reads broker emails and documents with Claude."
+    READING="Reads broker emails and documents with the language model."
     if [ "$SAMPLE_INBOX" = true ]; then
       READING="$READING The sample emails are read on its first start, which takes several minutes; refresh the Intake page to watch."
     fi

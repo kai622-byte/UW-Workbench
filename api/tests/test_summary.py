@@ -428,7 +428,7 @@ def test_a_record_named_by_number_in_a_cited_label_is_a_name(db: Session) -> Non
     assert kept("Vehicle group 1 has 10 vehicles.", [other.id])
 
 
-def test_what_codex_found_in_the_checks_is_closed(db: Session) -> None:
+def test_the_gaps_found_in_the_checks_are_closed(db: Session) -> None:
     _, sources, claim = _with_claim(db)
     found = re.search(r"paid (\$[\d,]+)", claim.text)
     assert found is not None

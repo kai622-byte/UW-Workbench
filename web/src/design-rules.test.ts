@@ -1,5 +1,5 @@
 /*
- * The design rules, checked on every build (make check, CI). See CLAUDE.md, "Web", and
+ * The design rules, checked on every build (make check, CI). See AGENTS.md, "Web", and
  * plan section 11, M1b. It fails when a screen uses:
  *   - a colour, shadow or gradient outside the theme in src/index.css;
  *   - one of the four mark colours outside the shared marks (src/components/ui/marks.tsx);

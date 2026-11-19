@@ -392,7 +392,7 @@ def test_the_seed_fetched_grades_for_property_in_review(db: Session) -> None:
         assert len(results) == 1 and results[0].synthetic
 
 
-# -- Codex round 1 -----------------------------------------------------------------------
+# -- Edge cases found in review ----------------------------------------------------------
 
 
 def test_a_property_submission_with_no_buildings_has_an_unknown_total(book: Book) -> None:
