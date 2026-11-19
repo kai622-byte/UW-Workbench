@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Marked, Notice, Working } from "@/components/ui/marks";
 import { api, type SettingsInput, type SettingsOverview, type SettingsVersion } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatDate } from "@/lib/format";
+import { formatDate, plural } from "@/lib/format";
 
 const KEY = ["config", "score-settings"];
 
@@ -260,7 +260,7 @@ export function ScoreSettingsPanel() {
               {rescore.isPending && <Working>Re-scoring</Working>}
               {rescore.data && !rescore.isPending && (
                 <Marked kind="done">
-                  Re-scored {rescore.data.rescored} submission{rescore.data.rescored === 1 ? "" : "s"} against the
+                  Re-scored {plural(rescore.data.rescored, "submission")} against the
                   current versions
                 </Marked>
               )}

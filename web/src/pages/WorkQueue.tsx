@@ -21,7 +21,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { TabNav } from "@/components/ui/tab-nav";
 import { api, type QueueQuery, type QueueTab, type SubmissionListItem } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatDate, formatDuration, label } from "@/lib/format";
+import { formatDate, formatDuration, label, plural } from "@/lib/format";
 import { useUrlState } from "@/lib/url-state";
 
 import { ReasonLists, ScoreWords, TIER_WORDS, TierWords, wholeScore } from "./submission/triage";
@@ -372,7 +372,7 @@ export function WorkQueuePage() {
         <p className="text-muted-foreground" aria-live="polite">
           {total === undefined
             ? "Loading…"
-            : `${total} submission${total === 1 ? "" : "s"}${filtered ? " match" : ""}`}
+            : `${plural(total, "submission")}${filtered ? " match" : ""}`}
         </p>
       </header>
 

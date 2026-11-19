@@ -6,7 +6,7 @@ import { Link, useParams } from "react-router";
 import { StageBadge } from "@/components/StageBadge";
 import { Marked, Notice, Tag, Working } from "@/components/ui/marks";
 import { api, type SubmissionDetail } from "@/lib/api";
-import { formatDate, formatDuration, label } from "@/lib/format";
+import { formatDate, formatDuration, label, plural } from "@/lib/format";
 import { useOpenFile } from "@/lib/open-file";
 import { useUrlState } from "@/lib/url-state";
 
@@ -14,7 +14,7 @@ import { useAssignment } from "./assignment";
 import { CLEARANCE_TOPICS, RENEWAL_CARD } from "./clearance";
 import { address, CoveragesTopic, FILE_CARDS, InsuredTopic, VehiclesTopic } from "./file";
 import { HANDOFF_TOPICS } from "./handoff";
-import { DocumentsPanel, ExposuresPanel, LocationsPanel, LossesPanel } from "./intake";
+import { DocumentsPanel, ExposuresPanel } from "./intake";
 import { FileTabs, TopicList, TopicSection, useFileTabs, useHeight, useLongPage, useTopicInAddress } from "./layout";
 import { BackLink, byKey, type OverviewCard, type PanelProps, type Topic } from "./shared";
 import { PROPERTY_CARD, PROPERTY_TOPICS } from "./property";
@@ -27,7 +27,7 @@ import { SCORE_CARD, TRIAGE_TOPIC } from "./triage";
  * The overview's cards, in order. A lane adds its card with one line here (and its
  * import); the card lives in the stage's own file.
  */
-const OVERVIEW_CARDS: OverviewCard[] = byKey([SCORE_CARD, SUMMARY_CARD, ...FILE_CARDS, RENEWAL_CARD, WAITING_CARD, PROPERTY_CARD]);
+const OVERVIEW_CARDS: OverviewCard[] = byKey([SCORE_CARD, SUMMARY_CARD, ...FILE_CARDS, PROPERTY_CARD, RENEWAL_CARD, WAITING_CARD]);
 
 function Overview(props: PanelProps) {
   const cards = OVERVIEW_CARDS.filter((c) => !c.shows || c.shows(props.submission));
@@ -64,21 +64,8 @@ const TOPICS: Topic[] = byKey([
     content: ExposuresPanel,
     hasData: (s) => s.liability_exposures.length > 0,
   },
-  {
-    key: "premises",
-    label: "Premises",
-    content: LocationsPanel,
-    hasData: (s) => s.locations.length > 0,
-  },
-  ...PROPERTY_TOPICS, // m2i: premises (replacing the one above), insured values, construction, grades
-  {
-    key: "loss_runs",
-    label: "Loss runs",
-    content: LossesPanel,
-    // A loss run with no claims still says which years are covered.
-    hasData: (s) => s.losses.length > 0 || s.loss_periods.length > 0,
-  },
-  ...RISK_TOPICS, // m2d: loss runs (replacing the one above), findings, workplace safety
+  ...PROPERTY_TOPICS, // m2i: premises, insured values, construction, grades
+  ...RISK_TOPICS, // m2d: loss runs, findings, workplace safety
   ...HANDOFF_TOPICS, // m2e: endorsements and the hand-off, outcomes
   {
     key: "files",
@@ -87,7 +74,7 @@ const TOPICS: Topic[] = byKey([
     hasData: (s) => s.document_count > 0,
     attention: (s) =>
       s.attention.length > 0
-        ? `${s.attention.length} thing${s.attention.length === 1 ? "" : "s"} to check`
+        ? `${plural(s.attention.length, "thing")} to check`
         : null,
   },
   { key: "activity", label: "Activity", content: ActivityPanel },

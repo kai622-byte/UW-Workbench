@@ -19,7 +19,7 @@ import {
   type Finding,
 } from "@/lib/api";
 import { CONFIDENCE_HELP, lowNote, percent, SLOT_NAMES } from "@/lib/confidence";
-import { formatDateTime, formatValue, label } from "@/lib/format";
+import { formatDateTime, formatValue, label, plural } from "@/lib/format";
 import { useOpenFile } from "@/lib/open-file";
 import { attentionMark, findingMark, runMark } from "@/lib/status";
 import { cn } from "@/lib/utils";
@@ -183,7 +183,7 @@ export function ReviewPage() {
                   <Marked kind={c.low > 0 ? "held" : null}>
                     {SLOT_NAMES[c.slot]}:{" "}
                     <span className="text-foreground">{percent(c.confidence)}</span> confidence
-                    · {c.values} value{c.values === 1 ? "" : "s"}, {lowNote(c.low)}
+                    · {plural(c.values, "value")}, {lowNote(c.low)}
                   </Marked>
                 </li>
               ))}

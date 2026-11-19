@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatDate, formatDuration, formatMoney, label } from "@/lib/format";
+import { formatDate, formatDuration, formatMoney, label, plural } from "@/lib/format";
 
 describe("formatDuration", () => {
   const now = new Date("2026-11-16T12:00:00Z");
@@ -33,5 +33,13 @@ describe("formatMoney and label", () => {
   it("labels known and unknown values", () => {
     expect(label("general_liability")).toBe("General liability");
     expect(label("something_new")).toBe("something new");
+  });
+});
+
+describe("plural", () => {
+  it("names one, many and a noun that does not change", () => {
+    expect(plural(1, "building")).toBe("1 building");
+    expect(plural(0, "building")).toBe("0 buildings");
+    expect(plural(3, "premises", "premises")).toBe("3 premises");
   });
 });

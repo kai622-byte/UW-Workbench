@@ -50,6 +50,9 @@ export interface OverviewCard {
  * A registry keyed by `key`: a later entry with the same key replaces the earlier one in
  * its place. A lane's topic thereby takes over a display-only one with one line.
  */
+/** Whether the API offers this action on the submission now, to anyone. */
+export const offered = (s: SubmissionDetail, name: string) => s.allowed_actions.some((a) => a.name === name);
+
 export function byKey<T extends { key: string }>(entries: T[]): T[] {
   const result: T[] = [];
   const index = new Map<string, number>();

@@ -28,6 +28,7 @@ import { FeedbackControl } from "@/components/ui/feedback";
 import { Input } from "@/components/ui/input";
 import { Marked, Notice, NoticeList, Tag, Working } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
+import { Failed, Loading, Unknown } from "@/components/ui/states";
 import {
   api,
   type Claim,
@@ -41,23 +42,23 @@ import {
   type WorkplaceSafety,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatDate, formatDateTime, formatMoney, label } from "@/lib/format";
+import { formatDate, formatDateTime, formatMoney, label, plural } from "@/lib/format";
 import { TIER_MARK } from "@/lib/status";
 import { useUrlState } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 
-import type { OverviewCard, PanelProps, Topic } from "./shared";
+import { offered, type OverviewCard, type PanelProps, type Topic } from "./shared";
 
 // -- small pieces ----------------------------------------------------------------------------
 
 /** An amount, or "unknown" when the loss run did not give it: never zero. */
 function Amount({ value }: { value: string | null }) {
-  return value === null ? <span className="text-faint">unknown</span> : <>{formatMoney(value)}</>;
+  return value === null ? <Unknown /> : <>{formatMoney(value)}</>;
 }
 
 /** A fixed value in words, or "unknown" when it was not given. */
 function Known({ value }: { value: string | null }) {
-  return value === null ? <span className="text-faint">unknown</span> : <>{label(value)}</>;
+  return value === null ? <Unknown /> : <>{label(value)}</>;
 }
 
 /** A decision that needs a reason: a field and a button. */
@@ -107,7 +108,7 @@ function ReasonForm({
 /** Long text cut short, with a way to read the whole. */
 function Clipped({ text, length = 30 }: { text: string | null; length?: number }) {
   const [open, setOpen] = useState(false);
-  if (!text) return <span className="text-faint">unknown</span>;
+  if (!text) return <Unknown />;
   if (text.length <= length) return <span className="block min-w-32">{text}</span>;
   return (
     <span className="block min-w-32">
@@ -130,7 +131,7 @@ function GridCell({ cell }: { cell: LossGridCell | undefined }) {
         no loss run
         {cell.count ? (
           <span className="block text-xs text-faint">
-            {cell.count} claim{cell.count === 1 ? "" : "s"} listed
+            {plural(cell.count, "claim")} listed
           </span>
         ) : null}
       </span>
@@ -244,7 +245,7 @@ function claimColumns(selected: string, onSelect: (id: string) => void, canExclu
         return (
           <span className="block min-w-28 space-y-0.5">
             <span className={cn("block whitespace-nowrap", c.excluded && "text-muted-foreground line-through")}>
-              {c.claim_number ?? <span className="text-faint">unknown</span>}
+              {c.claim_number ?? <Unknown />}
             </span>
             {c.excluded ? (
               <span className="block max-w-52 text-xs text-muted-foreground">
@@ -272,7 +273,7 @@ function claimColumns(selected: string, onSelect: (id: string) => void, canExclu
       header: "Loss date",
       cell: ({ getValue }) => (
         <span className="whitespace-nowrap tabular-nums">
-          {getValue() === null ? <span className="text-faint">unknown</span> : formatDate(getValue())}
+          {getValue() === null ? <Unknown /> : formatDate(getValue())}
         </span>
       ),
     }),
@@ -367,9 +368,7 @@ function ClaimSourcePanel({ claim, submissionId }: { claim: Claim; submissionId:
               {documents.error.message}
             </Notice>
           ) : (
-            <p className="p-4 text-muted-foreground">
-              <Working>Loading the loss run…</Working>
-            </p>
+            <Loading what="the loss run" className="p-4" />
           )
         ) : (
           <p className="p-4 text-muted-foreground">
@@ -561,18 +560,10 @@ function LossRunsPanel({ submission: s, can, onChanged }: PanelProps) {
   }
 
   if (losses.isError) {
-    return (
-      <Notice kind="failed" role="alert">
-        Could not load the loss runs: {losses.error.message}
-      </Notice>
-    );
+    return <Failed what="the loss runs" error={losses.error} />;
   }
   if (!losses.data) {
-    return (
-      <p className="text-muted-foreground">
-        <Working>Loading the loss runs…</Working>
-      </p>
-    );
+    return <Loading what="the loss runs" />;
   }
   const data = losses.data;
 
@@ -661,7 +652,7 @@ function LossRunsPanel({ submission: s, can, onChanged }: PanelProps) {
           />
           <p className="text-xs text-faint">
             {data.matched === data.total
-              ? `${data.total} claim${data.total === 1 ? "" : "s"}`
+              ? `${plural(data.total, "claim")}`
               : `${data.matched} of ${data.total} claims match`}
             . An excluded claim stays listed and leaves every total. Pick a source to see where a
             claim was read.
@@ -769,18 +760,10 @@ function FindingsPanel(props: PanelProps) {
   const s = props.submission;
   const findings = useQuery({ queryKey: ["findings", s.id], queryFn: () => loadFindings(s.id) });
   if (findings.isError) {
-    return (
-      <Notice kind="failed" role="alert">
-        Could not load the findings: {findings.error.message}
-      </Notice>
-    );
+    return <Failed what="the findings" error={findings.error} />;
   }
   if (!findings.data) {
-    return (
-      <p className="text-muted-foreground">
-        <Working>Loading the findings…</Working>
-      </p>
-    );
+    return <Loading what="the findings" />;
   }
   const f = findings.data;
   return (
@@ -1009,18 +992,10 @@ function WorkplaceSafetyPanel({ submission: s, can }: PanelProps) {
   };
   const fetch = useMutation({ mutationFn: () => api.requestWorkplaceSafety(s.id), onSuccess: set });
   if (safety.isError) {
-    return (
-      <Notice kind="failed" role="alert">
-        Could not load workplace safety: {safety.error.message}
-      </Notice>
-    );
+    return <Failed what="workplace safety" error={safety.error} />;
   }
   if (!safety.data) {
-    return (
-      <p className="text-muted-foreground">
-        <Working>Loading workplace safety…</Working>
-      </p>
-    );
+    return <Loading what="workplace safety" />;
   }
   const data = safety.data;
   const result = data.result;
@@ -1079,7 +1054,7 @@ function WorkplaceSafetyPanel({ submission: s, can }: PanelProps) {
         ) : (
           <>
             <p className="text-muted-foreground">
-              {shown.length} inspection{shown.length === 1 ? "" : "s"}
+              {plural(shown.length, "inspection")}
               {hidden > 0 ? `, and ${hidden} hidden as not this insured` : ""}.
             </p>
             <ul>
@@ -1146,9 +1121,6 @@ async function loadWorkplaceSafety(id: string) {
   return found;
 }
 
-/** Whether the API offers this action on the submission now, to anyone. */
-const offered = (s: SubmissionDetail, name: string) => s.allowed_actions.some((a) => a.name === name);
-
 export const RISK_TOPICS: Topic[] = [
   {
     key: "loss_runs",
@@ -1167,7 +1139,7 @@ export const RISK_TOPICS: Topic[] = [
       }
       const count = known.get(`findings:${s.id}`);
       return typeof count === "number" && count > 0
-        ? `${count} thing${count === 1 ? "" : "s"} for a person to look at`
+        ? `${plural(count, "thing")} for a person to look at`
         : null;
     },
   },

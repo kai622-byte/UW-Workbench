@@ -19,9 +19,10 @@ import {
 } from "@/components/DataTable";
 import { Input } from "@/components/ui/input";
 import { Marked } from "@/components/ui/marks";
+import { Unknown } from "@/components/ui/states";
 import { TabNav } from "@/components/ui/tab-nav";
 import { api, type ClearanceQuery, type ClearanceRow, type ClearanceTab } from "@/lib/api";
-import { formatDateTime, formatDuration, label } from "@/lib/format";
+import { formatDateTime, formatDuration, label, plural } from "@/lib/format";
 import { useUrlState } from "@/lib/url-state";
 import {
   Brief,
@@ -53,7 +54,7 @@ const clashesWith = helper.display({
     const item = row.original.item;
     if (item?.other) return <Brief submission={item.other} />;
     if (item?.other_insured) return <p>{item.other_insured.legal_name}</p>;
-    return <span className="text-faint">unknown</span>;
+    return <Unknown />;
   },
 });
 
@@ -188,7 +189,7 @@ const COLUMNS = {
 function countWords(tab: ClearanceTab, total: number): string {
   if (tab === "cleared_today") return `${total} cleared`;
   const noun = tab === "not_qualifying" ? "submission" : "flag";
-  return `${total} ${noun}${total === 1 ? "" : "s"}`;
+  return plural(total, noun);
 }
 
 const TABS: ClearanceTab[] = ["waiting", "not_qualifying", "resolved", "cleared_today"];
