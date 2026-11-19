@@ -120,11 +120,21 @@ test("an action on a file that changed since it was opened is refused and reload
   await second.goto(file);
   await activity(second).click();
   await second.getByLabel("Note").fill("Called the broker");
+  const secondSent = second.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/notes"));
   await second.getByRole("button", { name: "Add note" }).click();
+  const secondVersion = (await secondSent).headers()["x-submission-version"];
   await expect(second.getByText("Called the broker").first()).toBeVisible();
 
   await first.getByLabel("Note").fill("Checked the loss runs");
+  const sent = first.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/notes"));
   await first.getByRole("button", { name: "Add note" }).click();
+  // The note carries the version this screen was drawn from, which the other person's
+  // note has since moved past.
+  const header = (await sent).headers()["x-submission-version"];
+  expect(header, "the note sent the version the file was opened at").toBeDefined();
+  expect(Number(header), "the other person's note moved the version on").toBeLessThan(
+    Number(secondVersion) + 1,
+  );
   await expect(
     first.getByText(
       "This file has changed since you opened it. It has been reloaded: check it and try again.",

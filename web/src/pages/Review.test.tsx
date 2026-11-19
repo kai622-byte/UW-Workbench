@@ -181,6 +181,8 @@ const ACTIONS: AllowedAction[] = [
 let facts: Fact[];
 let actions: AllowedAction[];
 let posts: { path: string; body: unknown }[];
+// The review page records the file opening (the operations record), apart from actions.
+let opened: string[];
 
 function factList(): FactList {
   const count = (status: Fact["status"]) => facts.filter((f) => f.status === status).length;
@@ -203,12 +205,17 @@ beforeEach(() => {
   facts = initialFacts.map((f) => ({ ...f }));
   actions = ACTIONS;
   posts = [];
+  opened = [];
   session.set("test-token");
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const path = new URL(String(input), "http://localhost").pathname.replace("/api", "");
       const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+      if (init?.method === "POST" && path.endsWith("/opened")) {
+        opened.push(path);
+        return new Response(null, { status: 204 });
+      }
       if (init?.method === "POST") {
         const body: unknown = init.body ? JSON.parse(String(init.body)) : null;
         posts.push({ path, body });
@@ -337,6 +344,7 @@ describe("ReviewPage", () => {
     await user.click(screen.getByRole("button", { name: "Confirm" }));
     await waitFor(() => expect(row(/Legal name/)).toHaveTextContent("Confirmed"));
     expect(posts).toEqual([{ path: "/facts/f-name/confirm", body: null }]);
+    expect(opened).toHaveLength(1);
     expect(screen.getByText("Priya V, Nov 14, 11:00 AM")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Confirm" })).not.toBeInTheDocument();
   });

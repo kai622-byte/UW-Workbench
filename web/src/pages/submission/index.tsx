@@ -1,6 +1,5 @@
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileText } from "lucide-react";
-import { useEffect, useRef } from "react";
 import { Link, useParams } from "react-router";
 
 import { StageBadge } from "@/components/StageBadge";
@@ -99,15 +98,6 @@ export function SubmissionPage() {
   const queryClient = useQueryClient();
   const submission = useQuery({ queryKey: ["submission", id], queryFn: () => api.submission(id) });
   useOpenFile(id, submission);
-  // Once per opening, not on each refetch; the ref outlives StrictMode's second mount.
-  const noted = useRef<string | null>(null);
-  useEffect(() => {
-    if (noted.current === id) return;
-    noted.current = id;
-    api.fileOpened(id).catch(() => {
-      // Only the operations record misses it; the file itself is unaffected.
-    });
-  }, [id]);
   // Every topic's own data loads at the same time as the submission, not after it.
   useQueries({ queries: TOPICS.flatMap((topic) => topic.content.queries?.(id) ?? []) });
 
