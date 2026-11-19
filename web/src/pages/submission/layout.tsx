@@ -181,7 +181,7 @@ export function useLongPage(file: string, keys: string[], headerHeight: number) 
   const [shownFile, setShownFile] = useState(file);
   if (shownFile !== file) {
     setShownFile(file);
-    setReading("");
+    setReading(keys[0] ?? "");
   }
   useEffect(() => {
     chosen.current = null;

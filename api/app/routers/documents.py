@@ -148,13 +148,17 @@ def set_document_type(
 def reread_document(
     db: DbSession, user: Manager, schedule: IntakeScheduler, document_id: uuid.UUID
 ) -> DocumentOut:
-    """Read the document again with the provider now configured for its type."""
+    """Try reading the document again after a read that failed. One already read is not."""
     document = _get_document(db, user, document_id)
     _check_manage(db, user, document)
     if not is_extractable(document):
         raise HTTPException(
             status.HTTP_409_CONFLICT, "Documents of this type are not read for values"
         )
+    if pipeline.has_been_read(document):
+        # Read once already: no model call is spent on it twice (DP20 as the owner changed
+        # it). A read that failed may be tried again.
+        raise HTTPException(status.HTTP_409_CONFLICT, pipeline.ALREADY_READ_AGAIN_MESSAGE)
     db.commit()
     schedule.document(document.id)
     return document_out(document)

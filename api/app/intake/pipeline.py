@@ -714,9 +714,16 @@ ALREADY_READ_MESSAGE = (
 )
 
 
+ALREADY_READ_AGAIN_MESSAGE = (
+    "This document has already been read, so it is not read again. "
+    "To read it again, upload it again as a new file."
+)
+
+
 def has_been_read(document: Document) -> bool:
-    """Whether a provider has read the document. Reading it again costs a model call."""
-    return latest_run(document, RunStatus.SUCCEEDED) is not None
+    """Whether a provider has read values from the document. Reading it again would spend a
+    model call twice; a read that failed, or found nothing, may be tried again."""
+    return any(run.status == RunStatus.SUCCEEDED and run.value_count > 0 for run in document.runs)
 
 
 def set_document_type(db: Session, document: Document, kind: DocumentType, user: User) -> None:

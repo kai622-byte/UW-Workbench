@@ -125,6 +125,7 @@ Choices made while building, for the owner to confirm or change:
 - **The topic being read** is the last whose start has passed under the header; one chosen in the list stays selected until the person scrolls by themselves. The list marks it with `aria-current="location"`.
 - **Each topic's part** starts with its name in small faint words over a hairline; the topic's own cards keep their titles as the headings.
 - **"UW analysis"** is the browser tab's title (`<insured> · UW analysis`); the menu has no entry for one file, so the name appears nowhere else.
+- **"Read again"** on the review screen follows the same rule (Codex round 2): it is shown, and the route allows it, only for a document whose reads failed or found no values. A document counts as read once a read has taken values from it.
 - **Browser tests** read a file's stage from its header (`fileStage` in `e2e/helpers.ts`), since a stage's name now appears elsewhere on the long page; the delivery test tries the hand-off again until the endorsement recommendations that follow the move to review have run, as a person would.
 - **Migration 0017** adds `classified_as` and `type_set_by_user_id` and fills them from the classification each document already held.
 

@@ -410,7 +410,8 @@ function DocumentBar(props: {
                 </option>
               ))}
             </NativeSelect>
-            {document.latest_run && (
+            {/* Only a read that failed is tried again; one already read is not read twice. */}
+            {document.latest_run && !document.already_read && (
               <Button
                 size="sm"
                 variant="outline"
