@@ -1,6 +1,6 @@
 # The depth contract
 
-**Draft of 19 November 2026, for the owner's review. Nothing here is built, and no code starts until the owner has approved it.** Written at the start of Step 5 (plan section 11), after the demo. It does for the depth pass what `whole-path.md` did for the thin slice: it fixes the decisions, the permissions, the actions, and every new record and field before a lane starts.
+**Draft of 19 November 2026. The owner answered its questions the same day (section 10): every proposed decision is approved as written except DP2, which is open, and DP21, which the owner changed. Nothing here is built; the contract's code starts once DP2 is settled or set aside.** Written at the start of Step 5 (plan section 11), after the demo. It does for the depth pass what `whole-path.md` did for the thin slice: it fixes the decisions, the permissions, the actions, and every new record and field before a lane starts.
 
 It adds to `whole-path.md` and replaces nothing in it unless a row below says so. Where the two differ on something this document names, this document is right. The same conventions hold: every table has `id`, a non-null `organisation_id` and timestamps; fixed vocabularies are text with a CHECK constraint; money is `Numeric(16, 2)`; every value a person or a source supplies has a fact beside it; "→" marks a foreign key. The workbench as demonstrated is kept as the tag `demo-2026-11-18`.
 
@@ -22,14 +22,14 @@ The rule format (whole-path section 5, plan section 10) is **unchanged**. Condit
 | D8 | A loss run must be by line of business; one that is not is an error and the submission needs attention | built on 18 November 2026 (pull request #36) |
 | D9 | Ciel is a palette a person may choose | built on 18 November 2026 (pull request #37) |
 
-### Proposed as defaults, for the owner to approve or change
+### Proposed as defaults, and the owner's answers of 19 November 2026
 
-The draft is written on these defaults. The questions the owner is asked are marked **Q** and listed again in section 10.
+Approved as written: DP1, DP3 to DP20 and DP22. Changed by the owner: DP21. Open: DP2. The alternative beside each is kept as the record of what was not chosen. **Q** marks a question the owner was asked (section 10).
 
 | # | Decision | Default | The alternative |
 |---|---|---|---|
 | DP1 **Q1** | What "completed" means in the event record | Two words. A submission is **completed** when it is handed off ready for rating (the underwriter's own work is done) and **closed** when it ends: bound, lost, declined, withdrawn or blocked. Both times are kept | One time only, the ending |
-| DP2 **Q2** | The time an indication goes out | A person may record **the date** an indication went out, with no amount and no text: an event, not an outcome. The workbench still prices nothing and sends nothing, so design decisions 6 and 17 stand. The "Indication sent" mark of `docs/screens.md` section 12 becomes this date; the indication template and the attachment switch stay "Not available yet" | Leave it out until the system of record supplies it |
+| DP2 **Q2** | The time an indication goes out | **Open.** The owner's answer: this is the dilemma of a workbench that cannot send. Ideally the underwriter writes the indication from the indication template inside the workbench, sends it from there, and the workbench marks it sent. That needs two settled decisions reopened: design decision 17 (nothing is sent to a broker) and design decision 6 (an indication is a price, and a premium is stored only inside a recorded outcome). Until the owner decides (section 10), the contract holds the part that needs neither: a person may record **the date** an indication went out, with no amount and no text, as an event; the indication template and the attachment switch stay "Not available yet" | Leave it out until the system of record supplies it |
 | DP3 **Q2** | The time a quote goes out | The quoted outcome's date, as today, entered by a person or the outcome import. An outcome may also carry a time of day where the source gives one | Dates only |
 | DP4 **Q3** | Events about people | Recorded: every action a person takes, and each time a person opens a submission file. Not recorded: time spent on a screen, scrolling, idle time. The operations views show times by stage, line, broker and team; a view by named person is open to the roles that read the portfolio's "Over time" by underwriter today | Record time on screen; or record no opens at all |
 | DP5 | Where events are kept | One new append-only record, `event`, written by `app.activity.record` in the same transaction as the activity log entry, from a fixed list of event kinds. The activity log stays the record for people to read; `event` is the record to count from. Nothing else writes it | Count from `activity_event` directly; its `action` and `details` were not designed to be counted |
@@ -48,24 +48,28 @@ The draft is written on these defaults. The questions the owner is asked are mar
 | DP18 | The version guard | A submission carries a counter that rises with every change to it or to its records. Every action sends the counter the screen was drawn from; when it has moved, the action is refused with "this file has changed since you opened it" and the screen reloads. Reading is never refused | Compare timestamps |
 | DP19 | The palette is saved on the account | `app_user.palette`, beside the theme | Keep it in the browser |
 | DP20 | The model's classification of a document is kept | When a person changes a document's type, the model's own answer stays on the record beside the person's choice, and the screen asks before reading the document again | As today: overwritten |
-| DP21 **Q11** | Who reads suggestions | The person reads their own; the roles with `config:read` read all of them, beside Feedback | Everyone reads all |
+| DP21 **Q11** | Who reads suggestions | The owner's answer: the CUO and above (the configuration owner and the configuration approver), and a new technical role for the build, whose holder reads them too. The person who wrote one reads their own. A new permission, `suggestion:read`, carries it (section 2) | The roles with `config:read`; or everyone |
 | DP22 **Q12** | The order of the build | Three contract parts on Opus, then the lanes in the plan's order (section 9). The first part is the machinery everything else stands on: the event record, the waiting-on record, the tick, the version guard, the settable date and the long page | The owner names what comes first |
 
 ## 2. Roles and permissions
 
-No new role. New permissions, declared by the contract's code; a lane adds none.
+One new role (the owner, 19 November 2026): `technical_lead`, titled "Technical lead" at home, short TEC, for the person who builds and maintains the workbench. Its title is data, like every role's. It reads suggestions and feedback, which are about the workbench itself, and writes suggestions. It is given nothing on a submission: at work those hold the insureds' data, and the person who maintains the software gets that access only if the carrier decides so. The seed adds one user in the role.
 
-| Permission | Allows | UW | UA | MGR | ACT | ADM | CUO | HPC |
-|---|---|---|---|---|---|---|---|---|
-| `clearance:revoke` | Revoke an escalated clearance (D1, B2) | | | | | | yes | yes |
-| `factors:load` | Load the development and trend factors | | | | yes | | | |
-| `assignment:manage` | Keep the assignment rules | | | yes | | | | |
-| `outcome:import` | Load an outcome import; settle its unmatched rows | | | yes | | | yes | |
-| `suggestion:give` | Write a suggestion | yes | yes | yes | yes | yes | yes | yes |
-| `operations:read` | The operations views over the event record | | | yes | yes | | yes | yes |
-| `clock:set` | Set "today" on a review link (DP17) | | | | | yes | | |
+New permissions, declared by the contract's code; a lane adds none.
 
-Used as they are: `config:edit` and `config:approve` for a playbook version and a likelihood model version; `config:edit` for a class table, the clearance settings and the tick's day counts; `clearance:resolve` for a broker of record letter, an escalation and a sanctions match; `fact:review` for every add, correct and remove of DP12; `triage:decide` for dropping a line; `outcome:record` for the date of an indication; `config:read` for reading suggestions, replays and the calibration memo. A person reads their own brief with a session alone.
+| Permission | Allows | UW | UA | MGR | ACT | ADM | CUO | HPC | TEC |
+|---|---|---|---|---|---|---|---|---|---|
+| `clearance:revoke` | Revoke an escalated clearance (D1, B2) | | | | | | yes | yes | |
+| `factors:load` | Load the development and trend factors | | | | yes | | | | |
+| `assignment:manage` | Keep the assignment rules | | | yes | | | | | |
+| `outcome:import` | Load an outcome import; settle its unmatched rows | | | yes | | | yes | | |
+| `suggestion:give` | Write a suggestion | yes | yes | yes | yes | yes | yes | yes | yes |
+| `suggestion:read` | Read every suggestion | | | | | | yes | yes | yes |
+| `feedback:read` | Read feedback, for a role without the CUO view | | | | | | | | yes |
+| `operations:read` | The operations views over the event record | | | yes | yes | | yes | yes | |
+| `clock:set` | Set "today" on a review link (DP17) | | | | | yes | | | |
+
+Used as they are: `config:edit` and `config:approve` for a playbook version and a likelihood model version; `config:edit` for a class table, the clearance settings and the tick's day counts; `clearance:resolve` for a broker of record letter, an escalation and a sanctions match; `fact:review` for every add, correct and remove of DP12; `triage:decide` for dropping a line; `outcome:record` for the date of an indication; `config:read` for reading replays and the calibration memo. A person reads their own brief with a session alone.
 
 ## 3. Actions
 
@@ -97,7 +101,7 @@ Not on a submission:
 | Load an outcome import; settle unmatched rows | `outcome:import` | hand-off |
 | Load a fitted likelihood model as a draft; submit; approve | `config:edit`; `config:approve` | triage |
 | Run a replay of a version over the open book or the closed history; read it | `config:edit`; `config:read` | triage |
-| Write a suggestion; confirm its wording; read suggestions | `suggestion:give`; `config:read` | the contract's code |
+| Write a suggestion; confirm its wording; read suggestions | `suggestion:give`; `suggestion:read` | the contract's code |
 | Read your brief | signed in | the contract's code |
 | Read the operations views | `operations:read` | portfolio |
 | Set "today" | `clock:set` | the contract's code |
@@ -109,6 +113,7 @@ Not on a submission:
 | Record | Change |
 |---|---|
 | `organisation` | `timezone` (text, default America/New_York). `today_override` (a date, empty at work; DP17) |
+| `RoleKey` vocabulary | Adds `technical_lead` |
 | `app_user` | `palette` (`monochrome`, `ciel`; default monochrome) |
 | `submission` | `version` (a counter, DP18). `completed_at` and `closed_at` (DP1; set by `move_stage`, never by hand). `office_id` → broker_office. `retail_broker_id` → broker. `cleared_until` and the escalation and revocation fields of whole-path B2. `dropped_lines` (JSON: line, reason, who, when; DP10). `waiting_on_broker_since` and `waiting_reason` are replaced by the `waiting_on` record; the migration carries them over |
 | `broker` | `kind` (`retailer`, `wholesaler`; default retailer) |
@@ -231,21 +236,38 @@ Then one lane per stage, in the plan's order, at most three open: **triage** (as
 
 Not in this contract: the rule format; the structure of the score; loss ratio; the bureaus' class tables; anything that rates, prices or sends.
 
-## 10. Questions for the owner
+## 10. The owner's answers, and what is open
 
-Each has a default above; "as proposed" to all of them is a complete answer.
+Answered on 19 November 2026:
 
-1. **Completed** (DP1): is "completed" the hand-off, with "closed" for the ending?
-2. **Indication and quote times** (DP2, DP3): may a person record the date an indication went out, with no amount? It makes one of the three "Not available yet" controls real, as a date only.
-3. **People in the data** (DP4): record each opening of a file, and no time on screen? And who may see figures by named underwriter?
-4. **Sanctions** (DP6): screen at clearance, a person resolves each possible match, and no hand-off while one is open?
-5. **Assignment** (DP7): do the rules assign by themselves at triage, or only suggest?
-6. **The outcome import** (DP8): our own layout now, mapped to the CRM's export at work?
-7. **A quote with no outcome** (DP9): listed in the brief after 90 days for a person to close, or closed by the workbench?
-8. **Dropping a line** (DP10): build it now?
-9. **Violent crime** (DP11): robbery and assault, or one grade?
-10. **The brief** (DP16): each working day at 06:00, in which time zone?
-11. **Suggestions** (DP21): read by the CUO view's readers, or by everyone?
-12. **Order** (DP22): is the machinery first right, or is something else more urgent after the demo?
+| | Question | The owner |
+|---|---|---|
+| 1 | "Completed" is the hand-off, "closed" the ending (DP1) | As proposed |
+| 2 | The time an indication goes out (DP2) | Open: see below |
+| 3 | Actions and file openings are recorded, time on screen is not (DP4) | As proposed |
+| 4 | Sanctions screening at clearance, resolved by a person (DP6) | As proposed |
+| 5 | Assignment rules assign by themselves at triage (DP7) | As proposed |
+| 6 | The outcome import in our own layout (DP8) | As proposed |
+| 7 | A quote with no outcome is listed in the brief after 90 days (DP9) | As proposed |
+| 8 | Dropping a line is built now (DP10) | As proposed |
+| 9 | Robbery and assault as crime subjects (DP11) | As proposed |
+| 10 | The brief each working day at 06:00, US Eastern (DP16) | As proposed |
+| 11 | Who reads suggestions (DP21) | The CUO and above, and a new technical role for the build |
+| 12 | The machinery first (DP22) | As proposed |
+| | The rescission window | 5 business days |
+| | A holiday calendar | None: business days are Monday to Friday, as proposed |
 
-Still open from amendment 1: the rescission window (5 business days stands) and a holiday calendar (none stands).
+**Open: sending an indication from the workbench (DP2).** The owner's wish is that the underwriter writes an indication from a template in the workbench, sends it from there, and the workbench marks it sent. Two decisions stand in the way, and only the owner reopens them:
+
+- **Design decision 17, nothing is sent to a broker** (the owner, 17 November 2026). Sending needs a send button, the permission to send from the shared mailbox, and at work IT's agreement to that permission. If reopened, the narrowest form is: a named person presses send on one email they have read, from the shared mailbox, logged; never unattended, never written free-form by a model.
+- **Design decision 6, the workbench never rates.** An indication carries a figure. The workbench would not calculate it: the underwriter types the figure they got from the rating system. It could be held as a recorded outcome of a new kind, "indicated", entered by a named person, which is where decision 6 already allows a premium to be stored.
+
+Three ways forward:
+
+| | Way | What it means |
+|---|---|---|
+| A | As the contract stands | A person records the date an indication went out. Nothing is sent, no figure is held. The indication template stays "Not available yet" |
+| B | Draft and record, no sending | The indication template works as a draft to copy; the underwriter types the figure; "indicated" is a recorded outcome with its figure and date. Decision 6 is amended in its wording only (an indicated figure as entered by a person); decision 17 stands |
+| C | Send from the workbench | B, and the person sends it from the workbench. Decision 17 is reopened, in the narrow form above |
+
+The contract's code does not depend on the choice: `indication_sent` is an event kind in all three. B and C each add one outcome kind and are an amendment to this contract when decided.
