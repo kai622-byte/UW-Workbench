@@ -757,7 +757,11 @@ def set_document_type(db: Session, document: Document, kind: DocumentType, user:
 
 
 def reread_document(db: Session, document: Document) -> None:
-    """Run the configured provider on one document again, whatever its last run was."""
+    """Run the configured provider on one document again after a read that failed or
+    found nothing. Checked again here, under the intake lock the job holds, so two
+    requests made before either read has finished spend one model call, not two."""
+    if has_been_read(document):
+        return
     email = document.inbound_email
     run_extraction(db, document, email.body if email else None)
     if document.submission_id is not None:

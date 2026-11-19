@@ -11,6 +11,7 @@ from app.config import get_settings
 from app.enums import DocumentType, ExtractionSlot, RunStatus, Stage
 from app.extraction import placeholder, registry
 from app.extraction.builtin import loss_runs, submission_documents
+from app.intake import pipeline
 from app.models import Document, ExtractionRun, Fact, Submission
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -165,5 +166,11 @@ def test_switching_back_and_reading_again_fills_the_gap(
     again = client.post(url, headers=sign_in("dexter"))
     assert again.status_code == 409
     assert "upload it again as a new file" in again.json()["detail"]
+    db.expire_all()
+    assert len(db.get_one(Document, uuid.UUID(loss_run["id"])).runs) == 2
+    # A second request that passed the check before the first read finished: the job
+    # checks again under its lock and reads nothing.
+    pipeline.reread_document(db, db.get_one(Document, uuid.UUID(loss_run["id"])))
+    db.flush()
     db.expire_all()
     assert len(db.get_one(Document, uuid.UUID(loss_run["id"])).runs) == 2

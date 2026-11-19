@@ -114,6 +114,15 @@ export function SubmissionPage() {
     shown.map((t) => t.key),
     page.goTo,
   );
+  // Anything scrolled to on the page (a topic, a rule a reason links to) comes to rest
+  // below the header that stays in view.
+  useEffect(() => {
+    const root = document.documentElement;
+    root.style.scrollPaddingTop = `${headerHeight + 16}px`;
+    return () => {
+      root.style.scrollPaddingTop = "";
+    };
+  }, [headerHeight]);
   useEffect(() => {
     document.title = s ? `${s.insured.legal_name} · UW analysis` : "UW analysis";
     return () => {

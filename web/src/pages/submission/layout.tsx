@@ -51,9 +51,20 @@ function parse(value: string | null): string[] {
  * workbench carries no `files`, so the tabs open in this browser tab are kept.
  */
 export function useFileTabs(current: string) {
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const navigate = useNavigate();
+  const { hash, search } = useLocation();
   const asked = params.get(FILES_PARAM);
+  // Rewrites the open files in the address, keeping the rest of it (a topic, a place in
+  // it after `#`).
+  const setFiles = useCallback(
+    (open: string[]) => {
+      const next = new URLSearchParams(search);
+      next.set(FILES_PARAM, open.join(","));
+      navigate({ search: `?${next.toString()}`, hash }, { replace: true });
+    },
+    [navigate, search, hash],
+  );
   const listed = asked !== null ? parse(asked) : remembered();
   const ids = listed.includes(current) ? listed : [...listed, current];
   const joined = ids.join(",");
@@ -61,17 +72,8 @@ export function useFileTabs(current: string) {
   // The address says which files are open, so a reload keeps them.
   useEffect(() => {
     remember(joined.split(","));
-    if (asked !== joined) {
-      setParams(
-        (previous) => {
-          const next = new URLSearchParams(previous);
-          next.set(FILES_PARAM, joined);
-          return next;
-        },
-        { replace: true },
-      );
-    }
-  }, [asked, joined, setParams]);
+    if (asked !== joined) setFiles(joined.split(","));
+  }, [asked, joined, setFiles]);
 
   const href = (id: string, open: string[] = ids) => `/submissions/${id}?${FILES_PARAM}=${open.join(",")}`;
 
@@ -85,14 +87,7 @@ export function useFileTabs(current: string) {
       return;
     }
     if (id !== current) {
-      setParams(
-        (previous) => {
-          const next = new URLSearchParams(previous);
-          next.set(FILES_PARAM, rest.join(","));
-          return next;
-        },
-        { replace: true },
-      );
+      setFiles(rest);
       return;
     }
     const beside = ids[at + 1] ?? ids[at - 1]!;
@@ -397,7 +392,11 @@ export function useTopicInAddress(file: string, available: string[], goTo: (key:
     if (!ready || asked === "overview") return;
     // A link to a place inside a topic (`#rule-…`): the page goes to the topic, so its
     // content is drawn, and the topic scrolls to the place itself.
-    if (hash) document.getElementById(sectionId(asked))?.scrollIntoView({ block: "start" });
-    else goTo(asked);
+    if (hash) {
+      // The place itself when it is drawn already (the topic scrolled to it first, and
+      // this runs after); else the topic, which scrolls to the place once drawn.
+      const place = document.getElementById(decodeURIComponent(hash.slice(1)));
+      (place ?? document.getElementById(sectionId(asked)))?.scrollIntoView({ block: "start" });
+    } else goTo(asked);
   }, [file, asked, ready, hash, goTo]);
 }
