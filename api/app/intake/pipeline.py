@@ -722,7 +722,10 @@ ALREADY_READ_AGAIN_MESSAGE = (
 
 def has_been_read(document: Document) -> bool:
     """Whether a provider has read values from the document. Reading it again would spend a
-    model call twice; a read that failed, or found nothing, may be tried again."""
+    model call twice; a read that failed, or found nothing, may be tried again. A document
+    an outside product delivered came with its values, so it counts as read."""
+    if document.delivery_id is not None:
+        return True
     return any(run.status == RunStatus.SUCCEEDED and run.value_count > 0 for run in document.runs)
 
 

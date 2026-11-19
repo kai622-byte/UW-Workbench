@@ -126,6 +126,8 @@ Choices made while building, for the owner to confirm or change:
 - **Each topic's part** starts with its name in small faint words over a hairline; the topic's own cards keep their titles as the headings.
 - **"UW analysis"** is the browser tab's title (`<insured> · UW analysis`); the menu has no entry for one file, so the name appears nowhere else.
 - **"Read again"** on the review screen follows the same rule (Codex round 2): it is shown, and the route allows it, only for a document whose reads failed or found no values. A document counts as read once a read has taken values from it.
+- **A document an outside product delivered** came with its values, so it counts as read: its type is not changed and it is not read again (Codex round 4).
+- **A link to a place inside a topic** (`#rule-…`) keeps its place in the address, and the page goes to it again as the topics above it fill in, until the person scrolls; anything scrolled to rests below the header.
 - **Browser tests** read a file's stage from its header (`fileStage` in `e2e/helpers.ts`), since a stage's name now appears elsewhere on the long page; the delivery test tries the hand-off again until the endorsement recommendations that follow the move to review have run, as a person would.
 - **Migration 0017** adds `classified_as` and `type_set_by_user_id` and fills them from the classification each document already held.
 

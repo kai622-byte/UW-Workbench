@@ -210,6 +210,9 @@ export function useLongPage(file: string, keys: string[], headerHeight: number) 
     window.addEventListener("wheel", release, { passive: true });
     window.addEventListener("touchmove", release, { passive: true });
     window.addEventListener("keydown", release);
+    // Dragging the scroll bar sends no wheel or key: a press anywhere lets go too (a
+    // press on a topic in the list chooses it again as it lands).
+    window.addEventListener("pointerdown", release);
     measure();
     return () => {
       if (frame) cancelAnimationFrame(frame);
@@ -217,6 +220,7 @@ export function useLongPage(file: string, keys: string[], headerHeight: number) 
       window.removeEventListener("wheel", release);
       window.removeEventListener("touchmove", release);
       window.removeEventListener("keydown", release);
+      window.removeEventListener("pointerdown", release);
     };
   }, [joined, headerHeight]);
 
@@ -392,11 +396,28 @@ export function useTopicInAddress(file: string, available: string[], goTo: (key:
     if (!ready || asked === "overview") return;
     // A link to a place inside a topic (`#rule-…`): the page goes to the topic, so its
     // content is drawn, and the topic scrolls to the place itself.
-    if (hash) {
-      // The place itself when it is drawn already (the topic scrolled to it first, and
-      // this runs after); else the topic, which scrolls to the place once drawn.
+    if (!hash) {
+      goTo(asked);
+      return;
+    }
+    // A place inside the topic: the topic first, so it is drawn; then the place, again as
+    // the topics above it fill in, until the person moves by themselves.
+    let moved = false;
+    const stop = () => {
+      moved = true;
+    };
+    const events = ["wheel", "touchmove", "keydown", "pointerdown"] as const;
+    for (const name of events) window.addEventListener(name, stop, { passive: true });
+    const align = () => {
+      if (moved) return;
       const place = document.getElementById(decodeURIComponent(hash.slice(1)));
       (place ?? document.getElementById(sectionId(asked)))?.scrollIntoView({ block: "start" });
-    } else goTo(asked);
+    };
+    align();
+    const timers = [150, 400, 800, 1400, 2200].map((wait) => setTimeout(align, wait));
+    return () => {
+      timers.forEach(clearTimeout);
+      for (const name of events) window.removeEventListener(name, stop);
+    };
   }, [file, asked, ready, hash, goTo]);
 }
