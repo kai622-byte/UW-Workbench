@@ -1,0 +1,324 @@
+/** The Loss runs topic: the grid of line by policy year and the panel around the claims table. */
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Plus, Search } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router";
+
+import { ColumnChooser, DataTable, ExportButton, Pager, SavedViews, useDataTable } from "@/components/DataTable";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Notice } from "@/components/ui/marks";
+import { Failed, Loading } from "@/components/ui/states";
+import { api, type Claim, type ClaimSort, type LossGridCell, type Losses } from "@/lib/api";
+import { formatDate, formatMoney, label, plural } from "@/lib/format";
+import { useUrlState } from "@/lib/url-state";
+import { cn } from "@/lib/utils";
+
+import type { PanelProps } from "../shared";
+import { AddClaimForm, ClaimSourcePanel, CLAIMS_PAGE, claimColumns, NO_CLAIMS, SORTS } from "./claims";
+import { Amount, ReasonForm } from "./pieces";
+
+// -- the loss grid ---------------------------------------------------------------------------
+
+/** One cell: "0", "2 · $48,000", "1 · unknown" or "no loss run". */
+function GridCell({ cell }: { cell: LossGridCell | undefined }) {
+  if (!cell) return <span className="text-faint">-</span>;
+  if (cell.state === "no_loss_run") {
+    return (
+      <span className="text-muted-foreground">
+        no loss run
+        {cell.count ? (
+          <span className="block text-xs text-faint">
+            {plural(cell.count, "claim")} listed
+          </span>
+        ) : null}
+      </span>
+    );
+  }
+  if (cell.count === null) {
+    return (
+      <span className="text-faint" title="A claim with no date of loss or no line may fall here">
+        unknown
+      </span>
+    );
+  }
+  if (cell.count === 0) return <span className="tabular-nums">0</span>;
+  const title =
+    cell.state === "unknown"
+      ? `Paid ${cell.paid === null ? "unknown" : formatMoney(cell.paid)}, reserved ${
+          cell.reserved === null ? "unknown" : formatMoney(cell.reserved)
+        }: a claim has no amount`
+      : `Paid ${formatMoney(cell.paid)}, reserved ${formatMoney(cell.reserved)}`;
+  return (
+    <span className="tabular-nums" title={title}>
+      {cell.count} · <Amount value={cell.incurred} />
+    </span>
+  );
+}
+
+function LossGridCard({ losses }: { losses: Losses }) {
+  const grid = losses.grid;
+  if (!grid) {
+    return (
+      <Notice kind="waiting">
+        The effective date is unknown, so the five policy years cannot be set out.
+      </Notice>
+    );
+  }
+  return (
+    <Card>
+      <CardHeader className="flex flex-row flex-wrap items-baseline justify-between gap-2">
+        <CardTitle>Loss history by line</CardTitle>
+        <p className="text-muted-foreground">
+          5 policy years before {formatDate(losses.effective_date)} · claims and incurred · undeveloped, untrended
+        </p>
+      </CardHeader>
+      <CardContent className="space-y-2">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm" aria-label="Losses by line and policy year">
+            <thead>
+              <tr className="text-left text-xs text-faint">
+                <th scope="col" className="py-1 pr-4">
+                  Line
+                </th>
+                {grid.years.map((year) => (
+                  <th key={year} scope="col" className="py-1 pr-4">
+                    {year}
+                  </th>
+                ))}
+                <th scope="col" className="py-1 pr-4">
+                  5 years
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {grid.lines.map((line) => (
+                <tr key={line} className="border-t align-top">
+                  <th scope="row" className="py-1.5 pr-4 text-left">
+                    {label(line)}
+                  </th>
+                  {grid.years.map((year) => (
+                    <td key={year} className="py-1.5 pr-4">
+                      <GridCell cell={grid.cells[line]?.[String(year)]} />
+                    </td>
+                  ))}
+                  <td className="py-1.5 pr-4">
+                    <GridCell cell={losses.totals[line]} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {grid.lines.length === 0 && <p className="text-muted-foreground">No lines requested.</p>}
+        <p className="text-xs text-faint">
+          A year no loss run covers says "no loss run", and a total with a claim that has no
+          amount says "unknown"; neither is counted as zero.
+          {losses.excluded > 0 &&
+            ` ${losses.excluded} excluded claim${losses.excluded === 1 ? " is" : "s are"} left out.`}
+          {losses.unplaced > 0 &&
+            ` ${losses.unplaced} claim${losses.unplaced === 1 ? " has" : "s have"} no date of loss or line and ${
+              losses.unplaced === 1 ? "is" : "are"
+            } in no year.`}
+          {losses.outside_years > 0 &&
+            ` ${losses.outside_years} claim${losses.outside_years === 1 ? " is" : "s are"} dated outside the five years.`}
+        </p>
+      </CardContent>
+    </Card>
+  );
+}
+
+// -- the loss runs panel ---------------------------------------------------------------------
+
+export function LossRunsPanel({ submission: s, can, onChanged }: PanelProps) {
+  const url = useUrlState();
+  const { get, update } = url;
+  const queryClient = useQueryClient();
+  const q = get("q");
+  const sortAsked = get("sort") as ClaimSort;
+  const sort: ClaimSort = SORTS.includes(sortAsked) ? sortAsked : "date_of_loss";
+  const order = get("order") === "asc" ? "asc" : "desc";
+  const page = Math.max(1, Number(get("page")) || 1);
+  const query = { q, sort, order, page, page_size: CLAIMS_PAGE } as const;
+  const losses = useQuery({
+    queryKey: ["losses", s.id, query],
+    queryFn: () => api.losses(s.id, query),
+  });
+
+  const [search, setSearch] = useState(q);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  function onSearch(value: string) {
+    setSearch(value);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => update({ q: value.trim(), page: "" }), 250);
+  }
+
+  const selected = get("claim");
+  const [excluding, setExcluding] = useState<Claim | null>(null);
+  const [adding, setAdding] = useState(false);
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: ["losses", s.id] });
+    void queryClient.invalidateQueries({ queryKey: ["findings", s.id] });
+    void queryClient.invalidateQueries({ queryKey: ["triage", s.id] });
+    void queryClient.invalidateQueries({ queryKey: ["submission", s.id] });
+    onChanged();
+  };
+  const exclude = useMutation({
+    mutationFn: (args: { claim: Claim; reason: string }) =>
+      api.excludeClaim(s.id, args.claim.id, !args.claim.excluded, args.reason),
+    onSuccess: () => {
+      setExcluding(null);
+      refresh();
+    },
+  });
+
+  const canExclude = can("exclude_claim");
+  const table = useDataTable({
+    columns: claimColumns(selected, (id) => update({ claim: id }), canExclude, (claim) => {
+      exclude.reset();
+      setExcluding(claim);
+    }),
+    data: losses.data?.claims ?? NO_CLAIMS,
+    url,
+    defaultSort: "date_of_loss",
+  });
+  const chosen = losses.data?.claims.find((c) => c.id === selected) ?? null;
+
+  async function exportRows(): Promise<string[][]> {
+    // Every claim that matches, page by page.
+    const claims: Claim[] = [];
+    for (let next = 1; ; next++) {
+      const found = await api.losses(s.id, { ...query, page: next, page_size: 500 });
+      claims.push(...found.claims);
+      if (claims.length >= found.matched || found.claims.length === 0) break;
+    }
+    return [
+      ["Claim", "Line", "Date of loss", "Status", "Paid", "Reserved", "Incurred", "Description",
+        "Source", "Excluded", "Reason"], // prettier-ignore
+      ...claims.map((c) => [
+        c.claim_number ?? "unknown",
+        c.line ? label(c.line) : "unknown",
+        c.date_of_loss ?? "unknown",
+        c.status ?? "unknown",
+        c.paid ?? "unknown",
+        c.reserved ?? "unknown",
+        c.incurred ?? "unknown",
+        c.description ?? "",
+        c.source.label,
+        c.excluded ? "yes" : "no",
+        c.excluded_reason ?? "",
+      ]),
+    ];
+  }
+
+  if (losses.isError) {
+    return <Failed what="the loss runs" error={losses.error} />;
+  }
+  if (!losses.data) {
+    return <Loading what="the loss runs" />;
+  }
+  const data = losses.data;
+
+  return (
+    <div className="space-y-4">
+      <LossGridCard losses={data} />
+
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative w-full sm:w-64">
+          <Search
+            aria-hidden
+            className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+          />
+          <Input
+            aria-label="Search claims"
+            placeholder="Search claims"
+            className="pl-8"
+            value={search}
+            onChange={(event) => onSearch(event.target.value)}
+          />
+        </div>
+        {can("add_claim") && !adding && (
+          <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
+            <Plus aria-hidden />
+            Add a claim
+          </Button>
+        )}
+        <Link to={`/submissions/${s.id}/review`} className="link text-xs">
+          Correct a value on the review screen
+        </Link>
+        <span className="ml-auto inline-flex flex-wrap items-center gap-2">
+          <SavedViews screen="loss_runs" url={url} />
+          <ColumnChooser table={table} />
+          <ExportButton filename={`${s.reference}-claims.csv`} load={exportRows} />
+        </span>
+      </div>
+
+      {adding && (
+        <AddClaimForm
+          submission={s}
+          onCancel={() => setAdding(false)}
+          onDone={() => {
+            setAdding(false);
+            refresh();
+          }}
+        />
+      )}
+
+      {excluding && (
+        <div className="space-y-2">
+          <ReasonForm
+            label={
+              excluding.excluded
+                ? `Include claim ${excluding.claim_number ?? ""} again`
+                : `Exclude claim ${excluding.claim_number ?? ""} from the loss history`
+            }
+            confirm={excluding.excluded ? "Include" : "Exclude"}
+            pending={exclude.isPending}
+            onSubmit={(reason) => exclude.mutate({ claim: excluding, reason })}
+            onCancel={() => setExcluding(null)}
+          />
+          {exclude.error && (
+            <Notice kind="failed" role="alert">
+              {exclude.error.message}
+            </Notice>
+          )}
+        </div>
+      )}
+
+      <div className={cn("grid gap-4", chosen && "2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]")}>
+        <div className="min-w-0 space-y-2">
+          <DataTable
+            table={table}
+            label="Claims"
+            empty={
+              data.total === 0
+                ? "No claims. A loss run with no claims still says which years it covers."
+                : "No claim matches this search."
+            }
+          />
+          <Pager
+            page={page}
+            pageSize={data.page_size}
+            total={data.matched}
+            onPage={(next) => update({ page: next === 1 ? "" : String(next) })}
+          />
+          <p className="text-xs text-faint">
+            {data.matched === data.total
+              ? `${plural(data.total, "claim")}`
+              : `${data.matched} of ${data.total} claims match`}
+            . An excluded claim stays listed and leaves every total. Pick a source to see where a
+            claim was read.
+          </p>
+        </div>
+        {chosen && <ClaimSourcePanel key={chosen.id} claim={chosen} submissionId={s.id} />}
+      </div>
+    </div>
+  );
+}
+const FIRST_PAGE = { q: "", sort: "date_of_loss", order: "desc", page: 1, page_size: 25 } as const;
+LossRunsPanel.queries = (id: string) => [
+  { queryKey: ["losses", id, FIRST_PAGE], queryFn: () => api.losses(id, FIRST_PAGE) },
+];

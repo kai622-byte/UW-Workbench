@@ -37,7 +37,7 @@ An earlier year by class or state; proration; a loss ratio; outside sources beyo
 
 ## Files
 
-Owns what `m2d-risk` owned (`api/app/risk/`, `api/app/outside/workplace_safety.py`, `api/app/workflow/risk.py`, `api/app/routers/risk.py`, `api/app/seed/risk.py`, its tests and access rows, `web/src/lib/api/risk.ts`, `web/src/pages/submission/risk.tsx`, `summary.tsx`), and adds `api/app/risk/exposure.py`, `class_tables.py`, `named_insureds.py`, `developed.py`, `ask.py`, `drafts.py`, `web/src/pages/submission/exposure.tsx`, `named-insureds.tsx`, `drafts.tsx` (lines in `TOPICS`), `web/src/pages/cuo/class-tables.tsx`, `web/src/pages/Factors.tsx` (one route line, one menu line with its permission).
+Owns what `m2d-risk` owned (`api/app/risk/`, `api/app/outside/workplace_safety.py`, `api/app/workflow/risk.py`, `api/app/routers/risk.py`, `api/app/seed/risk.py`, its tests and access rows, `web/src/lib/api/risk.ts`, `web/src/pages/submission/risk/`, `summary.tsx`), and adds `api/app/risk/exposure.py`, `class_tables.py`, `named_insureds.py`, `developed.py`, `ask.py`, `drafts.py`, `web/src/pages/submission/exposure.tsx`, `named-insureds.tsx`, `drafts.tsx` (lines in `TOPICS`), `web/src/pages/cuo/class-tables.tsx`, `web/src/pages/Factors.tsx` (one route line, one menu line with its permission).
 
 Uses, does not change: `app/facts.py`, `app/waiting.py`, `app/tick/` beyond its lines, `app/intake/` (the reader and the checks land the values), `app/property/`, the models, migrations, enums and permissions.
 
