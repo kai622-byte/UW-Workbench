@@ -12,45 +12,18 @@ from sqlalchemy.orm import Session
 from app import storage
 from app.auth.deps import DbSession, require
 from app.auth.permissions import Permission
-from app.extraction import sheets
-from app.intake import pipeline, text
-from app.intake.extraction_runs import is_extractable, latest_run
+from app.intake import pipeline, shapes, text
+from app.intake.extraction_runs import is_extractable
 from app.intake.jobs import IntakeScheduler
 from app.models import Document, Submission, User
 from app.routers.common import check_allowed, get_submission_or_404
-from app.schemas import DocumentOut, RunOut, SetDocumentTypeRequest, SheetOut
+from app.schemas import DocumentOut, SetDocumentTypeRequest, SheetOut
 from app.workflow import intake as intake_actions
 
 router = APIRouter(tags=["documents"])
 
 Reader = Annotated[User, Depends(require(Permission.SUBMISSION_READ))]
 Manager = Annotated[User, Depends(require(Permission.INTAKE_MANAGE))]
-
-
-def document_out(document: Document) -> DocumentOut:
-    run = latest_run(document)
-    if document.content_type == "application/pdf" or document.filename.lower().endswith(".pdf"):
-        shown = "pdf"
-    elif text.is_spreadsheet(document.filename):
-        shown = "spreadsheet"
-    else:
-        shown = "other"
-    return DocumentOut(
-        id=document.id,
-        filename=document.filename,
-        content_type=document.content_type,
-        type=document.type,
-        format=shown,
-        size_bytes=document.size_bytes,
-        page_count=document.page_count,
-        classification=document.classification,
-        classified_as=document.classified_as,
-        type_set_by_user_id=document.type_set_by_user_id,
-        already_read=pipeline.has_been_read(document),
-        submission_id=document.submission_id,
-        inbound_email_id=document.inbound_email_id,
-        latest_run=RunOut.model_validate(run) if run else None,
-    )
 
 
 def _get_document(db: Session, user: User, document_id: uuid.UUID) -> Document:
@@ -77,12 +50,12 @@ def list_documents(db: DbSession, user: Reader, submission_id: uuid.UUID) -> lis
     """The submission's documents, each with its latest extraction run and what the
     checks found."""
     submission = get_submission_or_404(db, user, submission_id)
-    return [document_out(d) for d in submission.documents]
+    return [shapes.document_out(d) for d in submission.documents]
 
 
 @router.get("/documents/{document_id}")
 def get_document(db: DbSession, user: Reader, document_id: uuid.UUID) -> DocumentOut:
-    return document_out(_get_document(db, user, document_id))
+    return shapes.document_out(_get_document(db, user, document_id))
 
 
 @router.get("/documents/{document_id}/content")
@@ -113,8 +86,7 @@ def document_sheets(db: DbSession, user: Reader, document_id: uuid.UUID) -> list
     document = _get_document(db, user, document_id)
     if not text.is_spreadsheet(document.filename):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Not a spreadsheet")
-    workbook = sheets.open_workbook(storage.get_store().get(document.storage_key))
-    return [SheetOut(name=s.title, rows=sheets.grid(s)) for s in workbook.worksheets]
+    return shapes.document_sheets(document)
 
 
 @router.post("/documents/{document_id}/type")
@@ -141,7 +113,7 @@ def set_document_type(
         elif document.inbound_email_id is not None:
             db.commit()
             schedule.email(document.inbound_email_id)
-    return document_out(document)
+    return shapes.document_out(document)
 
 
 @router.post("/documents/{document_id}/extract", status_code=status.HTTP_202_ACCEPTED)
@@ -161,4 +133,4 @@ def reread_document(
         raise HTTPException(status.HTTP_409_CONFLICT, pipeline.ALREADY_READ_AGAIN_MESSAGE)
     db.commit()
     schedule.document(document.id)
-    return document_out(document)
+    return shapes.document_out(document)

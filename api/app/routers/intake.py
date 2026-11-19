@@ -7,41 +7,24 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, status
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
-from app import llm, storage, workflow
+from app import storage
 from app.auth.deps import DbSession, require
 from app.auth.permissions import Permission
-from app.config import get_settings
-from app.enums import EmailKind, EmailSource, EmailStatus, ExtractionSlot
-from app.extraction import registry
-from app.intake import deletion, pipeline
+from app.enums import EmailKind, EmailSource, EmailStatus
+from app.intake import deletion, pipeline, shapes
 from app.intake.emails import NotAnEmail
 from app.intake.jobs import IntakeScheduler
-from app.models import (
-    Broker,
-    EmailSubmission,
-    InboundEmail,
-    MailboxStatus,
-    Submission,
-    User,
-)
-from app.routers.documents import document_out
+from app.models import Broker, InboundEmail, Submission, User
 from app.schemas import (
     DeleteEmailRequest,
     EmailDeleted,
-    EmailDeletion,
     EmailDetail,
-    EmailListItem,
     EmailPage,
-    EmailSubmissionOut,
-    FindingOut,
     IntakeConfig,
-    MailboxOut,
     ResolveEmailRequest,
-    SlotConfig,
-    SubmissionRef,
 )
 
 log = logging.getLogger(__name__)
@@ -65,103 +48,11 @@ def _get_email(db: Session, user: User, email_id: uuid.UUID) -> InboundEmail:
     return email
 
 
-def _list_item(email: InboundEmail) -> EmailListItem:
-    return EmailListItem(
-        id=email.id,
-        source=email.source,
-        sender=email.sender,
-        sender_name=email.sender_name,
-        forwarded_by=email.forwarded_by,
-        subject=email.subject,
-        received_at=email.received_at,
-        status=email.status,
-        kind=email.kind,
-        attention=[FindingOut(**note) for note in email.attention],
-        attachment_count=len(email.documents),
-        submissions=[
-            EmailSubmissionOut(
-                id=link.submission.id,
-                reference=link.submission.reference,
-                insured_name=link.submission.insured.legal_name,
-                role=link.role,
-                stage=link.submission.stage,
-                stage_label=workflow.STAGE_LABELS[link.submission.stage],
-            )
-            for link in email.links
-        ],
-    )
-
-
-def _deletion(db: Session, user: User, email: InboundEmail) -> EmailDeletion:
-    removal = deletion.plan(db, email)
-
-    def refs(submissions: list[Submission]) -> list[SubmissionRef]:
-        return [
-            SubmissionRef(id=s.id, reference=s.reference, insured_name=s.insured.legal_name)
-            for s in submissions
-        ]
-
-    reason = deletion.refusal(user, email)
-    return EmailDeletion(
-        allowed=reason is None,
-        reason=reason,
-        submissions_deleted=refs(removal.opened),
-        submissions_changed=refs(removal.followed_up),
-        documents=len(removal.documents) + len(removal.other_documents),
-        other_emails=len(removal.other_email_ids),
-    )
-
-
-def _detail(db: Session, user: User, email: InboundEmail, duplicate: bool = False) -> EmailDetail:
-    return EmailDetail(
-        **_list_item(email).model_dump(),
-        body=email.body,
-        reading=email.reading,
-        uploaded_by=email.uploaded_by.name if email.uploaded_by else None,
-        documents=[document_out(d) for d in email.documents],
-        deletion=_deletion(db, user, email),
-        duplicate=duplicate,
-    )
-
-
-def _mailbox(db: Session, user: User) -> MailboxOut | None:
-    configured = get_settings().intake_mailbox
-    query = select(MailboxStatus).where(MailboxStatus.organisation_id == user.organisation_id)
-    if configured:
-        query = query.where(MailboxStatus.address == configured)
-    status = db.scalars(query.order_by(MailboxStatus.checked_at.desc())).first()
-    if status is None:
-        if not configured:
-            return None
-        return MailboxOut(
-            address=configured, checked_at=None, taken=0, last_taken_at=None, error=None
-        )
-    return MailboxOut(
-        address=status.address,
-        checked_at=status.checked_at,
-        taken=status.taken,
-        last_taken_at=status.last_taken_at,
-        error=status.error,
-    )
-
-
 @router.get("/config")
 def intake_config(db: DbSession, user: Reader) -> IntakeConfig:
     """Which provider fills each extraction slot, whether a model is configured, and the
     mailbox intake watches."""
-    return IntakeConfig(
-        mailbox=_mailbox(db, user),
-        slots=[
-            SlotConfig(
-                slot=slot,
-                provider=registry.configured_name(slot),
-                available=sorted(registry.PROVIDERS[slot]),
-            )
-            for slot in ExtractionSlot
-        ],
-        model=llm.status(),
-        model_name=get_settings().model_name,
-    )
+    return shapes.intake_config(db, user)
 
 
 @router.post("/emails", status_code=status.HTTP_201_CREATED)
@@ -182,7 +73,7 @@ async def upload_email(
     if created:
         db.commit()
         schedule.email(email.id)
-    return _detail(db, user, email, duplicate=not created)
+    return shapes.email_detail(db, user, email, duplicate=not created)
 
 
 @router.get("/emails")
@@ -194,44 +85,12 @@ def list_emails(
     page_size: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> EmailPage:
     """Emails received, newest first. Filter by status for the intake queue."""
-    conditions = [InboundEmail.organisation_id == user.organisation_id]
-    if status_filter:
-        conditions.append(InboundEmail.status.in_(status_filter))
-    total = db.scalar(select(func.count()).select_from(InboundEmail).where(*conditions)) or 0
-    needs_review = (
-        db.scalar(
-            select(func.count())
-            .select_from(InboundEmail)
-            .where(
-                InboundEmail.organisation_id == user.organisation_id,
-                InboundEmail.status.in_([EmailStatus.NEEDS_REVIEW, EmailStatus.FAILED]),
-            )
-        )
-        or 0
-    )
-    emails = db.scalars(
-        select(InboundEmail)
-        .where(*conditions)
-        .options(
-            selectinload(InboundEmail.documents),
-            selectinload(InboundEmail.links).selectinload(EmailSubmission.submission),
-        )
-        .order_by(InboundEmail.received_at.desc(), InboundEmail.id)
-        .limit(page_size)
-        .offset((page - 1) * page_size)
-    ).all()
-    return EmailPage(
-        items=[_list_item(e) for e in emails],
-        total=total,
-        page=page,
-        page_size=page_size,
-        needs_review=needs_review,
-    )
+    return shapes.email_page(db, user, status_filter, page, page_size)
 
 
 @router.get("/emails/{email_id}")
 def get_email(db: DbSession, user: Reader, email_id: uuid.UUID) -> EmailDetail:
-    return _detail(db, user, _get_email(db, user, email_id))
+    return shapes.email_detail(db, user, _get_email(db, user, email_id))
 
 
 @router.post("/emails/{email_id}/retry")
@@ -244,7 +103,7 @@ def retry_email(
     db.flush()
     db.commit()
     schedule.email(email.id)
-    return _detail(db, user, email)
+    return shapes.email_detail(db, user, email)
 
 
 @router.post("/emails/{email_id}/resolve")
@@ -305,7 +164,7 @@ def resolve_email(
     db.flush()
     db.commit()
     schedule.email(email.id)
-    return _detail(db, user, email)
+    return shapes.email_detail(db, user, email)
 
 
 @router.post("/emails/{email_id}/delete")
@@ -325,11 +184,7 @@ def delete_email(
             "Intake is reading an email right now. Try again in a minute.",
         )
     removal = deletion.plan(db, email)
-    result = EmailDeleted(
-        submissions_deleted=[s.reference for s in removal.opened],
-        submissions_changed=[s.reference for s in removal.followed_up],
-        documents_deleted=len(removal.documents) + len(removal.other_documents),
-    )
+    result = shapes.email_deleted(removal)
     keys = deletion.delete_email(db, email, user, body.reason.strip())
     db.commit()
     # Files go once the records are gone; one that fails to go is reported, not retried.
