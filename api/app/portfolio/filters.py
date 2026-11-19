@@ -1,6 +1,6 @@
 """The portfolio's filter bar, as SQL conditions on `submission`.
 
-The work queue applies the same conditions (`app/routers/submissions.py`), so a count in
+The work queue applies the same conditions (`app/queue/filters.py`), so a count in
 the portfolio opens the very submissions it counted. Each condition stands alone (it
 joins nothing), so it can be added to any select of submissions.
 
@@ -290,7 +290,7 @@ def extra_conditions(
     db: Session, organisation_id: uuid.UUID, f: PortfolioFilters
 ) -> list[ColumnElement[bool]]:
     """The filters the work queue did not have before the portfolio: the queue adds these
-    to its own (`app/routers/submissions.py`)."""
+    to its own (`app/queue/filters.py`)."""
     found: list[ColumnElement[bool]] = []
     if f.producer_id:
         found.append(Submission.producer_id == f.producer_id)
