@@ -8,7 +8,8 @@ import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useMemo } from "react";
 
 import { SheetViewer } from "@/components/review/SheetViewer";
-import { Notice, Working } from "@/components/ui/marks";
+import { Notice } from "@/components/ui/marks";
+import { Loading } from "@/components/ui/states";
 import { api, type DocumentInfo } from "@/lib/api";
 
 // The PDF renderer is large; load it only when a PDF is opened.
@@ -21,14 +22,6 @@ export interface SourcePlace {
   page: number | null;
   quote: string | null;
   cell: string | null;
-}
-
-function Loading({ what }: { what: string }) {
-  return (
-    <p className="p-4 text-muted-foreground">
-      <Working>Loading {what}…</Working>
-    </p>
-  );
 }
 
 export function DocumentView(props: {
@@ -67,15 +60,15 @@ export function DocumentView(props: {
     );
   }
   if (document.format === "pdf") {
-    if (!content.data) return <Loading what="document" />;
+    if (!content.data) return <Loading what="document" className="p-4" />;
     return (
-      <Suspense fallback={<Loading what="document" />}>
+      <Suspense fallback={<Loading what="document" className="p-4" />}>
         <PdfViewer data={content.data} highlight={highlight} />
       </Suspense>
     );
   }
   if (document.format === "spreadsheet") {
-    if (!sheets.data) return <Loading what="workbook" />;
+    if (!sheets.data) return <Loading what="workbook" className="p-4" />;
     return <SheetViewer sheets={sheets.data} cell={place?.cell ?? null} />;
   }
   return (

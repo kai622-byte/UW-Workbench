@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/table";
 import { api, type EmailListItem, type MailboxInfo } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatDateTime, formatDuration, label } from "@/lib/format";
+import { formatDateTime, formatDuration, label, plural } from "@/lib/format";
 import { canCorrect } from "@/lib/intake";
 import { attentionMark, EMAIL_STATUS_MARK } from "@/lib/status";
 
@@ -156,7 +156,7 @@ export function IntakePage() {
             {onlyQueue ? "Waiting for a person" : "Received"}
             {emails.data && (
               <span className="ml-2 font-normal text-muted-foreground">
-                {emails.data.total} email{emails.data.total === 1 ? "" : "s"}
+                {plural(emails.data.total, "email")}
               </span>
             )}
           </CardTitle>
@@ -249,7 +249,7 @@ function EmailRow(props: {
             {email.subject || "(no subject)"}
           </Link>
           <span className="block text-xs text-faint">
-            {email.attachment_count} attachment{email.attachment_count === 1 ? "" : "s"}
+            {plural(email.attachment_count, "attachment")}
           </span>
         </TableCell>
         <TableCell>{email.kind === "unknown" ? "-" : label(email.kind)}</TableCell>

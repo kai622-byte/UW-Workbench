@@ -25,6 +25,7 @@ import { BarChart, MeterBar, type BarDatum } from "@/components/ui/chart";
 import { Input } from "@/components/ui/input";
 import { Marked, Notice, Tag, Working } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
+import { Failed, Loading, Unknown } from "@/components/ui/states";
 import {
   api,
   type Bucket,
@@ -41,7 +42,7 @@ import {
   type Sprinklered,
   type ValueSum,
 } from "@/lib/api";
-import { formatDateTime, formatMoney, formatNumber, label } from "@/lib/format";
+import { formatDateTime, formatMoney, formatNumber, label, plural } from "@/lib/format";
 import { topicSearch, useUrlState } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 
@@ -81,12 +82,6 @@ const SPRINKLERED_WORD: Record<Sprinklered, string> = {
   partly: "Partly",
   unknown: "Unknown",
 };
-const plural = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
-
-function Unknown({ children = "unknown" }: { children?: ReactNode }) {
-  return <span className="text-faint">{children}</span>;
-}
-
 /** A sum over buildings: the value, or "unknown" with what was given as "at least". */
 function Sum({ sum, compact = false }: { sum: ValueSum; compact?: boolean }) {
   if (sum.value !== null) return <span className="tabular-nums">{formatMoney(sum.value)}</span>;
@@ -115,22 +110,6 @@ const compact = new Intl.NumberFormat("en-US", {
 function shortSum(sum: ValueSum): string {
   if (sum.value !== null) return compact.format(Number(sum.value));
   return sum.given > 0 ? `≥ ${compact.format(Number(sum.at_least))}` : "value unknown";
-}
-
-function Loading({ what }: { what: string }) {
-  return (
-    <p className="text-muted-foreground">
-      <Working>Loading {what}…</Working>
-    </p>
-  );
-}
-
-function Failed({ what, error }: { what: string; error: Error }) {
-  return (
-    <Notice kind="failed" role="alert">
-      Could not load {what}: {error.message}
-    </Notice>
-  );
 }
 
 const valuesQuery = (id: string) => ({
@@ -1106,8 +1085,7 @@ InsuredValuesCard.queries = (id: string) => [gradesQuery(id), valuesQuery(id)];
 
 const hasProperty = (s: PanelProps["submission"]) => s.lines.includes("property");
 
-/** Property's topics, added in `index.tsx` with one line; "premises" takes over the
- * contract's display-only topic in its place. */
+/** Property's topics, added in `index.tsx` with one line. */
 export const PROPERTY_TOPICS: Topic[] = [
   {
     key: "premises",
@@ -1125,7 +1103,7 @@ export const PROPERTY_TOPICS: Topic[] = [
   },
 ];
 
-/** The overview's Insured values card, replacing the contract's in its place. */
+/** The overview's Insured values card. */
 export const PROPERTY_CARD: OverviewCard = {
   key: "insured_values",
   card: InsuredValuesCard,

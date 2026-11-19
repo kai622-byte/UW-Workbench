@@ -9,8 +9,9 @@ import { Link } from "react-router";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Marked, NoticeList, Tag } from "@/components/ui/marks";
+import { Unknown } from "@/components/ui/states";
 import type { Line, SubmissionDetail } from "@/lib/api";
-import { formatDate, formatDateTime, formatMoney, label } from "@/lib/format";
+import { formatDate, formatDateTime, formatMoney, label, plural } from "@/lib/format";
 import { attentionMark } from "@/lib/status";
 
 import { Field, type OverviewCard, type PanelProps } from "./shared";
@@ -55,23 +56,23 @@ function InsuredFields({ submission: s }: { submission: SubmissionDetail }) {
       <Field name="Industry type">
         <IndustryWords submission={s} />
       </Field>
-      <Field name="SIC code">{s.insured.sic_code ?? <span className="text-faint">unknown</span>}</Field>
+      <Field name="SIC code">{s.insured.sic_code ?? <Unknown />}</Field>
       <Field name="Nature of business">
-        {s.insured.industry_description ?? <span className="text-faint">unknown</span>}
+        {s.insured.industry_description ?? <Unknown />}
         <span className="block text-xs text-faint">NAICS {s.insured.industry_code ?? "unknown"}</span>
       </Field>
-      <Field name="Federal tax ID">{s.insured.tax_id ?? <span className="text-faint">unknown</span>}</Field>
+      <Field name="Federal tax ID">{s.insured.tax_id ?? <Unknown />}</Field>
       <Field name="Year established">
-        {s.insured.year_established ?? <span className="text-faint">unknown</span>}
+        {s.insured.year_established ?? <Unknown />}
       </Field>
-      <Field name="Employees">{s.insured.employees ?? <span className="text-faint">unknown</span>}</Field>
+      <Field name="Employees">{s.insured.employees ?? <Unknown />}</Field>
       <Field name="Annual revenue">
-        {s.insured.annual_revenue ? formatMoney(s.insured.annual_revenue) : <span className="text-faint">unknown</span>}
+        {s.insured.annual_revenue ? formatMoney(s.insured.annual_revenue) : <Unknown />}
       </Field>
       <Field name="Annual payroll">
-        {s.insured.annual_payroll ? formatMoney(s.insured.annual_payroll) : <span className="text-faint">unknown</span>}
+        {s.insured.annual_payroll ? formatMoney(s.insured.annual_payroll) : <Unknown />}
       </Field>
-      <Field name="Current carrier">{s.prior_carrier ?? <span className="text-faint">unknown</span>}</Field>
+      <Field name="Current carrier">{s.prior_carrier ?? <Unknown />}</Field>
     </dl>
   );
 }
@@ -168,7 +169,7 @@ export function CoveragesTopic({ submission: s }: PanelProps) {
                 <span className="block text-xs text-faint">{s.producer.email}</span>
               </>
             ) : (
-              <span className="text-faint">unknown</span>
+              <Unknown />
             )}
           </Field>
           <Field name="Received">{formatDateTime(s.received_at)}</Field>
@@ -233,7 +234,7 @@ function ConflictsCard({ submission: s }: PanelProps) {
         ) : (
           <>
             <p>
-              {count} thing{count === 1 ? "" : "s"} to check across the documents
+              {plural(count, "thing")} to check across the documents
             </p>
             <NoticeList
               aria-label="Conflicts across documents"
@@ -253,34 +254,6 @@ function ConflictsCard({ submission: s }: PanelProps) {
   );
 }
 
-function InsuredValuesCard({ submission: s }: PanelProps) {
-  const buildings = s.locations.reduce((n, l) => n + l.buildings.length, 0);
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Insured values</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-1">
-        {s.total_insured_value !== null ? (
-          <p className="text-lg tabular-nums">{formatMoney(s.total_insured_value)}</p>
-        ) : (
-          <>
-            <p className="text-lg">unknown</p>
-            {Number(s.known_insured_value) > 0 && (
-              <Marked kind="waiting" className="text-muted-foreground">
-                At least {formatMoney(s.known_insured_value)}: some values were not given
-              </Marked>
-            )}
-          </>
-        )}
-        <p className="text-muted-foreground">
-          {s.locations.length} premises, {buildings} building{buildings === 1 ? "" : "s"}
-        </p>
-      </CardContent>
-    </Card>
-  );
-}
-
 export function VehiclesTopic({ submission: s }: PanelProps) {
   const total = s.vehicle_groups.reduce((n, g) => n + g.count, 0);
   return (
@@ -288,8 +261,7 @@ export function VehiclesTopic({ submission: s }: PanelProps) {
       <CardHeader>
         <CardTitle>Vehicles</CardTitle>
         <span className="text-xs text-muted-foreground">
-          {total} vehicle{total === 1 ? "" : "s"} in {s.vehicle_groups.length} group
-          {s.vehicle_groups.length === 1 ? "" : "s"}
+          {plural(total, "vehicle")} in {plural(s.vehicle_groups.length, "group")}
         </span>
       </CardHeader>
       <CardContent>
@@ -317,5 +289,4 @@ export const FILE_CARDS: OverviewCard[] = [
   { key: "insured", card: InsuredCard },
   { key: "coverages", card: CoveragesCard },
   { key: "conflicts", card: ConflictsCard },
-  { key: "insured_values", card: InsuredValuesCard, shows: (s) => s.lines.includes("property") },
 ];

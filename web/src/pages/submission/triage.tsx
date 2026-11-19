@@ -27,7 +27,7 @@ import {
   type TriageLine,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatDate, formatDateTime } from "@/lib/format";
+import { formatDate, formatDateTime, plural } from "@/lib/format";
 import { SCORE_STATE_MARK, TIER_MARK } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
@@ -588,7 +588,7 @@ export function TriagePanel(props: PanelProps) {
             {t.missing.map((m) => (
               <li key={m.field}>
                 <Marked kind="waiting">
-                  {m.label}: {m.rules} rule{m.rules === 1 ? "" : "s"} could not be evaluated
+                  {m.label}: {plural(m.rules, "rule")} could not be evaluated
                   {m.blocks_decline ? ", including one that could suggest a decline" : ""}
                 </Marked>
               </li>

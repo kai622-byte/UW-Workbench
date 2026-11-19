@@ -26,7 +26,7 @@ import {
   type SelectionView,
   type SubmissionDetail,
 } from "@/lib/api";
-import { formatDate, formatDateTime } from "@/lib/format";
+import { formatDate, formatDateTime, plural } from "@/lib/format";
 
 import type { PanelProps, Topic } from "./shared";
 
@@ -192,7 +192,7 @@ function LineCard({
       <div className="flex flex-wrap items-baseline gap-x-3">
         <h4 className="text-base">{line.label}</h4>
         <span className="text-muted-foreground">
-          {selected} endorsement{selected === 1 ? "" : "s"}
+          {plural(selected, "endorsement")}
         </span>
       </div>
       {line.could_not_evaluate.length > 0 && (

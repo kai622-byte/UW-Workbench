@@ -18,6 +18,7 @@ import {
   useDataTable,
 } from "@/components/DataTable";
 import { Input } from "@/components/ui/input";
+import { Unknown } from "@/components/ui/states";
 import { api, type PortfolioQuery, type ProducerQuery, type ProducerRow } from "@/lib/api";
 import type { useUrlState } from "@/lib/url-state";
 
@@ -95,7 +96,7 @@ function columnsFor(bar: PortfolioQuery, brokers: boolean) {
             enableSorting: false,
             cell: ({ row }) => {
               const h = row.original.hit_ratio;
-              if (!h) return <span className="text-faint">unknown</span>;
+              if (!h) return <Unknown />;
               return (
                 <span title={row.original.hit_ratio_words ?? undefined} className="whitespace-nowrap">
                   <span className="tabular-nums">

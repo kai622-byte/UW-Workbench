@@ -24,7 +24,7 @@ import {
   type SummarySource,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatDateTime, label } from "@/lib/format";
+import { formatDateTime, label, plural } from "@/lib/format";
 import { topicSearch } from "@/lib/url-state";
 
 import type { OverviewCard, PanelProps } from "./shared";
@@ -77,7 +77,7 @@ function Sentence({
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
-        {open ? "hide sources" : `${cited.length} source${cited.length === 1 ? "" : "s"}`}
+        {open ? "hide sources" : `${plural(cited.length, "source")}`}
       </button>
       {open && (
         <ul className="mt-1 mb-2 space-y-0.5 border-l pl-3 text-xs text-muted-foreground animate-enter">

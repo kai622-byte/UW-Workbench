@@ -23,10 +23,10 @@ import {
   type SubmissionBrief,
   type SubmissionDetail,
 } from "@/lib/api";
-import { formatDate, formatDateTime, formatNumber, formatValue, label } from "@/lib/format";
+import { formatDate, formatDateTime, formatNumber, formatValue, label, plural } from "@/lib/format";
 
 import { InsuredTopic } from "./file";
-import type { OverviewCard, PanelProps, Topic } from "./shared";
+import { offered, type OverviewCard, type PanelProps, type Topic } from "./shared";
 
 // -- pieces shared with the clearance queue -------------------------------------------
 
@@ -501,7 +501,7 @@ export function RenewalTopic({ submission: s, can, onChanged }: PanelProps) {
         ) : (
           <>
             <p>
-              {c.changed} change{c.changed === 1 ? "" : "s"} since the last term
+              {plural(c.changed, "change")} since the last term
               <span className="text-faint">
                 {" "}
                 · {c.values.filter((v) => v.earlier === null || v.now === null).length} values unknown on one side,
@@ -547,7 +547,7 @@ function RenewalCard({ submission: s }: PanelProps) {
         ) : (
           <>
             <p>
-              {c.changed} change{c.changed === 1 ? "" : "s"} since the last term
+              {plural(c.changed, "change")} since the last term
             </p>
             <ul className="text-muted-foreground">
               {largest.map((v) => (
@@ -566,8 +566,6 @@ function RenewalCard({ submission: s }: PanelProps) {
 RenewalCard.queries = (id: string) => [renewalQuery(id)];
 
 // -- registered in the submission file (index.tsx) -------------------------------------
-
-const offered = (s: SubmissionDetail, name: string) => s.allowed_actions.some((a) => a.name === name);
 
 export const CLEARANCE_TOPICS: Topic[] = [
   { key: "insured", label: "Insured", content: InsuredWithOthersTopic },

@@ -44,7 +44,7 @@ import {
   type VersionDetail,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatDate, label } from "@/lib/format";
+import { formatDate, label, plural } from "@/lib/format";
 import { useUrlState } from "@/lib/url-state";
 
 const PAGE_SIZE = 50;
@@ -685,7 +685,7 @@ function RulesTable({ version, canEdit }: { version: VersionDetail; canEdit: boo
         )}
         <span className="ml-auto inline-flex flex-wrap items-center gap-2">
           <span className="text-muted-foreground" aria-live="polite">
-            {total === undefined ? "Loading…" : `${total} rule${total === 1 ? "" : "s"}`}
+            {total === undefined ? "Loading…" : `${plural(total, "rule")}`}
           </span>
           <SavedViews screen="rules" url={url} />
           <ColumnChooser table={table} />
