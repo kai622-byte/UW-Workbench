@@ -518,8 +518,8 @@ def test_a_brief_holds_only_its_own_persons_files(
     }
     ids = {i["submission_id"] for i in mine["items"] if i.get("submission_id")}
     assert ids <= assigned
-    texts = [i["text"] for i in mine["items"]]
-    assert f"{submission.reference} has waited on the broker for Loss runs for 10 days" in texts
+    texts = [(i["reference"], i["text"]) for i in mine["items"]]
+    assert (submission.reference, "Waited on the broker for Loss runs for 10 days") in texts
     others = client.get("/api/brief", headers=sign_in("halima")).json()
     assert all(i.get("submission_id") != str(submission.id) for i in others["items"])
     # Opening marks it read.
@@ -545,7 +545,9 @@ def test_a_manager_is_told_of_triaged_work_nobody_has(db: Session) -> None:
     items = briefs.items_for(
         db, organisation, manager, clock.today(db, organisation), datetime.now(UTC)
     )
-    assert f"{submission.reference} is triaged and assigned to nobody" in [i["text"] for i in items]
+    assert (submission.reference, "Triaged and assigned to nobody") in [
+        (i.get("reference"), i["text"]) for i in items
+    ]
 
 
 # -- suggestions --------------------------------------------------------------------

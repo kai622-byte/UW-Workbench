@@ -43,17 +43,18 @@ from app.models import (
 )
 
 # The stages whose entry a person is told of, in words.
+# Each item's line shows its submission's reference and insured; the sentence says the rest.
 ENTERED: dict[EventKind, str] = {
-    EventKind.EXTRACTED: "was read and is ready for clearance",
-    EventKind.CLEARED: "was cleared",
-    EventKind.TRIAGED: "was triaged",
-    EventKind.MOVED_TO_REVIEW: "moved to review",
-    EventKind.COMPLETED: "was handed off ready for rating",
-    EventKind.DECLINED: "was declined",
-    EventKind.WITHDRAWN: "was withdrawn",
-    EventKind.BLOCKED: "was blocked at clearance",
-    EventKind.BOUND: "was bound",
-    EventKind.LOST: "was lost",
+    EventKind.EXTRACTED: "Read, and ready for clearance",
+    EventKind.CLEARED: "Cleared",
+    EventKind.TRIAGED: "Triaged",
+    EventKind.MOVED_TO_REVIEW: "Moved to review",
+    EventKind.COMPLETED: "Handed off ready for rating",
+    EventKind.DECLINED: "Declined",
+    EventKind.WITHDRAWN: "Withdrawn",
+    EventKind.BLOCKED: "Blocked at clearance",
+    EventKind.BOUND: "Bound",
+    EventKind.LOST: "Lost",
 }
 KIND_WORDS = {
     ConfigKind.APPETITE_RULES: "appetite rules",
@@ -124,10 +125,10 @@ def items_for(
             if event.kind == EventKind.WAITING_ENDED:
                 if event.measures.get("ended_by") != "reply":
                     continue
-                text = f"{submission.reference}: the broker replied"
+                text = "The broker replied"
                 kind = "broker_replied"
             else:
-                text = f"{submission.reference} {ENTERED[event.kind]}"
+                text = ENTERED[event.kind]
                 kind = "stage"
             found.append(
                 _item(kind, text, submission, source="event", at=event.occurred_at.isoformat())
@@ -140,8 +141,7 @@ def items_for(
                 found.append(
                     _item(
                         "attention",
-                        f"{submission.reference} has {count} "
-                        f"{'item' if count == 1 else 'items'} needing attention",
+                        f"{count} {'item needs' if count == 1 else 'items need'} attention",
                         submission,
                         source="attention",
                     )
@@ -162,7 +162,7 @@ def items_for(
             found.append(
                 _item(
                     "waiting",
-                    f"{submission.reference} has waited on the broker{asked} for {_days(days)}",
+                    f"Waited on the broker{asked} for {_days(days)}",
                     submission,
                     source="waiting",
                 )
@@ -204,7 +204,7 @@ def items_for(
             found.append(
                 _item(
                     "unassigned",
-                    f"{submission.reference} is triaged and assigned to nobody",
+                    "Triaged and assigned to nobody",
                     submission,
                     source="assignment",
                 )
