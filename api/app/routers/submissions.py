@@ -297,6 +297,7 @@ def _to_list_item(
     return SubmissionListItem(
         id=submission.id,
         reference=submission.reference,
+        version=submission.version,
         insured=submission.insured,
         broker=submission.broker,
         lines=[Line(x) for x in submission.lines],

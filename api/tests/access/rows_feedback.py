@@ -9,10 +9,12 @@ READERS = {
     R.PRICING_ACTUARY,
     R.CONFIGURATION_OWNER,
     R.CONFIGURATION_APPROVER,
+    R.TECHNICAL_LEAD,
 }
 
 # method, path, permission (or "public", "signed in"), roles, (action, needs a person)
 ROWS = [
     ("PUT", "/api/feedback", P.FEEDBACK_GIVE, GIVERS),
-    ("GET", "/api/feedback", P.CONFIG_READ, READERS),
+    # Either permission opens it (depth contract section 2).
+    ("GET", "/api/feedback", (P.CONFIG_READ, P.FEEDBACK_READ), READERS),
 ]

@@ -5,8 +5,9 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, Depends, FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -29,11 +30,14 @@ from app.routers import (
     property,
     risk,
     submissions,
+    suggestions,
     triage,
+    unattended,
     users,
     views,
 )
 from app.schemas import Health
+from app.workflow import version as version_guard
 
 log = logging.getLogger(__name__)
 
@@ -66,7 +70,24 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="Underwriting workbench API", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(
+        title="Underwriting workbench API",
+        version="0.1.0",
+        lifespan=lifespan,
+        dependencies=[Depends(version_guard.read_expected_version)],
+    )
+
+    @app.exception_handler(version_guard.FileChanged)
+    def file_changed(request: Request, exc: version_guard.FileChanged) -> JSONResponse:
+        return JSONResponse(
+            status_code=status.HTTP_409_CONFLICT,
+            content={
+                "detail": version_guard.FILE_CHANGED_MESSAGE,
+                "code": version_guard.FILE_CHANGED,
+                "version": exc.current,
+            },
+        )
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=get_settings().cors_origins,
@@ -108,6 +129,8 @@ def create_app() -> FastAPI:
     api.include_router(portfolio.router)
     api.include_router(ingestion.router)
     api.include_router(property.router)
+    api.include_router(unattended.router)
+    api.include_router(suggestions.router)
     app.include_router(api)
     return app
 

@@ -13,6 +13,9 @@ class RoleKey(StrEnum):
     # Keys name what the role does; its title is data on the role record (contract C4).
     CONFIGURATION_OWNER = "configuration_owner"  # titled "Chief underwriting officer" at home
     CONFIGURATION_APPROVER = "configuration_approver"  # "Head of the profit centre"
+    # Builds and maintains the workbench: reads suggestions and feedback, no submission
+    # (depth contract section 2). Titled "Technical lead" at home.
+    TECHNICAL_LEAD = "technical_lead"
 
 
 class Line(StrEnum):
@@ -144,6 +147,13 @@ class Theme(StrEnum):
     LIGHT = "light"
     DARK = "dark"
     DEVICE = "device"  # match the light or dark setting of the device in use
+
+
+class Palette(StrEnum):
+    """The colours a person chooses (plan M1b): monochrome, or Ciel. Saved on the account."""
+
+    MONOCHROME = "monochrome"
+    CIEL = "ciel"
 
 
 class QueueTab(StrEnum):
@@ -443,3 +453,102 @@ class DecisionKind(StrEnum):
     TRIAGE = "triage"
     ENDORSEMENT_SELECTION = "endorsement_selection"
     HAND_OFF = "hand_off"
+
+
+class EventKind(StrEnum):
+    """One thing that happened, counted for operations analysis (depth contract section 5).
+    Written only by `app.activity.record` (and the file-opened route) through `app.events`."""
+
+    # Arriving
+    EMAIL_RECEIVED = "email_received"
+    DELIVERY_RECEIVED = "delivery_received"
+    DOCUMENT_RECEIVED = "document_received"
+    DOCUMENT_READ = "document_read"
+    SUBMISSION_OPENED = "submission_opened"  # the record made
+    EXTRACTED = "extracted"
+    # Clearance
+    CLEARANCE_FLAG_OPENED = "clearance_flag_opened"
+    CLEARANCE_FLAG_RESOLVED = "clearance_flag_resolved"
+    CLEARED = "cleared"
+    CLEARANCE_LAPSED = "clearance_lapsed"
+    CLEARANCE_REVOKED = "clearance_revoked"
+    SANCTIONS_SCREENED = "sanctions_screened"
+    # Triage
+    TRIAGED = "triaged"
+    SCORED = "scored"
+    ASSIGNED = "assigned"
+    LINE_DROPPED = "line_dropped"
+    MOVED_TO_REVIEW = "moved_to_review"
+    DECLINED = "declined"
+    WITHDRAWN = "withdrawn"
+    BLOCKED = "blocked"
+    # Review
+    WAITING_STARTED = "waiting_started"
+    WAITING_ENDED = "waiting_ended"
+    DRAFT_COPIED = "draft_copied"
+    ASK_ITEM_RECEIVED = "ask_item_received"
+    SUMMARY_WRITTEN = "summary_written"
+    VALUE_CONFIRMED = "value_confirmed"
+    VALUE_CORRECTED = "value_corrected"
+    FLAG_SPOTTED = "flag_spotted"
+    FLAG_DECIDED = "flag_decided"
+    # Hand-off and after
+    COMPLETED = "completed"  # handed off ready for rating (DP1)
+    INDICATED = "indicated"
+    QUOTED = "quoted"
+    BOUND = "bound"
+    LOST = "lost"
+    # People
+    FILE_OPENED = "file_opened"  # DP4
+    # Configuration
+    VERSION_SUBMITTED = "version_submitted"
+    VERSION_APPROVED = "version_approved"
+    TABLE_LOADED = "table_loaded"
+
+
+class EventActor(StrEnum):
+    PERSON = "person"
+    SYSTEM = "system"
+    MODEL = "model"
+    IMPORT = "import"
+
+
+class WaitingParty(StrEnum):
+    """Who a submission waits on (depth contract 4.2, `waiting_on`)."""
+
+    BROKER = "broker"
+    UNDERWRITER = "underwriter"
+    MANAGER = "manager"
+    CONFIGURATION_OWNER = "configuration_owner"
+    OUTSIDE_SOURCE = "outside_source"
+
+
+class WaitingEndedBy(StrEnum):
+    REPLY = "reply"
+    DELIVERY = "delivery"
+    PERSON = "person"
+    TICK = "tick"
+
+
+class TickStatus(StrEnum):
+    RUNNING = "running"
+    DONE = "done"
+    FAILED = "failed"  # at least one job failed; the others still ran
+
+
+class SuggestionStatus(StrEnum):
+    DRAFTED = "drafted"  # written, wording not yet confirmed by the person
+    KEPT = "kept"  # the person confirmed the wording
+    WITHDRAWN = "withdrawn"
+
+
+class SuggestionSubject(StrEnum):
+    """What a suggestion is about: the fixed list the restating model picks one from."""
+
+    WORDING = "wording"
+    LAYOUT = "layout"
+    DATA = "data"
+    RULES_AND_SCORES = "rules_and_scores"
+    NEW_FEATURE = "new_feature"
+    FAULT = "fault"
+    OTHER = "other"

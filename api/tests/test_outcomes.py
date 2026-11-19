@@ -10,16 +10,30 @@ from datetime import date, timedelta
 from typing import Any
 
 import pytest
+from app import clock
+from app.db import get_engine
 from app.enums import OutcomeKind, OutcomeSource, RoleKey, Stage
 from app.handoff import endorsements, outcomes
-from app.models import ActivityEvent, Outcome, Submission, User
+from app.models import ActivityEvent, Organisation, Outcome, Submission, User
 from app.workflow import handoff as actions
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 SignIn = Callable[[str], dict[str, str]]
-TODAY = date.today()
+
+
+def today() -> date:
+    """The organisation's today, read from the clock when it is asked for, so a run
+    across midnight compares the same day the API does."""
+    with Session(get_engine()) as session:
+        organisation = session.scalars(select(Organisation)).first()
+        assert organisation is not None
+        return clock.today(session, organisation)
+
+
+# Stands for "two days after today" in a parametrised body, worked out when the test runs.
+IN_TWO_DAYS = "in two days"
 
 
 @pytest.fixture
@@ -41,7 +55,9 @@ def ready(db: Session, person: Callable[[RoleKey], User]) -> Submission:
 def _record(
     client: TestClient, headers: dict[str, str], submission: Submission, **body: Any
 ) -> Any:
-    body.setdefault("occurred_on", TODAY.isoformat())
+    body.setdefault("occurred_on", today().isoformat())
+    if body["occurred_on"] == IN_TWO_DAYS:
+        body["occurred_on"] = (today() + timedelta(days=2)).isoformat()
     return client.post(f"/api/submissions/{submission.id}/outcomes", headers=headers, json=body)
 
 
@@ -112,10 +128,10 @@ def test_withdrawn_after_a_quote_keeps_the_quote(
     client: TestClient, sign_in: SignIn, db: Session, ready: Submission
 ) -> None:
     headers = sign_in("priya")
-    earlier = (TODAY - timedelta(days=3)).isoformat()
+    earlier = (today() - timedelta(days=3)).isoformat()
     assert _record(client, headers, ready, kind="quoted", occurred_on=earlier).status_code == 200
     # An ending cannot come before its quote.
-    before = (TODAY - timedelta(days=5)).isoformat()
+    before = (today() - timedelta(days=5)).isoformat()
     assert _record(client, headers, ready, kind="withdrawn", occurred_on=before).status_code == 422
     assert _record(client, headers, ready, kind="withdrawn").status_code == 200
     assert _kinds(db, ready) == [OutcomeKind.QUOTED, OutcomeKind.WITHDRAWN]
@@ -124,7 +140,7 @@ def test_withdrawn_after_a_quote_keeps_the_quote(
 @pytest.mark.parametrize(
     ("body", "status"),
     [
-        ({"kind": "quoted", "occurred_on": (TODAY + timedelta(days=2)).isoformat()}, 422),
+        ({"kind": "quoted", "occurred_on": IN_TWO_DAYS}, 422),
         ({"kind": "quoted", "premium": "100.505"}, 422),
         ({"kind": "quoted", "premium": "-1"}, 422),
         ({"kind": "quoted", "premium": "not money"}, 422),
@@ -170,7 +186,7 @@ def test_outcomes_wait_for_the_hand_off(
             submission,
             person(RoleKey.UNDERWRITER),
             kind=OutcomeKind.QUOTED,
-            occurred_on=TODAY,
+            occurred_on=today(),
         )
 
 

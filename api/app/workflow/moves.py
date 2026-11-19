@@ -37,13 +37,18 @@ def move_stage(
 ) -> None:
     """Move `submission` to `to`, logged as `user`'s doing or, with no user, the system's
     under `actor_label`. A reason, when the move needs one, is logged with it."""
-    from app.workflow import STAGE_LABELS, STAGE_LISTENERS
+    from app.workflow import ENDED_STAGES, STAGE_LABELS, STAGE_LISTENERS
 
     moved_from = submission.stage
     if moved_from == to:
         return
     submission.stage = to
     submission.stage_entered_at = datetime.now(UTC)
+    # Completed is the hand-off, closed the ending (DP1); the event is written with the log.
+    if to == Stage.READY_FOR_RATING:
+        submission.completed_at = submission.stage_entered_at
+    if to in ENDED_STAGES:
+        submission.closed_at = submission.stage_entered_at
     summary = f"Moved to {STAGE_LABELS[to].lower()}"
     activity.record(
         db,

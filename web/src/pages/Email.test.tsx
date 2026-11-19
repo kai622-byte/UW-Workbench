@@ -209,7 +209,7 @@ describe("EmailPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows Claude's reason for reading an email as unrelated, and lets a person overrule it", async () => {
+  it("shows the model's reason for reading an email as unrelated, and lets a person overrule it", async () => {
     detail = {
       ...base,
       status: "unrelated",
@@ -224,7 +224,7 @@ describe("EmailPage", () => {
     renderEmail();
     expect(
       await screen.findByText(
-        "Claude's reading (90% sure): An internal note, not a broker submission",
+        "The model's reading (90% sure): An internal note, not a broker submission",
       ),
     ).toBeInTheDocument();
     expect(

@@ -6,6 +6,7 @@ import { StageBadge } from "@/components/StageBadge";
 import { Marked, Notice, Tag, Working } from "@/components/ui/marks";
 import { api, type SubmissionDetail } from "@/lib/api";
 import { formatDate, formatDuration, label } from "@/lib/format";
+import { useOpenFile } from "@/lib/open-file";
 import { useUrlState } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 
@@ -96,6 +97,7 @@ export function SubmissionPage() {
   const url = useUrlState();
   const queryClient = useQueryClient();
   const submission = useQuery({ queryKey: ["submission", id], queryFn: () => api.submission(id) });
+  useOpenFile(id, submission);
   // Every topic's own data loads at the same time as the submission, not after it.
   useQueries({ queries: TOPICS.flatMap((topic) => topic.content.queries?.(id) ?? []) });
 

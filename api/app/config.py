@@ -62,6 +62,13 @@ class Settings(BaseSettings):
     graph_client_id: str = ""
     graph_client_secret: str = ""
 
+    # A review link only (depth contract DP17): an administrator may move "today" forward
+    # for the organisation, and the scheduled work runs for each day passed. Off by
+    # default and at work; `infra/azure/deploy-review.sh` switches it on for review links.
+    allow_set_date: bool = False
+    # Run the scheduled work (`app.tick`) from a job; off by default, like the mailbox job.
+    tick_on_schedule: bool = False
+
     cors_origins: list[str] = ["http://localhost:5173"]
 
 

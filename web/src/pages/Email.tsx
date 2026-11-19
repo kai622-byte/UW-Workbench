@@ -93,7 +93,7 @@ export function EmailPage() {
             ? e.reading.reason
             : e.reading.by === "header"
               ? `Placed without reading: ${e.reading.reason.toLowerCase()}.`
-              : `Claude's reading${
+              : `The model's reading${
                   typeof e.reading.confidence === "number"
                     ? ` (${Math.round(e.reading.confidence * 100)}% sure)`
                     : ""

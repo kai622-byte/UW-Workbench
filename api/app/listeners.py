@@ -34,6 +34,9 @@ mode: Mode = "background"
 
 _executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="listener")
 _PENDING = "pending_listeners"
+# Set on a listener's session: what it writes follows from a change already counted in the
+# submission's version, so it does not raise the version again (`app.activity.record`).
+FOLLOW_UP = "follow_up"
 
 
 @dataclass(frozen=True)
@@ -99,6 +102,7 @@ def run(item: Pending) -> None:
     from app.models import Submission
 
     with get_sessionmaker()() as db:
+        db.info[FOLLOW_UP] = True
         try:
             submission = db.get(Submission, item.submission_id)
             if submission is None:
@@ -108,6 +112,8 @@ def run(item: Pending) -> None:
         except Exception as exc:
             log.exception("listener %s failed for submission %s", item.target, item.submission_id)
             db.rollback()
+            # A failure is news to whoever has the file open: it raises the version.
+            db.info[FOLLOW_UP] = False
             submission = db.get(Submission, item.submission_id)
             if submission is None:
                 return

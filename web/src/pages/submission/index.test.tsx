@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { StrictMode } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { session, type SubmissionDetail } from "@/lib/api";
+import { openFile, session, type SubmissionDetail } from "@/lib/api";
 import { SubmissionPage } from "@/pages/submission";
 
 import { byKey } from "./shared";
@@ -36,6 +37,7 @@ const submission: SubmissionDetail = {
   expiration_date: "2028-01-01",
   stage: "triaged",
   stage_label: "Triaged",
+  version: 1,
   stage_entered_at: new Date(Date.now() - 3_600_000).toISOString(),
   received_at: "2026-11-10T09:00:00Z",
   assigned_underwriter: null,
@@ -151,6 +153,31 @@ describe("the submission file", () => {
     const region = await screen.findByRole("region", { name: "Coverages" });
     expect(region).toHaveTextContent("$1,000,000 each occurrence");
     expect(region).toHaveTextContent("General liability · governing state GA");
+  });
+});
+
+describe("opening the file", () => {
+  it("records the opening once, even when React mounts the page twice, and holds the version", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { unmount } = render(
+      <StrictMode>
+        <QueryClientProvider client={client}>
+          <MemoryRouter initialEntries={["/submissions/s1"]}>
+            <Routes>
+              <Route path="/submissions/:id" element={<SubmissionPage />} />
+            </Routes>
+          </MemoryRouter>
+        </QueryClientProvider>
+      </StrictMode>,
+    );
+    await screen.findByRole("heading", { name: "Larchmere Kitchen LLC" });
+    const calls = vi.mocked(fetch).mock.calls.filter(
+      ([input, init]) => String(input) === "/api/submissions/s1/opened" && init?.method === "POST",
+    );
+    expect(calls).toHaveLength(1);
+    expect(openFile.current).toEqual({ id: "s1", version: 1 });
+    unmount();
+    expect(openFile.current).toBeNull();
   });
 });
 

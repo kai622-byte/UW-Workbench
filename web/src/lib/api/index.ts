@@ -20,6 +20,8 @@ export * from "./handoff";
 export * from "./portfolio";
 export * from "./ingestion";
 export * from "./property";
+export * from "./unattended";
+export * from "./suggestions";
 
 import { accountApi } from "./account";
 import { submissionApi } from "./submission";
@@ -35,6 +37,8 @@ import { handoffApi } from "./handoff";
 import { portfolioApi } from "./portfolio";
 import { ingestionApi } from "./ingestion";
 import { propertyApi } from "./property";
+import { unattendedApi } from "./unattended";
+import { suggestionsApi } from "./suggestions";
 
 export const api = {
   ...accountApi,
@@ -51,4 +55,6 @@ export const api = {
   ...portfolioApi,
   ...ingestionApi,
   ...propertyApi,
+  ...unattendedApi,
+  ...suggestionsApi,
 };

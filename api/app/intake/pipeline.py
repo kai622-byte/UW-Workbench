@@ -17,7 +17,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app import activity, llm, storage, workflow
+from app import activity, llm, storage, waiting, workflow
 from app.enums import (
     ActorType,
     DocumentType,
@@ -29,6 +29,7 @@ from app.enums import (
     Line,
     RunStatus,
     Stage,
+    WaitingEndedBy,
 )
 from app.intake import reading, text
 from app.intake.emails import parse_eml
@@ -380,19 +381,13 @@ def _link(db: Session, email: InboundEmail, submission: Submission, role: EmailL
     db.add(link)
     if role == EmailLinkRole.FOLLOW_UP and submission.waiting_on_broker_since is not None:
         # The broker has answered: the submission goes back to its stage's tab.
-        submission.waiting_on_broker_since = None
-        submission.waiting_reason = None
-        activity.record(
+        waiting.end_waiting(
             db,
-            organisation_id=submission.organisation_id,
-            action="submission.broker_replied",
-            subject_type="submission",
-            subject_id=submission.id,
-            submission_id=submission.id,
+            submission,
+            WaitingEndedBy.REPLY,
             summary="No longer waiting on the broker: a follow-up email arrived",
-            actor_type=ActorType.SYSTEM,
-            actor_label=ACTOR,
             details={"inbound_email_id": str(email.id)},
+            actor_label=ACTOR,
         )
 
 

@@ -1,4 +1,4 @@
-from app.models.activity import ActivityEvent
+from app.models.activity import ActivityEvent, Event
 from app.models.base import Base
 from app.models.config import (
     Approval,
@@ -34,6 +34,7 @@ from app.models.submission import (
     Submission,
     VehicleGroup,
 )
+from app.models.unattended import Brief, Suggestion, TickRun, TickSettings, WaitingOn
 from app.models.views import SavedView
 from app.models.workbench import (
     ClearanceFinding,
@@ -59,6 +60,7 @@ __all__ = [
     "Approval",
     "AuthorityLimit",
     "Base",
+    "Brief",
     "Broker",
     "Building",
     "ClearanceFinding",
@@ -72,6 +74,7 @@ __all__ = [
     "EmailSubmission",
     "Endorsement",
     "EndorsementSelection",
+    "Event",
     "ExtractionRun",
     "Fact",
     "Feedback",
@@ -108,9 +111,13 @@ __all__ = [
     "Submission",
     "SubmissionLink",
     "SubmissionSummary",
+    "Suggestion",
+    "TickRun",
+    "TickSettings",
     "User",
     "UserRole",
     "VehicleGroup",
+    "WaitingOn",
 ]
 
 # Every fact written anywhere is watched for decisions it may unsettle (contract P19).

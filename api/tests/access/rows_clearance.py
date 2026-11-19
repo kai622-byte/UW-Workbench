@@ -8,7 +8,8 @@ from app.models import Submission
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-EVERYONE = set(R)
+# Everyone who reads submissions: every role but the technical lead (depth contract 2).
+EVERYONE = set(R) - {R.TECHNICAL_LEAD}
 WORKERS = {R.UNDERWRITER, R.UNDERWRITING_ASSISTANT, R.UNDERWRITING_MANAGER}
 READ = P.SUBMISSION_READ
 

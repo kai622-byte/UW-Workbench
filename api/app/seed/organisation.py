@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.enums import AuthorityKind, Line, RoleKey
-from app.models import AuthorityLimit, Organisation, Role, User, UserRole
+from app.models import AuthorityLimit, Organisation, Role, TickSettings, User, UserRole
 
 ORGANISATION = ("Quillfeather Insurance Company", "quillfeather")
 EMAIL_DOMAIN = "quillfeather.example"
@@ -27,6 +28,8 @@ ROLES: list[tuple[RoleKey, str, str]] = [
      "Owns the appetite guide, endorsement rules, score settings and targets; submits changes"),
     (RoleKey.CONFIGURATION_APPROVER, "Head of the profit centre",
      "Approves or returns the changes the configuration owner submits"),
+    (RoleKey.TECHNICAL_LEAD, "Technical lead",
+     "Builds and maintains the workbench; reads suggestions and feedback"),
 ]  # fmt: skip
 
 # (name, title, role, authority: max insured value, max liability limit, max premium)
@@ -42,6 +45,7 @@ USERS: list[tuple[str, str, RoleKey, tuple[int, int, int] | None]] = [
     ("Rowan Castellane", "Administrator", RoleKey.ADMINISTRATOR, None),
     ("Margarethe Oyelaran", "Chief Underwriting Officer", RoleKey.CONFIGURATION_OWNER, None),
     ("Silas Thorvaldsen", "Head of the Profit Centre", RoleKey.CONFIGURATION_APPROVER, None),
+    ("Wendeline Marchetti", "Technical Lead", RoleKey.TECHNICAL_LEAD, None),
 ]  # fmt: skip
 
 
@@ -58,6 +62,7 @@ def seed_organisation(db: Session) -> tuple[Organisation, dict[str, User]]:
         for key, name, description in ROLES
     }
     db.add_all(roles.values())
+    db.add(TickSettings(organisation_id=organisation.id))
     db.flush()
     users: dict[str, User] = {}
     for name, title, role, authority in USERS:
@@ -92,3 +97,29 @@ def seed_organisation(db: Session) -> tuple[Organisation, dict[str, User]]:
     for user in users.values():
         db.refresh(user)
     return organisation, users
+
+
+def add_missing_people(db: Session) -> list[str]:
+    """On a database seeded before a role or person was added here (the technical lead,
+    depth contract section 2), add the people that are missing, with their roles. The
+    roles themselves come with their migrations. Returns the names added."""
+    added: list[str] = []
+    for organisation in db.scalars(select(Organisation)).all():
+        roles = {
+            r.key: r
+            for r in db.scalars(select(Role).where(Role.organisation_id == organisation.id))
+        }
+        known = set(db.scalars(select(User.email).where(User.organisation_id == organisation.id)))
+        for name, title, role, authority in USERS:
+            # People with authority limits come only with a full seed, never topped up.
+            if _email(name) in known or role not in roles or authority:
+                continue
+            user = User(organisation_id=organisation.id, email=_email(name), name=name, title=title)
+            db.add(user)
+            db.flush()
+            db.add(
+                UserRole(organisation_id=organisation.id, user_id=user.id, role_id=roles[role].id)
+            )
+            added.append(name)
+    db.flush()
+    return added

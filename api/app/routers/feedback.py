@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 
 from app import activity
-from app.auth.deps import DbSession, require
+from app.auth.deps import DbSession, require, require_any
 from app.auth.permissions import Permission
 from app.enums import FeedbackSubject
 from app.models import Feedback, OutsideDataResult, OutsideFinding, Score, SubmissionSummary, User
@@ -21,7 +21,8 @@ from app.schemas import FeedbackIn, FeedbackOut, UserSummary
 router = APIRouter(prefix="/feedback", tags=["feedback"])
 
 Giver = Annotated[User, Depends(require(Permission.FEEDBACK_GIVE))]
-Reader = Annotated[User, Depends(require(Permission.CONFIG_READ))]
+# The configuration view reads it; so does the technical lead, who has no such view.
+Reader = Annotated[User, Depends(require_any(Permission.CONFIG_READ, Permission.FEEDBACK_READ))]
 
 
 def _subject_submission(db: DbSession, user: User, body: FeedbackIn) -> object | None:

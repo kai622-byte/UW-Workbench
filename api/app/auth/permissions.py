@@ -18,10 +18,12 @@ _ACT = RoleKey.PRICING_ACTUARY
 _ADM = RoleKey.ADMINISTRATOR
 _CUO = RoleKey.CONFIGURATION_OWNER
 _HPC = RoleKey.CONFIGURATION_APPROVER
+_TEC = RoleKey.TECHNICAL_LEAD
 
 
 class Permission(StrEnum):
-    """Every permission in the whole-path contract (section 2). A permission no lane has
+    """Every permission in the whole-path contract (section 2) and the depth contract
+    (section 2). A permission no lane has
     built yet shows nothing: its actions and routes arrive with their lanes."""
 
     SUBMISSION_READ = "submission:read"
@@ -49,6 +51,16 @@ class Permission(StrEnum):
     CONFIG_APPROVE = "config:approve"  # approve or return a submitted version
     INGESTION_MANAGE = "ingestion:manage"  # senders and their keys
     PORTFOLIO_READ = "portfolio:read"
+    # The depth contract (section 2), declared at once so no later part changes this file.
+    CLEARANCE_REVOKE = "clearance:revoke"  # revoke an escalated clearance
+    FACTORS_LOAD = "factors:load"  # load the development and trend factors
+    ASSIGNMENT_MANAGE = "assignment:manage"  # keep the assignment rules
+    OUTCOME_IMPORT = "outcome:import"  # load an outcome import; settle its unmatched rows
+    SUGGESTION_GIVE = "suggestion:give"  # write a suggestion about the workbench
+    SUGGESTION_READ = "suggestion:read"  # read every suggestion
+    FEEDBACK_READ = "feedback:read"  # read feedback, for a role without the configuration view
+    OPERATIONS_READ = "operations:read"  # the operations views over the event record
+    CLOCK_SET = "clock:set"  # set "today" on a review link (DP17)
 
 
 GRANTS: dict[Permission, frozenset[RoleKey]] = {
@@ -74,6 +86,15 @@ GRANTS: dict[Permission, frozenset[RoleKey]] = {
     Permission.CONFIG_APPROVE: frozenset({_HPC}),
     Permission.INGESTION_MANAGE: frozenset({_ADM}),
     Permission.PORTFOLIO_READ: frozenset({_MGR, _ACT, _CUO, _HPC}),
+    Permission.CLEARANCE_REVOKE: frozenset({_CUO, _HPC}),
+    Permission.FACTORS_LOAD: frozenset({_ACT}),
+    Permission.ASSIGNMENT_MANAGE: frozenset({_MGR}),
+    Permission.OUTCOME_IMPORT: frozenset({_MGR, _CUO}),
+    Permission.SUGGESTION_GIVE: frozenset({_UW, _UA, _MGR, _ACT, _ADM, _CUO, _HPC, _TEC}),
+    Permission.SUGGESTION_READ: frozenset({_CUO, _HPC, _TEC}),
+    Permission.FEEDBACK_READ: frozenset({_TEC}),
+    Permission.OPERATIONS_READ: frozenset({_MGR, _ACT, _CUO, _HPC}),
+    Permission.CLOCK_SET: frozenset({_ADM}),
 }
 
 

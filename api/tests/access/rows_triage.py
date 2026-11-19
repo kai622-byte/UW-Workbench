@@ -4,7 +4,8 @@ profitability table (`m2c-triage`)."""
 from app.auth.permissions import Permission as P
 from app.enums import RoleKey as R
 
-EVERYONE = set(R)
+# Everyone who reads submissions: every role but the technical lead (depth contract 2).
+EVERYONE = set(R) - {R.TECHNICAL_LEAD}
 READ = P.SUBMISSION_READ
 DECIDE = {R.UNDERWRITER, R.UNDERWRITING_MANAGER}
 MANAGER_OR_OWNER = {R.UNDERWRITING_MANAGER, R.CONFIGURATION_OWNER}

@@ -10,7 +10,7 @@ from __future__ import annotations
 from importlib import import_module
 
 from app.models import Submission, User
-from app.workflow import core
+from app.workflow import core, version
 from app.workflow.core import (
     ENDED_STAGES,
     OPEN_STAGES,
@@ -50,7 +50,11 @@ def allowed_actions(submission: Submission, user: User) -> list[AllowedAction]:
 
 
 def ensure_allowed(submission: Submission, user: User, action: Action) -> str | None:
-    """Return None if `user` may take `action` now, otherwise the reason they may not."""
+    """Return None if `user` may take `action` now, otherwise the reason they may not.
+
+    Raises `version.FileChanged` (409 `file_changed`) first when the request was drawn
+    from another version of the submission (DP18)."""
+    version.check(submission)
     for candidate in allowed_actions(submission, user):
         if candidate.name == action.name:
             return candidate.reason

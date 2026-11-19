@@ -92,7 +92,22 @@ Tables that belong to Part 3 are not created here.
 
 The review link and what to click; screenshots under `.context/`; test results; what Codex found and what was fixed; what was not done. Then stop for the owner before Part 2.
 
-## Part 2: the submission file as one long page (outline)
+### As built (19 November 2026, pull request #42)
+
+Choices made while building, for the owner to confirm or change:
+
+- **Follow-up work does not raise the version.** What a listener does after a committed change (triage after clearance, the rules and endorsements on entering review) writes its events but does not raise the version again: it follows from a change the version already counts. Raising it refused the very person whose action started it a moment later (the hand-off and delivery browser tests showed it). Stage-dependent actions are still refused by their stage checks.
+- **A change without the header still passes.** The email screen's document actions do not hold the file's version yet; the client sends it from every screen that shows a file. Refusing requests without it waits until every caller sends it.
+- **The version is compared under a row lock**, so two requests drawn from the same version cannot both pass.
+- **Opening a file does not raise the version** (it changes nothing in the file); it writes `file_opened` only.
+- **An outcome's event takes the outcome's date**, not the moment it was entered; an ending from ready for rating is counted from its outcome, not from the stage change.
+- **The brief** is written Monday to Friday; a weekend writes none. Its job runs every hour on a review link and writes each organisation's briefs once its brief hour has come in its own time zone. Each item's sentence leaves out the reference its line shows. What happened is read since the person's previous brief was written.
+- **"Cleared today"** in the clearance queue stays the real day: it is compared with when clearance was written, which is real time.
+- **Reading feedback** is a route either of two permissions opens; the access table now takes such a row.
+- **People added after the first seed** (the technical lead) are added to a database seeded before them when the app starts.
+- **Suggestion subjects** are wording, layout, data, rules and scores, new feature, fault, other.
+
+
 
 `docs/screens.md` section 12: every topic follows on one page, the list on the left scrolls to a topic and follows the reader, a topic's data is fetched as the reader nears it, several files open as tabs kept in the address, the name "UW analysis" where the view needs one. `TOPICS` and `OVERVIEW_CARDS` keep their shape, so no lane's topic file changes. With it, the depth contract's DP20: a document keeps the model's classification beside a person's choice (`classified_as`, `type_set_by_user_id`), the control reads "Read this document as", and it asks before reading again.
 

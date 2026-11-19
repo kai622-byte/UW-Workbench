@@ -49,6 +49,7 @@ USER_FOR_ROLE: dict[RoleKey, str] = {
     RoleKey.ADMINISTRATOR: "rowan",
     RoleKey.CONFIGURATION_OWNER: "margarethe",
     RoleKey.CONFIGURATION_APPROVER: "silas",
+    RoleKey.TECHNICAL_LEAD: "wendeline",
 }
 
 
@@ -57,7 +58,9 @@ class Row:
     stage: str  # the rows file it came from
     method: str
     path: str
-    needs: Permission | str  # a permission, "public", "signed in" or "sender key"
+    # A permission, a tuple of permissions any one of which opens the route, "public",
+    # "signed in" or "sender key".
+    needs: Permission | tuple[Permission, ...] | str
     roles: frozenset[RoleKey]  # who holds it; everyone for "signed in"
     action: str | None  # the action in allowed_actions that offers this, if any
     needs_person: bool | None
@@ -85,12 +88,12 @@ def _load_rows() -> list[Row]:
             PREPARES.append(module.PREPARE)
         for entry in module.ROWS:
             method, route, needs, *rest = entry
-            assert isinstance(needs, Permission) or needs in (
+            assert isinstance(needs, Permission | tuple) or needs in (
                 "public",
                 "signed in",
                 "sender key",
             ), entry
-            if isinstance(needs, Permission):
+            if isinstance(needs, Permission | tuple):
                 roles = frozenset(rest[0])
                 name, needs_person = rest[1] if len(rest) > 1 else (None, None)
             else:
@@ -106,7 +109,11 @@ PUBLIC = [row for row in ROWS if row.needs == "public"]
 # `rows_ingestion.py`); `test_ingestion_access.py` checks no key, a wrong one, a revoked one.
 SENDER_KEY = [row for row in ROWS if row.needs == "sender key"]
 GUARDED = [row for row in ROWS if row.needs not in ("public", "sender key")]
-PERMITTED = [row for row in ROWS if isinstance(row.needs, Permission)]
+PERMITTED = [row for row in ROWS if isinstance(row.needs, Permission | tuple)]
+
+
+def _permissions(row: Row) -> tuple[Permission, ...]:
+    return row.needs if isinstance(row.needs, tuple) else (Permission(row.needs),)
 
 
 def _url(path: str) -> str:
@@ -133,7 +140,7 @@ def test_every_route_is_in_a_rows_file() -> None:
 
 @pytest.mark.parametrize("row", PERMITTED, ids=[row.id for row in PERMITTED])
 def test_the_row_names_the_roles_permissions_py_grants(row: Row) -> None:
-    assert row.roles == GRANTS[Permission(row.needs)]
+    assert row.roles == frozenset().union(*(GRANTS[p] for p in _permissions(row)))
 
 
 @pytest.mark.parametrize("row", PERMITTED, ids=[row.id for row in PERMITTED])
@@ -143,17 +150,18 @@ def test_the_route_needs_exactly_the_rows_permission(
     headers = sign_in("constance")
     everyone = frozenset(RoleKey)
 
-    def grant(only: Permission | None, but: Permission | None) -> None:
+    def grant(only: Permission | None, but: tuple[Permission, ...]) -> None:
         for permission in Permission:
-            granted = (only is None or permission == only) and permission != but
+            granted = (only is None or permission == only) and permission not in but
             monkeypatch.setitem(
                 permissions.GRANTS, permission, everyone if granted else frozenset()
             )
 
-    grant(only=None, but=Permission(row.needs))
+    grant(only=None, but=_permissions(row))
     assert _call(client, row, headers) == 403, "still let through without its permission"
-    grant(only=Permission(row.needs), but=None)
-    assert _call(client, row, headers) not in (401, 403), "refused with only its permission"
+    for permission in _permissions(row):
+        grant(only=permission, but=())
+        assert _call(client, row, headers) not in (401, 403), "refused with only its permission"
 
 
 def _cases() -> Iterator[Any]:
@@ -236,6 +244,10 @@ def test_allowed_actions_match_the_rows(
     for prepare in PREPARES:
         prepare(db)
     headers = sign_in(USER_FOR_ROLE[role])
+    if role not in GRANTS[Permission.SUBMISSION_READ]:
+        # A role that reads no submission (the technical lead) is offered nothing.
+        assert client.get("/api/submissions", headers=headers).status_code == 403
+        return
     items = [
         item
         for tab in ("arriving", "to_work", "in_review", "waiting", "ready_for_rating")

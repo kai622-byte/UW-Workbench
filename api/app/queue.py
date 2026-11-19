@@ -9,10 +9,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from sqlalchemy import ColumnElement, and_
+from sqlalchemy import ColumnElement, and_, exists
 
-from app.enums import QueueTab, Stage
-from app.models import Submission
+from app.enums import QueueTab, Stage, WaitingParty
+from app.models import Submission, WaitingOn
 from app.workflow import OPEN_STAGES
 
 
@@ -27,8 +27,14 @@ def _stages(*stages: Stage) -> ColumnElement[bool]:
     return Submission.stage.in_(stages)
 
 
-_WAITING = and_(Submission.waiting_on_broker_since.is_not(None), _stages(*OPEN_STAGES))
-_NOT_WAITING = Submission.waiting_on_broker_since.is_(None)
+# Waiting on the broker: an open `waiting_on` row with party broker (`app.waiting`).
+_ON_BROKER = exists().where(
+    WaitingOn.submission_id == Submission.id,
+    WaitingOn.ended_at.is_(None),
+    WaitingOn.party == WaitingParty.BROKER,
+)
+_WAITING = and_(_ON_BROKER, _stages(*OPEN_STAGES))
+_NOT_WAITING = ~_ON_BROKER
 
 TABS: tuple[Tab, ...] = (
     Tab(
