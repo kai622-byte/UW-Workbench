@@ -98,4 +98,8 @@ The review link and what to click; screenshots under `.context/`; test results; 
 
 ## Part 3: the records and the synthetic world (outline)
 
-Every other record and field of the depth contract's section 4, the field schema (4.3) and the rule catalogue (4.4), `liability_exposure` becoming `exposure`, the outcome kind `indicated`, generator 0.6.0 and the seed (section 8), and the delivery contract's new paths. Needs the owner's invented playbook. The lanes' work orders are written, on Fable, while this part is built.
+Every other record and field of the depth contract's section 4, the field schema (4.3) and the rule catalogue (4.4), `liability_exposure` becoming `exposure`, the outcome kind `indicated`, generator 0.6.0 and the seed (section 8), and the delivery contract's new paths. Needs the owner's invented playbook.
+
+So that the lanes need nothing more from a contract step, this part also: lands every new group through the writer and the checks (exposure rows and earlier years, the vehicle list with the model year read from the identification number, underlying policies, named insureds, the office and the retailer, the valuation date, the roof year), with the reader's prompts for the application, the loss run, the schedule of named insureds and the schedule of vehicles, each with its version and its accuracy recordings; declares in the catalogue every rule field of 4.4, naming for each worked-out one (a line's totals, a location's grades, roof and vehicle age) the function that supplies it, which the owning lane fills in; makes the guide's upload, passages and walk-through records usable by a version of kind `playbook`; keeps the seed's history step working until `m5e-handoff` replaces it with the import.
+
+The lanes' work orders are `docs/lanes/m5c-triage.md`, `m5h-playbook.md`, `m5a-clearance.md`, `m5d-risk.md`, `m5i-property.md`, `m5e-handoff.md` and `m5g-portfolio.md`.
