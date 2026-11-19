@@ -105,10 +105,12 @@ export function SubmissionPage() {
   const available = (topic: Topic) => !!s && (!topic.hasData || topic.hasData(s));
   const shown = TOPICS.filter(available);
   const page = useLongPage(
+    id,
     shown.map((t) => t.key),
     headerHeight,
   );
   useTopicInAddress(
+    id,
     shown.map((t) => t.key),
     page.goTo,
   );

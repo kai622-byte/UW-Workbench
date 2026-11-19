@@ -10,7 +10,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 
 import { Marked, Notice, Working } from "@/components/ui/marks";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { UrlScope } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 
@@ -107,8 +107,13 @@ export function FileTabs({ current, tabs }: { current: string; tabs: ReturnType<
   const files = useQueries({
     queries: tabs.ids.map((id) => ({ queryKey: ["submission", id], queryFn: () => api.submission(id) })),
   });
-  // A file that cannot be opened (deleted, or not this person's) leaves the tabs.
-  const gone = tabs.ids.filter((id, i) => id !== current && files[i]?.isError);
+  // A file the API says is not there (deleted, or not this person's) leaves the tabs; a
+  // passing fault (the network, a server error) does not. The file shown says why itself
+  // and is closed by the person.
+  const gone = tabs.ids.filter((id, i) => {
+    const error = files[i]?.error;
+    return id !== current && error instanceof ApiError && (error.status === 404 || error.status === 403);
+  });
   const { close } = tabs;
   useEffect(() => {
     for (const id of gone) close(id);
@@ -166,10 +171,22 @@ const AHEAD = "800px 0px";
  * whose start has passed under the header; one the person chose stays chosen until they
  * scroll by themselves (a short topic at the end may never reach the top).
  */
-export function useLongPage(keys: string[], headerHeight: number) {
+export function useLongPage(file: string, keys: string[], headerHeight: number) {
   const [reading, setReading] = useState(keys[0] ?? "");
   const chosen = useRef<string | null>(null);
   const joined = keys.join(",");
+
+  // Another file opens at its top, with nothing chosen from the one before (a topic the
+  // address names is gone to after this).
+  const [shownFile, setShownFile] = useState(file);
+  if (shownFile !== file) {
+    setShownFile(file);
+    setReading("");
+  }
+  useEffect(() => {
+    chosen.current = null;
+    window.scrollTo?.(0, 0);
+  }, [file]);
 
   useEffect(() => {
     const list = joined.split(",");
@@ -371,7 +388,7 @@ function Fetched({ topic, id, children }: { topic: Topic; id: string; children: 
 }
 
 /** Scroll to the topic the address names when it first names it, or names another. */
-export function useTopicInAddress(available: string[], goTo: (key: string) => void) {
+export function useTopicInAddress(file: string, available: string[], goTo: (key: string) => void) {
   const [params] = useSearchParams();
   const { hash } = useLocation();
   const asked = params.get("topic") ?? "";
@@ -382,5 +399,5 @@ export function useTopicInAddress(available: string[], goTo: (key: string) => vo
     // content is drawn, and the topic scrolls to the place itself.
     if (hash) document.getElementById(sectionId(asked))?.scrollIntoView({ block: "start" });
     else goTo(asked);
-  }, [asked, ready, hash, goTo]);
+  }, [file, asked, ready, hash, goTo]);
 }

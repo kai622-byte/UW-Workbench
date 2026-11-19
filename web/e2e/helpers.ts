@@ -22,3 +22,11 @@ export async function signIn(page: Page, name: string, { signOutFirst = false } 
 export function topic(page: Page, name: string) {
   return page.getByRole("navigation", { name: "Topics" }).getByRole("button", { name });
 }
+
+/**
+ * The open file's stage, in the header that stays in view. The whole file is one long
+ * page, so a stage's name elsewhere on it (a topic, the activity) is not the stage.
+ */
+export function fileStage(page: Page, name: string) {
+  return page.locator("main header").getByText(name, { exact: true });
+}

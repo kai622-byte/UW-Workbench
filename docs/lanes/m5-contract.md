@@ -119,12 +119,13 @@ The owner's answers before the build: opening a file that is already open switch
 
 Choices made while building, for the owner to confirm or change:
 
-- **The open files** are in the address (`files=id,id`), and the browser tab remembers them, so a link from the queue, the brief or another file adds a tab without losing the others. A file that can no longer be opened leaves the tabs.
+- **The open files** are in the address (`files=id,id`), and the browser tab remembers them, so a link from the queue, the brief or another file adds a tab without losing the others. A file in another tab that the API says is not there (not found, or not this person's) leaves the tabs; one that failed for a passing fault stays, and the file shown says why itself and is closed by the person. Switching to another file starts at its top.
 - **Each topic keeps its own state in the address** under its key (`premises.sort`, `loss_runs.page`, `loss_runs.claim`), so the loss runs table and the premises table no longer move each other now that both are on one page. `topic` stays the page's. `topicSearch` in `lib/url-state.ts` writes a link to a topic with its state.
 - **Fetched as the reader nears it:** a topic is drawn, and its queries started, when it comes within 800 pixels of the screen, or at once when the person chooses it in the list; once drawn it stays.
 - **The topic being read** is the last whose start has passed under the header; one chosen in the list stays selected until the person scrolls by themselves. The list marks it with `aria-current="location"`.
 - **Each topic's part** starts with its name in small faint words over a hairline; the topic's own cards keep their titles as the headings.
 - **"UW analysis"** is the browser tab's title (`<insured> · UW analysis`); the menu has no entry for one file, so the name appears nowhere else.
+- **Browser tests** read a file's stage from its header (`fileStage` in `e2e/helpers.ts`), since a stage's name now appears elsewhere on the long page; the delivery test tries the hand-off again until the endorsement recommendations that follow the move to review have run, as a person would.
 - **Migration 0017** adds `classified_as` and `type_set_by_user_id` and fills them from the classification each document already held.
 
 ## Part 3: the records and the synthetic world (outline)
