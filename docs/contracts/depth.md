@@ -1,6 +1,6 @@
 # The depth contract
 
-**Draft of 19 November 2026. The owner answered its questions the same day (section 10): every proposed decision is approved as written except DP2, which is open, and DP21, which the owner changed. Nothing here is built; the contract's code starts once DP2 is settled or set aside.** Written at the start of Step 5 (plan section 11), after the demo. It does for the depth pass what `whole-path.md` did for the thin slice: it fixes the decisions, the permissions, the actions, and every new record and field before a lane starts.
+**Approved by the owner on 19 November 2026** (section 10): every proposed decision as written, except DP21, which the owner changed, and DP2, which the owner settled as way B. Nothing here is built yet; the contract's code follows `docs/lanes/m5-contract.md`.
 
 It adds to `whole-path.md` and replaces nothing in it unless a row below says so. Where the two differ on something this document names, this document is right. The same conventions hold: every table has `id`, a non-null `organisation_id` and timestamps; fixed vocabularies are text with a CHECK constraint; money is `Numeric(16, 2)`; every value a person or a source supplies has a fact beside it; "→" marks a foreign key. The workbench as demonstrated is kept as the tag `demo-2026-11-18`.
 
@@ -24,12 +24,12 @@ The rule format (whole-path section 5, plan section 10) is **unchanged**. Condit
 
 ### Proposed as defaults, and the owner's answers of 19 November 2026
 
-Approved as written: DP1, DP3 to DP20 and DP22. Changed by the owner: DP21. Open: DP2. The alternative beside each is kept as the record of what was not chosen. **Q** marks a question the owner was asked (section 10).
+Approved as written: DP1, DP3 to DP20 and DP22. Changed by the owner: DP21. Settled by the owner as way B of section 10: DP2. The alternative beside each is kept as the record of what was not chosen. **Q** marks a question the owner was asked (section 10).
 
 | # | Decision | Default | The alternative |
 |---|---|---|---|
 | DP1 **Q1** | What "completed" means in the event record | Two words. A submission is **completed** when it is handed off ready for rating (the underwriter's own work is done) and **closed** when it ends: bound, lost, declined, withdrawn or blocked. Both times are kept | One time only, the ending |
-| DP2 **Q2** | The time an indication goes out | **Open.** The owner's answer: this is the dilemma of a workbench that cannot send. Ideally the underwriter writes the indication from the indication template inside the workbench, sends it from there, and the workbench marks it sent. That needs two settled decisions reopened: design decision 17 (nothing is sent to a broker) and design decision 6 (an indication is a price, and a premium is stored only inside a recorded outcome). Until the owner decides (section 10), the contract holds the part that needs neither: a person may record **the date** an indication went out, with no amount and no text, as an event; the indication template and the attachment switch stay "Not available yet" | Leave it out until the system of record supplies it |
+| DP2 **Q2** | An indication | **Decided by the owner on 19 November 2026 (way B of section 10).** An indication is drafted in the workbench and recorded, and is not sent from it. The indication template is a draft to copy, like the others. The underwriter types the indicated figure they got from the rating system; the workbench never calculates, checks or adjusts it. "Indicated" is a recorded outcome of its own kind, with its date and its figure, entered by a named person or the import: design decision 6 already keeps a premium inside a recorded outcome, and its wording now names the indicated figure. Design decision 17 stands: nothing is sent. Sending from the workbench (way C) is a question for the carrier, with IT | Record the date only; or send from the workbench |
 | DP3 **Q2** | The time a quote goes out | The quoted outcome's date, as today, entered by a person or the outcome import. An outcome may also carry a time of day where the source gives one | Dates only |
 | DP4 **Q3** | Events about people | Recorded: every action a person takes, and each time a person opens a submission file. Not recorded: time spent on a screen, scrolling, idle time. The operations views show times by stage, line, broker and team; a view by named person is open to the roles that read the portfolio's "Over time" by underwriter today | Record time on screen; or record no opens at all |
 | DP5 | Where events are kept | One new append-only record, `event`, written by `app.activity.record` in the same transaction as the activity log entry, from a fixed list of event kinds. The activity log stays the record for people to read; `event` is the record to count from. Nothing else writes it | Count from `activity_event` directly; its `action` and `details` were not designed to be counted |
@@ -69,7 +69,7 @@ New permissions, declared by the contract's code; a lane adds none.
 | `operations:read` | The operations views over the event record | | | yes | yes | | yes | yes | |
 | `clock:set` | Set "today" on a review link (DP17) | | | | | yes | | | |
 
-Used as they are: `config:edit` and `config:approve` for a playbook version and a likelihood model version; `config:edit` for a class table, the clearance settings and the tick's day counts; `clearance:resolve` for a broker of record letter, an escalation and a sanctions match; `fact:review` for every add, correct and remove of DP12; `triage:decide` for dropping a line; `outcome:record` for the date of an indication; `config:read` for reading replays and the calibration memo. A person reads their own brief with a session alone.
+Used as they are: `config:edit` and `config:approve` for a playbook version and a likelihood model version; `config:edit` for a class table, the clearance settings and the tick's day counts; `clearance:resolve` for a broker of record letter, an escalation and a sanctions match; `fact:review` for every add, correct and remove of DP12; `triage:decide` for dropping a line; `outcome:record` for an indication; `config:read` for reading replays and the calibration memo. A person reads their own brief with a session alone.
 
 ## 3. Actions
 
@@ -86,7 +86,7 @@ On a submission (each appears in `allowed_actions`, takes the version counter of
 | `add_row`, `remove_row`, `restore_row` | Add, remove (with a reason) or restore a premises, a building, an exposure row, an earlier year, an underlying policy, a vehicle or a named insured. One action each way, naming the kind of record | extracted to in review | `fact:review` | risk; property for premises and buildings |
 | `set_waiting_on` | Say who the file waits on, for what, and by when; clear it | extracted to ready for rating | `submission:note` | risk |
 | `copy_draft` | Write a draft for the broker from a template, and mark it copied | extracted to ready for rating | `submission:note` | risk |
-| `record_indication` | Record the date an indication went out (DP2) | ready for rating | `outcome:record` | hand-off |
+| `record_outcome` (existing) | Now also records "indicated", with its date and the figure as the underwriter typed it (DP2) | ready for rating | `outcome:record` | hand-off |
 | `assign` (existing) | Now also done by an assignment rule, named in the log | triaged | (system) | triage |
 
 Not on a submission:
@@ -119,7 +119,7 @@ Not on a submission:
 | `broker` | `kind` (`retailer`, `wholesaler`; default retailer) |
 | `producer` | `office_id` → broker_office |
 | `document` | `DocumentType` gains `named_insured_schedule`, `vehicle_schedule`, `broker_of_record_letter`. `classified_as` and `type_set_by_user_id` → (DP20) |
-| `outcome` | `occurred_at` (a time, may be empty; DP3). `import_id` → outcome_import. `OutcomeSource` gains `system_of_record`. Line premiums as D2 |
+| `outcome` | `kind` gains `indicated` (DP2): at most one per submission, before or without a quoted outcome; it leaves the submission open, does not count as a quote in the funnel or the hit ratio, and its figure is read by no rule and no score. `occurred_at` (a time, may be empty; DP3). `import_id` → outcome_import. `OutcomeSource` gains `system_of_record`. Line premiums as D2 |
 | `outside_data_result` | `source` gains `sanctions` |
 | `outside_finding` | `kind` gains `sanctions_match`. `named_insured_id` →. `resolution` (`not_a_match`, `confirmed_match`), `resolved_by_user_id` →, `resolved_at`, `resolution_reason` |
 | `location_grade` | `subject` gains `wildfire`, `robbery`, `assault` |
@@ -141,7 +141,7 @@ Not on a submission:
 | `event` | `kind`; `occurred_at`; `submission_id` → (may be empty); `line` (may be empty); `actor_type` (`person`, `system`, `model`, `import`); `actor_user_id` →; `stage_from`; `stage_to`; `subject_type`; `subject_id`; `measures` (JSON, a fixed set of keys for each kind); `activity_event_id` → | Append-only by a database trigger, like the activity log. Written only by `app.activity.record`. The kinds are section 5. `occurred_at` is when it happened, which for an import is the time the file reports |
 | `waiting_on` | `submission_id` →; `party` (`broker`, `underwriter`, `manager`, `configuration_owner`, `outside_source`); `thing`; `due_on`; `since`; `set_by_user_id` → (empty when the system set it); `ended_at`; `ended_by` (`reply`, `delivery`, `person`, `tick`) | For each open submission at most one row that has not ended: one party, one thing, one date |
 | `ask_item` | `submission_id` →; `kind` (`document`, `field`, `loss_run_year`, `loss_run_by_line`, `named_insureds`); `label`; `field`; `line`; `asked_on`; `received_on`; `received_by` (`email`, `delivery`, `person`) | The list of what is missing, worked out by code, as it was asked for. An item is ticked off when what it names arrives |
-| `draft` | `submission_id` →; `template` (`missing_information`, `missing_loss_runs`, `missing_named_insureds`, `follow_up`, `decline`); `body`; `items` (JSON: the ask items it names); `written_by` (`code`, `model`); `model`; `prompt_version`; `created_by_user_id` →; `copied_at` | Text for a person to copy. There is no sent time, because nothing is sent. A draft a model worded sits inside "Written by AI"; a decline draft states only the reason the person logged |
+| `draft` | `submission_id` →; `template` (`missing_information`, `missing_loss_runs`, `missing_named_insureds`, `follow_up`, `decline`, `indication`); `body`; `items` (JSON: the ask items it names); `written_by` (`code`, `model`); `model`; `prompt_version`; `created_by_user_id` →; `copied_at` | Text for a person to copy. There is no sent time, because nothing is sent. A draft a model worded sits inside "Written by AI"; a decline draft states only the reason the person logged; an indication draft carries the figure the underwriter typed and no figure of the workbench's own |
 | `brief` | `user_id` →; `for_date`; `items` (JSON: each names a submission, what changed or what is due, and where it came from); `written_at`; `opened_at` | One per person and day. The only notification channel |
 | `tick_run` | `as_of`; `started_at`; `finished_at`; `status`; `jobs` (JSON: what each job did, in counts) | One run of the scheduled work. Safe to run again for the same day |
 | `tick_settings` | `quote_no_outcome_days` (90); `follow_up_days` (7); `brief_hour` (6); `changed_by_user_id` → | The numbers of unattended work, changed by the CUO, logged without approval |
@@ -204,7 +204,7 @@ One row per thing that happened. The kinds, fixed in `app/enums.py`:
 - **Clearance:** `clearance_flag_opened`, `clearance_flag_resolved`, `cleared`, `clearance_lapsed`, `clearance_revoked`, `sanctions_screened`.
 - **Triage:** `triaged`, `scored`, `assigned`, `line_dropped`, `moved_to_review`, `declined`, `withdrawn`, `blocked`.
 - **Review:** `waiting_started`, `waiting_ended`, `draft_copied`, `ask_item_received`, `summary_written`, `value_confirmed`, `value_corrected`, `flag_spotted`, `flag_decided`.
-- **Hand-off and after:** `completed` (handed off ready for rating), `indication_sent`, `quoted`, `bound`, `lost`.
+- **Hand-off and after:** `completed` (handed off ready for rating), `indicated`, `quoted`, `bound`, `lost`.
 - **People:** `file_opened` (DP4).
 - **Configuration:** `version_submitted`, `version_approved`, `table_loaded`.
 
@@ -236,14 +236,14 @@ Then one lane per stage, in the plan's order, at most three open: **triage** (as
 
 Not in this contract: the rule format; the structure of the score; loss ratio; the bureaus' class tables; anything that rates, prices or sends.
 
-## 10. The owner's answers, and what is open
+## 10. The owner's answers
 
 Answered on 19 November 2026:
 
 | | Question | The owner |
 |---|---|---|
 | 1 | "Completed" is the hand-off, "closed" the ending (DP1) | As proposed |
-| 2 | The time an indication goes out (DP2) | Open: see below |
+| 2 | An indication (DP2) | Way B, below |
 | 3 | Actions and file openings are recorded, time on screen is not (DP4) | As proposed |
 | 4 | Sanctions screening at clearance, resolved by a person (DP6) | As proposed |
 | 5 | Assignment rules assign by themselves at triage (DP7) | As proposed |
@@ -257,12 +257,12 @@ Answered on 19 November 2026:
 | | The rescission window | 5 business days |
 | | A holiday calendar | None: business days are Monday to Friday, as proposed |
 
-**Open: sending an indication from the workbench (DP2).** The owner's wish is that the underwriter writes an indication from a template in the workbench, sends it from there, and the workbench marks it sent. Two decisions stand in the way, and only the owner reopens them:
+**An indication (DP2): decided as way B.** The owner's wish is that the underwriter writes an indication from a template in the workbench, sends it from there, and the workbench marks it sent. Two decisions stand in the way, and only the owner reopens them:
 
 - **Design decision 17, nothing is sent to a broker** (the owner, 17 November 2026). Sending needs a send button, the permission to send from the shared mailbox, and at work IT's agreement to that permission. If reopened, the narrowest form is: a named person presses send on one email they have read, from the shared mailbox, logged; never unattended, never written free-form by a model.
 - **Design decision 6, the workbench never rates.** An indication carries a figure. The workbench would not calculate it: the underwriter types the figure they got from the rating system. It could be held as a recorded outcome of a new kind, "indicated", entered by a named person, which is where decision 6 already allows a premium to be stored.
 
-Three ways forward:
+The three ways that were set out; the owner chose B on 19 November 2026:
 
 | | Way | What it means |
 |---|---|---|
@@ -270,4 +270,4 @@ Three ways forward:
 | B | Draft and record, no sending | The indication template works as a draft to copy; the underwriter types the figure; "indicated" is a recorded outcome with its figure and date. Decision 6 is amended in its wording only (an indicated figure as entered by a person); decision 17 stands |
 | C | Send from the workbench | B, and the person sends it from the workbench. Decision 17 is reopened, in the narrow form above |
 
-The contract's code does not depend on the choice: `indication_sent` is an event kind in all three. B and C each add one outcome kind and are an amendment to this contract when decided.
+C stays the owner's preferred end state. Its obstacle is the permission to send from the shared mailbox, which IT at the carrier decides; when it is agreed, C is an amendment that adds the send action and reopens design decision 17 in the narrow form above.

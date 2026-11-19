@@ -341,10 +341,10 @@ Draft for the broker     Template [Missing loss runs ▾]      missing loss runs
  ┌──────────────────────────────────────────────────────────────┐
  │ … the text, written from what the file is missing …           │     [Copy]
  └──────────────────────────────────────────────────────────────┘
- ( Add attachments )   ( Indication ▾ )   ( Indication sent )          drawn in the disabled shade: "Not available yet"
+ ( Add attachments )                                                    drawn in the disabled shade: "Not available yet"
 ```
 
-The three controls on the last line cannot be used and say so (the owner, 18 November 2026). They show where the workbench may go; nothing behind them is built, and nothing is sent or priced. The panel has one working action: copy.
+"Indication" is one of the templates (the owner, 19 November 2026; depth contract DP2): the underwriter types the indicated figure, copies the text into their own mail, and records the outcome "indicated" with its date. The workbench calculates no figure and sends nothing. The attachment switch cannot be used and says so. The panel's working actions are copy and, for an indication, record.
 
 ### Suggestions (depth contract)
 
