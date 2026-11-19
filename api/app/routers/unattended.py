@@ -9,19 +9,18 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, date, datetime, timedelta
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel
-from sqlalchemy import select
 
 from app import activity, clock, events, tick
 from app.auth.deps import CurrentUser, DbSession, require
-from app.auth.permissions import Permission, has_permission
+from app.auth.permissions import Permission
 from app.config import get_settings
-from app.enums import EventActor, EventKind, Line, Stage
-from app.models import Brief, Event, Organisation, User
+from app.models import Organisation, User
 from app.routers.common import get_submission_or_404
+from app.tick import shapes
+from app.tick.schemas import BriefOut, ClockIn, ClockOut, EventOut
 
 router = APIRouter(tags=["unattended"])
 
@@ -29,71 +28,10 @@ router = APIRouter(tags=["unattended"])
 MOST_DAYS = 60
 
 
-class ClockOut(BaseModel):
-    today: date
-    real_today: date
-    timezone: str
-    # Whether "today" may be set here (a review link) and by this person.
-    can_set: bool
-
-
-class ClockIn(BaseModel):
-    today: date
-
-
-class BriefItemOut(BaseModel):
-    kind: str
-    text: str
-    source: str | None = None
-    submission_id: uuid.UUID | None = None
-    reference: str | None = None
-    insured: str | None = None
-    version_id: uuid.UUID | None = None
-    at: datetime | None = None
-
-
-class BriefOut(BaseModel):
-    for_date: date
-    # Empty until the tick has written it; an empty list is a brief with nothing in it.
-    written: bool
-    # Briefs are written Monday to Friday (DP16); on a weekend there is none to wait for.
-    working_day: bool
-    items: list[BriefItemOut]
-    written_at: datetime | None
-    opened_at: datetime | None
-    # The person's earlier briefs, newest first, to open by date.
-    earlier: list[date]
-
-
-class EventOut(BaseModel):
-    id: uuid.UUID
-    kind: EventKind
-    occurred_at: datetime
-    line: Line | None
-    actor_type: EventActor
-    actor_user_id: uuid.UUID | None
-    stage_from: Stage | None
-    stage_to: Stage | None
-    subject_type: str | None
-    subject_id: uuid.UUID | None
-    measures: dict[str, Any]
-
-
-def _clock(db: DbSession, user: User) -> ClockOut:
-    organisation = db.get_one(Organisation, user.organisation_id)
-    return ClockOut(
-        today=clock.today(db, organisation),
-        real_today=clock.real_today(db, organisation),
-        timezone=organisation.timezone,
-        can_set=get_settings().allow_set_date
-        and has_permission(user.role_keys, Permission.CLOCK_SET),
-    )
-
-
 @router.get("/clock")
 def read_clock(db: DbSession, user: CurrentUser) -> ClockOut:
     """The organisation's today, and whether this person may move it."""
-    return _clock(db, user)
+    return shapes.clock_out(db, user)
 
 
 @router.post("/clock")
@@ -130,56 +68,34 @@ def set_clock(
     while day < body.today:
         day += timedelta(days=1)
         tick.run(db, organisation, day)
-    return _clock(db, user)
-
-
-def _brief_out(db: DbSession, user: User, for_date: date, brief: Brief | None) -> BriefOut:
-    earlier = db.scalars(
-        select(Brief.for_date)
-        .where(Brief.user_id == user.id, Brief.for_date < for_date)
-        .order_by(Brief.for_date.desc())
-        .limit(30)
-    ).all()
-    return BriefOut(
-        for_date=for_date,
-        written=brief is not None,
-        working_day=for_date.weekday() < 5,
-        items=[BriefItemOut.model_validate(i) for i in (brief.items if brief else [])],
-        written_at=brief.written_at if brief else None,
-        opened_at=brief.opened_at if brief else None,
-        earlier=list(earlier),
-    )
-
-
-def _own(db: DbSession, user: User, for_date: date) -> Brief | None:
-    return db.scalar(select(Brief).where(Brief.user_id == user.id, Brief.for_date == for_date))
+    return shapes.clock_out(db, user)
 
 
 @router.get("/brief")
 def todays_brief(db: DbSession, user: CurrentUser) -> BriefOut:
     """Your brief for today, once the scheduled work has written it."""
     today = clock.today(db, user.organisation_id)
-    return _brief_out(db, user, today, _own(db, user, today))
+    return shapes.brief_out(db, user, today, shapes.own_brief(db, user, today))
 
 
 @router.get("/brief/{for_date}")
 def brief_on(db: DbSession, user: CurrentUser, for_date: date) -> BriefOut:
     """Your brief for another day."""
-    brief = _own(db, user, for_date)
+    brief = shapes.own_brief(db, user, for_date)
     if brief is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No brief for that day")
-    return _brief_out(db, user, for_date, brief)
+    return shapes.brief_out(db, user, for_date, brief)
 
 
 @router.post("/brief/{for_date}/opened")
 def brief_opened(db: DbSession, user: CurrentUser, for_date: date) -> BriefOut:
     """Mark your brief as read: the menu's dot goes. Not an activity entry."""
-    brief = _own(db, user, for_date)
+    brief = shapes.own_brief(db, user, for_date)
     if brief is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No brief for that day")
     if brief.opened_at is None:
         brief.opened_at = datetime.now(UTC)
-    return _brief_out(db, user, for_date, brief)
+    return shapes.brief_out(db, user, for_date, brief)
 
 
 @router.post("/submissions/{submission_id}/opened", status_code=status.HTTP_204_NO_CONTENT)
@@ -207,9 +123,4 @@ def submission_events(
 ) -> list[EventOut]:
     """The submission's event record, oldest first."""
     submission = get_submission_or_404(db, user, submission_id)
-    rows = db.scalars(
-        select(Event)
-        .where(Event.organisation_id == user.organisation_id, Event.submission_id == submission.id)
-        .order_by(Event.occurred_at, Event.id)
-    ).all()
-    return [EventOut.model_validate(r, from_attributes=True) for r in rows]
+    return shapes.submission_events(db, user, submission)
