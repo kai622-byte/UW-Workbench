@@ -196,6 +196,8 @@ Beside the paths of exposure research 6.3: `named_insureds[i].name`, `.relation`
 
 As exposure research 6.5, and: a location's grades, one field per subject (`grade_flood` … `grade_assault`); a named insured (new: `relation`, `state`); the submission gains `named_insured_count`, `office`, `broker_kind`. Every held field of a record a rule can apply to is a rule field, premiums excepted (E18).
 
+**A rule on a location may be about general liability** (the owner, 19 November 2026). A rule on a location names its line, property or general liability, and is not applicable when that line is not requested; with no line named it reads as property, as before. A rule on a location, a building, a vehicle or an underlying policy can also test the submission's fields, as a rule on a line can, so a playbook flag can say "a habitational premises graded high for assault". The vehicle type `public` means vehicles that carry passengers, for hire or as a public, social or group service, and not cargo, tools or the business's own property.
+
 ## 5. The event record
 
 One row per thing that happened. The kinds, fixed in `app/enums.py`:
@@ -214,7 +216,7 @@ The seeded history carries only the times the synthetic import would: received, 
 
 ## 6. The score
 
-Unchanged in structure (the owner expects to revisit it after discussion at the carrier). Three additions: a playbook flag takes the flag's points, once per playbook passage; a dropped line leaves the tier and the score; when a `bind_model` version is approved, the likelihood factor comes from it in place of the adjusted ratio, capped as before, and the score names the version.
+Unchanged in structure (the owner expects to revisit it after discussion at the carrier). Three additions: a playbook flag takes the flag's points, once per playbook passage, and once per rule where two passages hold the same rule (the same record, line, conditions and outcome; the owner, 19 November 2026), the score naming both passages; a dropped line leaves the tier and the score; when a `bind_model` version is approved, the likelihood factor comes from it in place of the adjusted ratio, capped as before, and the score names the version.
 
 ## 7. What unattended work does
 
@@ -222,7 +224,7 @@ The tick runs once a day and after `clock:set`. Its jobs, each safe to run again
 
 ## 8. Synthetic inputs
 
-Generator 0.6.0, deterministic as before: offices under every broker, two wholesalers and the planted wholesale cases; named insureds with a schedule on a third of submissions; a schedule of vehicles on commercial auto; everything of exposure research 6.9; valuation dates on loss runs; a playbook the owner writes (two or three pages, invented) with its expected flags; one planted document that a "look for" should find; a sanctions stand-in list with one planted near match; a factor table labelled synthetic; an outcome import file for the closed history, which takes the place of the seed's hand-built history step; times of day on the seeded events. Needed from the owner: the invented playbook. Nothing else.
+Generator 0.6.0, deterministic as before: offices under every broker, two wholesalers and the planted wholesale cases; named insureds with a schedule on a third of submissions; a schedule of vehicles on commercial auto; everything of exposure research 6.9; valuation dates on loss runs; the playbook (`playbook.xlsx`, invented, drafted with the owner on 19 November 2026 from public research, `docs/playbook-research.md`: 15 industry types by five lines, 109 passages) with its expected flags (`playbook-flags.xlsx`, written by `derive.py` from the playbook and its answer key); one planted document that a "look for" should find: a claim on the loss run of one Habitational submission whose cause of loss tells of an assault on the premises and a gate reported broken; a sanctions stand-in list with one planted near match; a factor table labelled synthetic; an outcome import file for the closed history, which takes the place of the seed's hand-built history step; times of day on the seeded events. Needed from the owner: the invented playbook. Nothing else.
 
 ## 9. The build
 
@@ -256,6 +258,8 @@ Answered on 19 November 2026:
 | 12 | The machinery first (DP22) | As proposed |
 | | The rescission window | 5 business days |
 | | A holiday calendar | None: business days are Monday to Friday, as proposed |
+| | A playbook rule on a premises' crime grade, for general liability | Yes: a rule on a location may name general liability and test the industry type (section 4.4) |
+| | The same playbook rule in two passages | Counts once (section 6) |
 
 **An indication (DP2): decided as way B.** The owner's wish is that the underwriter writes an indication from a template in the workbench, sends it from there, and the workbench marks it sent. Two decisions stand in the way, and only the owner reopens them:
 

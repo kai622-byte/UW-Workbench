@@ -10,9 +10,12 @@ from uw_synth.inputs import (
     APPETITE_GUIDE_PDF,
     APPETITE_RULES,
     ENDORSEMENT_RULES,
+    PLAYBOOK_FLAGS,
     PROFITABILITY_TABLE,
     derive,
+    industry_key,
 )
+from uw_synth.inputs.playbook_key import KEY, Rule
 
 
 def test_the_committed_rules_files_are_derived_not_edited(tmp_path) -> None:  # type: ignore[no-untyped-def]
@@ -53,3 +56,67 @@ def test_the_guide_pdf_and_the_profitability_table_are_derived() -> None:
     assert all(r["note"] == "Synthetic" for r in rows)
     # A lookup by line, state and industry type: never a premium.
     assert set(rows[0]) == {"line", "state", "industry_type", "tier", "note"}
+
+
+# -- the playbook --------------------------------------------------------------------
+
+
+def test_the_committed_playbook_flags_are_derived_not_edited(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    fresh = tmp_path / PLAYBOOK_FLAGS.name
+    derive.playbook_workbook(derive.playbook_flags()).save(fresh)
+    assert derive.workbook_values(fresh) == derive.workbook_values(PLAYBOOK_FLAGS), (
+        f"{PLAYBOOK_FLAGS.name} differs from what derive.py writes: run "
+        "`uv run python -m uw_synth.inputs.derive`"
+    )
+
+
+def test_every_playbook_cell_has_exactly_one_key_entry() -> None:
+    locators = [cell.locator for cell in derive.read_playbook()]
+    assert len(locators) == len(set(locators)) == 109
+    assert set(locators) == set(KEY)
+    sheets = derive.workbook_values(PLAYBOOK_FLAGS)
+    passages = (
+        [row[3] for row in sheets["Rules"][1:]]
+        + [row[1] for row in sheets["Look for"][1:]]
+        + [row[0] for row in sheets["Notes"][1:]]
+    )
+    assert sorted(passages) == sorted(locators)
+
+
+def test_a_playbook_rule_only_flags_or_comments() -> None:
+    rules = [entry for entry in KEY.values() if isinstance(entry, Rule)]
+    assert rules
+    assert {rule.outcome for rule in rules} <= {"flag", "comment"}
+    assert all(1 <= len(rule.conditions) <= 4 for rule in rules)
+
+
+def test_every_industry_the_playbook_names_is_one_of_the_guides() -> None:
+    known = {m.industry.key for m in derive.read_mapping()}
+    named = {
+        value
+        for entry in KEY.values()
+        if isinstance(entry, Rule)
+        for field, _, value in entry.conditions
+        if field == "industry_type"
+    }
+    looked_for = {row[2] for row in derive.workbook_values(PLAYBOOK_FLAGS)["Look for"][1:]}
+    assert named and named <= known
+    assert looked_for - {None} <= known
+    # A rule in a sub-industry's row is about that sub-industry.
+    for cell in derive.read_playbook():
+        entry = KEY[cell.locator]
+        if isinstance(entry, Rule) and cell.sub_industry != derive.ALL_INDUSTRIES:
+            assert ("industry_type", "equals", industry_key(cell.sub_industry)) in (
+                entry.conditions
+            ), cell.locator
+
+
+def test_no_rule_is_in_the_playbook_twice() -> None:
+    """The same rule in two passages would count twice (the owner's ruling): it is not
+    allowed in the input."""
+    rules = Counter(
+        (e.applies_to, e.line, frozenset(e.conditions), e.outcome)
+        for e in KEY.values()
+        if isinstance(e, Rule)
+    )
+    assert [rule for rule, n in rules.items() if n > 1] == []

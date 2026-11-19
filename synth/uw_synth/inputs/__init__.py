@@ -11,6 +11,12 @@
   a PDF as well.
 - `profitability-table.csv`: generated, labelled synthetic: a tier and a note per line,
   state and industry type. Never a premium.
+- `playbook.xlsx`: the owner's invented underwriting playbook, edited by hand: a grid of
+  sub-industry by line whose cells are free-text passages (rules of thumb, things to look
+  for in the documents, notes). Uploaded, it splits into one passage per filled cell.
+- `playbook-flags.xlsx`: what each playbook passage should become (a rule that flags or
+  comments, a "look for", or a note), written by `derive.py` from the playbook and its
+  answer key `playbook_key.py`, which the owner confirms; never edited by hand.
 """
 
 from __future__ import annotations
@@ -25,6 +31,8 @@ APPETITE_RULES = HERE / "appetite-rules.xlsx"
 ENDORSEMENT_RULES = HERE / "endorsement-rules.xlsx"
 APPETITE_GUIDE_PDF = HERE / "appetite-guide.pdf"
 PROFITABILITY_TABLE = HERE / "profitability-table.csv"
+PLAYBOOK = HERE / "playbook.xlsx"
+PLAYBOOK_FLAGS = HERE / "playbook-flags.xlsx"
 
 
 def industry_key(name: str) -> str:
