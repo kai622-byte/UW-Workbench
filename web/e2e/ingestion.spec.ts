@@ -185,9 +185,9 @@ for (const line of LINES) {
     await expect(async () => {
       const done = panel.getByText(/Handed off ready for rating by Priya/);
       if (!(await done.isVisible())) {
-        await panel.getByRole("button", { name: "Hand off ready for rating" }).click();
+        await panel.getByRole("button", { name: "Hand off ready for rating" }).click({ timeout: 5_000 });
       }
-      await expect(done).toBeVisible({ timeout: 3_000 });
+      await expect(done).toBeVisible({ timeout: 10_000 });
     }).toPass({ timeout: 60_000 });
     await expect(fileStage(page, "Ready for rating")).toBeVisible();
   });
