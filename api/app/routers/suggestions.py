@@ -17,6 +17,7 @@ from app.auth.deps import DbSession, require
 from app.auth.permissions import Permission
 from app.enums import SuggestionStatus, SuggestionSubject
 from app.models import Suggestion, User
+from app.routers.common import conflict
 from app.schemas import UserSummary
 
 router = APIRouter(prefix="/suggestions", tags=["suggestions"])
@@ -82,17 +83,13 @@ def _own(db: DbSession, user: User, suggestion_id: uuid.UUID) -> Suggestion:
     return suggestion
 
 
-def _refused(error: suggestions.Refused) -> HTTPException:
-    return HTTPException(status.HTTP_409_CONFLICT, str(error))
-
-
 @router.post("", status_code=status.HTTP_201_CREATED)
 def write_suggestion(db: DbSession, user: Giver, body: SuggestionIn) -> SuggestionOut:
     """Write a suggestion. A model restates it for you to confirm; it is kept only then."""
     try:
         suggestion = suggestions.write(db, user, body.said, body.screen)
     except suggestions.Refused as error:
-        raise _refused(error) from None
+        raise conflict(error) from None
     db.flush()
     db.refresh(suggestion)
     return _out(db, suggestion)
@@ -107,7 +104,7 @@ def keep_suggestion(
     try:
         suggestions.keep(db, user, suggestion, body.restated, body.subject)
     except suggestions.Refused as error:
-        raise _refused(error) from None
+        raise conflict(error) from None
     db.flush()
     return _out(db, suggestion)
 
@@ -118,7 +115,7 @@ def withdraw_suggestion(db: DbSession, user: Giver, suggestion_id: uuid.UUID) ->
     try:
         suggestions.withdraw(db, user, suggestion)
     except suggestions.Refused as error:
-        raise _refused(error) from None
+        raise conflict(error) from None
     db.flush()
     return _out(db, suggestion)
 

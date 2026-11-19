@@ -9,7 +9,6 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from app import workflow
 from app.auth.deps import DbSession, require
 from app.auth.permissions import Permission
 from app.models import User
@@ -25,7 +24,7 @@ from app.property.schemas import (
 )
 from app.property.values import construction as construction_of
 from app.property.values import insured_values
-from app.routers.submissions import get_submission_or_404
+from app.routers.common import check_allowed, get_submission_or_404
 from app.workflow import property as actions
 
 router = APIRouter(tags=["property"])
@@ -88,9 +87,7 @@ def grades(db: DbSession, user: Reader, submission_id: uuid.UUID) -> GradesOut:
 def request_grades(db: DbSession, user: Requester, submission_id: uuid.UUID) -> GradesOut:
     """Fetch the hazard and crime grades for every premises, or fetch them again."""
     submission = get_submission_or_404(db, user, submission_id)
-    reason = workflow.ensure_allowed(submission, user, actions.REQUEST_LOCATION_GRADES)
-    if reason is not None:
-        raise HTTPException(status.HTTP_409_CONFLICT, reason)
+    check_allowed(submission, user, actions.REQUEST_LOCATION_GRADES)
     try:
         property_grades.request(db, submission, user)
     except property_grades.Refused as exc:

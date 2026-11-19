@@ -30,6 +30,7 @@ from app.models import (
 )
 from app.portfolio import filters as portfolio_filters
 from app.portfolio.filters import LackingFilter, OutcomeFilter
+from app.routers.common import check_allowed, get_submission_or_404
 from app.rules.industry import current_appetite_version
 from app.schemas import (
     ActivityEventOut,
@@ -366,18 +367,6 @@ def queue_filters(db: DbSession, user: Reader) -> QueueFilters:
     )
 
 
-def get_submission_or_404(db: Session, user: User, submission_id: uuid.UUID) -> Submission:
-    submission = db.scalar(
-        select(Submission).where(
-            Submission.id == submission_id, Submission.organisation_id == user.organisation_id
-        )
-    )
-    if submission is None:
-        # Also the answer for another organisation's submission: do not reveal it exists.
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Submission not found")
-    return submission
-
-
 def submission_detail(db: Session, user: User, submission: Submission) -> SubmissionDetail:
     locations = db.scalars(
         select(Location)
@@ -466,12 +455,6 @@ def get_activity(db: DbSession, user: Reader, submission_id: uuid.UUID) -> list[
     ]
 
 
-def _check(submission: Submission, user: User, action: workflow.Action) -> None:
-    reason = workflow.ensure_allowed(submission, user, action)
-    if reason is not None:
-        raise HTTPException(status.HTTP_409_CONFLICT, reason)
-
-
 def _set_underwriter(
     db: Session, submission: Submission, actor: User, underwriter: User | None
 ) -> None:
@@ -510,7 +493,7 @@ def assign(
 ) -> SubmissionDetail:
     """Assign, reassign or unassign the underwriter."""
     submission = get_submission_or_404(db, user, submission_id)
-    _check(submission, user, submission_actions.ASSIGN)
+    check_allowed(submission, user, submission_actions.ASSIGN)
     underwriter = None
     if body.underwriter_id is not None:
         underwriter = next(
@@ -534,7 +517,7 @@ def claim(
 ) -> SubmissionDetail:
     """Assign the submission to yourself."""
     submission = get_submission_or_404(db, user, submission_id)
-    _check(submission, user, submission_actions.CLAIM)
+    check_allowed(submission, user, submission_actions.CLAIM)
     _set_underwriter(db, submission, user, user)
     db.flush()
     return submission_detail(db, user, submission)
@@ -548,7 +531,7 @@ def add_note(
     body: NoteRequest,
 ) -> ActivityEventOut:
     submission = get_submission_or_404(db, user, submission_id)
-    _check(submission, user, submission_actions.ADD_NOTE)
+    check_allowed(submission, user, submission_actions.ADD_NOTE)
     event = activity.record(
         db,
         organisation_id=submission.organisation_id,

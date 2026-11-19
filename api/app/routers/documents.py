@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import storage, workflow
+from app import storage
 from app.auth.deps import DbSession, require
 from app.auth.permissions import Permission
 from app.extraction import sheets
@@ -17,7 +17,7 @@ from app.intake import pipeline, text
 from app.intake.extraction_runs import is_extractable, latest_run
 from app.intake.jobs import IntakeScheduler
 from app.models import Document, Submission, User
-from app.routers.submissions import get_submission_or_404
+from app.routers.common import check_allowed, get_submission_or_404
 from app.schemas import DocumentOut, RunOut, SetDocumentTypeRequest, SheetOut
 from app.workflow import intake as intake_actions
 
@@ -66,9 +66,7 @@ def _check_manage(db: Session, user: User, document: Document) -> None:
     if document.submission_id is None:
         return
     submission = db.get_one(Submission, document.submission_id)
-    reason = workflow.ensure_allowed(submission, user, intake_actions.MANAGE_DOCUMENTS)
-    if reason is not None:
-        raise HTTPException(status.HTTP_409_CONFLICT, reason)
+    check_allowed(submission, user, intake_actions.MANAGE_DOCUMENTS)
 
 
 @router.get("/submissions/{submission_id}/documents")

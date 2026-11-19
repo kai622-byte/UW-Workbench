@@ -18,7 +18,6 @@ from fastapi import (
     Form,
     HTTPException,
     Query,
-    Response,
     UploadFile,
     status,
 )
@@ -50,6 +49,8 @@ from app.models import (
     SicMapping,
     User,
 )
+from app.people import user_summary
+from app.routers.common import no_store
 from app.rules import added_fields, versions
 from app.rules.check import RuleRefused
 from app.rules.loader import LoadRefused, load_rules_file
@@ -66,19 +67,10 @@ from app.schemas import (
     RuleOut,
     SicMappingOut,
     SubmitVersionIn,
-    UserSummary,
     VersionOut,
 )
 
-
-def _not_cached(response: Response) -> None:
-    """A version changes under the same address (submitted, approved, a rule added), so
-    no answer may be kept by the browser or anything between: re-reading it after a
-    change must reach the API."""
-    response.headers["Cache-Control"] = "no-store"
-
-
-router = APIRouter(prefix="/config", tags=["config"], dependencies=[Depends(_not_cached)])
+router = APIRouter(prefix="/config", tags=["config"], dependencies=[Depends(no_store)])
 
 Reader = Annotated[User, Depends(require(Permission.CONFIG_READ))]
 Editor = Annotated[User, Depends(require(Permission.CONFIG_EDIT))]
@@ -161,13 +153,6 @@ class MappingOut(BaseModel):
 # -- helpers ----------------------------------------------------------------------------
 
 
-def _summary(db: Session, user_id: uuid.UUID | None) -> UserSummary | None:
-    if user_id is None:
-        return None
-    found = db.get(User, user_id)
-    return UserSummary.model_validate(found) if found else None
-
-
 def _owned(db: Session, user: User, model: Any, record_id: uuid.UUID, what: str) -> Any:
     """A record of the person's own organisation, or 404: the query is scoped first."""
     found = db.scalar(
@@ -199,18 +184,18 @@ def _version_out(db: Session, version: ConfigVersion) -> VersionOut:
         status=version.status,
         origin=version.origin,
         based_on_version_id=version.based_on_version_id,
-        created_by=_summary(db, version.created_by_user_id),
+        created_by=user_summary(db, version.created_by_user_id, version.organisation_id),
         created_at=version.created_at,
         approved_at=version.approved_at,
         approvals=[
             ApprovalOut(
                 id=a.id,
                 round=a.round,
-                submitted_by=_summary(db, a.submitted_by_user_id),
+                submitted_by=user_summary(db, a.submitted_by_user_id, version.organisation_id),
                 submitted_at=a.submitted_at,
                 submitter_note=a.submitter_note,
                 decision=a.decision,
-                decided_by=_summary(db, a.decided_by_user_id),
+                decided_by=user_summary(db, a.decided_by_user_id, version.organisation_id),
                 decided_at=a.decided_at,
                 comment=a.comment,
             )
@@ -260,7 +245,7 @@ def _rule_out(db: Session, vocab: Vocabulary, rule: Rule, fired: int | None = No
         origin=rule.origin,
         decision=rule.decision,
         edited=rule.edited,
-        decided_by=_summary(db, rule.decided_by_user_id),
+        decided_by=user_summary(db, rule.decided_by_user_id, rule.organisation_id),
         decided_at=rule.decided_at,
         wording=word_rule(vocab, rule),
         fired_on=fired,

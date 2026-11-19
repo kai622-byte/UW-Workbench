@@ -25,19 +25,14 @@ from app.enums import ConfigKind, Decision, PassageDisposition, RuleOrigin, Vers
 from app.guide import changes, chat, upload, walkthrough
 from app.guide.passages import Unreadable
 from app.models import ConfigVersion, CustomField, GuideDocument, GuidePassage, Rule, User
+from app.routers.common import no_store
 from app.rules import versions
 from app.rules.vocabulary import vocabulary
 from app.rules.wording import word_rule
 from app.schemas import CustomFieldOut, MessageIn, MessageOut, PassageOut, RuleOut, UserSummary
 from app.storage import get_store, safe_name
 
-
-def _not_cached(response: Response) -> None:
-    """A draft changes under the same address while it is drafted and decided."""
-    response.headers["Cache-Control"] = "no-store"
-
-
-router = APIRouter(prefix="/guide", tags=["guide"], dependencies=[Depends(_not_cached)])
+router = APIRouter(prefix="/guide", tags=["guide"], dependencies=[Depends(no_store)])
 
 Reader = Annotated[User, Depends(require(Permission.CONFIG_READ))]
 Editor = Annotated[User, Depends(require(Permission.CONFIG_EDIT))]

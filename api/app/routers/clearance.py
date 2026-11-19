@@ -40,7 +40,8 @@ from app.models import (
     SubmissionLink,
     User,
 )
-from app.routers.submissions import get_submission_or_404, submission_detail
+from app.routers.common import check_allowed, get_submission_or_404
+from app.routers.submissions import submission_detail
 from app.schemas import ClearanceFindingOut, ClearanceResolutionIn, SubmissionDetail, UserSummary
 from app.workflow import clearance as clearance_actions
 from app.workflow.core import ENDED_STAGES, OPEN_STAGES
@@ -422,9 +423,7 @@ def resolve(
     _lock(db, user, {submission.id, finding.other_submission_id})
     db.refresh(submission)
     db.refresh(finding, with_for_update=True)
-    refused = workflow.ensure_allowed(submission, user, clearance_actions.RESOLVE)
-    if refused is not None:
-        raise HTTPException(status.HTTP_409_CONFLICT, refused)
+    check_allowed(submission, user, clearance_actions.RESOLVE)
     try:
         clearance_actions.resolve_clearance(
             db, submission, finding, body.resolution, body.reason, user
@@ -480,9 +479,7 @@ def put_renewal(
     submission = get_submission_or_404(db, user, submission_id)
     _lock(db, user, {submission.id})
     db.refresh(submission)
-    refused = workflow.ensure_allowed(submission, user, clearance_actions.SET_RENEWAL)
-    if refused is not None:
-        raise HTTPException(status.HTTP_409_CONFLICT, refused)
+    check_allowed(submission, user, clearance_actions.SET_RENEWAL)
     renewal_of = None
     if body.renewal_of_submission_id is not None:
         renewal_of = db.scalar(
@@ -511,9 +508,7 @@ def clear_without_minimum(
     submission = get_submission_or_404(db, user, submission_id)
     _lock(db, user, {submission.id})
     db.refresh(submission)
-    refused = workflow.ensure_allowed(submission, user, clearance_actions.CLEAR_WITHOUT_MINIMUM)
-    if refused is not None:
-        raise HTTPException(status.HTTP_409_CONFLICT, refused)
+    check_allowed(submission, user, clearance_actions.CLEAR_WITHOUT_MINIMUM)
     try:
         clearance_actions.clear_without_minimum(db, submission, body.reason, user)
     except clearance_actions.Refused as exc:

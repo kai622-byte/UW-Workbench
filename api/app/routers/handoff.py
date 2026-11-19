@@ -14,7 +14,6 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import workflow
 from app.auth.deps import DbSession, require
 from app.auth.permissions import Permission
 from app.enums import ConfigKind, DecisionKind, EvaluationKind, Line
@@ -43,7 +42,9 @@ from app.models import (
     Submission,
     User,
 )
-from app.routers.submissions import get_submission_or_404, submission_detail
+from app.people import user_summary
+from app.routers.common import get_submission_or_404, submission_for
+from app.routers.submissions import submission_detail
 from app.rules.catalogue import BY_KEY as CATALOGUE
 from app.rules.evaluate import current_evaluation
 from app.rules.industry import current_appetite_version
@@ -58,7 +59,6 @@ from app.schemas import (
     OutcomeIn,
     OutcomeOut,
     SubmissionDetail,
-    UserSummary,
 )
 from app.workflow import handoff as actions
 
@@ -70,13 +70,6 @@ Recorder = Annotated[User, Depends(require(Permission.OUTCOME_RECORD))]
 ConfigReader = Annotated[User, Depends(require(Permission.CONFIG_READ))]
 
 LINES = list(Line)
-
-
-def _summary(db: Session, user_id: uuid.UUID | None, org: uuid.UUID) -> UserSummary | None:
-    if user_id is None:
-        return None
-    found = db.scalar(select(User).where(User.id == user_id, User.organisation_id == org))
-    return UserSummary.model_validate(found) if found else None
 
 
 def _version(db: Session, org: uuid.UUID, version_id: uuid.UUID) -> ConfigVersion | None:
@@ -101,7 +94,7 @@ def _missing_label(key: str) -> str:
 
 def _outcome_out(db: Session, outcome: Any, org: uuid.UUID) -> OutcomeOut:
     out = OutcomeOut.model_validate(outcome)
-    out.recorded_by = _summary(db, outcome.recorded_by_user_id, org)
+    out.recorded_by = user_summary(db, outcome.recorded_by_user_id, org)
     return out
 
 
@@ -160,7 +153,7 @@ def handoff_out(db: Session, submission: Submission) -> HandoffOut:
             ),
             name=endorsements.name(endorsement),
             rule=recommended_by,
-            changed_by=_summary(db, row.changed_by_user_id, org),
+            changed_by=user_summary(db, row.changed_by_user_id, org),
         )
 
     missing = endorsements.unevaluated(db, evaluation)
@@ -217,7 +210,7 @@ def handoff_out(db: Session, submission: Submission) -> HandoffOut:
     )
     handed_off = (
         HandedOff(
-            by=_summary(db, event.actor_user_id, org),
+            by=user_summary(db, event.actor_user_id, org),
             at=event.occurred_at,
             note=(event.details or {}).get("note"),
             endorsements=(event.details or {}).get("endorsements", {}),
@@ -246,20 +239,12 @@ def get_handoff(db: DbSession, user: Reader, submission_id: uuid.UUID) -> Handof
     return handoff_out(db, get_submission_or_404(db, user, submission_id))
 
 
-def _do(db: Session, user: User, submission_id: uuid.UUID, action: workflow.Action) -> Submission:
-    submission = get_submission_or_404(db, user, submission_id)
-    reason = workflow.ensure_allowed(submission, user, action)
-    if reason is not None:
-        raise HTTPException(status.HTTP_409_CONFLICT, reason)
-    return submission
-
-
 @router.post("/submissions/{submission_id}/endorsements")
 def adjust_endorsements(
     db: DbSession, user: Decider, submission_id: uuid.UUID, body: EndorsementChangeIn
 ) -> HandoffOut:
     """Add or remove an endorsement on a requested line, with a reason."""
-    submission = _do(db, user, submission_id, actions.ADJUST_ENDORSEMENTS)
+    submission = submission_for(db, user, submission_id, actions.ADJUST_ENDORSEMENTS)
     try:
         actions.adjust_endorsements(
             db,
@@ -284,7 +269,7 @@ def _words(changes: list[endorsements.Change]) -> list[ChangeWords]:
 def run_again(db: DbSession, user: Decider, submission_id: uuid.UUID) -> RerunOut:
     """Run the current endorsement rules again, keeping every change a person made, and
     say what differs."""
-    submission = _do(db, user, submission_id, actions.ADJUST_ENDORSEMENTS)
+    submission = submission_for(db, user, submission_id, actions.ADJUST_ENDORSEMENTS)
     try:
         rerun = endorsements.run_again(db, submission, user)
     except endorsements.Refused as exc:
@@ -304,7 +289,7 @@ def hand_off(
     db: DbSession, user: Decider, submission_id: uuid.UUID, body: HandOffIn
 ) -> SubmissionDetail:
     """Hand the submission off as ready for rating, with its endorsement set."""
-    submission = _do(db, user, submission_id, actions.HAND_OFF)
+    submission = submission_for(db, user, submission_id, actions.HAND_OFF)
     try:
         actions.hand_off(db, submission, user, body.note)
     except endorsements.Refused as exc:
@@ -318,7 +303,7 @@ def record_outcome(
     db: DbSession, user: Recorder, submission_id: uuid.UUID, body: OutcomeIn
 ) -> SubmissionDetail:
     """Record quoted, bound, lost or withdrawn, with the premium as reported if given."""
-    submission = _do(db, user, submission_id, actions.RECORD_OUTCOME)
+    submission = submission_for(db, user, submission_id, actions.RECORD_OUTCOME)
     try:
         actions.record_outcome(
             db,

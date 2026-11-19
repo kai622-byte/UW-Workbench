@@ -14,14 +14,13 @@ from fastapi import (
     Form,
     HTTPException,
     Query,
-    Response,
     UploadFile,
     status,
 )
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app import approval, workflow
+from app import approval
 from app.auth.deps import DbSession, require
 from app.auth.permissions import Permission, has_permission
 from app.enums import (
@@ -45,7 +44,14 @@ from app.models import (
     Submission,
     User,
 )
-from app.routers.submissions import get_submission_or_404, submission_detail
+from app.people import user_summary
+from app.routers.common import (
+    conflict,
+    get_submission_or_404,
+    no_store,
+    submission_for,
+)
+from app.routers.submissions import submission_detail
 from app.rules.catalogue import BY_KEY as CATALOGUE
 from app.rules.catalogue import LIMIT_REQUESTED
 from app.rules.industry import current_appetite_version
@@ -62,7 +68,6 @@ from app.schemas import (
     ScoreOut,
     ScoreSettingsOut,
     SubmissionDetail,
-    UserSummary,
     VersionOut,
 )
 from app.triage import hit_ratio as hr
@@ -102,10 +107,6 @@ Editor = Annotated[User, Depends(require(Permission.CONFIG_EDIT))]
 MAX_FILE_BYTES = 10 * 1024 * 1024
 
 
-def _not_cached(response: Response) -> None:
-    response.headers["Cache-Control"] = "no-store"
-
-
 # -- a submission's triage ---------------------------------------------------------------
 
 
@@ -114,11 +115,6 @@ def _owned(db: Session, model: Any, record_id: uuid.UUID | None, org: uuid.UUID)
     if record_id is None:
         return None
     return db.scalar(select(model).where(model.id == record_id, model.organisation_id == org))
-
-
-def _summary(db: Session, user_id: uuid.UUID | None, org: uuid.UUID) -> UserSummary | None:
-    found = _owned(db, User, user_id, org)
-    return UserSummary.model_validate(found) if found else None
 
 
 def score_out(score: Score, appetite_version_id: uuid.UUID | None) -> ScoreOut:
@@ -382,24 +378,12 @@ def get_triage(db: DbSession, user: Reader, submission_id: uuid.UUID) -> TriageO
     return triage_out(db, user, get_submission_or_404(db, user, submission_id))
 
 
-def _do(db: Session, user: User, submission_id: uuid.UUID, action: workflow.Action) -> Submission:
-    submission = get_submission_or_404(db, user, submission_id)
-    reason = workflow.ensure_allowed(submission, user, action)
-    if reason is not None:
-        raise HTTPException(status.HTTP_409_CONFLICT, reason)
-    return submission
-
-
-def _refused(exc: Exception) -> HTTPException:
-    return HTTPException(status.HTTP_409_CONFLICT, str(exc))
-
-
 @router.post("/submissions/{submission_id}/triage/move-to-review")
 def move_to_review(
     db: DbSession, user: Decider, submission_id: uuid.UUID, body: NoteIn
 ) -> SubmissionDetail:
     """Move a triaged submission on to review (scored, or with a decline suggested)."""
-    submission = _do(db, user, submission_id, actions.MOVE_TO_REVIEW)
+    submission = submission_for(db, user, submission_id, actions.MOVE_TO_REVIEW)
     actions.move_to_review(db, submission, user, body.note)
     db.flush()
     return submission_detail(db, user, submission)
@@ -410,11 +394,11 @@ def send_on(
     db: DbSession, user: SenderOn, submission_id: uuid.UUID, body: ReasonIn
 ) -> SubmissionDetail:
     """Send a submission that needs information on to review, with a reason."""
-    submission = _do(db, user, submission_id, actions.SEND_ON)
+    submission = submission_for(db, user, submission_id, actions.SEND_ON)
     try:
         actions.send_on_to_review(db, submission, user, body.reason)
     except actions.Refused as exc:
-        raise _refused(exc) from None
+        raise conflict(exc) from None
     db.flush()
     return submission_detail(db, user, submission)
 
@@ -424,11 +408,11 @@ def decline(
     db: DbSession, user: Decider, submission_id: uuid.UUID, body: ReasonIn
 ) -> SubmissionDetail:
     """A person declines the submission, with a reason."""
-    submission = _do(db, user, submission_id, actions.DECLINE)
+    submission = submission_for(db, user, submission_id, actions.DECLINE)
     try:
         actions.decline(db, submission, user, body.reason)
     except actions.Refused as exc:
-        raise _refused(exc) from None
+        raise conflict(exc) from None
     db.flush()
     return submission_detail(db, user, submission)
 
@@ -438,11 +422,11 @@ def withdraw(
     db: DbSession, user: Decider, submission_id: uuid.UUID, body: ReasonIn
 ) -> SubmissionDetail:
     """Record that the broker withdrew the submission, with a reason."""
-    submission = _do(db, user, submission_id, actions.WITHDRAW)
+    submission = submission_for(db, user, submission_id, actions.WITHDRAW)
     try:
         actions.withdraw(db, submission, user, body.reason)
     except actions.Refused as exc:
-        raise _refused(exc) from None
+        raise conflict(exc) from None
     db.flush()
     return submission_detail(db, user, submission)
 
@@ -450,11 +434,11 @@ def withdraw(
 @router.post("/submissions/{submission_id}/triage/rescore")
 def rescore(db: DbSession, user: Rescorer, submission_id: uuid.UUID) -> TriageOut:
     """Score again against the current appetite rules and score settings."""
-    submission = _do(db, user, submission_id, actions.RESCORE)
+    submission = submission_for(db, user, submission_id, actions.RESCORE)
     try:
         actions.rescore(db, submission, user)
     except actions.Refused as exc:
-        raise _refused(exc) from None
+        raise conflict(exc) from None
     db.flush()
     return triage_out(db, user, submission)
 
@@ -465,7 +449,7 @@ def enter_value(
 ) -> TriageOut:
     """Give a missing value (a SIC code, a line's governing state); triage runs again
     under the versions the submission was triaged under."""
-    submission = _do(db, user, submission_id, actions.ENTER_VALUE)
+    submission = submission_for(db, user, submission_id, actions.ENTER_VALUE)
     try:
         actions.enter_value(db, submission, user, body.path, body.value)
     except actions.Refused as exc:
@@ -480,7 +464,7 @@ def rescore_all(db: DbSession, user: Rescorer) -> RescoreAllOut:
     try:
         done = run.rescore_all(db, user.organisation_id, user)
     except run.NotReady as exc:
-        raise _refused(exc) from None
+        raise conflict(exc) from None
     db.commit()  # before answering, so the queue reads the new order
     return RescoreAllOut(rescored=done)
 
@@ -546,18 +530,18 @@ def _version_out(db: Session, version: ConfigVersion) -> VersionOut:
         status=version.status,
         origin=version.origin,
         based_on_version_id=version.based_on_version_id,
-        created_by=_summary(db, version.created_by_user_id, org),
+        created_by=user_summary(db, version.created_by_user_id, org),
         created_at=version.created_at,
         approved_at=version.approved_at,
         approvals=[
             ApprovalOut(
                 id=a.id,
                 round=a.round,
-                submitted_by=_summary(db, a.submitted_by_user_id, org),
+                submitted_by=user_summary(db, a.submitted_by_user_id, org),
                 submitted_at=a.submitted_at,
                 submitter_note=a.submitter_note,
                 decision=a.decision,
-                decided_by=_summary(db, a.decided_by_user_id, org),
+                decided_by=user_summary(db, a.decided_by_user_id, org),
                 decided_at=a.decided_at,
                 comment=a.comment,
             )
@@ -614,7 +598,7 @@ def _settings_overview(db: Session, user: User) -> SettingsOverviewOut:
     )
 
 
-@router.get("/triage/settings", dependencies=[Depends(_not_cached)])
+@router.get("/triage/settings", dependencies=[Depends(no_store)])
 def get_settings(db: DbSession, user: ConfigReader) -> SettingsOverviewOut:
     """The current score settings, the version waiting to become current, and earlier ones."""
     return _settings_overview(db, user)
@@ -662,7 +646,7 @@ def _load_out(db: Session, load: ProfitabilityLoad) -> ProfitabilityLoadOut:
     return ProfitabilityLoadOut(
         id=load.id,
         filename=load.filename,
-        loaded_by=_summary(db, load.loaded_by_user_id, load.organisation_id),
+        loaded_by=user_summary(db, load.loaded_by_user_id, load.organisation_id),
         loaded_at=load.created_at,
         synthetic=load.synthetic,
         row_count=load.row_count,
@@ -673,7 +657,7 @@ def _load_out(db: Session, load: ProfitabilityLoad) -> ProfitabilityLoadOut:
 ProfitabilitySort = Literal["line", "state", "industry_type", "tier"]
 
 
-@router.get("/triage/profitability", dependencies=[Depends(_not_cached)])
+@router.get("/triage/profitability", dependencies=[Depends(no_store)])
 def get_profitability(
     db: DbSession,
     user: ConfigReader,
@@ -765,7 +749,7 @@ def get_profitability(
     )
 
 
-@router.get("/triage/profitability/loads", dependencies=[Depends(_not_cached)])
+@router.get("/triage/profitability/loads", dependencies=[Depends(no_store)])
 def profitability_loads(db: DbSession, user: ConfigReader) -> ProfitabilityHistoryOut:
     """Every load of the table, newest first."""
     loads = db.scalars(

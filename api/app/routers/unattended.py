@@ -21,7 +21,7 @@ from app.auth.permissions import Permission, has_permission
 from app.config import get_settings
 from app.enums import EventActor, EventKind, Line, Stage
 from app.models import Brief, Event, Organisation, User
-from app.routers.submissions import get_submission_or_404
+from app.routers.common import get_submission_or_404
 
 router = APIRouter(tags=["unattended"])
 
