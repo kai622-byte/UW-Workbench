@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from app import activity, workflow
+from app import activity
 from app import facts as facts_module
 from app.auth.deps import DbSession, require
 from app.auth.permissions import Permission
@@ -30,7 +30,7 @@ from app.models import (
     User,
     VehicleGroup,
 )
-from app.routers.submissions import get_submission_or_404
+from app.routers.common import check_allowed, get_submission_or_404
 from app.schemas import (
     ConfirmFactsRequest,
     FactCounts,
@@ -200,12 +200,6 @@ def _get_fact(db: Session, user: User, fact_id: uuid.UUID) -> tuple[Fact, Submis
     return fact, db.get_one(Submission, fact.submission_id)
 
 
-def _check(submission: Submission, user: User) -> None:
-    reason = workflow.ensure_allowed(submission, user, intake_actions.REVIEW_FACTS)
-    if reason is not None:
-        raise HTTPException(status.HTTP_409_CONFLICT, reason)
-
-
 def _set_typed_value(db: Session, fact: Fact, submission: Submission, value: Any) -> None:
     """Write a corrected value to the record the fact is about."""
     if fact.subject_type == "submission" and fact.field.startswith("custom."):
@@ -234,7 +228,7 @@ def list_facts(db: DbSession, user: Reader, submission_id: uuid.UUID) -> FactLis
 def confirm_fact(db: DbSession, user: Reviewer, fact_id: uuid.UUID) -> FactList:
     """Accept a proposed value as it stands."""
     fact, submission = _get_fact(db, user, fact_id)
-    _check(submission, user)
+    check_allowed(submission, user, intake_actions.REVIEW_FACTS)
     if fact.status != FactStatus.PROPOSED:
         raise HTTPException(status.HTTP_409_CONFLICT, f"This value is already {fact.status.value}")
     _confirm(db, submission, user, [fact])
@@ -247,7 +241,7 @@ def confirm_facts(
 ) -> FactList:
     """Accept several proposed values at once. Values already reviewed are left alone."""
     submission = get_submission_or_404(db, user, submission_id)
-    _check(submission, user)
+    check_allowed(submission, user, intake_actions.REVIEW_FACTS)
     facts = db.scalars(
         select(Fact).where(
             Fact.submission_id == submission.id,
@@ -295,7 +289,7 @@ def override_fact(
     """Replace a value with the reviewer's own, with a reason. The value that was proposed
     is kept beside it."""
     fact, submission = _get_fact(db, user, fact_id)
-    _check(submission, user)
+    check_allowed(submission, user, intake_actions.REVIEW_FACTS)
     found = fields.spec_for_fact(fact.subject_type, fact.field)
     if found is None and fact.field.startswith("custom."):
         custom = facts_module.custom_spec(db, submission.organisation_id, fact.field)

@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import llm, workflow
+from app import llm
 from app.auth.deps import DbSession, require
 from app.auth.permissions import Permission
 from app.enums import FeedbackSubject, OutsideSource
@@ -38,7 +38,8 @@ from app.risk.schemas import (
     WaitingIn,
     WorkplaceSafetyOut,
 )
-from app.routers.submissions import get_submission_or_404, submission_detail
+from app.routers.common import conflict, get_submission_or_404, submission_for
+from app.routers.submissions import submission_detail
 from app.schemas import (
     LossOut,
     OutsideDataResultOut,
@@ -62,18 +63,6 @@ ClaimSort = Literal[
     "claim_number", "line", "date_of_loss", "status", "paid", "reserved", "incurred",
     "source", "description",
 ]  # fmt: skip
-
-
-def _do(db: Session, user: User, submission_id: uuid.UUID, action: workflow.Action) -> Submission:
-    submission = get_submission_or_404(db, user, submission_id)
-    reason = workflow.ensure_allowed(submission, user, action)
-    if reason is not None:
-        raise HTTPException(status.HTTP_409_CONFLICT, reason)
-    return submission
-
-
-def _conflict(exc: Exception) -> HTTPException:
-    return HTTPException(status.HTTP_409_CONFLICT, str(exc))
 
 
 # -- loss runs ---------------------------------------------------------------------------
@@ -151,12 +140,12 @@ def exclude_claim(
     db: DbSession, user: Reviewer, submission_id: uuid.UUID, loss_id: uuid.UUID, body: ExcludeIn
 ) -> LossesOut:
     """Exclude a claim from the loss history, or include it again, with a reason."""
-    submission = _do(db, user, submission_id, actions.EXCLUDE_CLAIM)
+    submission = submission_for(db, user, submission_id, actions.EXCLUDE_CLAIM)
     claim = _claim(db, submission, loss_id)
     try:
         claim_actions.set_excluded(db, submission, claim, user, body.excluded, body.reason)
     except claim_actions.Refused as exc:
-        raise _conflict(exc) from None
+        raise conflict(exc) from None
     db.flush()
     summaries.mark_if_changed(db, submission)
     return losses_out(db, submission)
@@ -165,7 +154,7 @@ def exclude_claim(
 @router.post(f"{SUBMISSION}/claims")
 def add_claim(db: DbSession, user: Reviewer, submission_id: uuid.UUID, body: ClaimIn) -> LossesOut:
     """Add a claim by hand. Each value is a fact naming the person."""
-    submission = _do(db, user, submission_id, actions.ADD_CLAIM)
+    submission = submission_for(db, user, submission_id, actions.ADD_CLAIM)
     values = body.model_dump(exclude_none=True)
     try:
         claim_actions.add_claim(db, submission, user, values)
@@ -218,7 +207,7 @@ def mark_waiting(
     db: DbSession, user: Noter, submission_id: uuid.UUID, body: WaitingIn
 ) -> SubmissionDetail:
     """Mark the submission as waiting on the broker, saying what was asked for."""
-    submission = _do(db, user, submission_id, actions.MARK_WAITING)
+    submission = submission_for(db, user, submission_id, actions.MARK_WAITING)
     try:
         waiting.mark_waiting(db, submission, user, body.reason)
     except waiting.Refused as exc:
@@ -232,11 +221,11 @@ def mark_replied(
     db: DbSession, user: Noter, submission_id: uuid.UUID, body: RepliedIn
 ) -> SubmissionDetail:
     """The broker replied: the submission is no longer waiting."""
-    submission = _do(db, user, submission_id, actions.MARK_REPLIED)
+    submission = submission_for(db, user, submission_id, actions.MARK_REPLIED)
     try:
         waiting.mark_replied(db, submission, user, body.note)
     except waiting.Refused as exc:
-        raise _conflict(exc) from None
+        raise conflict(exc) from None
     db.flush()
     return submission_detail(db, user, submission)
 
@@ -304,11 +293,11 @@ def request_workplace_safety(
     db: DbSession, user: Requester, submission_id: uuid.UUID
 ) -> WorkplaceSafetyOut:
     """Ask the workplace safety source about the insured, or ask again."""
-    submission = _do(db, user, submission_id, actions.REQUEST_OUTSIDE_DATA)
+    submission = submission_for(db, user, submission_id, actions.REQUEST_OUTSIDE_DATA)
     try:
         outside.request(db, submission, user, OutsideSource.WORKPLACE_SAFETY)
     except outside.Refused as exc:
-        raise _conflict(exc) from None
+        raise conflict(exc) from None
     db.flush()
     summaries.mark_if_changed(db, submission)
     return workplace_safety_out(db, user, submission)
@@ -319,14 +308,14 @@ def hide_finding(
     db: DbSession, user: Requester, submission_id: uuid.UUID, finding_id: uuid.UUID, body: HideIn
 ) -> WorkplaceSafetyOut:
     """Hide a finding that is not about this insured, or show it again, with a reason."""
-    submission = _do(db, user, submission_id, actions.HIDE_FINDING)
+    submission = submission_for(db, user, submission_id, actions.HIDE_FINDING)
     finding = outside.finding_of(db, submission, finding_id)
     if finding is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Finding not found")
     try:
         outside.set_hidden(db, submission, finding, user, body.hidden, body.reason)
     except outside.Refused as exc:
-        raise _conflict(exc) from None
+        raise conflict(exc) from None
     db.flush()
     summaries.mark_if_changed(db, submission)
     return workplace_safety_out(db, user, submission)
@@ -388,11 +377,11 @@ def summary(db: DbSession, user: Reader, submission_id: uuid.UUID) -> SummaryVie
 @router.post(f"{SUBMISSION}/summary")
 def write_summary(db: DbSession, user: Writer, submission_id: uuid.UUID) -> SummaryViewOut:
     """Have the summary written again from the submission as it stands."""
-    submission = _do(db, user, submission_id, actions.WRITE_SUMMARY)
+    submission = submission_for(db, user, submission_id, actions.WRITE_SUMMARY)
     try:
         summaries.write(db, submission, user)
     except llm.ModelUnavailable as exc:
-        raise _conflict(exc) from None
+        raise conflict(exc) from None
     except (llm.ModelError, summaries.NothingKept) as exc:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from None
     db.flush()
