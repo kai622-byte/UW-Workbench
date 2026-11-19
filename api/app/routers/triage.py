@@ -44,12 +44,12 @@ from app.models import (
     Submission,
     User,
 )
+from app.people import user_summary
 from app.routers.common import (
     conflict,
     get_submission_or_404,
     no_store,
     submission_for,
-    user_summary,
 )
 from app.routers.submissions import submission_detail
 from app.rules.catalogue import BY_KEY as CATALOGUE

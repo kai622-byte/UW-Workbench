@@ -42,7 +42,8 @@ from app.models import (
     Submission,
     User,
 )
-from app.routers.common import get_submission_or_404, submission_for, user_summary
+from app.people import user_summary
+from app.routers.common import get_submission_or_404, submission_for
 from app.routers.submissions import submission_detail
 from app.rules.catalogue import BY_KEY as CATALOGUE
 from app.rules.evaluate import current_evaluation

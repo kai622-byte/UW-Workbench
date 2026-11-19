@@ -1,6 +1,8 @@
 """What several routers do the same way: answers never kept by the browser, a submission
-of the person's own organisation or 404, an action refused with 409, and a person named
-in an answer."""
+of the person's own organisation or 404, an action refused with 409.
+
+A person named in an answer is `app.people.user_summary`: stage packages build answers
+too, and they import no router."""
 
 from __future__ import annotations
 
@@ -12,7 +14,6 @@ from sqlalchemy.orm import Session
 
 from app import workflow
 from app.models import Submission, User
-from app.schemas import UserSummary
 
 
 def no_store(response: Response) -> None:
@@ -52,11 +53,3 @@ def submission_for(
 def conflict(exc: Exception) -> HTTPException:
     """A refusal from a stage's own code, as 409 with its words."""
     return HTTPException(status.HTTP_409_CONFLICT, str(exc))
-
-
-def user_summary(db: Session, user_id: uuid.UUID | None, org: uuid.UUID) -> UserSummary | None:
-    """A person of the organisation, as named in an answer; None when there is none."""
-    if user_id is None:
-        return None
-    found = db.scalar(select(User).where(User.id == user_id, User.organisation_id == org))
-    return UserSummary.model_validate(found) if found else None

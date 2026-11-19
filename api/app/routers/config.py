@@ -49,7 +49,8 @@ from app.models import (
     SicMapping,
     User,
 )
-from app.routers.common import no_store, user_summary
+from app.people import user_summary
+from app.routers.common import no_store
 from app.rules import added_fields, versions
 from app.rules.check import RuleRefused
 from app.rules.loader import LoadRefused, load_rules_file
