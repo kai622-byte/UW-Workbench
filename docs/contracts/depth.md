@@ -208,7 +208,7 @@ One row per thing that happened. The kinds, fixed in `app/enums.py`:
 - **People:** `file_opened` (DP4).
 - **Configuration:** `version_submitted`, `version_approved`, `table_loaded`.
 
-Worked out from it and never stored, as one database view per question so the figures are the same on every screen: for each submission the first time of each milestone and the working time between them (received to extracted, to cleared, to triaged, to review, to completed, to quoted, to closed; time waiting on the broker taken out and shown apart); by line, industry type, tier, broker, office, team and month. The quote ratio and bind ratio are the portfolio's, counted as section 9b counts them. Every figure opens the submissions behind it.
+Worked out from it and never stored, by one function per question in one module (`app/operations/`, the portfolio lane's) so the figures are the same on every screen: for each submission the first time of each milestone and the working time between them (received to extracted, to cleared, to triaged, to review, to completed, to quoted, to closed; time waiting on the broker taken out and shown apart); by line, industry type, tier, broker, office, team and month. The quote ratio and bind ratio are the portfolio's, counted as section 9b counts them. Every figure opens the submissions behind it.
 
 The seeded history carries only the times the synthetic import would: received, quoted and the ending. Its other times are unknown and shown so.
 
@@ -232,7 +232,7 @@ Contract code, on Opus, in three parts, each reviewed by Codex and each with its
 2. **The submission file as one long page,** with several files open as tabs (`docs/screens.md` section 12), and the document type fix of DP20.
 3. **Records and the synthetic world:** every other record of section 4, the field schema, the rule catalogue, generator 0.6.0, the seed.
 
-Then one lane per stage, in the plan's order, at most three open: **triage** (assignment rules, dropping a line, the likelihood model, replays, the triage design assistant), **appetite guide** (the playbook and its flags), **clearance** (Part B, sanctions), **risk** (exposure, named insureds, developed and trended losses, waiting on, the prepared ask and drafts), **property** (premises actions, roof year, new grades, grades in rules), **hand-off** (the outcome import, line premiums, the date of an indication, the snapshot at the quote), **portfolio** (the owner's portfolio notes, exposure views, premium as reported, the operations views). Work orders are written after this contract is approved.
+Then one lane per stage, in the plan's order, at most three open, each from its work order in `docs/lanes/` (`m5c-triage`, `m5h-playbook`, `m5a-clearance`, `m5d-risk`, `m5i-property`, `m5e-handoff`, `m5g-portfolio`): **triage** (assignment rules, dropping a line, the likelihood model, replays, the triage design assistant), **appetite guide** (the playbook and its flags), **clearance** (Part B, sanctions), **risk** (exposure, named insureds, developed and trended losses, waiting on, the prepared ask and drafts), **property** (premises actions, roof year, new grades, grades in rules), **hand-off** (the outcome import, line premiums, the date of an indication, the snapshot at the quote), **portfolio** (the owner's portfolio notes, exposure views, premium as reported, the operations views). The work orders were written on 19 November 2026.
 
 Not in this contract: the rule format; the structure of the score; loss ratio; the bureaus' class tables; anything that rates, prices or sends.
 

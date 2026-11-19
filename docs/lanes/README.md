@@ -2,4 +2,6 @@
 
 `m2-contract.md` is the order for the contract's own code, the one change that may write a migration and permissions. Otherwise: one file per lane, written in a contract step (plan section 11, Step 2) from `TEMPLATE.md`, named after the lane's branch (`m2a-clearance.md`). The agent that runs the lane reads its work order, `AGENTS.md`, the plan sections `AGENTS.md` names, and the data dictionary in `docs/contracts/whole-path.md`.
 
+The depth pass (plan Step 5) has the same shape: `m5-contract.md` for the depth contract's code, then one work order per stage (`m5c-triage`, `m5h-playbook`, `m5a-clearance`, `m5d-risk`, `m5i-property`, `m5e-handoff`, `m5g-portfolio`), each a depth lane that owns the files its thin-slice lane owned and reads `docs/contracts/depth.md` as well. They start once all three parts of the contract's code have merged, at most three open, in that order; `m5g-portfolio` is last.
+
 A work order is changed only on `main`, by the owner or a contract step. A lane that finds its work order wrong or the contract missing something says so in its report and does not work around it.
