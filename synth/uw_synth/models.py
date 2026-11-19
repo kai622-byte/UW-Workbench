@@ -218,6 +218,11 @@ class Submission(Model):
     # (a duplicate) or another (a competing broker).
     planted: Literal["renewal", "duplicate", "competing_broker"] | None = None
     planted_with: UUID | None = None
+    # What a playbook "look for" should find (generator 0.6.0): the claim number whose
+    # description was planted, and the locator of the passage in
+    # synth/uw_synth/inputs/playbook_key.py.
+    planted_claim: str | None = None
+    planted_claim_passage: str | None = None
 
 
 class ClosedSubmission(Model):

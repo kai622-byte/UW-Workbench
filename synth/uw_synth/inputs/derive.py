@@ -1,6 +1,12 @@
-"""Derive the rules files, the guide's PDF and the profitability table from the owner's
-workbooks (contract sections 5 and 8). Nothing here is invented: each rule is a
-mechanical reading of one cell of the owner's grid.
+"""Derive the rules files, the guide's PDF, the profitability table and the playbook's
+expected flags from the owner's workbooks (contract sections 5 and 8). Nothing here is
+invented: each appetite and endorsement rule is a mechanical reading of one cell of the
+owner's grid.
+
+The playbook is different. Its cells are free text, so what a passage should become (a
+rule, a "look for" or a note) cannot be read from the cell: it is written in the answer key
+`playbook_key.py`, which the owner confirms. Here the key is only joined to the playbook's
+cells, checked to match them one for one, and laid out as `playbook-flags.xlsx`.
 
     uv run python -m uw_synth.inputs.derive        # rewrite every derived file
 
@@ -35,9 +41,12 @@ from uw_synth.inputs import (
     APPETITE_RULES,
     ENDORSEMENT_RULES,
     ENDORSEMENTS,
+    PLAYBOOK,
+    PLAYBOOK_FLAGS,
     PROFITABILITY_TABLE,
     industry_key,
 )
+from uw_synth.inputs.playbook_key import KEY, LookFor, Rule
 
 # The grid's column headings and the lines they mean.
 LINE_COLUMNS = {
@@ -329,14 +338,103 @@ def profitability_csv() -> str:
     return out.getvalue()
 
 
+# -- the playbook ------------------------------------------------------------------
+
+PLAYBOOK_SHEET = "Synthetic Playbook"
+ALL_INDUSTRIES = "All industries"  # a row for every industry type: no industry condition
+PLAYBOOK_COLUMNS = {
+    "Rules": RULE_COLUMNS,
+    "Look for": ["Look for", "Passage", "Industry type", "Line", "Text"],
+    "Notes": ["Passage", "Text"],
+}
+
+
+@dataclass(frozen=True)
+class PlaybookCell:
+    locator: str  # "Synthetic Playbook!D5"
+    segment: str
+    sub_industry: str
+    column: str  # the column heading as written
+    text: str  # the cell as written
+
+
+def read_playbook(path: Path = PLAYBOOK) -> list[PlaybookCell]:
+    """Every filled cell under the header row in the line columns, row by row."""
+    sheet = load_workbook(path)[PLAYBOOK_SHEET]
+    header = next(
+        r for r in range(1, sheet.max_row + 1) if _text(sheet.cell(r, 3).value) == "Sub-Industry"
+    )
+    columns = {
+        c: _text(sheet.cell(header, c).value)
+        for c in range(1, sheet.max_column + 1)
+        if _text(sheet.cell(header, c).value) in LINE_COLUMNS
+    }
+    cells: list[PlaybookCell] = []
+    for r in range(header + 1, sheet.max_row + 1):
+        segment, name = _text(sheet.cell(r, 2).value), _text(sheet.cell(r, 3).value)
+        for c, heading in columns.items():
+            cell = sheet.cell(r, c)
+            if _text(cell.value):
+                cells.append(PlaybookCell(f"{sheet.title}!{cell.coordinate}", segment, name,
+                                          heading, _text(cell.value)))  # fmt: skip
+    return cells
+
+
+def playbook_flags(path: Path = PLAYBOOK) -> dict[str, list[list[Any]]]:
+    """The playbook's cells joined to the answer key, in the three sheets' rows."""
+    cells = read_playbook(path)
+    unkeyed = [c.locator for c in cells if c.locator not in KEY]
+    if unkeyed:
+        raise ValueError(f"No entry in playbook_key.py for the playbook cell {', '.join(unkeyed)}")
+    empty = sorted(set(KEY) - {c.locator for c in cells})
+    if empty:
+        raise ValueError(f"playbook_key.py has an entry for {', '.join(empty)}, an empty cell")
+    sheets: dict[str, list[list[Any]]] = {name: [] for name in PLAYBOOK_COLUMNS}
+    for cell in cells:
+        entry = KEY[cell.locator]
+        line = LINE_COLUMNS[cell.column]
+        if isinstance(entry, Rule):
+            conditions = [v for condition in entry.conditions for v in condition]
+            conditions += [""] * (12 - len(conditions))
+            sheets["Rules"].append(
+                [f"P{len(sheets['Rules']) + 1:03d}", f"{cell.sub_industry}: {cell.column.lower()}",
+                 "Playbook", cell.locator, entry.applies_to, entry.line, *conditions,
+                 entry.outcome, "", "", entry.message]
+            )  # fmt: skip
+        elif isinstance(entry, LookFor):
+            industry = (
+                "" if cell.sub_industry == ALL_INDUSTRIES else industry_key(cell.sub_industry)
+            )
+            sheets["Look for"].append(
+                [f"L{len(sheets['Look for']) + 1:03d}", cell.locator, industry, line, entry.text]
+            )
+        else:
+            sheets["Notes"].append([cell.locator, cell.text])
+    return sheets
+
+
+def playbook_workbook(sheets: dict[str, list[list[Any]]]) -> Workbook:
+    workbook = Workbook()
+    first = workbook.active
+    assert first is not None
+    workbook.remove(first)
+    for name, columns in PLAYBOOK_COLUMNS.items():
+        sheet = workbook.create_sheet(name)
+        sheet.append(columns)
+        for row in sheets[name]:
+            sheet.append(row)
+    return workbook
+
+
 def main() -> None:
     rules_workbook(appetite_rules(), with_industries=True).save(APPETITE_RULES)
     rules_workbook(endorsement_rules(), with_industries=False).save(ENDORSEMENT_RULES)
     APPETITE_GUIDE_PDF.write_bytes(guide_pdf())
     PROFITABILITY_TABLE.write_text(profitability_csv())
+    playbook_workbook(playbook_flags()).save(PLAYBOOK_FLAGS)
     print(
-        f"Wrote {APPETITE_RULES.name}, {ENDORSEMENT_RULES.name}, {APPETITE_GUIDE_PDF.name} "
-        f"and {PROFITABILITY_TABLE.name}"
+        f"Wrote {APPETITE_RULES.name}, {ENDORSEMENT_RULES.name}, {APPETITE_GUIDE_PDF.name}, "
+        f"{PROFITABILITY_TABLE.name} and {PLAYBOOK_FLAGS.name}"
     )
 
 

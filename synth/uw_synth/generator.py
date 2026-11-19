@@ -49,7 +49,10 @@ from uw_synth.vocab import IndustryProfile, SubIndustry
 # (with values on property) and vehicles, for the portfolio (m2g). The open book is unchanged.
 # 0.5.0: loss runs give their policy periods by line in both PDF layouts (the one-block-
 # per-claim layout gained "Policies covered"), and two in three loss runs are PDFs.
-GENERATOR_VERSION = "0.5.0"
+# 0.6.0: one claim in the seeded book carries planted text for the playbook's Habitational
+# general liability "look for" (the first of the 0.6.0 changes of the depth contract's
+# section 8; the rest come with its Part 3).
+GENERATOR_VERSION = "0.6.0"
 _NAMESPACE = UUID("6f0c8a52-3d1e-4c7b-9a40-5b1d2e7f9c11")
 INBOX = "submissions@workbench.example"
 
@@ -730,6 +733,43 @@ _RENEWALS = (4, 17)  # renewals of bound history submissions
 _NO_SIC = 7  # an insured that gave no SIC code
 _UNMAPPED_SIC = 12  # one that gave a code the appetite guide does not map
 
+# The planted claim (0.6.0): text that the playbook's Habitational general liability "look
+# for" (an earlier violent incident, or security equipment reported broken) should find. It
+# goes on the first general liability claim of the first Habitational submission asking for
+# general liability among these: past the 24 the accuracy evaluation renders
+# (evals/uw_evals/dataset.py), so no recorded model response changes, and within the seeded
+# book of 50.
+_PLANTED_CLAIM_AMONG = range(24, 50)
+_PLANTED_CLAIM_INDUSTRY = "habitational"
+_PLANTED_CLAIM_PASSAGE = "Synthetic Playbook!D21"
+_PLANTED_CLAIM_TEXT = "Visitor assaulted in parking lot; gate broken"
+
+
+def _plant_claim(submissions: list[Submission], industry_of: dict[UUID, str]) -> None:
+    """Rewrite one claim's description in place; nothing is drawn, so the rest of the
+    book is unchanged."""
+    for index in _PLANTED_CLAIM_AMONG:
+        if index >= len(submissions):
+            return
+        submission = submissions[index]
+        if industry_of[submission.insured_id] != _PLANTED_CLAIM_INDUSTRY:
+            continue
+        if "general_liability" not in submission.lines:
+            continue
+        losses = list(submission.losses)
+        claim = next((n for n, loss in enumerate(losses) if loss.line == "general_liability"), None)
+        if claim is None:
+            continue
+        losses[claim] = losses[claim].model_copy(update={"description": _PLANTED_CLAIM_TEXT})
+        submissions[index] = submission.model_copy(
+            update={
+                "losses": losses,
+                "planted_claim": losses[claim].claim_number,
+                "planted_claim_passage": _PLANTED_CLAIM_PASSAGE,
+            }
+        )
+        return
+
 
 def generate(seed: int = 20261114, as_of: date | None = None, count: int = 50) -> Dataset:
     """Build `count` open submissions and the closed history. `as_of` is "today"."""
@@ -786,6 +826,9 @@ def generate(seed: int = 20261114, as_of: date | None = None, count: int = 50) -
         if insured is None:
             insureds.append(new_insured)
         submissions.append(submission)
+    _plant_claim(
+        submissions, {i.id: subs[i.industry_code].key for i in insureds + history_insureds}
+    )
     return Dataset(
         generator_version=GENERATOR_VERSION,
         seed=seed,

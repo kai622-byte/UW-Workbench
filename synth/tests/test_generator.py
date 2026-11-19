@@ -1,8 +1,15 @@
+import io
+import re
 from collections import Counter
 from datetime import date, timedelta
 
 import pytest
+from openpyxl import load_workbook
+from pypdf import PdfReader
 from uw_synth import Dataset, generate, vocab
+from uw_synth.documents import LOSS_RUN_LAYOUTS, cycled_variant, render_documents
+from uw_synth.inputs.derive import read_playbook
+from uw_synth.inputs.playbook_key import KEY, LookFor
 
 AS_OF = date(2026, 11, 16)
 
@@ -150,3 +157,61 @@ def test_any_seed_generates(seed: int) -> None:
     """Leap days and every other date the generator draws stay valid for any seed."""
     dataset = generate(seed=seed, as_of=AS_OF, count=50)
     assert all(s.expiration_date > s.effective_date for s in dataset.submissions)
+
+
+PLANTED_TEXT = "Visitor assaulted in parking lot; gate broken"
+
+
+def _planted(dataset: Dataset) -> list[tuple[int, str]]:
+    return [
+        (index, s.planted_claim) for index, s in enumerate(dataset.submissions) if s.planted_claim
+    ]
+
+
+def test_one_claim_is_planted_for_the_habitational_look_for() -> None:
+    dataset = generate(as_of=AS_OF, count=50)
+    planted = _planted(dataset)
+    assert len(planted) == 1
+    index, number = planted[0]
+    submission = dataset.submissions[index]
+    insured = next(i for i in dataset.insureds if i.id == submission.insured_id)
+    subs = {sub.profile.naics: sub.key for sub in vocab.SUB_INDUSTRIES}
+    assert subs[insured.industry_code] == "habitational"
+    assert "general_liability" in submission.lines
+    claim = next(loss for loss in submission.losses if loss.claim_number == number)
+    assert claim.line == "general_liability" and claim.description == PLANTED_TEXT
+    assert submission.planted_claim_passage is not None
+    assert isinstance(KEY[submission.planted_claim_passage], LookFor)
+    (cell,) = [c for c in read_playbook() if c.locator == submission.planted_claim_passage]
+    assert (cell.sub_industry, cell.column) == ("Habitational", "General Liability")
+    # Past the 24 submissions the accuracy evaluation renders, so no recording changes.
+    assert 24 <= index < 50
+    assert _planted(generate(as_of=AS_OF, count=24)) == []
+    # Only the planted text is new: the rest of the book is as before.
+    assert sum(1 for s in dataset.submissions for loss in s.losses
+               if loss.description == PLANTED_TEXT) == 1  # fmt: skip
+
+
+@pytest.mark.parametrize("layout", LOSS_RUN_LAYOUTS)
+def test_the_planted_claim_is_printed_on_the_loss_run(layout: str) -> None:
+    dataset = generate(as_of=AS_OF, count=50)
+    ((index, _),) = _planted(dataset)
+    variant = cycled_variant(0).model_copy(update={"loss_run": layout})
+    (loss_run,) = [
+        d for d in render_documents(dataset, dataset.submissions[index], variant)
+        if d.kind == "loss_run"
+    ]  # fmt: skip
+    if loss_run.content_type == "application/pdf":
+        pages = PdfReader(io.BytesIO(loss_run.data)).pages
+        text = re.sub(r"\s+", " ", " ".join(p.extract_text() for p in pages))
+    else:
+        workbook = load_workbook(io.BytesIO(loss_run.data))
+        text = " ".join(str(c) for ws in workbook for row in ws.iter_rows(values_only=True)
+                        for c in row)  # fmt: skip
+    assert PLANTED_TEXT in text
+
+
+def test_the_planted_claim_is_the_same_on_every_run() -> None:
+    first, second = generate(as_of=AS_OF, count=50), generate(as_of=AS_OF, count=50)
+    assert first.model_dump_json() == second.model_dump_json()
+    assert _planted(first) == _planted(second) == _planted(generate(as_of=AS_OF, count=91))
