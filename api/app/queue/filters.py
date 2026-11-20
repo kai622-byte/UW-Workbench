@@ -6,10 +6,10 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import Query
-from sqlalchemy import ColumnElement, or_
+from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.enums import Line, ScoreState, Stage, Tier
@@ -30,6 +30,8 @@ class QueueFilterParams:
     stage: StageFilter = None
     line: Line | None = None
     broker_id: uuid.UUID | None = None
+    office_id: uuid.UUID | None = None
+    sic_code: Annotated[str | None, Query(max_length=10)] = None
     underwriter_id: uuid.UUID | None = None
     unassigned: bool = False
     q: SearchText = None
@@ -55,6 +57,20 @@ class QueueFilterParams:
     lacking: LackingFilter | None = None
 
 
+def office_of_submission() -> Any:
+    """The submission's office, or its producer's when it names none (the closed history
+    names the producer only)."""
+    from app.models import Producer
+
+    return func.coalesce(
+        Submission.office_id,
+        select(Producer.office_id)
+        .where(Producer.id == Submission.producer_id)
+        .correlate(Submission)
+        .scalar_subquery(),
+    )
+
+
 def conditions(db: Session, user: User, f: QueueFilterParams) -> list[ColumnElement[bool]]:
     """The filters as conditions, within the user's organisation. They combine with AND."""
     conditions: list[ColumnElement[bool]] = [Submission.organisation_id == user.organisation_id]
@@ -64,6 +80,10 @@ def conditions(db: Session, user: User, f: QueueFilterParams) -> list[ColumnElem
         conditions.append(Submission.lines.contains([f.line.value]))
     if f.broker_id:
         conditions.append(Submission.broker_id == f.broker_id)
+    if f.office_id:
+        conditions.append(office_of_submission() == f.office_id)
+    if f.sic_code and f.sic_code.strip():
+        conditions.append(Insured.sic_code == f.sic_code.strip())
     if f.unassigned:
         conditions.append(Submission.assigned_underwriter_id.is_(None))
     elif f.underwriter_id:

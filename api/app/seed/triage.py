@@ -3,10 +3,18 @@
 1. The synthetic profitability table is loaded, labelled synthetic.
 2. The first score settings (contract P15) are drafted and submitted by the CUO and
    approved by the head of the profit centre, through the one approval step.
-3. Every cleared submission is triaged, as the stage listener would have done it.
-4. An underwriter moves the best third of the scored book on to review, so the lanes
+3. The underwriting manager writes two assignment rules (DP7): commercial auto to a team
+   taken in turn, and one industry segment to one underwriter. The rest stays
+   unassigned, for a manager to assign or an underwriter to claim.
+4. Every cleared submission is triaged, as the stage listener would have done it, and
+   is assigned by the first rule that matches.
+5. An underwriter moves the best third of the scored book on to review, so the lanes
    after triage have submissions in review, and declines a few with a reason. Some
    submissions whose decline is suggested stay in "To work" for a person to decide.
+6. An underwriter drops one line of a submission with three or more lines (DP10).
+7. The CUO loads the synthetic placeholder likelihood model as a draft, replays it over
+   the closed history to see how the ranking would differ, and discards the draft: one
+   replay to read, and no model waiting, so a person can load one.
 
 Nothing is written by hand: each record comes from the code a person's action runs.
 """
@@ -14,13 +22,16 @@ Nothing is written by hand: each record comes from the code a person's action ru
 from __future__ import annotations
 
 from sqlalchemy import select
-from uw_synth.inputs import PROFITABILITY_TABLE
+from uw_synth.inputs import LIKELIHOOD_MODEL, PROFITABILITY_TABLE
 
 from app import approval
-from app.enums import RoleKey, ScoreState, Stage, VersionOrigin
-from app.models import Score, Submission, User
+from app.enums import ConfigKind, Line, ReplayScope, RoleKey, ScoreState, Stage, VersionOrigin
+from app.models import IndustryType, Score, Submission, User
+from app.queue.shapes import underwriters
+from app.rules import versions
+from app.rules.industry import current_appetite_version
 from app.seed.context import SeedContext
-from app.triage import profitability
+from app.triage import assignment, bind_model, profitability, replay
 from app.triage import run as triage_run
 from app.triage import settings as score_settings
 from app.workflow import triage as actions
@@ -49,6 +60,29 @@ def run(context: SeedContext) -> None:
     approval.submit(db, owner, version, "The first score settings (contract P15)")
     approval.approve(db, approver, version)
     db.flush()
+
+    manager = _holder(context, RoleKey.UNDERWRITING_MANAGER)
+    people = underwriters(db, org.id)
+    priya, team = people[0], people[1:3]
+    for found in people:
+        if found.name.startswith("Priya"):
+            priya = found
+            team = [u for u in people if u.id != found.id][:2]
+    appetite = current_appetite_version(db, org.id)
+    segment = db.scalar(
+        select(IndustryType.segment)
+        .where(IndustryType.organisation_id == org.id, IndustryType.version_id == appetite.id)
+        .order_by(IndustryType.segment)
+        .limit(1)
+    ) if appetite else None  # fmt: skip
+    assignment.replace(
+        db,
+        manager,
+        [
+            assignment.RuleIn(line=Line.COMMERCIAL_AUTO, team=[u.id for u in team]),
+            assignment.RuleIn(industry_segment=segment, assign_to_user_id=priya.id),
+        ],
+    )
 
     cleared = db.scalars(
         select(Submission)
@@ -88,4 +122,38 @@ def run(context: SeedContext) -> None:
             else "Weak fit for our appetite and a low likelihood to bind"
         )
         actions.decline(db, submission, underwriter, reason)
+    db.flush()
+
+    remaining = list(
+        db.scalars(
+            select(Submission)
+            .where(Submission.organisation_id == org.id, Submission.stage == Stage.TRIAGED)
+            .order_by(Submission.reference)
+        )
+    )
+    several = [s for s in remaining if len(s.lines) >= 3] or [
+        s for s in remaining if len(s.lines) >= 2
+    ]
+    if several:
+        # One the first underwriter does not hold, so others can see "Restore" offered.
+        chosen = next(
+            (s for s in several if s.assigned_underwriter_id != underwriter.id), several[0]
+        )
+        line = chosen.lines[-1]
+        dropper = next((u for u in people if u.id == chosen.assigned_underwriter_id), underwriter)
+        actions.drop_line(db, chosen, dropper, line, "The broker has placed this line elsewhere")
+    db.flush()
+
+    model = bind_model.load(
+        db,
+        owner,
+        LIKELIHOOD_MODEL.read_bytes(),
+        LIKELIHOOD_MODEL.name,
+        origin=VersionOrigin.SEED,
+    )
+    run = replay.start(
+        db, owner, org.id, {ConfigKind.BIND_MODEL.value: str(model.id)}, ReplayScope.CLOSED_HISTORY
+    )
+    replay.execute(db, run)
+    versions.discard(db, owner, model)
     db.flush()

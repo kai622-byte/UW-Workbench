@@ -46,6 +46,9 @@ export interface SubmissionListItem {
   waiting_on_broker_since: string | null;
   waiting_reason: string | null;
   is_renewal: boolean;
+  /** The insured's SIC code, and the broker's office (the producer's, in the history). */
+  sic_code: string | null;
+  office: BrokerOffice | null;
   /** Under the current appetite version; null with the reason in `industry_missing`. */
   industry_type: IndustryType | null;
   industry_missing: "no_sic_code" | "not_in_mapping" | "no_appetite_version" | null;
@@ -66,6 +69,14 @@ export interface QueueFilters {
   lines: Line[];
   brokers: { id: string; name: string }[];
   underwriters: UserSummary[];
+  offices: BrokerOffice[];
+}
+
+export interface BrokerOffice {
+  id: string;
+  name: string;
+  city: string | null;
+  state: string | null;
 }
 
 export interface Building {
@@ -306,6 +317,8 @@ export interface QueueQuery {
   renewal?: string;
   line?: string;
   broker_id?: string;
+  office_id?: string;
+  sic_code?: string;
   underwriter_id?: string;
   unassigned?: boolean;
   q?: string;

@@ -28,6 +28,8 @@ log = logging.getLogger(__name__)
 JOBS: tuple[str, ...] = (
     "app.guide.spotting:read_changed",  # read again for the playbook where documents changed
     "app.tick.brief:write_briefs",  # each person's brief for the day
+    "app.triage.memo:refresh_stale",  # scores whose values changed, under their versions
+    "app.triage.memo:weekly_job",  # the weekly replay and calibration memo (m5c-triage)
 )
 
 Job = Callable[[Session, Organisation, date], dict[str, Any]]

@@ -97,7 +97,7 @@ function Waiting({ version }: { version: VersionDetail }) {
             {round.round > 1 && `, round ${round.round}`}
           </span>
         )}
-        {version.kind !== "score_settings" && (
+        {version.kind !== "score_settings" && version.kind !== "bind_model" && (
           <span className="text-muted-foreground">
             {version.rule_count} rules
             {version.rejected > 0 && `, ${version.rejected} rejected`}
@@ -116,6 +116,11 @@ function Waiting({ version }: { version: VersionDetail }) {
         )}
         {version.kind === "score_settings" && (
           <Link to="/cuo/score" className="link ml-auto">
+            Open
+          </Link>
+        )}
+        {version.kind === "bind_model" && (
+          <Link to="/cuo/likelihood" className="link ml-auto">
             Open
           </Link>
         )}

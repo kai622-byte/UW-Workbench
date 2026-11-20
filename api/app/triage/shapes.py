@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import date
+from decimal import Decimal
 from typing import Any, Literal
 
 from sqlalchemy import func, or_, select
@@ -29,6 +30,8 @@ from app.models import (
     IndustryType,
     ProfitabilityLoad,
     ProfitabilityRow,
+    ReplayResult,
+    ReplayRun,
     RuleEvaluation,
     Score,
     Submission,
@@ -39,6 +42,7 @@ from app.rules.catalogue import BY_KEY as CATALOGUE
 from app.rules.catalogue import LIMIT_REQUESTED
 from app.rules.industry import current_appetite_version
 from app.rules.loader import current_version
+from app.rules.values import LINE_LABELS
 from app.rules.vocabulary import ADDED_PREFIX
 from app.schemas import (
     ApprovalOut,
@@ -51,19 +55,38 @@ from app.schemas import (
     ScoreSettingsOut,
     VersionOut,
 )
+from app.triage import assignment, assistant, profitability, run
+from app.triage import bind_model as models
 from app.triage import hit_ratio as hr
-from app.triage import profitability, run
+from app.triage import replay as replays
 from app.triage import score as scoring
 from app.triage import settings as score_settings
 from app.triage.schemas import (
+    AssignmentRuleOut,
+    AssignmentRulesOut,
+    AssistantMessageOut,
+    AssistantOut,
+    AssistantRuleOut,
+    DroppedLineOut,
     EarlierScoreOut,
     EnterableOut,
+    GroupRecordOut,
+    HitRatiosOut,
     IndustryTypesOut,
+    LikelihoodModelsOut,
     LikelihoodOut,
+    ModelInputOut,
+    ModelVersionOut,
+    NamedOption,
     ProfitabilityHistoryOut,
     ProfitabilityLoadOut,
     ProfitabilityPage,
     ProfitabilityRowNamed,
+    ReplayPage,
+    ReplayRowOut,
+    ReplayRunOut,
+    ReplaysOut,
+    ReplayVersionOut,
     SettingsOverviewOut,
     SettingsVersionOut,
     TriageOut,
@@ -278,6 +301,19 @@ def triage_out(db: Session, user: User, submission: Submission) -> TriageOut:
     return TriageOut(
         score=score_out(score, evaluation.version_id if evaluation else None),
         waiting=waiting,
+        dropped=[
+            DroppedLineOut(
+                line=d["line"],
+                label=LINE_LABELS.get(d["line"], d["line"]),
+                reason=d.get("reason") or "",
+                user=d.get("user"),
+                at=d.get("at"),
+            )
+            for d in submission.dropped_lines or []
+        ],
+        assigned_by=assignment.assigned_by(db, submission),
+        playbook_version=(factors.get("playbook") or {}).get("number"),
+        playbook_flags=factors.get("playbook_flags", []),
         lines=factors.get("lines", []),
         submission_rules=factors.get("submission_rules", []),
         unevaluated=factors.get("unevaluated", []),
@@ -293,6 +329,8 @@ def triage_out(db: Session, user: User, submission: Submission) -> TriageOut:
                 since=likelihood["since"],
                 until=likelihood["until"],
                 days_to_effective_date=likelihood.get("days_to_effective_date"),
+                records=likelihood.get("records", []),
+                model=likelihood.get("model"),
                 hit_ratio=HitRatioOut(
                     broker_id=uuid.UUID(evidence["broker_id"]),
                     binds=evidence["binds"],
@@ -574,3 +612,420 @@ def profitability_loads(db: Session, user: User) -> ProfitabilityHistoryOut:
         .order_by(ProfitabilityLoad.created_at.desc())
     ).all()
     return ProfitabilityHistoryOut(loads=[load_out(db, x) for x in loads])
+
+
+# -- assignment rules (DP7) ------------------------------------------------------------
+
+
+def assignment_rules_out(db: Session, user: User) -> AssignmentRulesOut:
+    """The assignment rules in order, in words, with how many each has assigned."""
+    from app.models import ActivityEvent, Broker
+    from app.queue.shapes import underwriters
+
+    org = user.organisation_id
+    rule_id = ActivityEvent.details["rule_id"].astext.label("rule_id")
+    counts: dict[str, int] = {
+        row.rule_id: row.n
+        for row in db.execute(
+            select(rule_id, func.count().label("n"))
+            .where(
+                ActivityEvent.organisation_id == org,
+                ActivityEvent.action == assignment.ASSIGNED,
+                ActivityEvent.details["rule_id"].astext.is_not(None),
+            )
+            .group_by(rule_id)
+        )
+    }
+    version = current_appetite_version(db, org)
+    types = (
+        list(
+            db.scalars(
+                select(IndustryType)
+                .where(IndustryType.organisation_id == org, IndustryType.version_id == version.id)
+                .order_by(IndustryType.name)
+            )
+        )
+        if version
+        else []
+    )
+    return AssignmentRulesOut(
+        rules=[
+            AssignmentRuleOut(
+                id=r.id,
+                ordinal=r.ordinal,
+                line=r.line,
+                industry_segment=r.industry_segment,
+                industry_type_key=r.industry_type_key,
+                state=r.state,
+                broker_id=r.broker_id,
+                assign_to_user_id=r.assign_to_user_id,
+                team=[uuid.UUID(x) for x in r.team] if r.team else None,
+                active=r.active,
+                words=assignment.describe(db, r),
+                assigned=int(counts.get(str(r.id), 0)),
+            )
+            for r in assignment.rules(db, org)
+        ],
+        underwriters=[NamedOption(id=str(u.id), name=u.name) for u in underwriters(db, org)],
+        brokers=[
+            NamedOption(id=str(b.id), name=b.name)
+            for b in db.scalars(
+                select(Broker).where(Broker.organisation_id == org).order_by(Broker.name)
+            )
+        ],
+        industry_types=[IndustryOut(key=t.key, name=t.name, segment=t.segment) for t in types],
+        segments=sorted({t.segment for t in types if t.segment}),
+        can_manage=has_permission(user.role_keys, Permission.ASSIGNMENT_MANAGE),
+    )
+
+
+# -- hit ratio by broker, office and industry type ---------------------------------------
+
+
+def hit_ratios_out(db: Session, user: User, by: str, as_of: date | None) -> HitRatiosOut:
+    """Every broker's, office's or industry type's record in the window, with counts."""
+    from app import clock
+    from app.models import Broker, BrokerOffice
+
+    org = user.organisation_id
+    as_of = as_of or clock.today(db, org)
+    current = score_settings.current(db, org)
+    k = current.hit_ratio_k if current else Decimal(10)
+    min_quotes = current.hit_ratio_min_quotes if current else 10
+    version = current_appetite_version(db, org)
+    counts = hr.counts_by(db, org, as_of, by, version.id if version else None)
+    whole = hr.Counts(
+        sum(c.binds for c in counts.values()),
+        sum(c.quotes for c in counts.values()),
+        sum(c.synthetic for c in counts.values()),
+    )
+    names: dict[Any, str] = {}
+    keys = [key for key in counts if key is not None]
+    if by == "broker" and keys:
+        names = {
+            b.id: b.name
+            for b in db.scalars(
+                select(Broker).where(Broker.organisation_id == org, Broker.id.in_(keys))
+            )
+        }
+    elif by == "office" and keys:
+        names = {
+            o.id: f"{o.name} ({o.broker.name})"
+            for o in db.scalars(
+                select(BrokerOffice).where(
+                    BrokerOffice.organisation_id == org, BrokerOffice.id.in_(keys)
+                )
+            )
+        }
+    elif by == "industry_type" and keys and version is not None:
+        names = {
+            t.key: t.name
+            for t in db.scalars(
+                select(IndustryType).where(
+                    IndustryType.organisation_id == org, IndustryType.version_id == version.id
+                )
+            )
+        }
+    items = []
+    for key, c in counts.items():
+        found = hr.record_of(key, c, whole, k, min_quotes)
+        items.append(
+            GroupRecordOut(
+                by=by,
+                label=scoring.GROUP_WORDS[by],
+                key=str(key) if key is not None else None,
+                name=names.get(key) if key is not None else None,
+                binds=found.binds,
+                quotes=found.quotes,
+                ratio=found.ratio,
+                adjusted_ratio=found.adjusted_ratio,
+                enough_history=found.enough_history,
+                level=found.level,
+                unknown=key is None,
+            )
+        )
+    items.sort(key=lambda r: (r.unknown, -r.quotes, (r.name or "").lower()))
+    since, until = hr.window(as_of)
+    return HitRatiosOut(
+        by=by,
+        items=items,
+        book_binds=whole.binds,
+        book_quotes=whole.quotes,
+        book_average=whole.ratio,
+        book_synthetic=whole.synthetic,
+        min_quotes=min_quotes,
+        k=k,
+        since=since,
+        until=until,
+    )
+
+
+# -- the likelihood model (D6) ---------------------------------------------------------
+
+
+def _signed(x: float) -> str:
+    return f"{x:+.4g}"
+
+
+def _input_words(item: dict[str, Any]) -> str:
+    """An input's terms in plain words, written by code from the file."""
+    encoding = item["encoding"]
+    if encoding == "linear":
+        words = f"{_signed(item['coefficient'])} log-odds per unit"
+        if item.get("transform") == "log1p":
+            words += " of log(1 + value)"
+        if item.get("center"):
+            words += f" above {item['center']:g}"
+        if item.get("clamp"):
+            low, high = item["clamp"]
+            words += f", the value held between {low:g} and {high:g}"
+        return words
+    if encoding == "bands":
+        return "; ".join(
+            f"{models.band_words(b)}: {_signed(b['coefficient'])}" for b in item["bands"]
+        )
+    parts = [f"{item['reference']}: 0 (compared with)"]
+    parts += [f"{level}: {_signed(c)}" for level, c in item["levels"].items()]
+    if "other" in item:
+        parts.append(f"any other: {_signed(item['other'])}")
+    return "; ".join(parts)
+
+
+def model_version_out(db: Session, version: ConfigVersion) -> ModelVersionOut | None:
+    model = models.model_of(db, version)
+    if model is None:
+        return None
+    data = model.coefficients or {}
+    return ModelVersionOut(
+        version=_version_out(db, version),
+        name=str(data.get("name", "")),
+        description=str(data.get("description", "")),
+        fitted_on=model.fitted_on,
+        synthetic=bool(model.fitted_on.get("synthetic")),
+        intercept=f"{float(data.get('intercept', 0)):+.4g}",
+        inputs=[
+            ModelInputOut(
+                name=item["name"],
+                label=models.REGISTRY[item["name"]].label,
+                words=_input_words(item),
+            )
+            for item in data.get("inputs", [])
+            if item.get("name") in models.REGISTRY
+        ],
+        hit_ratio=data.get("hit_ratio"),
+        filename=model.filename,
+        sha256=model.sha256,
+        blockers=approval.READY[ConfigKind.BIND_MODEL](db, version)
+        if version.status == VersionStatus.DRAFT
+        else [],
+    )
+
+
+def likelihood_models_out(db: Session, user: User) -> LikelihoodModelsOut:
+    org = user.organisation_id
+    current = current_version(db, org, ConfigKind.BIND_MODEL)
+    waiting = models.waiting_version(db, org)
+    earlier = db.scalars(
+        select(ConfigVersion)
+        .where(
+            ConfigVersion.organisation_id == org,
+            ConfigVersion.kind == ConfigKind.BIND_MODEL,
+            ConfigVersion.status.not_in((VersionStatus.DRAFT, VersionStatus.SUBMITTED)),
+            *([ConfigVersion.id != current.id] if current else []),
+        )
+        .order_by(ConfigVersion.number.desc())
+    ).all()
+    return LikelihoodModelsOut(
+        current=model_version_out(db, current) if current else None,
+        waiting=model_version_out(db, waiting) if waiting else None,
+        earlier=[_version_out(db, v) for v in earlier],
+        can_edit=has_permission(user.role_keys, Permission.CONFIG_EDIT),
+    )
+
+
+# -- replays ---------------------------------------------------------------------------
+
+ReplaySort = Literal["rank", "current_rank", "moved", "reference"]
+
+
+def _replay_version(version: ConfigVersion) -> ReplayVersionOut:
+    return ReplayVersionOut(
+        kind=str(version.kind),
+        kind_words=replays.KIND_WORDS[ConfigKind(version.kind)],
+        id=version.id,
+        number=version.number,
+        status=str(version.status),
+    )
+
+
+def replay_run_out(db: Session, run: ReplayRun) -> ReplayRunOut:
+    org = run.organisation_id
+    versions = [owned(db, ConfigVersion, uuid.UUID(v), org) for v in (run.versions or {}).values()]
+    return ReplayRunOut(
+        id=run.id,
+        scope=str(run.scope),
+        status=replays.shown_status(run),
+        ran_at=run.ran_at,
+        requested_by=user_summary(db, run.requested_by_user_id, org),
+        versions=[_replay_version(v) for v in versions if v is not None],
+        counts=run.counts or {},
+    )
+
+
+def replays_out(db: Session, user: User) -> ReplaysOut:
+    org = user.organisation_id
+    return ReplaysOut(
+        runs=[replay_run_out(db, r) for r in replays.latest(db, org)],
+        replayable=[_replay_version(v) for v in replays.replayable(db, org)],
+        can_run=has_permission(user.role_keys, Permission.CONFIG_EDIT),
+    )
+
+
+def replay_page(
+    db: Session,
+    run: ReplayRun,
+    sort: ReplaySort,
+    order: Literal["asc", "desc"],
+    changed: bool,
+    page: int,
+    page_size: int,
+) -> ReplayPage:
+    """One page of a replay's rows, sorted and filtered here."""
+    rows = list(
+        db.scalars(
+            select(ReplayResult).where(
+                ReplayResult.run_id == run.id, ReplayResult.organisation_id == run.organisation_id
+            )
+        )
+    )
+    items = []
+    for r in rows:
+        f = r.factors or {}
+        now = f.get("current") or {}
+        items.append(
+            ReplayRowOut(
+                submission_id=r.submission_id,
+                reference=f.get("reference", ""),
+                insured=f.get("insured", ""),
+                state=r.state,
+                value=r.value,
+                tier=r.tier,
+                rank=int(f.get("rank", 0)),
+                current_state=now.get("state", ""),
+                current_value=now.get("value"),
+                current_tier=now.get("tier", ""),
+                current_rank=int(now.get("rank", 0)),
+                outcome=f.get("outcome"),
+                reasons=f.get("reasons", []),
+            )
+        )
+    if changed:
+        items = [
+            i
+            for i in items
+            if i.rank != i.current_rank
+            or str(i.tier) != i.current_tier
+            or str(i.state) != i.current_state
+        ]
+    keys = {
+        "rank": lambda i: (i.rank, i.reference),
+        "current_rank": lambda i: (i.current_rank, i.reference),
+        "moved": lambda i: (abs(i.rank - i.current_rank), i.reference),
+        "reference": lambda i: (i.reference,),
+    }
+    items.sort(key=keys[sort], reverse=order == "desc")
+    total = len(items)
+    start = (page - 1) * page_size
+    return ReplayPage(
+        run=replay_run_out(db, run),
+        items=items[start : start + page_size],
+        total=total,
+        page=page,
+        page_size=page_size,
+    )
+
+
+# -- the triage design assistant -------------------------------------------------------
+
+
+def assistant_out(db: Session, user: User) -> AssistantOut:
+    from app.enums import Decision, MessageAuthor
+    from app.guide import chat
+    from app.models import GuideNote, Rule
+    from app.rules.vocabulary import vocabulary
+    from app.rules.wording import word_rule
+
+    org = user.organisation_id
+    can_post = has_permission(user.role_keys, Permission.CONFIG_EDIT) or has_permission(
+        user.role_keys, Permission.CONFIG_APPROVE
+    )
+    version = assistant.current_draft(db, org)
+    if version is None:
+        return AssistantOut(version=None, state="idle", can_start=can_post, can_post=False)
+    vocab = vocabulary(db, org, version)
+    now = chat.state(db, version, drafted=False)
+    rules = {str(r.id): r for r in db.scalars(select(Rule).where(Rule.version_id == version.id))}
+    notes = {
+        str(n.id): n
+        for n in db.scalars(select(GuideNote).where(GuideNote.version_id == version.id))
+    }
+    out = []
+    for m in chat.messages(db, version):
+        proposed = m.proposed or {}
+        run = (
+            owned(db, ReplayRun, uuid.UUID(proposed["replay_id"]), org)
+            if proposed.get("replay_id")
+            else None
+        )
+        settings_version = (
+            owned(db, ConfigVersion, uuid.UUID(proposed["settings_version_id"]), org)
+            if proposed.get("settings_version_id")
+            else None
+        )
+        out.append(
+            AssistantMessageOut(
+                id=m.id,
+                author=str(m.author),
+                who=(
+                    user_summary(db, m.user_id, org).name  # type: ignore[union-attr]
+                    if m.user_id and user_summary(db, m.user_id, org)
+                    else (m.model if m.author == MessageAuthor.MODEL else None)
+                ),
+                body=m.body,
+                at=m.created_at,
+                files=[f["name"] for f in proposed.get("files", [])],
+                rules=[
+                    AssistantRuleOut(
+                        id=rules[r].id,
+                        words=word_rule(vocab, rules[r]),
+                        decision=str(rules[r].decision),
+                    )
+                    for r in proposed.get("rules", [])
+                    if r in rules
+                ],
+                notes=[notes[n].text for n in proposed.get("notes", []) if n in notes],
+                settings=proposed.get("settings", {}),
+                settings_version=settings_version.number if settings_version else None,
+                problems=[
+                    *proposed.get("problems", []),
+                    *([proposed["settings_problem"]] if proposed.get("settings_problem") else []),
+                    *([proposed["replay_problem"]] if proposed.get("replay_problem") else []),
+                ],
+                replay=replay_run_out(db, run) if run else None,
+            )
+        )
+    undecided = sum(1 for r in rules.values() if r.decision == Decision.UNDECIDED) + sum(
+        1 for n in notes.values() if n.decision == Decision.UNDECIDED
+    )
+    return AssistantOut(
+        version=_version_out(db, version),
+        state=now.state,
+        failure=now.failure,
+        messages=out,
+        blockers=approval.READY[ConfigKind.APPETITE_RULES](db, version)
+        if version.status == VersionStatus.DRAFT
+        else [],
+        undecided=undecided,
+        can_start=False,
+        can_post=can_post and version.status == VersionStatus.DRAFT,
+    )

@@ -88,6 +88,8 @@ const triage: Triage = {
     until: "2026-11-16",
     days_to_effective_date: 45,
     hit_ratio: { broker_id: "b1", binds: 1, quotes: 3, ratio: "0.33", adjusted_ratio: null, book_average: "0.18", level: null, enough_history: false },
+    records: [],
+    model: null,
   },
   facts_read: { proposed: 4, confirmed: 1 },
   industry: { key: "restaurants", name: "Restaurants", segment: "Hospitality" },
@@ -100,6 +102,10 @@ const triage: Triage = {
   profitability_synthetic: true,
   my_feedback: null,
   earlier: [],
+  dropped: [],
+  assigned_by: null,
+  playbook_version: null,
+  playbook_flags: [],
 };
 
 const me: Me = {

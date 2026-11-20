@@ -11,16 +11,20 @@ when it also has a bound outcome. The adjusted ratio is (binds + k x book averag
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
+from typing import Any
 
 from sqlalchemy import and_, exists, func, select
 from sqlalchemy.orm import Session, aliased
 
 from app import clock
 from app.enums import OutcomeKind, OutcomeSource
-from app.models import Outcome, Submission
+from app.models import Insured, Outcome, Producer, SicMapping, Submission
 from app.triage import settings as score_settings
 
 LEVELS = ("low", "below_average", "average", "above_average", "high")
@@ -66,9 +70,9 @@ class HitRatio:
     level: str | None
 
 
-def window(as_of: date) -> tuple[date, date]:
-    """The 24 months before `as_of`, as (first day, last day)."""
-    months = score_settings.HIT_RATIO_MONTHS
+def window(as_of: date, months: int | None = None) -> tuple[date, date]:
+    """The 24 months (or `months`) before `as_of`, as (first day, last day)."""
+    months = months or score_settings.HIT_RATIO_MONTHS
     year, month = divmod(as_of.year * 12 + as_of.month - 1 - months, 12)
     try:
         start = as_of.replace(year=year, month=month + 1)
@@ -77,7 +81,47 @@ def window(as_of: date) -> tuple[date, date]:
     return start, as_of
 
 
-def _quoted(organisation_id: uuid.UUID, since: date, until: date):  # type: ignore[no-untyped-def]
+# A record is grouped by the broker (section 9b, what the score reads), the broker's
+# office or the industry type (m5c-triage, shown with their own counts).
+def _key(organisation_id: uuid.UUID, by: str, version_id: uuid.UUID | None):  # type: ignore[no-untyped-def]
+    if by == "broker":
+        return Submission.broker_id
+    if by == "office":
+        # The closed history names the producer, whose office stands for the submission's.
+        producer_office = (
+            select(Producer.office_id)
+            .where(
+                Producer.id == Submission.producer_id,
+                Producer.organisation_id == organisation_id,
+            )
+            .correlate(Submission)
+            .scalar_subquery()
+        )
+        return func.coalesce(Submission.office_id, producer_office)
+    if by == "industry_type":
+        return (
+            select(SicMapping.industry_type_key)
+            .join(Insured, Insured.sic_code == SicMapping.sic_code)
+            .where(
+                Insured.id == Submission.insured_id,
+                SicMapping.version_id == version_id,
+                SicMapping.organisation_id == organisation_id,
+            )
+            .correlate(Submission)
+            .limit(1)
+            .scalar_subquery()
+        )
+    raise ValueError(f"Unknown grouping {by}")
+
+
+def _quoted(  # type: ignore[no-untyped-def]
+    organisation_id: uuid.UUID,
+    since: date,
+    until: date,
+    by: str = "broker",
+    version_id: uuid.UUID | None = None,
+):
+    key = _key(organisation_id, by, version_id).label("key")
     bound = aliased(Outcome)
     is_bound = exists(
         select(bound.id).where(
@@ -89,7 +133,7 @@ def _quoted(organisation_id: uuid.UUID, since: date, until: date):  # type: igno
     )
     return (
         select(
-            Submission.broker_id,
+            key,
             func.count().label("quotes"),
             func.count().filter(is_bound).label("binds"),
             func.count()
@@ -104,8 +148,125 @@ def _quoted(organisation_id: uuid.UUID, since: date, until: date):  # type: igno
             Outcome.kind == OutcomeKind.QUOTED,
             and_(Outcome.occurred_on >= since, Outcome.occurred_on <= until),
         )
-        .group_by(Submission.broker_id)
+        .group_by(key)
     )
+
+
+# -- the book read once, for work over many submissions (a replay) ----------------------
+
+
+@dataclass
+class _Quote:
+    broker_id: Any
+    office_id: Any
+    sic_code: str | None
+    quoted_on: date
+    bound_on: list[date]
+    synthetic: bool
+
+
+@dataclass
+class Book:
+    """Every quoted outcome of an organisation, read once. While one is in use (`reading`),
+    the counts below are worked out from it instead of asking the database each time:
+    the same figures, for a replay that scores hundreds of submissions."""
+
+    organisation_id: uuid.UUID
+    quotes: list[_Quote]
+    industries: dict[Any, dict[str, str]] = field(default_factory=dict)
+
+    @staticmethod
+    def read(db: Session, organisation_id: uuid.UUID) -> Book:
+        bound: dict[uuid.UUID, list[date]] = {}
+        for sid, day in db.execute(
+            select(Outcome.submission_id, Outcome.occurred_on).where(
+                Outcome.organisation_id == organisation_id, Outcome.kind == OutcomeKind.BOUND
+            )
+        ):
+            bound.setdefault(sid, []).append(day)
+        rows = db.execute(
+            select(
+                Submission.id,
+                Submission.broker_id,
+                _key(organisation_id, "office", None).label("office"),
+                Insured.sic_code,
+                Outcome.occurred_on,
+                Outcome.source,
+            )
+            .select_from(Outcome)
+            .join(Submission, Submission.id == Outcome.submission_id)
+            .join(Insured, Insured.id == Submission.insured_id)
+            .where(
+                Outcome.organisation_id == organisation_id,
+                Submission.organisation_id == organisation_id,
+                Outcome.kind == OutcomeKind.QUOTED,
+            )
+        ).all()
+        return Book(
+            organisation_id,
+            [
+                _Quote(
+                    r.broker_id,
+                    r.office,
+                    r.sic_code,
+                    r.occurred_on,
+                    bound.get(r.id, []),
+                    r.source == OutcomeSource.SYNTHETIC_HISTORY,
+                )
+                for r in rows
+            ],
+        )
+
+    def _industry(self, db: Session, version_id: Any, sic: str | None) -> str | None:
+        if version_id not in self.industries:
+            mapped = db.execute(
+                select(SicMapping.sic_code, SicMapping.industry_type_key).where(
+                    SicMapping.version_id == version_id,
+                    SicMapping.organisation_id == self.organisation_id,
+                )
+            )
+            self.industries[version_id] = {str(code): str(key) for code, key in mapped}
+        return self.industries[version_id].get(sic) if sic else None
+
+    def counts(
+        self, db: Session, since: date, until: date, by: str, version_id: Any
+    ) -> dict[Any, Counts]:
+        found: dict[Any, list[int]] = {}
+        for q in self.quotes:
+            if not since <= q.quoted_on <= until:
+                continue
+            if by == "broker":
+                key = q.broker_id
+            elif by == "office":
+                key = q.office_id
+            elif by == "industry_type":
+                key = self._industry(db, version_id, q.sic_code)
+            else:
+                raise ValueError(f"Unknown grouping {by}")
+            cell = found.setdefault(key, [0, 0, 0])
+            cell[1] += 1
+            cell[0] += any(day <= until for day in q.bound_on)
+            cell[2] += q.synthetic
+        return {k: Counts(v[0], v[1], v[2]) for k, v in found.items()}
+
+
+_BOOK: ContextVar[Book | None] = ContextVar("hit_ratio_book", default=None)
+
+
+@contextmanager
+def reading(db: Session, organisation_id: uuid.UUID) -> Iterator[Book]:
+    """Work hit ratios out from the book read once, for the duration of the block."""
+    book = Book.read(db, organisation_id)
+    token = _BOOK.set(book)
+    try:
+        yield book
+    finally:
+        _BOOK.reset(token)
+
+
+def _from_book(organisation_id: uuid.UUID) -> Book | None:
+    book = _BOOK.get()
+    return book if book is not None and book.organisation_id == organisation_id else None
 
 
 def counts_by_broker(
@@ -113,10 +274,75 @@ def counts_by_broker(
 ) -> dict[uuid.UUID, Counts]:
     """Every broker's binds and quotes in the window before `as_of`."""
     since, until = window(as_of)
+    book = _from_book(organisation_id)
+    if book is not None:
+        return book.counts(db, since, until, "broker", None)
     return {
-        row.broker_id: Counts(int(row.binds), int(row.quotes), int(row.synthetic))
+        row.key: Counts(int(row.binds), int(row.quotes), int(row.synthetic))
         for row in db.execute(_quoted(organisation_id, since, until))
     }
+
+
+def counts_by(
+    db: Session,
+    organisation_id: uuid.UUID,
+    as_of: date,
+    by: str,
+    version_id: uuid.UUID | None = None,
+    months: int | None = None,
+) -> dict[Any, Counts]:
+    """Binds and quotes in the window before `as_of`, grouped by broker, office or
+    industry type (under the appetite version `version_id`). Quotes with no office or no
+    industry type are grouped under None, and still count in the book."""
+    since, until = window(as_of, months)
+    book = _from_book(organisation_id)
+    if book is not None:
+        return book.counts(db, since, until, by, version_id)
+    return {
+        row.key: Counts(int(row.binds), int(row.quotes), int(row.synthetic))
+        for row in db.execute(_quoted(organisation_id, since, until, by, version_id))
+    }
+
+
+@dataclass(frozen=True)
+class GroupRecord:
+    """One office's or industry type's record, worked out as section 9b works out a
+    broker's: the adjusted ratio, and "not enough history" below the minimum."""
+
+    key: Any
+    binds: int
+    quotes: int
+    ratio: Decimal | None
+    adjusted_ratio: Decimal | None
+    enough_history: bool
+    factor: Decimal | None
+    level: str | None
+
+
+def record_of(
+    key: Any, counts: Counts, book_counts: Counts, k: Decimal, min_quotes: int
+) -> GroupRecord:
+    """A group's record against the book, with k and the minimum of the score settings."""
+    average = book_counts.ratio
+    adjusted = None
+    if average is not None and counts.quotes + k > 0:
+        adjusted = (Decimal(counts.binds) + k * average) / (Decimal(counts.quotes) + k)
+    enough = counts.quotes >= min_quotes and adjusted is not None and average is not None
+    value = (
+        factor(adjusted, average)
+        if enough and adjusted is not None and average is not None
+        else None
+    )
+    return GroupRecord(
+        key=key,
+        binds=counts.binds,
+        quotes=counts.quotes,
+        ratio=counts.ratio,
+        adjusted_ratio=adjusted,
+        enough_history=enough,
+        factor=value,
+        level=level(value),
+    )
 
 
 def book(db: Session, organisation_id: uuid.UUID, as_of: date) -> Counts:

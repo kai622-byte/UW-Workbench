@@ -15,10 +15,12 @@ from app.enums import FactStatus, Line, QueueTab, RoleKey, ScoreState, Stage
 from app.models import (
     ActivityEvent,
     Broker,
+    BrokerOffice,
     Fact,
     IndustryType,
     Insured,
     Location,
+    Producer,
     Role,
     Score,
     SicMapping,
@@ -26,11 +28,12 @@ from app.models import (
     User,
     UserRole,
 )
-from app.queue import tabs
+from app.queue import filters, tabs
 from app.rules.industry import current_appetite_version
 from app.schemas import (
     ActivityEventOut,
     AllowedActionOut,
+    BrokerOfficeOut,
     BrokerSummary,
     FactCounts,
     IndustryOut,
@@ -53,6 +56,8 @@ SortKey = Literal[
     "stage",
     "underwriter",
     "time_in_stage",
+    "sic_code",
+    "office",
 ]
 
 _STAGE_ORDER = case({stage.value: i for i, stage in enumerate(Stage)}, value=Submission.stage)
@@ -82,6 +87,11 @@ def _sort(key: SortKey, order: Literal["asc", "desc"]) -> list[ColumnElement[Any
         "effective_date": Submission.effective_date,
         "stage": _STAGE_ORDER,
         "underwriter": func.lower(User.name),
+        "sic_code": Insured.sic_code,
+        "office": select(func.lower(BrokerOffice.name))
+        .where(BrokerOffice.id == filters.office_of_submission())
+        .correlate(Submission)
+        .scalar_subquery(),
         # Longest in stage means earliest entry, so the direction is flipped below.
         "time_in_stage": Submission.stage_entered_at,
     }
@@ -116,7 +126,10 @@ def submission_page(
     base = _joined().where(*conditions)
     total = db.scalar(select(func.count()).select_from(base.subquery())) or 0
     rows = db.scalars(
-        base.order_by(*_sort(sort, order), Submission.reference)
+        base.options(
+            selectinload(Submission.office), selectinload(Submission.producer, Producer.office)
+        )
+        .order_by(*_sort(sort, order), Submission.reference)
         .limit(page_size)
         .offset((page - 1) * page_size)
     ).all()
@@ -209,6 +222,8 @@ def _to_list_item(
         waiting_on_broker_since=submission.waiting_on_broker_since,
         waiting_reason=submission.waiting_reason,
         is_renewal=submission.is_renewal,
+        sic_code=code,
+        office=submission.office or (submission.producer.office if submission.producer else None),
         industry_type=industry,
         industry_missing=missing,
         score=score.value if score else None,
@@ -264,6 +279,21 @@ def filter_options(db: Session, user: User) -> QueueFilters:
         underwriters=[
             UserSummary.model_validate(u) for u in underwriters(db, user.organisation_id)
         ],
+        offices=[
+            BrokerOfficeOut.model_validate(o)
+            for o in db.scalars(
+                select(BrokerOffice)
+                .where(
+                    BrokerOffice.organisation_id == user.organisation_id,
+                    BrokerOffice.id.in_(
+                        select(filters.office_of_submission()).where(
+                            Submission.organisation_id == user.organisation_id
+                        )
+                    ),
+                )
+                .order_by(BrokerOffice.name)
+            )
+        ],
     )
 
 
@@ -298,7 +328,9 @@ def submission_detail(db: Session, user: User, submission: Submission) -> Submis
         else None
     )
     return SubmissionDetail(
-        **_list_items(db, user, [submission])[0].model_dump(exclude={"insured", "broker"}),
+        **_list_items(db, user, [submission])[0].model_dump(
+            exclude={"insured", "broker", "office"}
+        ),
         insured=submission.insured,
         broker=submission.broker,
         producer=submission.producer,

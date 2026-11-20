@@ -31,6 +31,10 @@ ENTER_VALUE = Action(
 )
 DECLINE = Action("decline", "Decline", Permission.TRIAGE_DECIDE, needs_person=True)
 WITHDRAW = Action("withdraw", "Withdraw", Permission.TRIAGE_DECIDE, needs_person=True)
+DROP_LINE = Action(
+    "drop_line", "Drop a line, with a reason", Permission.TRIAGE_DECIDE, needs_person=True
+)
+RESTORE_LINE = Action("restore_line", "Restore a line", Permission.TRIAGE_DECIDE, needs_person=True)
 RESCORE = Action(
     "rescore",
     "Re-score against the current versions",
@@ -72,6 +76,11 @@ def actions(submission: Submission) -> list[Action]:
             found.append(SEND_ON)
     if submission.stage in _SCORED:
         found += [ENTER_VALUE, DECLINE]
+        remaining = [x for x in submission.lines if x not in submission.dropped]
+        if len(remaining) > 1:
+            found.append(DROP_LINE)
+        if submission.dropped:
+            found.append(RESTORE_LINE)
     if submission.stage in _WITHDRAWABLE:
         found.append(WITHDRAW)
     if submission.stage in _SCORED:
@@ -142,4 +151,25 @@ def rescore(db: Session, submission: Submission, user: User) -> None:
     try:
         run.rescore(db, submission, user)
     except run.NotReady as exc:
+        raise Refused(str(exc)) from None
+
+
+def drop_line(
+    db: Session, submission: Submission, user: User, line: str, reason: str | None
+) -> None:
+    """Drop one line with a reason (DP10); never the last, which is a decline."""
+    from app.triage import lines
+
+    try:
+        lines.drop(db, submission, user, line, reason)
+    except lines.Refused as exc:
+        raise Refused(str(exc)) from None
+
+
+def restore_line(db: Session, submission: Submission, user: User, line: str) -> None:
+    from app.triage import lines
+
+    try:
+        lines.restore(db, submission, user, line)
+    except lines.Refused as exc:
         raise Refused(str(exc)) from None

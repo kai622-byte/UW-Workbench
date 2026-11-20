@@ -40,6 +40,7 @@ DECISION_LABELS = {
     DecisionKind.TRIAGE: "triage",
     DecisionKind.ENDORSEMENT_SELECTION: "the endorsement selection",
     DecisionKind.HAND_OFF: "the hand-off",
+    DecisionKind.LINE_DROPPED: "a line was dropped",
 }
 
 # Attention items that are not the checks' own, so intake keeps them when it rewrites

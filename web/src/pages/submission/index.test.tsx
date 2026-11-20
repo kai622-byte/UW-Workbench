@@ -44,6 +44,7 @@ const submission: SubmissionDetail = {
   assigned_underwriter: null,
   waiting_on_broker_since: "2026-11-12T09:00:00Z",
   waiting_reason: "Asked for loss runs",
+  sic_code: "5812",
   is_renewal: true,
   industry_type: { key: "restaurants", name: "Restaurants", segment: "Hospitality" },
   industry_missing: null,

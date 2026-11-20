@@ -43,8 +43,8 @@ def test_queue_lists_the_open_book(client: TestClient, sign_in: SignIn) -> None:
     assert set(row) == {
         "id", "reference", "version", "insured", "broker", "lines", "effective_date", "stage",
         "stage_label", "stage_entered_at", "received_at", "assigned_underwriter",
-        "waiting_on_broker_since", "waiting_reason", "is_renewal", "industry_type",
-        "industry_missing", "score", "score_state", "tier", "reasons",
+        "waiting_on_broker_since", "waiting_reason", "is_renewal", "sic_code", "office",
+        "industry_type", "industry_missing", "score", "score_state", "tier", "reasons",
     }  # fmt: skip
     # Triage's seed step scored every cleared submission (`m2c-triage`); one not yet
     # cleared has no score. The seed approves the expected appetite rules (`m2b-rules`),

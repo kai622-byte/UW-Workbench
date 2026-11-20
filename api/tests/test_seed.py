@@ -5,6 +5,7 @@ from typing import Any
 
 from app.enums import OutcomeKind, OutcomeSource, Stage
 from app.models import (
+    ActivityEvent,
     Broker,
     Building,
     Fact,
@@ -90,7 +91,17 @@ def test_the_open_book_stops_at_extracted(db: Session, dataset: Dataset) -> None
         Stage.LOST,
         Stage.WITHDRAWN,
     }
-    assert all(s.assigned_underwriter_id is None for s in rows)
+    # Unassigned, unless triage's assignment rules assigned it (m5c-triage, DP7).
+    by_rule = set(
+        db.scalars(
+            select(ActivityEvent.submission_id).where(
+                ActivityEvent.action == "submission.assigned",
+                ActivityEvent.details["rule_id"].astext.is_not(None),
+            )
+        )
+    )
+    assert by_rule, "the assignment rules assigned some of the triaged book"
+    assert all(s.assigned_underwriter_id is None or s.id in by_rule for s in rows)
     for s in rows:
         assert s.received_at <= s.stage_entered_at
         if s.stage in (Stage.RECEIVED, Stage.EXTRACTED):  # later stages: when the seed ran

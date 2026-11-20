@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Search, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -16,7 +16,7 @@ import {
 import { StageBadge } from "@/components/StageBadge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Marked, Tag } from "@/components/ui/marks";
+import { Marked, Notice, Tag, Working } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
 import { TabNav } from "@/components/ui/tab-nav";
 import { api, type QueueQuery, type QueueTab, type SubmissionListItem } from "@/lib/api";
@@ -160,6 +160,16 @@ const columns = helper.columns([
     header: "Broker",
     cell: ({ getValue }) => <div className="min-w-28 max-w-40">{getValue()}</div>,
   }),
+  helper.accessor((row) => row.office?.name ?? "", {
+    id: "office",
+    header: "Office",
+    cell: ({ row }) =>
+      row.original.office ? (
+        <div className="max-w-32">{row.original.office.name}</div>
+      ) : (
+        <span className="text-faint">unknown</span>
+      ),
+  }),
   helper.accessor("lines", {
     header: "Lines",
     enableSorting: false,
@@ -176,6 +186,15 @@ const columns = helper.columns([
         <span className="text-faint">
           {row.original.industry_missing === "no_sic_code" ? "unknown: no SIC code" : "unknown"}
         </span>
+      ),
+  }),
+  helper.accessor("sic_code", {
+    header: "SIC code",
+    cell: ({ getValue }) =>
+      getValue() ? (
+        <span className="tabular-nums">{getValue()}</span>
+      ) : (
+        <span className="text-faint">unknown</span>
       ),
   }),
   helper.accessor("effective_date", {
@@ -227,9 +246,124 @@ function Lines({ lines }: { lines: SubmissionListItem["lines"] }) {
   );
 }
 
+/** The same rows laid out by stage: a column per stage, a card per submission. */
+function Board({ rows }: { rows: SubmissionListItem[] }) {
+  const stages: { label: string; rows: SubmissionListItem[] }[] = [];
+  for (const row of rows) {
+    const found = stages.find((s) => s.label === row.stage_label);
+    if (found) found.rows.push(row);
+    else stages.push({ label: row.stage_label, rows: [row] });
+  }
+  if (rows.length === 0) return <p className="text-faint">Nothing here right now.</p>;
+  return (
+    <div className="flex gap-4 overflow-x-auto pb-2" aria-label="Board by stage">
+      {stages.map((stage) => (
+        <section key={stage.label} aria-label={stage.label} className="w-72 shrink-0 space-y-2">
+          <h2 className="text-sm text-muted-foreground">
+            {stage.label} <span className="tabular-nums text-faint">{stage.rows.length}</span>
+          </h2>
+          <ul className="space-y-2">
+            {stage.rows.map((row) => (
+              <li key={row.id} className="space-y-1 rounded-md border p-3 animate-enter">
+                <Link to={`/submissions/${row.id}`} className="link">
+                  {row.insured.legal_name}
+                </Link>
+                <p className="text-xs text-faint">
+                  {row.reference} · {row.broker.name}
+                </p>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  {row.score_state ? (
+                    <ScoreWords state={row.score_state} value={row.score} />
+                  ) : (
+                    <span className="text-faint">Not scored</span>
+                  )}
+                  {row.tier && <TierWords tier={row.tier} />}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {row.assigned_underwriter?.name ?? "Unassigned"} · {formatDuration(row.stage_entered_at)} in stage
+                </p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+/** Assign the chosen rows at once (`submission:assign`); each is logged as one
+ * assignment, guarded by the version its row was drawn from. Rows that could not be
+ * assigned stay chosen, with the reason. */
+function BulkAssign({
+  chosen,
+  underwriters,
+  onDone,
+}: {
+  chosen: SubmissionListItem[];
+  underwriters: { id: string; name: string }[];
+  onDone: (stillChosen: string[]) => void;
+}) {
+  const queryClient = useQueryClient();
+  const [to, setTo] = useState("");
+  const assign = useMutation({
+    mutationFn: async () => {
+      const failed: { id: string; reason: string }[] = [];
+      for (const row of chosen) {
+        try {
+          await api.assignAtVersion(row.id, to === "nobody" ? null : to, row.version);
+        } catch (error) {
+          failed.push({ id: row.id, reason: error instanceof Error ? error.message : String(error) });
+        }
+      }
+      return failed;
+    },
+    onSuccess: (failed) => {
+      void queryClient.invalidateQueries({ queryKey: ["submissions"] });
+      onDone(failed.map((f) => f.id));
+    },
+  });
+  const failed = assign.data ?? [];
+  if (chosen.length === 0 && failed.length === 0) return null;
+  return (
+    <div className="space-y-2 rounded-md border px-3 py-2 animate-enter" role="group" aria-label="Assign the chosen submissions">
+      <div className="flex flex-wrap items-center gap-2">
+        <span>{plural(chosen.length, "submission")} chosen</span>
+        <NativeSelect aria-label="Assign the chosen to" value={to} onChange={(e) => setTo(e.target.value)}>
+          <option value="">Assign to…</option>
+          {underwriters.map((u) => (
+            <option key={u.id} value={u.id}>
+              {u.name}
+            </option>
+          ))}
+          <option value="nobody">Nobody (remove the assignment)</option>
+        </NativeSelect>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={!to || chosen.length === 0 || assign.isPending}
+          onClick={() => assign.mutate()}
+        >
+          Assign
+        </Button>
+        {assign.isPending && <Working>Assigning</Working>}
+      </div>
+      {failed.length > 0 && (
+        <Notice kind="failed" plain role="alert">
+          {plural(failed.length, "submission")} not assigned, still chosen: {failed[0]!.reason}
+        </Notice>
+      )}
+      {assign.error && (
+        <Notice kind="failed" plain role="alert">
+          {assign.error.message}
+        </Notice>
+      )}
+    </div>
+  );
+}
+
 const FILTER_KEYS = [
-  "line", "broker", "underwriter", "q", "score_state", "tier", "industry_type", "renewal",
-  ...PORTFOLIO_KEYS,
+  "line", "broker", "office", "sic", "underwriter", "q", "score_state", "tier", "industry_type",
+  "renewal", ...PORTFOLIO_KEYS,
 ] as const; // prettier-ignore
 /** "To work" is ordered by priority; every other tab by time in stage (docs/screens.md). */
 const defaultSortFor = (tab: QueueTab | "all") => (tab === "to_work" ? "priority" : "time_in_stage");
@@ -270,6 +404,8 @@ export function WorkQueuePage() {
   const filtersOnly: QueueQuery = {
     line: get("line"),
     broker_id: get("broker"),
+    office_id: get("office"),
+    sic_code: get("sic"),
     underwriter_id: underwriter === "unassigned" ? "" : underwriter,
     unassigned: underwriter === "unassigned",
     q,
@@ -318,9 +454,44 @@ export function WorkQueuePage() {
     enabled: Boolean(chosenTab) || tabs.isSuccess,
   });
 
+  // Bulk assigning: a person who may assign chooses rows, then an underwriter.
+  const canAssign = user?.permissions.includes("submission:assign") ?? false;
+  const [chosen, setChosen] = useState<string[]>([]);
+  const rows = queue.data?.items ?? NO_ROWS;
+  const withChoice = !canAssign
+    ? columns
+    : [
+        helper.display({
+      id: "choose",
+      enableHiding: false,
+      header: () => (
+        <input
+          type="checkbox"
+          aria-label="Choose every row on this page"
+          checked={rows.length > 0 && rows.every((r) => chosen.includes(r.id))}
+          onChange={(e) => setChosen(e.target.checked ? rows.map((r) => r.id) : [])}
+        />
+      ),
+      cell: ({ row }) => (
+        <input
+          type="checkbox"
+          aria-label={`Choose ${row.original.reference}`}
+          checked={chosen.includes(row.original.id)}
+          onChange={(e) =>
+            setChosen((now) =>
+              e.target.checked ? [...now, row.original.id] : now.filter((id) => id !== row.original.id),
+            )
+          }
+        />
+      ),
+        }),
+        ...columns,
+      ];
+  const board = get("layout") === "board";
+
   const table = useDataTable({
-    columns,
-    data: queue.data?.items ?? NO_ROWS,
+    columns: withChoice,
+    data: rows,
     url,
     defaultSort: defaultSortFor(tab),
   });
@@ -342,8 +513,8 @@ export function WorkQueuePage() {
     }
     return [
       [
-        "Score", "Tier", "Reference", "Insured", "Broker", "Lines", "Industry type", "Effective",
-        "Stage", "Assigned to", "In stage since",
+        "Score", "Tier", "Reference", "Insured", "Broker", "Office", "Lines", "Industry type",
+        "SIC code", "Effective", "Stage", "Assigned to", "In stage since",
       ], // prettier-ignore
       ...rows.map((r) => [
         r.score_state === null
@@ -355,8 +526,10 @@ export function WorkQueuePage() {
         r.reference,
         r.insured.legal_name,
         r.broker.name,
+        r.office?.name ?? "unknown",
         r.lines.map(label).join("; "),
         r.industry_type?.name ?? "unknown",
+        r.sic_code ?? "unknown",
         r.effective_date ?? "",
         r.stage_label,
         r.assigned_underwriter?.name ?? "",
@@ -480,6 +653,28 @@ export function WorkQueuePage() {
           ))}
         </NativeSelect>
         <NativeSelect
+          aria-label="Office"
+          value={get("office")}
+          onChange={(event) => filter({ office: event.target.value })}
+        >
+          <option value="">All offices</option>
+          {filters.data?.offices.map((office) => (
+            <option key={office.id} value={office.id}>
+              {office.name}
+              {office.state ? `, ${office.state}` : ""}
+            </option>
+          ))}
+        </NativeSelect>
+        <Input
+          aria-label="SIC code"
+          placeholder="SIC code"
+          inputMode="numeric"
+          maxLength={4}
+          className="w-28"
+          value={get("sic")}
+          onChange={(event) => filter({ sic: event.target.value.replace(/\D/g, "") })}
+        />
+        <NativeSelect
           aria-label="Assigned to"
           value={underwriter}
           onChange={(event) => filter({ underwriter: event.target.value })}
@@ -510,6 +705,14 @@ export function WorkQueuePage() {
           </Button>
         )}
         <span className="ml-auto inline-flex flex-wrap items-center gap-2">
+          <NativeSelect
+            aria-label="Layout"
+            value={board ? "board" : "table"}
+            onChange={(event) => update({ layout: event.target.value === "board" ? "board" : "" })}
+          >
+            <option value="table">Table</option>
+            <option value="board">Board by stage</option>
+          </NativeSelect>
           <SavedViews screen="queue" url={url} />
           <ColumnChooser table={table} />
           <ExportButton filename="work-queue.csv" load={exportRows} />
@@ -517,16 +720,32 @@ export function WorkQueuePage() {
       </div>
 
       <div className="mt-4 space-y-3">
-        <DataTable
-          table={table}
-          label={tabLabel ? `Work queue: ${tabLabel}` : "Work queue"}
-          error={queue.isError ? `Could not load the queue: ${queue.error.message}` : null}
-          empty={
-            filtered
-              ? "No submissions match these filters."
-              : `Nothing ${tabLabel ? `in ${tabLabel.toLowerCase()}` : "here"} right now.`
-          }
-        />
+        {canAssign && !board && (
+          <BulkAssign
+            chosen={rows.filter((r) => chosen.includes(r.id))}
+            underwriters={filters.data?.underwriters ?? []}
+            onDone={setChosen}
+          />
+        )}
+        {board && queue.isError && (
+          <Notice kind="failed" role="alert">
+            Could not load the queue: {queue.error.message}
+          </Notice>
+        )}
+        {board ? (
+          !queue.isError && <Board rows={rows} />
+        ) : (
+          <DataTable
+            table={table}
+            label={tabLabel ? `Work queue: ${tabLabel}` : "Work queue"}
+            error={queue.isError ? `Could not load the queue: ${queue.error.message}` : null}
+            empty={
+              filtered
+                ? "No submissions match these filters."
+                : `Nothing ${tabLabel ? `in ${tabLabel.toLowerCase()}` : "here"} right now.`
+            }
+          />
+        )}
         {total !== undefined && (
           <Pager
             page={page}

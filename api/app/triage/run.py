@@ -31,9 +31,11 @@ from app.enums import (
     ScoreState,
     Stage,
 )
-from app.models import ConfigVersion, RuleResult, Score, Submission, User
+from app.models import BindModel, ConfigVersion, RuleResult, Score, Submission, User
 from app.rules.evaluate import current_evaluation, evaluate
 from app.rules.loader import current_version
+from app.triage import assignment
+from app.triage import bind_model as models
 from app.triage import score as scoring
 from app.triage import settings as score_settings
 from app.triage.settings import Settings
@@ -105,11 +107,26 @@ def score_submission(
     settings: Settings,
     user: User | None = None,
     as_of: date | None = None,
+    playbook: ConfigVersion | None = None,
+    bind_model: tuple[ConfigVersion, BindModel] | None = None,
 ) -> Score:
-    """Run `appetite`'s rules on `submission`, work out the score under `settings`, keep
-    it and record the values it rested on. Logged as `user`, or as triage."""
+    """Run `appetite`'s rules on `submission`, and `playbook`'s when there is one, work
+    out the score under `settings`, keep it and record the values it rested on. Logged
+    as `user`, or as triage."""
     evaluation = evaluate(db, submission, appetite, trigger, user)
-    worked = scoring.work_out(db, submission, evaluation, settings, as_of=as_of)
+    read_playbook = None
+    if playbook is not None:
+        run_of = evaluate(db, submission, playbook, trigger, user)
+        read_playbook = scoring.Playbook(playbook, scoring.results_of(db, run_of))
+    worked = scoring.work_out(
+        db,
+        submission,
+        evaluation,
+        settings,
+        as_of=as_of,
+        playbook=read_playbook,
+        bind_model=bind_model,
+    )
     score = scoring.store(db, submission, evaluation, settings, worked)
     decisions.record_basis(db, submission, DecisionKind.TRIAGE, worked.reads, user)
     activity.record(
@@ -120,8 +137,9 @@ def score_submission(
         subject_id=score.id,
         submission_id=submission.id,
         summary=(
-            f"{describe(score)} under appetite rules version {appetite.number} and score "
+            f"{describe(score)} under appetite rules version {appetite.number}, score "
             f"settings version {settings.number}"
+            + (f" and playbook version {playbook.number}" if playbook else "")
         ),
         user=user,
         actor_type=None if user else ActorType.SYSTEM,
@@ -133,6 +151,10 @@ def score_submission(
             "tier": score.tier,
             "appetite_version_id": str(appetite.id),
             "settings_version_id": str(settings.version_id),
+            "playbook_version_id": str(playbook.id) if playbook else None,
+            "bind_model_version_id": (
+                str(score.bind_model_version_id) if score.bind_model_version_id else None
+            ),
         },
     )
     db.flush()
@@ -182,10 +204,14 @@ def triage(
         settings=settings,
         user=user,
         as_of=as_of,
+        playbook=current_version(db, submission.organisation_id, ConfigKind.PLAYBOOK),
+        bind_model=models.current(db, submission.organisation_id),
     )
     moves.move_stage(
         db, submission, Stage.TRIAGED, user=user, actor_label=ACTOR, reason=describe(score)
     )
+    # An unassigned submission is assigned by the first matching assignment rule (DP7).
+    assignment.assign_by_rules(db, submission, score.factors or {})
     db.flush()
     return score
 
@@ -209,6 +235,8 @@ def rescore(
         settings=settings,
         user=user,
         as_of=as_of,
+        playbook=current_version(db, submission.organisation_id, ConfigKind.PLAYBOOK),
+        bind_model=models.current(db, submission.organisation_id),
     )
 
 
@@ -246,6 +274,20 @@ def rerun_kept(
     settings = score_settings.settings_of(db, _version(db, org, current.settings_version_id))
     if settings is None:
         return None
+    # The playbook the score read. A score worked out before any playbook was approved
+    # had none to keep: the approved one is read, so a flag spotted since counts (D4).
+    playbook = (
+        _version(db, org, current.playbook_version_id)
+        if current.playbook_version_id
+        else current_version(db, org, ConfigKind.PLAYBOOK)
+    )
+    # The likelihood model the score used, or tried and could not evaluate.
+    tried = (((current.factors or {}).get("likelihood") or {}).get("model") or {}).get("version_id")
+    kept_model = None
+    if tried:
+        model_version = _version(db, org, uuid.UUID(tried))
+        model = models.model_of(db, model_version)
+        kept_model = (model_version, model) if model is not None else None
     return score_submission(
         db,
         submission,
@@ -254,7 +296,15 @@ def rerun_kept(
         settings=settings,
         user=user,
         as_of=as_of,
+        playbook=playbook,
+        bind_model=kept_model,
     )
+
+
+def rescore_for_flags(db: Session, submission: Submission, user: User | None = None) -> None:
+    """Score again after a spotted flag was recorded, confirmed or dismissed (`m5h-playbook`
+    calls this once per decision), under the versions the submission was scored under."""
+    rerun_kept(db, submission, user)
 
 
 # -- listeners ---------------------------------------------------------------------------

@@ -382,6 +382,8 @@ def adjust(
         raise Refused("Endorsements are changed while the submission is in review")
     if line.value not in (submission.lines or []):
         raise Refused(f"{line_label(line.value)} is not requested on this submission")
+    if line.value in submission.dropped:
+        raise Refused(f"{line_label(line.value)} was dropped: restore it first")
     code = code.strip()
     endorsement = db.scalar(
         select(Endorsement).where(
@@ -449,7 +451,8 @@ def selected_set(db: Session, submission: Submission) -> dict[str, list[str]]:
     return {
         line: sorted(codes, key=code_order)
         for line, codes in sorted(result.items())
-        if line in (submission.lines or [])
+        # A dropped line leaves the endorsement set and the hand-off (DP10, m5c-triage).
+        if line in (submission.lines or []) and line not in submission.dropped
     }
 
 
