@@ -12,7 +12,6 @@ from typing import Any
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
-    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -29,12 +28,12 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.enums import (
     ApprovalDecision,
     BindModelKind,
+    ClassTableSource,
     ConfigKind,
     CustomFieldOrigin,
     CustomFieldScope,
     CustomFieldStatus,
     CustomFieldType,
-    ClassTableSource,
     Decision,
     ExposureMeasure,
     FactorKind,

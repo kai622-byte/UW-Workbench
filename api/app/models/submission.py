@@ -29,13 +29,13 @@ from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, deferred, mapped_column, relationship
 
 from app.enums import (
+    BusinessUse,
     ConstructionType,
     DocumentType,
     EmailKind,
     EmailLinkRole,
     EmailSource,
     EmailStatus,
-    BusinessUse,
     ExposureMeasure,
     ExposurePeriodKind,
     ExtractionSlot,
@@ -653,9 +653,7 @@ class VehicleGroup(Base, IdMixin, TenantMixin, TimestampMixin, RemovalMixin):
     # Exposure research 6.1: the first two for trucks, tractors and trailers only. All
     # four may be empty. Labels only: no bureau codes, weights or distances.
     unit: Mapped[VehicleUnit | None] = mapped_column(text_enum(VehicleUnit, "vehicle_unit"))
-    business_use: Mapped[BusinessUse | None] = mapped_column(
-        text_enum(BusinessUse, "business_use")
-    )
+    business_use: Mapped[BusinessUse | None] = mapped_column(text_enum(BusinessUse, "business_use"))
     garaging_state: Mapped[str | None] = mapped_column(String(2))
     # The group's vehicles at cost new or stated amount, as given.
     total_value: Mapped[Decimal | None] = mapped_column(Numeric(16, 2))

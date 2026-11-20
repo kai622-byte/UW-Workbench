@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
@@ -31,7 +31,21 @@ ConstructionType = Literal[
     "modified_fire_resistive",
     "fire_resistive",
 ]
-ExposureBasis = Literal["payroll", "sales", "area"]
+# Exposure research 6.1: what an exposure row counts. The last two only for earlier years.
+Measure = Literal[
+    "payroll", "sales", "area", "subcontracted_cost", "admissions", "units", "each",
+    "operating_expenditures", "employees", "drivers", "cost_of_hire", "miles",
+    "power_units", "insured_value",
+]  # fmt: skip
+PeriodKind = Literal["estimated", "audited", "not_stated"]
+VehicleUnit = Literal["truck", "tractor", "trailer"]
+BusinessUse = Literal["service", "retail", "commercial"]
+UnderlyingLine = Literal[
+    "general_liability", "commercial_auto", "employers_liability", "excess", "other"
+]
+Relation = Literal[
+    "first_named", "subsidiary", "affiliate", "parent", "joint_venture", "trading_name", "other"
+]
 LossStatus = Literal["open", "closed", "reopened"]
 
 
@@ -60,6 +74,17 @@ class Producer(Model):
     name: str
     email: str
     phone: str
+    # The office the producer works from (generator 0.6.0).
+    office_id: UUID | None = None
+
+
+class BrokerOffice(Model):
+    """One office of a broker (depth contract 4.2), between the broker and its producers."""
+
+    id: UUID
+    name: str
+    city: str
+    state: str
 
 
 class Broker(Model):
@@ -69,6 +94,9 @@ class Broker(Model):
     address: Address
     email_domain: str
     producers: list[Producer]
+    # A wholesaler places a retailer's clients (whole-path 10.3, B4; generator 0.6.0).
+    kind: Literal["retailer", "wholesaler"] = "retailer"
+    offices: list[BrokerOffice] = []
 
 
 class Insured(Model):
@@ -100,6 +128,8 @@ class Building(Model):
     building_value: Decimal
     contents_value: Decimal
     business_income_value: Decimal
+    # The year the roof was laid or last replaced; None when the statement gives none.
+    roof_year: int | None = None
 
 
 class Location(Model):
@@ -110,11 +140,67 @@ class Location(Model):
     buildings: list[Building]
 
 
-class LiabilityExposure(Model):
-    class_code: str  # illustrative in-house code, not a bureau classification
-    class_description: str
-    exposure_basis: ExposureBasis
-    exposure_amount: Decimal
+class Exposure(Model):
+    """One measure of one line for the term asked for (exposure research 6.2). Class codes
+    are our own (GL-nnnn, WC-nnnn), never a bureau's."""
+
+    line: Line
+    class_code: str | None = None
+    class_description: str | None = None
+    state: str | None = None
+    location_number: int | None = None
+    measure: Measure
+    unit_label: str | None = None  # for "each" only
+    amount: Decimal | None = None  # None when the application leaves it blank
+
+
+class ExposurePeriod(Model):
+    """One measure of one line in an earlier policy year, as a total for the line."""
+
+    line: Line
+    measure: Measure
+    period_start: date
+    period_end: date
+    amount: Decimal
+    kind: PeriodKind
+
+
+class Vehicle(Model):
+    """One vehicle on a schedule of vehicles: its identification number and model year,
+    and what places it in a group (type, size, unit)."""
+
+    vin: str  # 17 characters, with a valid check digit unless planted otherwise
+    model_year: int
+    vehicle_type: VehicleType
+    truck_size: TruckSize | None = None
+    unit: VehicleUnit | None = None
+
+
+class UnderlyingPolicy(Model):
+    """One policy under the excess asked for. Its premium exactly as the submission reports
+    it; None when not given."""
+
+    line: UnderlyingLine
+    description: str | None = None
+    carrier: str
+    period_start: date
+    period_end: date
+    limit_each: Decimal
+    limit_aggregate: Decimal | None = None
+    premium: Decimal | None = None
+
+
+class NamedInsured(Model):
+    """An organisation the submission asks to cover. The first is the insured."""
+
+    name: str
+    relation: Relation
+    relation_note: str | None = None
+    operations: str | None = None
+    state: str | None = None
+    tax_id: str | None = None
+    # The name of the named insured it sits under; None for the first named insured.
+    under: str | None = None
 
 
 class Loss(Model):
@@ -159,6 +245,7 @@ class WorkersCompensationCoverage(Model):
 class ExcessCoverage(Model):
     governing_state: str
     limit: Decimal
+    attachment_point: Decimal | None = None
 
 
 class RequestedCoverage(Model):
@@ -176,6 +263,12 @@ class VehicleGroup(Model):
     truck_size: TruckSize | None
     radius: Radius
     count: int
+    # Exposure research 6.1 (generator 0.6.0): unit and use for trucks, tractors and
+    # trailers only; the garaging state and the group's total value as given.
+    unit: VehicleUnit | None = None
+    business_use: BusinessUse | None = None
+    garaging_state: str | None = None
+    total_value: Decimal | None = None
 
 
 class LossPeriod(Model):
@@ -185,6 +278,8 @@ class LossPeriod(Model):
     period_start: date
     period_end: date
     carrier: str
+    # The date the loss run values its claims at (generator 0.6.0).
+    valuation_date: date | None = None
 
 
 class Email(Model):
@@ -209,20 +304,88 @@ class Submission(Model):
     email: Email
     requested_coverage: RequestedCoverage
     locations: list[Location]
-    liability_exposures: list[LiabilityExposure]
+    # Every line's measures for the term (was `liability_exposures`, general liability only).
+    exposures: list[Exposure]
     losses: list[Loss]
     vehicle_groups: list[VehicleGroup] = []
     loss_periods: list[LossPeriod] = []
+    # Generator 0.6.0 (depth contract section 8).
+    office_id: UUID | None = None
+    retail_broker_id: UUID | None = None  # the retailer, on a wholesaler's submission
+    exposure_periods: list[ExposurePeriod] = []
+    vehicles: list[Vehicle] = []  # a schedule of vehicles, on commercial auto
+    underlying: list[UnderlyingPolicy] = []  # on every excess submission
+    named_insureds: list[NamedInsured] = []  # the first is the insured
+    # Whether the package carries a schedule of named insureds (a third of submissions).
+    named_insured_schedule: bool = False
     # What clearance should find (contract, m2a-clearance): a renewal of a bound history
     # submission, or the same insured as another open submission, from the same broker
     # (a duplicate) or another (a competing broker).
-    planted: Literal["renewal", "duplicate", "competing_broker"] | None = None
+    planted: (
+        Literal[
+            "renewal",
+            "duplicate",
+            "competing_broker",
+            # Generator 0.6.0: a second wholesaler for the same retailer, and one for a
+            # different retailer (B4); a named insured close to a sanctions entry (DP6).
+            "second_wholesaler",
+            "other_retailer",
+            "sanctions_near_match",
+        ]
+        | None
+    ) = None
     planted_with: UUID | None = None
     # What a playbook "look for" should find (generator 0.6.0): the claim number whose
     # description was planted, and the locator of the passage in
     # synth/uw_synth/inputs/playbook_key.py.
     planted_claim: str | None = None
     planted_claim_passage: str | None = None
+
+
+class SanctionsEntry(Model):
+    """One name on the synthetic sanctions stand-in list (depth contract DP6). Invented."""
+
+    name: str
+    country: str
+    program: str  # an invented programme label, not a real list's
+    listed_on: date
+
+
+class FactorRow(Model):
+    """One row of the synthetic development and trend factor table (depth contract DP13):
+    labelled synthetic, never a premium."""
+
+    line: Line
+    kind: Literal["development", "loss_trend", "exposure_trend"]
+    maturity_months: int | None = None  # development
+    measure: Measure | None = None  # exposure trend, money measures only
+    factor: Decimal | None = None  # development
+    annual_rate: Decimal | None = None  # trend
+
+
+class ClassRow(Model):
+    """One of our own classes (exposure research section 5): never a bureau's code."""
+
+    line: Line
+    code: str
+    description: str
+    measure: Measure
+    group: str
+    hazard_group: str | None = None  # workers compensation only
+
+
+class OutcomeRow(Model):
+    """One row of the outcome import in the workbench's own layout (depth contract DP8),
+    for the closed history."""
+
+    reference: str
+    insured_name: str
+    effective_date: date
+    kind: Literal["quoted", "bound", "lost", "withdrawn", "declined", "indicated"]
+    occurred_on: date
+    occurred_at: time | None = None
+    premium: Decimal | None = None
+    line_premiums: dict[str, Decimal] = {}
 
 
 class ClosedSubmission(Model):
@@ -245,6 +408,9 @@ class ClosedSubmission(Model):
     requested_coverage: RequestedCoverage = RequestedCoverage()
     locations: list[Location] = []
     vehicle_groups: list[VehicleGroup] = []
+    # Times of day for the seeded events (generator 0.6.0): received and quoted.
+    received_at: datetime | None = None
+    quoted_at: datetime | None = None
 
 
 class Dataset(Model):
@@ -256,3 +422,9 @@ class Dataset(Model):
     submissions: list[Submission]
     # About 600 closed submissions over the 36 months before `as_of` (synthetic).
     history: list[ClosedSubmission] = []
+    # Generator 0.6.0 (depth contract section 8): our own class tables, the synthetic
+    # factor table, the sanctions stand-in list and the outcome import of the history.
+    class_rows: list[ClassRow] = []
+    factor_rows: list[FactorRow] = []
+    sanctions: list[SanctionsEntry] = []
+    outcome_import: list[OutcomeRow] = []

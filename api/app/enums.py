@@ -118,7 +118,9 @@ MEASURE_KINDS: dict[ExposureMeasure, MeasureKind] = {
 }
 # The measures a term's exposure row may take; the last two are for earlier years only.
 TERM_MEASURES: tuple[ExposureMeasure, ...] = tuple(
-    m for m in ExposureMeasure if m not in (ExposureMeasure.POWER_UNITS, ExposureMeasure.INSURED_VALUE)
+    m
+    for m in ExposureMeasure
+    if m not in (ExposureMeasure.POWER_UNITS, ExposureMeasure.INSURED_VALUE)
 )
 
 
