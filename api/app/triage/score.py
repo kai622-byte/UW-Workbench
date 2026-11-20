@@ -18,9 +18,13 @@ the table or the settings does not rewrite it.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal
+from functools import partial
 from typing import Any
 
 from sqlalchemy import select, update
@@ -48,13 +52,37 @@ from app.models import (
     Score,
     Submission,
 )
-from app.rules.industry import MISSING_WORDS, Industry, industry_of
+from app.rules.industry import MISSING_WORDS, Industry, Missing, industry_of
 from app.rules.values import LINE_LABELS, Reader, Subject
 from app.rules.vocabulary import Vocabulary, vocabulary
 from app.rules.wording import OUTCOME_WORDS, outcome_label, word_rule
 from app.triage import hit_ratio as hr
 from app.triage import profitability
 from app.triage.settings import Settings
+
+# What a version holds, read once while many submissions are scored at once (a replay):
+# its rules, passages, notes and vocabulary, and the profitability table.
+_CACHE: ContextVar[dict[Any, Any] | None] = ContextVar("triage_cache", default=None)
+
+
+@contextmanager
+def caching() -> Iterator[None]:
+    """Keep what a version holds for the duration of the block (a replay)."""
+    token = _CACHE.set({})
+    try:
+        yield
+    finally:
+        _CACHE.reset(token)
+
+
+def _cached(key: Any, make: Callable[[], Any]) -> Any:
+    found = _CACHE.get()
+    if found is None:
+        return make()
+    if key not in found:
+        found[key] = make()
+    return found[key]
+
 
 APPETITE_START = Decimal(50)
 SCORED_RULES = (RuleOutcome.PREFER, RuleOutcome.FLAG, RuleOutcome.DECLINE)
@@ -199,28 +227,20 @@ def work_out_from(
     memory (a replay). Writes nothing."""
     as_of = as_of or clock.today(db, submission.organisation_id)
     org = submission.organisation_id
-    vocab = vocabulary(db, submission.organisation_id, version)
+    vocab = _cached(("vocab", version.id), lambda: vocabulary(db, org, version))
     reader = Reader(db, submission, version)
-    industry = industry_of(db, submission, version)
+    # The industry type follows from the SIC code under the version: read once per pair.
+    industry: Industry | Missing = _cached(
+        ("industry", version.id, submission.insured.sic_code),
+        lambda: industry_of(db, submission, version),
+    )
     # A line a person dropped (DP10) stays on the file but leaves the tier, the score and
     # the missing list: its rule results, profitability and governing state are not read.
     dropped = submission.dropped
     lines = [Line(x) for x in submission.lines if x not in dropped]
-    rules = {
-        r.id: r
-        for r in db.scalars(
-            select(Rule).where(Rule.version_id == version.id, Rule.organisation_id == org)
-        )
-    }
+    rules = _rules_of(db, org, version.id)
     results = list(results)
-    passages = {
-        p.id: p
-        for p in db.scalars(
-            select(GuidePassage).where(
-                GuidePassage.version_id == version.id, GuidePassage.organisation_id == org
-            )
-        )
-    }
+    passages = _passages_of(db, org, version.id)
     results.sort(key=lambda r: rules[r.rule_id].ordinal)
 
     def passage_of(rule: Rule) -> dict[str, Any] | None:
@@ -356,7 +376,7 @@ def work_out_from(
         appetite_why = "no appetite rule could be evaluated"
 
     # -- profitability, per line ----------------------------------------------------------
-    load = profitability.current_load(db, submission.organisation_id)
+    load = _cached(("load", org), lambda: profitability.current_load(db, org))
     line_rows: list[dict[str, Any]] = []
     profitable: list[tuple[Decimal, str]] = []
     reads: list[tuple[str, uuid.UUID, str]] = []
@@ -377,7 +397,10 @@ def work_out_from(
         elif load is None:
             why = "no profitability table loaded"
         else:
-            row = profitability.lookup(db, load, line, state, industry.key)
+            row = _cached(
+                ("profitability", load.id, line, state, industry.key),
+                partial(profitability.lookup, db, load, line, state, industry.key),
+            )
             if row is None:
                 why = "no tier"
             elif row.tier not in settings.tier_points:
@@ -605,18 +628,21 @@ def work_out_from(
     for fact in facts.values():
         status = str(fact.get("status") or "proposed")
         status_counts[status] = status_counts.get(status, 0) + 1
-    notes = [
-        {"text": n.text, "passage": passage_of_note(passages, n)}
-        for n in db.scalars(
-            select(GuideNote)
-            .where(
-                GuideNote.version_id == version.id,
-                GuideNote.organisation_id == org,
-                GuideNote.decision == Decision.CONFIRMED,
+    confirmed_notes = _cached(
+        ("notes", version.id),
+        lambda: list(
+            db.scalars(
+                select(GuideNote)
+                .where(
+                    GuideNote.version_id == version.id,
+                    GuideNote.organisation_id == org,
+                    GuideNote.decision == Decision.CONFIRMED,
+                )
+                .order_by(GuideNote.created_at)
             )
-            .order_by(GuideNote.created_at)
-        )
-    ]
+        ),
+    )
+    notes = [{"text": n.text, "passage": passage_of_note(passages, n)} for n in confirmed_notes]
     reads += [(f["subject_type"], uuid.UUID(f["subject_id"]), f["field"]) for f in facts.values()]
     # The values triage watches although no rule result lists them (`run._relevant`).
     reads += [
@@ -852,6 +878,36 @@ def _records(
     return out
 
 
+def _rules_of(db: Session, org: uuid.UUID, version_id: uuid.UUID) -> dict[uuid.UUID, Rule]:
+    def read() -> dict[uuid.UUID, Rule]:
+        return {
+            r.id: r
+            for r in db.scalars(
+                select(Rule).where(Rule.version_id == version_id, Rule.organisation_id == org)
+            )
+        }
+
+    found: dict[uuid.UUID, Rule] = _cached(("rules", version_id), read)
+    return found
+
+
+def _passages_of(
+    db: Session, org: uuid.UUID, version_id: uuid.UUID
+) -> dict[uuid.UUID, GuidePassage]:
+    def read() -> dict[uuid.UUID, GuidePassage]:
+        return {
+            p.id: p
+            for p in db.scalars(
+                select(GuidePassage).where(
+                    GuidePassage.version_id == version_id, GuidePassage.organisation_id == org
+                )
+            )
+        }
+
+    found: dict[uuid.UUID, GuidePassage] = _cached(("passages", version_id), read)
+    return found
+
+
 def _signature(rule: Rule) -> str:
     """Two passages holding the same rule (the same record, line, conditions and
     outcome) count it once (contract section 6, the owner, 19 November 2026)."""
@@ -880,20 +936,8 @@ def _playbook_flags(
         return []
     org = submission.organisation_id
     version = playbook.version
-    rules = {
-        r.id: r
-        for r in db.scalars(
-            select(Rule).where(Rule.version_id == version.id, Rule.organisation_id == org)
-        )
-    }
-    passages = {
-        p.id: p
-        for p in db.scalars(
-            select(GuidePassage).where(
-                GuidePassage.version_id == version.id, GuidePassage.organisation_id == org
-            )
-        )
-    }
+    rules = _rules_of(db, org, version.id)
+    passages = _passages_of(db, org, version.id)
     by_passage: dict[str, dict[str, Any]] = {}
 
     def entry_for(passage_id: uuid.UUID | None, fallback: str) -> dict[str, Any]:

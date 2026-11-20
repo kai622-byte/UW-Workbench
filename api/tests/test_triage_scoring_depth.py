@@ -618,3 +618,14 @@ def test_the_book_read_once_gives_the_same_counts_as_the_database(db: Session) -
             assert hr.counts_by(db, organisation.id, day, by, version.id) == counts, (day, by)
         for day, counts in brokers.items():
             assert hr.counts_by_broker(db, organisation.id, day) == counts
+
+
+def test_the_tick_writes_the_weekly_memo_once(db: Session) -> None:
+    """In the tick the work runs on its own session; a caller holding its own transaction
+    (as here) gets it done inside that transaction."""
+    from app.models import Organisation
+    from app.triage import memo
+
+    organisation = db.scalars(select(Organisation)).one()
+    assert memo.weekly_job(db, organisation, date(2026, 11, 23)) == {"memo": 1, "replays": 2}
+    assert memo.weekly_job(db, organisation, date(2026, 11, 25)) == {"memo": 0, "replays": 0}

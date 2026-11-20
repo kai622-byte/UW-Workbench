@@ -151,22 +151,29 @@ def rules_results(db: Session, submission: Submission, version: ConfigVersion) -
     """Run a version's rules on a submission in memory, as the evaluator runs them. An
     approved version runs its confirmed rules; a version not yet approved runs every
     rule not rejected, so a draft can be seen before each rule is decided."""
-    vocab = vocabulary(db, submission.organisation_id, version)
+    vocab = scoring._cached(
+        ("vocab", version.id), lambda: vocabulary(db, submission.organisation_id, version)
+    )
     reader = Reader(db, submission, version if version.kind == ConfigKind.APPETITE_RULES else None)
     decided = (
         [Decision.CONFIRMED]
         if version.status in RUNNABLE
         else [Decision.CONFIRMED, Decision.UNDECIDED]
     )
-    rules = db.scalars(
-        select(Rule)
-        .where(
-            Rule.version_id == version.id,
-            Rule.organisation_id == version.organisation_id,
-            Rule.decision.in_(decided),
-        )
-        .order_by(Rule.ordinal)
-    ).all()
+    rules = scoring._cached(
+        ("run-rules", version.id),
+        lambda: list(
+            db.scalars(
+                select(Rule)
+                .where(
+                    Rule.version_id == version.id,
+                    Rule.organisation_id == version.organisation_id,
+                    Rule.decision.in_(decided),
+                )
+                .order_by(Rule.ordinal)
+            )
+        ),
+    )
     found = []
     for rule in rules:
         outcome = run_rule(rule, reader, vocab)
@@ -245,19 +252,28 @@ def _rank(rows: list[dict[str, Any]]) -> dict[str, int]:
 
 
 def _outcome_of(db: Session, submission: Submission) -> str:
-    kinds = set(
-        db.scalars(
-            select(Outcome.kind).where(
-                Outcome.organisation_id == submission.organisation_id,
-                Outcome.submission_id == submission.id,
-            )
-        )
-    )
+    """What became of a closed submission: bound, quoted and not bound, or its stage.
+    Within a replay the outcomes are read once for every submission (`_outcome_kinds`)."""
+    kinds = scoring._cached(
+        ("outcomes", submission.organisation_id),
+        lambda: _outcome_kinds(db, submission.organisation_id),
+    ).get(submission.id, set())
     if OutcomeKind.BOUND in kinds:
         return "bound"
     if OutcomeKind.QUOTED in kinds:
         return "quoted, not bound"
     return str(submission.stage)
+
+
+def _outcome_kinds(db: Session, organisation_id: uuid.UUID) -> dict[uuid.UUID, set[Any]]:
+    found: dict[uuid.UUID, set[Any]] = {}
+    for sid, kind in db.execute(
+        select(Outcome.submission_id, Outcome.kind).where(
+            Outcome.organisation_id == organisation_id
+        )
+    ):
+        found.setdefault(sid, set()).add(kind)
+    return found
 
 
 def _scope(db: Session, organisation_id: uuid.UUID, scope: ReplayScope) -> list[Submission]:
@@ -310,7 +326,7 @@ def execute(db: Session, run: ReplayRun) -> ReplayRun:
     today = clock.today(db, org)
     # The weekly replay of today's own versions: one working out serves both sides.
     same = _ids(chosen) == _ids(baseline)
-    with hr.reading(db, org):
+    with hr.reading(db, org), scoring.caching():
         rows = _rows(db, run, chosen, baseline, today, same)
     _keep(db, run, rows)
     return run

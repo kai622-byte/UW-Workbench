@@ -13,12 +13,15 @@ anything. Each adds one line to the brief of the people who keep the configurati
 
 from __future__ import annotations
 
+import logging
+import threading
 import uuid
 from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import Engine, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.auth.permissions import Permission, has_permission
@@ -37,6 +40,8 @@ from app.models import (
 )
 from app.rules.loader import current_version
 from app.triage import replay, run
+
+log = logging.getLogger(__name__)
 
 LEVEL_WORDS = {
     "low": "Low",
@@ -289,6 +294,44 @@ def weekly(db: Session, organisation: Organisation, as_of: date) -> dict[str, An
         "submissions). It changes no point and no weight.",
     )
     return {"memo": 1, "replays": 2}
+
+
+def weekly_job(db: Session, organisation: Organisation, as_of: date) -> dict[str, Any]:
+    """The tick's weekly job (one line in `JOBS`). The replays take seconds, and the tick
+    also runs inside the request that moves "today" forward, so the work runs on its own
+    session in a thread of its own, and the answer does not wait for it. A caller whose
+    session holds its own connection (a transaction it decides on) gets it done inside
+    that transaction instead. Safe to run again: a week with a memo does nothing."""
+    if db.scalar(
+        select(CalibrationMemo.id).where(
+            CalibrationMemo.organisation_id == organisation.id,
+            CalibrationMemo.for_week == _monday(as_of),
+        )
+    ):
+        return {"memo": 0, "replays": 0}
+    if not isinstance(db.get_bind(), Engine):
+        return weekly(db, organisation, as_of)
+    # Not a daemon: the tick command waits for it before it exits.
+    threading.Thread(
+        target=_weekly_in_new_session, args=(organisation.id, as_of), daemon=False
+    ).start()
+    return {"started": 1}
+
+
+def _weekly_in_new_session(organisation_id: uuid.UUID, as_of: date) -> None:
+    from app.db import get_sessionmaker
+
+    with get_sessionmaker()() as db:
+        try:
+            organisation = db.get(Organisation, organisation_id)
+            if organisation is not None:
+                weekly(db, organisation, as_of)
+                db.commit()
+        except IntegrityError:
+            db.rollback()  # another run wrote this week's memo first
+        except Exception:
+            log.exception("the weekly replay and calibration memo failed for %s", as_of)
+            db.rollback()
 
 
 def latest_memo(db: Session, organisation_id: uuid.UUID) -> CalibrationMemo | None:
