@@ -8,6 +8,7 @@ as evidence for a value is the text the check finds in the cell.
 from __future__ import annotations
 
 import io
+import zipfile
 from datetime import date, datetime, time
 from typing import Any
 
@@ -16,8 +17,32 @@ from openpyxl.utils import get_column_letter
 from openpyxl.workbook import Workbook
 from openpyxl.worksheet.worksheet import Worksheet
 
+# A workbook is a zip of XML parts, and openpyxl holds every cell in memory. Its size
+# unpacked, not the bytes received, is what a crafted file can make huge.
+MAX_UNPACKED_BYTES = 100 * 1024 * 1024
+
+
+class WorkbookTooLarge(ValueError):
+    pass
+
+
+def check_unpacked_size(data: bytes) -> None:
+    """Refuse a workbook whose parts unpack to more than MAX_UNPACKED_BYTES. The sizes
+    the zip declares are binding: reading a part never yields more than it declares."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            unpacked = sum(info.file_size for info in archive.infolist())
+    except zipfile.BadZipFile as exc:
+        raise ValueError(f"not a workbook: {exc}") from None
+    if unpacked > MAX_UNPACKED_BYTES:
+        raise WorkbookTooLarge(
+            f"the workbook unpacks to {unpacked // (1024 * 1024)} MB, "
+            f"over the {MAX_UNPACKED_BYTES // (1024 * 1024)} MB that can be read"
+        )
+
 
 def open_workbook(data: bytes) -> Workbook:
+    check_unpacked_size(data)
     # data_only: the values a person sees, not the formulas behind them.
     return load_workbook(io.BytesIO(data), data_only=True)
 

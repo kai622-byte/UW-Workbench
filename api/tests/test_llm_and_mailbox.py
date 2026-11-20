@@ -245,6 +245,34 @@ def test_a_failed_check_is_recorded_with_its_reason(db: Session) -> None:
     assert status.error == "MailboxError: Microsoft Graph answered 401: token expired"
 
 
+def test_one_message_that_cannot_be_taken_in_does_not_stop_the_rest(
+    tmp_path: Path,
+    inbox: Inbox,
+    model: AnswerKeyModel,
+    db: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rendered = inbox.standard
+    (tmp_path / "a-broken.eml").write_bytes(b"From: x@broker.example\nSubject: s\n\nbody\n")
+    (tmp_path / rendered.filename).write_bytes(rendered.data)
+    receive = pipeline.receive_email
+
+    def fails_on_the_broken_one(db: Session, organisation_id, raw: bytes, *args, **kwargs):  # type: ignore[no-untyped-def]
+        if raw.startswith(b"From: x@broker.example"):
+            raise RuntimeError("something no one expected")
+        return receive(db, organisation_id, raw, *args, **kwargs)
+
+    monkeypatch.setattr(pipeline, "receive_email", fails_on_the_broken_one)
+    assert _check(db, DirectoryMailbox(tmp_path)) == 1
+    # The good one came in and was worked; the broken one waits in the inbox.
+    assert db.scalars(select(InboundEmail)).one().status == EmailStatus.PROCESSED
+    assert (tmp_path / "a-broken.eml").exists()
+    assert [p.name for p in (tmp_path / "processed").iterdir()] == [rendered.filename]
+    status = db.scalars(select(MailboxStatus)).one()
+    assert status.taken == 1
+    assert status.error == "1 message(s) could not be taken in and were left in the inbox"
+
+
 def test_an_empty_or_missing_mailbox_folder_is_not_an_error(tmp_path: Path) -> None:
     assert list(DirectoryMailbox(tmp_path / "nowhere").fetch()) == []
 

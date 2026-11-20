@@ -20,6 +20,7 @@ import re
 import uuid
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Literal
 
@@ -61,10 +62,6 @@ def _squash(text: str) -> str:
     return re.sub(r"\s+", "", text).lower()
 
 
-def _digits(text: str) -> str:
-    return re.sub(r"\D", "", text)
-
-
 class _Evidence:
     """Looks up quoted evidence in a document's pages or cells."""
 
@@ -73,9 +70,12 @@ class _Evidence:
         self._pages = (
             {page.number: _squash(page.text) for page in document.pages} if document else {}
         )
-        self._workbook = (
-            sheets.open_workbook(document.data) if document and document.is_spreadsheet else None
-        )
+        self._workbook = None
+        if document and document.is_spreadsheet:
+            try:
+                self._workbook = sheets.open_workbook(document.data)
+            except ValueError:  # unreadable or too large: no cell can be found in it
+                self._workbook = None
 
     def verify(self, value: ExtractedValue) -> Evidence:
         quote = (value.quote or "").strip()
@@ -99,9 +99,62 @@ class _Evidence:
         return Evidence.VERIFIED if _squash(quote) in page else Evidence.NOT_FOUND
 
 
-def _quote_shows_number(value: Decimal | int, quote: str) -> bool:
-    whole = _digits(str(int(Decimal(value))))
-    return whole in _digits(quote)
+# A number as a document prints it: "$1,250,000.00", "(5,000)", "15%", "2.5M".
+_NUMBER = re.compile(
+    r"(?P<number>\d[\d,]*(?:\.\d+)?)\s*(?P<unit>%|k|mm|m|million|thousand)?(?![a-z])",
+    re.IGNORECASE,
+)
+_SCALE = {"k": 1000, "thousand": 1000, "m": 10**6, "mm": 10**6, "million": 10**6}
+
+# A date as a document prints it: 2026-03-01, 3/1/2026, 3/1/26, 1-Mar-2026,
+# March 1, 2026 and 1 March 2026.
+_DATE = re.compile(
+    r"\d{4}-\d{1,2}-\d{1,2}|\d{1,2}/\d{1,2}/\d{2,4}|\d{1,2}-[a-z]{3}-\d{2,4}"
+    r"|[a-z]{3,9}\.?\s+\d{1,2},?\s+\d{4}|\d{1,2}\s+[a-z]{3,9}\.?,?\s+\d{4}",
+    re.IGNORECASE,
+)
+_DATE_FORMATS = (
+    "%Y-%m-%d", "%m/%d/%Y", "%m/%d/%y", "%d-%b-%Y", "%d-%b-%y",
+    "%B %d %Y", "%b %d %Y", "%d %B %Y", "%d %b %Y",
+)  # fmt: skip
+
+
+def _numbers_in(quote: str) -> set[Decimal]:
+    """Every number the quote shows, as printed and as its unit scales it."""
+    found: set[Decimal] = set()
+    for match in _NUMBER.finditer(quote):
+        number = Decimal(match["number"].replace(",", ""))
+        found.add(number)
+        unit = (match["unit"] or "").lower()
+        if unit == "%":
+            found.add(number / 100)
+        elif unit:
+            found.add(number * _SCALE[unit])
+    return found
+
+
+def _dates_in(quote: str) -> set[date]:
+    found: set[date] = set()
+    for match in _DATE.finditer(quote):
+        text = " ".join(match[0].replace(".", "").replace(",", " ").split())
+        for pattern in _DATE_FORMATS:
+            try:
+                found.add(datetime.strptime(text, pattern).date())
+                break
+            except ValueError:
+                continue
+    return found
+
+
+def _quote_shows(kind: str, value: Any, quote: str) -> bool | None:
+    """Whether the quote shows this value: a number the quote prints must equal it, not
+    merely share its digits, and so must a date. None for the types a quote cannot be
+    compared with by code (text, yes or no, a choice), which a person reads."""
+    if kind in ("money", "number", "integer"):
+        return abs(Decimal(value)) in {abs(n) for n in _numbers_in(quote)}
+    if kind == "date":
+        return value in _dates_in(quote)
+    return None
 
 
 def check_result(
@@ -172,10 +225,9 @@ def check_result(
         elif found == Evidence.UNEVIDENCED:
             flags.append("The provider gave no page, cell or quote for this value")
             confidence = min(confidence, DEFAULT_CONFIDENCE)
-        elif path.spec.type in ("money", "number", "integer") and not _quote_shows_number(
-            value, raw.quote or ""
-        ):
-            flags.append(f"The quoted text {raw.quote!r} does not show this number")
+        elif _quote_shows(path.spec.type, value, raw.quote or "") is False:
+            what = "date" if path.spec.type == "date" else "number"
+            flags.append(f"The quoted text {raw.quote!r} does not show this {what}")
             confidence = min(confidence, UNFOUND_CONFIDENCE)
             findings.append(
                 Finding(

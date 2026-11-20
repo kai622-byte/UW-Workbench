@@ -31,10 +31,25 @@ from app.models import MailboxStatus, Organisation
 log = logging.getLogger(__name__)
 
 
+class NotTakenIn(Exception):
+    """Some messages could not be taken in. The others were; these stay in the inbox."""
+
+    def __init__(self, new: list[uuid.UUID], failed: list[str]) -> None:
+        self.new = new
+        self.failed = failed
+        super().__init__(
+            f"{len(failed)} message(s) could not be taken in and were left in the inbox"
+        )
+
+
 def poll_once(db: Session, mailbox: Mailbox, organisation: Organisation) -> list[uuid.UUID]:
     """Store every waiting message unchanged and take it out of the mailbox's inbox.
-    Returns the ids of the emails that were new; working them is the caller's step."""
+    Returns the ids of the emails that were new; working them is the caller's step.
+
+    A message that cannot be stored does not stop the ones behind it: it is left in the
+    inbox, unacknowledged, and `NotTakenIn` is raised at the end, after the others."""
     new: list[uuid.UUID] = []
+    failed: list[str] = []
     for message in mailbox.fetch():
         try:
             email, created = pipeline.receive_email(
@@ -44,12 +59,19 @@ def poll_once(db: Session, mailbox: Mailbox, organisation: Organisation) -> list
             log.warning("skipping %s: not an email", message.key)
             mailbox.acknowledge(message)
             continue
+        except Exception:
+            db.rollback()
+            log.exception("could not take in %s; it stays in the inbox", message.key)
+            failed.append(message.key)
+            continue
         if created:
             new.append(email.id)
         # Committed before it is acknowledged: a crash in between fetches the message
         # again, and the same bytes are never stored twice.
         db.commit()
         mailbox.acknowledge(message)
+    if failed:
+        raise NotTakenIn(new, failed)
     return new
 
 
@@ -114,6 +136,13 @@ def _check_locked(
         mailbox = mailbox or from_settings()
         address = mailbox.address
         new = poll_once(db, mailbox, organisation)
+    except NotTakenIn as exc:
+        # The rest came in: record the count and the problem, and work what came in.
+        new = exc.new
+        _record(db, organisation, address, len(new), str(exc))
+        for email_id in startup.unfinished(db):
+            work(email_id)
+        return len(new)
     except Exception as exc:
         db.rollback()
         _record(db, organisation, address, 0, f"{type(exc).__name__}: {exc}"[:1000])

@@ -8,9 +8,10 @@ import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from email import policy
-from email.message import EmailMessage
+from email.message import EmailMessage, MIMEPart
 from email.utils import getaddresses, parseaddr, parsedate_to_datetime
 from html import unescape
+from typing import Any
 
 
 @dataclass
@@ -49,11 +50,24 @@ def _ids(header: str | None) -> list[str]:
     return re.findall(r"<[^<>\s]+>", header or "")
 
 
+def _content(part: MIMEPart) -> Any:
+    """The part's content, or its raw bytes when the charset or encoding it declares
+    cannot be read (an unknown charset raises LookupError). A sender can write anything
+    there, and one bad part must not stop the whole email being taken in."""
+    try:
+        return part.get_content()
+    except (LookupError, ValueError):
+        payload = part.get_payload(decode=True)
+        return payload if isinstance(payload, bytes) else b""
+
+
 def _body(message: EmailMessage) -> str:
     part = message.get_body(preferencelist=("plain", "html"))
     if part is None:
         return ""
-    text = part.get_content()
+    text = _content(part)
+    if isinstance(text, bytes):
+        text = text.decode("utf-8", errors="replace")
     if not isinstance(text, str):
         return ""
     if part.get_content_subtype() == "html":
@@ -163,7 +177,7 @@ def parse_eml(raw: bytes) -> ParsedEmail:
 
     attachments = []
     for index, part in enumerate(message.iter_attachments(), start=1):
-        content = part.get_content()
+        content = _content(part)
         if isinstance(content, EmailMessage):
             data = content.as_bytes()
         elif isinstance(content, str):

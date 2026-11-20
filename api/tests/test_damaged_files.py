@@ -1,0 +1,73 @@
+"""A damaged or crafted file a sender attaches must not stop intake or exhaust memory."""
+
+from __future__ import annotations
+
+import io
+import zipfile
+
+import pytest
+from app.extraction import sheets
+from app.intake import emails, text
+
+
+def _workbook() -> bytes:
+    from openpyxl import Workbook
+
+    workbook = Workbook()
+    sheet = workbook.worksheets[0]
+    sheet.append(["Location", "Building value"])
+    sheet.append(["1 Main St", 1250000])
+    data = io.BytesIO()
+    workbook.save(data)
+    return data.getvalue()
+
+
+def test_a_workbook_that_unpacks_too_large_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    data = _workbook()
+    assert sheets.open_workbook(data).worksheets[0]["B2"].value == 1250000
+    monkeypatch.setattr(sheets, "MAX_UNPACKED_BYTES", 100)
+    with pytest.raises(sheets.WorkbookTooLarge):
+        sheets.open_workbook(data)
+    # The page text for a file that cannot be read is empty, not an error.
+    assert text.extract_pages("schedule.xlsx", "application/octet-stream", data) == []
+
+
+def test_the_size_counted_is_the_unpacked_size() -> None:
+    packed = io.BytesIO()
+    with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("xl/worksheets/sheet1.xml", b"0" * (sheets.MAX_UNPACKED_BYTES + 1))
+    assert len(packed.getvalue()) < 1024 * 1024
+    with pytest.raises(sheets.WorkbookTooLarge):
+        sheets.check_unpacked_size(packed.getvalue())
+
+
+def test_a_file_named_xlsx_that_is_not_a_workbook_gives_no_pages() -> None:
+    assert text.extract_pages("schedule.xlsx", "application/octet-stream", b"not a zip") == []
+    assert text.extract_pages("form.pdf", "application/pdf", b"%PDF-1.7 broken") == []
+
+
+BAD_CHARSET = b"""From: Broker <broker@harbourline.example>
+To: submissions@quillfeather.example
+Subject: New submission
+Date: Fri, 20 Nov 2026 09:00:00 +0000
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="b"
+
+--b
+Content-Type: text/plain; charset="x-nope"
+
+Please quote.
+--b
+Content-Type: text/plain; charset="x-nope"
+Content-Disposition: attachment; filename="notes.txt"
+
+Some notes.
+--b--
+"""
+
+
+def test_an_unknown_charset_is_read_as_bytes_not_an_error() -> None:
+    parsed = emails.parse_eml(BAD_CHARSET.replace(b"\n", b"\r\n"))
+    assert parsed.body == "Please quote."
+    assert [a.filename for a in parsed.attachments] == ["notes.txt"]
+    assert parsed.attachments[0].data.strip() == b"Some notes."
