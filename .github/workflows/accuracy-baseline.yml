@@ -16,6 +16,16 @@ on:
           app/extraction/registry.py (builtin, in-house, or a plugged-in one)
         default: builtin
         required: true
+      extraction:
+        description: Record the extraction test set (many model calls)
+        type: boolean
+        default: true
+      summaries:
+        description: >-
+          Record the two seeded summaries the summary test replays (two model calls),
+          after a change to the synthetic world or the summary prompt
+        type: boolean
+        default: false
 
 permissions:
   # To save the recorded responses to the branch.
@@ -33,9 +43,27 @@ jobs:
     if: vars.AZURE_CLIENT_ID != ''
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    # The summary test seeds a database, as CI's does.
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: workbench
+          POSTGRES_PASSWORD: workbench
+          POSTGRES_DB: workbench_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U workbench -d workbench_test"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 40
     env:
       AZURE_KEY_VAULT: ${{ vars.AZURE_KEY_VAULT }}
       PROVIDERS: ${{ inputs.providers }}
+      RECORD_EXTRACTION: ${{ inputs.extraction }}
+      RECORD_SUMMARIES: ${{ inputs.summaries }}
+      TEST_DATABASE_URL: postgresql+psycopg://workbench:workbench@localhost:5432/workbench_test
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v5
