@@ -8,4 +8,5 @@ The repository rules are in `AGENTS.md` above; they apply in full. This file add
 - **Conductor workspaces start from `main`.** Run `git fetch` and compare with `origin/main` before relying on what the working tree shows.
 - **Owner inputs to ask for, not invent:** at the start of the contract step, ask the owner to upload the invented appetite guide (PDF and Excel), its expected rules file, the industry types with their SIC codes, and the endorsement sets. Rating variables are not needed (plan section 2).
 - **Second-model review:** each lane's code is reviewed by Codex before the owner judges the link. If Codex is unavailable, say so; a fresh Claude session in another workspace is the weaker fallback.
+- **Review before each Codex round:** run `/review` on the lane diff and fix what it finds first, so Codex spends its round on what a first pass misses.
 - Screenshots for the owner go under `.context/` in the workspace and are shown inline in the final report.
