@@ -108,7 +108,10 @@ def _stale(db: Session, submission: Submission) -> bool:
 
 def refresh_stale(db: Session, organisation: Organisation, as_of: date) -> dict[str, Any]:
     """Score again, under the versions triaged under, each scored submission whose values
-    changed since its score. Safe to run again: a fresh score is no longer stale."""
+    changed since its score. Safe to run again: a fresh score is no longer stale. Not on
+    a Saturday or Sunday, which have no brief to say so in (DP16): Monday's tick does it."""
+    if as_of.weekday() >= 5:
+        return {"refreshed": 0, "not_a_working_day": 1}
     refreshed = 0
     for submission in db.scalars(
         select(Submission)

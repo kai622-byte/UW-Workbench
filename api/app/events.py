@@ -38,6 +38,7 @@ class Spec:
     subject_type: str | None = None
     subject_id: uuid.UUID | None = None
     measures: dict[str, Any] = field(default_factory=dict)
+    line: str | None = None  # the line the event is about, when it is one line's
 
 
 # The keys each kind's measures may carry; anything else in a Spec is dropped.
@@ -170,7 +171,9 @@ MAPPED: dict[str, Mapping] = {
     # Triage
     "triage.scored": _measured(EventKind.SCORED, state="state", value="value", tier="tier"),
     "submission.assigned": _measured(EventKind.ASSIGNED, to_user_id="to_user_id"),
-    "submission.line_dropped": EventKind.LINE_DROPPED,
+    "submission.line_dropped": lambda entry: [
+        Spec(EventKind.LINE_DROPPED, line=(entry.details or {}).get("line"))
+    ],
     # Review
     "submission.waiting_on_broker": _waiting(EventKind.WAITING_STARTED),
     "submission.broker_replied": _waiting(EventKind.WAITING_ENDED),
@@ -314,6 +317,7 @@ def write_for(db: Session, entry: ActivityEvent) -> list[Event]:
             subject_type=spec.subject_type or entry.subject_type,
             subject_id=spec.subject_id or entry.subject_id,
             measures={k: v for k, v in spec.measures.items() if k in allowed},
+            line=spec.line,
             activity_event_id=entry.id,
         )
         db.add(event)

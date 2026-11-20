@@ -291,52 +291,67 @@ function Board({ rows }: { rows: SubmissionListItem[] }) {
   );
 }
 
-/** Assign the chosen rows at once (`submission:assign`); each is logged as one assignment. */
+/** Assign the chosen rows at once (`submission:assign`); each is logged as one
+ * assignment, guarded by the version its row was drawn from. Rows that could not be
+ * assigned stay chosen, with the reason. */
 function BulkAssign({
   chosen,
   underwriters,
   onDone,
 }: {
-  chosen: string[];
+  chosen: SubmissionListItem[];
   underwriters: { id: string; name: string }[];
-  onDone: () => void;
+  onDone: (stillChosen: string[]) => void;
 }) {
   const queryClient = useQueryClient();
   const [to, setTo] = useState("");
   const assign = useMutation({
     mutationFn: async () => {
-      const failed: string[] = [];
-      for (const id of chosen) {
+      const failed: { id: string; reason: string }[] = [];
+      for (const row of chosen) {
         try {
-          await api.assign(id, to === "nobody" ? null : to);
+          await api.assignAtVersion(row.id, to === "nobody" ? null : to, row.version);
         } catch (error) {
-          failed.push(error instanceof Error ? error.message : String(error));
+          failed.push({ id: row.id, reason: error instanceof Error ? error.message : String(error) });
         }
       }
-      if (failed.length) throw new Error(`${plural(failed.length, "submission")} not assigned: ${failed[0]}`);
+      return failed;
     },
-    onSettled: () => {
+    onSuccess: (failed) => {
       void queryClient.invalidateQueries({ queryKey: ["submissions"] });
-      onDone();
+      onDone(failed.map((f) => f.id));
     },
   });
-  if (chosen.length === 0) return null;
+  const failed = assign.data ?? [];
+  if (chosen.length === 0 && failed.length === 0) return null;
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 animate-enter" role="group" aria-label="Assign the chosen submissions">
-      <span>{plural(chosen.length, "submission")} chosen</span>
-      <NativeSelect aria-label="Assign the chosen to" value={to} onChange={(e) => setTo(e.target.value)}>
-        <option value="">Assign to…</option>
-        {underwriters.map((u) => (
-          <option key={u.id} value={u.id}>
-            {u.name}
-          </option>
-        ))}
-        <option value="nobody">Nobody (remove the assignment)</option>
-      </NativeSelect>
-      <Button variant="outline" size="sm" disabled={!to || assign.isPending} onClick={() => assign.mutate()}>
-        Assign
-      </Button>
-      {assign.isPending && <Working>Assigning</Working>}
+    <div className="space-y-2 rounded-md border px-3 py-2 animate-enter" role="group" aria-label="Assign the chosen submissions">
+      <div className="flex flex-wrap items-center gap-2">
+        <span>{plural(chosen.length, "submission")} chosen</span>
+        <NativeSelect aria-label="Assign the chosen to" value={to} onChange={(e) => setTo(e.target.value)}>
+          <option value="">Assign to…</option>
+          {underwriters.map((u) => (
+            <option key={u.id} value={u.id}>
+              {u.name}
+            </option>
+          ))}
+          <option value="nobody">Nobody (remove the assignment)</option>
+        </NativeSelect>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={!to || chosen.length === 0 || assign.isPending}
+          onClick={() => assign.mutate()}
+        >
+          Assign
+        </Button>
+        {assign.isPending && <Working>Assigning</Working>}
+      </div>
+      {failed.length > 0 && (
+        <Notice kind="failed" plain role="alert">
+          {plural(failed.length, "submission")} not assigned, still chosen: {failed[0]!.reason}
+        </Notice>
+      )}
       {assign.error && (
         <Notice kind="failed" plain role="alert">
           {assign.error.message}
@@ -707,13 +722,18 @@ export function WorkQueuePage() {
       <div className="mt-4 space-y-3">
         {canAssign && !board && (
           <BulkAssign
-            chosen={chosen.filter((id) => rows.some((r) => r.id === id))}
+            chosen={rows.filter((r) => chosen.includes(r.id))}
             underwriters={filters.data?.underwriters ?? []}
-            onDone={() => setChosen([])}
+            onDone={setChosen}
           />
         )}
+        {board && queue.isError && (
+          <Notice kind="failed" role="alert">
+            Could not load the queue: {queue.error.message}
+          </Notice>
+        )}
         {board ? (
-          <Board rows={rows} />
+          !queue.isError && <Board rows={rows} />
         ) : (
           <DataTable
             table={table}

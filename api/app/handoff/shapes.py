@@ -137,6 +137,8 @@ def handoff_out(db: Session, submission: Submission) -> HandoffOut:
     missing = endorsements.unevaluated(db, evaluation)
     lines = []
     for line in submission.lines or []:
+        if line in submission.dropped:
+            continue  # a dropped line leaves the recommendations (DP10, m5c-triage)
         mine = [r for r in rows if str(r.line) == line and (r.selected or r.recommended)]
         mine.sort(
             key=lambda r: (not r.selected, endorsements.code_order(by_id[r.endorsement_id].code))

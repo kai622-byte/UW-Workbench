@@ -235,6 +235,7 @@ def test_the_placeholder_and_the_worked_examples(db: Session) -> None:
         (lambda d: d.pop("hit_ratio"), "hit_ratio"),
         (lambda d: d["inputs"][3]["levels"].update({"maybe": 1}), "not one of"),
         (lambda d: d["hit_ratio"].update({"k": 0}), "more than 0"),
+        (lambda d: d["inputs"][3].update({"reference": ["no"]}), "reference must be a level"),
     ],
 )
 def test_a_model_file_is_refused_with_its_faults(change: Any, fault: str) -> None:
@@ -436,6 +437,8 @@ def test_a_stale_score_is_worked_out_again_under_its_versions(db: Session) -> No
     basis.facts = [{**basis.facts[0], "value": "a value no longer held"}, *basis.facts[1:]]
     db.flush()
     before = current_score(db, submission)
+    saturday = date(2026, 11, 21)
+    assert memo.refresh_stale(db, organisation, saturday)["refreshed"] == 0, "no brief to tell"
     assert memo.refresh_stale(db, organisation, date(2026, 11, 16)) == {"refreshed": 1}
     after = current_score(db, submission)
     assert after is not None and before is not None and after.id != before.id

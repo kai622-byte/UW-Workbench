@@ -196,9 +196,10 @@ def test_a_dropped_line_leaves_the_score_and_is_restored(
         )
     )
     assert basis is not None
-    assert db.scalar(
+    event = db.scalar(
         select(Event).where(Event.submission_id == submission.id, Event.kind == "line_dropped")
     )
+    assert event is not None and event.line == line, "the event names the line"
     # Restored, the line counts again.
     restored = client.post(
         f"/api/submissions/{submission.id}/triage/restore-line",

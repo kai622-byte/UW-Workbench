@@ -5,7 +5,7 @@
  * `ScoreSettings`) are in `./contract.ts`.
  */
 
-import { post, queryString, request } from "./client";
+import { post, queryString, request, VERSION_HEADER } from "./client";
 import type { UserSummary } from "./account";
 import type {
   HitRatio,
@@ -493,6 +493,13 @@ export const triageApi = {
   replay: (id: string, query: { sort?: string; order?: "asc" | "desc"; changed?: boolean; page?: number; page_size?: number }) =>
     request<ReplayPage>(`/triage/replays/${id}${queryString(query)}`),
   calibrationMemo: () => request<CalibrationMemo | null>("/triage/calibration-memo"),
+  /** Assign from the queue, guarded by the version the row was drawn from (DP18). */
+  assignAtVersion: (id: string, underwriterId: string | null, version: number) =>
+    request<SubmissionDetail>(`/submissions/${id}/assign`, {
+      method: "POST",
+      headers: { [VERSION_HEADER]: String(version) },
+      body: JSON.stringify({ underwriter_id: underwriterId }),
+    }),
   assistant: () => request<Assistant>("/triage/assistant"),
   startAssistant: () => post<Assistant>("/triage/assistant"),
   writeToAssistant: (text: string, files: File[]) => {

@@ -181,7 +181,7 @@ def _check_input(n: int, item: Any, faults: list[str]) -> str | None:
             faults.append(f"{where}: reference must be a level")
         if not isinstance(levels, dict) or not levels:
             faults.append(f"{where}: levels must name one or more levels")
-        else:
+        elif isinstance(reference, str):
             if reference in levels:
                 faults.append(f"{where}: levels must not hold the reference")
             for level, coefficient in levels.items():
