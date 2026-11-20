@@ -42,12 +42,13 @@ traffic_is_on() {
 }
 
 # refused <base URL>: a request without a gate session gets no further than the gate,
-# on the web app and on the API.
+# on the web app and on the API. It waits as long as `check` does: an app seeding an empty
+# database answers nothing at all, gate included, until the seed is done.
 refused() {
   local path status
   for path in / /api/health /api/auth/dev-users; do
     # A gate just written takes a little while to apply.
-    for _ in $(seq 1 12); do
+    for _ in $(seq 1 $(( ${CHECK_TRIES:-36} / 3 ))); do
       status=$(curl -sS -m 20 -o /dev/null -w '%{http_code}' "$1$path" || true)
       case "$status" in 401 | 302) break ;; esac
       sleep 10

@@ -450,6 +450,8 @@ else
   put_gate
   NEW_URL=$(revision_url "$NEW")
   refused "$NEW_URL"
+  # A seed can outlast the Azure sign-in; sign in again after the long wait.
+  if [ "$NEW_DATABASE" = true ]; then fresh_login; fi
   check "$NEW_URL" "$(gate_token)"
   step "Moving the traffic to $SUFFIX, then lifting the address restriction"
   send_traffic_to "$NEW"
