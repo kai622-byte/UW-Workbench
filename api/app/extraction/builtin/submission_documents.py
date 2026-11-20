@@ -1,4 +1,5 @@
-"""Built-in provider for the submission-documents slot: application, statement of values."""
+"""Built-in provider for the submission-documents slot: application, statement of values,
+the schedules of named insureds and of vehicles."""
 
 from __future__ import annotations
 
@@ -8,7 +9,18 @@ from app.extraction.builtin.pdf import extract_pdf
 from app.extraction.builtin.spreadsheet import extract_spreadsheet
 from app.extraction.interface import ExtractionResult, StoredDocument
 
-KINDS = (DocumentType.APPLICATION, DocumentType.STATEMENT_OF_VALUES)
+KINDS = (
+    DocumentType.APPLICATION,
+    DocumentType.STATEMENT_OF_VALUES,
+    DocumentType.NAMED_INSURED_SCHEDULE,
+    DocumentType.VEHICLE_SCHEDULE,
+)
+# Kinds a workbook is read for: a table of rows, with the headings mapped by the model.
+SHEET_KINDS = (
+    DocumentType.STATEMENT_OF_VALUES,
+    DocumentType.NAMED_INSURED_SCHEDULE,
+    DocumentType.VEHICLE_SCHEDULE,
+)
 
 
 def extract(document: StoredDocument, kind: DocumentType) -> ExtractionResult:
@@ -16,7 +28,7 @@ def extract(document: StoredDocument, kind: DocumentType) -> ExtractionResult:
         raise ValueError(f"The submission-documents slot does not read {kind.value} documents")
     if document.is_pdf:
         values = extract_pdf(document, kind)
-    elif document.is_spreadsheet and kind == DocumentType.STATEMENT_OF_VALUES:
+    elif document.is_spreadsheet and kind in SHEET_KINDS:
         values = extract_spreadsheet(document, kind)
     else:
         raise ValueError(f"Cannot read {document.filename}: expected a PDF or an Excel workbook")

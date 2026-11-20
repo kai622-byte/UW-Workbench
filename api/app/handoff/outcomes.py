@@ -31,6 +31,7 @@ WORDS: dict[OutcomeKind, str] = {
     OutcomeKind.BOUND: "bound",
     OutcomeKind.LOST: "lost",
     OutcomeKind.WITHDRAWN: "withdrawn",
+    OutcomeKind.INDICATED: "indicated",
 }
 # Numeric(16, 2): fourteen digits before the point, two after.
 _LIMIT = Decimal(10) ** 14
@@ -134,6 +135,9 @@ def record(
     from app.handoff.endorsements import lock
 
     lock(db, submission)
+    if kind == OutcomeKind.INDICATED:
+        # The record exists (depth contract DP2); recording one is the hand-off lane's.
+        raise Refused("Recording an indication is not available yet")
     if submission.stage != Stage.READY_FOR_RATING:
         raise Refused("Outcomes are recorded once the submission is ready for rating")
     # A day's grace: the person's today may be ahead of the server's.

@@ -13,6 +13,8 @@ from app.enums import (
     ActorType,
     ApprovalDecision,
     AuthorityKind,
+    BrokerKind,
+    BusinessUse,
     ClearanceKind,
     ClearanceResolution,
     ConfigKind,
@@ -31,7 +33,8 @@ from app.enums import (
     EvaluationKind,
     EvaluationTrigger,
     Evidence,
-    ExposureBasis,
+    ExposureMeasure,
+    ExposurePeriodKind,
     ExtractionSlot,
     FactSource,
     FactStatus,
@@ -44,6 +47,8 @@ from app.enums import (
     LinkRelation,
     LossStatus,
     MessageAuthor,
+    ModelYearFrom,
+    NamedInsuredRelation,
     OutcomeKind,
     OutcomeSource,
     OutsideSource,
@@ -66,7 +71,9 @@ from app.enums import (
     Theme,
     Tier,
     TruckSize,
+    UnderlyingLine,
     VehicleType,
+    VehicleUnit,
     Verdict,
     VersionOrigin,
     VersionStatus,
@@ -178,6 +185,14 @@ class BrokerOut(BrokerSummary):
     appointed: bool
     city: str
     state: str
+    kind: BrokerKind
+
+
+class BrokerOfficeOut(Out):
+    id: uuid.UUID
+    name: str
+    city: str | None
+    state: str | None
 
 
 class ProducerOut(Out):
@@ -245,6 +260,8 @@ class BuildingOut(Out):
     business_income_value: Decimal | None
     total_insured_value: Decimal | None
     known_insured_value: Decimal
+    roof_year: int | None
+    removed_at: datetime | None
 
 
 class LocationOut(Out):
@@ -258,14 +275,74 @@ class LocationOut(Out):
     latitude: float | None
     longitude: float | None
     buildings: list[BuildingOut]
+    removed_at: datetime | None
 
 
-class LiabilityExposureOut(Out):
+class RemovalOut(Out):
+    """The removal mark of depth contract DP12: a removed row is shown struck through and
+    leaves every total and every rule."""
+
+    removed_at: datetime | None
+    removed_reason: str | None
+
+
+class ExposureOut(RemovalOut):
+    """One measure of one line for the term asked for (exposure research 6.2). An amount
+    not given is unknown, never zero."""
+
     id: uuid.UUID
-    class_code: str
+    line: Line
+    class_code: str | None
     class_description: str | None
-    exposure_basis: ExposureBasis
-    exposure_amount: Decimal
+    state: str | None
+    location_id: uuid.UUID | None
+    measure: ExposureMeasure
+    unit_label: str | None
+    amount: Decimal | None
+
+
+class ExposurePeriodOut(RemovalOut):
+    id: uuid.UUID
+    line: Line
+    measure: ExposureMeasure
+    period_start: date
+    period_end: date
+    amount: Decimal
+    kind: ExposurePeriodKind
+
+
+class VehicleOut(RemovalOut):
+    id: uuid.UUID
+    vehicle_group_id: uuid.UUID | None
+    vin: str
+    model_year: int | None
+    model_year_from: ModelYearFrom | None
+
+
+class UnderlyingPolicyOut(RemovalOut):
+    """A policy under the excess. Its premium exactly as the submission reports it, shown
+    with its source and never calculated with."""
+
+    id: uuid.UUID
+    line: UnderlyingLine
+    description: str | None
+    carrier: str | None
+    period_start: date | None
+    period_end: date | None
+    limit_each: Decimal | None
+    limit_aggregate: Decimal | None
+    premium: Decimal | None
+
+
+class NamedInsuredOut(RemovalOut):
+    id: uuid.UUID
+    name: str
+    relation: NamedInsuredRelation
+    relation_note: str | None
+    operations: str | None
+    state: str | None
+    tax_id: str | None
+    under_named_insured_id: uuid.UUID | None
 
 
 class LossOut(Out):
@@ -315,10 +392,19 @@ class SubmissionDetail(SubmissionListItem):
     total_insured_value: Decimal | None
     known_insured_value: Decimal
     locations: list[LocationOut]
-    liability_exposures: list[LiabilityExposureOut]
+    exposures: list[ExposureOut]
+    exposure_periods: list[ExposurePeriodOut]
+    underlying_policies: list[UnderlyingPolicyOut]
+    named_insureds: list[NamedInsuredOut]
+    vehicles: list[VehicleOut]
     losses: list[LossOut]
     vehicle_groups: list[VehicleGroupOut]
     loss_periods: list[LossPeriodOut]
+    # The broker's office, and the retailer behind a wholesaler's submission (B4).
+    office: BrokerOfficeOut | None
+    retail_broker: BrokerSummary | None
+    # Lines a person dropped (DP10): [{line, reason, user_id, at}].
+    dropped_lines: list[dict[str, Any]]
     fact_counts: FactCounts
     # What the checks across its documents found for a person to look at.
     attention: list[FindingOut]
@@ -630,6 +716,12 @@ class VehicleGroupOut(Out):
     truck_size: TruckSize | None
     radius: RadiusBand | None
     count: int
+    unit: VehicleUnit | None
+    business_use: BusinessUse | None
+    garaging_state: str | None
+    total_value: Decimal | None
+    removed_at: datetime | None
+    removed_reason: str | None
 
 
 class LossPeriodOut(Out):
@@ -638,6 +730,7 @@ class LossPeriodOut(Out):
     period_start: date
     period_end: date
     carrier: str | None
+    valuation_date: date | None
 
 
 # versions and approval

@@ -75,6 +75,8 @@ _KIND_OF_PREFIX = {
     "loss_periods": DocumentType.LOSS_RUN,
     "sov": DocumentType.STATEMENT_OF_VALUES,
     "buildings": DocumentType.STATEMENT_OF_VALUES,
+    "named_insureds": DocumentType.NAMED_INSURED_SCHEDULE,
+    "vehicle_list": DocumentType.VEHICLE_SCHEDULE,
 }
 
 
@@ -272,8 +274,12 @@ def _lines(payload: DeliveryIn) -> list[str]:
     for item in payload.values:
         if item.path.startswith("coverage."):
             found.add(item.path.split(".")[1])
-        elif item.path.startswith("vehicles["):
+        elif item.path.startswith(("vehicles[", "vehicle_list[")):
             found.add(Line.COMMERCIAL_AUTO.value)
+        elif item.path.startswith("underlying["):
+            found.add(Line.EXCESS.value)
+        # An exposure's line is not a line asked for: the general liability under an excess
+        # is measured, not requested (exposure research 6.2).
         elif item.path.startswith("buildings["):
             found.add(Line.PROPERTY.value)
     return [line.value for line in Line if line.value in found]
@@ -443,6 +449,16 @@ def _land(
 
 # Findings of the writer: a record it could not store (`apply.apply`).
 _SKIPPED = {
+    # The writer's records not stored (`app.intake.apply`), each needing a person.
+    "exposure_without_measure",
+    "exposure_period_incomplete",
+    "underlying_without_line",
+    "named_insured_without_name",
+    "named_insured_without_relation",
+    "second_first_named_insured",
+    "vehicle_without_vin",
+    "vin_too_long",
+    # Before the depth contract.
     "exposure_without_class",
     "exposure_incomplete",
     "protection_class_out_of_range",
@@ -478,6 +494,8 @@ def _open_submission(
         insured_id=insured.id,
         broker_id=broker.id,
         producer_id=producer.id if producer else None,
+        # The office is read from the producer's (depth contract 4.1).
+        office_id=producer.office_id if producer else None,
         lines=lines or [Line.GENERAL_LIABILITY.value],
         stage=Stage.RECEIVED,
         stage_entered_at=datetime.now(UTC),

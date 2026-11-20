@@ -17,15 +17,19 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.enums import Line, RuleSubject
+from app import measures
+from app.enums import ExposureMeasure, Line, RuleSubject
+from app.measures import present
 from app.models import (
     Building,
     ConfigVersion,
+    Exposure,
     Fact,
-    LiabilityExposure,
     Location,
+    LocationGrade,
     Loss,
     Submission,
+    UnderlyingPolicy,
     VehicleGroup,
 )
 from app.rules.catalogue import LIMIT_REQUESTED
@@ -73,6 +77,40 @@ class Read:
         return self.value is None or (isinstance(self.value, str) and not self.value.strip())
 
 
+# A rule on an exposure tests these keys (exposure research 6.5); the record's own names.
+_EXPOSURE_FIELDS = {
+    "class_code": "class_code",
+    "class_description": "class_description",
+    "state": "state",
+    "measure": "measure",
+    "amount": "amount",
+    "unit_label": "unit_label",
+}
+# A line's total of one measure, and the lines each exists on (exposure research 6.5).
+_LINE_TOTALS: dict[str, tuple[Line, ...]] = {
+    "sales": (Line.GENERAL_LIABILITY,),
+    "payroll": (Line.GENERAL_LIABILITY, Line.WORKERS_COMPENSATION),
+    "area": (Line.GENERAL_LIABILITY,),
+    "drivers": (Line.COMMERCIAL_AUTO,),
+}
+
+
+def _latest_grades(
+    db: Session, submission: Submission
+) -> dict[uuid.UUID, dict[str, tuple[str, uuid.UUID]]]:
+    """Each premises' grades by subject, with the grade's own record, from the latest
+    grades fetched."""
+    from app.property.grades import latest  # the property lane's; imported late
+
+    result = latest(db, submission)
+    if result is None:
+        return {}
+    out: dict[uuid.UUID, dict[str, tuple[str, uuid.UUID]]] = {}
+    for row in db.scalars(select(LocationGrade).where(LocationGrade.result_id == result.id)):
+        out.setdefault(row.location_id, {})[str(row.subject)] = (str(row.grade), row.id)
+    return out
+
+
 def five_years_before(day: date) -> date:
     try:
         return day.replace(year=day.year - 5)
@@ -110,6 +148,7 @@ class Reader:
                 self._facts[key] = fact
         self._industry: Any = None
         self._cache: dict[tuple[Any, ...], Read] = {}
+        self._grades: dict[uuid.UUID, dict[str, tuple[str, uuid.UUID]]] | None = None
 
     # -- facts -----------------------------------------------------------------
 
@@ -142,22 +181,38 @@ class Reader:
         if kind == RuleSubject.VEHICLE_GROUP:
             return [
                 Subject(kind, v, Line.COMMERCIAL_AUTO, vehicle_label(v), v.id)
-                for v in s.vehicle_groups
+                for v in present(s.vehicle_groups)
             ]
-        if kind == RuleSubject.LIABILITY_EXPOSURE:
+        if kind == RuleSubject.VEHICLE:
             return [
-                Subject(kind, e, Line.GENERAL_LIABILITY, exposure_label(e), e.id)
-                for e in s.liability_exposures
+                Subject(kind, v, Line.COMMERCIAL_AUTO, f"Vehicle {v.vin}", v.id)
+                for v in present(s.vehicles)
+            ]
+        if kind == RuleSubject.EXPOSURE:
+            of = line or Line.GENERAL_LIABILITY
+            return [
+                Subject(kind, e, of, exposure_label(e), e.id) for e in measures.exposures_of(s, of)
+            ]
+        if kind == RuleSubject.UNDERLYING_POLICY:
+            return [
+                Subject(kind, u, Line.EXCESS, underlying_label(u), u.id)
+                for u in present(s.underlying_policies)
+            ]
+        if kind == RuleSubject.NAMED_INSURED:
+            return [
+                Subject(kind, n, None, f"Named insured {n.name}", n.id)
+                for n in present(s.named_insureds)
             ]
         if kind == RuleSubject.LOCATION:
             return [
-                Subject(kind, x, Line.PROPERTY, f"Location {x.number}", x.id) for x in s.locations
+                Subject(kind, x, line or Line.PROPERTY, f"Location {x.number}", x.id)
+                for x in present(s.locations)
             ]
         if kind == RuleSubject.BUILDING:
             return [
                 Subject(kind, b, Line.PROPERTY, building_label(x, b), b.id)
-                for x in s.locations
-                for b in x.buildings
+                for x in present(s.locations)
+                for b in present(x.buildings)
             ]
         claims = [c for c in s.losses if not c.excluded and (line is None or c.line == line)]
         return [
@@ -190,25 +245,57 @@ class Reader:
             "count",
         ):
             return self._attribute(record, "vehicle_group", key)
-        if kind == RuleSubject.LIABILITY_EXPOSURE and key in (
-            "class_code",
-            "exposure_basis",
-            "exposure_amount",
+        if kind == RuleSubject.VEHICLE_GROUP and key in (
+            "unit",
+            "business_use",
+            "garaging_state",
+            "total_value",
         ):
-            return self._attribute(record, "liability_exposure", key)
-        if kind == RuleSubject.LOCATION and key in ("state", "city", "county"):
-            return self._attribute(record, "location", key)
+            return self._attribute(record, "vehicle_group", key)
+        if kind == RuleSubject.VEHICLE:
+            if key in ("vin", "model_year"):
+                return self._attribute(record, "vehicle", key)
+            if key == "vehicle_age":
+                return self._age(record, "vehicle", "model_year", measures.vehicle_age)
+        if kind == RuleSubject.EXPOSURE and key in _EXPOSURE_FIELDS:
+            return self._attribute(record, "exposure", _EXPOSURE_FIELDS[key])
+        if kind == RuleSubject.UNDERLYING_POLICY and key in (
+            "line",
+            "carrier",
+            "description",
+            "period_start",
+            "period_end",
+            "limit_each",
+            "limit_aggregate",
+        ):
+            return self._attribute(record, "underlying_policy", key)
+        if kind == RuleSubject.NAMED_INSURED and key in (
+            "name",
+            "relation",
+            "operations",
+            "state",
+            "tax_id",
+        ):
+            return self._attribute(record, "named_insured", key)
+        if kind in (RuleSubject.LOCATION, RuleSubject.BUILDING):
+            location = record if kind == RuleSubject.LOCATION else record.location
+            if key in ("state", "city", "county", "postal_code"):
+                return self._attribute(location, "location", key)
+            if key.startswith("grade_"):
+                return self._grade(location, key.removeprefix("grade_"))
         if kind == RuleSubject.BUILDING:
-            if key in ("state", "city", "county"):
-                return self._attribute(record.location, "location", key)
             if key == "total_insured_value":
                 return self._building_total(record)
+            if key == "roof_age":
+                return self._age(record, "building", "roof_year", measures.roof_age)
             if hasattr(Building, key):
                 return self._attribute(record, "building", key)
         if kind == RuleSubject.CLAIM and key in (
             "line",
             "status",
             "date_of_loss",
+            "date_reported",
+            "policy_year",
             "paid",
             "reserved",
             "incurred",
@@ -238,6 +325,14 @@ class Reader:
             path = "requested_coverage.general_liability.general_aggregate"
         elif key in ("claims_5y_count", "incurred_5y_total"):
             return self._five_years([line], key)
+        elif key == "attachment_point" and line == Line.EXCESS:
+            path = "requested_coverage.excess.attachment_point"
+        elif key in _LINE_TOTALS and line in _LINE_TOTALS[key]:
+            return self._total(line, ExposureMeasure(key))
+        elif key == "employees" and line == Line.WORKERS_COMPENSATION:
+            return self._total(line, ExposureMeasure.EMPLOYEES)
+        elif key in ("power_units", "trailers") and line == Line.COMMERCIAL_AUTO:
+            return self._vehicles(key)
         else:
             return None
         raw = coverage.get(path.rsplit(".", 1)[1])
@@ -276,6 +371,15 @@ class Reader:
             return Read(s.broker.name if s.broker else None)
         if key == "producer":
             return Read(s.producer.name if s.producer else None)
+        if key == "office":
+            name = s.office.name if s.office else None
+            return Read(name, self.fact("submission", s.id, "broker.office"))
+        if key == "broker_kind":
+            return Read(s.broker.kind.value if s.broker and s.broker.kind else None)
+        if key == "named_insured_count":
+            worked = measures.named_insured_count(s)
+            facts = [f for n in worked.records for f in self.fact("named_insured", n.id, "name")]
+            return Read(worked.value, facts)
         if key == "years_in_business":
             year = self._attribute(insured, "insured", "year_established")
             effective = self._attribute(s, "submission", "effective_date")
@@ -303,6 +407,59 @@ class Reader:
             return Read(None, facts)
         return Read(self._industry.key if key == "industry_type" else self._industry.segment, facts)
 
+    # -- worked-out values (`app.measures`) --------------------------------------
+
+    def _total(self, line: Line, measure: ExposureMeasure) -> Read:
+        worked = measures.line_total(self.submission, line, measure)
+        # Every row's amount, and what made it one of the line's rows of that measure.
+        facts = [
+            f
+            for e in worked.records
+            for name in ("amount", "line", "measure")
+            for f in self.fact("exposure", e.id, name)
+        ]
+        return Read(worked.value, facts)
+
+    def _vehicles(self, key: str) -> Read:
+        worked = (measures.power_units if key == "power_units" else measures.trailers)(
+            self.submission
+        )
+        facts = [
+            f
+            for g in worked.records
+            for name in ("count", "vehicle_type", "unit")
+            for f in self.fact("vehicle_group", g.id, name)
+        ]
+        return Read(worked.value, facts)
+
+    def _age(self, record: Any, subject_type: str, year_field: str, how: Any) -> Read:
+        effective = self._attribute(self.submission, "submission", "effective_date")
+        year = self._attribute(record, subject_type, year_field)
+        worked = how(record, None if effective.missing else effective.value)
+        return Read(worked.value, year.facts + effective.facts)
+
+    def _grade(self, location: Location, subject: str) -> Read:
+        if self._grades is None:
+            self._grades = _latest_grades(self.db, self.submission)
+        found = self._grades.get(location.id, {}).get(subject)
+        worked = measures.grade({subject: found[0]} if found else {}, subject)
+        # A grade is outside data, not a fact: it is cited by its own record, so the
+        # result says what it read and where from.
+        cited = (
+            [
+                {
+                    "fact_id": None,
+                    "subject_type": "location_grade",
+                    "subject_id": str(found[1]),
+                    "field": f"grade_{subject}",
+                    "status": "from an outside source",
+                }
+            ]
+            if found
+            else []
+        )
+        return Read(worked.value, cited)
+
     # -- calculated values (contract section 5) --------------------------------
 
     def _building_total(self, building: Building) -> Read:
@@ -314,7 +471,7 @@ class Reader:
         return Read(building.total_insured_value, facts)
 
     def _submission_total(self) -> Read:
-        buildings = [b for x in self.submission.locations for b in x.buildings]
+        buildings = [b for x in present(self.submission.locations) for b in present(x.buildings)]
         reads = [self._building_total(b) for b in buildings]
         facts = [f for r in reads for f in r.facts]
         if not reads or any(r.missing for r in reads):
@@ -392,10 +549,19 @@ def vehicle_label(group: VehicleGroup) -> str:
     return f"Vehicles: {' '.join(parts)}, {group.count}"
 
 
-def exposure_label(exposure: LiabilityExposure) -> str:
-    if exposure.class_description:
-        return f"Class {exposure.class_code}: {exposure.class_description}"
-    return f"Class {exposure.class_code}"
+def exposure_label(exposure: Exposure) -> str:
+    line = LINE_LABELS.get(str(exposure.line), str(exposure.line))
+    measure = words(str(exposure.measure))
+    where = f", {exposure.state}" if exposure.state else ""
+    if exposure.class_code:
+        described = f": {exposure.class_description}" if exposure.class_description else ""
+        return f"{line} class {exposure.class_code}{described}{where} ({measure})"
+    return f"{line} {measure}{where}"
+
+
+def underlying_label(policy: UnderlyingPolicy) -> str:
+    label = f"Underlying {words(str(policy.line))}"
+    return f"{label} with {policy.carrier}" if policy.carrier else label
 
 
 def building_label(location: Location, building: Building) -> str:

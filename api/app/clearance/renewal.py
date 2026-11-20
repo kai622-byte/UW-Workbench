@@ -214,7 +214,7 @@ def largest(comparison: RenewalComparisonOut, count: int = 3) -> list[str]:
             continue
         subject, _, name = row.field.partition(".")
         found = fields.spec_for_fact(subject, name)
-        amount = found is not None and found[1].type in ("money", "integer")
+        amount = found is not None and found[1].type in ("money", "number", "integer")
         a, b = _number(row.earlier), _number(row.now)
         if amount and name != "year_established" and a is not None and b is not None and a != 0:
             moved.append((abs(b - a) / abs(a), index, row.field))

@@ -14,19 +14,29 @@ Field paths (the contract with the workbench's extraction schema):
     coverage.general_liability.each_occurrence | general_aggregate |
             products_aggregate | deductible
     locations[i].number | street | city | state | postal_code
-    exposures[i].class_code | class_description | exposure_basis | exposure_amount
+    coverage.excess.governing_state | limit | attachment_point
+    exposures[i].line | class_code | class_description | state | measure | unit_label |
+            amount
+    exposure_periods[i].line | measure | period_start | period_end | amount | kind
+    underlying[i].line | description | carrier | period_start | period_end | limit_each |
+            limit_aggregate | premium
+    named_insureds[i].name | relation | operations | state | tax_id
+    broker.office | retailer
     sov.insured_name | total_insured_value
     buildings[i].location_number | building_number | street | city | state |
             postal_code | occupancy | construction_type | year_built | stories |
             square_feet | protection_class | sprinklered | building_value |
-            contents_value | business_income_value
+            contents_value | business_income_value | roof_year
     loss_run.carrier | insured_name | valuation_date | claim_count |
             total_paid | total_reserved | total_incurred
     claims[i].claim_number | policy_period_start | policy_period_end |
             date_of_loss | date_reported | line | status | paid | reserved |
             description
+    loss_periods[i].line | period_start | period_end | valuation_date
+    vehicle_list[i].vin | model_year | vehicle_type | truck_size | unit
 
-Values are JSON: money and other numbers as plain decimal strings or integers,
+A value the ground truth does not have (an amount left blank) is printed blank and has no
+label. Values are JSON: money and other numbers as plain decimal strings or integers,
 dates as ISO strings, vocabularies as the workbench's own keys.
 """
 
@@ -38,14 +48,24 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict
 
-DocumentKind = Literal["application", "statement_of_values", "loss_run", "other"]
+DocumentKind = Literal[
+    "application",
+    "statement_of_values",
+    "loss_run",
+    "named_insured_schedule",
+    "vehicle_schedule",
+    "other",
+]
 ApplicationStyle = Literal["plain", "boxed"]
 SovFormat = Literal["pdf", "xlsx_simple", "xlsx_titled"]
 LossRunLayout = Literal["pdf_table", "pdf_detail", "xlsx_flat", "xlsx_block"]
+# The two schedules of generator 0.6.0: a PDF or a spreadsheet.
+ScheduleFormat = Literal["pdf", "xlsx"]
 
 APPLICATION_STYLES: tuple[ApplicationStyle, ...] = ("plain", "boxed")
 SOV_FORMATS: tuple[SovFormat, ...] = ("pdf", "xlsx_simple", "xlsx_titled")
 LOSS_RUN_LAYOUTS: tuple[LossRunLayout, ...] = ("pdf_table", "pdf_detail", "xlsx_flat", "xlsx_block")
+SCHEDULE_FORMATS: tuple[ScheduleFormat, ...] = ("pdf", "xlsx")
 
 PDF = "application/pdf"
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -69,6 +89,8 @@ class Variant(Model):
     application: ApplicationStyle
     statement_of_values: SovFormat
     loss_run: LossRunLayout
+    named_insured_schedule: ScheduleFormat = "pdf"
+    vehicle_schedule: ScheduleFormat = "xlsx"
 
 
 class RenderedDocument(Model):

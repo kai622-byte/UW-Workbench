@@ -1,0 +1,358 @@
+{
+  "data": {
+    "values": [
+      {
+        "confidence": 0.97,
+        "field": "named_insureds[0].name",
+        "page": 1,
+        "quote": "Zephyr Ridge Links LLC",
+        "value": "Zephyr Ridge Links LLC"
+      },
+      {
+        "confidence": 0.97,
+        "field": "named_insureds[0].relation",
+        "page": 1,
+        "quote": "First named insured",
+        "value": "first_named"
+      },
+      {
+        "confidence": 0.95,
+        "field": "named_insureds[0].operations",
+        "page": 1,
+        "quote": "Golf courses and country clubs",
+        "value": "Golf courses and country clubs"
+      },
+      {
+        "confidence": 0.95,
+        "field": "named_insureds[0].state",
+        "page": 1,
+        "quote": "OR",
+        "value": "OR"
+      },
+      {
+        "confidence": 0.97,
+        "field": "named_insureds[0].tax_id",
+        "page": 1,
+        "quote": "00-3313482",
+        "value": "00-3313482"
+      },
+      {
+        "confidence": 0.97,
+        "field": "named_insureds[1].name",
+        "page": 1,
+        "quote": "Zephyr Ridge Links of Boise LLC",
+        "value": "Zephyr Ridge Links of Boise LLC"
+      },
+      {
+        "confidence": 0.96,
+        "field": "named_insureds[1].relation",
+        "page": 1,
+        "quote": "Subsidiary",
+        "value": "subsidiary"
+      },
+      {
+        "confidence": 0.9,
+        "field": "named_insureds[1].operations",
+        "page": 1,
+        "quote": "Owns the group's vehicles",
+        "value": "Owns the group's vehicles"
+      },
+      {
+        "confidence": 0.96,
+        "field": "named_insureds[1].state",
+        "page": 1,
+        "quote": "WA",
+        "value": "WA"
+      },
+      {
+        "confidence": 0.97,
+        "field": "named_insureds[1].tax_id",
+        "page": 1,
+        "quote": "00-9014786",
+        "value": "00-9014786"
+      },
+      {
+        "confidence": 0.97,
+        "field": "named_insureds[2].name",
+        "page": 1,
+        "quote": "Zephyr Ridge Links Realty Inc.",
+        "value": "Zephyr Ridge Links Realty Inc."
+      },
+      {
+        "confidence": 0.9,
+        "field": "named_insureds[2].relation",
+        "page": 1,
+        "quote": "Subsidiary",
+        "value": "subsidiary"
+      },
+      {
+        "confidence": 0.85,
+        "field": "named_insureds[2].operations",
+        "page": 1,
+        "quote": "Leases equipment to the first named insured",
+        "value": "Leases equipment to the first named insured"
+      },
+      {
+        "confidence": 0.95,
+        "field": "named_insureds[2].state",
+        "page": 1,
+        "quote": "OR",
+        "value": "OR"
+      },
+      {
+        "confidence": 0.97,
+        "field": "named_insureds[2].tax_id",
+        "page": 1,
+        "quote": "00-7957809",
+        "value": "00-7957809"
+      },
+      {
+        "confidence": 0.96,
+        "field": "named_insureds[3].name",
+        "page": 1,
+        "quote": "Zephyr Depot",
+        "value": "Zephyr Depot"
+      },
+      {
+        "confidence": 0.96,
+        "field": "named_insureds[3].relation",
+        "page": 1,
+        "quote": "Trading name",
+        "value": "trading_name"
+      },
+      {
+        "confidence": 0.94,
+        "field": "named_insureds[3].state",
+        "page": 1,
+        "quote": "OR",
+        "value": "OR"
+      },
+      {
+        "confidence": 0.96,
+        "field": "named_insureds[4].name",
+        "page": 1,
+        "quote": "Drummond Associates Co.",
+        "value": "Drummond Associates Co."
+      },
+      {
+        "confidence": 0.96,
+        "field": "named_insureds[4].relation",
+        "page": 1,
+        "quote": "Affiliate",
+        "value": "affiliate"
+      },
+      {
+        "confidence": 0.94,
+        "field": "named_insureds[4].state",
+        "page": 1,
+        "quote": "OR",
+        "value": "OR"
+      },
+      {
+        "confidence": 0.96,
+        "field": "named_insureds[5].name",
+        "page": 1,
+        "quote": "Zephyr Ridge Links Employee Benefit Trust",
+        "value": "Zephyr Ridge Links Employee Benefit Trust"
+      },
+      {
+        "confidence": 0.95,
+        "field": "named_insureds[5].relation",
+        "page": 1,
+        "quote": "Other",
+        "value": "other"
+      },
+      {
+        "confidence": 0.85,
+        "field": "named_insureds[5].operations",
+        "page": 1,
+        "quote": "Holds the employees' benefit plan",
+        "value": "Holds the employees' benefit plan"
+      },
+      {
+        "confidence": 0.94,
+        "field": "named_insureds[5].state",
+        "page": 1,
+        "quote": "OR",
+        "value": "OR"
+      },
+      {
+        "confidence": 0.96,
+        "field": "named_insureds[6].name",
+        "page": 1,
+        "quote": "Lindqvist Investments Co.",
+        "value": "Lindqvist Investments Co."
+      },
+      {
+        "confidence": 0.96,
+        "field": "named_insureds[6].relation",
+        "page": 1,
+        "quote": "Affiliate",
+        "value": "affiliate"
+      },
+      {
+        "confidence": 0.94,
+        "field": "named_insureds[6].state",
+        "page": 1,
+        "quote": "OR",
+        "value": "OR"
+      },
+      {
+        "confidence": 0.97,
+        "field": "named_insureds[7].name",
+        "page": 1,
+        "quote": "Zephyr Ridge Links of Baton Rouge LLC",
+        "value": "Zephyr Ridge Links of Baton Rouge LLC"
+      },
+      {
+        "confidence": 0.96,
+        "field": "named_insureds[7].relation",
+        "page": 1,
+        "quote": "Subsidiary",
+        "value": "subsidiary"
+      },
+      {
+        "confidence": 0.9,
+        "field": "named_insureds[7].operations",
+        "page": 1,
+        "quote": "Manages the group's properties",
+        "value": "Manages the group's properties"
+      },
+      {
+        "confidence": 0.96,
+        "field": "named_insureds[7].state",
+        "page": 1,
+        "quote": "MI",
+        "value": "MI"
+      },
+      {
+        "confidence": 0.97,
+        "field": "named_insureds[7].tax_id",
+        "page": 1,
+        "quote": "00-8959063",
+        "value": "00-8959063"
+      },
+      {
+        "confidence": 0.97,
+        "field": "named_insureds[8].name",
+        "page": 1,
+        "quote": "Zephyr Ridge Links Equipment Co.",
+        "value": "Zephyr Ridge Links Equipment Co."
+      },
+      {
+        "confidence": 0.96,
+        "field": "named_insureds[8].relation",
+        "page": 1,
+        "quote": "Subsidiary",
+        "value": "subsidiary"
+      },
+      {
+        "confidence": 0.9,
+        "field": "named_insureds[8].operations",
+        "page": 1,
+        "quote": "Manages the group's properties",
+        "value": "Manages the group's properties"
+      },
+      {
+        "confidence": 0.95,
+        "field": "named_insureds[8].state",
+        "page": 1,
+        "quote": "OR",
+        "value": "OR"
+      },
+      {
+        "confidence": 0.97,
+        "field": "named_insureds[8].tax_id",
+        "page": 1,
+        "quote": "00-5499501",
+        "value": "00-5499501"
+      },
+      {
+        "confidence": 0.96,
+        "field": "named_insureds[9].name",
+        "page": 1,
+        "quote": "Zephyr Works",
+        "value": "Zephyr Works"
+      },
+      {
+        "confidence": 0.96,
+        "field": "named_insureds[9].relation",
+        "page": 1,
+        "quote": "Trading name",
+        "value": "trading_name"
+      },
+      {
+        "confidence": 0.94,
+        "field": "named_insureds[9].state",
+        "page": 1,
+        "quote": "OR",
+        "value": "OR"
+      },
+      {
+        "confidence": 0.96,
+        "field": "named_insureds[10].name",
+        "page": 1,
+        "quote": "Zephyr Studio",
+        "value": "Zephyr Studio"
+      },
+      {
+        "confidence": 0.96,
+        "field": "named_insureds[10].relation",
+        "page": 1,
+        "quote": "Trading name",
+        "value": "trading_name"
+      },
+      {
+        "confidence": 0.94,
+        "field": "named_insureds[10].state",
+        "page": 1,
+        "quote": "OR",
+        "value": "OR"
+      },
+      {
+        "confidence": 0.97,
+        "field": "named_insureds[11].name",
+        "page": 1,
+        "quote": "Zephyr Ridge Links Group Holdings Inc.",
+        "value": "Zephyr Ridge Links Group Holdings Inc."
+      },
+      {
+        "confidence": 0.96,
+        "field": "named_insureds[11].relation",
+        "page": 1,
+        "quote": "Parent",
+        "value": "parent"
+      },
+      {
+        "confidence": 0.8,
+        "field": "named_insureds[11].operations",
+        "page": 1,
+        "quote": "Owns the first named insured",
+        "value": "Owns the first named insured"
+      },
+      {
+        "confidence": 0.95,
+        "field": "named_insureds[11].state",
+        "page": 1,
+        "quote": "OR",
+        "value": "OR"
+      },
+      {
+        "confidence": 0.97,
+        "field": "named_insureds[11].tax_id",
+        "page": 1,
+        "quote": "00-7351570",
+        "value": "00-7351570"
+      }
+    ]
+  },
+  "model": "claude-opus-5-5",
+  "prompt_version": "named-insureds-1",
+  "task": "extract.named_insured_schedule",
+  "usage": {
+    "cache_creation_input_tokens": 1164,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 2159,
+    "output_tokens": 3227
+  }
+}

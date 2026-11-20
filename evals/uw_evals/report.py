@@ -24,6 +24,8 @@ KIND_LABELS = {
     "application": "Application",
     "statement_of_values": "Statement of values",
     "loss_run": "Loss run",
+    "named_insured_schedule": "Schedule of named insureds",
+    "vehicle_schedule": "Schedule of vehicles",
 }
 
 
@@ -49,7 +51,11 @@ def run_provider(test_set: TestSet, name: str) -> list[DocumentScore]:
     scores = []
     for document in test_set.documents:
         kind = DocumentType(document.kind)
-        provider = registry.provider_named(registry.SLOT_FOR_TYPE[kind], name)
+        slot = registry.SLOT_FOR_TYPE.get(kind)
+        if slot is None:
+            scores.append(not_measured(document, f"No extraction slot reads a {kind.value}"))
+            continue
+        provider = registry.provider_named(slot, name)
         try:
             result = provider(stored(document), kind)
         except ProviderUnavailable as exc:

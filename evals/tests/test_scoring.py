@@ -65,11 +65,17 @@ def _one(kind: str, layout: str | None = None, claims: int = 0) -> RenderedDocum
 
 
 def test_the_set_covers_every_layout_and_is_the_same_every_time() -> None:
-    # An application and a loss run each, and a statement of values for property.
-    with_property = sum(1 for s in TEST_SET.dataset.submissions if "property" in s.lines)
-    assert len(TEST_SET.documents) == 2 * 24 + with_property
+    # An application and a loss run each, a statement of values for property, and the
+    # schedules of named insureds and of vehicles where a submission has them.
+    submissions = TEST_SET.dataset.submissions
+    assert len(submissions) == 24
+    with_property = sum(1 for s in submissions if "property" in s.lines)
+    named = sum(1 for s in submissions if s.named_insured_schedule)
+    vehicles = sum(1 for s in submissions if s.vehicles)
+    assert named and vehicles
+    assert len(TEST_SET.documents) == 2 * 24 + with_property + named + vehicles
     layouts = {(d.kind, d.layout) for d in TEST_SET.documents}
-    assert len(layouts) == 2 + 3 + 4
+    assert len(layouts) == 2 + 3 + 4 + 2 + 2
     again = dataset.build()
     assert [d.data for d in again.documents] == [d.data for d in TEST_SET.documents]
 
@@ -94,6 +100,18 @@ def test_a_perfect_reading_scores_every_field_correct(
     scored = {path for s in scores for path in s.fields}
     assert {"insured.legal_name", "claims[].status", "claims[].date_reported"} <= scored
     assert {"buildings[].construction_type", "loss_run.total_incurred"} <= scored
+    # Generator 0.6.0: every new group, in every document type that carries it.
+    assert {
+        "exposures[].line", "exposures[].measure", "exposures[].amount", "exposures[].state",
+        "exposures[].unit_label", "exposure_periods[].kind", "exposure_periods[].amount",
+        "underlying[].carrier", "underlying[].premium", "coverage.excess.attachment_point",
+        "broker.office", "broker.retailer", "buildings[].roof_year",
+        "loss_periods[].valuation_date", "named_insureds[].name", "named_insureds[].relation",
+        "vehicle_list[].vin", "vehicle_list[].model_year", "vehicle_list[].vehicle_type",
+    } <= scored  # fmt: skip
+    kinds = {(s.kind, s.layout) for s in scores}
+    for kind in ("named_insured_schedule", "vehicle_schedule"):
+        assert {layout for k, layout in kinds if k == kind} == {"pdf", "xlsx"}
 
 
 def test_wrong_missing_and_extra_values_are_counted(
@@ -207,6 +225,8 @@ def test_the_report_lists_accuracy_per_field_per_provider(
     markdown = report.to_markdown(result)
     assert "## Per field: builtin" in markdown and "## Per field: in-house" in markdown
     assert "### Loss run (24 documents)" in markdown
+    assert "### Schedule of named insureds" in markdown and "### Schedule of vehicles" in markdown
+    assert "| `vehicle_list[].vin` |" in markdown and "| `exposures[].measure` |" in markdown
     status = next(line for line in markdown.splitlines() if line.startswith("| `claims[].status`"))
     cells = [c.strip() for c in status.split("|")]
     assert int(cells[3]) < int(cells[2]) and cells[7] != "100.0%"
@@ -215,3 +235,30 @@ def test_the_report_lists_accuracy_per_field_per_provider(
     classification = next(s for s in result.steps if s.name == "Document classification")
     assert classification.correct == classification.total == len(TEST_SET.documents)
     assert '"claims[].status"' in report.to_json(result)
+
+
+def test_a_document_type_no_slot_reads_is_not_measured(
+    monkeypatch: pytest.MonkeyPatch, answer_key: Callable[..., AnswerKeyModel]
+) -> None:
+    answer_key()
+    slots = {k: v for k, v in registry.SLOT_FOR_TYPE.items() if k != DocumentType.VEHICLE_SCHEDULE}
+    monkeypatch.setattr(registry, "SLOT_FOR_TYPE", slots)
+    scores = report.run_provider(TEST_SET, "builtin")
+    skipped = [s for s in scores if not s.measured]
+    assert skipped and all(s.kind == "vehicle_schedule" for s in skipped)
+    assert all(s.reason == "No extraction slot reads a vehicle_schedule" for s in skipped)
+    markdown = report.to_markdown(report.Report(meta=_meta(), providers={"builtin": scores}))
+    assert f"| builtin | Schedule of vehicles | 0 of {len(skipped)} |" in markdown
+
+
+def _meta() -> dict[str, Any]:
+    return {
+        "documents": len(TEST_SET.documents),
+        "submissions": 24,
+        "generator_version": "0.6.0",
+        "seed": dataset.SEED,
+        "as_of": dataset.AS_OF.isoformat(),
+        "model": "answer-key-stand-in",
+        "model_mode": "test",
+        "model_status": "test",
+    }

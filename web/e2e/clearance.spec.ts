@@ -4,7 +4,8 @@ import { signIn } from "./helpers";
 
 /*
  * Clearance on the seeded book (lane m2a-clearance): the generator plants a competing
- * broker, which waits on a person in the clearance queue. Resolving it with "This one
+ * broker (and, from generator 0.6.0, two wholesale cases read as competing brokers), which
+ * wait on a person in the clearance queue. Resolving it with "This one
  * proceeds" clears this submission and ends the other as blocked.
  */
 
@@ -29,7 +30,11 @@ test("resolving a competing-broker flag changes both submissions", async ({ page
   await expect(proceeds).toBeDisabled();
   await row.getByPlaceholder("Why, for the log").fill("The insured named this broker of record");
   await proceeds.click();
-  await expect(page.getByRole("row").filter({ hasText: "Competing broker" })).toHaveCount(0);
+  // Its row leaves the queue; the seeded book holds other competing-broker flags too
+  // (generator 0.6.0's wholesale cases).
+  await expect(
+    page.getByRole("row").filter({ hasText: "Competing broker" }).filter({ hasText: thisName }),
+  ).toHaveCount(0);
 
   await page.getByRole("button", { name: /^Resolved \d+$/ }).click();
   const resolved = page.getByRole("row").filter({ hasText: thisName });

@@ -22,5 +22,14 @@ echo "::add-mask::$key"
 
 # Which providers to measure (app/extraction/registry.py); a provider that calls no
 # model, such as a plugged-in external one, is measured without the key being used.
-ANTHROPIC_API_KEY="$key" MODEL_MODE=record \
-  uv run uw-eval --providers "${PROVIDERS:-builtin}" --out evals/out
+if [[ "${RECORD_EXTRACTION:-true}" == "true" ]]; then
+  ANTHROPIC_API_KEY="$key" MODEL_MODE=record \
+    uv run uw-eval --providers "${PROVIDERS:-builtin}" --out evals/out
+fi
+
+# The two seeded summaries the summary test replays (api/tests/test_summary.py), written
+# again when the synthetic world or the summary prompt changed. Needs TEST_DATABASE_URL.
+if [[ "${RECORD_SUMMARIES:-false}" == "true" ]]; then
+  (cd api && SUMMARY_RECORD_KEY="$key" SUMMARY_RECORD=1 \
+    uv run pytest -q -p no:cacheprovider tests/test_summary.py -k recorded_summary >&2)
+fi

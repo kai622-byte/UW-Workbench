@@ -96,12 +96,17 @@ def test_an_email_becomes_a_structured_submission(
             assert building.building_value == wanted.building_value
             assert building.contents_value == wanted.contents_value
             assert building.square_feet == wanted.square_feet
-    exposures = {e.class_code: e for e in submission.liability_exposures}
-    assert set(exposures) == {e.class_code for e in truth.liability_exposures}
-    for wanted_exposure in truth.liability_exposures:
-        assert exposures[wanted_exposure.class_code].exposure_amount == (
-            wanted_exposure.exposure_amount
-        )
+
+    # What the application shows of each exposure lands as one row per line, class, state
+    # and measure, with its amount, unknown where the application leaves it blank.
+    def key(line: Any, code: Any, state: Any, measure: Any) -> tuple[str, Any, Any, str]:
+        return (str(line), code, state, str(measure))
+
+    exposures = {key(e.line, e.class_code, e.state, e.measure): e for e in submission.exposures}
+    given = {key(e.line, e.class_code, e.state, e.measure): e for e in truth.exposures}
+    assert set(exposures) == set(given)
+    for k, wanted_exposure in given.items():
+        assert exposures[k].amount == wanted_exposure.amount
 
 
 def test_loss_runs_arrive_as_claims_with_a_status(

@@ -23,34 +23,54 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, deferred, mapped_column, relationship
 
 from app.enums import (
+    BusinessUse,
     ConstructionType,
     DocumentType,
     EmailKind,
     EmailLinkRole,
     EmailSource,
     EmailStatus,
-    ExposureBasis,
+    ExposureMeasure,
+    ExposurePeriodKind,
     ExtractionSlot,
     Line,
     LossStatus,
+    ModelYearFrom,
+    NamedInsuredRelation,
     RadiusBand,
     RunStatus,
     Stage,
     TruckSize,
+    UnderlyingLine,
     VehicleType,
+    VehicleUnit,
     WaitingParty,
 )
 from app.models.base import Base, IdMixin, TenantMixin, TimestampMixin, text_enum
-from app.models.market import AddressMixin, Broker, Insured, Producer
+from app.models.market import AddressMixin, Broker, BrokerOffice, Insured, Producer
 from app.models.org import User
 from app.models.unattended import WaitingOn
 
 _LINES = ", ".join(f"'{line.value}'" for line in Line)
+
+
+class RemovalMixin:
+    """A removal is a mark, not a deletion (depth contract DP12): the row stays, shown
+    struck through, and leaves every total and every rule, as an excluded claim does."""
+
+    removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    removed_by_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id"))
+    removed_reason: Mapped[str | None] = mapped_column(Text)
+
+    @property
+    def removed(self) -> bool:
+        return self.removed_at is not None
 
 
 class Submission(Base, IdMixin, TenantMixin, TimestampMixin):
@@ -67,6 +87,11 @@ class Submission(Base, IdMixin, TenantMixin, TimestampMixin):
     insured_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("insured.id"), index=True)
     broker_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("broker.id"), index=True)
     producer_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("producer.id"))
+    # The broker's office (depth contract 4.1): read from the producer's, or entered.
+    office_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("broker_office.id"))
+    # The retailer behind a wholesaler's submission; empty when the broker is the retailer
+    # (whole-path 10.3, B4).
+    retail_broker_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("broker.id"))
     lines: Mapped[list[str]] = mapped_column(ARRAY(String(40)))
     effective_date: Mapped[date | None] = mapped_column(Date)
     expiration_date: Mapped[date | None] = mapped_column(Date)
@@ -102,16 +127,49 @@ class Submission(Base, IdMixin, TenantMixin, TimestampMixin):
     # Current values of the fields the configuration owner added, by key (with a fact
     # beside each). Fields on a line are kept under the line: {"excess": {"key": ...}}.
     custom_values: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    # Clearance, whole-path 10.3, B2: when the clearance lapses (empty when not cleared),
+    # and an escalation and a revocation, each with who and why.
+    cleared_until: Mapped[date | None] = mapped_column(Date)
+    clearance_escalated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    clearance_escalated_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("app_user.id")
+    )
+    clearance_escalation_reason: Mapped[str | None] = mapped_column(Text)
+    clearance_revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    clearance_revoked_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("app_user.id")
+    )
+    clearance_revocation_reason: Mapped[str | None] = mapped_column(Text)
+    # Lines a person dropped (depth contract DP10): [{line, reason, user_id, at}]. A
+    # dropped line stays on the file and leaves the tier, the score, the missing list and
+    # the hand-off.
+    dropped_lines: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, default=list, server_default="[]"
+    )
 
     insured: Mapped[Insured] = relationship(lazy="joined")
-    broker: Mapped[Broker] = relationship(lazy="joined")
+    broker: Mapped[Broker] = relationship(lazy="joined", foreign_keys=[broker_id])
+    retail_broker: Mapped[Broker | None] = relationship(foreign_keys=[retail_broker_id])
+    office: Mapped[BrokerOffice | None] = relationship()
     producer: Mapped[Producer | None] = relationship(lazy="joined")
-    assigned_underwriter: Mapped[User | None] = relationship(lazy="joined")
+    assigned_underwriter: Mapped[User | None] = relationship(
+        lazy="joined", foreign_keys=[assigned_underwriter_id]
+    )
     locations: Mapped[list[Location]] = relationship(
         back_populates="submission", order_by="Location.number"
     )
-    liability_exposures: Mapped[list[LiabilityExposure]] = relationship(
-        order_by="LiabilityExposure.class_code"
+    exposures: Mapped[list[Exposure]] = relationship(
+        order_by="Exposure.line, Exposure.class_code, Exposure.state, Exposure.measure"
+    )
+    exposure_periods: Mapped[list[ExposurePeriod]] = relationship(
+        order_by="ExposurePeriod.line, ExposurePeriod.measure, ExposurePeriod.period_start"
+    )
+    vehicles: Mapped[list[Vehicle]] = relationship(order_by="Vehicle.vin")
+    underlying_policies: Mapped[list[UnderlyingPolicy]] = relationship(
+        order_by="UnderlyingPolicy.line, UnderlyingPolicy.period_start"
+    )
+    named_insureds: Mapped[list[NamedInsured]] = relationship(
+        order_by="NamedInsured.created_at, NamedInsured.name"
     )
     losses: Mapped[list[Loss]] = relationship(order_by="Loss.date_of_loss.desc()")
     vehicle_groups: Mapped[list[VehicleGroup]] = relationship(
@@ -130,6 +188,11 @@ class Submission(Base, IdMixin, TenantMixin, TimestampMixin):
         viewonly=True,
         uselist=False,
     )
+
+    @property
+    def dropped(self) -> set[str]:
+        """The lines a person dropped (DP10)."""
+        return {item["line"] for item in self.dropped_lines or []}
 
     @property
     def waiting_on_broker_since(self) -> datetime | None:
@@ -308,7 +371,7 @@ class DocumentPage(Base, IdMixin, TenantMixin):
     text: Mapped[str] = mapped_column(Text)
 
 
-class Location(Base, IdMixin, TenantMixin, TimestampMixin, AddressMixin):
+class Location(Base, IdMixin, TenantMixin, TimestampMixin, AddressMixin, RemovalMixin):
     __tablename__ = "location"
     __table_args__ = (
         UniqueConstraint("submission_id", "number"),
@@ -337,7 +400,7 @@ class Location(Base, IdMixin, TenantMixin, TimestampMixin, AddressMixin):
     )
 
 
-class Building(Base, IdMixin, TenantMixin, TimestampMixin):
+class Building(Base, IdMixin, TenantMixin, TimestampMixin, RemovalMixin):
     __tablename__ = "building"
     __table_args__ = (
         UniqueConstraint("location_id", "number"),
@@ -361,6 +424,9 @@ class Building(Base, IdMixin, TenantMixin, TimestampMixin):
     building_value: Mapped[Decimal | None] = mapped_column(Numeric(16, 2))
     contents_value: Mapped[Decimal | None] = mapped_column(Numeric(16, 2))
     business_income_value: Mapped[Decimal | None] = mapped_column(Numeric(16, 2))
+    # The year the roof was laid or last replaced (exposure research 6.1). Its age is
+    # worked out against the effective date, never stored.
+    roof_year: Mapped[int | None] = mapped_column(Integer)
 
     location: Mapped[Location] = relationship(back_populates="buildings")
 
@@ -380,18 +446,135 @@ class Building(Base, IdMixin, TenantMixin, TimestampMixin):
         return sum((part for part in parts if part is not None), Decimal(0))
 
 
-class LiabilityExposure(Base, IdMixin, TenantMixin, TimestampMixin):
-    __tablename__ = "liability_exposure"
+class Exposure(Base, IdMixin, TenantMixin, TimestampMixin, RemovalMixin):
+    """One measure of one line for the term asked for (exposure research 6.2): a class's
+    sales, a class and state's payroll, the line's drivers. Was `liability_exposure`.
+
+    `line` is the line the measure describes, which need not be a line asked of us (the
+    general liability under an excess). An amount not given is empty: unknown, never zero.
+    At most one row per line, class, state, premises and measure."""
+
+    __tablename__ = "exposure"
+    __table_args__ = (
+        UniqueConstraint(
+            "submission_id",
+            "line",
+            "class_code",
+            "state",
+            "location_id",
+            "measure",
+            name="uq_exposure_one_row",
+            postgresql_nulls_not_distinct=True,
+        ),
+    )
 
     submission_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("submission.id", ondelete="CASCADE"), index=True
     )
-    class_code: Mapped[str] = mapped_column(String(20))
+    line: Mapped[Line] = mapped_column(text_enum(Line, "line"))
+    class_code: Mapped[str | None] = mapped_column(String(20))
     class_description: Mapped[str | None] = mapped_column(String(300))
-    exposure_basis: Mapped[ExposureBasis] = mapped_column(
-        text_enum(ExposureBasis, "exposure_basis")
+    state: Mapped[str | None] = mapped_column(String(2))
+    location_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("location.id", ondelete="SET NULL")
     )
-    exposure_amount: Mapped[Decimal] = mapped_column(Numeric(16, 2))
+    measure: Mapped[ExposureMeasure] = mapped_column(text_enum(ExposureMeasure, "exposure_measure"))
+    # What is counted, for the measure `each`.
+    unit_label: Mapped[str | None] = mapped_column(String(100))
+    amount: Mapped[Decimal | None] = mapped_column(Numeric(16, 2))
+
+
+class ExposurePeriod(Base, IdMixin, TenantMixin, TimestampMixin, RemovalMixin):
+    """One measure of one line in an earlier policy year, as a total for the line
+    (exposure research 6.2). A row exists only where a figure was given."""
+
+    __tablename__ = "exposure_period"
+    __table_args__ = (UniqueConstraint("submission_id", "line", "measure", "period_start"),)
+
+    submission_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("submission.id", ondelete="CASCADE"), index=True
+    )
+    line: Mapped[Line] = mapped_column(text_enum(Line, "line"))
+    measure: Mapped[ExposureMeasure] = mapped_column(text_enum(ExposureMeasure, "exposure_measure"))
+    period_start: Mapped[date] = mapped_column(Date)
+    period_end: Mapped[date] = mapped_column(Date)
+    amount: Mapped[Decimal] = mapped_column(Numeric(16, 2))
+    kind: Mapped[ExposurePeriodKind] = mapped_column(
+        text_enum(ExposurePeriodKind, "exposure_period_kind"),
+        default=ExposurePeriodKind.NOT_STATED,
+    )
+
+
+class Vehicle(Base, IdMixin, TenantMixin, TimestampMixin, RemovalMixin):
+    """One vehicle on the list a submission supplies (exposure research 6.2): its
+    identification number and model year, nothing else. Its age is worked out against the
+    effective date, never stored. A group's count stays what the submission states."""
+
+    __tablename__ = "vehicle"
+    __table_args__ = (UniqueConstraint("submission_id", "vin"),)
+
+    submission_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("submission.id", ondelete="CASCADE"), index=True
+    )
+    vehicle_group_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("vehicle_group.id", ondelete="SET NULL")
+    )
+    vin: Mapped[str] = mapped_column(String(17))
+    model_year: Mapped[int | None] = mapped_column(Integer)
+    model_year_from: Mapped[ModelYearFrom | None] = mapped_column(
+        text_enum(ModelYearFrom, "model_year_from")
+    )
+
+
+class UnderlyingPolicy(Base, IdMixin, TenantMixin, TimestampMixin, RemovalMixin):
+    """One policy under the excess asked for (exposure research 6.2). `premium` is that
+    policy's premium exactly as the submission reports it, with its fact and source:
+    shown, and never calculated with, tested by a rule or read by a score."""
+
+    __tablename__ = "underlying_policy"
+
+    submission_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("submission.id", ondelete="CASCADE"), index=True
+    )
+    line: Mapped[UnderlyingLine] = mapped_column(text_enum(UnderlyingLine, "underlying_line"))
+    # For `other`, and for a lower excess layer what it sits on.
+    description: Mapped[str | None] = mapped_column(String(300))
+    carrier: Mapped[str | None] = mapped_column(String(200))
+    period_start: Mapped[date | None] = mapped_column(Date)
+    period_end: Mapped[date | None] = mapped_column(Date)
+    limit_each: Mapped[Decimal | None] = mapped_column(Numeric(16, 2))
+    limit_aggregate: Mapped[Decimal | None] = mapped_column(Numeric(16, 2))
+    premium: Mapped[Decimal | None] = mapped_column(Numeric(16, 2))
+
+
+class NamedInsured(Base, IdMixin, TenantMixin, TimestampMixin, RemovalMixin):
+    """An organisation the submission asks to cover (depth contract 4.2). Exactly one
+    `first_named`, which is the insured."""
+
+    __tablename__ = "named_insured"
+    __table_args__ = (
+        Index(
+            "uq_named_insured_one_first",
+            "submission_id",
+            unique=True,
+            postgresql_where=text("relation = 'first_named' AND removed_at IS NULL"),
+        ),
+    )
+
+    submission_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("submission.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(300))
+    relation: Mapped[NamedInsuredRelation] = mapped_column(
+        text_enum(NamedInsuredRelation, "named_insured_relation")
+    )
+    relation_note: Mapped[str | None] = mapped_column(Text)
+    operations: Mapped[str | None] = mapped_column(Text)
+    state: Mapped[str | None] = mapped_column(String(2))
+    tax_id: Mapped[str | None] = mapped_column(String(20))
+    under_named_insured_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("named_insured.id", ondelete="SET NULL")
+    )
 
 
 class Loss(Base, IdMixin, TenantMixin, TimestampMixin):
@@ -444,9 +627,11 @@ class LossPeriod(Base, IdMixin, TenantMixin, TimestampMixin):
     period_start: Mapped[date] = mapped_column(Date)
     period_end: Mapped[date] = mapped_column(Date)
     carrier: Mapped[str | None] = mapped_column(String(200))
+    # The date the loss run values its claims at; empty, and the developed view says so.
+    valuation_date: Mapped[date | None] = mapped_column(Date)
 
 
-class VehicleGroup(Base, IdMixin, TenantMixin, TimestampMixin):
+class VehicleGroup(Base, IdMixin, TenantMixin, TimestampMixin, RemovalMixin):
     """One kind of vehicle on a commercial auto submission, with a count. Labels only."""
 
     __tablename__ = "vehicle_group"
@@ -465,3 +650,10 @@ class VehicleGroup(Base, IdMixin, TenantMixin, TimestampMixin):
     truck_size: Mapped[TruckSize | None] = mapped_column(text_enum(TruckSize, "truck_size"))
     radius: Mapped[RadiusBand | None] = mapped_column(text_enum(RadiusBand, "radius_band"))
     count: Mapped[int] = mapped_column(Integer)
+    # Exposure research 6.1: the first two for trucks, tractors and trailers only. All
+    # four may be empty. Labels only: no bureau codes, weights or distances.
+    unit: Mapped[VehicleUnit | None] = mapped_column(text_enum(VehicleUnit, "vehicle_unit"))
+    business_use: Mapped[BusinessUse | None] = mapped_column(text_enum(BusinessUse, "business_use"))
+    garaging_state: Mapped[str | None] = mapped_column(String(2))
+    # The group's vehicles at cost new or stated amount, as given.
+    total_value: Mapped[Decimal | None] = mapped_column(Numeric(16, 2))

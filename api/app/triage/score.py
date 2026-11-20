@@ -64,7 +64,10 @@ FACTOR_LABELS = {
 # What a missing record is called when a rule needs it (`RECORDS_MISSING`).
 _RECORD_WORDS = {
     "vehicles": "Vehicles",
-    "liability_exposures": "Liability classifications",
+    "vehicle_list": "The list of vehicles",
+    "exposures": "Exposures",
+    "underlying": "Underlying policies",
+    "named_insureds": "Named insureds",
     "locations": "Premises",
     "buildings": "Buildings",
     "loss_runs": "Loss runs",

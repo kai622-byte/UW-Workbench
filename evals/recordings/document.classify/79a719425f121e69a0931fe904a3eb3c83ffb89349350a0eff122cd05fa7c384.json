@@ -1,0 +1,16 @@
+{
+  "data": {
+    "confidence": 0.97,
+    "reason": "The document is a numbered schedule of vehicles, each listed by model year and 17-character VIN for the named insured, which matches a vehicle schedule.",
+    "type": "vehicle_schedule"
+  },
+  "model": "claude-opus-5-5",
+  "prompt_version": "document-classify-2",
+  "task": "document.classify",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 629,
+    "input_tokens": 379,
+    "output_tokens": 78
+  }
+}

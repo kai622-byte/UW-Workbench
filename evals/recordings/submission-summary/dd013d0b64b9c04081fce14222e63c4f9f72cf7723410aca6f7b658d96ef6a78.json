@@ -1,0 +1,280 @@
+{
+  "data": {
+    "lines": [
+      {
+        "claims": [
+          {
+            "cites": [
+              "L6"
+            ],
+            "text": "The five policy years before 27 December 2026 show 15 claims, paid $326,000, reserved $26,300 and incurred $352,300."
+          },
+          {
+            "cites": [
+              "L3"
+            ],
+            "text": "The policy year from 27 December 2023 had 5 claims with $157,800 incurred."
+          },
+          {
+            "cites": [
+              "L4"
+            ],
+            "text": "The policy year from 27 December 2024 had 3 claims with $79,600 incurred."
+          },
+          {
+            "cites": [
+              "L5"
+            ],
+            "text": "The policy year from 27 December 2025 had 1 claim, paid $600, reserved $11,800 and incurred $12,400."
+          },
+          {
+            "cites": [
+              "C1"
+            ],
+            "text": "Claim STO-25-51552 for alleged foodborne illness is open, with $12,400 incurred."
+          },
+          {
+            "cites": [
+              "C14"
+            ],
+            "text": "Claim STO-21-51496, a customer burned by a hot plate, is reopened, with $51,300 incurred and $14,500 reserved."
+          },
+          {
+            "cites": [
+              "C6"
+            ],
+            "text": "The largest closed claim is STO-23-82314 for alleged foodborne illness, with $71,900 incurred."
+          },
+          {
+            "cites": [
+              "C4",
+              "C7",
+              "C8",
+              "C9",
+              "C11",
+              "C12",
+              "C13",
+              "C15"
+            ],
+            "text": "8 claims describe a trip over uneven patio paving."
+          },
+          {
+            "cites": [
+              "C2",
+              "C3",
+              "C5",
+              "C14"
+            ],
+            "text": "4 claims describe a customer burned by a hot plate."
+          }
+        ],
+        "exposure": [
+          {
+            "cites": [
+              "F32",
+              "F2"
+            ],
+            "text": "Operations are full-service restaurants under NAICS code 722511."
+          },
+          {
+            "cites": [
+              "F45",
+              "F46",
+              "F47",
+              "F48"
+            ],
+            "text": "Liability class GL-2110 shows a sales amount of 1596000."
+          },
+          {
+            "cites": [
+              "F15",
+              "F16",
+              "F17",
+              "F19",
+              "F20",
+              "F21",
+              "F28",
+              "F29",
+              "F30"
+            ],
+            "text": "Audited sales amounts of 1575000, 1568000 and 1553000 are also given."
+          },
+          {
+            "cites": [
+              "F13"
+            ],
+            "text": "The governing state is TN."
+          }
+        ],
+        "financials": [
+          {
+            "cites": [
+              "F11",
+              "F12",
+              "F14"
+            ],
+            "text": "Requested limits are $1,000,000 each occurrence, $2,000,000 general aggregate and $2,000,000 products and completed operations aggregate."
+          },
+          {
+            "cites": [
+              "F10"
+            ],
+            "text": "The deductible is $0."
+          },
+          {
+            "cites": [
+              "F18",
+              "F41"
+            ],
+            "text": "A carrier named Stonechat Assurance is listed, with a premium of 3800."
+          },
+          {
+            "cites": [
+              "S3"
+            ],
+            "text": "General liability profitability is tier 2."
+          }
+        ],
+        "flags": [
+          {
+            "cites": [
+              "R2"
+            ],
+            "text": "The Restaurants appetite rule for general liability returned Note: N/A for this class."
+          },
+          {
+            "cites": [
+              "R1"
+            ],
+            "text": "The Restaurants rule commentary says Note: Synthetic example: limited scope."
+          },
+          {
+            "cites": [
+              "O1"
+            ],
+            "text": "A complaint inspection on 21 May 2026 found 1 other than serious violation with penalties of $450, matched to BELLHAVEN KITCHEN INC."
+          },
+          {
+            "cites": [
+              "O2"
+            ],
+            "text": "A planned inspection on 25 March 2025 found 2 serious violations with penalties of $8,400, matched to BELLHAVEN KITCHEN INC."
+          },
+          {
+            "cites": [
+              "O3"
+            ],
+            "text": "A planned inspection on 24 July 2022 found 1 serious violation with penalties of $4,200, matched only to a similar name, BELLHAVEN KITCHEN SERVICES LLC."
+          }
+        ],
+        "line": "General liability"
+      },
+      {
+        "claims": [
+          {
+            "cites": [
+              "L12"
+            ],
+            "text": "The five policy years before 27 December 2026 show 0 claims on excess."
+          }
+        ],
+        "exposure": [
+          {
+            "cites": [
+              "F7"
+            ],
+            "text": "The excess attaches at $1,000,000."
+          },
+          {
+            "cites": [
+              "F8"
+            ],
+            "text": "The governing state is TN."
+          }
+        ],
+        "financials": [
+          {
+            "cites": [
+              "F9"
+            ],
+            "text": "The excess limit requested is $5,000,000."
+          },
+          {
+            "cites": [
+              "S4"
+            ],
+            "text": "Excess profitability is tier 1."
+          }
+        ],
+        "flags": [
+          {
+            "cites": [
+              "R3"
+            ],
+            "text": "The Restaurants appetite rule for excess returned Attractive: Preferred."
+          }
+        ],
+        "line": "Excess"
+      }
+    ],
+    "missing": [
+      {
+        "cites": [
+          "M2"
+        ],
+        "text": "The application has not been received for either line requested."
+      },
+      {
+        "cites": [
+          "M1",
+          "F4"
+        ],
+        "text": "The SIC code 8819 is proposed and not confirmed."
+      },
+      {
+        "cites": [
+          "S5"
+        ],
+        "text": "Hollowell Insurance Agency bound 2 of 7 quotes in the last 24 months, which the source says is not enough history because it is fewer than 10 quotes."
+      }
+    ],
+    "opening": [
+      {
+        "cites": [
+          "F3",
+          "F32",
+          "F43",
+          "S2"
+        ],
+        "text": "Bellhaven Kitchen Inc. is a full-service restaurant in TN, in the Restaurants industry type of the Hospitality segment."
+      },
+      {
+        "cites": [
+          "F1",
+          "F11",
+          "F12",
+          "F9",
+          "F7",
+          "F6"
+        ],
+        "text": "It requests general liability with a $1,000,000 each occurrence limit and a $2,000,000 general aggregate, and a $5,000,000 excess limit attaching at $1,000,000, effective 27 December 2026."
+      },
+      {
+        "cites": [
+          "S1",
+          "L6"
+        ],
+        "text": "Triage scored the submission 62 with a tier of attractive, while general liability shows 15 claims and $352,300 incurred over the five policy years before 27 December 2026."
+      }
+    ]
+  },
+  "model": "claude-opus-5-5",
+  "prompt_version": "summary-2",
+  "task": "submission-summary",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 1738,
+    "input_tokens": 3080,
+    "output_tokens": 2710
+  }
+}

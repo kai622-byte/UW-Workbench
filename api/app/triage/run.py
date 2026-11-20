@@ -270,9 +270,19 @@ def _key(subject_type: str, subject_id: Any, field: str) -> tuple[str, str, str]
     return (subject_type, str(subject_id), field)
 
 
-def _relevant(field: str) -> bool:
-    return field in ("lines", "sic_code", "effective_date") or (
-        field.startswith("requested_coverage.") and field.endswith(".governing_state")
+# Records a rule can test (contract 4.4): a value on one that no rule read yet may be a
+# new record that now counts (a new exposure row in a line's total), so triage runs again.
+_RULE_RECORDS = {
+    "exposure", "vehicle_group", "vehicle", "underlying_policy", "named_insured", "location",
+    "building", "loss", "loss_period",
+}  # fmt: skip
+
+
+def _relevant(field: str, subject_type: str = "") -> bool:
+    return (
+        field in ("lines", "sic_code", "effective_date")
+        or (field.startswith("requested_coverage.") and field.endswith(".governing_state"))
+        or subject_type in _RULE_RECORDS
     )
 
 
@@ -308,7 +318,7 @@ def up_to_date(db: Session, submission: Submission, changes: list[decisions.Fact
             )
     for change in changes:
         key = _key(change.subject_type, change.subject_id, change.field)
-        if key not in recorded and not _relevant(change.field):
+        if key not in recorded and not _relevant(change.field, change.subject_type):
             continue  # not something triage reads
         if key in recorded and recorded[key] != change.value:
             return False

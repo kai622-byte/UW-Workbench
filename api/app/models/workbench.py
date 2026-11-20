@@ -5,7 +5,7 @@ the facts they rested on, and the lookups triage and the portfolio read."""
 from __future__ import annotations
 
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Any
 
@@ -20,6 +20,7 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    Time,
     UniqueConstraint,
     func,
     text,
@@ -28,28 +29,39 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.enums import (
+    AskItemKind,
     ClearanceKind,
     ClearanceResolution,
     DecisionKind,
+    DraftTemplate,
     EvaluationKind,
     EvaluationTrigger,
+    Evidence,
     FeedbackSubject,
     FindingStatus,
     Grade,
     GradeKind,
     GradeSubject,
+    ImportStatus,
+    LetterStatus,
     Line,
     LinkRelation,
     OutcomeKind,
     OutcomeSource,
     OutsideSource,
     OutsideStatus,
+    ReceivedBy,
+    ReplayScope,
+    ReplayStatus,
     RuleResultKind,
+    SanctionsResolution,
     ScoreState,
+    SpottedFlagStatus,
     TargetDimension,
     TargetMeasure,
     Tier,
     Verdict,
+    WrittenBy,
 )
 from app.models.base import Base, IdMixin, TenantMixin, TimestampMixin, text_enum
 
@@ -125,6 +137,10 @@ class Score(Base, IdMixin, TenantMixin):
     submission_id: Mapped[uuid.UUID] = _submission()
     evaluation_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("rule_evaluation.id"))
     settings_version_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("config_version.id"))
+    # The playbook and likelihood model versions it used (depth contract 4.1); either may
+    # be empty. `factors` names the playbook flags counted and whether each is confirmed.
+    playbook_version_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("config_version.id"))
+    bind_model_version_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("config_version.id"))
     state: Mapped[ScoreState] = mapped_column(text_enum(ScoreState, "score_state"))
     value: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
     tier: Mapped[Tier] = mapped_column(text_enum(Tier, "tier"), default=Tier.NONE)
@@ -261,11 +277,19 @@ class EndorsementSelection(Base, IdMixin, TenantMixin, TimestampMixin):
 
 
 class Outcome(Base, IdMixin, TenantMixin, TimestampMixin):
-    """Quoted, bound, lost or withdrawn. The only place a premium may be stored."""
+    """Indicated, quoted, bound, lost or withdrawn. The only place a premium may be stored
+    (design decision 6): exactly as reported, or for "indicated" as the underwriter typed
+    it from the rating system (DP2), read by no rule and no score."""
 
     __tablename__ = "outcome"
     __table_args__ = (
-        # At most one quoted outcome and one ending per submission.
+        # At most one indication, one quoted outcome and one ending per submission.
+        Index(
+            "uq_outcome_one_indication",
+            "submission_id",
+            unique=True,
+            postgresql_where=text("kind = 'indicated'"),
+        ),
         Index(
             "uq_outcome_one_quote",
             "submission_id",
@@ -276,7 +300,7 @@ class Outcome(Base, IdMixin, TenantMixin, TimestampMixin):
             "uq_outcome_one_ending",
             "submission_id",
             unique=True,
-            postgresql_where=text("kind <> 'quoted'"),
+            postgresql_where=text("kind NOT IN ('quoted', 'indicated')"),
         ),
         CheckConstraint(
             "source <> 'person' OR recorded_by_user_id IS NOT NULL", name="person_named"
@@ -286,11 +310,223 @@ class Outcome(Base, IdMixin, TenantMixin, TimestampMixin):
     submission_id: Mapped[uuid.UUID] = _submission()
     kind: Mapped[OutcomeKind] = mapped_column(text_enum(OutcomeKind, "outcome_kind"))
     occurred_on: Mapped[date] = mapped_column(Date)
+    # The time of day, where the source gives one (DP3).
+    occurred_at: Mapped[time | None] = mapped_column(Time)
     # Exactly as the existing system reported it, if the person has it. Never computed.
     premium: Mapped[Decimal | None] = mapped_column(Numeric(16, 2))
     source: Mapped[OutcomeSource] = mapped_column(text_enum(OutcomeSource, "outcome_source"))
     recorded_by_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id"))
     note: Mapped[str | None] = mapped_column(Text)
+    import_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("outcome_import.id"))
+
+
+class OutcomeLinePremium(Base, IdMixin, TenantMixin, TimestampMixin):
+    """The premium of one line of a recorded outcome, exactly as reported (exposure
+    research 6.2). A later figure from the system of record takes the place of the first,
+    and the change is logged with both. Never calculated, summed or split; read by no rule
+    and no score."""
+
+    __tablename__ = "outcome_line_premium"
+    __table_args__ = (UniqueConstraint("outcome_id", "line"),)
+
+    outcome_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("outcome.id", ondelete="CASCADE"), index=True
+    )
+    line: Mapped[Line] = mapped_column(text_enum(Line, "line"))
+    premium: Mapped[Decimal] = mapped_column(Numeric(16, 2))
+    source: Mapped[OutcomeSource] = mapped_column(text_enum(OutcomeSource, "outcome_source"))
+    # Empty for an import.
+    recorded_by_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id"))
+    reported_on: Mapped[date | None] = mapped_column(Date)
+
+
+class OutcomeImport(Base, IdMixin, TenantMixin, TimestampMixin):
+    """An outcome file as received, stored once (DP8). Rows that match no submission, or
+    more than one, wait in `unmatched` for a person; nothing is guessed."""
+
+    __tablename__ = "outcome_import"
+
+    filename: Mapped[str] = mapped_column(String(300))
+    storage_key: Mapped[str] = mapped_column(String(500))
+    sha256: Mapped[str] = mapped_column(String(64))
+    loaded_by_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id"))
+    row_count: Mapped[int] = mapped_column(Integer)
+    matched: Mapped[int] = mapped_column(Integer, default=0)
+    unmatched: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    status: Mapped[ImportStatus] = mapped_column(text_enum(ImportStatus, "import_status"))
+
+
+class QuoteSnapshot(Base, IdMixin, TenantMixin):
+    """What was known when a quoted outcome was recorded (DP14): what a model learns from.
+    For an imported or historic outcome it is written from the file as it then stands and
+    marked reconstructed."""
+
+    __tablename__ = "quote_snapshot"
+    __table_args__ = (UniqueConstraint("outcome_id"),)
+
+    submission_id: Mapped[uuid.UUID] = _submission()
+    outcome_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("outcome.id", ondelete="CASCADE"))
+    taken_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    known: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    reconstructed: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class ReplayRun(Base, IdMixin, TenantMixin):
+    """A version run over the open book or the closed history. Never current, and it
+    changes no score."""
+
+    __tablename__ = "replay_run"
+
+    requested_by_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id"))
+    # The versions replayed: {kind: version_id}.
+    versions: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    scope: Mapped[ReplayScope] = mapped_column(text_enum(ReplayScope, "replay_scope"))
+    ran_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    status: Mapped[ReplayStatus] = mapped_column(text_enum(ReplayStatus, "replay_status"))
+    counts: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+
+
+class ReplayResult(Base, IdMixin, TenantMixin):
+    __tablename__ = "replay_result"
+    __table_args__ = (UniqueConstraint("run_id", "submission_id"),)
+
+    run_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("replay_run.id", ondelete="CASCADE"), index=True
+    )
+    submission_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(_SUBMISSION, ondelete="CASCADE"))
+    state: Mapped[ScoreState] = mapped_column(text_enum(ScoreState, "score_state"))
+    value: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    tier: Mapped[Tier] = mapped_column(text_enum(Tier, "tier"), default=Tier.NONE)
+    factors: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+
+
+class CalibrationMemo(Base, IdMixin, TenantMixin):
+    """Written by the tick each week. It reports; it changes no points and no weights."""
+
+    __tablename__ = "calibration_memo"
+    __table_args__ = (UniqueConstraint("organisation_id", "for_week"),)
+
+    # The Monday of the week it covers.
+    for_week: Mapped[date] = mapped_column(Date)
+    # Each figure with the outcomes behind it.
+    sections: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    written_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+# -- the playbook's flags ----------------------------------------------------------------
+
+
+class SpottedFlag(Base, IdMixin, TenantMixin, TimestampMixin):
+    """A flag a model spotted while reading a submission for a playbook "look for"
+    (design decision 19): a reading, checked by code like any other. A quote not on its
+    page is kept, marked "source not found", and does not count. A dismissed flag moves
+    nothing."""
+
+    __tablename__ = "spotted_flag"
+    __table_args__ = (
+        CheckConstraint("(document_id IS NULL) <> (outside_finding_id IS NULL)", name="one_source"),
+        CheckConstraint(
+            "status = 'recorded' OR (decided_by_user_id IS NOT NULL AND decided_at IS NOT NULL)",
+            name="decision_recorded",
+        ),
+        CheckConstraint("status <> 'dismissed' OR reason IS NOT NULL", name="dismissal_reason"),
+        Index("ix_spotted_flag_current", "submission_id", "is_current"),
+    )
+
+    submission_id: Mapped[uuid.UUID] = _submission()
+    version_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("config_version.id"))
+    passage_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("guide_passage.id"))
+    document_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("document.id", ondelete="CASCADE")
+    )
+    outside_finding_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("outside_finding.id", ondelete="CASCADE")
+    )
+    page: Mapped[int | None] = mapped_column(Integer)
+    quote: Mapped[str] = mapped_column(Text)
+    # As for a fact: verified, not_found or unevidenced.
+    evidence: Mapped[Evidence] = mapped_column(text_enum(Evidence, "evidence"))
+    statement: Mapped[str] = mapped_column(Text)
+    model: Mapped[str] = mapped_column(String(100))
+    prompt_version: Mapped[str] = mapped_column(String(60))
+    status: Mapped[SpottedFlagStatus] = mapped_column(
+        text_enum(SpottedFlagStatus, "spotted_flag_status"), default=SpottedFlagStatus.RECORDED
+    )
+    decided_by_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id"))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reason: Mapped[str | None] = mapped_column(Text)
+    is_current: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+# -- clearance, Part B (whole-path 10.3) ---------------------------------------------------
+
+
+class BrokerOfRecordLetter(Base, IdMixin, TenantMixin, TimestampMixin):
+    """The only way to displace the cleared or incumbent broker (B1). A person records the
+    letter and confirms letterhead and signature. Nothing here sends an email."""
+
+    __tablename__ = "broker_of_record_letter"
+
+    insured_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("insured.id"), index=True)
+    submission_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey(_SUBMISSION, ondelete="CASCADE"), index=True
+    )
+    from_broker_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("broker.id"))
+    to_broker_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("broker.id"))
+    lines: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    document_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("document.id", ondelete="SET NULL")
+    )
+    on_letterhead: Mapped[bool] = mapped_column(Boolean)
+    signed_by: Mapped[str | None] = mapped_column(String(200))
+    signer_title: Mapped[str | None] = mapped_column(String(200))
+    letter_date: Mapped[date | None] = mapped_column(Date)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Received plus the rescission days, in business days.
+    effective_on: Mapped[date] = mapped_column(Date)
+    status: Mapped[LetterStatus] = mapped_column(text_enum(LetterStatus, "letter_status"))
+    status_reason: Mapped[str | None] = mapped_column(Text)
+    rescinding_document_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("document.id", ondelete="SET NULL")
+    )
+    recorded_by_user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("app_user.id"))
+
+
+# -- the prepared ask and drafts (depth contract 4.2) -------------------------------------
+
+
+class AskItem(Base, IdMixin, TenantMixin, TimestampMixin):
+    """One thing missing, worked out by code, as it was asked for. Ticked off when what it
+    names arrives."""
+
+    __tablename__ = "ask_item"
+
+    submission_id: Mapped[uuid.UUID] = _submission()
+    kind: Mapped[AskItemKind] = mapped_column(text_enum(AskItemKind, "ask_item_kind"))
+    label: Mapped[str] = mapped_column(Text)
+    field: Mapped[str | None] = mapped_column(String(200))
+    line: Mapped[Line | None] = mapped_column(text_enum(Line, "line"))
+    asked_on: Mapped[date | None] = mapped_column(Date)
+    received_on: Mapped[date | None] = mapped_column(Date)
+    received_by: Mapped[ReceivedBy | None] = mapped_column(text_enum(ReceivedBy, "received_by"))
+
+
+class Draft(Base, IdMixin, TenantMixin, TimestampMixin):
+    """Text for a person to copy into their own mail. There is no sent time, because
+    nothing is sent (design decision 17)."""
+
+    __tablename__ = "draft"
+
+    submission_id: Mapped[uuid.UUID] = _submission()
+    template: Mapped[DraftTemplate] = mapped_column(text_enum(DraftTemplate, "draft_template"))
+    body: Mapped[str] = mapped_column(Text)
+    # The ask items it names.
+    items: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    written_by: Mapped[WrittenBy] = mapped_column(text_enum(WrittenBy, "written_by"))
+    model: Mapped[str | None] = mapped_column(String(100))
+    prompt_version: Mapped[str | None] = mapped_column(String(60))
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id"))
+    copied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 # -- outside data and the summary -------------------------------------------------------
@@ -321,6 +557,11 @@ class OutsideFinding(Base, IdMixin, TenantMixin):
     __tablename__ = "outside_finding"
     __table_args__ = (
         CheckConstraint("NOT hidden OR hidden_reason IS NOT NULL", name="hidden_has_reason"),
+        CheckConstraint(
+            "resolution IS NULL OR (resolved_by_user_id IS NOT NULL AND resolved_at IS NOT NULL"
+            " AND resolution_reason IS NOT NULL)",
+            name="resolution_recorded",
+        ),
     )
 
     result_id: Mapped[uuid.UUID] = mapped_column(
@@ -336,6 +577,16 @@ class OutsideFinding(Base, IdMixin, TenantMixin):
     hidden: Mapped[bool] = mapped_column(Boolean, default=False)
     hidden_reason: Mapped[str | None] = mapped_column(Text)
     hidden_by_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id"))
+    # A sanctions match (DP6): the named insured screened, and a person's resolution.
+    named_insured_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("named_insured.id", ondelete="SET NULL")
+    )
+    resolution: Mapped[SanctionsResolution | None] = mapped_column(
+        text_enum(SanctionsResolution, "sanctions_resolution")
+    )
+    resolved_by_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id"))
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    resolution_reason: Mapped[str | None] = mapped_column(Text)
 
 
 class LocationGrade(Base, IdMixin, TenantMixin):

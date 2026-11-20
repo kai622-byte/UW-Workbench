@@ -130,7 +130,8 @@ def test_the_event_record_rejects_update_delete_and_truncate(db: Session) -> Non
 # names, model task names.
 NOT_ACTIONS = {
     "document.classify", "document.id", "endorsement.id", "guide.ask", "guide.draft",
-    "guide.reply", "profitability.csv", "rule.id", "rules.xlsx", "submission.effective_date",
+    "guide.reply", "outcome.id", "outside_finding.id", "profitability.csv", "rule.id",
+    "rules.xlsx", "submission.effective_date",
     "submission.id", "submission.lines", "submission.prior_carrier", "suggestion.restate",
 }  # fmt: skip
 
@@ -673,12 +674,15 @@ def test_the_technical_lead_reads_suggestions_and_feedback_and_no_submission(
 
 def test_the_palette_is_saved_on_the_account(client: TestClient, sign_in: SignIn) -> None:
     headers = sign_in("priya")
-    changed = client.patch("/api/me", headers=headers, json={"palette": "ciel"})
+    # Ciel is the default (the owner, 20 November 2026); monochrome is the other choice.
+    assert client.get("/api/me", headers=headers).json()["palette"] == "ciel"
+    changed = client.patch("/api/me", headers=headers, json={"palette": "monochrome"})
     assert changed.status_code == 200
-    assert changed.json()["palette"] == "ciel"
+    assert changed.json()["palette"] == "monochrome"
     theme = changed.json()["theme"]
     again = client.patch("/api/me", headers=headers, json={"theme": "dark"}).json()
-    assert (again["palette"], again["theme"]) == ("ciel", "dark")
+    assert (again["palette"], again["theme"]) == ("monochrome", "dark")
+    client.patch("/api/me", headers=headers, json={"palette": "ciel"})
     assert theme != "dark" or again["theme"] == "dark"
 
 

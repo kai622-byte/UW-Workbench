@@ -60,9 +60,9 @@ const TOPICS: Topic[] = byKey([
   },
   {
     key: "liability_classes",
-    label: "Liability classes",
+    label: "Exposure",
     content: ExposuresPanel,
-    hasData: (s) => s.liability_exposures.length > 0,
+    hasData: (s) => s.exposures.length > 0,
   },
   ...PROPERTY_TOPICS, // m2i: premises, insured values, construction, grades
   ...RISK_TOPICS, // m2d: loss runs, findings, workplace safety

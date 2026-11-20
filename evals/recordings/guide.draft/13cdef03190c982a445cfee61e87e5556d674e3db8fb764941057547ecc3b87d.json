@@ -77,8 +77,8 @@
         "line": "general_liability",
         "message": "N/A",
         "name": "Alarm contractors: General Liability",
-        "outcome": "decline",
-        "passage": "P4",
+        "outcome": "comment",
+        "passage": "P5",
         "rule_set": "Appetite grid"
       },
       {
@@ -94,8 +94,8 @@
         "line": "commercial_auto",
         "message": "Undesirable",
         "name": "Alarm contractors: Auto",
-        "outcome": "flag",
-        "passage": "P5",
+        "outcome": "decline",
+        "passage": "P6",
         "rule_set": "Appetite grid"
       },
       {
@@ -111,8 +111,8 @@
         "line": "workers_compensation",
         "message": "N/A",
         "name": "Alarm contractors: Workers Compensation",
-        "outcome": "decline",
-        "passage": "P6",
+        "outcome": "comment",
+        "passage": "P7",
         "rule_set": "Appetite grid"
       },
       {
@@ -127,9 +127,9 @@
         ],
         "line": "excess",
         "message": "Undesirable",
-        "name": "Alarm contractors: Umbrella/Excess",
-        "outcome": "flag",
-        "passage": "P7",
+        "name": "Alarm contractors: Umbrella/ Excess",
+        "outcome": "decline",
+        "passage": "P8",
         "rule_set": "Appetite grid"
       },
       {
@@ -145,8 +145,8 @@
         "line": "property",
         "message": "N/A",
         "name": "Alarm contractors: Property",
-        "outcome": "decline",
-        "passage": "P8",
+        "outcome": "comment",
+        "passage": "P9",
         "rule_set": "Appetite grid"
       },
       {
@@ -161,9 +161,9 @@
         ],
         "line": "",
         "message": "Synthetic example: limited scope.",
-        "name": "Alarm contractors: Commentary",
+        "name": "Alarm contractors: commentary",
         "outcome": "comment",
-        "passage": "P9",
+        "passage": "P10",
         "rule_set": "Class commentary"
       },
       {
@@ -180,7 +180,7 @@
         "message": "Considered",
         "name": "Construction: General Liability",
         "outcome": "comment",
-        "passage": "P10",
+        "passage": "P11",
         "rule_set": "Appetite grid"
       },
       {
@@ -196,8 +196,8 @@
         "line": "commercial_auto",
         "message": "Undesirable",
         "name": "Construction: Auto",
-        "outcome": "flag",
-        "passage": "P11",
+        "outcome": "decline",
+        "passage": "P12",
         "rule_set": "Appetite grid"
       },
       {
@@ -214,7 +214,7 @@
         "message": "Considered",
         "name": "Construction: Workers Compensation",
         "outcome": "comment",
-        "passage": "P12",
+        "passage": "P13",
         "rule_set": "Appetite grid"
       },
       {
@@ -229,9 +229,9 @@
         ],
         "line": "excess",
         "message": "Undesirable",
-        "name": "Construction: Umbrella/Excess",
-        "outcome": "flag",
-        "passage": "P13",
+        "name": "Construction: Umbrella/ Excess",
+        "outcome": "decline",
+        "passage": "P14",
         "rule_set": "Appetite grid"
       },
       {
@@ -248,7 +248,7 @@
         "message": "Preferred",
         "name": "Construction: Property",
         "outcome": "prefer",
-        "passage": "P14",
+        "passage": "P15",
         "rule_set": "Appetite grid"
       },
       {
@@ -263,9 +263,9 @@
         ],
         "line": "",
         "message": "Synthetic example: routine review only.",
-        "name": "Construction: Commentary",
+        "name": "Construction: commentary",
         "outcome": "comment",
-        "passage": "P15",
+        "passage": "P16",
         "rule_set": "Class commentary"
       },
       {
@@ -281,8 +281,8 @@
         "line": "general_liability",
         "message": "Undesirable",
         "name": "HVAC: General Liability",
-        "outcome": "flag",
-        "passage": "P16",
+        "outcome": "decline",
+        "passage": "P17",
         "rule_set": "Appetite grid"
       },
       {
@@ -299,7 +299,7 @@
         "message": "Considered",
         "name": "HVAC: Auto",
         "outcome": "comment",
-        "passage": "P17",
+        "passage": "P18",
         "rule_set": "Appetite grid"
       },
       {
@@ -316,7 +316,7 @@
         "message": "Considered",
         "name": "HVAC: Workers Compensation",
         "outcome": "comment",
-        "passage": "P18",
+        "passage": "P19",
         "rule_set": "Appetite grid"
       },
       {
@@ -331,9 +331,9 @@
         ],
         "line": "excess",
         "message": "N/A",
-        "name": "HVAC: Umbrella/Excess",
-        "outcome": "decline",
-        "passage": "P19",
+        "name": "HVAC: Umbrella/ Excess",
+        "outcome": "comment",
+        "passage": "P20",
         "rule_set": "Appetite grid"
       },
       {
@@ -350,7 +350,7 @@
         "message": "Preferred",
         "name": "HVAC: Property",
         "outcome": "prefer",
-        "passage": "P20",
+        "passage": "P21",
         "rule_set": "Appetite grid"
       },
       {
@@ -365,9 +365,9 @@
         ],
         "line": "",
         "message": "Synthetic example: refer for assessment.",
-        "name": "HVAC: Commentary",
+        "name": "HVAC: commentary",
         "outcome": "comment",
-        "passage": "P21",
+        "passage": "P22",
         "rule_set": "Class commentary"
       },
       {
@@ -383,8 +383,8 @@
         "line": "general_liability",
         "message": "N/A",
         "name": "Golf Courses & Golf Facilities \u2013 Eagle 3SM: General Liability",
-        "outcome": "decline",
-        "passage": "P22",
+        "outcome": "comment",
+        "passage": "P23",
         "rule_set": "Appetite grid"
       },
       {
@@ -401,7 +401,7 @@
         "message": "Considered",
         "name": "Golf Courses & Golf Facilities \u2013 Eagle 3SM: Auto",
         "outcome": "comment",
-        "passage": "P23",
+        "passage": "P24",
         "rule_set": "Appetite grid"
       },
       {
@@ -418,7 +418,7 @@
         "message": "Preferred",
         "name": "Golf Courses & Golf Facilities \u2013 Eagle 3SM: Workers Compensation",
         "outcome": "prefer",
-        "passage": "P24",
+        "passage": "P25",
         "rule_set": "Appetite grid"
       },
       {
@@ -433,9 +433,9 @@
         ],
         "line": "excess",
         "message": "N/A",
-        "name": "Golf Courses & Golf Facilities \u2013 Eagle 3SM: Umbrella/Excess",
-        "outcome": "decline",
-        "passage": "P25",
+        "name": "Golf Courses & Golf Facilities \u2013 Eagle 3SM: Umbrella/ Excess",
+        "outcome": "comment",
+        "passage": "P26",
         "rule_set": "Appetite grid"
       },
       {
@@ -451,8 +451,8 @@
         "line": "property",
         "message": "Undesirable",
         "name": "Golf Courses & Golf Facilities \u2013 Eagle 3SM: Property",
-        "outcome": "flag",
-        "passage": "P26",
+        "outcome": "decline",
+        "passage": "P27",
         "rule_set": "Appetite grid"
       },
       {
@@ -467,9 +467,9 @@
         ],
         "line": "",
         "message": "Synthetic example: limited scope.",
-        "name": "Golf Courses & Golf Facilities \u2013 Eagle 3SM: Commentary",
+        "name": "Golf Courses & Golf Facilities \u2013 Eagle 3SM: commentary",
         "outcome": "comment",
-        "passage": "P27",
+        "passage": "P28",
         "rule_set": "Class commentary"
       },
       {
@@ -485,8 +485,8 @@
         "line": "general_liability",
         "message": "Undesirable",
         "name": "Hospitality (Non-Hotel/Restaurant): General Liability",
-        "outcome": "flag",
-        "passage": "P28",
+        "outcome": "decline",
+        "passage": "P29",
         "rule_set": "Appetite grid"
       },
       {
@@ -503,7 +503,7 @@
         "message": "Preferred",
         "name": "Hospitality (Non-Hotel/Restaurant): Auto",
         "outcome": "prefer",
-        "passage": "P29",
+        "passage": "P30",
         "rule_set": "Appetite grid"
       },
       {
@@ -520,7 +520,7 @@
         "message": "Preferred",
         "name": "Hospitality (Non-Hotel/Restaurant): Workers Compensation",
         "outcome": "prefer",
-        "passage": "P30",
+        "passage": "P31",
         "rule_set": "Appetite grid"
       },
       {
@@ -535,9 +535,9 @@
         ],
         "line": "excess",
         "message": "Considered",
-        "name": "Hospitality (Non-Hotel/Restaurant): Umbrella/Excess",
+        "name": "Hospitality (Non-Hotel/Restaurant): Umbrella/ Excess",
         "outcome": "comment",
-        "passage": "P31",
+        "passage": "P32",
         "rule_set": "Appetite grid"
       },
       {
@@ -553,8 +553,8 @@
         "line": "property",
         "message": "N/A",
         "name": "Hospitality (Non-Hotel/Restaurant): Property",
-        "outcome": "decline",
-        "passage": "P32",
+        "outcome": "comment",
+        "passage": "P33",
         "rule_set": "Appetite grid"
       },
       {
@@ -569,9 +569,9 @@
         ],
         "line": "",
         "message": "Synthetic example: limited scope.",
-        "name": "Hospitality (Non-Hotel/Restaurant): Commentary",
+        "name": "Hospitality (Non-Hotel/Restaurant): commentary",
         "outcome": "comment",
-        "passage": "P33",
+        "passage": "P34",
         "rule_set": "Class commentary"
       },
       {
@@ -587,8 +587,8 @@
         "line": "general_liability",
         "message": "N/A",
         "name": "Restaurants: General Liability",
-        "outcome": "decline",
-        "passage": "P34",
+        "outcome": "comment",
+        "passage": "P35",
         "rule_set": "Appetite grid"
       },
       {
@@ -605,7 +605,7 @@
         "message": "Considered",
         "name": "Restaurants: Auto",
         "outcome": "comment",
-        "passage": "P35",
+        "passage": "P36",
         "rule_set": "Appetite grid"
       },
       {
@@ -622,7 +622,7 @@
         "message": "Considered",
         "name": "Restaurants: Workers Compensation",
         "outcome": "comment",
-        "passage": "P36",
+        "passage": "P37",
         "rule_set": "Appetite grid"
       },
       {
@@ -637,9 +637,9 @@
         ],
         "line": "excess",
         "message": "Preferred",
-        "name": "Restaurants: Umbrella/Excess",
+        "name": "Restaurants: Umbrella/ Excess",
         "outcome": "prefer",
-        "passage": "P37",
+        "passage": "P38",
         "rule_set": "Appetite grid"
       },
       {
@@ -655,8 +655,8 @@
         "line": "property",
         "message": "Undesirable",
         "name": "Restaurants: Property",
-        "outcome": "flag",
-        "passage": "P38",
+        "outcome": "decline",
+        "passage": "P39",
         "rule_set": "Appetite grid"
       },
       {
@@ -671,9 +671,9 @@
         ],
         "line": "",
         "message": "Synthetic example: limited scope.",
-        "name": "Restaurants: Commentary",
+        "name": "Restaurants: commentary",
         "outcome": "comment",
-        "passage": "P39",
+        "passage": "P40",
         "rule_set": "Class commentary"
       },
       {
@@ -689,8 +689,8 @@
         "line": "general_liability",
         "message": "N/A",
         "name": "Insurance - Agents, Companies, etc.: General Liability",
-        "outcome": "decline",
-        "passage": "P40",
+        "outcome": "comment",
+        "passage": "P41",
         "rule_set": "Appetite grid"
       },
       {
@@ -707,7 +707,7 @@
         "message": "Preferred",
         "name": "Insurance - Agents, Companies, etc.: Auto",
         "outcome": "prefer",
-        "passage": "P41",
+        "passage": "P42",
         "rule_set": "Appetite grid"
       },
       {
@@ -724,7 +724,7 @@
         "message": "Considered",
         "name": "Insurance - Agents, Companies, etc.: Workers Compensation",
         "outcome": "comment",
-        "passage": "P42",
+        "passage": "P43",
         "rule_set": "Appetite grid"
       },
       {
@@ -739,9 +739,9 @@
         ],
         "line": "excess",
         "message": "N/A",
-        "name": "Insurance - Agents, Companies, etc.: Umbrella/Excess",
-        "outcome": "decline",
-        "passage": "P43",
+        "name": "Insurance - Agents, Companies, etc.: Umbrella/ Excess",
+        "outcome": "comment",
+        "passage": "P44",
         "rule_set": "Appetite grid"
       },
       {
@@ -758,7 +758,7 @@
         "message": "Preferred",
         "name": "Insurance - Agents, Companies, etc.: Property",
         "outcome": "prefer",
-        "passage": "P44",
+        "passage": "P45",
         "rule_set": "Appetite grid"
       },
       {
@@ -773,9 +773,9 @@
         ],
         "line": "",
         "message": "Synthetic example: refer for assessment.",
-        "name": "Insurance - Agents, Companies, etc.: Commentary",
+        "name": "Insurance - Agents, Companies, etc.: commentary",
         "outcome": "comment",
-        "passage": "P45",
+        "passage": "P46",
         "rule_set": "Class commentary"
       },
       {
@@ -791,8 +791,8 @@
         "line": "general_liability",
         "message": "N/A",
         "name": "Security Brokers: General Liability",
-        "outcome": "decline",
-        "passage": "P46",
+        "outcome": "comment",
+        "passage": "P47",
         "rule_set": "Appetite grid"
       },
       {
@@ -809,7 +809,7 @@
         "message": "Considered",
         "name": "Security Brokers: Auto",
         "outcome": "comment",
-        "passage": "P47",
+        "passage": "P48",
         "rule_set": "Appetite grid"
       },
       {
@@ -825,8 +825,8 @@
         "line": "workers_compensation",
         "message": "Undesirable",
         "name": "Security Brokers: Workers Compensation",
-        "outcome": "flag",
-        "passage": "P48",
+        "outcome": "decline",
+        "passage": "P49",
         "rule_set": "Appetite grid"
       },
       {
@@ -841,9 +841,9 @@
         ],
         "line": "excess",
         "message": "Considered",
-        "name": "Security Brokers: Umbrella/Excess",
+        "name": "Security Brokers: Umbrella/ Excess",
         "outcome": "comment",
-        "passage": "P49",
+        "passage": "P50",
         "rule_set": "Appetite grid"
       },
       {
@@ -860,7 +860,7 @@
         "message": "Preferred",
         "name": "Security Brokers: Property",
         "outcome": "prefer",
-        "passage": "P50",
+        "passage": "P51",
         "rule_set": "Appetite grid"
       },
       {
@@ -875,9 +875,9 @@
         ],
         "line": "",
         "message": "Synthetic example: limited scope.",
-        "name": "Security Brokers: Commentary",
+        "name": "Security Brokers: commentary",
         "outcome": "comment",
-        "passage": "P51",
+        "passage": "P52",
         "rule_set": "Class commentary"
       },
       {
@@ -894,7 +894,7 @@
         "message": "Considered",
         "name": "Trusts: General Liability",
         "outcome": "comment",
-        "passage": "P52",
+        "passage": "P53",
         "rule_set": "Appetite grid"
       },
       {
@@ -910,8 +910,8 @@
         "line": "commercial_auto",
         "message": "N/A",
         "name": "Trusts: Auto",
-        "outcome": "decline",
-        "passage": "P53",
+        "outcome": "comment",
+        "passage": "P54",
         "rule_set": "Appetite grid"
       },
       {
@@ -927,8 +927,8 @@
         "line": "workers_compensation",
         "message": "N/A",
         "name": "Trusts: Workers Compensation",
-        "outcome": "decline",
-        "passage": "P54",
+        "outcome": "comment",
+        "passage": "P55",
         "rule_set": "Appetite grid"
       },
       {
@@ -943,9 +943,9 @@
         ],
         "line": "excess",
         "message": "N/A",
-        "name": "Trusts: Umbrella/Excess",
-        "outcome": "decline",
-        "passage": "P55",
+        "name": "Trusts: Umbrella/ Excess",
+        "outcome": "comment",
+        "passage": "P56",
         "rule_set": "Appetite grid"
       },
       {
@@ -961,8 +961,8 @@
         "line": "property",
         "message": "N/A",
         "name": "Trusts: Property",
-        "outcome": "decline",
-        "passage": "P56",
+        "outcome": "comment",
+        "passage": "P57",
         "rule_set": "Appetite grid"
       },
       {
@@ -977,9 +977,9 @@
         ],
         "line": "",
         "message": "Synthetic example: restricted operations.",
-        "name": "Trusts: Commentary",
+        "name": "Trusts: commentary",
         "outcome": "comment",
-        "passage": "P57",
+        "passage": "P58",
         "rule_set": "Class commentary"
       },
       {
@@ -996,7 +996,7 @@
         "message": "Preferred",
         "name": "Commercial Property Owners (Non-Residential): General Liability",
         "outcome": "prefer",
-        "passage": "P58",
+        "passage": "P59",
         "rule_set": "Appetite grid"
       },
       {
@@ -1013,7 +1013,7 @@
         "message": "Considered",
         "name": "Commercial Property Owners (Non-Residential): Auto",
         "outcome": "comment",
-        "passage": "P59",
+        "passage": "P60",
         "rule_set": "Appetite grid"
       },
       {
@@ -1030,7 +1030,7 @@
         "message": "Considered",
         "name": "Commercial Property Owners (Non-Residential): Workers Compensation",
         "outcome": "comment",
-        "passage": "P60",
+        "passage": "P61",
         "rule_set": "Appetite grid"
       },
       {
@@ -1045,9 +1045,9 @@
         ],
         "line": "excess",
         "message": "Preferred",
-        "name": "Commercial Property Owners (Non-Residential): Umbrella/Excess",
+        "name": "Commercial Property Owners (Non-Residential): Umbrella/ Excess",
         "outcome": "prefer",
-        "passage": "P61",
+        "passage": "P62",
         "rule_set": "Appetite grid"
       },
       {
@@ -1064,7 +1064,7 @@
         "message": "Preferred",
         "name": "Commercial Property Owners (Non-Residential): Property",
         "outcome": "prefer",
-        "passage": "P62",
+        "passage": "P63",
         "rule_set": "Appetite grid"
       },
       {
@@ -1079,9 +1079,9 @@
         ],
         "line": "",
         "message": "Synthetic example: restricted operations.",
-        "name": "Commercial Property Owners (Non-Residential): Commentary",
+        "name": "Commercial Property Owners (Non-Residential): commentary",
         "outcome": "comment",
-        "passage": "P63",
+        "passage": "P64",
         "rule_set": "Class commentary"
       },
       {
@@ -1098,7 +1098,7 @@
         "message": "Preferred",
         "name": "Habitational: General Liability",
         "outcome": "prefer",
-        "passage": "P64",
+        "passage": "P65",
         "rule_set": "Appetite grid"
       },
       {
@@ -1115,7 +1115,7 @@
         "message": "Considered",
         "name": "Habitational: Auto",
         "outcome": "comment",
-        "passage": "P65",
+        "passage": "P66",
         "rule_set": "Appetite grid"
       },
       {
@@ -1131,8 +1131,8 @@
         "line": "workers_compensation",
         "message": "Undesirable",
         "name": "Habitational: Workers Compensation",
-        "outcome": "flag",
-        "passage": "P66",
+        "outcome": "decline",
+        "passage": "P67",
         "rule_set": "Appetite grid"
       },
       {
@@ -1147,9 +1147,9 @@
         ],
         "line": "excess",
         "message": "Considered",
-        "name": "Habitational: Umbrella/Excess",
+        "name": "Habitational: Umbrella/ Excess",
         "outcome": "comment",
-        "passage": "P67",
+        "passage": "P68",
         "rule_set": "Appetite grid"
       },
       {
@@ -1166,7 +1166,7 @@
         "message": "Preferred",
         "name": "Habitational: Property",
         "outcome": "prefer",
-        "passage": "P68",
+        "passage": "P69",
         "rule_set": "Appetite grid"
       },
       {
@@ -1181,9 +1181,9 @@
         ],
         "line": "",
         "message": "Synthetic example: routine review only.",
-        "name": "Habitational: Commentary",
+        "name": "Habitational: commentary",
         "outcome": "comment",
-        "passage": "P69",
+        "passage": "P70",
         "rule_set": "Class commentary"
       },
       {
@@ -1199,8 +1199,8 @@
         "line": "general_liability",
         "message": "N/A",
         "name": "Real Estate Owners and Managers: General Liability",
-        "outcome": "decline",
-        "passage": "P70",
+        "outcome": "comment",
+        "passage": "P71",
         "rule_set": "Appetite grid"
       },
       {
@@ -1217,7 +1217,7 @@
         "message": "Considered",
         "name": "Real Estate Owners and Managers: Auto",
         "outcome": "comment",
-        "passage": "P71",
+        "passage": "P72",
         "rule_set": "Appetite grid"
       },
       {
@@ -1233,8 +1233,8 @@
         "line": "workers_compensation",
         "message": "N/A",
         "name": "Real Estate Owners and Managers: Workers Compensation",
-        "outcome": "decline",
-        "passage": "P72",
+        "outcome": "comment",
+        "passage": "P73",
         "rule_set": "Appetite grid"
       },
       {
@@ -1249,9 +1249,9 @@
         ],
         "line": "excess",
         "message": "Preferred",
-        "name": "Real Estate Owners and Managers: Umbrella/Excess",
+        "name": "Real Estate Owners and Managers: Umbrella/ Excess",
         "outcome": "prefer",
-        "passage": "P73",
+        "passage": "P74",
         "rule_set": "Appetite grid"
       },
       {
@@ -1268,7 +1268,7 @@
         "message": "Considered",
         "name": "Real Estate Owners and Managers: Property",
         "outcome": "comment",
-        "passage": "P74",
+        "passage": "P75",
         "rule_set": "Appetite grid"
       },
       {
@@ -1283,9 +1283,9 @@
         ],
         "line": "",
         "message": "Synthetic example: refer for assessment.",
-        "name": "Real Estate Owners and Managers: Commentary",
+        "name": "Real Estate Owners and Managers: commentary",
         "outcome": "comment",
-        "passage": "P75",
+        "passage": "P76",
         "rule_set": "Class commentary"
       },
       {
@@ -1302,7 +1302,7 @@
         "message": "Preferred",
         "name": "Auto and Truck Dealers: General Liability",
         "outcome": "prefer",
-        "passage": "P76",
+        "passage": "P77",
         "rule_set": "Appetite grid"
       },
       {
@@ -1318,8 +1318,8 @@
         "line": "commercial_auto",
         "message": "Undesirable",
         "name": "Auto and Truck Dealers: Auto",
-        "outcome": "flag",
-        "passage": "P77",
+        "outcome": "decline",
+        "passage": "P78",
         "rule_set": "Appetite grid"
       },
       {
@@ -1335,8 +1335,8 @@
         "line": "workers_compensation",
         "message": "Undesirable",
         "name": "Auto and Truck Dealers: Workers Compensation",
-        "outcome": "flag",
-        "passage": "P78",
+        "outcome": "decline",
+        "passage": "P79",
         "rule_set": "Appetite grid"
       },
       {
@@ -1351,9 +1351,9 @@
         ],
         "line": "excess",
         "message": "Preferred",
-        "name": "Auto and Truck Dealers: Umbrella/Excess",
+        "name": "Auto and Truck Dealers: Umbrella/ Excess",
         "outcome": "prefer",
-        "passage": "P79",
+        "passage": "P80",
         "rule_set": "Appetite grid"
       },
       {
@@ -1369,8 +1369,8 @@
         "line": "property",
         "message": "N/A",
         "name": "Auto and Truck Dealers: Property",
-        "outcome": "decline",
-        "passage": "P80",
+        "outcome": "comment",
+        "passage": "P81",
         "rule_set": "Appetite grid"
       },
       {
@@ -1385,9 +1385,9 @@
         ],
         "line": "",
         "message": "Synthetic example: restricted operations.",
-        "name": "Auto and Truck Dealers: Commentary",
+        "name": "Auto and Truck Dealers: commentary",
         "outcome": "comment",
-        "passage": "P81",
+        "passage": "P82",
         "rule_set": "Class commentary"
       },
       {
@@ -1403,8 +1403,8 @@
         "line": "general_liability",
         "message": "Undesirable",
         "name": "Equipment and Party Rental: General Liability",
-        "outcome": "flag",
-        "passage": "P82",
+        "outcome": "decline",
+        "passage": "P83",
         "rule_set": "Appetite grid"
       },
       {
@@ -1420,8 +1420,8 @@
         "line": "commercial_auto",
         "message": "N/A",
         "name": "Equipment and Party Rental: Auto",
-        "outcome": "decline",
-        "passage": "P83",
+        "outcome": "comment",
+        "passage": "P84",
         "rule_set": "Appetite grid"
       },
       {
@@ -1437,8 +1437,8 @@
         "line": "workers_compensation",
         "message": "N/A",
         "name": "Equipment and Party Rental: Workers Compensation",
-        "outcome": "decline",
-        "passage": "P84",
+        "outcome": "comment",
+        "passage": "P85",
         "rule_set": "Appetite grid"
       },
       {
@@ -1453,9 +1453,9 @@
         ],
         "line": "excess",
         "message": "Preferred",
-        "name": "Equipment and Party Rental: Umbrella/Excess",
+        "name": "Equipment and Party Rental: Umbrella/ Excess",
         "outcome": "prefer",
-        "passage": "P85",
+        "passage": "P86",
         "rule_set": "Appetite grid"
       },
       {
@@ -1472,7 +1472,7 @@
         "message": "Considered",
         "name": "Equipment and Party Rental: Property",
         "outcome": "comment",
-        "passage": "P86",
+        "passage": "P87",
         "rule_set": "Appetite grid"
       },
       {
@@ -1487,9 +1487,9 @@
         ],
         "line": "",
         "message": "Synthetic example: routine review only.",
-        "name": "Equipment and Party Rental: Commentary",
+        "name": "Equipment and Party Rental: commentary",
         "outcome": "comment",
-        "passage": "P87",
+        "passage": "P88",
         "rule_set": "Class commentary"
       },
       {
@@ -1505,8 +1505,8 @@
         "line": "general_liability",
         "message": "N/A",
         "name": "Equipment Dealers: General Liability",
-        "outcome": "decline",
-        "passage": "P88",
+        "outcome": "comment",
+        "passage": "P89",
         "rule_set": "Appetite grid"
       },
       {
@@ -1522,8 +1522,8 @@
         "line": "commercial_auto",
         "message": "N/A",
         "name": "Equipment Dealers: Auto",
-        "outcome": "decline",
-        "passage": "P89",
+        "outcome": "comment",
+        "passage": "P90",
         "rule_set": "Appetite grid"
       },
       {
@@ -1540,7 +1540,7 @@
         "message": "Preferred",
         "name": "Equipment Dealers: Workers Compensation",
         "outcome": "prefer",
-        "passage": "P90",
+        "passage": "P91",
         "rule_set": "Appetite grid"
       },
       {
@@ -1555,9 +1555,9 @@
         ],
         "line": "excess",
         "message": "N/A",
-        "name": "Equipment Dealers: Umbrella/Excess",
-        "outcome": "decline",
-        "passage": "P91",
+        "name": "Equipment Dealers: Umbrella/ Excess",
+        "outcome": "comment",
+        "passage": "P92",
         "rule_set": "Appetite grid"
       },
       {
@@ -1573,8 +1573,8 @@
         "line": "property",
         "message": "Undesirable",
         "name": "Equipment Dealers: Property",
-        "outcome": "flag",
-        "passage": "P92",
+        "outcome": "decline",
+        "passage": "P93",
         "rule_set": "Appetite grid"
       },
       {
@@ -1589,222 +1589,222 @@
         ],
         "line": "",
         "message": "Synthetic example: routine review only.",
-        "name": "Equipment Dealers: Commentary",
+        "name": "Equipment Dealers: commentary",
         "outcome": "comment",
-        "passage": "P93",
+        "passage": "P94",
         "rule_set": "Class commentary"
       }
     ],
     "sic_codes": [
       {
-        "description": "",
+        "description": "Demo Alarm contractors \u2014 Support 1",
         "industry_type": "Alarm contractors",
         "sic_code": "2183"
       },
       {
-        "description": "",
+        "description": "Demo Alarm contractors \u2014 Operations 2",
         "industry_type": "Alarm contractors",
         "sic_code": "3209"
       },
       {
-        "description": "",
+        "description": "Demo Construction \u2014 Solutions 1",
         "industry_type": "Construction",
         "sic_code": "5320"
       },
       {
-        "description": "",
+        "description": "Demo Construction \u2014 Services 2",
         "industry_type": "Construction",
         "sic_code": "7025"
       },
       {
-        "description": "",
+        "description": "Demo Construction \u2014 Support 3",
         "industry_type": "Construction",
         "sic_code": "5900"
       },
       {
-        "description": "",
+        "description": "Demo HVAC \u2014 Support 1",
         "industry_type": "HVAC",
         "sic_code": "5715"
       },
       {
-        "description": "",
+        "description": "Demo HVAC \u2014 Services 2",
         "industry_type": "HVAC",
         "sic_code": "4767"
       },
       {
-        "description": "",
+        "description": "Demo HVAC \u2014 Support 3",
         "industry_type": "HVAC",
         "sic_code": "7834"
       },
       {
-        "description": "",
+        "description": "Demo Golf Courses & Golf Facilities \u2013 Eagle 3SM \u2014 Support 1",
         "industry_type": "Golf Courses & Golf Facilities \u2013 Eagle 3SM",
         "sic_code": "9463"
       },
       {
-        "description": "",
+        "description": "Demo Golf Courses & Golf Facilities \u2013 Eagle 3SM \u2014 Solutions 2",
         "industry_type": "Golf Courses & Golf Facilities \u2013 Eagle 3SM",
         "sic_code": "4753"
       },
       {
-        "description": "",
+        "description": "Demo Golf Courses & Golf Facilities \u2013 Eagle 3SM \u2014 Solutions 3",
         "industry_type": "Golf Courses & Golf Facilities \u2013 Eagle 3SM",
         "sic_code": "6811"
       },
       {
-        "description": "",
+        "description": "Demo Hospitality (Non-Hotel/Restaurant) \u2014 Services 1",
         "industry_type": "Hospitality (Non-Hotel/Restaurant)",
         "sic_code": "2785"
       },
       {
-        "description": "",
+        "description": "Demo Hospitality (Non-Hotel/Restaurant) \u2014 Facilities 2",
         "industry_type": "Hospitality (Non-Hotel/Restaurant)",
         "sic_code": "4056"
       },
       {
-        "description": "",
+        "description": "Demo Hospitality (Non-Hotel/Restaurant) \u2014 Solutions 3",
         "industry_type": "Hospitality (Non-Hotel/Restaurant)",
         "sic_code": "3330"
       },
       {
-        "description": "",
+        "description": "Demo Restaurants \u2014 Operations 1",
         "industry_type": "Restaurants",
         "sic_code": "7642"
       },
       {
-        "description": "",
+        "description": "Demo Restaurants \u2014 Solutions 2",
         "industry_type": "Restaurants",
         "sic_code": "8819"
       },
       {
-        "description": "",
+        "description": "Demo Insurance - Agents, Companies, etc. \u2014 Facilities 1",
         "industry_type": "Insurance - Agents, Companies, etc.",
         "sic_code": "9328"
       },
       {
-        "description": "",
+        "description": "Demo Insurance - Agents, Companies, etc. \u2014 Support 2",
         "industry_type": "Insurance - Agents, Companies, etc.",
         "sic_code": "9550"
       },
       {
-        "description": "",
+        "description": "Demo Security Brokers \u2014 Support 1",
         "industry_type": "Security Brokers",
         "sic_code": "5351"
       },
       {
-        "description": "",
+        "description": "Demo Security Brokers \u2014 Support 2",
         "industry_type": "Security Brokers",
         "sic_code": "7787"
       },
       {
-        "description": "",
+        "description": "Demo Security Brokers \u2014 Services 3",
         "industry_type": "Security Brokers",
         "sic_code": "1044"
       },
       {
-        "description": "",
+        "description": "Demo Trusts \u2014 Operations 1",
         "industry_type": "Trusts",
         "sic_code": "3776"
       },
       {
-        "description": "",
+        "description": "Demo Trusts \u2014 Operations 2",
         "industry_type": "Trusts",
         "sic_code": "9975"
       },
       {
-        "description": "",
+        "description": "Demo Trusts \u2014 Solutions 3",
         "industry_type": "Trusts",
         "sic_code": "3194"
       },
       {
-        "description": "",
+        "description": "Demo Commercial Property Owners (Non-Residential) \u2014 Facilities 1",
         "industry_type": "Commercial Property Owners (Non-Residential)",
         "sic_code": "5421"
       },
       {
-        "description": "",
+        "description": "Demo Commercial Property Owners (Non-Residential) \u2014 Facilities 2",
         "industry_type": "Commercial Property Owners (Non-Residential)",
         "sic_code": "3049"
       },
       {
-        "description": "",
+        "description": "Demo Commercial Property Owners (Non-Residential) \u2014 Solutions 3",
         "industry_type": "Commercial Property Owners (Non-Residential)",
         "sic_code": "5581"
       },
       {
-        "description": "",
+        "description": "Demo Habitational \u2014 Services 1",
         "industry_type": "Habitational",
         "sic_code": "6517"
       },
       {
-        "description": "",
+        "description": "Demo Habitational \u2014 Services 2",
         "industry_type": "Habitational",
         "sic_code": "3976"
       },
       {
-        "description": "",
+        "description": "Demo Real Estate Owners and Managers \u2014 Support 1",
         "industry_type": "Real Estate Owners and Managers",
         "sic_code": "3901"
       },
       {
-        "description": "",
+        "description": "Demo Real Estate Owners and Managers \u2014 Support 2",
         "industry_type": "Real Estate Owners and Managers",
         "sic_code": "8490"
       },
       {
-        "description": "",
+        "description": "Demo Real Estate Owners and Managers \u2014 Operations 3",
         "industry_type": "Real Estate Owners and Managers",
         "sic_code": "8961"
       },
       {
-        "description": "",
+        "description": "Demo Auto and Truck Dealers \u2014 Operations 1",
         "industry_type": "Auto and Truck Dealers",
         "sic_code": "2467"
       },
       {
-        "description": "",
+        "description": "Demo Auto and Truck Dealers \u2014 Operations 2",
         "industry_type": "Auto and Truck Dealers",
         "sic_code": "0546"
       },
       {
-        "description": "",
+        "description": "Demo Auto and Truck Dealers \u2014 Facilities 3",
         "industry_type": "Auto and Truck Dealers",
         "sic_code": "5921"
       },
       {
-        "description": "",
+        "description": "Demo Equipment and Party Rental \u2014 Services 1",
         "industry_type": "Equipment and Party Rental",
         "sic_code": "6017"
       },
       {
-        "description": "",
+        "description": "Demo Equipment and Party Rental \u2014 Operations 2",
         "industry_type": "Equipment and Party Rental",
         "sic_code": "4472"
       },
       {
-        "description": "",
+        "description": "Demo Equipment Dealers \u2014 Services 1",
         "industry_type": "Equipment Dealers",
         "sic_code": "5442"
       },
       {
-        "description": "",
+        "description": "Demo Equipment Dealers \u2014 Facilities 2",
         "industry_type": "Equipment Dealers",
         "sic_code": "0723"
       },
       {
-        "description": "",
+        "description": "Demo Equipment Dealers \u2014 Facilities 3",
         "industry_type": "Equipment Dealers",
         "sic_code": "3212"
       }
     ]
   },
   "model": "claude-opus-5-5",
-  "prompt_version": "guide-draft-2",
+  "prompt_version": "guide-draft-3",
   "task": "guide.draft",
   "usage": {
-    "cache_creation_input_tokens": 0,
-    "cache_read_input_tokens": 3657,
-    "input_tokens": 5170,
-    "output_tokens": 14553
+    "cache_creation_input_tokens": 5742,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 8831,
+    "output_tokens": 14152
   }
 }

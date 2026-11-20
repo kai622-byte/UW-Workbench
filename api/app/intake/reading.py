@@ -19,7 +19,7 @@ from app.extraction.interface import StoredDocument
 from app.intake.checks import CheckedValue, Finding
 
 EMAIL_PROMPT_VERSION = "email-read-3"  # five lines of business
-CLASSIFY_PROMPT_VERSION = "document-classify-1"
+CLASSIFY_PROMPT_VERSION = "document-classify-2"  # schedules and the broker of record letter
 JUDGE_PROMPT_VERSION = "judge-critical-1"
 
 EMAIL_MIN_CONFIDENCE = 0.7
@@ -104,7 +104,15 @@ CLASSIFY_SCHEMA: dict[str, Any] = {
     "properties": {
         "type": {
             "type": "string",
-            "enum": ["application", "statement_of_values", "loss_run", "other"],
+            "enum": [
+                "application",
+                "statement_of_values",
+                "loss_run",
+                "named_insured_schedule",
+                "vehicle_schedule",
+                "broker_of_record_letter",
+                "other",
+            ],
         },
         "confidence": {"type": "number"},
         "reason": {"type": "string"},
@@ -120,6 +128,11 @@ You are given a file name and the text of its first pages or sheets. Choose one 
 coverage they want.
 - statement_of_values: a schedule of locations and buildings with their insured values.
 - loss_run: a carrier's report of past claims, with paid and reserved amounts.
+- named_insured_schedule: a list of the organisations to be named on the policy (the \
+insured's subsidiaries, affiliates and trading names), with how each is related.
+- vehicle_schedule: a list of vehicles by identification number (VIN), with model years.
+- broker_of_record_letter: a letter from the insured appointing a broker as its broker of \
+record, on the insured's letterhead and signed.
 - other: anything else (photos, brochures, financial statements, cover letters).
 
 Judge by the content, not the file name. Give your confidence from 0 to 1 and one sentence \

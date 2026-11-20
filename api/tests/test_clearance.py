@@ -543,16 +543,22 @@ def test_a_received_submission_is_not_cleared(db: Session, book: Book) -> None:
 
 
 def test_the_seed_finds_what_the_generator_planted(db: Session, dataset: Dataset) -> None:
-    planted = {
-        s.id: s for s in dataset.submissions if s.planted in ("duplicate", "competing_broker")
+    # Until the clearance lane reads wholesale chains (whole-path B4), the two wholesale
+    # cases generator 0.6.0 plants are flagged as competing brokers.
+    expected = {
+        "duplicate": "duplicate",
+        "competing_broker": "competing_broker",
+        "second_wholesaler": "competing_broker",
+        "other_retailer": "competing_broker",
     }
+    planted = {s.id: s for s in dataset.submissions if s.planted in expected}
     assert planted
     flags = db.scalars(
         select(ClearanceFinding).where(ClearanceFinding.status == FindingStatus.OPEN)
     ).all()
     found = {frozenset((f.submission_id, f.other_submission_id)): f.kind for f in flags}
     for source in planted.values():
-        assert found[frozenset((source.id, source.planted_with))] == source.planted
+        assert found[frozenset((source.id, source.planted_with))] == expected[str(source.planted)]
     # Nothing else in the seeded book is flagged.
     assert len(flags) == len(planted)
 
@@ -562,7 +568,8 @@ def test_the_clearance_queue_shows_each_flag_beside_its_other_submission(
 ) -> None:
     body = client.get("/api/clearance", headers=sign_in("ignatius")).json()
     tabs = {t["key"]: t["count"] for t in body["tabs"]}
-    assert tabs["waiting"] == body["total"] == len(body["items"]) == 2
+    # The duplicate, the competing broker and the two wholesale cases (generator 0.6.0).
+    assert tabs["waiting"] == body["total"] == len(body["items"]) == 4
     assert tabs["cleared_today"] > 0
     kinds = set()
     for row in body["items"]:

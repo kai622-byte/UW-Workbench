@@ -1,0 +1,16 @@
+{
+  "data": {
+    "confidence": 0.97,
+    "reason": "The sheet lists the organisations to be named on the policy (first named insured, subsidiaries and a trading name), giving each one's relationship, state and FEIN.",
+    "type": "named_insured_schedule"
+  },
+  "model": "claude-opus-5-5",
+  "prompt_version": "document-classify-2",
+  "task": "document.classify",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 629,
+    "input_tokens": 406,
+    "output_tokens": 81
+  }
+}

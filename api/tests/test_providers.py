@@ -48,6 +48,8 @@ def test_each_slot_has_the_built_in_function_and_the_placeholder() -> None:
     assert registry.SLOT_FOR_TYPE == {
         DocumentType.APPLICATION: ExtractionSlot.SUBMISSION_DOCUMENTS,
         DocumentType.STATEMENT_OF_VALUES: ExtractionSlot.SUBMISSION_DOCUMENTS,
+        DocumentType.NAMED_INSURED_SCHEDULE: ExtractionSlot.SUBMISSION_DOCUMENTS,
+        DocumentType.VEHICLE_SCHEDULE: ExtractionSlot.SUBMISSION_DOCUMENTS,
         DocumentType.LOSS_RUN: ExtractionSlot.LOSS_RUNS,
     }
 

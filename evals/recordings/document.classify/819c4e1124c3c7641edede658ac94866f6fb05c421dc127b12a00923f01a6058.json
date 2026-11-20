@@ -1,0 +1,16 @@
+{
+  "data": {
+    "confidence": 0.97,
+    "reason": "The document is a commercial insurance application form with named insured details, operations, coverage requested, limits, exposures, underlying insurance, and an applicant signature line.",
+    "type": "application"
+  },
+  "model": "claude-opus-5-5",
+  "prompt_version": "document-classify-2",
+  "task": "document.classify",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 629,
+    "input_tokens": 1207,
+    "output_tokens": 73
+  }
+}

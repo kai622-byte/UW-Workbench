@@ -73,7 +73,7 @@ const SUBJECTS: { value: RuleSubject; words: string; line?: Line }[] = [
   { value: "submission", words: "The submission" },
   { value: "line", words: "A requested line" },
   { value: "vehicle_group", words: "Each group of vehicles", line: "commercial_auto" },
-  { value: "liability_exposure", words: "Each liability classification", line: "general_liability" },
+  { value: "exposure", words: "Each general liability exposure", line: "general_liability" },
   { value: "location", words: "Each location", line: "property" },
   { value: "building", words: "Each building", line: "property" },
   { value: "claim", words: "Each claim" },

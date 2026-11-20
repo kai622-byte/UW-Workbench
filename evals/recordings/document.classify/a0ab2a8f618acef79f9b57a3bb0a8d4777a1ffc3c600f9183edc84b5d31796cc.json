@@ -1,0 +1,16 @@
+{
+  "data": {
+    "confidence": 0.98,
+    "reason": "The document is a carrier-issued loss run listing claims with policy periods, dates of loss, descriptions, and paid, reserved and incurred amounts.",
+    "type": "loss_run"
+  },
+  "model": "claude-opus-5-5",
+  "prompt_version": "document-classify-2",
+  "task": "document.classify",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 629,
+    "input_tokens": 376,
+    "output_tokens": 75
+  }
+}

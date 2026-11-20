@@ -1,0 +1,44 @@
+{
+  "data": {
+    "confidence": 0.97,
+    "kind": "new_submission",
+    "reason": "With no open submissions on file, this email asks for terms on two separate new accounts, Harrowgate (general liability, plus excess liability that is outside the allowed lines) and Ironvale (general liability), and the statements of values it mentions are not attached.",
+    "submissions": [
+      {
+        "attachments": [
+          "harrowgate_residential_holdings_ltd_application.pdf",
+          "harrowgate_residential_holdings_ltd_named_insureds.pdf",
+          "harrowgate_residential_holdings_ltd_loss_runs.xlsx"
+        ],
+        "effective_date": "2027-01-01",
+        "existing_reference": "",
+        "insured_name": "Harrowgate Residential Holdings Ltd.",
+        "lines": [
+          "general_liability"
+        ]
+      },
+      {
+        "attachments": [
+          "ironvale_investments_inc_application.pdf",
+          "ironvale_investments_inc_named_insureds.pdf",
+          "ironvale_investments_inc_loss_runs.pdf"
+        ],
+        "effective_date": "2026-12-28",
+        "existing_reference": "",
+        "insured_name": "Ironvale Investments Inc.",
+        "lines": [
+          "general_liability"
+        ]
+      }
+    ]
+  },
+  "model": "claude-opus-5-5",
+  "prompt_version": "email-read-3",
+  "task": "email.read",
+  "usage": {
+    "cache_creation_input_tokens": 1310,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 3653,
+    "output_tokens": 644
+  }
+}

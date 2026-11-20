@@ -27,6 +27,7 @@ _COLUMNS: list[tuple[str, str, str, str]] = [
     ("occupancy", "Occupancy", "Occupancy", "Use of premises"),
     ("construction_type", "Construction", "Construction", "Const. class"),
     ("year_built", "Built", "Year Built", "Yr blt"),
+    ("roof_year", "Roof", "Roof Year", "Roof updated"),
     ("stories", "Stories", "Stories", "No. of floors"),
     ("square_feet", "Sq ft", "Square Feet", "Area (SF)"),
     ("protection_class", "PC", "Protection Class", "Prot. cl."),
@@ -35,8 +36,13 @@ _COLUMNS: list[tuple[str, str, str, str]] = [
     ("contents_value", "Contents", "Contents Value", "Business personal property"),
     ("business_income_value", "Bus. income", "Business Income", "BI / extra expense"),
 ]
-_PDF_X: list[float] = [0, 20, 42, 110, 162, 180, 212, 326, 412, 436, 462, 494, 512]
+_PDF_X: list[float] = [0, 20, 42, 110, 162, 180, 212, 316, 396, 418, 440, 464, 494, 512]
 _MONEY = {"building_value", "contents_value", "business_income_value"}
+# The columns before the three values; the values follow, then (in a spreadsheet) the row's
+# total insured value.
+_LEFT = len(_PDF_X)
+_FIRST_MONEY = _LEFT + 1  # spreadsheet column number of the building value
+_TIV_COLUMN = len(_COLUMNS) + 1
 
 
 def _rows(submission: Submission) -> list[dict[str, Any]]:
@@ -92,9 +98,9 @@ def _pdf(rows: list[dict[str, Any]], insured: Insured, as_of: date, labels: Labe
     money_right = [pdf.right - 116, pdf.right - 58, pdf.right]
 
     def header() -> None:
-        for (_, heading, _, _), x in zip(_COLUMNS[:13], _PDF_X, strict=True):
+        for (_, heading, _, _), x in zip(_COLUMNS[:_LEFT], _PDF_X, strict=True):
             pdf.put(MARGIN + x, heading, size=6.5, bold=True)
-        for (_, heading, _, _), mx in zip(_COLUMNS[13:], money_right, strict=True):
+        for (_, heading, _, _), mx in zip(_COLUMNS[_LEFT:], money_right, strict=True):
             pdf.put(mx, heading, size=6.5, bold=True, right=True)
         pdf.down(4)
         pdf.rule(gap=10)
@@ -103,8 +109,10 @@ def _pdf(rows: list[dict[str, Any]], insured: Insured, as_of: date, labels: Labe
     for index, row in enumerate(rows):
         if pdf.ensure(12):
             header()
-        for (name, _, _, _), x in zip(_COLUMNS[:13], _PDF_X, strict=True):
+        for (name, _, _, _), x in zip(_COLUMNS[:_LEFT], _PDF_X, strict=True):
             value = row[name]
+            if value is None:
+                continue  # not given: left blank
             if name == "construction_type":
                 text = f.CONSTRUCTION_NAMES[value]
             elif name == "sprinklered":
@@ -115,7 +123,7 @@ def _pdf(rows: list[dict[str, Any]], insured: Insured, as_of: date, labels: Labe
                 text = str(value)
             pdf.put(MARGIN + x, text, size=6.5)
             labels.add(f"buildings[{index}].{name}", value, text, page=pdf.page)
-        for (name, _, _, _), mx in zip(_COLUMNS[13:], money_right, strict=True):
+        for (name, _, _, _), mx in zip(_COLUMNS[_LEFT:], money_right, strict=True):
             text = f.money_dollar(row[name])
             pdf.put(mx, text, size=6.5, right=True)
             labels.add(f"buildings[{index}].{name}", row[name], text, page=pdf.page)
@@ -164,6 +172,8 @@ def _xlsx(
         number = header_row + 1 + index
         for column, (name, _, _, _) in enumerate(_COLUMNS, start=1):
             value = row[name]
+            if value is None:
+                continue  # not given: left blank
             written: Any = value
             if name == "construction_type":
                 written = (f.CONSTRUCTION_CODES if titled else f.CONSTRUCTION_NAMES)[value]
@@ -190,17 +200,20 @@ def _xlsx(
     first = header_row + 1
     last = header_row + len(rows)
     for offset, name in enumerate(["building_value", "contents_value", "business_income_value"]):
-        column = 14 + offset
+        column = _FIRST_MONEY + offset
         subtotal = sum((row[name] for row in rows), Decimal(0))
         target = sheet.cell(row=total_row, column=column, value=int(subtotal))
         target.number_format = "#,##0"
         target.font = bold
-    grand = sheet.cell(row=total_row, column=17, value=int(total))
+    grand = sheet.cell(row=total_row, column=_TIV_COLUMN, value=int(total))
     grand.number_format = "#,##0"
     grand.font = bold
-    sheet.cell(row=header_row, column=17, value="Total TIV" if titled else "TIV").font = bold
+    sheet.cell(
+        row=header_row, column=_TIV_COLUMN, value="Total TIV" if titled else "TIV"
+    ).font = bold
     for number in range(first, last + 1):
         row_total = sum((rows[number - first][name] for name in _MONEY), Decimal(0))
-        sheet.cell(row=number, column=17, value=int(row_total)).number_format = "#,##0"
-    labels.add("sov.total_insured_value", total, str(int(total)), cell=cell(f"Q{total_row}"))
+        sheet.cell(row=number, column=_TIV_COLUMN, value=int(row_total)).number_format = "#,##0"
+    tiv = get_column_letter(_TIV_COLUMN)
+    labels.add("sov.total_insured_value", total, str(int(total)), cell=cell(f"{tiv}{total_row}"))
     return f.workbook_bytes(workbook, as_of)

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, field
+from typing import Any
 
 from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.orm import Session
@@ -33,22 +34,36 @@ from app.models import (
     ActivityEvent,
     Building,
     Document,
+    Exposure,
+    ExposurePeriod,
     Fact,
     InboundEmail,
     Insured,
-    LiabilityExposure,
     Location,
     Loss,
+    LossPeriod,
+    NamedInsured,
     Submission,
+    UnderlyingPolicy,
     User,
+    Vehicle,
 )
 
+# A broker value read from a document, and the column its match was kept in.
+_BROKER_IDS = {"broker.office": "office_id", "broker.retailer": "retail_broker_id"}
+
 # Records a document can create, which go when no fact describes them any more.
-# Buildings before locations, so a location is judged after its buildings.
-_RECORDS: dict[str, type[Building] | type[Location] | type[Loss] | type[LiabilityExposure]] = {
+# Buildings before locations, so a location is judged after its buildings; exposures before
+# locations too, since an exposure may name a premises.
+_RECORDS: dict[str, type[Any]] = {
     "building": Building,
     "loss": Loss,
-    "liability_exposure": LiabilityExposure,
+    "loss_period": LossPeriod,
+    "exposure": Exposure,
+    "exposure_period": ExposurePeriod,
+    "underlying_policy": UnderlyingPolicy,
+    "named_insured": NamedInsured,
+    "vehicle": Vehicle,
     "location": Location,
 }
 
@@ -266,6 +281,10 @@ def _clear_value(db: Session, submission: Submission, fact: Fact) -> None:
         coverage = {k: dict(v) for k, v in (submission.requested_coverage or {}).items()}
         coverage.get(line, {}).pop(name, None)
         submission.requested_coverage = {k: v for k, v in coverage.items() if v}
+        return
+    if fact.subject_type == "submission" and fact.field in _BROKER_IDS:
+        # The office or retailer matched from the value goes with it.
+        setattr(submission, _BROKER_IDS[fact.field], None)
         return
     record = submission.insured if fact.subject_type == "insured" else submission
     column = type(record).__table__.columns.get(fact.field)

@@ -1,0 +1,799 @@
+{
+  "data": {
+    "values": [
+      {
+        "confidence": 0.97,
+        "field": "loss_run.carrier",
+        "page": 1,
+        "quote": "Windlass Specialty",
+        "value": "Windlass Specialty"
+      },
+      {
+        "confidence": 0.98,
+        "field": "loss_run.insured_name",
+        "page": 1,
+        "quote": "Driftwood Bay Lounge LLC",
+        "value": "Driftwood Bay Lounge LLC"
+      },
+      {
+        "confidence": 0.97,
+        "field": "loss_run.valuation_date",
+        "page": 1,
+        "quote": "October 29, 2026",
+        "value": "2026-10-29"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_run.claim_count",
+        "page": 2,
+        "quote": "8",
+        "value": "8"
+      },
+      {
+        "confidence": 0.97,
+        "field": "loss_run.total_paid",
+        "page": 2,
+        "quote": "$85,400",
+        "value": "85400"
+      },
+      {
+        "confidence": 0.96,
+        "field": "loss_run.total_reserved",
+        "page": 2,
+        "quote": "$35,500",
+        "value": "35500"
+      },
+      {
+        "confidence": 0.97,
+        "field": "loss_run.total_incurred",
+        "page": 2,
+        "quote": "$120,900",
+        "value": "120900"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[0].line",
+        "page": 1,
+        "quote": "GL",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.96,
+        "field": "loss_periods[0].period_start",
+        "page": 1,
+        "quote": "2022-01-04",
+        "value": "2022-01-04"
+      },
+      {
+        "confidence": 0.96,
+        "field": "loss_periods[0].period_end",
+        "page": 1,
+        "quote": "2023-01-04",
+        "value": "2023-01-04"
+      },
+      {
+        "confidence": 0.8,
+        "field": "loss_periods[0].carrier",
+        "page": 1,
+        "quote": "Windlass Specialty",
+        "value": "Windlass Specialty"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[0].valuation_date",
+        "page": 1,
+        "quote": "2026-10-29",
+        "value": "2026-10-29"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[1].line",
+        "page": 1,
+        "quote": "GL",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.96,
+        "field": "loss_periods[1].period_start",
+        "page": 1,
+        "quote": "2023-01-04",
+        "value": "2023-01-04"
+      },
+      {
+        "confidence": 0.96,
+        "field": "loss_periods[1].period_end",
+        "page": 1,
+        "quote": "2024-01-04",
+        "value": "2024-01-04"
+      },
+      {
+        "confidence": 0.8,
+        "field": "loss_periods[1].carrier",
+        "page": 1,
+        "quote": "Windlass Specialty",
+        "value": "Windlass Specialty"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[1].valuation_date",
+        "page": 1,
+        "quote": "2026-10-29",
+        "value": "2026-10-29"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[2].line",
+        "page": 1,
+        "quote": "GL",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.96,
+        "field": "loss_periods[2].period_start",
+        "page": 1,
+        "quote": "2024-01-04",
+        "value": "2024-01-04"
+      },
+      {
+        "confidence": 0.96,
+        "field": "loss_periods[2].period_end",
+        "page": 1,
+        "quote": "2025-01-04",
+        "value": "2025-01-04"
+      },
+      {
+        "confidence": 0.8,
+        "field": "loss_periods[2].carrier",
+        "page": 1,
+        "quote": "Windlass Specialty",
+        "value": "Windlass Specialty"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[2].valuation_date",
+        "page": 1,
+        "quote": "2026-10-29",
+        "value": "2026-10-29"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[3].line",
+        "page": 1,
+        "quote": "GL",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.96,
+        "field": "loss_periods[3].period_start",
+        "page": 1,
+        "quote": "2025-01-04",
+        "value": "2025-01-04"
+      },
+      {
+        "confidence": 0.96,
+        "field": "loss_periods[3].period_end",
+        "page": 1,
+        "quote": "2026-01-04",
+        "value": "2026-01-04"
+      },
+      {
+        "confidence": 0.8,
+        "field": "loss_periods[3].carrier",
+        "page": 1,
+        "quote": "Windlass Specialty",
+        "value": "Windlass Specialty"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[3].valuation_date",
+        "page": 1,
+        "quote": "2026-10-29",
+        "value": "2026-10-29"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[4].line",
+        "page": 1,
+        "quote": "GL",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.96,
+        "field": "loss_periods[4].period_start",
+        "page": 1,
+        "quote": "2026-01-04",
+        "value": "2026-01-04"
+      },
+      {
+        "confidence": 0.96,
+        "field": "loss_periods[4].period_end",
+        "page": 1,
+        "quote": "2027-01-04",
+        "value": "2027-01-04"
+      },
+      {
+        "confidence": 0.8,
+        "field": "loss_periods[4].carrier",
+        "page": 1,
+        "quote": "Windlass Specialty",
+        "value": "Windlass Specialty"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[4].valuation_date",
+        "page": 1,
+        "quote": "2026-10-29",
+        "value": "2026-10-29"
+      },
+      {
+        "confidence": 0.98,
+        "field": "claims[0].claim_number",
+        "page": 1,
+        "quote": "WIN-22-63988",
+        "value": "WIN-22-63988"
+      },
+      {
+        "confidence": 0.96,
+        "field": "claims[0].policy_period_start",
+        "page": 1,
+        "quote": "2022-01-04",
+        "value": "2022-01-04"
+      },
+      {
+        "confidence": 0.96,
+        "field": "claims[0].policy_period_end",
+        "page": 1,
+        "quote": "2023-01-04",
+        "value": "2023-01-04"
+      },
+      {
+        "confidence": 0.97,
+        "field": "claims[0].date_of_loss",
+        "page": 1,
+        "quote": "2022-11-10",
+        "value": "2022-11-10"
+      },
+      {
+        "confidence": 0.97,
+        "field": "claims[0].date_reported",
+        "page": 1,
+        "quote": "2022-11-12",
+        "value": "2022-11-12"
+      },
+      {
+        "confidence": 0.95,
+        "field": "claims[0].line",
+        "page": 1,
+        "quote": "GL",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.97,
+        "field": "claims[0].status",
+        "page": 1,
+        "quote": "CLOSED",
+        "value": "closed"
+      },
+      {
+        "confidence": 0.96,
+        "field": "claims[0].paid",
+        "page": 1,
+        "quote": "$1,500",
+        "value": "1500"
+      },
+      {
+        "confidence": 0.95,
+        "field": "claims[0].reserved",
+        "page": 1,
+        "quote": "$0",
+        "value": "0"
+      },
+      {
+        "confidence": 0.97,
+        "field": "claims[0].description",
+        "page": 1,
+        "quote": "Patron fell from taproom stool",
+        "value": "Patron fell from taproom stool"
+      },
+      {
+        "confidence": 0.98,
+        "field": "claims[1].claim_number",
+        "page": 1,
+        "quote": "WIN-24-31039",
+        "value": "WIN-24-31039"
+      },
+      {
+        "confidence": 0.96,
+        "field": "claims[1].policy_period_start",
+        "page": 1,
+        "quote": "2024-01-04",
+        "value": "2024-01-04"
+      },
+      {
+        "confidence": 0.96,
+        "field": "claims[1].policy_period_end",
+        "page": 1,
+        "quote": "2025-01-04",
+        "value": "2025-01-04"
+      },
+      {
+        "confidence": 0.97,
+        "field": "claims[1].date_of_loss",
+        "page": 1,
+        "quote": "2024-05-18",
+        "value": "2024-05-18"
+      },
+      {
+        "confidence": 0.97,
+        "field": "claims[1].date_reported",
+        "page": 1,
+        "quote": "2024-05-28",
+        "value": "2024-05-28"
+      },
+      {
+        "confidence": 0.95,
+        "field": "claims[1].line",
+        "page": 1,
+        "quote": "GL",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.97,
+        "field": "claims[1].status",
+        "page": 1,
+        "quote": "REOPENED",
+        "value": "reopened"
+      },
+      {
+        "confidence": 0.96,
+        "field": "claims[1].paid",
+        "page": 1,
+        "quote": "$29,900",
+        "value": "29900"
+      },
+      {
+        "confidence": 0.96,
+        "field": "claims[1].reserved",
+        "page": 1,
+        "quote": "$3,500",
+        "value": "3500"
+      },
+      {
+        "confidence": 0.97,
+        "field": "claims[1].description",
+        "page": 1,
+        "quote": "Patron slipped on spilled beer",
+        "value": "Patron slipped on spilled beer"
+      },
+      {
+        "confidence": 0.98,
+        "field": "claims[2].claim_number",
+        "page": 1,
+        "quote": "WIN-25-80902",
+        "value": "WIN-25-80902"
+      },
+      {
+        "confidence": 0.96,
+        "field": "claims[2].policy_period_start",
+        "page": 1,
+        "quote": "2025-01-04",
+        "value": "2025-01-04"
+      },
+      {
+        "confidence": 0.96,
+        "field": "claims[2].policy_period_end",
+        "page": 1,
+        "quote": "2026-01-04",
+        "value": "2026-01-04"
+      },
+      {
+        "confidence": 0.97,
+        "field": "claims[2].date_of_loss",
+        "page": 1,
+        "quote": "2025-02-08",
+        "value": "2025-02-08"
+      },
+      {
+        "confidence": 0.97,
+        "field": "claims[2].date_reported",
+        "page": 1,
+        "quote": "2025-03-03",
+        "value": "2025-03-03"
+      },
+      {
+        "confidence": 0.95,
+        "field": "claims[2].line",
+        "page": 1,
+        "quote": "GL",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.97,
+        "field": "claims[2].status",
+        "page": 1,
+        "quote": "REOPENED",
+        "value": "reopened"
+      },
+      {
+        "confidence": 0.96,
+        "field": "claims[2].paid",
+        "page": 1,
+        "quote": "$24,200",
+        "value": "24200"
+      },
+      {
+        "confidence": 0.96,
+        "field": "claims[2].reserved",
+        "page": 1,
+        "quote": "$8,800",
+        "value": "8800"
+      },
+      {
+        "confidence": 0.97,
+        "field": "claims[2].description",
+        "page": 1,
+        "quote": "Patron slipped on spilled beer",
+        "value": "Patron slipped on spilled beer"
+      },
+      {
+        "confidence": 0.98,
+        "field": "claims[3].claim_number",
+        "page": 1,
+        "quote": "WIN-25-55516",
+        "value": "WIN-25-55516"
+      },
+      {
+        "confidence": 0.96,
+        "field": "claims[3].policy_period_start",
+        "page": 1,
+        "quote": "2025-01-04",
+        "value": "2025-01-04"
+      },
+      {
+        "confidence": 0.96,
+        "field": "claims[3].policy_period_end",
+        "page": 1,
+        "quote": "2026-01-04",
+        "value": "2026-01-04"
+      },
+      {
+        "confidence": 0.97,
+        "field": "claims[3].date_of_loss",
+        "page": 1,
+        "quote": "2025-07-12",
+        "value": "2025-07-12"
+      },
+      {
+        "confidence": 0.97,
+        "field": "claims[3].date_reported",
+        "page": 1,
+        "quote": "2025-08-07",
+        "value": "2025-08-07"
+      },
+      {
+        "confidence": 0.95,
+        "field": "claims[3].line",
+        "page": 1,
+        "quote": "GL",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.97,
+        "field": "claims[3].status",
+        "page": 1,
+        "quote": "OPEN",
+        "value": "open"
+      },
+      {
+        "confidence": 0.96,
+        "field": "claims[3].paid",
+        "page": 1,
+        "quote": "$19,700",
+        "value": "19700"
+      },
+      {
+        "confidence": 0.96,
+        "field": "claims[3].reserved",
+        "page": 1,
+        "quote": "$21,700",
+        "value": "21700"
+      },
+      {
+        "confidence": 0.97,
+        "field": "claims[3].description",
+        "page": 1,
+        "quote": "Patron slipped on spilled beer",
+        "value": "Patron slipped on spilled beer"
+      },
+      {
+        "confidence": 0.98,
+        "field": "claims[4].claim_number",
+        "page": 1,
+        "quote": "WIN-25-96211",
+        "value": "WIN-25-96211"
+      },
+      {
+        "confidence": 0.96,
+        "field": "claims[4].policy_period_start",
+        "page": 1,
+        "quote": "2025-01-04",
+        "value": "2025-01-04"
+      },
+      {
+        "confidence": 0.96,
+        "field": "claims[4].policy_period_end",
+        "page": 1,
+        "quote": "2026-01-04",
+        "value": "2026-01-04"
+      },
+      {
+        "confidence": 0.97,
+        "field": "claims[4].date_of_loss",
+        "page": 1,
+        "quote": "2025-11-05",
+        "value": "2025-11-05"
+      },
+      {
+        "confidence": 0.97,
+        "field": "claims[4].date_reported",
+        "page": 1,
+        "quote": "2025-11-21",
+        "value": "2025-11-21"
+      },
+      {
+        "confidence": 0.95,
+        "field": "claims[4].line",
+        "page": 1,
+        "quote": "GL",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.97,
+        "field": "claims[4].status",
+        "page": 1,
+        "quote": "CLOSED",
+        "value": "closed"
+      },
+      {
+        "confidence": 0.96,
+        "field": "claims[4].paid",
+        "page": 1,
+        "quote": "$5,700",
+        "value": "5700"
+      },
+      {
+        "confidence": 0.95,
+        "field": "claims[4].reserved",
+        "page": 1,
+        "quote": "$0",
+        "value": "0"
+      },
+      {
+        "confidence": 0.97,
+        "field": "claims[4].description",
+        "page": 1,
+        "quote": "Patron slipped on spilled beer",
+        "value": "Patron slipped on spilled beer"
+      },
+      {
+        "confidence": 0.98,
+        "field": "claims[5].claim_number",
+        "page": 2,
+        "quote": "WIN-26-73580",
+        "value": "WIN-26-73580"
+      },
+      {
+        "confidence": 0.96,
+        "field": "claims[5].policy_period_start",
+        "page": 2,
+        "quote": "2026-01-04",
+        "value": "2026-01-04"
+      },
+      {
+        "confidence": 0.96,
+        "field": "claims[5].policy_period_end",
+        "page": 2,
+        "quote": "2027-01-04",
+        "value": "2027-01-04"
+      },
+      {
+        "confidence": 0.97,
+        "field": "claims[5].date_of_loss",
+        "page": 2,
+        "quote": "2026-03-06",
+        "value": "2026-03-06"
+      },
+      {
+        "confidence": 0.97,
+        "field": "claims[5].date_reported",
+        "page": 2,
+        "quote": "2026-04-24",
+        "value": "2026-04-24"
+      },
+      {
+        "confidence": 0.95,
+        "field": "claims[5].line",
+        "page": 2,
+        "quote": "GL",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.97,
+        "field": "claims[5].status",
+        "page": 2,
+        "quote": "OPEN",
+        "value": "open"
+      },
+      {
+        "confidence": 0.96,
+        "field": "claims[5].paid",
+        "page": 2,
+        "quote": "$1,200",
+        "value": "1200"
+      },
+      {
+        "confidence": 0.96,
+        "field": "claims[5].reserved",
+        "page": 2,
+        "quote": "$1,500",
+        "value": "1500"
+      },
+      {
+        "confidence": 0.97,
+        "field": "claims[5].description",
+        "page": 2,
+        "quote": "Patron fell from taproom stool",
+        "value": "Patron fell from taproom stool"
+      },
+      {
+        "confidence": 0.98,
+        "field": "claims[6].claim_number",
+        "page": 2,
+        "quote": "WIN-26-59174",
+        "value": "WIN-26-59174"
+      },
+      {
+        "confidence": 0.96,
+        "field": "claims[6].policy_period_start",
+        "page": 2,
+        "quote": "2026-01-04",
+        "value": "2026-01-04"
+      },
+      {
+        "confidence": 0.96,
+        "field": "claims[6].policy_period_end",
+        "page": 2,
+        "quote": "2027-01-04",
+        "value": "2027-01-04"
+      },
+      {
+        "confidence": 0.97,
+        "field": "claims[6].date_of_loss",
+        "page": 2,
+        "quote": "2026-03-19",
+        "value": "2026-03-19"
+      },
+      {
+        "confidence": 0.97,
+        "field": "claims[6].date_reported",
+        "page": 2,
+        "quote": "2026-03-29",
+        "value": "2026-03-29"
+      },
+      {
+        "confidence": 0.95,
+        "field": "claims[6].line",
+        "page": 2,
+        "quote": "GL",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.97,
+        "field": "claims[6].status",
+        "page": 2,
+        "quote": "CLOSED",
+        "value": "closed"
+      },
+      {
+        "confidence": 0.96,
+        "field": "claims[6].paid",
+        "page": 2,
+        "quote": "$400",
+        "value": "400"
+      },
+      {
+        "confidence": 0.95,
+        "field": "claims[6].reserved",
+        "page": 2,
+        "quote": "$0",
+        "value": "0"
+      },
+      {
+        "confidence": 0.97,
+        "field": "claims[6].description",
+        "page": 2,
+        "quote": "Patron slipped on spilled beer",
+        "value": "Patron slipped on spilled beer"
+      },
+      {
+        "confidence": 0.98,
+        "field": "claims[7].claim_number",
+        "page": 2,
+        "quote": "WIN-26-57963",
+        "value": "WIN-26-57963"
+      },
+      {
+        "confidence": 0.96,
+        "field": "claims[7].policy_period_start",
+        "page": 2,
+        "quote": "2026-01-04",
+        "value": "2026-01-04"
+      },
+      {
+        "confidence": 0.96,
+        "field": "claims[7].policy_period_end",
+        "page": 2,
+        "quote": "2027-01-04",
+        "value": "2027-01-04"
+      },
+      {
+        "confidence": 0.97,
+        "field": "claims[7].date_of_loss",
+        "page": 2,
+        "quote": "2026-09-16",
+        "value": "2026-09-16"
+      },
+      {
+        "confidence": 0.97,
+        "field": "claims[7].date_reported",
+        "page": 2,
+        "quote": "2026-10-07",
+        "value": "2026-10-07"
+      },
+      {
+        "confidence": 0.95,
+        "field": "claims[7].line",
+        "page": 2,
+        "quote": "GL",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.97,
+        "field": "claims[7].status",
+        "page": 2,
+        "quote": "CLOSED",
+        "value": "closed"
+      },
+      {
+        "confidence": 0.96,
+        "field": "claims[7].paid",
+        "page": 2,
+        "quote": "$2,800",
+        "value": "2800"
+      },
+      {
+        "confidence": 0.95,
+        "field": "claims[7].reserved",
+        "page": 2,
+        "quote": "$0",
+        "value": "0"
+      },
+      {
+        "confidence": 0.97,
+        "field": "claims[7].description",
+        "page": 2,
+        "quote": "Patron fell from taproom stool",
+        "value": "Patron fell from taproom stool"
+      }
+    ]
+  },
+  "model": "claude-opus-5-5",
+  "prompt_version": "loss-run-3",
+  "task": "extract.loss_run",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 1816,
+    "input_tokens": 4543,
+    "output_tokens": 5631
+  }
+}

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -16,6 +16,15 @@ from uw_synth.documents.model import (
 )
 from uw_synth.documents.pdf import MARGIN, PdfWriter
 from uw_synth.models import Broker, Insured, Producer, Submission
+
+# A table column: offset from the margin (or the right edge, for a right-aligned column),
+# its heading, and whether it is aligned right.
+Column = tuple[float, str, bool]
+# A cell: field path or None, value, text as printed.
+Cell = tuple[str | None, Any, str]
+# A table row: its cells, a note on a line below (or None), and optionally the values
+# printed inside its cells.
+TableRow = tuple[Sequence[Cell], Cell | None] | tuple[Sequence[Cell], Cell | None, Sequence[Cell]]
 
 # (caption, field path or None, value, text as printed)
 Row = tuple[str, str | None, Any, str]
@@ -53,8 +62,17 @@ _CAPTIONS: dict[ApplicationStyle, dict[str, str]] = {
         "property.governing_state": "Property: state of operations",
         "excess.limit": "Excess limit requested",
         "excess.governing_state": "Excess: state of operations",
+        "excess.attachment_point": "Excess attaches at",
+        "broker": "Broker",
+        "office": "Broker's office",
+        "retailer": "Retail broker",
+        "named": "Named insureds",
+        "named.more": "Further named insureds are listed on the attached schedule of named "
+        "insureds.",
         "premises": "Premises",
-        "classes": "Liability classifications",
+        "classes": "Exposures by line",
+        "periods": "Exposure in earlier policy years",
+        "underlying": "Schedule of underlying insurance",
     },
     "boxed": {
         "title": "Application for Commercial Insurance",
@@ -88,8 +106,16 @@ _CAPTIONS: dict[ApplicationStyle, dict[str, str]] = {
         "property.governing_state": "PROPERTY GOVERNING STATE",
         "excess.limit": "EXCESS / UMBRELLA LIMIT",
         "excess.governing_state": "EXCESS GOVERNING STATE",
-        "premises": "Section 3. Schedule of premises",
-        "classes": "Section 4. Liability classifications",
+        "excess.attachment_point": "EXCESS ATTACHMENT POINT",
+        "broker": "Section 3. Producer",
+        "office": "PRODUCING OFFICE",
+        "retailer": "RETAIL AGENT",
+        "named": "Section 4. Named insureds",
+        "named.more": "SEE ATTACHED SCHEDULE OF NAMED INSUREDS FOR ADDITIONAL NAMED INSUREDS",
+        "premises": "Section 5. Schedule of premises",
+        "classes": "Section 6. Exposures",
+        "periods": "Section 7. Prior years' exposure",
+        "underlying": "Section 8. Underlying insurance",
     },
 }
 
@@ -101,6 +127,7 @@ def render_application(
     producer: Producer,
     style: ApplicationStyle,
     filename: str,
+    retailer: Broker | None = None,
 ) -> RenderedDocument:
     caption = _CAPTIONS[style]
     money: Callable[[Decimal], str] = f.money_dollar if style == "plain" else f.money_cents
@@ -232,6 +259,21 @@ def render_application(
                 excess.governing_state,
             ),
         ]
+        if excess.attachment_point is not None:
+            coverage.append(
+                row(
+                    "excess.attachment_point",
+                    "coverage.excess.attachment_point",
+                    excess.attachment_point,
+                    money(excess.attachment_point),
+                )
+            )
+    office = next((o for o in broker.offices if o.id == submission.office_id), None)
+    producing: list[Row] = []
+    if office is not None:
+        producing.append(row("office", "broker.office", office.name, office.name))
+    if retailer is not None:
+        producing.append(row("retailer", "broker.retailer", retailer.name, retailer.name))
 
     # -- header ----------------------------------------------------------------
     pdf.line(caption["title"], size=15, bold=True)
@@ -273,77 +315,189 @@ def render_application(
 
     section(caption["applicant"], applicant)
     section(caption["coverage"], coverage)
+    if producing:
+        section(caption["broker"], producing)
+
+    size = 7.5
+
+    def table(title: str, columns: list[Column], rows: Sequence[TableRow]) -> None:
+        """A table with a heading row. A row may carry a note on a line of its own below,
+        and values printed inside one of its cells (labelled on the row's page)."""
+
+        def header(text: str) -> None:
+            pdf.ensure(54)
+            pdf.down(6)
+            pdf.line(text, size=11, bold=True)
+            pdf.down(2)
+            for x, heading, right in columns:
+                at = pdf.right - x if right else MARGIN + x
+                pdf.put(at, heading, size=7.5, bold=True, right=right)
+            pdf.down(4)
+            pdf.rule(gap=10)
+
+        header(title)
+        for cells, note, *inside in rows:
+            if pdf.ensure(26 if note else 13):
+                header(title + " (continued)")
+            for field, value, text in inside[0] if inside else []:
+                if field:
+                    labels.add(field, value, text, page=pdf.page)
+            for (x, _, right), (field, value, text) in zip(columns, cells, strict=True):
+                if not text:
+                    continue  # left blank: the ground truth has no value
+                at = pdf.right - x if right else MARGIN + x
+                pdf.put(at, text, size=size, right=right)
+                if field:
+                    labels.add(field, value, text, page=pdf.page)
+            pdf.down(12)
+            if note is not None:
+                field, value, text = note
+                pdf.put(MARGIN + 12, text, size=size)
+                if field:
+                    labels.add(field, value, text, page=pdf.page)
+                pdf.down(12)
+
+    # -- named insureds ----------------------------------------------------------
+    if submission.named_insureds:
+        first = submission.named_insureds[0]
+        key = "named_insureds[0]"
+        table(
+            caption["named"],
+            [(0, "Name", False), (250, "Relation", False), (340, "State", False),
+             (380, "Federal tax ID", False)],
+            [
+                (
+                    [
+                        (f"{key}.name", first.name, first.name),
+                        (f"{key}.relation", first.relation, f.RELATION_NAMES[first.relation]),
+                        (f"{key}.state", first.state, first.state or ""),
+                        (f"{key}.tax_id", first.tax_id, first.tax_id or ""),
+                    ],
+                    (f"{key}.operations", first.operations, first.operations)
+                    if first.operations
+                    else None,
+                )
+            ],
+        )  # fmt: skip
+        if submission.named_insured_schedule:
+            pdf.line(caption["named.more"], size=8)
 
     # -- premises --------------------------------------------------------------
-    def table_header(title: str, columns: list[tuple[float, str]]) -> None:
-        pdf.ensure(54)
-        pdf.down(6)
-        pdf.line(title, size=11, bold=True)
-        pdf.down(2)
-        for x, heading in columns:
-            pdf.put(x, heading, size=8, bold=True)
-        pdf.down(4)
-        pdf.rule(gap=10)
-
-    premises_columns = [
-        (MARGIN, "Loc" if style == "plain" else "PREM #"),
-        (MARGIN + 40, "Street address"),
-        (MARGIN + 250, "City"),
-        (MARGIN + 380, "State"),
-        (MARGIN + 430, "ZIP"),
+    premises_columns: list[Column] = [
+        (0, "Loc" if style == "plain" else "PREM #", False),
+        (40, "Street address", False),
+        (250, "City", False),
+        (380, "State", False),
+        (430, "ZIP", False),
     ]
-    table_header(caption["premises"], premises_columns)
+    premises: list[TableRow] = []
     for index, location in enumerate(submission.locations):
-        if pdf.ensure(14):
-            table_header(caption["premises"] + " (continued)", premises_columns)
-        a = location.address
-        cells = [
-            ("number", location.number, str(location.number)),
-            ("street", a.street, a.street),
-            ("city", a.city, a.city),
-            ("state", a.state, a.state),
-            ("postal_code", a.postal_code, a.postal_code),
-        ]
-        for (x, _), (name, value, text) in zip(premises_columns, cells, strict=True):
-            pdf.put(x, text, size=9)
-            labels.add(f"locations[{index}].{name}", value, text, page=pdf.page)
-        pdf.down(14)
+        a, key = location.address, f"locations[{index}]"
+        premises.append(
+            (
+                [
+                    (f"{key}.number", location.number, str(location.number)),
+                    (f"{key}.street", a.street, a.street),
+                    (f"{key}.city", a.city, a.city),
+                    (f"{key}.state", a.state, a.state),
+                    (f"{key}.postal_code", a.postal_code, a.postal_code),
+                ],
+                None,
+            )
+        )
+    table(caption["premises"], premises_columns, premises)
 
-    # -- liability classes -----------------------------------------------------
-    if submission.liability_exposures:
-        class_columns = [
-            (MARGIN, "Class code"),
-            (MARGIN + 70, "Description"),
-            (MARGIN + 340, "Exposure basis"),
-            (pdf.right, "Annual exposure"),
-        ]
-        table_header(caption["classes"], class_columns[:3])
-        pdf.y += 14
-        pdf.put(pdf.right, "Annual exposure", size=8, bold=True, right=True)
-        pdf.y -= 14
-        for index, exposure in enumerate(submission.liability_exposures):
-            pdf.ensure(14)
-            amount = (
-                f"{exposure.exposure_amount:,.0f}"
-                if exposure.exposure_basis == "area"
-                else money(exposure.exposure_amount)
+    # -- exposures by line -------------------------------------------------------
+    if submission.exposures:
+        rows: list[TableRow] = []
+        for index, e in enumerate(submission.exposures):
+            key = f"exposures[{index}]"
+            measured = f.MEASURE_NAMES[e.measure]
+            if e.unit_label:
+                measured = f"{measured} ({e.unit_label})"
+            amount = f.amount_text(e.measure, e.amount, money) if e.amount is not None else ""
+            rows.append(
+                (
+                    [
+                        (f"{key}.line", e.line, f.LINE_NAMES[e.line]),
+                        (f"{key}.class_code", e.class_code, e.class_code or ""),
+                        (
+                            f"{key}.class_description",
+                            e.class_description,
+                            e.class_description or "",
+                        ),
+                        (f"{key}.state", e.state, e.state or ""),
+                        (f"{key}.measure", e.measure, measured),
+                        (f"{key}.amount", e.amount, amount),
+                    ],
+                    None,
+                    [(f"{key}.unit_label", e.unit_label, e.unit_label)] if e.unit_label else [],
+                )
             )
-            cells = [
-                ("class_code", exposure.class_code, exposure.class_code),
-                ("class_description", exposure.class_description, exposure.class_description),
-                ("exposure_basis", exposure.exposure_basis, f.BASIS_NAMES[exposure.exposure_basis]),
-            ]
-            for (x, _), (name, value, text) in zip(class_columns, cells, strict=False):
-                pdf.put(x, text, size=9)
-                labels.add(f"exposures[{index}].{name}", value, text, page=pdf.page)
-            pdf.put(pdf.right, amount, size=9, right=True)
-            labels.add(
-                f"exposures[{index}].exposure_amount",
-                exposure.exposure_amount,
-                amount,
-                page=pdf.page,
-            )
-            pdf.down(14)
+        table(
+            caption["classes"],
+            [(0, "Line", False), (86, "Class", False), (124, "Description", False),
+             (350, "State", False), (376, "Measured by", False), (0, "Amount", True)],
+            rows,
+        )  # fmt: skip
+
+    # -- earlier years -------------------------------------------------------------
+    if submission.exposure_periods:
+        table(
+            caption["periods"],
+            [(0, "Line", False), (100, "Measured by", False), (190, "Policy period from", False),
+             (290, "To", False), (380, "Estimated or audited", False), (0, "Amount", True)],
+            [
+                (
+                    [
+                        (f"{key}.line", p.line, f.LINE_NAMES[p.line]),
+                        (f"{key}.measure", p.measure, f.MEASURE_NAMES[p.measure]),
+                        (f"{key}.period_start", p.period_start, day(p.period_start)),
+                        (f"{key}.period_end", p.period_end, day(p.period_end)),
+                        (f"{key}.kind", p.kind, f.PERIOD_KIND_NAMES[p.kind]),
+                        (f"{key}.amount", p.amount, f.amount_text(p.measure, p.amount, money)),
+                    ],
+                    None,
+                )
+                for index, p in enumerate(submission.exposure_periods)
+                for key in [f"exposure_periods[{index}]"]
+            ],
+        )  # fmt: skip
+
+    # -- underlying insurance ------------------------------------------------------
+    if submission.underlying:
+        table(
+            caption["underlying"],
+            [(0, "Line", False), (78, "Carrier", False), (172, "From", False),
+             (242, "To", False), (140, "Each occurrence", True), (70, "Aggregate", True),
+             (0, "Premium", True)],
+            [
+                (
+                    [
+                        (f"{key}.line", u.line, f.UNDERLYING_NAMES[u.line]),
+                        (f"{key}.carrier", u.carrier, u.carrier),
+                        (f"{key}.period_start", u.period_start, day(u.period_start)),
+                        (f"{key}.period_end", u.period_end, day(u.period_end)),
+                        (f"{key}.limit_each", u.limit_each, money(u.limit_each)),
+                        (
+                            f"{key}.limit_aggregate",
+                            u.limit_aggregate,
+                            money(u.limit_aggregate) if u.limit_aggregate is not None else "",
+                        ),
+                        (
+                            f"{key}.premium",
+                            u.premium,
+                            money(u.premium) if u.premium is not None else "",
+                        ),
+                    ],
+                    (f"{key}.description", u.description, u.description)
+                    if u.description
+                    else None,
+                )
+                for index, u in enumerate(submission.underlying)
+                for key in [f"underlying[{index}]"]
+            ],
+        )  # fmt: skip
 
     pdf.ensure(70)
     pdf.down(20)

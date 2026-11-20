@@ -86,6 +86,10 @@ export interface Building {
   total_insured_value: string | null;
   /** What the values that were given add up to. */
   known_insured_value: string;
+  /** The year the roof was laid or last replaced. */
+  roof_year: number | null;
+  /** Set when a person removed it (depth contract DP12): shown struck through. */
+  removed_at: string | null;
 }
 export interface Location {
   id: string;
@@ -98,13 +102,69 @@ export interface Location {
   latitude: number | null;
   longitude: number | null;
   buildings: Building[];
+  removed_at: string | null;
 }
-export interface LiabilityExposure {
+/** The removal mark of depth contract DP12. */
+interface Removable {
+  removed_at: string | null;
+  removed_reason: string | null;
+}
+export type ExposureMeasureKey =
+  | "payroll" | "sales" | "area" | "subcontracted_cost" | "admissions" | "units" | "each"
+  | "operating_expenditures" | "employees" | "drivers" | "cost_of_hire" | "miles"
+  | "power_units" | "insured_value"; // prettier-ignore
+/** One measure of one line for the term asked for (exposure research 6.2). */
+export interface Exposure extends Removable {
   id: string;
-  class_code: string;
+  line: Line;
+  class_code: string | null;
   class_description: string | null;
-  exposure_basis: string;
-  exposure_amount: string;
+  state: string | null;
+  location_id: string | null;
+  measure: ExposureMeasureKey;
+  unit_label: string | null;
+  /** Unknown when not given: never zero. */
+  amount: string | null;
+}
+export interface ExposurePeriod extends Removable {
+  id: string;
+  line: Line;
+  measure: ExposureMeasureKey;
+  period_start: string;
+  period_end: string;
+  amount: string;
+  kind: "estimated" | "audited" | "not_stated";
+}
+export interface Vehicle extends Removable {
+  id: string;
+  vehicle_group_id: string | null;
+  vin: string;
+  model_year: number | null;
+  model_year_from: "vin" | "document" | null;
+}
+/** A policy under the excess; its premium exactly as reported, never calculated with. */
+export interface UnderlyingPolicy extends Removable {
+  id: string;
+  line: "general_liability" | "commercial_auto" | "employers_liability" | "excess" | "other";
+  description: string | null;
+  carrier: string | null;
+  period_start: string | null;
+  period_end: string | null;
+  limit_each: string | null;
+  limit_aggregate: string | null;
+  premium: string | null;
+}
+export interface NamedInsured extends Removable {
+  id: string;
+  name: string;
+  relation:
+    | "first_named" | "subsidiary" | "affiliate" | "parent" | "joint_venture"
+    | "trading_name" | "other"; // prettier-ignore
+  relation_note: string | null;
+  operations: string | null;
+  state: string | null;
+  tax_id: string | null;
+  under_named_insured_id: string | null;
 }
 export interface Loss {
   id: string;
@@ -164,7 +224,13 @@ export interface SubmissionDetail extends SubmissionListItem {
     appointed: boolean;
     city: string;
     state: string;
+    kind: "retailer" | "wholesaler";
   };
+  /** The broker's office, and the retailer behind a wholesaler's submission. */
+  office: { id: string; name: string; city: string | null; state: string | null } | null;
+  retail_broker: { id: string; name: string } | null;
+  /** Lines a person dropped (depth contract DP10). */
+  dropped_lines: { line: Line; reason: string; user_id: string; at: string }[];
   producer: {
     id: string;
     name: string;
@@ -190,7 +256,7 @@ export interface SubmissionDetail extends SubmissionListItem {
     };
     commercial_auto?: { governing_state?: string; liability_limit?: string };
     workers_compensation?: { governing_state?: string; employers_liability_limit?: string };
-    excess?: { governing_state?: string; limit?: string };
+    excess?: { governing_state?: string; limit?: string; attachment_point?: string };
     property?: { deductible?: string; valuation?: string; governing_state?: string };
   };
   /** Null when there are no buildings or any building's total is unknown. */
@@ -198,7 +264,11 @@ export interface SubmissionDetail extends SubmissionListItem {
   /** What the values that were given add up to: shown as "at least". */
   known_insured_value: string;
   locations: Location[];
-  liability_exposures: LiabilityExposure[];
+  exposures: Exposure[];
+  exposure_periods: ExposurePeriod[];
+  underlying_policies: UnderlyingPolicy[];
+  named_insureds: NamedInsured[];
+  vehicles: Vehicle[];
   losses: Loss[];
   vehicle_groups: VehicleGroup[];
   loss_periods: LossPeriod[];

@@ -52,6 +52,9 @@ KEPT_ATTENTION = {
     "endorsements_waiting",  # m2e-handoff: no approved endorsement rules yet
     "endorsement_unplaced",  # m2e-handoff: a recommendation that names no line
     "delivery_unreadable",  # m2f-ingestion: something a delivery sent that was not stored
+    # m5-contract: a broker's office or retailer that matched no single known one.
+    "office_not_matched",
+    "retailer_not_matched",
 }
 
 

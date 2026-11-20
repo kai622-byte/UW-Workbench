@@ -11,7 +11,6 @@ import pytest
 from app.enums import (
     ConstructionType,
     Grade,
-    GradeSubject,
     Line,
     OutsideSource,
     RoleKey,
@@ -27,7 +26,7 @@ from app.models import (
     User,
 )
 from app.outside import sources
-from app.outside.location_grades import SOURCE, _grade_location
+from app.outside.location_grades import CRIMES, HAZARDS, SOURCE, _grade_location
 from app.property import grades
 from app.property.premises import Filters, premises
 from app.property.values import construction, insured_values
@@ -36,6 +35,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 SignIn = Callable[[str], dict[str, str]]
+
+GRADED = (*HAZARDS, *CRIMES)
 
 
 @dataclass
@@ -288,7 +289,9 @@ def test_a_submission_without_property_shows_no_values_and_no_error(
 def test_the_stand_in_is_deterministic_and_leans_by_place() -> None:
     once = _grade_location("12 Harbor St", "Tampa", "FL", "33602")
     assert once == _grade_location(" 12 harbor st", "TAMPA", "fl", "33602 ")
-    assert set(once) == {str(s) for s in GradeSubject}
+    # The stand-in grades what it graded before the depth contract; the property lane
+    # grades wildfire, robbery and assault.
+    assert set(once) == {str(s) for s in GRADED}
     # No coast, no surge: an inland state is very low for storm surge at any address.
     for n in range(20):
         assert _grade_location(f"{n} Main St", "Denver", "CO", "80202")["storm_surge"] == "very_low"
@@ -317,7 +320,7 @@ def test_requesting_grades_stores_them_all_synthetic(
     # The same premises get the same grades each time.
     by = {(g.result_id, g.location_id, g.subject): g.grade for g in stored}
     for location in book.submission.locations:
-        for subject in GradeSubject:
+        for subject in GRADED:
             assert by[(first.id, location.id, subject)] == by[(second.id, location.id, subject)]
     events = book.db.scalars(
         select(ActivityEvent).where(

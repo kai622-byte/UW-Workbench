@@ -17,17 +17,24 @@ from enum import StrEnum
 from typing import Any, Literal
 
 from app.enums import (
+    TERM_MEASURES,
+    BusinessUse,
     ConstructionType,
     DocumentType,
-    ExposureBasis,
+    ExposureMeasure,
+    ExposurePeriodKind,
     Line,
     LossStatus,
+    NamedInsuredRelation,
     RadiusBand,
     TruckSize,
+    UnderlyingLine,
     VehicleType,
+    VehicleUnit,
 )
 
-FieldType = Literal["text", "money", "integer", "date", "boolean", "choice", "lines"]
+# "number" is a quantity that is not money: an area, a count, a distance.
+FieldType = Literal["text", "money", "number", "integer", "date", "boolean", "choice", "lines"]
 
 
 @dataclass(frozen=True)
@@ -64,6 +71,10 @@ def _text(name: str, label: str, **kw: Any) -> FieldSpec:
 
 def _money(name: str, label: str, **kw: Any) -> FieldSpec:
     return FieldSpec(name, "money", label, **kw)
+
+
+def _quantity(name: str, label: str, **kw: Any) -> FieldSpec:
+    return FieldSpec(name, "number", label, **kw)
 
 
 def _int(name: str, label: str, **kw: Any) -> FieldSpec:
@@ -169,7 +180,15 @@ COVERAGE_EXCESS = Group(
     "coverage.excess",
     "Excess coverage requested",
     False,
-    (_GOVERNING_STATE, _money("limit", "Excess limit requested")),
+    (
+        _GOVERNING_STATE,
+        _money("limit", "Excess limit requested"),
+        _money(
+            "attachment_point",
+            "Excess attaches at",
+            hint="the amount of underlying insurance the excess sits above",
+        ),
+    ),
 )
 # The groups of requested coverage, one per line; their values live in
 # `submission.requested_coverage`, keyed by line.
@@ -181,17 +200,88 @@ LOCATIONS = Group(
     (_int("number", "Location number"), *_ADDRESS),
     key=("number",),
 )
+# The measures of a term's exposure (exposure research 6.1); an earlier year also takes
+# power units and insured value.
+_TERM_MEASURES = tuple(m.value for m in TERM_MEASURES)
+
 EXPOSURES = Group(
     "exposures",
-    "Liability classification",
+    "Exposure",
     True,
     (
+        _choice(
+            "line",
+            "Line",
+            Line,
+            hint="the line the measure describes; general liability when the application "
+            "gives none",
+        ),
         _text("class_code", "Class code"),
         _text("class_description", "Description"),
-        _choice("exposure_basis", "Exposure basis", ExposureBasis),
-        _money("exposure_amount", "Annual exposure", hint="dollars, or square feet for area"),
+        _text("state", "State", hint="two-letter abbreviation, when the measure is by state"),
+        _int("location_number", "Location number", hint="when the measure is for one premises"),
+        FieldSpec("measure", "choice", "Measured by", choices=_TERM_MEASURES),
+        _text("unit_label", "What is counted", hint="for the measure each only"),
+        _quantity(
+            "amount",
+            "Amount",
+            hint="dollars for money measures, square feet for area, a count otherwise; omit "
+            "when not given",
+        ),
     ),
-    key=("class_code",),
+    key=("line", "class_code", "state", "location_number", "measure"),
+)
+EXPOSURE_PERIODS = Group(
+    "exposure_periods",
+    "Exposure in an earlier year",
+    True,
+    (
+        _choice("line", "Line", Line),
+        _choice("measure", "Measured by", ExposureMeasure),
+        _date("period_start", "Policy period from"),
+        _date("period_end", "Policy period to"),
+        _quantity("amount", "Amount"),
+        _choice("kind", "Estimated or audited", ExposurePeriodKind),
+    ),
+    key=("line", "measure", "period_start"),
+)
+UNDERLYING = Group(
+    "underlying",
+    "Underlying policy",
+    True,
+    (
+        _choice("line", "Line", UnderlyingLine),
+        _text("description", "Description", hint="for other, or what a lower layer sits on"),
+        _text("carrier", "Carrier"),
+        _date("period_start", "Policy period from"),
+        _date("period_end", "Policy period to"),
+        _money("limit_each", "Each occurrence or accident limit"),
+        _money("limit_aggregate", "Aggregate limit"),
+        _money("premium", "Premium", hint="as the submission reports it; omit when not given"),
+    ),
+    key=("line", "description"),
+)
+NAMED_INSUREDS = Group(
+    "named_insureds",
+    "Named insured",
+    True,
+    (
+        _text("name", "Name", critical=True),
+        _choice("relation", "Relation to the first named insured", NamedInsuredRelation),
+        _text("operations", "Operations"),
+        _text("state", "State", hint="two-letter abbreviation"),
+        _text("tax_id", "Federal tax ID"),
+    ),
+    key=("name",),
+)
+BROKER = Group(
+    "broker",
+    "Broker",
+    False,
+    (
+        _text("office", "Broker's office", hint="the office's city or name"),
+        _text("retailer", "Retail broker", hint="on a wholesaler's submission only"),
+    ),
 )
 SOV = Group(
     "sov",
@@ -221,6 +311,7 @@ BUILDINGS = Group(
         _money("building_value", "Building value", critical=True),
         _money("contents_value", "Contents value", critical=True),
         _money("business_income_value", "Business income value", critical=True),
+        _int("roof_year", "Roof year", hint="the year the roof was laid or last replaced"),
     ),
     key=("location_number", "building_number"),
 )
@@ -248,8 +339,27 @@ VEHICLES = Group(
         _choice("truck_size", "Truck size", TruckSize, hint="trucks, tractors and trailers only"),
         _choice("radius", "Radius", RadiusBand),
         _int("count", "Number of vehicles"),
+        _choice("unit", "Truck, tractor or trailer", VehicleUnit),
+        _choice("business_use", "Business use", BusinessUse),
+        _text("garaging_state", "Garaging state", hint="two-letter abbreviation"),
+        _money("total_value", "Total value", hint="cost new or stated amount, as given"),
     ),
-    key=("vehicle_type", "truck_size", "radius"),
+    # Two groups that differ by unit, use or garaging state are two groups.
+    key=("vehicle_type", "truck_size", "radius", "unit", "business_use", "garaging_state"),
+)
+VEHICLE_LIST = Group(
+    "vehicle_list",
+    "Vehicle",
+    True,
+    (
+        _text("vin", "Vehicle identification number", critical=True, hint="17 characters"),
+        _int("model_year", "Model year"),
+        # These three place the vehicle in its group; they are not stored on it.
+        _choice("vehicle_type", "Type of vehicle", VehicleType),
+        _choice("truck_size", "Truck size", TruckSize),
+        _choice("unit", "Truck, tractor or trailer", VehicleUnit),
+    ),
+    key=("vin",),
 )
 LOSS_PERIODS = Group(
     "loss_periods",
@@ -260,6 +370,7 @@ LOSS_PERIODS = Group(
         _date("period_start", "Policy period from"),
         _date("period_end", "Policy period to"),
         _text("carrier", "Carrier"),
+        _date("valuation_date", "Valued as of"),
     ),
     key=("line", "period_start"),
 )
@@ -294,9 +405,14 @@ GROUPS: dict[str, Group] = {
         COVERAGE_EXCESS,
         LOCATIONS,
         EXPOSURES,
+        EXPOSURE_PERIODS,
+        UNDERLYING,
+        NAMED_INSUREDS,
+        BROKER,
         SOV,
         BUILDINGS,
         VEHICLES,
+        VEHICLE_LIST,
         LOSS_RUN,
         LOSS_PERIODS,
         CLAIMS,
@@ -320,9 +436,16 @@ DOCUMENT_GROUPS: dict[DocumentType, tuple[Group, ...]] = {
         COVERAGE_EXCESS,
         LOCATIONS,
         EXPOSURES,
+        EXPOSURE_PERIODS,
+        UNDERLYING,
+        NAMED_INSUREDS,
+        BROKER,
     ),
     DocumentType.STATEMENT_OF_VALUES: (SOV, BUILDINGS),
-    DocumentType.LOSS_RUN: (LOSS_RUN, LOSS_PERIODS, CLAIMS),
+    # Claims last: a workbook's main table is the document's last repeated group.
+    DocumentType.LOSS_RUN: (LOSS_RUN, LOSS_PERIODS, EXPOSURE_PERIODS, CLAIMS),
+    DocumentType.NAMED_INSURED_SCHEDULE: (NAMED_INSUREDS,),
+    DocumentType.VEHICLE_SCHEDULE: (VEHICLE_LIST,),
 }
 
 _PATH = re.compile(r"^([a-z_.]+?)(?:\[(\d+)\])?\.([a-z_]+)$")
@@ -405,11 +528,23 @@ _SYNONYMS: dict[str, dict[str, str]] = {
         "nc": "non_combustible", "mnc": "masonry_non_combustible",
         "mfr": "modified_fire_resistive", "frs": "fire_resistive",
     },
-    "exposure_basis": {
+    "measure": {
         "gross_sales": "sales", "receipts": "sales", "revenue": "sales",
         "area_sq_ft": "area", "square_feet": "area", "sq_ft": "area",
-        "remuneration": "payroll",
+        "remuneration": "payroll", "living_units": "units", "dwelling_units": "units",
+        "subcontract_cost": "subcontracted_cost", "subcontractors": "subcontracted_cost",
+        "number_of_employees": "employees", "headcount": "employees",
+        "number_of_drivers": "drivers", "hired_auto_cost": "cost_of_hire",
+        "mileage": "miles", "tiv": "insured_value", "total_insured_value": "insured_value",
+        "vehicles": "power_units",
     },
+    "kind": {"estimate": "estimated", "audit": "audited", "actual": "audited"},
+    "relation": {
+        "first_named_insured": "first_named", "named_insured": "first_named",
+        "subsidiary_of": "subsidiary", "sub": "subsidiary", "jv": "joint_venture",
+        "dba": "trading_name", "d_b_a": "trading_name", "doing_business_as": "trading_name",
+    },
+    "unit": {"trucks": "truck", "tractors": "tractor", "trailers": "trailer"},
     "valuation": {"rc": "replacement_cost", "acv": "actual_cash_value"},
 }  # fmt: skip
 
@@ -440,7 +575,7 @@ def coerce(spec: FieldSpec, value: Any) -> Any:
         raise ValueError("empty")
     if spec.type == "text":
         return str(value).strip()
-    if spec.type == "money":
+    if spec.type in ("money", "number"):
         return _number(value).quantize(Decimal("0.01"))
     if spec.type == "integer":
         number = _number(value)
@@ -516,7 +651,11 @@ _SUBJECT_GROUPS: dict[str, tuple[Group, ...]] = {
     "submission": (SUBMISSION,),
     "location": (LOCATIONS,),
     "building": (BUILDINGS,),
-    "liability_exposure": (EXPOSURES,),
+    "exposure": (EXPOSURES,),
+    "exposure_period": (EXPOSURE_PERIODS,),
+    "underlying_policy": (UNDERLYING,),
+    "named_insured": (NAMED_INSUREDS,),
+    "vehicle": (VEHICLE_LIST,),
     "loss": (CLAIMS, LOSS_RUN),
     "vehicle_group": (VEHICLES,),
     "loss_period": (LOSS_PERIODS,),
@@ -553,6 +692,9 @@ def parse_custom(path: str) -> tuple[Line | None, str] | None:
 
 def spec_for_fact(subject_type: str, field: str) -> tuple[Group, FieldSpec] | None:
     """The schema entry behind a stored fact, by the record it is about and its field."""
+    if subject_type == "submission" and field.startswith("broker."):
+        spec = BROKER.field(field.removeprefix("broker."))
+        return (BROKER, spec) if spec else None
     if subject_type == "submission" and field.startswith("requested_coverage."):
         prefix, _, name = field.removeprefix("requested_").rpartition(".")
         group = GROUPS.get(prefix)

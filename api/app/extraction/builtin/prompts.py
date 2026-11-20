@@ -11,13 +11,27 @@ from typing import Any
 from app.enums import DocumentType
 from app.extraction.fields import DOCUMENT_GROUPS, FieldSpec, Group
 
-PDF_PROMPT_VERSION = "pdf-extract-2"  # SIC code, governing states, excess, periods
-SHEET_PROMPT_VERSION = "sheet-map-1"
+# One version per kind of document (depth contract Part 3): the application and the loss
+# run gained the depth contract's fields, the schedules are new.
+# pdf-extract-2: SIC code, governing states, excess, periods (all three kinds, before).
+PDF_PROMPT_VERSIONS: dict[DocumentType, str] = {
+    # Exposure for every line, earlier years, underlying, named insureds, broker's office.
+    DocumentType.APPLICATION: "application-3",
+    DocumentType.STATEMENT_OF_VALUES: "sov-3",  # roof year
+    DocumentType.LOSS_RUN: "loss-run-3",  # valuation date per period, a year's exposure
+    DocumentType.NAMED_INSURED_SCHEDULE: "named-insureds-1",
+    DocumentType.VEHICLE_SCHEDULE: "vehicles-1",
+}
+SHEET_PROMPT_VERSION = "sheet-map-2"  # roof year; the two schedules
 
 DOCUMENT_NAMES = {
     DocumentType.APPLICATION: "commercial insurance application",
     DocumentType.STATEMENT_OF_VALUES: "statement of values (a schedule of insured property)",
     DocumentType.LOSS_RUN: "loss run (a carrier's report of past claims)",
+    DocumentType.NAMED_INSURED_SCHEDULE: (
+        "schedule of named insureds (the organisations to be named on the policy)"
+    ),
+    DocumentType.VEHICLE_SCHEDULE: "schedule of vehicles (a list of vehicles by VIN)",
 }
 
 VALUES_SCHEMA: dict[str, Any] = {
@@ -93,6 +107,7 @@ def _describe(spec: FieldSpec) -> str:
     kind = {
         "text": "text",
         "money": "amount",
+        "number": "number",
         "integer": "whole number",
         "date": "date",
         "boolean": "true or false",
@@ -142,6 +157,11 @@ field is not in the document, leave it out.
 above a group of claims), report it for each item and quote the text as printed.
 - In a loss run, "reserved" is the outstanding reserve, not the total incurred. A status \
 written as a code or abbreviation maps to open, closed or reopened.
+- An exposure is one measure of one line: report each class, state or premises row of each \
+line as its own entry, with what it is measured by. A blank amount is left out, never 0. \
+Never add amounts of different measures or lines together.
+- An earlier year's exposure is reported only where a figure is printed for that year.
+- A vehicle's identification number is copied exactly as printed, all 17 characters.
 
 Fields:
 {_field_list(DOCUMENT_GROUPS[kind])}"""
@@ -156,22 +176,27 @@ TOTAL_COLUMNS = {
 }
 
 
-def sheet_groups(kind: DocumentType) -> tuple[Group, Group]:
+def sheet_groups(kind: DocumentType) -> tuple[Group | None, Group]:
     """A workbook is read as one set of single cells and one table: the document's first
-    group and its main table (the last repeated group: claims, buildings)."""
+    group when it is not a list, and its main table (the last repeated group: claims,
+    buildings, named insureds, vehicles)."""
     groups = DOCUMENT_GROUPS[kind]
     table = [g for g in groups if g.repeated][-1]
-    return groups[0], table
+    return (None if groups[0].repeated else groups[0]), table
 
 
 def sheet_system(kind: DocumentType) -> str:
     single, table = sheet_groups(kind)
     columns = "\n".join(f"  {spec.name}: {_describe(spec)}" for spec in table.fields)
-    extras = "\n".join(f"  {name}: {text}" for name, text in TOTAL_COLUMNS[kind].items())
-    cells = "\n".join(
-        f"  {single.prefix}.{spec.name}: {_describe(spec)}"
-        for spec in single.fields
-        if spec.type in ("text", "date")
+    extras = "\n".join(f"  {name}: {text}" for name, text in TOTAL_COLUMNS.get(kind, {}).items())
+    cells = (
+        "\n".join(
+            f"  {single.prefix}.{spec.name}: {_describe(spec)}"
+            for spec in single.fields
+            if spec.type in ("text", "date")
+        )
+        if single is not None
+        else "  (none for this kind of workbook)"
     )
     return f"""You help read spreadsheets that insurance brokers send to an insurer's \
 underwriting team. This workbook is a {DOCUMENT_NAMES[kind]}. You are shown the top rows of \

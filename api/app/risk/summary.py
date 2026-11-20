@@ -71,7 +71,7 @@ _GROUPS: dict[str, fields.Group] = {
     "submission": fields.SUBMISSION,
     "location": fields.LOCATIONS,
     "building": fields.BUILDINGS,
-    "liability_exposure": fields.EXPOSURES,
+    "exposure": fields.EXPOSURES,
     "vehicle_group": fields.VEHICLES,
 }
 
@@ -146,8 +146,15 @@ def _subject_labels(submission: Submission) -> dict[uuid.UUID, str]:
         labels[location.id] = f"Location {location.number}"
         for building in location.buildings:
             labels[building.id] = f"Location {location.number}, building {building.number}"
-    for i, exposure in enumerate(submission.liability_exposures, start=1):
-        labels[exposure.id] = f"Liability class {exposure.class_code or i}"
+    for i, exposure in enumerate(submission.exposures, start=1):
+        # Worded as before the depth contract for general liability, so recorded summaries
+        # of those submissions still match.
+        kind = (
+            "Liability"
+            if exposure.line == Line.GENERAL_LIABILITY
+            else LINE_LABELS.get(str(exposure.line), str(exposure.line))
+        )
+        labels[exposure.id] = f"{kind} class {exposure.class_code or i}"
     for i, group in enumerate(submission.vehicle_groups, start=1):
         labels[group.id] = f"Vehicle group {i}"
     return labels

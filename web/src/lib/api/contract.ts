@@ -11,8 +11,8 @@ import type { Line, Stage } from "./submission";
 export type Tier = "attractive" | "caution" | "adverse" | "none";
 export type ScoreState = "scored" | "needs_information" | "decline_suggested";
 export type RuleSubject =
-  | "submission" | "line" | "vehicle_group" | "liability_exposure" | "location" | "building"
-  | "claim"; // prettier-ignore
+  | "submission" | "line" | "vehicle_group" | "exposure" | "location" | "building"
+  | "claim" | "vehicle" | "underlying_policy" | "named_insured"; // prettier-ignore
 export type RuleOutcome = "decline" | "flag" | "prefer" | "comment" | "recommend";
 export type RuleOrigin = "drafted" | "clarified" | "loaded" | "manual" | "carried";
 export type Decision = "undecided" | "confirmed" | "rejected";
@@ -43,6 +43,13 @@ export interface VehicleGroup {
   truck_size: string | null;
   radius: string | null;
   count: number;
+  /** Trucks, tractors and trailers only; all four may be empty (exposure research 6.1). */
+  unit: "truck" | "tractor" | "trailer" | null;
+  business_use: "service" | "retail" | "commercial" | null;
+  garaging_state: string | null;
+  total_value: string | null;
+  removed_at: string | null;
+  removed_reason: string | null;
 }
 
 export interface LossPeriod {
@@ -51,6 +58,8 @@ export interface LossPeriod {
   period_start: string;
   period_end: string;
   carrier: string | null;
+  /** The date the loss run values its claims at; null when it gives none. */
+  valuation_date: string | null;
 }
 
 export interface Approval {

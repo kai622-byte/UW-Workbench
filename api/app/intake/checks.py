@@ -172,7 +172,7 @@ def check_result(
         elif found == Evidence.UNEVIDENCED:
             flags.append("The provider gave no page, cell or quote for this value")
             confidence = min(confidence, DEFAULT_CONFIDENCE)
-        elif path.spec.type in ("money", "integer") and not _quote_shows_number(
+        elif path.spec.type in ("money", "number", "integer") and not _quote_shows_number(
             value, raw.quote or ""
         ):
             flags.append(f"The quoted text {raw.quote!r} does not show this number")
@@ -224,6 +224,8 @@ def check_result(
         findings.extend(_loss_run(values))
     if kind == DocumentType.STATEMENT_OF_VALUES or (kind is None and prefixes & {"sov"}):
         findings.extend(_statement_of_values(values))
+    if "exposure_periods" in prefixes:
+        findings.extend(_overlapping_years(values))
 
     # A finding about particular fields is also a flag on each of them.
     by_path = {v.path.text: v for v in values}
@@ -361,6 +363,33 @@ def _loss_run(values: list[CheckedValue]) -> list[Finding]:
                 "The loss run states no totals, so the claims could not be reconciled",
             )
         )
+    return findings
+
+
+def _overlapping_years(values: list[CheckedValue]) -> list[Finding]:
+    """Two earlier years of the same line and measure whose dates overlap (exposure
+    research 6.3). Both are kept; a person settles which is right."""
+    findings: list[Finding] = []
+    rows = [
+        (i, item)
+        for i, item in _items(values, "exposure_periods").items()
+        if {"line", "measure", "period_start", "period_end"} <= set(item)
+    ]
+    for n, (i, a) in enumerate(rows):
+        for j, b in rows[n + 1 :]:
+            same = a["line"] == b["line"] and a["measure"] == b["measure"]
+            if same and a["period_start"] < b["period_end"] and b["period_start"] < a["period_end"]:
+                findings.append(
+                    Finding(
+                        "exposure_years_overlap",
+                        "warning",
+                        f"Earlier years {i + 1} and {j + 1} of the same line and measure overlap",
+                        [
+                            f"exposure_periods[{i}].period_start",
+                            f"exposure_periods[{j}].period_start",
+                        ],
+                    )
+                )
     return findings
 
 

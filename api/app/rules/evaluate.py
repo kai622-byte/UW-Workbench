@@ -9,9 +9,10 @@ writes one `rule_evaluation` and a `rule_result` per rule:
 - over repeating records: fired if it fired on any (naming every one), otherwise could
   not be evaluated if it could not be on any, otherwise did not fire;
 - a rule about a line the submission does not request is not applicable, and so is a
-  rule on vehicles without commercial auto, on a liability classification without
-  general liability, and on a location or building without property; records that
-  should be there and are not make it "could not be evaluated".
+  rule on vehicles without commercial auto, on an exposure without its line, on an
+  underlying policy without excess, and on a location (property, or the general liability
+  it names) or building without its line; records that should be there and are not make
+  it "could not be evaluated". A record a person removed is not tested.
 """
 
 from __future__ import annotations
@@ -45,15 +46,19 @@ from app.rules.vocabulary import Vocabulary, vocabulary
 # The records a rule on each kind needs, named as a missing field when there are none.
 RECORDS_MISSING: dict[RuleSubject, str] = {
     RuleSubject.VEHICLE_GROUP: "vehicles",
-    RuleSubject.LIABILITY_EXPOSURE: "liability_exposures",
+    RuleSubject.VEHICLE: "vehicle_list",
+    RuleSubject.EXPOSURE: "exposures",
     RuleSubject.LOCATION: "locations",
     RuleSubject.BUILDING: "buildings",
     RuleSubject.CLAIM: "loss_runs",
+    RuleSubject.UNDERLYING_POLICY: "underlying",
+    RuleSubject.NAMED_INSURED: "named_insureds",
 }
 
 _KINDS = {
     ConfigKind.APPETITE_RULES: EvaluationKind.APPETITE_RULES,
     ConfigKind.ENDORSEMENT_RULES: EvaluationKind.ENDORSEMENT_RULES,
+    ConfigKind.PLAYBOOK: EvaluationKind.PLAYBOOK_RULES,
 }
 
 
@@ -234,7 +239,11 @@ def evaluate(
             )
         )
     db.flush()
-    what = "appetite rules" if kind == EvaluationKind.APPETITE_RULES else "endorsement rules"
+    what = {
+        EvaluationKind.APPETITE_RULES: "appetite rules",
+        EvaluationKind.ENDORSEMENT_RULES: "endorsement rules",
+        EvaluationKind.PLAYBOOK_RULES: "playbook rules",
+    }[kind]
     activity.record(
         db,
         organisation_id=submission.organisation_id,

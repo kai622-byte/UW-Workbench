@@ -1,0 +1,16 @@
+{
+  "data": {
+    "confidence": 0.97,
+    "reason": "The document lists the first named insured together with its trading name, affiliate and subsidiary, giving each entity's relationship, state and FEIN, which is a schedule of named insureds.",
+    "type": "named_insured_schedule"
+  },
+  "model": "claude-opus-5-5",
+  "prompt_version": "document-classify-2",
+  "task": "document.classify",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 629,
+    "input_tokens": 246,
+    "output_tokens": 86
+  }
+}

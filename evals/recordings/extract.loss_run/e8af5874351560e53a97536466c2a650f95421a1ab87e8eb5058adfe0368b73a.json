@@ -1,0 +1,659 @@
+{
+  "data": {
+    "values": [
+      {
+        "confidence": 0.97,
+        "field": "loss_run.carrier",
+        "page": 1,
+        "quote": "Thistledown Mutual",
+        "value": "Thistledown Mutual"
+      },
+      {
+        "confidence": 0.98,
+        "field": "loss_run.insured_name",
+        "page": 1,
+        "quote": "Emberton Climate Services LLC",
+        "value": "Emberton Climate Services LLC"
+      },
+      {
+        "confidence": 0.97,
+        "field": "loss_run.valuation_date",
+        "page": 1,
+        "quote": "November 5, 2026",
+        "value": "2026-11-05"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_run.claim_count",
+        "page": 1,
+        "quote": "1",
+        "value": "1"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_run.total_paid",
+        "page": 1,
+        "quote": "$9,800",
+        "value": "9800"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_run.total_reserved",
+        "page": 1,
+        "quote": "$0",
+        "value": "0"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_run.total_incurred",
+        "page": 1,
+        "quote": "$9,800",
+        "value": "9800"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[0].line",
+        "page": 1,
+        "quote": "GL",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[0].period_start",
+        "page": 1,
+        "quote": "2022-01-01",
+        "value": "2022-01-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[0].period_end",
+        "page": 1,
+        "quote": "2023-01-01",
+        "value": "2023-01-01"
+      },
+      {
+        "confidence": 0.8,
+        "field": "loss_periods[0].carrier",
+        "page": 1,
+        "quote": "Thistledown Mutual",
+        "value": "Thistledown Mutual"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[0].valuation_date",
+        "page": 1,
+        "quote": "2026-11-05",
+        "value": "2026-11-05"
+      },
+      {
+        "confidence": 0.93,
+        "field": "loss_periods[1].line",
+        "page": 1,
+        "quote": "XS",
+        "value": "excess"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[1].period_start",
+        "page": 1,
+        "quote": "2022-01-01",
+        "value": "2022-01-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[1].period_end",
+        "page": 1,
+        "quote": "2023-01-01",
+        "value": "2023-01-01"
+      },
+      {
+        "confidence": 0.8,
+        "field": "loss_periods[1].carrier",
+        "page": 1,
+        "quote": "Thistledown Mutual",
+        "value": "Thistledown Mutual"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[1].valuation_date",
+        "page": 1,
+        "quote": "2026-11-05",
+        "value": "2026-11-05"
+      },
+      {
+        "confidence": 0.93,
+        "field": "loss_periods[2].line",
+        "page": 1,
+        "quote": "PROP",
+        "value": "property"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[2].period_start",
+        "page": 1,
+        "quote": "2022-01-01",
+        "value": "2022-01-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[2].period_end",
+        "page": 1,
+        "quote": "2023-01-01",
+        "value": "2023-01-01"
+      },
+      {
+        "confidence": 0.8,
+        "field": "loss_periods[2].carrier",
+        "page": 1,
+        "quote": "Thistledown Mutual",
+        "value": "Thistledown Mutual"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[2].valuation_date",
+        "page": 1,
+        "quote": "2026-11-05",
+        "value": "2026-11-05"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[3].line",
+        "page": 1,
+        "quote": "GL",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[3].period_start",
+        "page": 1,
+        "quote": "2023-01-01",
+        "value": "2023-01-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[3].period_end",
+        "page": 1,
+        "quote": "2024-01-01",
+        "value": "2024-01-01"
+      },
+      {
+        "confidence": 0.8,
+        "field": "loss_periods[3].carrier",
+        "page": 1,
+        "quote": "Thistledown Mutual",
+        "value": "Thistledown Mutual"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[3].valuation_date",
+        "page": 1,
+        "quote": "2026-11-05",
+        "value": "2026-11-05"
+      },
+      {
+        "confidence": 0.93,
+        "field": "loss_periods[4].line",
+        "page": 1,
+        "quote": "XS",
+        "value": "excess"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[4].period_start",
+        "page": 1,
+        "quote": "2023-01-01",
+        "value": "2023-01-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[4].period_end",
+        "page": 1,
+        "quote": "2024-01-01",
+        "value": "2024-01-01"
+      },
+      {
+        "confidence": 0.8,
+        "field": "loss_periods[4].carrier",
+        "page": 1,
+        "quote": "Thistledown Mutual",
+        "value": "Thistledown Mutual"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[4].valuation_date",
+        "page": 1,
+        "quote": "2026-11-05",
+        "value": "2026-11-05"
+      },
+      {
+        "confidence": 0.93,
+        "field": "loss_periods[5].line",
+        "page": 1,
+        "quote": "PROP",
+        "value": "property"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[5].period_start",
+        "page": 1,
+        "quote": "2023-01-01",
+        "value": "2023-01-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[5].period_end",
+        "page": 1,
+        "quote": "2024-01-01",
+        "value": "2024-01-01"
+      },
+      {
+        "confidence": 0.8,
+        "field": "loss_periods[5].carrier",
+        "page": 1,
+        "quote": "Thistledown Mutual",
+        "value": "Thistledown Mutual"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[5].valuation_date",
+        "page": 1,
+        "quote": "2026-11-05",
+        "value": "2026-11-05"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[6].line",
+        "page": 1,
+        "quote": "GL",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[6].period_start",
+        "page": 1,
+        "quote": "2024-01-01",
+        "value": "2024-01-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[6].period_end",
+        "page": 1,
+        "quote": "2025-01-01",
+        "value": "2025-01-01"
+      },
+      {
+        "confidence": 0.8,
+        "field": "loss_periods[6].carrier",
+        "page": 1,
+        "quote": "Thistledown Mutual",
+        "value": "Thistledown Mutual"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[6].valuation_date",
+        "page": 1,
+        "quote": "2026-11-05",
+        "value": "2026-11-05"
+      },
+      {
+        "confidence": 0.93,
+        "field": "loss_periods[7].line",
+        "page": 1,
+        "quote": "XS",
+        "value": "excess"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[7].period_start",
+        "page": 1,
+        "quote": "2024-01-01",
+        "value": "2024-01-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[7].period_end",
+        "page": 1,
+        "quote": "2025-01-01",
+        "value": "2025-01-01"
+      },
+      {
+        "confidence": 0.8,
+        "field": "loss_periods[7].carrier",
+        "page": 1,
+        "quote": "Thistledown Mutual",
+        "value": "Thistledown Mutual"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[7].valuation_date",
+        "page": 1,
+        "quote": "2026-11-05",
+        "value": "2026-11-05"
+      },
+      {
+        "confidence": 0.93,
+        "field": "loss_periods[8].line",
+        "page": 1,
+        "quote": "PROP",
+        "value": "property"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[8].period_start",
+        "page": 1,
+        "quote": "2024-01-01",
+        "value": "2024-01-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[8].period_end",
+        "page": 1,
+        "quote": "2025-01-01",
+        "value": "2025-01-01"
+      },
+      {
+        "confidence": 0.8,
+        "field": "loss_periods[8].carrier",
+        "page": 1,
+        "quote": "Thistledown Mutual",
+        "value": "Thistledown Mutual"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[8].valuation_date",
+        "page": 1,
+        "quote": "2026-11-05",
+        "value": "2026-11-05"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[9].line",
+        "page": 1,
+        "quote": "GL",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[9].period_start",
+        "page": 1,
+        "quote": "2025-01-01",
+        "value": "2025-01-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[9].period_end",
+        "page": 1,
+        "quote": "2026-01-01",
+        "value": "2026-01-01"
+      },
+      {
+        "confidence": 0.8,
+        "field": "loss_periods[9].carrier",
+        "page": 1,
+        "quote": "Thistledown Mutual",
+        "value": "Thistledown Mutual"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[9].valuation_date",
+        "page": 1,
+        "quote": "2026-11-05",
+        "value": "2026-11-05"
+      },
+      {
+        "confidence": 0.93,
+        "field": "loss_periods[10].line",
+        "page": 1,
+        "quote": "XS",
+        "value": "excess"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[10].period_start",
+        "page": 1,
+        "quote": "2025-01-01",
+        "value": "2025-01-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[10].period_end",
+        "page": 1,
+        "quote": "2026-01-01",
+        "value": "2026-01-01"
+      },
+      {
+        "confidence": 0.8,
+        "field": "loss_periods[10].carrier",
+        "page": 1,
+        "quote": "Thistledown Mutual",
+        "value": "Thistledown Mutual"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[10].valuation_date",
+        "page": 1,
+        "quote": "2026-11-05",
+        "value": "2026-11-05"
+      },
+      {
+        "confidence": 0.93,
+        "field": "loss_periods[11].line",
+        "page": 1,
+        "quote": "PROP",
+        "value": "property"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[11].period_start",
+        "page": 1,
+        "quote": "2025-01-01",
+        "value": "2025-01-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[11].period_end",
+        "page": 1,
+        "quote": "2026-01-01",
+        "value": "2026-01-01"
+      },
+      {
+        "confidence": 0.8,
+        "field": "loss_periods[11].carrier",
+        "page": 1,
+        "quote": "Thistledown Mutual",
+        "value": "Thistledown Mutual"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[11].valuation_date",
+        "page": 1,
+        "quote": "2026-11-05",
+        "value": "2026-11-05"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[12].line",
+        "page": 1,
+        "quote": "GL",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[12].period_start",
+        "page": 1,
+        "quote": "2026-01-01",
+        "value": "2026-01-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[12].period_end",
+        "page": 1,
+        "quote": "2027-01-01",
+        "value": "2027-01-01"
+      },
+      {
+        "confidence": 0.8,
+        "field": "loss_periods[12].carrier",
+        "page": 1,
+        "quote": "Thistledown Mutual",
+        "value": "Thistledown Mutual"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[12].valuation_date",
+        "page": 1,
+        "quote": "2026-11-05",
+        "value": "2026-11-05"
+      },
+      {
+        "confidence": 0.93,
+        "field": "loss_periods[13].line",
+        "page": 1,
+        "quote": "XS",
+        "value": "excess"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[13].period_start",
+        "page": 1,
+        "quote": "2026-01-01",
+        "value": "2026-01-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[13].period_end",
+        "page": 1,
+        "quote": "2027-01-01",
+        "value": "2027-01-01"
+      },
+      {
+        "confidence": 0.8,
+        "field": "loss_periods[13].carrier",
+        "page": 1,
+        "quote": "Thistledown Mutual",
+        "value": "Thistledown Mutual"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[13].valuation_date",
+        "page": 1,
+        "quote": "2026-11-05",
+        "value": "2026-11-05"
+      },
+      {
+        "confidence": 0.93,
+        "field": "loss_periods[14].line",
+        "page": 1,
+        "quote": "PROP",
+        "value": "property"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[14].period_start",
+        "page": 1,
+        "quote": "2026-01-01",
+        "value": "2026-01-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[14].period_end",
+        "page": 1,
+        "quote": "2027-01-01",
+        "value": "2027-01-01"
+      },
+      {
+        "confidence": 0.8,
+        "field": "loss_periods[14].carrier",
+        "page": 1,
+        "quote": "Thistledown Mutual",
+        "value": "Thistledown Mutual"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[14].valuation_date",
+        "page": 1,
+        "quote": "2026-11-05",
+        "value": "2026-11-05"
+      },
+      {
+        "confidence": 0.98,
+        "field": "claims[0].claim_number",
+        "page": 1,
+        "quote": "THI-22-21538",
+        "value": "THI-22-21538"
+      },
+      {
+        "confidence": 0.95,
+        "field": "claims[0].policy_period_start",
+        "page": 1,
+        "quote": "2022-01-01",
+        "value": "2022-01-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "claims[0].policy_period_end",
+        "page": 1,
+        "quote": "2023-01-01",
+        "value": "2023-01-01"
+      },
+      {
+        "confidence": 0.97,
+        "field": "claims[0].date_of_loss",
+        "page": 1,
+        "quote": "2022-01-30",
+        "value": "2022-01-30"
+      },
+      {
+        "confidence": 0.96,
+        "field": "claims[0].date_reported",
+        "page": 1,
+        "quote": "2022-02-11",
+        "value": "2022-02-11"
+      },
+      {
+        "confidence": 0.95,
+        "field": "claims[0].line",
+        "page": 1,
+        "quote": "GL",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.98,
+        "field": "claims[0].status",
+        "page": 1,
+        "quote": "CLOSED",
+        "value": "closed"
+      },
+      {
+        "confidence": 0.96,
+        "field": "claims[0].paid",
+        "page": 1,
+        "quote": "$9,800",
+        "value": "9800"
+      },
+      {
+        "confidence": 0.95,
+        "field": "claims[0].reserved",
+        "page": 1,
+        "quote": "$0",
+        "value": "0"
+      },
+      {
+        "confidence": 0.97,
+        "field": "claims[0].description",
+        "page": 1,
+        "quote": "Visitor struck by forklift",
+        "value": "Visitor struck by forklift"
+      }
+    ]
+  },
+  "model": "claude-opus-5-5",
+  "prompt_version": "loss-run-3",
+  "task": "extract.loss_run",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 1816,
+    "input_tokens": 2502,
+    "output_tokens": 4845
+  }
+}

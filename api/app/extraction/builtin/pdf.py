@@ -11,6 +11,8 @@ TASKS = {
     DocumentType.APPLICATION: "extract.application",
     DocumentType.STATEMENT_OF_VALUES: "extract.statement_of_values",
     DocumentType.LOSS_RUN: "extract.loss_run",
+    DocumentType.NAMED_INSURED_SCHEDULE: "extract.named_insured_schedule",
+    DocumentType.VEHICLE_SCHEDULE: "extract.vehicle_schedule",
 }
 
 
@@ -18,7 +20,7 @@ def extract_pdf(document: StoredDocument, kind: DocumentType) -> list[ExtractedV
     try:
         reply = llm.get_client().structured(
             task=TASKS[kind],
-            prompt_version=prompts.PDF_PROMPT_VERSION,
+            prompt_version=prompts.PDF_PROMPT_VERSIONS[kind],
             system=prompts.pdf_system(kind),
             parts=[
                 llm.Part.of_pdf(document.data),

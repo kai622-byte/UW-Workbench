@@ -63,11 +63,12 @@ class User(Base, IdMixin, TenantMixin, TimestampMixin):
     theme: Mapped[Theme] = mapped_column(
         text_enum(Theme, "theme"), default=Theme.DEVICE, server_default=Theme.DEVICE.value
     )
-    # Monochrome or Ciel (DP19); follows the person to any device, like the theme.
+    # Ciel (the default, the owner, 20 November 2026) or monochrome (DP19); follows the
+    # person to any device, like the theme.
     palette: Mapped[Palette] = mapped_column(
         text_enum(Palette, "palette"),
-        default=Palette.MONOCHROME,
-        server_default=Palette.MONOCHROME.value,
+        default=Palette.CIEL,
+        server_default=Palette.CIEL.value,
     )
 
     # Read-only: grant a role by adding a UserRole row, which carries the organisation.

@@ -88,7 +88,7 @@ def extract_spreadsheet(document: StoredDocument, kind: DocumentType) -> list[Ex
 
     single, table = prompts.sheet_groups(kind)
     table_fields = {spec.name for spec in table.fields}
-    totals = _TOTALS[kind]
+    totals = _TOTALS.get(kind, {})
     values: list[ExtractedValue] = []
 
     for item in reply.data.get("cells", []):
@@ -133,8 +133,10 @@ def extract_spreadsheet(document: StoredDocument, kind: DocumentType) -> list[Ex
                         _emit(values, path, kind, workbook, sheet, columns[name], row)
                 break
             filled = [n for n, c in data_columns.items() if texts[c - 1 : c] and texts[c - 1]]
-            if len(filled) < 2:
-                continue  # a note such as "No claims reported", not a data row
+            # A note such as "No claims reported" is not a data row. A vehicle's number alone
+            # is: its model year is read from it.
+            if len(filled) < 2 and not (table is fields.VEHICLE_LIST and "vin" in filled):
+                continue
             for name in filled:
                 _emit(
                     values,

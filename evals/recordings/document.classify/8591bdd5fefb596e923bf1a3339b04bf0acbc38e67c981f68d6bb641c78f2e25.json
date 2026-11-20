@@ -1,0 +1,16 @@
+{
+  "data": {
+    "confidence": 0.97,
+    "reason": "The document lists the organisations to be named on the policy (subsidiaries, an affiliate and a trading name), giving each one's relation to the first named insured, its state and its FEIN.",
+    "type": "named_insured_schedule"
+  },
+  "model": "claude-opus-5-5",
+  "prompt_version": "document-classify-2",
+  "task": "document.classify",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 629,
+    "input_tokens": 476,
+    "output_tokens": 87
+  }
+}

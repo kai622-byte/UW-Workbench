@@ -31,10 +31,13 @@ def test_round_trips_through_json() -> None:
 
 def test_dataset_is_internally_consistent() -> None:
     dataset = generate(as_of=AS_OF, count=50)
-    assert len(dataset.submissions) == 50
+    # The book, then the two planted wholesale cases (generator 0.6.0).
+    assert len(dataset.submissions) == 52
     insured_ids = {i.id for i in dataset.insureds}
     producers = {p.id: b.id for b in dataset.brokers for p in b.producers}
-    assert len({s.reference for s in dataset.submissions}) == 50
+    assert len({s.reference for s in dataset.submissions}) == 52
+    assert len({s.id for s in dataset.submissions}) == 52
+    assert len({s.email.message_id for s in dataset.submissions}) == 52
     # Every insured has its own name: clearance finds only the repeats planted on purpose.
     assert len({i.legal_name for i in dataset.insureds}) == len(dataset.insureds)
 
@@ -53,7 +56,8 @@ def test_dataset_is_internally_consistent() -> None:
             block = getattr(cover, line)
             assert (block is not None) == (line in s.lines)
             assert block is None or len(block.governing_state) == 2
-        assert bool(s.liability_exposures) == ("general_liability" in s.lines)
+        classes = [e for e in s.exposures if e.line == "general_liability" and e.class_code]
+        assert bool(classes) == ("general_liability" in s.lines)
         assert bool(s.vehicle_groups) == ("commercial_auto" in s.lines)
         for group in s.vehicle_groups:
             assert group.count > 0
@@ -94,10 +98,13 @@ def test_clearance_cases_are_planted(seed: int) -> None:
     history = {h.id: h for h in dataset.history}
     planted = [s for s in dataset.submissions if s.planted]
     assert sorted(str(s.planted) for s in planted) == [
-        "competing_broker", "duplicate", "renewal", "renewal"
+        "competing_broker", "duplicate", "other_retailer", "renewal", "renewal",
+        "sanctions_near_match", "second_wholesaler",
     ]  # fmt: skip
     for s in planted:
-        if s.planted == "renewal":
+        if s.planted == "sanctions_near_match":
+            assert s.planted_with is None
+        elif s.planted == "renewal":
             assert s.planted_with is not None
             earlier = history[s.planted_with]
             assert earlier.ending == "bound" and earlier.insured_id == s.insured_id

@@ -104,13 +104,17 @@ def scope_words(applies_to: RuleSubject | str, line: Line | str | None) -> str:
         return f"On {line_words(line)}" if line else "On every requested line"
     if subject == RuleSubject.CLAIM:
         return f"On any {line_words(line)} claim" if line else "On any claim"
+    if subject == RuleSubject.NAMED_INSURED:
+        return "On any named insured"
     on = {
         RuleSubject.VEHICLE_GROUP: "On any group of vehicles",
-        RuleSubject.LIABILITY_EXPOSURE: "On any liability classification",
+        RuleSubject.VEHICLE: "On any vehicle on the list",
+        RuleSubject.EXPOSURE: "On any exposure",
         RuleSubject.LOCATION: "At any location",
         RuleSubject.BUILDING: "On any building",
+        RuleSubject.UNDERLYING_POLICY: "On any underlying policy",
     }[subject]
-    return f"{on} ({line_words(SUBJECT_LINE[subject])})"
+    return f"{on} ({line_words(line or SUBJECT_LINE[subject])})"
 
 
 def then_words(

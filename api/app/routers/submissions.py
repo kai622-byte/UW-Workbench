@@ -381,7 +381,14 @@ def submission_detail(db: Session, user: User, submission: Submission) -> Submis
             .group_by(Fact.status)
         ).all()
     )
-    buildings = [b for loc in locations for b in loc.buildings]
+    # A removed premises or building leaves the totals (depth contract DP12).
+    buildings = [
+        b
+        for loc in locations
+        if loc.removed_at is None
+        for b in loc.buildings
+        if b.removed_at is None
+    ]
     totals = [b.total_insured_value for b in buildings]
     known = sum((b.known_insured_value for b in buildings), Decimal(0))
     tiv = (
@@ -401,7 +408,14 @@ def submission_detail(db: Session, user: User, submission: Submission) -> Submis
         total_insured_value=tiv,
         known_insured_value=known,
         locations=locations,
-        liability_exposures=submission.liability_exposures,
+        exposures=submission.exposures,
+        exposure_periods=submission.exposure_periods,
+        underlying_policies=submission.underlying_policies,
+        named_insureds=submission.named_insureds,
+        vehicles=submission.vehicles,
+        office=submission.office,
+        retail_broker=submission.retail_broker,
+        dropped_lines=submission.dropped_lines or [],
         losses=submission.losses,
         fact_counts=FactCounts(**{FactStatus(k).value: v for k, v in fact_counts.items()}),
         vehicle_groups=submission.vehicle_groups,
