@@ -48,7 +48,7 @@ Text for the broker drafted from the submission, with templates, for a person to
 | `api/app/seed/risk.py` | Its seed step |
 | `api/tests/access/rows_risk.py`, `api/tests/test_risk*.py`, `api/tests/test_summary.py` | Its tests |
 | `web/src/lib/api/risk.ts` | Its calls |
-| `web/src/pages/submission/risk.tsx` | The Loss runs, Findings and Workplace safety topics; lines in `TOPICS` (Loss runs replaces the contract's display-only topic) |
+| `web/src/pages/submission/risk/` | The Loss runs, Findings and Workplace safety topics; lines in `TOPICS` (Loss runs replaces the contract's display-only topic) |
 | `web/src/pages/submission/summary.tsx` | The summary card; one line in `OVERVIEW_CARDS` |
 
 Uses, does not change: `app/llm.py`, `app/rules/`, `app/triage/`, `app/facts.py`, the review screen, the shared table, feedback and label components, `app/enums.py`, `app/schemas.py`, `app/auth/permissions.py`, the models and migrations.
