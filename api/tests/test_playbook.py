@@ -365,6 +365,37 @@ def test_a_tampered_answer_with_points_or_advice_is_not_read(
     assert planted.stage in spotting.READ_STAGES  # nothing moved
 
 
+def test_a_short_quote_or_an_impossible_page_evidences_nothing(
+    db: Session, planted: Submission, stand_in: Callable[..., PlaybookAnswerKey]
+) -> None:
+    def tamper(task: str, data: dict[str, Any]) -> dict[str, Any]:
+        first = data["found"][0]
+        data["found"] = [
+            {**first, "quote": "e"},
+            {**first, "page": 99_999_999_999, "quote": first["quote"] + " "},
+        ]
+        return data
+
+    stand_in(tamper)
+    reading = spotting.read(db, planted)
+    assert reading is not None and reading.kept == 0 and reading.not_found == 2
+    evidence = sorted(str(f.evidence) for f in _flags(db, planted))
+    # A page out of range is no page, so neither quote can be checked against one.
+    assert evidence == ["unevidenced", "unevidenced"]
+    assert all(f.page in (None, 1) for f in _flags(db, planted))
+
+
+def test_a_failed_reading_is_not_tried_again_on_the_same_documents(
+    db: Session, planted: Submission, stand_in: Callable[..., PlaybookAnswerKey]
+) -> None:
+    def fail(task: str, data: dict[str, Any]) -> dict[str, Any]:
+        raise llm.ModelError("the answer was cut off")
+
+    stand_in(fail)
+    assert spotting.read(db, planted) is None
+    assert spotting.version_to_read_again(db, planted) is None
+
+
 def test_only_the_look_fors_of_its_industry_and_lines_are_read(
     db: Session, planted: Submission
 ) -> None:

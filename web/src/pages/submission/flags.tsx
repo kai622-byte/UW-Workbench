@@ -38,6 +38,7 @@ export function SpottedFlags({ submission: s, can, onChanged }: PanelProps) {
   const f = flags.data;
   const current = f.flags.filter((x) => x.is_current);
   const earlier = f.flags.filter((x) => !x.is_current);
+  const counting = current.filter((x) => x.counts).length;
   return (
     <section id="playbook-flags" aria-label="Flags from the playbook" className="scroll-mt-20 space-y-2">
       <h3 className="text-sm text-muted-foreground">Flags from the playbook</h3>
@@ -46,7 +47,7 @@ export function SpottedFlags({ submission: s, can, onChanged }: PanelProps) {
           {f.current_version_number === null
             ? "There is no approved playbook yet."
             : f.last_reading
-              ? `Read for the playbook${f.last_reading.version_number ? ` v${f.last_reading.version_number}` : ""} ${formatDateTime(f.last_reading.at)}: ${current.length} ${current.length === 1 ? "flag" : "flags"}.`
+              ? `Read for the playbook${f.last_reading.version_number ? ` v${f.last_reading.version_number}` : ""} ${formatDateTime(f.last_reading.at)}: ${counting} ${counting === 1 ? "flag" : "flags"} with ${counting === 1 ? "its" : "their"} words on the page, not dismissed.`
               : "Not read for the playbook yet."}
         </p>
         {f.can_read_again && (
@@ -130,8 +131,8 @@ function FlagItem({
       </WrittenByAI>
       <div className="flex flex-wrap items-center gap-2">
         {!found && <Tag kind="failed">Source not found: it counts for nothing</Tag>}
-        {flag.status === "recorded" && found && (
-          <span className="text-muted-foreground">Not yet confirmed: it counts as a flag</span>
+        {flag.status === "recorded" && flag.counts && (
+          <span className="text-muted-foreground">Not yet confirmed</span>
         )}
         {flag.status === "confirmed" && (
           <Tag kind="done">

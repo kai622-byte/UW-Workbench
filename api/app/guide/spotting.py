@@ -59,6 +59,9 @@ MAX_PAGE_CHARS = 8000
 MAX_CHARS = 200_000
 MAX_QUOTE = 1000
 MAX_STATEMENT = 600
+# A quote shorter than this, spaces aside, is on almost any page: it evidences nothing.
+MIN_QUOTE = 12
+MAX_PAGE = 10_000
 
 
 class NotRead(ValueError):
@@ -73,7 +76,14 @@ class Reading:
     kept: int = 0
     not_found: int = 0
     already: int = 0
+    # Flags read under another version, no longer current after this reading.
+    retired: int = 0
     ignored: list[str] = field(default_factory=list)
+
+    @property
+    def changed(self) -> bool:
+        """Whether what counts for the score may have changed."""
+        return bool(self.kept or self.not_found or self.retired)
 
 
 def _squash(text: str) -> str:
@@ -137,13 +147,45 @@ def version_to_read_again(db: Session, submission: Submission) -> ConfigVersion 
     changed: the version of its last reading, or the current one if never read. None when
     nothing has changed since, or there is no playbook."""
     last = last_reading(db, submission)
+    now = _sources(db, submission)
+    failed = _last_failure(db, submission)
+    # A reading that failed on these same sources is not tried again by itself: a person
+    # asks, or a document or finding arrives.
+    if (
+        failed is not None
+        and (failed.details or {}).get("sources") == now
+        and (last is None or failed.occurred_at > last.occurred_at)
+    ):
+        return None
     if last is None:
         return playbook.current(db, submission.organisation_id)
     details = last.details or {}
-    if {k: details.get(k) for k in ("documents", "findings")} == _sources(db, submission):
+    if {k: details.get(k) for k in ("documents", "findings")} == now:
         return None
     version_id = details.get("version_id")
-    return db.get(ConfigVersion, uuid.UUID(version_id)) if version_id else None
+    if not version_id:
+        return None
+    found: ConfigVersion | None = db.scalar(
+        select(ConfigVersion).where(
+            ConfigVersion.id == uuid.UUID(version_id),
+            ConfigVersion.organisation_id == submission.organisation_id,
+        )
+    )
+    return found
+
+
+def _last_failure(db: Session, submission: Submission) -> ActivityEvent | None:
+    found: ActivityEvent | None = db.scalar(
+        select(ActivityEvent)
+        .where(
+            ActivityEvent.organisation_id == submission.organisation_id,
+            ActivityEvent.submission_id == submission.id,
+            ActivityEvent.action == READ_FAILED,
+        )
+        .order_by(ActivityEvent.occurred_at.desc())
+        .limit(1)
+    )
+    return found
 
 
 def _verified(found: OutsideFinding, quote: str) -> Evidence:
@@ -174,7 +216,9 @@ def read(
     held = [d for d in documents(db, submission) if d.pages]
     outside = findings(db, submission)
     if not wanted or not (held or outside):
-        return None
+        # Nothing to read under this version, but what was read under another stops counting.
+        retired = _retire(db, submission, version)
+        return Reading(version, retired=retired) if retired else None
 
     look_refs = {f"L{n}": x for n, x in enumerate(wanted, start=1)}
     doc_refs = {f"D{n}": d for n, d in enumerate(held, start=1)}
@@ -215,7 +259,11 @@ def read(
             summary=f"The documents could not be read for the playbook: {exc}",
             actor_type=ActorType.SYSTEM,
             actor_label=ACTOR,
-            details={"reason": str(exc), "version_id": str(version.id)},
+            details={
+                "reason": str(exc),
+                "version_id": str(version.id),
+                "sources": _sources(db, submission),
+            },
         )
         return None
     return store(db, submission, version, reply, look_refs, doc_refs, finding_refs, user=user)
@@ -233,17 +281,15 @@ def store(
 ) -> Reading:
     """Check the model's answer and store each thing found as a `spotted_flag`."""
     reading = Reading(version, look_fors=len(look_refs))
+    # One reading at a time per submission: a second waits here, then sees the first's flags.
+    db.execute(select(Submission.id).where(Submission.id == submission.id).with_for_update())
     existing = db.scalars(
         select(SpottedFlag).where(
             SpottedFlag.organisation_id == submission.organisation_id,
             SpottedFlag.submission_id == submission.id,
         )
     ).all()
-    # A reading under one version leaves the flags read under another as they were, no
-    # longer current: they stay with their version.
-    for earlier in existing:
-        if earlier.version_id != version.id and earlier.is_current:
-            earlier.is_current = False
+    reading.retired = _retire(db, submission, version)
     seen = {
         (f.passage_id, f.document_id, f.outside_finding_id, f.page, _squash(f.quote))
         for f in existing
@@ -259,7 +305,13 @@ def store(
         quote = _say(item.get("quote", ""))[:MAX_QUOTE]
         statement = _say(item.get("statement", ""))[:MAX_STATEMENT]
         raw_page = item.get("page")
-        page = raw_page if isinstance(raw_page, int) and not isinstance(raw_page, bool) else None
+        page = (
+            raw_page
+            if isinstance(raw_page, int)
+            and not isinstance(raw_page, bool)
+            and 0 < raw_page <= MAX_PAGE
+            else None
+        )
         if look_for is None or look_for.note.passage_id is None:
             reading.ignored.append(f"it names {item.get('look_for')!r}, which was not asked")
             continue
@@ -278,13 +330,17 @@ def store(
                 evidence_of[document.id].verify(
                     ExtractedValue(field="playbook", value=None, page=page, quote=quote)
                 )
-                if quote
+                if len(_squash(quote)) >= MIN_QUOTE
                 else Evidence.UNEVIDENCED
             )
         else:
             assert finding is not None
             page = None
-            evidence = _verified(finding, quote) if quote else Evidence.UNEVIDENCED
+            evidence = (
+                _verified(finding, quote)
+                if len(_squash(quote)) >= MIN_QUOTE
+                else Evidence.UNEVIDENCED
+            )
         key = (
             look_for.note.passage_id,
             document.id if document else None,
@@ -374,6 +430,23 @@ def store(
     return reading
 
 
+def _retire(db: Session, submission: Submission, version: ConfigVersion) -> int:
+    """A reading under one version leaves the flags read under another as they were, no
+    longer current: they stay with their version. Returns how many."""
+    earlier = db.scalars(
+        select(SpottedFlag).where(
+            SpottedFlag.organisation_id == submission.organisation_id,
+            SpottedFlag.submission_id == submission.id,
+            SpottedFlag.version_id != version.id,
+            SpottedFlag.is_current.is_(True),
+        )
+    ).all()
+    for flag in earlier:
+        flag.is_current = False
+    db.flush()
+    return len(earlier)
+
+
 def rescore(db: Session, submission: Submission, user: User | None = None) -> None:
     """Score the submission again, so the flags count (`m5c-triage` counts them): one
     call, under the versions it was scored under."""
@@ -455,7 +528,7 @@ def _read_and_score(db: Session, submission: Submission, version: ConfigVersion 
         reading = read(db, submission, version)
     except llm.ModelUnavailable:
         return
-    if reading is not None and (reading.kept or reading.not_found):
+    if reading is not None and reading.changed:
         rescore(db, submission)
 
 
@@ -472,15 +545,21 @@ def read_changed(db: Session, organisation: Any, as_of: Any) -> dict[str, Any]:
         version = version_to_read_again(db, submission)
         if version is None:
             continue
+        # Each submission on its own: one that fails leaves the others' readings kept.
         try:
-            reading = read(db, submission, version)
+            with db.begin_nested():
+                reading = read(db, submission, version)
+                if reading is not None and reading.changed:
+                    rescore(db, submission)
         except llm.ModelUnavailable:
             counts["unavailable"] += 1
+            continue
+        except Exception:
+            log.exception("reading for the playbook failed for %s", submission.id)
+            counts["failed"] = counts.get("failed", 0) + 1
             continue
         if reading is None:
             continue
         counts["read"] += 1
         counts["flags"] += reading.kept + reading.not_found
-        if reading.kept or reading.not_found:
-            rescore(db, submission)
     return counts

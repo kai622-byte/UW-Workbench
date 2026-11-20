@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth.permissions import Permission, has_permission
-from app.enums import Evidence, SpottedFlagStatus
+from app.enums import Decision, Evidence, GuideNoteKind, SpottedFlagStatus
 from app.guide import playbook, spotting
 from app.models import (
     ConfigVersion,
@@ -97,25 +97,39 @@ def flags_out(db: Session, user: User, submission: Submission) -> FlagsOut:
     passages = {
         p.id: p
         for p in db.scalars(
-            select(GuidePassage).where(GuidePassage.id.in_({f.passage_id for f in rows}))
+            select(GuidePassage).where(
+                GuidePassage.organisation_id == submission.organisation_id,
+                GuidePassage.id.in_({f.passage_id for f in rows}),
+            )
         )
     }
     look_fors = {
         (n.version_id, n.passage_id): n.text
         for n in db.scalars(
-            select(GuideNote).where(GuideNote.passage_id.in_({f.passage_id for f in rows}))
+            select(GuideNote).where(
+                GuideNote.organisation_id == submission.organisation_id,
+                GuideNote.kind == GuideNoteKind.LOOK_FOR,
+                GuideNote.decision == Decision.CONFIRMED,
+                GuideNote.passage_id.in_({f.passage_id for f in rows}),
+            )
         )
     }
     versions = {
         v.id: v
         for v in db.scalars(
-            select(ConfigVersion).where(ConfigVersion.id.in_({f.version_id for f in rows}))
+            select(ConfigVersion).where(
+                ConfigVersion.organisation_id == submission.organisation_id,
+                ConfigVersion.id.in_({f.version_id for f in rows}),
+            )
         )
     }
     documents = {
         d.id: d
         for d in db.scalars(
-            select(Document).where(Document.id.in_({f.document_id for f in rows if f.document_id}))
+            select(Document).where(
+                Document.organisation_id == submission.organisation_id,
+                Document.id.in_({f.document_id for f in rows if f.document_id}),
+            )
         )
     }
     findings = {
@@ -174,7 +188,12 @@ def flags_out(db: Session, user: User, submission: Submission) -> FlagsOut:
     last = spotting.last_reading(db, submission)
     read_under = None
     if last is not None and (last.details or {}).get("version_id"):
-        found = db.get(ConfigVersion, uuid.UUID(last.details["version_id"]))
+        found = db.scalar(
+            select(ConfigVersion).where(
+                ConfigVersion.id == uuid.UUID(last.details["version_id"]),
+                ConfigVersion.organisation_id == submission.organisation_id,
+            )
+        )
         read_under = found.number if found else None
     current = playbook.current(db, submission.organisation_id)
     return FlagsOut(

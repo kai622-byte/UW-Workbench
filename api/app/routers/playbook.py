@@ -31,7 +31,7 @@ FLAGS = "/submissions/{submission_id}/flags"
 
 
 class DismissIn(BaseModel):
-    reason: str = Field(min_length=1, max_length=2000)
+    reason: str = Field(min_length=1, max_length=2000, pattern=r"\S")
 
 
 @router.get(FLAGS)
@@ -80,7 +80,7 @@ def dismiss_flag(
             db, user, _flag(db, user, submission_id, flag_id), confirm=False, reason=body.reason
         )
     except spotting.NotDecidable as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
     db.commit()
     return flags.flags_out(db, user, submission)
 
@@ -101,7 +101,7 @@ def read_again(db: DbSession, user: Reviewer, submission_id: uuid.UUID) -> flags
         reading = spotting.read(db, submission, current, user=user)
     except llm.ModelUnavailable as exc:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from None
-    if reading is not None and (reading.kept or reading.not_found):
+    if reading is not None and reading.changed:
         spotting.rescore(db, submission, user)
     db.commit()
     return flags.flags_out(db, user, submission)

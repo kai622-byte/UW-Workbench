@@ -49,6 +49,6 @@ def run(context: SeedContext) -> None:
             reading = spotting.read(db, submission, version, client=client)
         except llm.ModelUnavailable:
             continue
-        if reading is not None and (reading.kept or reading.not_found):
+        if reading is not None and reading.changed:
             spotting.rescore(db, submission)
     db.flush()

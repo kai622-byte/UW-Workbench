@@ -86,7 +86,7 @@ describe("flags from the playbook", () => {
     const item = within(first!);
     expect(item.getAllByRole("region", { name: "Written by AI" }).length).toBeGreaterThan(0);
     expect(item.getByText(/Page 1 of harrowgate_loss_runs.pdf/)).toBeInTheDocument();
-    expect(item.getByText(/Not yet confirmed/)).toBeInTheDocument();
+    expect(item.getByText("Not yet confirmed")).toBeInTheDocument();
     expect(screen.getByText("Source not found: it counts for nothing")).toBeInTheDocument();
     // Without the actions, nothing can be decided.
     expect(screen.queryByRole("button", { name: "Confirm" })).toBeNull();
