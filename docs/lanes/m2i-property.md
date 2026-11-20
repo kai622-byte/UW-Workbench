@@ -39,7 +39,7 @@ The per-premises profile of class-specific attributes with a likelihood for each
 | `api/app/seed/property.py` | Its seed step; one line in `STEPS`, after risk |
 | `api/tests/access/rows_property.py`, `api/tests/test_property*.py` | Its tests |
 | `web/src/lib/api/property.ts` | Its calls |
-| `web/src/pages/submission/property.tsx` | The Insured values, Construction and protection, Premises and Grades topics and the overview card; lines in `TOPICS` and `OVERVIEW_CARDS` |
+| `web/src/pages/submission/property/` | The Insured values, Construction and protection, Premises and Grades topics and the overview card; lines in `TOPICS` and `OVERVIEW_CARDS` |
 
 Uses, does not change: `app/outside/` (one line added to `SOURCES`), the shared table component, `app/enums.py`, `app/schemas.py`, `app/auth/permissions.py`, the models and migrations.
 

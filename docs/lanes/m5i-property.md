@@ -31,7 +31,7 @@ Distance to the coast, modelled catastrophe loss, the per-premises profile of cl
 
 ## Files
 
-Owns what `m2i-property` owned (`api/app/property/`, `api/app/outside/location_grades.py`, `api/app/workflow/property.py`, `api/app/routers/property.py`, `api/app/seed/property.py`, its tests and access rows, `web/src/lib/api/property.ts`, `web/src/pages/submission/property.tsx`), and adds `api/app/property/grades.py`, `web/src/components/ui/map.tsx` (a shared piece: the portfolio lane uses it; colours only from the chart tokens).
+Owns what `m2i-property` owned (`api/app/property/`, `api/app/outside/location_grades.py`, `api/app/workflow/property.py`, `api/app/routers/property.py`, `api/app/seed/property.py`, its tests and access rows, `web/src/lib/api/property.ts`, `web/src/pages/submission/property/`), and adds `api/app/property/grades.py`, `web/src/components/ui/map.tsx` (a shared piece: the portfolio lane uses it; colours only from the chart tokens).
 
 Uses, does not change: `app/facts.py`, `app/rules/`, `app/risk/`, the models, migrations, enums and permissions.
 
