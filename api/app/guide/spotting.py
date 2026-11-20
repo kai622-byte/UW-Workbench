@@ -52,6 +52,7 @@ log = logging.getLogger(__name__)
 
 ACTOR = "playbook reading"
 READ, READ_FAILED, SPOTTED = "playbook.read", "playbook.read_failed", "flag.spotted"
+RETIRED = "flag.retired"
 READ_STAGES = (Stage.TRIAGED, Stage.IN_REVIEW)
 
 # What the model is shown of a page, and of a submission, at most.
@@ -203,6 +204,26 @@ def _verified(found: OutsideFinding, quote: str) -> Evidence:
     return Evidence.VERIFIED if _squash(quote) in _squash(said) else Evidence.NOT_FOUND
 
 
+def _pieces(text: str) -> list[str]:
+    """A page in pieces of at most `MAX_PAGE_CHARS`, cut between lines, so a line (a claim,
+    a table row) is never split from its words. A single line longer than that is cut."""
+    pieces: list[str] = []
+    current = ""
+    for line in text.splitlines(keepends=True) or [""]:
+        while len(line) > MAX_PAGE_CHARS:
+            if current:
+                pieces.append(current)
+                current = ""
+            pieces.append(line[:MAX_PAGE_CHARS])
+            line = line[MAX_PAGE_CHARS:]
+        if current and len(current) + len(line) > MAX_PAGE_CHARS:
+            pieces.append(current)
+            current = ""
+        current += line
+    pieces.append(current)
+    return pieces
+
+
 def _say(text: str) -> str:
     return " ".join(str(text or "").split())
 
@@ -233,34 +254,40 @@ def read(
     look_refs = {f"L{n}": x for n, x in enumerate(wanted, start=1)}
     doc_refs = {f"D{n}": d for n, d in enumerate(held, start=1)}
     finding_refs = {f"F{n}": f for n, f in enumerate(outside, start=1)}
-    budget = MAX_CHARS
-    shown_docs = []
-    unread = 0  # pages shown cut short, or not shown, for the size of the request
+    # Every page is shown whole: a long one in pieces under its own page number, and a
+    # large submission in several requests, so no text goes unread.
+    batches: list[list[tuple[str, str, list[tuple[int, str]]]]] = [[]]
+    size = 0
     for ref, document in doc_refs.items():
-        pages = []
+        title = f"{document.filename} ({str(document.type).replace('_', ' ')})"
         for page in document.pages:
-            text = page.text[:MAX_PAGE_CHARS]
-            if budget <= 0:
-                unread += 1
-                continue
-            unread += int(len(page.text) > MAX_PAGE_CHARS)
-            budget -= len(text)
-            pages.append((page.page_number, text))
-        kind = str(document.type).replace("_", " ")
-        shown_docs.append((ref, f"{document.filename} ({kind})", pages))
-    text = prompts.spot_text(
-        [(ref, x.note.text) for ref, x in look_refs.items()],
-        shown_docs,
-        [(ref, _say(f.summary)) for ref, f in finding_refs.items()],
-    )
+            for piece in _pieces(page.text or ""):
+                if size and size + len(piece) > MAX_CHARS:
+                    batches.append([])
+                    size = 0
+                batch = batches[-1]
+                if not batch or batch[-1][0] != ref:
+                    batch.append((ref, title, []))
+                batch[-1][2].append((page.page_number, piece))
+                size += len(piece)
+    replies: list[llm.Reply] = []
     try:
-        reply = (client or llm.get_client()).structured(
-            task=prompts.SPOT_TASK,
-            prompt_version=prompts.SPOT_VERSION,
-            system=prompts.spot_system(),
-            parts=[llm.Part.of_text(text)],
-            schema=prompts.SPOT_SCHEMA,
-        )
+        for number, batch in enumerate(batches):
+            text = prompts.spot_text(
+                [(ref, x.note.text) for ref, x in look_refs.items()],
+                batch,
+                # The findings go with the first request only.
+                [(ref, _say(f.summary)) for ref, f in finding_refs.items()] if number == 0 else [],
+            )
+            replies.append(
+                (client or llm.get_client()).structured(
+                    task=prompts.SPOT_TASK,
+                    prompt_version=prompts.SPOT_VERSION,
+                    system=prompts.spot_system(),
+                    parts=[llm.Part.of_text(text)],
+                    schema=prompts.SPOT_SCHEMA,
+                )
+            )
     except llm.ModelError as exc:
         activity.record(
             db,
@@ -279,9 +306,16 @@ def read(
             },
         )
         return None
-    return store(
-        db, submission, version, reply, look_refs, doc_refs, finding_refs, user=user, unread=unread
+    usage: dict[str, int] = {}
+    for one in replies:
+        for key, value in one.usage.items():
+            usage[key] = usage.get(key, 0) + value
+    reply = llm.Reply(
+        data={"found": [x for one in replies for x in (one.data.get("found") or [])]},
+        model=replies[-1].model,
+        usage={**usage, "requests": len(replies)},
     )
+    return store(db, submission, version, reply, look_refs, doc_refs, finding_refs, user=user)
 
 
 def store(
@@ -293,7 +327,6 @@ def store(
     doc_refs: dict[str, Document],
     finding_refs: dict[str, OutsideFinding],
     user: User | None = None,
-    unread: int = 0,
 ) -> Reading:
     """Check the model's answer and store each thing found as a `spotted_flag`."""
     reading = Reading(version, look_fors=len(look_refs))
@@ -432,11 +465,6 @@ def store(
             f"Read for {reading.look_fors} things the playbook looks for: "
             f"{reading.kept} found on their page"
             + (f", {reading.not_found} whose words were not found" if reading.not_found else "")
-            + (
-                f"; {unread} pages were too long to read whole, and were read only in part"
-                if unread
-                else ""
-            )
         ),
         user=user,
         actor_type=None if user else ActorType.MODEL,
@@ -445,7 +473,6 @@ def store(
             "version_id": str(version.id),
             **sources,
             "look_fors": sorted(str(x.note.id) for x in look_refs.values()),
-            "unread_pages": unread,
             "model": reply.model,
             "prompt_version": prompts.SPOT_VERSION,
             "found": reading.found,
@@ -494,6 +521,25 @@ def _reconcile(
         ):
             flag.is_current = False
             retired += 1
+            why = (
+                "it was read under another playbook version"
+                if flag.version_id != version.id
+                else "its passage no longer applies to the submission"
+                if flag.passage_id not in passages
+                else "its source is no longer shown"
+            )
+            activity.record(
+                db,
+                organisation_id=submission.organisation_id,
+                action=RETIRED,
+                subject_type="spotted_flag",
+                subject_id=flag.id,
+                submission_id=submission.id,
+                summary=f"A flag from the playbook no longer counts, as {why}: {flag.statement}",
+                actor_type=ActorType.SYSTEM,
+                actor_label=ACTOR,
+                details={"version_id": str(version.id), "reason": why},
+            )
     db.flush()
     return retired
 

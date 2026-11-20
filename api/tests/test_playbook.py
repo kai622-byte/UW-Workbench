@@ -587,3 +587,19 @@ def test_the_playbook_chat_can_propose_a_look_for(
     assert [(n.text, n.passage_id, n.decision) for n in proposed] == [
         ("An assault on the premises.", passage.id, Decision.UNDECIDED)
     ]
+
+
+def test_a_large_submission_is_read_whole_in_several_requests(
+    db: Session,
+    planted: Submission,
+    stand_in: Callable[..., PlaybookAnswerKey],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    model = stand_in()
+    monkeypatch.setattr(spotting, "MAX_PAGE_CHARS", 200)
+    monkeypatch.setattr(spotting, "MAX_CHARS", 400)
+    reading = spotting.read(db, planted)
+    assert model.calls.count("playbook.spot") > 1
+    assert reading is not None and reading.kept == 1
+    (flag,) = _flags(db, planted)
+    assert flag.page == 1 and flag.evidence == Evidence.VERIFIED

@@ -243,6 +243,7 @@ NOT_EVENTS: frozenset[str] = frozenset(
         "outside_finding.hidden",
         "outside_finding.shown",
         "passage.decided",
+        "flag.retired",  # a flag stops counting after a reading (m5h-playbook)
         "playbook.read",  # each flag it spots is its own event
         "playbook.read_failed",
         "portfolio.target_removed",

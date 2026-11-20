@@ -294,7 +294,8 @@ def _drafted(
             )
     for note in _notes(db, version):
         if note.passage_id:
-            said.setdefault(note.passage_id, []).append(f"Note ({note.decision}): {note.text}")
+            what = "Look for" if note.kind == GuideNoteKind.LOOK_FOR else "Note"
+            said.setdefault(note.passage_id, []).append(f"{what} ({note.decision}): {note.text}")
     return said, numbered
 
 
