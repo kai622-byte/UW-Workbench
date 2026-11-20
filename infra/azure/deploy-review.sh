@@ -70,10 +70,13 @@ else
 fi
 
 step "Database $DB"
+# A database made now is empty: the app seeds it before it answers (NEW_DATABASE, below).
+NEW_DATABASE=false
 if ! az postgres flexible-server db show -g "$RG" --server-name "$AZURE_POSTGRES_SERVER" \
   --name "$DB" >/dev/null 2>&1; then
   az postgres flexible-server db create -g "$RG" --server-name "$AZURE_POSTGRES_SERVER" \
     --name "$DB" --only-show-errors >/dev/null
+  NEW_DATABASE=true
 fi
 PG_HOST=$(az postgres flexible-server show -g "$RG" -n "$AZURE_POSTGRES_SERVER" \
   --query fullyQualifiedDomainName -o tsv)
@@ -386,11 +389,14 @@ fresh_login() {
   az account set --subscription "$SUBSCRIPTION_ID" --only-show-errors
 }
 
-# How long `check` waits: 6 minutes, or 25 on a first start (a new link or a test twin),
-# whose database is empty and is migrated and seeded before the API answers. The checks'
-# own requests keep the app awake meanwhile, so it is not put to sleep half seeded.
+# How long `check` waits: 6 minutes, or 25 on a first start (a new link, a test twin, or a
+# link whose database was deleted to seed it again), whose database is empty and is
+# migrated and seeded before the API answers. The checks' own requests keep the app awake
+# meanwhile, so it is not put to sleep half seeded.
 CHECK_TRIES=36
-if [ "$FIRST" = true ] || [ "$TWIN" = true ]; then CHECK_TRIES=150; fi
+if [ "$FIRST" = true ] || [ "$TWIN" = true ] || [ "$NEW_DATABASE" = true ]; then
+  CHECK_TRIES=150
+fi
 
 revision_url() {
   echo "https://$(az containerapp revision show -n "$APP" -g "$RG" --revision "$1" \
