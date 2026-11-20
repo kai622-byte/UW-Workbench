@@ -8,83 +8,115 @@ as evidence for a value is the text the check finds in the cell.
 from __future__ import annotations
 
 import io
+import xml.etree.ElementTree as ET
 import zipfile
 from datetime import date, datetime, time
 from typing import IO, Any
 
 from openpyxl import load_workbook
 from openpyxl.utils import get_column_letter
+from openpyxl.utils.cell import (
+    column_index_from_string,
+    coordinate_from_string,
+    range_boundaries,
+)
+from openpyxl.utils.exceptions import CellCoordinatesException
 from openpyxl.workbook import Workbook
 from openpyxl.worksheet.worksheet import Worksheet
 
-# A workbook is a zip of XML parts, and openpyxl holds every cell in memory. Its size
-# unpacked, not the bytes received, is what a crafted file can make huge.
+# A workbook is a zip of XML parts, and openpyxl builds an object for every cell it
+# reads, every cell of a merged range and every row it is told about. A crafted file can
+# make any of these huge while staying small, so each is checked before openpyxl loads
+# anything: the size unpacked, then each sheet's XML read as a stream.
 MAX_UNPACKED_BYTES = 100 * 1024 * 1024
-# Readers walk a sheet's used area, rows by columns, so one stray cell far out (XFD2000)
-# in a tiny file would have them walk millions of empty cells. A schedule of 5,000
-# locations by 50 columns is 250,000.
-MAX_CELLS = 2_000_000
-# openpyxl keeps a few hundred bytes per stored cell, so cells written in the file are
-# counted before it loads them. 250,000 is the 5,000-location schedule above.
+# Objects openpyxl would build: cells, merged-range cells and rows, a few hundred bytes
+# each. A schedule of 5,000 locations by 50 columns is 250,000.
 MAX_STORED_CELLS = 500_000
+# Readers walk a sheet's used area, rows by columns, so one stray cell far out (XFD2000)
+# would have them walk millions of empty cells.
+MAX_CELLS = 2_000_000
 
 
 class WorkbookTooLarge(ValueError):
     pass
 
 
-def _stored_cells(part: IO[bytes]) -> int:
-    """How many cells a worksheet part writes, read in chunks, never whole."""
-    count, tail = 0, b""
-    while chunk := part.read(1024 * 1024):
-        text = tail + chunk
-        count += text.count(b"<c ") + text.count(b"<c>")
-        tail = text[-2:]  # shorter than the tag, so none is counted twice
-    return count
+def _too_large(message: str) -> WorkbookTooLarge:
+    return WorkbookTooLarge(f"{message}, over what can be read")
+
+
+def _scan_sheet(part: IO[bytes], name: str) -> int:
+    """Read one worksheet part as a stream, freeing each row as it ends. Returns the
+    objects openpyxl would build for it; raises when it is over a limit."""
+    built = max_row = max_column = 0
+    parent: ET.Element | None = None
+    for event, element in ET.iterparse(part, events=("start", "end")):
+        namespace, _, tag = element.tag.rpartition("}")
+        if "spreadsheetml" not in namespace:
+            continue
+        if event == "start":
+            if tag == "sheetData":
+                parent = element
+            continue
+        if tag == "c":
+            built += 1
+            ref = element.get("r")
+            if ref:
+                column, row = coordinate_from_string(ref)
+                max_row = max(max_row, row)
+                max_column = max(max_column, column_index_from_string(column))
+        elif tag == "row":
+            built += 1
+            number = element.get("r", "")
+            if number.isdigit():
+                max_row = max(max_row, int(number))
+            if parent is not None:
+                parent.remove(element)  # the row is counted; keep nothing of it
+        elif tag == "mergeCell":
+            bounds = range_boundaries(element.get("ref", ""))
+            # A range with no rows ("A:C") or no columns ("1:3") runs to the sheet's edge.
+            min_col, min_row = bounds[0] or 1, bounds[1] or 1
+            max_col, max_row_merged = bounds[2] or 16_384, bounds[3] or 1_048_576
+            built += (max_col - min_col + 1) * (max_row_merged - min_row + 1)
+            max_row = max(max_row, max_row_merged)
+            max_column = max(max_column, max_col)
+            element.clear()
+        if built > MAX_STORED_CELLS:
+            raise _too_large(f"the part {name} holds more than {MAX_STORED_CELLS:,} cells")
+        if max_row * max_column > MAX_CELLS:
+            raise _too_large(f"the part {name} spans {max_row:,} rows by {max_column:,} columns")
+    return built
 
 
 def check_size(data: bytes) -> None:
-    """Refuse a workbook too large to load: parts that unpack to more than
-    MAX_UNPACKED_BYTES, or more than MAX_STORED_CELLS cells written. The sizes the zip
-    declares are binding: reading a part never yields more than it declares."""
+    """Refuse a workbook too large to load. The sizes the zip declares are binding:
+    reading a part never yields more than it declares. Every XML part is scanned, not
+    only the usual worksheet paths, since the workbook may name its sheets anywhere."""
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             parts = archive.infolist()
             unpacked = sum(info.file_size for info in parts)
             if unpacked > MAX_UNPACKED_BYTES:
-                raise WorkbookTooLarge(
-                    f"the workbook unpacks to {unpacked // (1024 * 1024)} MB, "
-                    f"over the {MAX_UNPACKED_BYTES // (1024 * 1024)} MB that can be read"
-                )
-            cells = 0
+                raise _too_large(f"the workbook unpacks to {unpacked // (1024 * 1024)} MB")
+            built = 0
             for info in parts:
-                if info.filename.startswith("xl/worksheets/") and info.filename.endswith(".xml"):
+                if info.filename.endswith(".xml"):
                     with archive.open(info) as part:
-                        cells += _stored_cells(part)
+                        built += _scan_sheet(part, info.filename)
+                    if built > MAX_STORED_CELLS:
+                        raise _too_large(f"the workbook holds more than {MAX_STORED_CELLS:,} cells")
+    except WorkbookTooLarge:
+        raise
     except zipfile.BadZipFile as exc:
         raise ValueError(f"not a workbook: {exc}") from None
-    if cells > MAX_STORED_CELLS:
-        raise WorkbookTooLarge(
-            f"the workbook holds {cells:,} cells, over the {MAX_STORED_CELLS:,} that can be read"
-        )
-
-
-def check_dimensions(workbook: Workbook) -> None:
-    """Refuse a workbook with a sheet whose used area is over MAX_CELLS."""
-    for sheet in workbook.worksheets:
-        if sheet.max_row * sheet.max_column > MAX_CELLS:
-            raise WorkbookTooLarge(
-                f"the sheet {sheet.title!r} spans {sheet.max_row:,} rows by "
-                f"{sheet.max_column:,} columns, over the {MAX_CELLS:,} cells that can be read"
-            )
+    except (ET.ParseError, ValueError, CellCoordinatesException) as exc:
+        raise ValueError(f"not a workbook that can be read: {exc}") from None
 
 
 def open_workbook(data: bytes) -> Workbook:
     check_size(data)
     # data_only: the values a person sees, not the formulas behind them.
-    workbook = load_workbook(io.BytesIO(data), data_only=True)
-    check_dimensions(workbook)
-    return workbook
+    return load_workbook(io.BytesIO(data), data_only=True)
 
 
 def cell_text(value: Any) -> str:

@@ -122,7 +122,6 @@ def _split_xlsx(data: bytes) -> Split:
     try:
         sheets.check_size(data)
         workbook = load_workbook(io.BytesIO(data), data_only=True)
-        sheets.check_dimensions(workbook)
     except Exception:  # openpyxl raises many kinds for a file that is not a workbook
         raise Unreadable("The file is not an Excel workbook that can be read") from None
     result = Split("xlsx", pages=len(workbook.worksheets))

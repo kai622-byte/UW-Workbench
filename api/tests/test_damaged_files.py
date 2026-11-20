@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import zipfile
+from collections.abc import Callable
 
 import pytest
 from app.extraction import sheets
@@ -44,11 +45,43 @@ def test_the_size_counted_is_the_unpacked_size() -> None:
 def test_cells_written_in_the_file_are_counted_before_it_loads(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(sheets, "MAX_STORED_CELLS", 3)
-    with pytest.raises(sheets.WorkbookTooLarge, match="4 cells"):
+    # Four cells in two rows: six objects for openpyxl to build.
+    monkeypatch.setattr(sheets, "MAX_STORED_CELLS", 5)
+    with pytest.raises(sheets.WorkbookTooLarge, match="more than 5 cells"):
         sheets.check_size(_workbook())
-    monkeypatch.setattr(sheets, "MAX_STORED_CELLS", 4)
+    monkeypatch.setattr(sheets, "MAX_STORED_CELLS", 6)
     sheets.check_size(_workbook())
+
+
+def _with_part(data: bytes, name: str, replace: Callable[[bytes], bytes]) -> bytes:
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(data)) as source, zipfile.ZipFile(out, "w") as target:
+        for info in source.infolist():
+            part = source.read(info)
+            target.writestr(info, replace(part) if info.filename == name else part)
+    return out.getvalue()
+
+
+def test_a_huge_merged_range_is_refused_before_it_loads() -> None:
+    sheet = "xl/worksheets/sheet1.xml"
+    merged = _with_part(
+        _workbook(),
+        sheet,
+        lambda xml: xml.replace(
+            b"</worksheet>",
+            b'<mergeCells count="1"><mergeCell ref="A1:XFD1048576"/></mergeCells></worksheet>',
+        ),
+    )
+    with pytest.raises(sheets.WorkbookTooLarge):
+        sheets.check_size(merged)
+
+
+def test_cells_are_counted_however_the_xml_spells_them(monkeypatch: pytest.MonkeyPatch) -> None:
+    sheet = "xl/worksheets/sheet1.xml"
+    spaced = _with_part(_workbook(), sheet, lambda xml: xml.replace(b"<c ", b"<c\n "))
+    monkeypatch.setattr(sheets, "MAX_STORED_CELLS", 5)  # 4 cells and 2 rows
+    with pytest.raises(sheets.WorkbookTooLarge):
+        sheets.check_size(spaced)
 
 
 def test_a_tiny_workbook_with_one_cell_far_out_is_refused() -> None:
