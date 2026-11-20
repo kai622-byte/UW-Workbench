@@ -119,7 +119,7 @@ def items_for(
                 Event.organisation_id == organisation.id,
                 Event.submission_id.in_(mine),
                 Event.occurred_at >= since,
-                Event.kind.in_([*ENTERED, EventKind.WAITING_ENDED]),
+                Event.kind.in_([*ENTERED, EventKind.WAITING_ENDED, EventKind.FLAG_SPOTTED]),
             )
             .order_by(Event.occurred_at)
         ).all()
@@ -130,6 +130,9 @@ def items_for(
                     continue
                 text = "The broker replied"
                 kind = "broker_replied"
+            elif event.kind == EventKind.FLAG_SPOTTED:  # m5h-playbook
+                text = "A flag was spotted for the playbook, not yet confirmed"
+                kind = "flag_spotted"
             else:
                 text = ENTERED[event.kind]
                 kind = "stage"

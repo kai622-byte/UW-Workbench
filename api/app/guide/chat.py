@@ -31,6 +31,7 @@ from app.enums import (
     CustomFieldStatus,
     CustomFieldType,
     Decision,
+    GuideNoteKind,
     Line,
     MessageAuthor,
     RuleOrigin,
@@ -518,7 +519,7 @@ def reply(db: Session, version: ConfigVersion, message_id: uuid.UUID) -> None:
                     )
                 )
             ],
-            schema=prompts.REPLY_SCHEMA,
+            schema=prompts.PLAYBOOK_REPLY_SCHEMA if _playbook(version) else prompts.REPLY_SCHEMA,
         )
     except (llm.ModelUnavailable, llm.ModelError) as exc:
         record(
@@ -585,13 +586,16 @@ def store_reply(
         found = by_ref.get(ref)
         return (found.id, None) if found else (None, f"it cites {ref}, which is not a passage")
 
-    def note(passage_id: uuid.UUID | None, text: str) -> None:
+    def note(
+        passage_id: uuid.UUID | None, text: str, kind: GuideNoteKind = GuideNoteKind.NOTE
+    ) -> None:
         added = GuideNote(
             id=uuid.uuid4(),
             organisation_id=version.organisation_id,
             version_id=version.id,
             passage_id=passage_id,
             text=text,
+            kind=kind,
             origin=RuleOrigin.CLARIFIED,
             source_message_id=message.id,
             decision=Decision.UNDECIDED,
@@ -646,6 +650,17 @@ def store_reply(
             continue
         passage_id, bad = passage_for(str(item.get("passage") or ""))
         note(passage_id, text if not bad else f"Proposed as a note, but {bad}: {text}")
+
+    # A playbook's "look for": what to read a submission's documents for (D4).
+    for item in (data.get("look_fors") or []) if _playbook(version) else []:
+        text = " ".join(str(item.get("text") or "").split())
+        if not text:
+            continue
+        passage_id, bad = passage_for(str(item.get("passage") or ""))
+        if bad:
+            note(None, f"Proposed as a look for, but {bad}: {text}")
+        else:
+            note(passage_id, text, GuideNoteKind.LOOK_FOR)
 
     message.proposed = proposed
     db.flush()

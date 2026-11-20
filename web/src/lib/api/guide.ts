@@ -152,6 +152,8 @@ export interface SpottedFlag {
   document_filename: string | null;
   outside_finding_id: string | null;
   outside_finding_summary: string | null;
+  /** The outside source is a synthetic stand-in, labelled so on screen. */
+  outside_finding_synthetic: boolean | null;
   passage: {
     id: string;
     locator: string | null;

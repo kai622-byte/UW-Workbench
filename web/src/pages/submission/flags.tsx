@@ -89,7 +89,9 @@ function where(flag: SpottedFlag): string {
   if (flag.document_filename) {
     return `${flag.page ? `Page ${flag.page} of ` : ""}${flag.document_filename}`;
   }
-  return "An outside finding";
+  return flag.outside_finding_synthetic
+    ? "An outside finding (synthetic)"
+    : "An outside finding";
 }
 
 function FlagItem({

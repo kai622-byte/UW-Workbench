@@ -160,8 +160,6 @@ def version_to_read_again(db: Session, submission: Submission) -> ConfigVersion 
     if last is None:
         return playbook.current(db, submission.organisation_id)
     details = last.details or {}
-    if {k: details.get(k) for k in ("documents", "findings")} == now:
-        return None
     version_id = details.get("version_id")
     if not version_id:
         return None
@@ -171,7 +169,19 @@ def version_to_read_again(db: Session, submission: Submission) -> ConfigVersion 
             ConfigVersion.organisation_id == submission.organisation_id,
         )
     )
+    if found is None:
+        return None
+    # The same sources, read for the same passages (its industry type and lines as they
+    # were): nothing to read again.
+    same_sources = {k: details.get(k) for k in ("documents", "findings")} == now
+    if same_sources and details.get("look_fors") == _scope(db, submission, found):
+        return None
     return found
+
+
+def _scope(db: Session, submission: Submission, version: ConfigVersion) -> list[str]:
+    """The "look for" passages a submission is read for under a version, as ids."""
+    return sorted(str(x.note.id) for x in playbook.for_submission(db, submission, version))
 
 
 def _last_failure(db: Session, submission: Submission) -> ActivityEvent | None:
@@ -216,8 +226,8 @@ def read(
     held = [d for d in documents(db, submission) if d.pages]
     outside = findings(db, submission)
     if not wanted or not (held or outside):
-        # Nothing to read under this version, but what was read under another stops counting.
-        retired = _retire(db, submission, version)
+        # Nothing to read, but what no longer applies stops counting.
+        retired = _reconcile(db, submission, version, wanted, held, outside)
         return Reading(version, retired=retired) if retired else None
 
     look_refs = {f"L{n}": x for n, x in enumerate(wanted, start=1)}
@@ -225,12 +235,15 @@ def read(
     finding_refs = {f"F{n}": f for n, f in enumerate(outside, start=1)}
     budget = MAX_CHARS
     shown_docs = []
+    unread = 0  # pages shown cut short, or not shown, for the size of the request
     for ref, document in doc_refs.items():
         pages = []
         for page in document.pages:
             text = page.text[:MAX_PAGE_CHARS]
             if budget <= 0:
-                break
+                unread += 1
+                continue
+            unread += int(len(page.text) > MAX_PAGE_CHARS)
             budget -= len(text)
             pages.append((page.page_number, text))
         kind = str(document.type).replace("_", " ")
@@ -266,7 +279,9 @@ def read(
             },
         )
         return None
-    return store(db, submission, version, reply, look_refs, doc_refs, finding_refs, user=user)
+    return store(
+        db, submission, version, reply, look_refs, doc_refs, finding_refs, user=user, unread=unread
+    )
 
 
 def store(
@@ -278,6 +293,7 @@ def store(
     doc_refs: dict[str, Document],
     finding_refs: dict[str, OutsideFinding],
     user: User | None = None,
+    unread: int = 0,
 ) -> Reading:
     """Check the model's answer and store each thing found as a `spotted_flag`."""
     reading = Reading(version, look_fors=len(look_refs))
@@ -289,11 +305,18 @@ def store(
             SpottedFlag.submission_id == submission.id,
         )
     ).all()
-    reading.retired = _retire(db, submission, version)
+    reading.retired = _reconcile(
+        db,
+        submission,
+        version,
+        list(look_refs.values()),
+        list(doc_refs.values()),
+        list(finding_refs.values()),
+    )
     seen = {
         (f.passage_id, f.document_id, f.outside_finding_id, f.page, _squash(f.quote))
         for f in existing
-        if f.version_id == version.id
+        if f.version_id == version.id and f.is_current
     }
     evidence_of: dict[uuid.UUID, checks._Evidence] = {}
     for item in reply.data.get("found") or []:
@@ -409,6 +432,11 @@ def store(
             f"Read for {reading.look_fors} things the playbook looks for: "
             f"{reading.kept} found on their page"
             + (f", {reading.not_found} whose words were not found" if reading.not_found else "")
+            + (
+                f"; {unread} pages were too long to read whole, and were read only in part"
+                if unread
+                else ""
+            )
         ),
         user=user,
         actor_type=None if user else ActorType.MODEL,
@@ -416,6 +444,8 @@ def store(
         details={
             "version_id": str(version.id),
             **sources,
+            "look_fors": sorted(str(x.note.id) for x in look_refs.values()),
+            "unread_pages": unread,
             "model": reply.model,
             "prompt_version": prompts.SPOT_VERSION,
             "found": reading.found,
@@ -430,21 +460,42 @@ def store(
     return reading
 
 
-def _retire(db: Session, submission: Submission, version: ConfigVersion) -> int:
-    """A reading under one version leaves the flags read under another as they were, no
-    longer current: they stay with their version. Returns how many."""
-    earlier = db.scalars(
+def _reconcile(
+    db: Session,
+    submission: Submission,
+    version: ConfigVersion,
+    wanted: list[playbook.LookFor],
+    held: list[Document],
+    outside: list[OutsideFinding],
+) -> int:
+    """After a reading, a flag stops being current when it was read under another version
+    (it stays with that version), when its passage no longer applies to the submission
+    (its industry type or lines changed), or when its source is gone (a finding hidden).
+    Its decision is kept with it. Returns how many stopped."""
+    passages = {x.note.passage_id for x in wanted}
+    documents_held = {d.id for d in held}
+    findings_shown = {f.id for f in outside}
+    retired = 0
+    for flag in db.scalars(
         select(SpottedFlag).where(
             SpottedFlag.organisation_id == submission.organisation_id,
             SpottedFlag.submission_id == submission.id,
-            SpottedFlag.version_id != version.id,
             SpottedFlag.is_current.is_(True),
         )
-    ).all()
-    for flag in earlier:
-        flag.is_current = False
+    ):
+        if (
+            flag.version_id != version.id
+            or flag.passage_id not in passages
+            or (flag.document_id is not None and flag.document_id not in documents_held)
+            or (
+                flag.outside_finding_id is not None
+                and flag.outside_finding_id not in findings_shown
+            )
+        ):
+            flag.is_current = False
+            retired += 1
     db.flush()
-    return len(earlier)
+    return retired
 
 
 def rescore(db: Session, submission: Submission, user: User | None = None) -> None:

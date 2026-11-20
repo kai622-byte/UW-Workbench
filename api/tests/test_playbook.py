@@ -32,6 +32,7 @@ from app.models import (
     ConfigVersion,
     Event,
     GuideNote,
+    GuidePassage,
     Loss,
     Organisation,
     SpottedFlag,
@@ -532,3 +533,57 @@ def test_the_tick_reads_again_where_documents_changed(
     calls = len(model.calls)
     second = spotting.read_changed(db, organisation, None)
     assert second["read"] == 0 and len(model.calls) == calls
+
+
+def test_a_change_of_lines_reads_again_and_retires_what_no_longer_applies(
+    db: Session, planted: Submission, stand_in: Callable[..., PlaybookAnswerKey]
+) -> None:
+    stand_in()
+    flag = _read(db, planted)
+    assert spotting.version_to_read_again(db, planted) is None
+    # The general liability "look for" no longer applies once the line is not requested.
+    planted.lines = ["property"]
+    db.flush()
+    version = spotting.version_to_read_again(db, planted)
+    assert version is not None
+    reading = spotting.read(db, planted, version)
+    assert reading is not None and reading.retired == 1 and reading.changed
+    db.refresh(flag)
+    assert flag.is_current is False
+
+
+def test_the_playbook_chat_can_propose_a_look_for(
+    db: Session, person: Callable[[RoleKey], User]
+) -> None:
+    owner = person(RoleKey.CONFIGURATION_OWNER)
+    version = upload.upload(
+        db, owner, PLAYBOOK.name, None, PLAYBOOK.read_bytes(), ConfigKind.PLAYBOOK
+    )
+    passage = db.scalars(
+        select(GuidePassage).where(
+            GuidePassage.version_id == version.id, GuidePassage.locator == PLANTED_PASSAGE
+        )
+    ).one()
+    asked = chat.post(db, owner, version, "Only reading finds this one.", [passage.id])
+    chat.store_reply(
+        db,
+        version,
+        asked,
+        {
+            "reply": "Then it is a look for.",
+            "fields": [],
+            "rules": [],
+            "notes": [],
+            "look_fors": [{"passage": "", "text": "An assault on the premises."}],
+        },
+        "a model",
+        {},
+    )
+    proposed = db.scalars(
+        select(GuideNote).where(
+            GuideNote.version_id == version.id, GuideNote.kind == GuideNoteKind.LOOK_FOR
+        )
+    ).all()
+    assert [(n.text, n.passage_id, n.decision) for n in proposed] == [
+        ("An assault on the premises.", passage.id, Decision.UNDECIDED)
+    ]

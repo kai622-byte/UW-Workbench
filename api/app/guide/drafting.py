@@ -415,7 +415,12 @@ def store(
         (n, GuideNoteKind.LOOK_FOR) for n in draft.look_fors
     ]
     for note, note_kind in kinds:
-        same_note = None if note.refused else base.same_note(note.text, note_kind)
+        cell = db.get(GuidePassage, passage_ids[note.ref]) if note.ref in passage_ids else None
+        same_note = (
+            None
+            if note.refused
+            else base.same_note(note.text, note_kind, cell.locator if cell else None)
+        )
         db.add(
             GuideNote(
                 organisation_id=organisation_id,

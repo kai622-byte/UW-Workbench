@@ -22,6 +22,7 @@ const flag = (id: string, over: Partial<SpottedFlag> = {}): SpottedFlag => ({
   document_filename: "harrowgate_loss_runs.pdf",
   outside_finding_id: null,
   outside_finding_summary: null,
+  outside_finding_synthetic: null,
   passage: {
     id: "p1",
     locator: "Synthetic Playbook!D21",

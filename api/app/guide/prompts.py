@@ -380,7 +380,7 @@ REPLY_SCHEMA: dict[str, Any] = {
 PLAYBOOK_DRAFT_TASK = "playbook.draft"
 PLAYBOOK_DRAFT_VERSION = "playbook-draft-1"
 PLAYBOOK_ASK_VERSION = "playbook-ask-1"
-PLAYBOOK_REPLY_VERSION = "playbook-reply-1"
+PLAYBOOK_REPLY_VERSION = "playbook-reply-2"  # 2: proposes look fors
 SPOT_TASK = "playbook.spot"
 SPOT_VERSION = "playbook-spot-1"
 
@@ -496,9 +496,11 @@ The industry types the carrier uses (name them exactly): {industries or "none ye
 When what the owner wants needs a field that is not listed, propose the field: a key \
 (lower case letters, digits and _), a label, a type (text, number, money, yes_no, date or \
 choice, with its choices), and whether it is held for the whole submission or for a line \
-(and which line). Test it in a rule as custom.<key>. When something cannot be expressed \
-as a rule, propose a note in plain words instead. Cite the passage of every rule and note \
-by its number when it comes from one, or "" when it comes only from what the owner wrote."""
+(and which line). Test it in a rule as custom.<key>. When something can be found only by \
+reading a submission's documents, propose a "look for": one sentence saying what to find. \
+When it is guidance neither a rule nor reading can act on, propose a note in plain words. \
+Cite the passage of every rule, look for and note by its number when it comes from one, \
+or "" when it comes only from what the owner wrote."""
 
 
 def spot_system() -> str:
@@ -558,4 +560,14 @@ SPOT_SCHEMA: dict[str, Any] = {
     },
     "required": ["found"],
     "additionalProperties": False,
+}
+
+
+PLAYBOOK_REPLY_SCHEMA: dict[str, Any] = {
+    **REPLY_SCHEMA,
+    "properties": {
+        **REPLY_SCHEMA["properties"],
+        "look_fors": {"type": "array", "items": _LOOK_FOR},
+    },
+    "required": [*REPLY_SCHEMA["required"], "look_fors"],
 }

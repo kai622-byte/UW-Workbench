@@ -20,6 +20,7 @@ from app.models import (
     Document,
     GuideNote,
     GuidePassage,
+    OutsideDataResult,
     OutsideFinding,
     SpottedFlag,
     Submission,
@@ -50,6 +51,8 @@ class FlagOut(BaseModel):
     document_filename: str | None
     outside_finding_id: uuid.UUID | None
     outside_finding_summary: str | None
+    # The outside source is a synthetic stand-in (AGENTS.md: labelled synthetic on screen).
+    outside_finding_synthetic: bool | None = None
     passage: FlagPassageOut
     version_id: uuid.UUID
     version_number: int
@@ -140,6 +143,15 @@ def flags_out(db: Session, user: User, submission: Submission) -> FlagsOut:
             )
         )
     }
+    synthetic = {
+        r.id: r.synthetic
+        for r in db.scalars(
+            select(OutsideDataResult).where(
+                OutsideDataResult.organisation_id == submission.organisation_id,
+                OutsideDataResult.id.in_({f.result_id for f in findings.values()}),
+            )
+        )
+    }
     people = {
         u.id: UserSummary.model_validate(u)
         for u in db.scalars(
@@ -167,6 +179,7 @@ def flags_out(db: Session, user: User, submission: Submission) -> FlagsOut:
                 document_filename=document.filename if document else None,
                 outside_finding_id=flag.outside_finding_id,
                 outside_finding_summary=finding.summary if finding else None,
+                outside_finding_synthetic=synthetic.get(finding.result_id) if finding else None,
                 passage=FlagPassageOut(
                     id=passage.id,
                     locator=passage.locator,
