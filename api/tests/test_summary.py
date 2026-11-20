@@ -377,7 +377,7 @@ def test_a_person_has_it_written_again(
 # -- a recorded response ---------------------------------------------------------------------
 
 RECORDINGS = Path(get_settings().model_recordings_dir)
-# Record again with SUMMARY_RECORD=1 and the owner's key in the environment or .env (the
+# Record again with SUMMARY_RECORD=1 and the owner's key in SUMMARY_RECORD_KEY or .env (the
 # "Measure extraction accuracy" workflow does it with the key from Key Vault); otherwise
 # replay only.
 RECORD = os.environ.get("SUMMARY_RECORD") == "1"
@@ -389,10 +389,11 @@ def _recorded() -> llm.ModelClient:
     if RECORD:
         from dotenv import dotenv_values
 
-        key = os.environ.get("ANTHROPIC_API_KEY") or dotenv_values(
+        # Its own name: the test setup blanks ANTHROPIC_API_KEY so no test calls a model.
+        key = os.environ.get("SUMMARY_RECORD_KEY") or dotenv_values(
             Path(__file__).resolve().parents[2] / ".env"
         ).get("ANTHROPIC_API_KEY")
-        assert key, "SUMMARY_RECORD needs ANTHROPIC_API_KEY in the environment or .env"
+        assert key, "SUMMARY_RECORD needs SUMMARY_RECORD_KEY, or ANTHROPIC_API_KEY in .env"
         live = llm.AnthropicModelClient(key, settings.model_name, settings.model_effort)
     return llm.RecordedModelClient(RECORDINGS, settings.model_name, live)
 
