@@ -106,15 +106,15 @@ _NUMBER = re.compile(
 )
 _SCALE = {"k": 1000, "thousand": 1000, "m": 10**6, "mm": 10**6, "million": 10**6}
 
-# A date as a document prints it: 2026-03-01, 3/1/2026, 3/1/26, 1-Mar-2026,
+# A date as a document prints it: 2026-03-01, 3/1/2026, 3/1/26, 03-01-2026, 1-Mar-2026,
 # March 1, 2026 and 1 March 2026.
 _DATE = re.compile(
-    r"\d{4}-\d{1,2}-\d{1,2}|\d{1,2}/\d{1,2}/\d{2,4}|\d{1,2}-[a-z]{3}-\d{2,4}"
+    r"\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{1,2}-[a-z]{3}-\d{2,4}"
     r"|[a-z]{3,9}\.?\s+\d{1,2},?\s+\d{4}|\d{1,2}\s+[a-z]{3,9}\.?,?\s+\d{4}",
     re.IGNORECASE,
 )
 _DATE_FORMATS = (
-    "%Y-%m-%d", "%m/%d/%Y", "%m/%d/%y", "%d-%b-%Y", "%d-%b-%y",
+    "%Y-%m-%d", "%m/%d/%Y", "%m/%d/%y", "%m-%d-%Y", "%m-%d-%y", "%d-%b-%Y", "%d-%b-%y",
     "%B %d %Y", "%b %d %Y", "%d %B %Y", "%d %b %Y",
 )  # fmt: skip
 

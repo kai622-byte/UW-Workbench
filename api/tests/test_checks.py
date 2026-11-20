@@ -437,6 +437,8 @@ def test_a_quoted_date_must_be_the_value() -> None:
     assert shows("date", date(2026, 3, 1), "Effective March 1, 2026") is True
     assert shows("date", date(2026, 3, 1), "Effective 1 Mar 2026") is True
     assert shows("date", date(2026, 3, 1), "2026-03-01") is True
+    assert shows("date", date(2026, 11, 5), "Loss date 11-05-2026") is True
+    assert shows("date", date(2026, 11, 5), "Loss date 11-05-26") is True
     assert shows("date", date(2023, 3, 1), "Effective 3/1/2026") is False
     assert shows("date", date(2026, 3, 1), "Effective in the spring") is False
     # Text, yes or no and choices are read by a person, not compared by code.

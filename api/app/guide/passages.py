@@ -120,7 +120,7 @@ def _text(value: Any) -> str:
 
 def _split_xlsx(data: bytes) -> Split:
     try:
-        sheets.check_unpacked_size(data)
+        sheets.check_size(data)
         workbook = load_workbook(io.BytesIO(data), data_only=True)
         sheets.check_dimensions(workbook)
     except Exception:  # openpyxl raises many kinds for a file that is not a workbook

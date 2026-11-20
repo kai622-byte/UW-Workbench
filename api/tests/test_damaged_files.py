@@ -38,7 +38,17 @@ def test_the_size_counted_is_the_unpacked_size() -> None:
         archive.writestr("xl/worksheets/sheet1.xml", b"0" * (sheets.MAX_UNPACKED_BYTES + 1))
     assert len(packed.getvalue()) < 1024 * 1024
     with pytest.raises(sheets.WorkbookTooLarge):
-        sheets.check_unpacked_size(packed.getvalue())
+        sheets.check_size(packed.getvalue())
+
+
+def test_cells_written_in_the_file_are_counted_before_it_loads(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(sheets, "MAX_STORED_CELLS", 3)
+    with pytest.raises(sheets.WorkbookTooLarge, match="4 cells"):
+        sheets.check_size(_workbook())
+    monkeypatch.setattr(sheets, "MAX_STORED_CELLS", 4)
+    sheets.check_size(_workbook())
 
 
 def test_a_tiny_workbook_with_one_cell_far_out_is_refused() -> None:

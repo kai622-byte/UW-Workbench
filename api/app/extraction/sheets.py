@@ -10,7 +10,7 @@ from __future__ import annotations
 import io
 import zipfile
 from datetime import date, datetime, time
-from typing import Any
+from typing import IO, Any
 
 from openpyxl import load_workbook
 from openpyxl.utils import get_column_letter
@@ -24,24 +24,48 @@ MAX_UNPACKED_BYTES = 100 * 1024 * 1024
 # in a tiny file would have them walk millions of empty cells. A schedule of 5,000
 # locations by 50 columns is 250,000.
 MAX_CELLS = 2_000_000
+# openpyxl keeps a few hundred bytes per stored cell, so cells written in the file are
+# counted before it loads them. 250,000 is the 5,000-location schedule above.
+MAX_STORED_CELLS = 500_000
 
 
 class WorkbookTooLarge(ValueError):
     pass
 
 
-def check_unpacked_size(data: bytes) -> None:
-    """Refuse a workbook whose parts unpack to more than MAX_UNPACKED_BYTES. The sizes
-    the zip declares are binding: reading a part never yields more than it declares."""
+def _stored_cells(part: IO[bytes]) -> int:
+    """How many cells a worksheet part writes, read in chunks, never whole."""
+    count, tail = 0, b""
+    while chunk := part.read(1024 * 1024):
+        text = tail + chunk
+        count += text.count(b"<c ") + text.count(b"<c>")
+        tail = text[-2:]  # shorter than the tag, so none is counted twice
+    return count
+
+
+def check_size(data: bytes) -> None:
+    """Refuse a workbook too large to load: parts that unpack to more than
+    MAX_UNPACKED_BYTES, or more than MAX_STORED_CELLS cells written. The sizes the zip
+    declares are binding: reading a part never yields more than it declares."""
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
-            unpacked = sum(info.file_size for info in archive.infolist())
+            parts = archive.infolist()
+            unpacked = sum(info.file_size for info in parts)
+            if unpacked > MAX_UNPACKED_BYTES:
+                raise WorkbookTooLarge(
+                    f"the workbook unpacks to {unpacked // (1024 * 1024)} MB, "
+                    f"over the {MAX_UNPACKED_BYTES // (1024 * 1024)} MB that can be read"
+                )
+            cells = 0
+            for info in parts:
+                if info.filename.startswith("xl/worksheets/") and info.filename.endswith(".xml"):
+                    with archive.open(info) as part:
+                        cells += _stored_cells(part)
     except zipfile.BadZipFile as exc:
         raise ValueError(f"not a workbook: {exc}") from None
-    if unpacked > MAX_UNPACKED_BYTES:
+    if cells > MAX_STORED_CELLS:
         raise WorkbookTooLarge(
-            f"the workbook unpacks to {unpacked // (1024 * 1024)} MB, "
-            f"over the {MAX_UNPACKED_BYTES // (1024 * 1024)} MB that can be read"
+            f"the workbook holds {cells:,} cells, over the {MAX_STORED_CELLS:,} that can be read"
         )
 
 
@@ -56,7 +80,7 @@ def check_dimensions(workbook: Workbook) -> None:
 
 
 def open_workbook(data: bytes) -> Workbook:
-    check_unpacked_size(data)
+    check_size(data)
     # data_only: the values a person sees, not the formulas behind them.
     workbook = load_workbook(io.BytesIO(data), data_only=True)
     check_dimensions(workbook)
