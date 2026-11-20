@@ -49,7 +49,7 @@ from app.schemas import (
     UserSummary,
 )
 
-Change = Literal["new", "changed", "carried", "kept", "manual", "clarified"]
+Change = Literal["new", "changed", "carried", "kept", "manual", "clarified", "loaded"]
 NO_PASSAGE = "Not tied to a passage"
 GONE = "No longer in the guide"
 
@@ -164,6 +164,8 @@ def _change(rule: Rule) -> Change:
         return "changed" if said == "changed" else "new"
     if rule.origin == RuleOrigin.CLARIFIED:
         return "clarified"
+    if rule.origin == RuleOrigin.LOADED:
+        return "loaded"
     return "manual"
 
 
@@ -414,7 +416,7 @@ def build(db: Session, version: ConfigVersion) -> GuideOut:
     counts.undecided = sum(1 for r in rule_steps if _open_rule(r)) + sum(
         1 for n in note_steps if _open_rule(n)
     )
-    counts.new = sum(1 for r in rule_steps if r.change in ("new", "manual", "clarified"))
+    counts.new = sum(1 for r in rule_steps if r.change in ("new", "manual", "clarified", "loaded"))
     counts.changed = sum(1 for r in rule_steps if r.change == "changed")
     counts.carried = sum(1 for r in rule_steps if r.change in ("carried", "kept"))
     counts.removed = len(gone)
