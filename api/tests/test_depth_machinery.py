@@ -133,6 +133,7 @@ NOT_ACTIONS = {
     "guide.reply", "outcome.id", "outside_finding.id", "profitability.csv", "rule.id",
     "rules.xlsx", "submission.effective_date",
     "submission.id", "submission.lines", "submission.prior_carrier", "suggestion.restate",
+    "playbook.draft", "playbook.spot",  # model tasks (m5h-playbook)
 }  # fmt: skip
 
 

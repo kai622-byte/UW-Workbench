@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.enums import VersionStatus
+from app.enums import ConfigKind, VersionStatus
 from app.guide import chat, upload, walkthrough
 from app.models import ConfigVersion, GuideDocument, Rule, User
 from app.rules.vocabulary import vocabulary
@@ -21,6 +21,7 @@ from app.schemas import MessageOut, RuleOut, UserSummary
 
 class GuideVersionOut(BaseModel):
     version_id: uuid.UUID
+    kind: ConfigKind = ConfigKind.APPETITE_RULES
     number: int
     status: VersionStatus
     filename: str
@@ -32,6 +33,7 @@ def guide_version(version: ConfigVersion, document: GuideDocument) -> GuideVersi
     """A version made from an uploaded guide, with the file it came from."""
     return GuideVersionOut(
         version_id=version.id,
+        kind=ConfigKind(version.kind),
         number=version.number,
         status=version.status,
         filename=document.filename,
@@ -40,12 +42,14 @@ def guide_version(version: ConfigVersion, document: GuideDocument) -> GuideVersi
     )
 
 
-def guide_versions(db: Session, user: User) -> list[GuideVersionOut]:
-    """The versions made from an uploaded guide, newest first."""
+def guide_versions(
+    db: Session, user: User, kind: ConfigKind = ConfigKind.APPETITE_RULES
+) -> list[GuideVersionOut]:
+    """The versions of `kind` made from an uploaded document, newest first."""
     rows = db.execute(
         select(ConfigVersion, GuideDocument)
         .join(GuideDocument, GuideDocument.version_id == ConfigVersion.id)
-        .where(ConfigVersion.organisation_id == user.organisation_id)
+        .where(ConfigVersion.organisation_id == user.organisation_id, ConfigVersion.kind == kind)
         .order_by(ConfigVersion.number.desc())
     ).all()
     return [guide_version(v, d) for v, d in rows]

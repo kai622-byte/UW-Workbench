@@ -241,6 +241,9 @@ def check_rule(vocab: Vocabulary, kind: ConfigKind, spec: RuleSpec) -> CheckedRu
                 reasons.append("points are a positive number; the outcome gives the sign")
             if outcome in (RuleOutcome.COMMENT, RuleOutcome.RECOMMEND):
                 reasons.append(f"a {outcome} rule does not move the score, so it has no points")
+            elif kind == ConfigKind.PLAYBOOK:
+                # Design decision 19: a playbook flag takes the points set for a flag.
+                reasons.append("a playbook flag takes the points the score settings set for a flag")
 
     conditions: list[dict[str, Any]] = []
     if not spec.conditions:

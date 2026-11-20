@@ -17,6 +17,8 @@ export const OUTCOME_WORDS: Record<RuleOutcome, string> = {
 // A tier carries a mark only when it asks for attention.
 export const OUTCOME_MARK: Partial<Record<RuleOutcome, MarkKind>> = { flag: "waiting", decline: "held" };
 export const APPETITE_OUTCOMES: RuleOutcome[] = ["prefer", "flag", "decline", "comment"];
+/** What a playbook rule may give (depth contract D4): a flag or a comment. */
+export const PLAYBOOK_OUTCOMES: RuleOutcome[] = ["flag", "comment"];
 
 export const LINES: Line[] = [
   "general_liability",
@@ -63,7 +65,8 @@ export function outcomeWords(rule: Pick<RuleRow, "outcome" | "applies_to">): str
 
 export function versionName(version: Pick<VersionDetail, "kind" | "number">): string {
   const kind = { appetite_rules: "Appetite rules", endorsement_rules: "Endorsement rules",
-    score_settings: "Score settings" }[version.kind]; // prettier-ignore
+    score_settings: "Score settings", playbook: "Playbook",
+    bind_model: "Likelihood model" }[version.kind]; // prettier-ignore
   return `${kind} v${version.number}`;
 }
 

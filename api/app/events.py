@@ -176,6 +176,8 @@ MAPPED: dict[str, Mapping] = {
     "submission.waiting_on": _waiting(EventKind.WAITING_STARTED),
     "submission.waiting_ended": _waiting(EventKind.WAITING_ENDED),
     "summary.written": EventKind.SUMMARY_WRITTEN,
+    "flag.spotted": EventKind.FLAG_SPOTTED,
+    "flag.decided": EventKind.FLAG_DECIDED,
     "fact.confirmed": EventKind.VALUE_CONFIRMED,
     "fact.overridden": EventKind.VALUE_CORRECTED,
     "fact.entered": EventKind.VALUE_CORRECTED,
@@ -241,6 +243,8 @@ NOT_EVENTS: frozenset[str] = frozenset(
         "outside_finding.hidden",
         "outside_finding.shown",
         "passage.decided",
+        "playbook.read",  # each flag it spots is its own event
+        "playbook.read_failed",
         "portfolio.target_removed",
         "portfolio.target_set",
         "record.added",

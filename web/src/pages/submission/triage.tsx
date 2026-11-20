@@ -31,6 +31,7 @@ import { formatDate, formatDateTime, plural } from "@/lib/format";
 import { SCORE_STATE_MARK, TIER_MARK } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
+import { SpottedFlags } from "./flags";
 import type { OverviewCard, PanelProps, Topic } from "./shared";
 
 // -- words and marks, shared with the work queue -------------------------------------------
@@ -630,6 +631,8 @@ export function TriagePanel(props: PanelProps) {
         </ul>
         {read && <p className="text-xs text-faint">Values the rules read: {read}</p>}
       </Section>
+
+      <SpottedFlags {...props} />
 
       <details className="space-y-2">
         <summary className="cursor-pointer text-muted-foreground hover:text-foreground">

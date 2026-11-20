@@ -52,7 +52,7 @@ def _version(db: Session, user: User, version_id: uuid.UUID, lock: bool = False)
     query = select(ConfigVersion).where(
         ConfigVersion.id == version_id,
         ConfigVersion.organisation_id == user.organisation_id,
-        ConfigVersion.kind == ConfigKind.APPETITE_RULES,
+        ConfigVersion.kind.in_(upload.UPLOADED_KINDS),
     )
     if lock:
         query = query.with_for_update().execution_options(populate_existing=True)
@@ -69,10 +69,15 @@ def _draft(version: ConfigVersion) -> None:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
 
 
+Uploaded = Literal["appetite_rules", "playbook"]
+
+
 @router.get("")
-def list_guides(db: DbSession, user: Reader) -> list[shapes.GuideVersionOut]:
-    """The versions made from an uploaded guide, newest first."""
-    return shapes.guide_versions(db, user)
+def list_guides(
+    db: DbSession, user: Reader, kind: Uploaded = "appetite_rules"
+) -> list[shapes.GuideVersionOut]:
+    """The versions made from an uploaded appetite guide, or playbook, newest first."""
+    return shapes.guide_versions(db, user, ConfigKind(kind))
 
 
 @router.post("/upload", status_code=status.HTTP_201_CREATED)
@@ -81,15 +86,16 @@ async def upload_guide(
     user: Editor,
     scheduler: upload.GuideScheduler,
     file: Annotated[UploadFile, File()],
+    kind: Uploaded = "appetite_rules",
 ) -> shapes.GuideVersionOut:
-    """A new draft of the appetite rules from the guide as a PDF or an Excel workbook.
-    The model drafts its rules after this answers."""
+    """A new draft of the appetite rules from the guide, or of the playbook from the
+    playbook, as a PDF or an Excel workbook. The model drafts after this answers."""
     data = await file.read(MAX_FILE_BYTES + 1)
     if len(data) > MAX_FILE_BYTES:
         raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "The file is larger than 10 MB")
-    filename = file.filename or "appetite-guide"
+    filename = file.filename or kind.replace("_", "-")
     try:
-        version = upload.upload(db, user, filename, file.content_type, data)
+        version = upload.upload(db, user, filename, file.content_type, data, ConfigKind(kind))
     except Unreadable as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     upload.mark_started(db, version, user)

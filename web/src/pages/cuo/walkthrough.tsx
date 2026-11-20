@@ -144,7 +144,7 @@ function StepView({
 
   return (
     <div className="space-y-4 rounded-lg border p-4 animate-enter">
-      {step.passages.length > 0 && <AsInTheFile step={step} />}
+      {step.passages.length > 0 && <AsInTheFile step={step} kind={guide.kind} />}
 
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
@@ -196,16 +196,25 @@ function StepView({
 }
 
 /** The step's passages as they are in the file: a row of the grid, or the text. */
-function AsInTheFile({ step }: { step: GuideStep }) {
+function AsInTheFile({ step, kind }: { step: GuideStep; kind: Guide["kind"] }) {
+  const heading = kind === "playbook" ? "In the playbook" : "In the guide";
   if (step.layout === "row") {
+    // Rows with the same headings make one step (a playbook's "All industries"): a column
+    // seen again starts the next row of the file.
+    const rows: (typeof step.passages)[] = [];
+    for (const p of step.passages) {
+      const last = rows.at(-1);
+      if (!last || last.some((q) => q.column === p.column)) rows.push([p]);
+      else last.push(p);
+    }
     return (
       <div className="space-y-1">
-        <h4 className="text-muted-foreground">In the guide</h4>
+        <h4 className="text-muted-foreground">{heading}</h4>
         <div className="overflow-x-auto">
           <table aria-label="As in the file" className="text-left">
             <thead>
               <tr>
-                {step.passages.map((p) => (
+                {rows[0]!.map((p) => (
                   <th key={p.id} scope="col" className="border-b px-3 py-1 text-xs text-faint">
                     {p.column}
                   </th>
@@ -213,13 +222,15 @@ function AsInTheFile({ step }: { step: GuideStep }) {
               </tr>
             </thead>
             <tbody>
-              <tr>
-                {step.passages.map((p) => (
-                  <td key={p.id} className="px-3 py-1 align-top">
-                    {p.text}
-                  </td>
-                ))}
-              </tr>
+              {rows.map((row) => (
+                <tr key={row[0]!.id}>
+                  {row.map((p) => (
+                    <td key={p.id} className="px-3 py-1 align-top">
+                      {p.text}
+                    </td>
+                  ))}
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
@@ -228,7 +239,7 @@ function AsInTheFile({ step }: { step: GuideStep }) {
   }
   return (
     <div className="space-y-1">
-      <h4 className="text-muted-foreground">In the guide</h4>
+      <h4 className="text-muted-foreground">{heading}</h4>
       <ul aria-label="As in the file" className="space-y-0.5">
         {step.passages.map((p) => (
           <li key={p.id} className={p.kind === "list_item" ? "pl-3" : undefined}>
@@ -293,7 +304,11 @@ function PassageItem({
           {passage.disposition === "no_rule_needed" ? (
             <Tag kind="done">No rule needed</Tag>
           ) : (
-            <Tag kind="waiting">Not covered by a rule or a note</Tag>
+            <Tag kind="waiting">
+              {guide.kind === "playbook"
+                ? "Not covered by a rule, a look for or a note"
+                : "Not covered by a rule or a note"}
+            </Tag>
           )}
           {editable && passage.disposition === "undecided" && (
             <>
@@ -412,7 +427,10 @@ export function NoteItem({ note, guide, editable }: { note: NoteStep; guide: Gui
   });
   const body = (
     <div className="flex flex-wrap items-start gap-2">
-      <span className="min-w-0 flex-1">Note: {note.text}</span>
+      <span className="min-w-0 flex-1">
+        {note.kind === "look_for" ? "Look for in the documents: " : "Note: "}
+        {note.text}
+      </span>
       <DecisionTag decision={note.decision} />
       {editable && (
         <DecisionButtons
@@ -424,7 +442,7 @@ export function NoteItem({ note, guide, editable }: { note: NoteStep; guide: Gui
     </div>
   );
   return (
-    <li aria-label="Note">
+    <li aria-label={note.kind === "look_for" ? "Look for" : "Note"}>
       {note.by_model ? (
         <WrittenByAI model={guide.drafting.model ?? "the model"} writtenAt={note.created_at}>
           {body}

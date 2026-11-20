@@ -19,6 +19,7 @@ from app.enums import (
     ConfigKind,
     CustomFieldStatus,
     Decision,
+    GuideNoteKind,
     PassageDisposition,
     RuleOrigin,
     RuleResultKind,
@@ -283,9 +284,13 @@ def blockers(db: Session, version: ConfigVersion) -> list[str]:
     undecided = sum(1 for r in rules if r.decision == Decision.UNDECIDED)
     if undecided:
         reasons.append(f"{undecided} rules are undecided")
-    if not any(r.decision != Decision.REJECTED for r in rules):
-        reasons.append("it has no rule to apply")
     notes = db.scalars(select(GuideNote).where(GuideNote.version_id == version.id)).all()
+    # A playbook may hold only things to look for, which a model reads documents for (D4).
+    look_fors = version.kind == ConfigKind.PLAYBOOK and any(
+        n.kind == GuideNoteKind.LOOK_FOR and n.decision != Decision.REJECTED for n in notes
+    )
+    if not any(r.decision != Decision.REJECTED for r in rules) and not look_fors:
+        reasons.append("it has no rule to apply")
     open_notes = sum(1 for n in notes if n.decision == Decision.UNDECIDED)
     if open_notes:
         reasons.append(f"{open_notes} notes are undecided")

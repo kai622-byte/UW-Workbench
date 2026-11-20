@@ -52,18 +52,32 @@ class NotRedraftable(ValueError):
     """Drafting again is for a draft whose drafting failed or stopped."""
 
 
+# What can be uploaded as a document to draft from: the appetite guide and the playbook.
+UPLOADED_KINDS = (ConfigKind.APPETITE_RULES, ConfigKind.PLAYBOOK)
+DOCUMENT_WORDS = {ConfigKind.APPETITE_RULES: "appetite guide", ConfigKind.PLAYBOOK: "playbook"}
+VERSION_WORDS = {ConfigKind.APPETITE_RULES: "appetite rules", ConfigKind.PLAYBOOK: "playbook"}
+
+
 def upload(
-    db: Session, user: User, filename: str, content_type: str | None, data: bytes
+    db: Session,
+    user: User,
+    filename: str,
+    content_type: str | None,
+    data: bytes,
+    kind: ConfigKind = ConfigKind.APPETITE_RULES,
 ) -> ConfigVersion:
-    """Store the file, split it and make the draft version. Raises `passages.Unreadable`."""
+    """Store the file, split it and make a draft version of `kind`, the appetite rules or
+    the playbook. Raises `passages.Unreadable`."""
+    if kind not in UPLOADED_KINDS:
+        raise ValueError(f"a {kind} version is not drafted from a document")
     split = passages.split(filename, content_type, data)
     organisation_id = user.organisation_id
-    based_on = current_version(db, organisation_id, ConfigKind.APPETITE_RULES)
+    based_on = current_version(db, organisation_id, kind)
     version = ConfigVersion(
         id=uuid.uuid4(),
         organisation_id=organisation_id,
-        kind=ConfigKind.APPETITE_RULES,
-        number=next_number(db, organisation_id, ConfigKind.APPETITE_RULES),
+        kind=kind,
+        number=next_number(db, organisation_id, kind),
         status=VersionStatus.DRAFT,
         origin=VersionOrigin.UPLOAD,
         based_on_version_id=based_on.id if based_on else None,
@@ -74,7 +88,8 @@ def upload(
 
     document_id = uuid.uuid4()
     content = passages.PDF_TYPE if split.kind == "pdf" else passages.XLSX_TYPE
-    key = f"{organisation_id}/guides/{document_id}/{safe_name(filename)}"
+    folder = "playbooks" if kind == ConfigKind.PLAYBOOK else "guides"
+    key = f"{organisation_id}/{folder}/{document_id}/{safe_name(filename)}"
     get_store().put(key, data, content)
     document = GuideDocument(
         id=document_id,
@@ -113,7 +128,7 @@ def upload(
         subject_type="config_version",
         subject_id=version.id,
         summary=(
-            f"Uploaded {filename} as draft {version.number} of the appetite rules: "
+            f"Uploaded {filename} as draft {version.number} of the {VERSION_WORDS[kind]}: "
             f"{len(split.passages)} passages"
         ),
         user=user,
@@ -185,7 +200,7 @@ def ensure_redraftable(db: Session, version: ConfigVersion) -> None:
         )
         == 0
     ):
-        raise NotRedraftable("This version was not uploaded as an appetite guide")
+        raise NotRedraftable("This version was not uploaded as a document")
     now = state(db, version)
     if now.state == "drafted":
         raise NotRedraftable("Its rules are drafted already")
@@ -214,7 +229,10 @@ def mark_started(db: Session, version: ConfigVersion, user: User | None) -> None
         action=STARTED,
         subject_type="config_version",
         subject_id=version.id,
-        summary=f"Drafting the rules of draft {version.number} from the appetite guide",
+        summary=(
+            f"Drafting the rules of draft {version.number} from the "
+            f"{DOCUMENT_WORDS[ConfigKind(version.kind)]}"
+        ),
         user=user,
         actor_type=None if user else ActorType.SYSTEM,
         actor_label=None if user else "guide drafting",
@@ -237,12 +255,16 @@ def draft(db: Session, version: ConfigVersion) -> None:
     )
     file_references = list((uploaded.details or {}).get("references") or []) if uploaded else []
     refs = drafting.references(list(rows))
+    kind = ConfigKind(version.kind)
+    vocab = drafting.base_vocabulary(db, version)
     try:
         reply = drafting.request(
             list(rows),
             file_references,
             drafting.examples(db, version),
             drafting.added_for_prompt(db, version),
+            kind,
+            drafting.industry_names(vocab) if kind == ConfigKind.PLAYBOOK else "",
         )
     except (llm.ModelUnavailable, llm.ModelError) as exc:
         _failed(db, version, str(exc))
@@ -264,10 +286,10 @@ def draft(db: Session, version: ConfigVersion) -> None:
         return
     if state(db, version).state == "drafted":
         return
-    result = drafting.read(
-        reply.data, {ref for ref, _ in refs}, drafting.base_vocabulary(db, version), reply.model
-    )
+    result = drafting.read(reply.data, {ref for ref, _ in refs}, vocab, reply.model, kind)
     counts = drafting.store(db, version, result, {ref: p.id for ref, p in refs})
+    words = DOCUMENT_WORDS[kind]
+    looked = f", {counts['look_fors']} to look for" if kind == ConfigKind.PLAYBOOK else ""
     activity.record(
         db,
         organisation_id=version.organisation_id,
@@ -275,9 +297,9 @@ def draft(db: Session, version: ConfigVersion) -> None:
         subject_type="config_version",
         subject_id=version.id,
         summary=(
-            f"Drafted {counts['rules']} rules from the appetite guide: {counts['carried']} "
+            f"Drafted {counts['rules']} rules from the {words}: {counts['carried']} "
             f"unchanged from the current version, {counts['changed']} changed, "
-            f"{counts['new']} new; {counts['notes']} notes"
+            f"{counts['new']} new; {counts['notes']} notes{looked}"
         ),
         actor_type=ActorType.MODEL,
         actor_label=reply.model[:100],

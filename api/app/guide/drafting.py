@@ -22,7 +22,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import llm
-from app.enums import ConfigKind, CustomFieldStatus, Decision, RuleOrigin
+from app.enums import ConfigKind, CustomFieldStatus, Decision, GuideNoteKind, RuleOrigin
 from app.guide import changes, prompts
 from app.models import (
     ConfigVersion,
@@ -63,6 +63,8 @@ class Draft:
     mapping: list[tuple[str, str | None, str]] = field(default_factory=list)
     rules: list[DraftedRule] = field(default_factory=list)
     notes: list[DraftedNote] = field(default_factory=list)
+    # In a playbook: what only reading the documents can find, one sentence each (D4).
+    look_fors: list[DraftedNote] = field(default_factory=list)
     # What was not taken from the answer, in words (a SIC code given twice, say).
     problems: list[str] = field(default_factory=list)
 
@@ -86,9 +88,21 @@ def request(
     file_references: list[str],
     examples: list[str] | None = None,
     added: str = "",
+    kind: ConfigKind = ConfigKind.APPETITE_RULES,
+    industries: str = "",
 ) -> llm.Reply:
-    """Ask the model to draft the rules. Raises `llm.ModelUnavailable` or `llm.ModelError`."""
+    """Ask the model to draft the rules of a version of `kind` (the appetite rules or a
+    playbook). Raises `llm.ModelUnavailable` or `llm.ModelError`."""
     text = prompts.draft_text(references(passages), file_references, examples or [])
+    if kind == ConfigKind.PLAYBOOK:
+        return llm.get_client().structured(
+            task=prompts.PLAYBOOK_DRAFT_TASK,
+            prompt_version=prompts.PLAYBOOK_DRAFT_VERSION,
+            system=prompts.playbook_draft_system(industries, added),
+            parts=[llm.Part.of_text(text)],
+            schema=prompts.PLAYBOOK_DRAFT_SCHEMA,
+            max_tokens=MAX_OUTPUT_TOKENS,
+        )
     return llm.get_client().structured(
         task=prompts.DRAFT_TASK,
         prompt_version=prompts.DRAFT_VERSION,
@@ -97,6 +111,15 @@ def request(
         schema=prompts.DRAFT_SCHEMA,
         max_tokens=MAX_OUTPUT_TOKENS,
     )
+
+
+def prompt_version(kind: ConfigKind) -> str:
+    return prompts.PLAYBOOK_DRAFT_VERSION if kind == ConfigKind.PLAYBOOK else prompts.DRAFT_VERSION
+
+
+def industry_names(vocab: Vocabulary) -> str:
+    """The industry types a playbook's rules may name, for its prompts."""
+    return "; ".join(sorted(i.name for i in (vocab.industries or {}).values()))
 
 
 def _code(raw: str) -> str | None:
@@ -144,18 +167,48 @@ def spec_of(item: dict[str, Any]) -> RuleSpec:
     )
 
 
-def check_item(item: dict[str, Any], vocab: Vocabulary) -> CheckedRule:
-    """Check a rule the model returned, as a loaded one is checked. Raises `RuleRefused`."""
-    return check_rule(vocab, ConfigKind.APPETITE_RULES, spec_of(item))
+def check_item(
+    item: dict[str, Any], vocab: Vocabulary, kind: ConfigKind = ConfigKind.APPETITE_RULES
+) -> CheckedRule:
+    """Check a rule the model returned, as a loaded one is checked: a playbook's rule
+    returns a flag or a comment only. Raises `RuleRefused`."""
+    return check_rule(vocab, kind, spec_of(item))
 
 
 def said(item: dict[str, Any]) -> str:
     return _said(item)
 
 
-def read(data: dict[str, Any], refs: set[str], base: Vocabulary, model: str) -> Draft:
-    """The model's answer as checked rules, notes and the mapping. No database."""
-    draft = Draft(model=model, prompt_version=prompts.DRAFT_VERSION)
+def read(
+    data: dict[str, Any],
+    refs: set[str],
+    base: Vocabulary,
+    model: str,
+    kind: ConfigKind = ConfigKind.APPETITE_RULES,
+) -> Draft:
+    """The model's answer as checked rules, notes and the mapping (for a playbook, rules,
+    look fors and notes, against the current appetite guide's industry types). No
+    database."""
+    draft = Draft(model=model, prompt_version=prompt_version(kind))
+    if kind == ConfigKind.PLAYBOOK:
+        _rules_and_notes(draft, data, refs, base, kind)
+        for item in data.get("look_fors") or []:
+            ref = str(item.get("passage") or "").strip()
+            text = " ".join(str(item.get("text") or "").split())
+            if not text:
+                continue
+            if ref in refs:
+                draft.look_fors.append(DraftedNote(ref, text))
+            else:
+                draft.notes.append(
+                    DraftedNote(
+                        None,
+                        f"Drafted as a look for but cites {ref or 'no passage'}, which is not "
+                        f"a passage of the playbook: {text}",
+                        refused=True,
+                    )
+                )
+        return draft
     by_name: dict[str, str] = {}
     for item in data.get("industry_types") or []:
         name = " ".join(str(item.get("name") or "").split())
@@ -196,6 +249,13 @@ def read(data: dict[str, Any], refs: set[str], base: Vocabulary, model: str) -> 
         key: IndustryType(key=key, name=name, segment=segment)
         for key, (name, segment) in draft.industries.items()
     }
+    _rules_and_notes(draft, data, refs, vocab, kind)
+    return draft
+
+
+def _rules_and_notes(
+    draft: Draft, data: dict[str, Any], refs: set[str], vocab: Vocabulary, kind: ConfigKind
+) -> None:
     for item in data.get("rules") or []:
         ref = str(item.get("passage") or "").strip()
         if ref not in refs:
@@ -209,7 +269,7 @@ def read(data: dict[str, Any], refs: set[str], base: Vocabulary, model: str) -> 
             )
             continue
         try:
-            checked = check_item(item, vocab)
+            checked = check_item(item, vocab, kind)
         except RuleRefused as refused:
             draft.notes.append(
                 DraftedNote(
@@ -239,7 +299,6 @@ def read(data: dict[str, Any], refs: set[str], base: Vocabulary, model: str) -> 
                     refused=True,
                 )
             )
-    return draft
 
 
 def examples(db: Session, version: ConfigVersion) -> list[str]:
@@ -351,21 +410,26 @@ def store(
         db.add(rule)
         counts["rules"] += 1
 
-    for note in draft.notes:
-        same_note = None if note.refused else base.same_note(note.text)
+    counts["look_fors"] = 0
+    kinds = [(n, GuideNoteKind.NOTE) for n in draft.notes] + [
+        (n, GuideNoteKind.LOOK_FOR) for n in draft.look_fors
+    ]
+    for note, note_kind in kinds:
+        same_note = None if note.refused else base.same_note(note.text, note_kind)
         db.add(
             GuideNote(
                 organisation_id=organisation_id,
                 version_id=version.id,
                 passage_id=passage_ids.get(note.ref) if note.ref else None,
                 text=note.text,
+                kind=note_kind,
                 origin=RuleOrigin.CARRIED if same_note else RuleOrigin.DRAFTED,
                 decision=Decision.CONFIRMED if same_note else Decision.UNDECIDED,
                 decided_by_user_id=same_note.decided_by_user_id if same_note else None,
                 decided_at=(same_note.decided_at or datetime.now(UTC)) if same_note else None,
             )
         )
-        counts["notes"] += 1
+        counts["look_fors" if note_kind == GuideNoteKind.LOOK_FOR else "notes"] += 1
         counts["refused"] += int(note.refused)
     db.flush()
     return counts

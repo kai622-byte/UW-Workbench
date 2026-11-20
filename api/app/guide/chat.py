@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 from app import activity, llm
 from app.enums import (
     ActorType,
+    ConfigKind,
     CustomFieldOrigin,
     CustomFieldScope,
     CustomFieldStatus,
@@ -64,6 +65,18 @@ class ChatRefused(ValueError):
 
 
 # -- the thread ---------------------------------------------------------------------------
+
+
+def _playbook(version: ConfigVersion) -> bool:
+    return bool(version.kind == ConfigKind.PLAYBOOK)
+
+
+def ask_version(version: ConfigVersion) -> str:
+    return prompts.PLAYBOOK_ASK_VERSION if _playbook(version) else prompts.ASK_VERSION
+
+
+def reply_version(version: ConfigVersion) -> str:
+    return prompts.PLAYBOOK_REPLY_VERSION if _playbook(version) else prompts.REPLY_VERSION
 
 
 def thread_of(db: Session, version: ConfigVersion) -> ConfigThread:
@@ -175,9 +188,15 @@ class ChatState:
     failed: Literal["ask", "reply"] | None = None
 
 
+def _loaded(db: Session, version: ConfigVersion) -> bool:
+    """Whether what drafting would write was loaded from a file instead: nobody asks."""
+    done = _events(db, version, ("guide.drafted",))
+    return bool(done) and bool((done[-1].details or {}).get("loaded"))
+
+
 def state(db: Session, version: ConfigVersion, drafted: bool) -> ChatState:
     asked = _events(db, version, (ASKED, ASK_FAILED, ASK_AGAIN))
-    if drafted and (not asked or asked[-1].action == ASK_AGAIN):
+    if drafted and (not asked or asked[-1].action == ASK_AGAIN) and not _loaded(db, version):
         return ChatState("asking")
     said = messages(db, version)
     last = said[-1] if said else None
@@ -291,8 +310,8 @@ def ask(db: Session, version: ConfigVersion) -> int:
     try:
         reply = llm.get_client().structured(
             task=prompts.ASK_TASK,
-            prompt_version=prompts.ASK_VERSION,
-            system=prompts.ask_system(),
+            prompt_version=ask_version(version),
+            system=prompts.playbook_ask_system() if _playbook(version) else prompts.ask_system(),
             parts=[llm.Part.of_text(prompts.ask_text(shown))],
             schema=prompts.ASK_SCHEMA,
         )
@@ -324,7 +343,7 @@ def ask(db: Session, version: ConfigVersion) -> int:
             question,
             [by_ref[ref].id],
             model=reply.model,
-            prompt_version=prompts.ASK_VERSION,
+            prompt_version=ask_version(version),
         )
         asked += 1
     record(
@@ -332,7 +351,7 @@ def ask(db: Session, version: ConfigVersion) -> int:
         version,
         ASKED,
         f"The assistant asked {asked} questions on draft {version.number}",
-        {"questions": asked, "model": reply.model, "prompt_version": prompts.ASK_VERSION},
+        {"questions": asked, "model": reply.model, "prompt_version": ask_version(version)},
         model=reply.model,
     )
     return asked
@@ -462,6 +481,11 @@ def reply(db: Session, version: ConfigVersion, message_id: uuid.UUID) -> None:
             )
         )
     )
+    if _playbook(version):
+        # A playbook names the current appetite guide's industry types.
+        vocab = vocabulary(db, version.organisation_id, version)
+        names = sorted(i.name for i in (vocab.industries or {}).values())
+    system = prompts.playbook_reply_system if _playbook(version) else prompts.reply_system
     active = db.scalars(
         select(CustomField).where(
             CustomField.organisation_id == version.organisation_id,
@@ -478,10 +502,8 @@ def reply(db: Session, version: ConfigVersion, message_id: uuid.UUID) -> None:
     try:
         answer = llm.get_client().structured(
             task=prompts.REPLY_TASK,
-            prompt_version=prompts.REPLY_VERSION,
-            system=prompts.reply_system(
-                drafting.added_fields_text([*active, *proposed_here]), "; ".join(names)
-            ),
+            prompt_version=reply_version(version),
+            system=system(drafting.added_fields_text([*active, *proposed_here]), "; ".join(names)),
             parts=[
                 llm.Part.of_text(
                     prompts.reply_text(
@@ -540,7 +562,7 @@ def store_reply(
         " ".join(str(data.get("reply") or "").split()) or "(no reply)",
         cited,
         model=model,
-        prompt_version=prompts.REPLY_VERSION,
+        prompt_version=reply_version(version),
     )
     proposed: dict[str, Any] = {"rules": [], "notes": [], "fields": [], "problems": []}
     for item in data.get("fields") or []:
@@ -553,7 +575,7 @@ def store_reply(
 
     vocab = vocabulary(db, version.organisation_id, version)
     ordinal = db.scalar(select(func.max(Rule.ordinal)).where(Rule.version_id == version.id)) or 0
-    stamp = {"model": model, "prompt_version": prompts.REPLY_VERSION}
+    stamp = {"model": model, "prompt_version": reply_version(version)}
 
     def passage_for(ref: str) -> tuple[uuid.UUID | None, str | None]:
         ref = ref.strip()
@@ -584,7 +606,7 @@ def store_reply(
             note(None, f"Proposed as a rule but not kept, because {bad}: {drafting.said(item)}")
             continue
         try:
-            checked = drafting.check_item(item, vocab)
+            checked = drafting.check_item(item, vocab, ConfigKind(version.kind))
         except RuleRefused as refused:
             note(
                 passage_id,

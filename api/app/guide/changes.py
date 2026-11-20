@@ -20,7 +20,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import activity
-from app.enums import Decision, RuleOrigin
+from app.enums import Decision, GuideNoteKind, RuleOrigin
 from app.models import (
     ConfigVersion,
     GuideNote,
@@ -117,9 +117,14 @@ class Base:
         found = self.by_slot.get(key)
         return found[0] if found else None
 
-    def same_note(self, text: str) -> GuideNote | None:
-        found = self.notes.get(" ".join(text.split()).casefold())
+    def same_note(self, text: str, kind: GuideNoteKind = GuideNoteKind.NOTE) -> GuideNote | None:
+        found = self.notes.get(note_key(text, kind))
         return found.pop(0) if found else None
+
+
+def note_key(text: str, kind: GuideNoteKind | str) -> str:
+    """A note, or a playbook's "look for", the same however it is spaced or cased."""
+    return f"{kind}:" + " ".join(text.split()).casefold()
 
 
 def base_rules(db: Session, version: ConfigVersion) -> list[Rule]:
@@ -151,7 +156,7 @@ def load_base(db: Session, version: ConfigVersion) -> Base:
                 GuideNote.decision == Decision.CONFIRMED,
             )
         ):
-            base.notes.setdefault(" ".join(note.text.split()).casefold(), []).append(note)
+            base.notes.setdefault(note_key(note.text, note.kind), []).append(note)
     return base
 
 

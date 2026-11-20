@@ -28,6 +28,7 @@ STAGE_FILES = (
     "risk",  # outside data, waiting on the broker, the loss history, the summary
     "handoff",  # adjust endorsements, hand off ready for rating, record an outcome
     "property",  # hazard and crime grades for the premises
+    "playbook",  # confirm or dismiss a flag the model spotted for the playbook
 )
 
 # Work a lane does when a submission changes stage, as "module:function"; each is
@@ -38,6 +39,7 @@ STAGE_LISTENERS: tuple[str, ...] = (
     "app.triage.run:on_stage",  # triage runs on entering cleared
     "app.risk.summary:on_stage",  # the summary is written on entering in review
     "app.handoff.endorsements:on_stage",  # endorsements are recommended on entering in review
+    "app.guide.spotting:on_stage",  # the documents are read for the playbook on entering review
 )
 
 STAGES: tuple[StageActions, ...] = tuple(
