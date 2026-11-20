@@ -20,6 +20,10 @@ from openpyxl.worksheet.worksheet import Worksheet
 # A workbook is a zip of XML parts, and openpyxl holds every cell in memory. Its size
 # unpacked, not the bytes received, is what a crafted file can make huge.
 MAX_UNPACKED_BYTES = 100 * 1024 * 1024
+# Readers walk a sheet's used area, rows by columns, so one stray cell far out (XFD2000)
+# in a tiny file would have them walk millions of empty cells. A schedule of 5,000
+# locations by 50 columns is 250,000.
+MAX_CELLS = 2_000_000
 
 
 class WorkbookTooLarge(ValueError):
@@ -41,10 +45,22 @@ def check_unpacked_size(data: bytes) -> None:
         )
 
 
+def check_dimensions(workbook: Workbook) -> None:
+    """Refuse a workbook with a sheet whose used area is over MAX_CELLS."""
+    for sheet in workbook.worksheets:
+        if sheet.max_row * sheet.max_column > MAX_CELLS:
+            raise WorkbookTooLarge(
+                f"the sheet {sheet.title!r} spans {sheet.max_row:,} rows by "
+                f"{sheet.max_column:,} columns, over the {MAX_CELLS:,} cells that can be read"
+            )
+
+
 def open_workbook(data: bytes) -> Workbook:
     check_unpacked_size(data)
     # data_only: the values a person sees, not the formulas behind them.
-    return load_workbook(io.BytesIO(data), data_only=True)
+    workbook = load_workbook(io.BytesIO(data), data_only=True)
+    check_dimensions(workbook)
+    return workbook
 
 
 def cell_text(value: Any) -> str:

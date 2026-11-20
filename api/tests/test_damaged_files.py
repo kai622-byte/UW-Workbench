@@ -41,6 +41,19 @@ def test_the_size_counted_is_the_unpacked_size() -> None:
         sheets.check_unpacked_size(packed.getvalue())
 
 
+def test_a_tiny_workbook_with_one_cell_far_out_is_refused() -> None:
+    from openpyxl import Workbook
+
+    workbook = Workbook()
+    workbook.worksheets[0]["XFD2000"] = "x"
+    data = io.BytesIO()
+    workbook.save(data)
+    assert len(data.getvalue()) < 20_000
+    with pytest.raises(sheets.WorkbookTooLarge, match="16,384 columns"):
+        sheets.open_workbook(data.getvalue())
+    assert text.extract_pages("schedule.xlsx", "application/octet-stream", data.getvalue()) == []
+
+
 def test_a_file_named_xlsx_that_is_not_a_workbook_gives_no_pages() -> None:
     assert text.extract_pages("schedule.xlsx", "application/octet-stream", b"not a zip") == []
     assert text.extract_pages("form.pdf", "application/pdf", b"%PDF-1.7 broken") == []

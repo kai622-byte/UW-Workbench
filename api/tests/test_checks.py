@@ -427,6 +427,7 @@ def test_a_quoted_number_must_equal_the_value_not_just_share_its_digits() -> Non
     assert shows("integer", 25, "Paid $1,250,000") is False
     assert shows("money", Decimal("5000.00"), "Recovery (5,000.00)") is True
     assert shows("money", Decimal("2500000.00"), "TIV 2.5M") is True
+    assert shows("money", Decimal("2.50"), "TIV 2.5M") is False
     assert shows("number", Decimal("0.15"), "Rate 15%") is True
 
 

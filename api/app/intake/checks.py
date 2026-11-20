@@ -120,16 +120,19 @@ _DATE_FORMATS = (
 
 
 def _numbers_in(quote: str) -> set[Decimal]:
-    """Every number the quote shows, as printed and as its unit scales it."""
+    """Every number the quote shows: scaled by its unit ("2.5M"); a percentage both as
+    printed and as a fraction ("15%" shows 15 and 0.15)."""
     found: set[Decimal] = set()
     for match in _NUMBER.finditer(quote):
         number = Decimal(match["number"].replace(",", ""))
-        found.add(number)
         unit = (match["unit"] or "").lower()
+        if unit in _SCALE:
+            # "2.5M" shows 2,500,000 only: 2.5 would be the magnitude error to catch.
+            found.add(number * _SCALE[unit])
+            continue
+        found.add(number)
         if unit == "%":
             found.add(number / 100)
-        elif unit:
-            found.add(number * _SCALE[unit])
     return found
 
 
