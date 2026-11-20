@@ -15,21 +15,19 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import activity
 from app.auth.deps import DbSession, require
 from app.auth.permissions import Permission
-from app.enums import ConfigKind, Decision, PassageDisposition, RuleOrigin, VersionStatus
-from app.guide import changes, chat, upload, walkthrough
+from app.enums import ConfigKind, PassageDisposition
+from app.guide import changes, chat, shapes, upload, walkthrough
 from app.guide.passages import Unreadable
 from app.models import ConfigVersion, CustomField, GuideDocument, GuidePassage, Rule, User
 from app.routers.common import no_store
 from app.rules import versions
-from app.rules.vocabulary import vocabulary
-from app.rules.wording import word_rule
-from app.schemas import CustomFieldOut, MessageIn, MessageOut, PassageOut, RuleOut, UserSummary
+from app.schemas import CustomFieldOut, MessageIn, PassageOut, RuleOut
 from app.storage import get_store, safe_name
 
 router = APIRouter(prefix="/guide", tags=["guide"], dependencies=[Depends(no_store)])
@@ -38,15 +36,6 @@ Reader = Annotated[User, Depends(require(Permission.CONFIG_READ))]
 Editor = Annotated[User, Depends(require(Permission.CONFIG_EDIT))]
 
 MAX_FILE_BYTES = 10 * 1024 * 1024
-
-
-class GuideVersionOut(BaseModel):
-    version_id: uuid.UUID
-    number: int
-    status: VersionStatus
-    filename: str
-    document_id: uuid.UUID
-    uploaded_at: datetime
 
 
 class DispositionIn(BaseModel):
@@ -81,25 +70,9 @@ def _draft(version: ConfigVersion) -> None:
 
 
 @router.get("")
-def list_guides(db: DbSession, user: Reader) -> list[GuideVersionOut]:
+def list_guides(db: DbSession, user: Reader) -> list[shapes.GuideVersionOut]:
     """The versions made from an uploaded guide, newest first."""
-    rows = db.execute(
-        select(ConfigVersion, GuideDocument)
-        .join(GuideDocument, GuideDocument.version_id == ConfigVersion.id)
-        .where(ConfigVersion.organisation_id == user.organisation_id)
-        .order_by(ConfigVersion.number.desc())
-    ).all()
-    return [
-        GuideVersionOut(
-            version_id=v.id,
-            number=v.number,
-            status=v.status,
-            filename=d.filename,
-            document_id=d.id,
-            uploaded_at=d.created_at,
-        )
-        for v, d in rows
-    ]
+    return shapes.guide_versions(db, user)
 
 
 @router.post("/upload", status_code=status.HTTP_201_CREATED)
@@ -108,7 +81,7 @@ async def upload_guide(
     user: Editor,
     scheduler: upload.GuideScheduler,
     file: Annotated[UploadFile, File()],
-) -> GuideVersionOut:
+) -> shapes.GuideVersionOut:
     """A new draft of the appetite rules from the guide as a PDF or an Excel workbook.
     The model drafts its rules after this answers."""
     data = await file.read(MAX_FILE_BYTES + 1)
@@ -120,16 +93,7 @@ async def upload_guide(
     except Unreadable as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     upload.mark_started(db, version, user)
-    document = db.scalar(select(GuideDocument).where(GuideDocument.version_id == version.id))
-    assert document is not None
-    out = GuideVersionOut(
-        version_id=version.id,
-        number=version.number,
-        status=version.status,
-        filename=document.filename,
-        document_id=document.id,
-        uploaded_at=document.created_at,
-    )
+    out = shapes.uploaded(db, version)
     # Drafting runs in its own session, so what it reads is committed first.
     db.commit()
     scheduler.draft(version.id)
@@ -207,57 +171,8 @@ def keep_rule(db: DbSession, user: Editor, version_id: uuid.UUID, body: KeepIn) 
     old = gone.get(body.rule_id)
     if old is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "That rule is not one the new guide dropped")
-    passage_id = None
-    if old.passage_id:
-        before = db.get(GuidePassage, old.passage_id)
-        if before is not None and before.locator:
-            passage_id = db.scalar(
-                select(GuidePassage.id)
-                .where(
-                    GuidePassage.version_id == version.id, GuidePassage.locator == before.locator
-                )
-                .limit(1)
-            )
-    ordinal = (
-        db.scalar(select(func.max(Rule.ordinal)).where(Rule.version_id == version.id)) or 0
-    ) + 1
-    rule = Rule(
-        id=uuid.uuid4(),
-        organisation_id=version.organisation_id,
-        version_id=version.id,
-        passage_id=passage_id,
-        ordinal=ordinal,
-        name=old.name,
-        rule_set=old.rule_set,
-        applies_to=old.applies_to,
-        line=old.line,
-        conditions=old.conditions,
-        outcome=old.outcome,
-        message=old.message,
-        points=old.points,
-        endorsement_id=old.endorsement_id,
-        origin=RuleOrigin.CARRIED,
-        carried_from_rule_id=old.id,
-        drafting={"change": "kept"},
-        decision=Decision.CONFIRMED,
-        decided_by_user_id=user.id,
-        decided_at=datetime.now(UTC),
-    )
-    db.add(rule)
-    db.flush()
-    activity.record(
-        db,
-        organisation_id=user.organisation_id,
-        action="rule.kept",
-        subject_type="rule",
-        subject_id=rule.id,
-        summary=f"Kept the rule {rule.name!r}, which the new guide no longer has",
-        user=user,
-        details={"version_id": str(version.id), "carried_from_rule_id": str(old.id)},
-    )
-    vocab = vocabulary(db, version.organisation_id, version)
-    out = RuleOut.model_validate(rule)
-    out.wording = word_rule(vocab, rule)
+    rule = changes.keep(db, user, version, old)
+    out = shapes.rule_out(db, version, rule)
     db.commit()
     return out
 
@@ -283,43 +198,10 @@ def get_file(db: DbSession, user: Reader, document_id: uuid.UUID) -> Response:
 # -- the clarification chat (second half) ---------------------------------------------------
 
 
-def _chat_out(db: Session, version: ConfigVersion) -> walkthrough.ChatOut:
-    now = chat.state(db, version, drafted=upload.state(db, version).state == "drafted")
-    said = chat.messages(db, version)
-    people = {
-        u.id: UserSummary.model_validate(u)
-        for u in db.scalars(
-            select(User).where(
-                User.organisation_id == version.organisation_id,
-                User.id.in_({m.user_id for m in said if m.user_id}),
-            )
-        )
-    }
-    return walkthrough.ChatOut(
-        state=now.state,
-        failure=now.failure,
-        failed=now.failed,
-        messages=[
-            MessageOut(
-                id=m.id,
-                ordinal=m.ordinal,
-                author=m.author,
-                user=people.get(m.user_id) if m.user_id else None,
-                body=m.body,
-                passage_ids=m.passage_ids,
-                proposed=m.proposed or {},
-                model=m.model,
-                created_at=m.created_at,
-            )
-            for m in said
-        ],
-    )
-
-
 @router.get("/versions/{version_id}/thread")
 def get_thread(db: DbSession, user: Reader, version_id: uuid.UUID) -> walkthrough.ChatOut:
     """The conversation on a draft, and whether the assistant is asking or replying."""
-    return _chat_out(db, _version(db, user, version_id))
+    return shapes.chat_out(db, _version(db, user, version_id))
 
 
 @router.post("/versions/{version_id}/messages", status_code=status.HTTP_202_ACCEPTED)
@@ -339,7 +221,7 @@ def post_message(
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     except chat.ChatRefused as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
-    out = _chat_out(db, version)
+    out = shapes.chat_out(db, version)
     db.commit()
     scheduler.reply(version.id, message.id)
     return out
@@ -366,7 +248,7 @@ def ask_again(
     )
     db.commit()
     scheduler.ask(version.id)
-    return _chat_out(db, version)
+    return shapes.chat_out(db, version)
 
 
 def _draft_rule(db: Session, user: User, rule_id: uuid.UUID) -> Rule:
@@ -385,8 +267,7 @@ def confirm_rule(db: DbSession, user: Editor, rule_id: uuid.UUID) -> RuleOut:
     rule = _draft_rule(db, user, rule_id)
     chat.confirm_with_fields(db, user, rule)
     version = db.get_one(ConfigVersion, rule.version_id)
-    out = RuleOut.model_validate(rule)
-    out.wording = word_rule(vocabulary(db, version.organisation_id, version), rule)
+    out = shapes.rule_out(db, version, rule)
     db.commit()
     return out
 
