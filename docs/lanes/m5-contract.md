@@ -161,4 +161,8 @@ Choices made while building, for the owner to confirm or change:
 - **A grade a rule read** is cited in the result's facts read by its own `location_grade` record ("from an outside source"), since a grade is outside data, not a fact. Running the rules again when grades arrive is the property lane's (its work order says so).
 - **The first named insured's relation**, when not given, is written as a fact resting on the name's evidence and saying it was worked out from the insured's own name.
 - **The Exposure panel** shows "-" where a row is not by class or state (a line's drivers), and "unknown" for a class given without its words.
+- **Upgrading a database** makes each submission's insured its first named insured, with a name fact copied from the insured's legal name and a relation fact that says it was worked out (migration 0019).
+- **A vehicle group** is told apart by its unit, use and garaging state as well as type, size and radius, so trucks and trailers of one size are two groups.
+- **Triage runs again** when a value arrives on any record a rule can test (an exposure row, a vehicle group, a named insured…), since a new row can change a line's total.
+- **Not done: a spreadsheet loss run's policy periods and earlier years.** A workbook is read as one table, its claims; a loss run's periods and earlier years are read from PDFs only, as the periods were before. The synthetic workbooks print neither. Reading several tables of one workbook is a change to the spreadsheet reader for later.
 - **Deleting an email** now also takes the loss periods, exposures, earlier years, underlying policies, named insureds and vehicles read from it.
