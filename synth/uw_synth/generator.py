@@ -799,7 +799,8 @@ def _plant_wholesale(
     """The two planted wholesale cases (whole-path 10.3, B4), as new submissions after the
     book: the insured of the first wholesaler's first submission among the plants' range,
     sent again by the second wholesaler for the same retailer; and the insured of the first
-    retailer's submission there, sent by a wholesaler for a different retailer. Each is
+    retailer's submission there (one whose name the wholesaler's does not share), sent by
+    the second wholesaler for a different retailer. Each is
     drawn from a generator of its own, so the book before them is unchanged."""
     first_wholesaler, second_wholesaler = (brokers[i] for i in depth.WHOLESALERS)
     index_of = {b.id: n for n, b in enumerate(brokers)}
@@ -810,11 +811,15 @@ def _plant_wholesale(
 
     among = [submissions[i] for i in _PLANTS_AMONG if i < len(submissions)]
     same = next((s for s in among if s.broker_id == first_wholesaler.id and free(s)), None)
+    stem = second_wholesaler.name.split(" ")[0]
     other = next(
         (
             s
             for s in among
-            if brokers[index_of[s.broker_id]].kind == "retailer" and free(s) and s is not same
+            if brokers[index_of[s.broker_id]].kind == "retailer"
+            and brokers[index_of[s.broker_id]].name.split(" ")[0] != stem
+            and free(s)
+            and s is not same
         ),
         None,
     )
@@ -822,7 +827,7 @@ def _plant_wholesale(
     for k, (earlier, wholesaler, kind) in enumerate(
         (
             (same, second_wholesaler, "second_wholesaler"),
-            (other, first_wholesaler, "other_retailer"),
+            (other, second_wholesaler, "other_retailer"),
         )
     ):
         if earlier is None:

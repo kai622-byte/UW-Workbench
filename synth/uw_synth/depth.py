@@ -190,7 +190,7 @@ def enrich(
     return updated.model_copy(
         update={
             "exposure_periods": _periods(seed, updated),
-            "vehicles": _vehicles(seed, updated, _rng(seed, "vehicles", key)),
+            "vehicles": _vehicles(updated, _rng(seed, "vehicles", key)),
         }
     )
 
@@ -680,8 +680,8 @@ _VIN_VALUES = {
 _VIN_WEIGHTS = (8, 7, 6, 5, 4, 3, 2, 10, 0, 9, 8, 7, 6, 5, 4, 3, 2)
 # The model year code: 1980 is A, 2000 is Y, 2001 to 2009 are 1 to 9, and 2010 is A again.
 YEAR_CODES = "ABCDEFGHJKLMNPRSTVWXY123456789"
-# World manufacturer identifiers of our own invention. No region is assigned a code that
-# begins with 0, so none of these can name a real manufacturer.
+# World manufacturer identifiers of our own invention, beginning with 0: the region tables
+# give no region to a first character of 0, so these name no real manufacturer.
 _WMI = {"trucks_tractors_trailers": "0SY", "trailer": "0ST", "default": "0SW"}
 
 
@@ -713,7 +713,7 @@ def make_vin(rng: random.Random, wmi: str, model_year: int) -> str:
     return draft[:8] + check_digit(draft) + draft[9:]
 
 
-def _vehicles(seed: int, submission: Submission, rng: random.Random) -> list[Vehicle]:
+def _vehicles(submission: Submission, rng: random.Random) -> list[Vehicle]:
     """A schedule of vehicles on most commercial auto submissions, one row per vehicle of
     each group; now and then the schedule lists only some of them."""
     if "commercial_auto" not in submission.lines or not submission.vehicle_groups:
