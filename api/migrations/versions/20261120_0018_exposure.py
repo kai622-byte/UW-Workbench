@@ -165,6 +165,29 @@ def upgrade() -> None:
     )
     op.execute(
         """
+        UPDATE rule_result SET facts_read = (
+            SELECT jsonb_agg(
+                CASE WHEN f->>'subject_type' = 'liability_exposure'
+                    THEN jsonb_set(
+                        jsonb_set(f, '{subject_type}', '"exposure"'),
+                        '{field}',
+                        to_jsonb(
+                            CASE f->>'field'
+                                WHEN 'exposure_basis' THEN 'measure'
+                                WHEN 'exposure_amount' THEN 'amount'
+                                ELSE f->>'field'
+                            END
+                        )
+                    )
+                    ELSE f END
+            )
+            FROM jsonb_array_elements(facts_read) AS f
+        )
+        WHERE facts_read::text LIKE '%liability_exposure%'
+        """
+    )
+    op.execute(
+        """
         UPDATE decision_basis SET facts = (
             SELECT jsonb_agg(
                 CASE WHEN f->>'subject_type' = 'liability_exposure'
@@ -699,6 +722,29 @@ def downgrade() -> None:
             FROM jsonb_array_elements(subjects) AS s
         )
         WHERE subjects::text LIKE '%"exposure"%'
+        """
+    )
+    op.execute(
+        """
+        UPDATE rule_result SET facts_read = (
+            SELECT jsonb_agg(
+                CASE WHEN f->>'subject_type' = 'exposure'
+                    THEN jsonb_set(
+                        jsonb_set(f, '{subject_type}', '"liability_exposure"'),
+                        '{field}',
+                        to_jsonb(
+                            CASE f->>'field'
+                                WHEN 'measure' THEN 'exposure_basis'
+                                WHEN 'amount' THEN 'exposure_amount'
+                                ELSE f->>'field'
+                            END
+                        )
+                    )
+                    ELSE f END
+            )
+            FROM jsonb_array_elements(facts_read) AS f
+        )
+        WHERE facts_read::text LIKE '%"exposure"%'
         """
     )
     _check(

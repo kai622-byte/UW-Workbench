@@ -240,6 +240,8 @@ def apply(
         group, name = checked.path.group, checked.path.spec.name
         if group is fields.INSURED:
             w.write(submission.insured, "insured", name, name, checked)
+            if name == "legal_name":
+                _first_named(w, checked)
         elif group is fields.SUBMISSION:
             w.write(submission, "submission", name, name, checked)
         elif group.prefix == "custom" or group.prefix.startswith("custom."):
@@ -534,24 +536,38 @@ def _check_class(w: _Writer, exposure: Exposure, item: dict[str, CheckedValue], 
         return
     path = [item["class_code"].path.text] if "class_code" in item else []
     if row is None:
-        w.result.findings.append(
-            Finding(
-                "class_code_not_in_table",
-                "warning",
-                f"Class {exposure.class_code} is not in the class table {table.name}",
-                path,
-            )
-        )
+        message = f"Class {exposure.class_code} is not in the class table {table.name}"
+        w.result.findings.append(Finding("class_code_not_in_table", "warning", message, path))
+        _flag(w, exposure, "class_code", message)
     elif row.measure is not None and row.measure != exposure.measure:
+        message = (
+            f"Class {exposure.class_code} is measured by {str(row.measure).replace('_', ' ')} "
+            f"in {table.name}, not by {str(exposure.measure).replace('_', ' ')}"
+        )
         w.result.findings.append(
             Finding(
                 "measure_not_the_class_measure",
                 "warning",
-                f"Class {exposure.class_code} is measured by {str(row.measure).replace('_', ' ')} "
-                f"in {table.name}, not by {str(exposure.measure).replace('_', ' ')}",
+                message,
                 [*path, *([item["measure"].path.text] if "measure" in item else [])],
             )
         )
+        _flag(w, exposure, "class_code", message)
+        _flag(w, exposure, "measure", message)
+
+
+def _flag(w: _Writer, exposure: Exposure, field: str, message: str) -> None:
+    """A check the writer makes is a flag on the fact, as a check of the reading is."""
+    fact = w.db.scalar(
+        select(Fact).where(
+            Fact.submission_id == w.submission.id,
+            Fact.subject_type == "exposure",
+            Fact.subject_id == exposure.id,
+            Fact.field == field,
+        )
+    )
+    if fact is not None and message not in fact.flags:
+        fact.flags = [*fact.flags, message]
 
 
 def _exposure_periods(w: _Writer, values: list[CheckedValue]) -> None:
@@ -701,6 +717,45 @@ def _named_insureds(w: _Writer, values: list[CheckedValue]) -> None:
                     flags=["The insured's own name: the first named insured"],
                 ),
             )
+
+
+def _first_named(w: _Writer, legal_name: CheckedValue) -> None:
+    """Every submission has its first named insured, the insured (depth contract 4.2): made
+    from the insured's legal name when none is held yet, with facts resting on that name's
+    evidence. A schedule's or a person's first named insured is not changed here."""
+    db, submission = w.db, w.submission
+    held = [
+        n
+        for n in db.scalars(select(NamedInsured).where(NamedInsured.submission_id == submission.id))
+        if n.removed_at is None and n.relation == NamedInsuredRelation.FIRST_NAMED
+    ]
+    if held:
+        return
+    named = NamedInsured(
+        organisation_id=submission.organisation_id,
+        submission_id=submission.id,
+        name=legal_name.value,
+        relation=NamedInsuredRelation.FIRST_NAMED,
+    )
+    db.add(named)
+    db.flush()
+    for field_name, value in (("name", legal_name.value), ("relation", "first_named")):
+        spec = fields.NAMED_INSUREDS.field(field_name)
+        assert spec is not None
+        w.write(
+            named,
+            "named_insured",
+            None,
+            field_name,
+            CheckedValue(
+                path=fields.Path(fields.NAMED_INSUREDS, 0, spec),
+                raw=legal_name.raw,
+                value=value,
+                evidence=legal_name.evidence,
+                confidence=legal_name.confidence,
+                flags=["The insured's own name: the first named insured"],
+            ),
+        )
 
 
 def _vehicle_list(w: _Writer, values: list[CheckedValue]) -> None:

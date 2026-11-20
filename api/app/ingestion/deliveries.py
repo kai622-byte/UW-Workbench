@@ -449,6 +449,16 @@ def _land(
 
 # Findings of the writer: a record it could not store (`apply.apply`).
 _SKIPPED = {
+    # The writer's records not stored (`app.intake.apply`), each needing a person.
+    "exposure_without_measure",
+    "exposure_period_incomplete",
+    "underlying_without_line",
+    "named_insured_without_name",
+    "named_insured_without_relation",
+    "second_first_named_insured",
+    "vehicle_without_vin",
+    "vin_too_long",
+    # Before the depth contract.
     "exposure_without_class",
     "exposure_incomplete",
     "protection_class_out_of_range",
@@ -484,6 +494,8 @@ def _open_submission(
         insured_id=insured.id,
         broker_id=broker.id,
         producer_id=producer.id if producer else None,
+        # The office is read from the producer's (depth contract 4.1).
+        office_id=producer.office_id if producer else None,
         lines=lines or [Line.GENERAL_LIABILITY.value],
         stage=Stage.RECEIVED,
         stage_entered_at=datetime.now(UTC),

@@ -801,3 +801,10 @@ def test_a_numbers_model_year_is_never_after_the_effective_year() -> None:
     number = _make_vin("0ZXCUTAF", "V")  # V: 1997 or 2027
     assert vin.model_year(number, 2026) == 1997
     assert vin.model_year(number, 2027) == 2027
+
+
+def test_reading_the_insureds_name_makes_its_first_named_insured(db: Session) -> None:
+    submission = _submission(db, ["general_liability"])
+    _write(db, submission, [("insured.legal_name", "Firstnamed Holdings LLC")])
+    (named,) = submission.named_insureds
+    assert (named.name, named.relation) == ("Firstnamed Holdings LLC", "first_named")

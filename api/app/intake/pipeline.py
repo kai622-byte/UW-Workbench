@@ -426,6 +426,8 @@ def _create_submission(
         insured_id=insured.id,
         broker_id=broker.id,
         producer_id=producer.id if producer else None,
+        # The office is read from the producer's (depth contract 4.1).
+        office_id=producer.office_id if producer else None,
         # Until the application is read, general liability is assumed if the email names
         # no line; the submission says so, and the application's reading replaces it.
         lines=lines or [Line.GENERAL_LIABILITY.value],
