@@ -46,11 +46,19 @@ def _too_large(message: str) -> WorkbookTooLarge:
 
 
 def _scan_sheet(part: IO[bytes], name: str) -> int:
-    """Read one worksheet part as a stream, freeing each row as it ends. Returns the
-    objects openpyxl would build for it; raises when it is over a limit."""
+    """Read one part as a stream, freeing each row as it ends. A part whose root is not
+    a worksheet (whatever its name) is not one and counts nothing. Returns the objects
+    openpyxl would build for a worksheet; raises when it is over a limit."""
     built = max_row = max_column = 0
     parent: ET.Element | None = None
-    for event, element in ET.iterparse(part, events=("start", "end")):
+    events = ET.iterparse(part, events=("start", "end"))
+    try:
+        _, root = next(events)
+    except (ET.ParseError, StopIteration):
+        return 0  # not XML: an image or other binary part
+    if root.tag.rpartition("}")[2] != "worksheet":
+        return 0
+    for event, element in events:
         namespace, _, tag = element.tag.rpartition("}")
         if "spreadsheetml" not in namespace:
             continue
@@ -90,8 +98,8 @@ def _scan_sheet(part: IO[bytes], name: str) -> int:
 
 def check_size(data: bytes) -> None:
     """Refuse a workbook too large to load. The sizes the zip declares are binding:
-    reading a part never yields more than it declares. Every XML part is scanned, not
-    only the usual worksheet paths, since the workbook may name its sheets anywhere."""
+    reading a part never yields more than it declares. Every part is looked at, whatever
+    its name, since the workbook may name its sheets anything."""
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             parts = archive.infolist()
@@ -100,9 +108,8 @@ def check_size(data: bytes) -> None:
                 raise _too_large(f"the workbook unpacks to {unpacked // (1024 * 1024)} MB")
             built = 0
             for info in parts:
-                if info.filename.endswith(".xml"):
-                    with archive.open(info) as part:
-                        built += _scan_sheet(part, info.filename)
+                with archive.open(info) as part:
+                    built += _scan_sheet(part, info.filename)
                     if built > MAX_STORED_CELLS:
                         raise _too_large(f"the workbook holds more than {MAX_STORED_CELLS:,} cells")
     except WorkbookTooLarge:

@@ -84,6 +84,32 @@ def test_cells_are_counted_however_the_xml_spells_them(monkeypatch: pytest.Monke
         sheets.check_size(spaced)
 
 
+def test_a_worksheet_is_found_whatever_its_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(_workbook())) as source, zipfile.ZipFile(out, "w") as target:
+        for info in source.infolist():
+            name = info.filename.replace("sheet1.xml", "sheet1.XML")
+            target.writestr(name, source.read(info).replace(b"sheet1.xml", b"sheet1.XML"))
+    monkeypatch.setattr(sheets, "MAX_STORED_CELLS", 5)
+    with pytest.raises(sheets.WorkbookTooLarge):
+        sheets.check_size(out.getvalue())
+
+
+def test_cell_references_outside_worksheets_are_not_counted() -> None:
+    # A calculation chain lists cells of every sheet; it builds nothing and spans nothing.
+    chain = b'<calcChain xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+    chain += b'<c r="XFD1" i="1"/><c r="A1048576" i="2"/></calcChain>'
+    with_chain = io.BytesIO()
+    with (
+        zipfile.ZipFile(io.BytesIO(_workbook())) as source,
+        zipfile.ZipFile(with_chain, "w") as target,
+    ):
+        for info in source.infolist():
+            target.writestr(info, source.read(info))
+        target.writestr("xl/calcChain.xml", chain)
+    sheets.check_size(with_chain.getvalue())
+
+
 def test_a_tiny_workbook_with_one_cell_far_out_is_refused() -> None:
     from openpyxl import Workbook
 
