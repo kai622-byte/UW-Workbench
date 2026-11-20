@@ -21,6 +21,23 @@ import { attentionMark, runMark } from "@/lib/status";
 
 import { numeric, type PanelProps } from "./shared";
 
+// What each measure is called on screen (exposure research 6.1, our own words).
+const MEASURE_WORDS: Record<string, string> = {
+  payroll: "Payroll",
+  sales: "Sales",
+  area: "Area (sq ft)",
+  subcontracted_cost: "Subcontracted cost",
+  admissions: "Admissions",
+  units: "Living units",
+  each: "Each",
+  operating_expenditures: "Operating expenditures",
+  employees: "Employees",
+  drivers: "Drivers",
+  cost_of_hire: "Cost of hire",
+  miles: "Miles",
+  power_units: "Power units",
+  insured_value: "Insured value",
+};
 // The measures counted in money (exposure research 6.1); the rest are areas and counts.
 const MONEY_MEASURES = new Set([
   "payroll",
@@ -133,7 +150,7 @@ export function ExposuresPanel({ submission }: PanelProps) {
               <TableCell>
                 {exposure.measure === "each" && exposure.unit_label
                   ? exposure.unit_label
-                  : label(exposure.measure)}
+                  : (MEASURE_WORDS[exposure.measure] ?? label(exposure.measure))}
               </TableCell>
               <TableCell className={numeric}>
                 {exposure.amount === null ? (
