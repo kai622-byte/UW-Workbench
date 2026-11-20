@@ -1,0 +1,62 @@
+{
+  "format": 1,
+  "kind": "fitted",
+  "name": "Synthetic placeholder likelihood to bind",
+  "description": "SYNTHETIC PLACEHOLDER. A logistic model of whether a quoted submission binds, written at home only to prove that a fitted model can be loaded, approved and scored from (depth contract DP15). The synthetic closed history binds its quotes at random, so a fit on it finds no effect of any input (likelihood ratio 1.0 on 5 degrees of freedom): every coefficient here was chosen by hand as a plausible direction and size, and only the intercept was set from the history, so that the mean prediction over it equals its share bound. It says nothing about any real book. The model to use is fitted at work, on real outcomes. No premium, rate or price is read or produced.",
+  "target": {"event": "bound", "among": "quoted"},
+  "fitted_on": {
+    "synthetic": true,
+    "outcomes": 131,
+    "bound": 54,
+    "from": "2024-01-29",
+    "to": "2026-09-23",
+    "source": "uw_synth 0.6.0 closed history, seed 20261114, as of 2026-11-16",
+    "method": "Coefficients chosen by hand; intercept calibrated so the mean prediction equals the share bound (54 of 131)."
+  },
+  "hit_ratio": {"window_months": 24, "k": 10},
+  "intercept": -0.36,
+  "inputs": [
+    {
+      "name": "broker_hit_ratio_vs_book",
+      "encoding": "linear",
+      "clamp": [-20, 20],
+      "coefficient": 0.025
+    },
+    {
+      "name": "office_hit_ratio_vs_book",
+      "encoding": "linear",
+      "clamp": [-20, 20],
+      "coefficient": 0.015
+    },
+    {
+      "name": "days_to_effective_date",
+      "encoding": "bands",
+      "bands": [
+        {"from": null, "below": 15, "coefficient": -0.35},
+        {"from": 15, "below": 30, "coefficient": -0.10},
+        {"from": 30, "below": 60, "coefficient": 0},
+        {"from": 60, "below": 90, "coefficient": -0.10},
+        {"from": 90, "below": null, "coefficient": -0.30}
+      ]
+    },
+    {
+      "name": "is_renewal",
+      "encoding": "categorical",
+      "reference": "no",
+      "levels": {"yes": 0.60}
+    },
+    {
+      "name": "line_count",
+      "encoding": "linear",
+      "clamp": [1, 4],
+      "center": 1,
+      "coefficient": 0.10
+    },
+    {
+      "name": "broker_kind",
+      "encoding": "categorical",
+      "reference": "retailer",
+      "levels": {"wholesaler": -0.20}
+    }
+  ]
+}

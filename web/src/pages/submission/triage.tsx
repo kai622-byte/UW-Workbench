@@ -15,10 +15,15 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FeedbackControl } from "@/components/ui/feedback";
 import { Input } from "@/components/ui/input";
 import { Marked, Notice, Working } from "@/components/ui/marks";
+import { NativeSelect } from "@/components/ui/native-select";
 import {
   api,
   type Enterable,
+  type GroupRecord,
+  type Line,
   type LineTier,
+  type ModelPart,
+  type PlaybookFlag,
   type Reason,
   type RuleApplied,
   type ScoreState,
@@ -97,6 +102,7 @@ export function reasonAnchor(link: string | null): string | null {
   if (kind === "rule" && target) return `rule-${target}`;
   if (kind === "profitability" && target) return `line-${target}`;
   if (kind === "broker") return "likelihood";
+  if (kind === "playbook" && target) return `playbook-${target}`;
   if (kind === "missing") return "missing";
   return null;
 }
@@ -274,6 +280,245 @@ function Decisions({ submission: s, can, onChanged }: PanelProps) {
           {act.error.message}
         </Notice>
       )}
+    </div>
+  );
+}
+
+// -- dropping a line (DP10) -----------------------------------------------------------------
+
+/** Lines a person dropped, each with its reason and a way back; and the form to drop one. */
+function DroppedLines({ submission: s, can, onChanged, triage: t }: PanelProps & { triage: Triage }) {
+  const queryClient = useQueryClient();
+  const [line, setLine] = useState("");
+  const [open, setOpen] = useState(false);
+  const done = () => {
+    setOpen(false);
+    setLine("");
+    void queryClient.invalidateQueries({ queryKey: ["triage", s.id] });
+    void queryClient.invalidateQueries({ queryKey: ["submission", s.id] });
+    onChanged();
+  };
+  const drop = useMutation({
+    mutationFn: (reason: string) => api.dropLine(s.id, line as Line, reason),
+    onSuccess: done,
+  });
+  const restore = useMutation({ mutationFn: (which: Line) => api.restoreLine(s.id, which), onSuccess: done });
+  const remaining = t.lines.map((l) => l.line);
+  if (t.dropped.length === 0 && !can("drop_line")) return null;
+  return (
+    <div className="space-y-2" aria-label="Dropped lines" role="group">
+      {t.dropped.length > 0 && (
+        <ul className="space-y-1">
+          {t.dropped.map((d) => (
+            <li key={d.line} className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <span>
+                {d.label}: <span className="text-muted-foreground">dropped</span>
+              </span>
+              <span className="text-muted-foreground">
+                {d.reason}
+                {d.user && ` · ${d.user}`}
+                {d.at && `, ${formatDateTime(d.at)}`}
+              </span>
+              <span className="text-xs text-faint">Not in the tier, the score or what is missing.</span>
+              {can("restore_line") && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={restore.isPending}
+                  onClick={() => restore.mutate(d.line)}
+                >
+                  Restore {d.label.toLowerCase()}
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {can("drop_line") && !open && (
+        <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+          Drop a line…
+        </Button>
+      )}
+      {open && (
+        <div className="space-y-2 animate-enter">
+          <label className="block w-64 text-xs">
+            <span className="mb-1 block text-faint">Line to drop</span>
+            <NativeSelect value={line} onChange={(event) => setLine(event.target.value)} aria-label="Line to drop">
+              <option value="">Choose a line</option>
+              {remaining.map((l) => (
+                <option key={l} value={l}>
+                  {t.lines.find((x) => x.line === l)?.label ?? l}
+                </option>
+              ))}
+            </NativeSelect>
+          </label>
+          {line && (
+            <ReasonForm
+              label="Reason for dropping the line"
+              confirm="Drop the line"
+              pending={drop.isPending}
+              onSubmit={(reason) => drop.mutate(reason)}
+              onCancel={() => setOpen(false)}
+            />
+          )}
+          {!line && (
+            <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+          )}
+        </div>
+      )}
+      {(drop.error ?? restore.error) && (
+        <Notice kind="failed" role="alert">
+          {(drop.error ?? restore.error)?.message}
+        </Notice>
+      )}
+    </div>
+  );
+}
+
+const LEVEL_WORDS: Record<string, string> = {
+  low: "Low",
+  below_average: "Below average",
+  average: "Average",
+  above_average: "Above average",
+  high: "High",
+};
+
+const percent = (value: string | null) => (value === null ? "unknown" : `${Math.round(Number(value) * 100)}%`);
+
+/** The broker's, the office's and the industry type's records, each with its counts. */
+export function RecordsTable({ records, caption }: { records: GroupRecord[]; caption?: string }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-left">
+        {caption && <caption className="sr-only">{caption}</caption>}
+        <thead className="text-xs text-faint">
+          <tr className="border-b">
+            <th className="py-1.5 pr-3 font-normal">By</th>
+            <th className="py-1.5 pr-3 font-normal">Name</th>
+            <th className="py-1.5 pr-3 font-normal">Bound of quoted</th>
+            <th className="py-1.5 pr-3 font-normal">Ratio</th>
+            <th className="py-1.5 pr-3 font-normal">Adjusted</th>
+            <th className="py-1.5 font-normal">Level</th>
+          </tr>
+        </thead>
+        <tbody>
+          {records.map((r, index) => (
+            <tr key={`${r.by}-${r.key ?? r.name ?? index}`} className="border-b last:border-0">
+              <td className="py-1.5 pr-3 text-muted-foreground">{r.label}</td>
+              <td className="py-1.5 pr-3">{r.name ?? <span className="text-faint">unknown</span>}</td>
+              <td className="py-1.5 pr-3 tabular-nums">
+                {r.unknown && !r.quotes ? <span className="text-faint">unknown</span> : `${r.binds} of ${r.quotes}`}
+              </td>
+              <td className="py-1.5 pr-3 tabular-nums">{percent(r.ratio)}</td>
+              <td className="py-1.5 pr-3 tabular-nums">{percent(r.adjusted_ratio)}</td>
+              <td className="py-1.5">
+                {r.level ? LEVEL_WORDS[r.level] : <span className="text-faint">Not enough history</span>}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** The playbook passages the score read: each counted once, saying whether a person
+ * confirmed what a model spotted; dismissed flags and quotes not found move nothing. */
+function PlaybookFlags({ flags, version }: { flags: PlaybookFlag[]; version: number | null }) {
+  if (flags.length === 0) return null;
+  return (
+    <div className="space-y-1" id="playbook">
+      <p className="text-xs text-faint">The playbook{version ? ` (version ${version})` : ""}: counted once per passage</p>
+      <ul className="space-y-2">
+        {flags.map((f) => (
+          <li key={f.key} id={f.passage ? `playbook-${f.passage.id}` : undefined}>
+            {f.counted ? (
+              <Marked kind={TIER_MARK.caution}>
+                Playbook flag: {f.statement}{" "}
+                <span className="tabular-nums text-muted-foreground">({f.points} points)</span>
+              </Marked>
+            ) : (
+              <span className="text-muted-foreground">{f.statement || "A flag"}</span>
+            )}
+            <span className="block text-xs text-faint">
+              {f.passage_words} · {f.confirmation}
+              {f.spotted.length > 0 &&
+                ` · ${plural(f.spotted.length, "flag")} spotted: ` +
+                  f.spotted
+                    .map((x) =>
+                      x.status === "dismissed"
+                        ? "dismissed"
+                        : x.evidence === "not_found"
+                          ? "source not found"
+                          : x.status === "confirmed"
+                            ? `confirmed${x.confirmed_by ? ` by ${x.confirmed_by}` : ""}`
+                            : "not yet confirmed",
+                    )
+                    .join(", ")}
+              {f.rules.length > 0 && ` · from ${plural(f.rules.length, "rule")}: ${f.rules.map((r) => r.name).join(", ")}`}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** The likelihood model's part: each input with its value and what it did, or why the
+ * model could not be evaluated. Worded by code. */
+function ModelInputs({ model }: { model: ModelPart }) {
+  const synthetic = model.synthetic ? ", fitted on synthetic outcomes" : "";
+  if (!model.evaluated) {
+    return (
+      <div className="space-y-1">
+        <p className="text-muted-foreground">
+          The likelihood model (version {model.number}
+          {synthetic}) could not be evaluated, so the broker&apos;s adjusted ratio stands. Missing:
+        </p>
+        <ul className="list-inside list-disc text-muted-foreground">
+          {(model.missing ?? []).map((m) => (
+            <li key={m.name}>
+              {m.label}: {m.why}
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-1">
+      <p className="text-xs text-faint">
+        Likelihood model version {model.number}
+        {synthetic}: {Math.round(Number(model.probability) * 100)}% against a book average of{" "}
+        {Math.round(Number(model.book_average) * 100)}%, factor {wholeScore(model.factor ?? null)}
+        {model.capped && ` (held from ${wholeScore(model.factor_before_cap ?? null)})`}
+      </p>
+      <table className="w-full text-left">
+        <caption className="sr-only">The likelihood model's inputs</caption>
+        <thead className="text-xs text-faint">
+          <tr className="border-b">
+            <th className="py-1.5 pr-3 font-normal">Input</th>
+            <th className="py-1.5 pr-3 font-normal">Value</th>
+            <th className="py-1.5 pr-3 font-normal">Used as</th>
+            <th className="py-1.5 font-normal">Effect</th>
+          </tr>
+        </thead>
+        <tbody>
+          {model.inputs.map((i) => (
+            <tr key={i.name} className="border-b last:border-0">
+              <td className="py-1.5 pr-3">{i.label}</td>
+              <td className="py-1.5 pr-3 tabular-nums">{i.value === null ? "unknown" : String(i.value)}</td>
+              <td className="py-1.5 pr-3 tabular-nums">{i.used ?? "-"}</td>
+              <td className="py-1.5 tabular-nums text-muted-foreground">
+                {i.direction === "raises" ? "raises" : i.direction === "lowers" ? "lowers" : "no effect"}
+                {i.term && i.direction !== "none" ? ` (${i.term})` : ""}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -480,6 +725,8 @@ export function TriagePanel(props: PanelProps) {
           <span className="text-muted-foreground">
             {score.state === "scored" ? "scored" : "triaged"} under appetite guide v{t.appetite_version} and score
             settings v{t.settings_version}
+            {t.playbook_version !== null && `, playbook v${t.playbook_version}`}
+            {t.likelihood?.model?.evaluated && `, likelihood model v${t.likelihood.model.number}`}
             {(!t.appetite_is_current || !t.settings_is_current) && (
               <span className="text-faint"> (newer versions are approved: re-score to use them)</span>
             )}
@@ -497,6 +744,12 @@ export function TriagePanel(props: PanelProps) {
             A rule that could suggest a decline cannot be evaluated until{" "}
             {t.missing.map((m) => firstLower(m.label)).join(", ") || "the missing values"} arrive. It is not ranked
             until then, or until a manager sends it on with a reason.
+          </p>
+        )}
+        {t.assigned_by && s.assigned_underwriter && (
+          <p className="text-muted-foreground">
+            Assigned to {s.assigned_underwriter.name} by assignment rule {t.assigned_by.rule_ordinal}
+            {t.assigned_by.rule && <span className="text-faint"> ({t.assigned_by.rule})</span>}
           </p>
         )}
         <Decisions {...props} />
@@ -536,6 +789,8 @@ export function TriagePanel(props: PanelProps) {
               </tbody>
             </table>
           </div>
+          <DroppedLines {...props} triage={t} />
+          <PlaybookFlags flags={t.playbook_flags} version={t.playbook_version} />
           {t.submission_rules.length > 0 && (
             <div className="space-y-1">
               <p className="text-xs text-faint">The submission as a whole</p>
@@ -576,6 +831,15 @@ export function TriagePanel(props: PanelProps) {
                   : `${t.likelihood.days_to_effective_date} days from receipt to the effective date`}
                 <span className="block text-xs text-faint">Shown as context; not part of the score.</span>
               </p>
+              {t.likelihood.model && <ModelInputs model={t.likelihood.model} />}
+              {t.likelihood.records.length > 0 && (
+                <div className="space-y-1 pt-2">
+                  <p className="text-xs text-faint">
+                    Hit ratio by broker, office and industry type. The score reads the broker's.
+                  </p>
+                  <RecordsTable records={t.likelihood.records} caption="Hit ratio by broker, office and industry type" />
+                </div>
+              )}
             </div>
           ) : (
             <p className="text-faint">unknown</p>

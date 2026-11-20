@@ -43,6 +43,8 @@ function row(n: number, overrides: Partial<SubmissionListItem> = {}): Submission
     waiting_on_broker_since: null,
     waiting_reason: null,
     is_renewal: false,
+    sic_code: null,
+    office: null,
     industry_type: null,
     industry_missing: "no_appetite_version",
     score: null,
@@ -60,6 +62,7 @@ const filters: QueueFilters = {
   ],
   lines: ["property", "general_liability"],
   brokers: [{ id: "b1", name: "Aldergate Risk Partners" }],
+  offices: [],
   underwriters: [{ id: "u1", name: "Priya Venkataraman", title: null }],
 };
 
@@ -163,8 +166,8 @@ describe("WorkQueuePage", () => {
 
     const headers = screen.getAllByRole("columnheader").map((h) => h.textContent);
     expect(headers).toEqual([
-      "Score", "Tier", "Insured", "Broker", "Lines", "Industry type", "Effective", "Stage",
-      "Assigned to", "Time in stage",
+      "Score", "Tier", "Insured", "Broker", "Office", "Lines", "Industry type", "SIC code",
+      "Effective", "Stage", "Assigned to", "Time in stage",
     ]); // prettier-ignore
 
     const first = within(screen.getAllByRole("row")[1]!);

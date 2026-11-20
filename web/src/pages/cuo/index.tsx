@@ -15,11 +15,15 @@ import { cn } from "@/lib/utils";
 import { FeedbackPanel } from "@/pages/Feedback";
 import { SuggestionsPanel } from "@/pages/Suggestions";
 
+import { AssignmentRulesPanel } from "./assignment";
+import { AssistantPanel } from "./assistant";
 import { EndorsementRulesPanel } from "./endorsements";
 import { AddedFieldsPanel } from "./fields";
 import { GuidePanel } from "./guide";
+import { LikelihoodPanel } from "./likelihood";
 import { PlaybookPanel } from "./playbook";
 import { ProfitabilityPanel } from "./profitability";
+import { ReplayPanel } from "./replay";
 import { RulesPanel } from "./rules";
 import { ScoreSettingsPanel } from "./score";
 import { TargetsPanel } from "./targets";
@@ -41,6 +45,10 @@ export const CUO_PANELS: CuoPanel[] = [
   { key: "profitability", label: "Profitability table", render: () => <ProfitabilityPanel /> },
   { key: "endorsements", label: "Endorsement rules", render: () => <EndorsementRulesPanel /> },
   { key: "targets", label: "Portfolio targets", render: () => <TargetsPanel /> },
+  { key: "assignment", label: "Assignment rules", render: () => <AssignmentRulesPanel /> },
+  { key: "likelihood", label: "Likelihood to bind", render: () => <LikelihoodPanel /> },
+  { key: "replays", label: "Replays", render: () => <ReplayPanel /> },
+  { key: "assistant", label: "Design assistant", render: () => <AssistantPanel /> },
   { key: "feedback", label: "Feedback", render: () => <FeedbackPanel /> },
   { key: "suggestions", label: "Suggestions", render: () => <SuggestionsPanel />, permission: "suggestion:read" },
 ];

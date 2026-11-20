@@ -134,6 +134,7 @@ NOT_ACTIONS = {
     "rules.xlsx", "submission.effective_date",
     "submission.id", "submission.lines", "submission.prior_carrier", "suggestion.restate",
     "playbook.draft", "playbook.spot",  # model tasks (m5h-playbook)
+    "triage.assistant",
 }  # fmt: skip
 
 

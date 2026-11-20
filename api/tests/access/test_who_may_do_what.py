@@ -248,14 +248,18 @@ def test_allowed_actions_match_the_rows(
         # A role that reads no submission (the technical lead) is offered nothing.
         assert client.get("/api/submissions", headers=headers).status_code == 403
         return
+    # Submissions assigned to the person signed in are left out: "Assign to me" is
+    # refused on those alone. Assignment rules (m5c-triage) assign the triaged book.
+    me = client.get("/api/me", headers=headers).json()["id"]
     items = [
         item
         for tab in ("arriving", "to_work", "in_review", "waiting", "ready_for_rating")
         for item in client.get(
             "/api/submissions",
             headers=headers,
-            params={"unassigned": True, "tab": tab, "page_size": 200},
+            params={"tab": tab, "page_size": 200},
         ).json()["items"]
+        if (item["assigned_underwriter"] or {}).get("id") != me
     ]
     # An action is offered only in its stage and state (a clearance flag open, a score
     # that needs information, say), so what is offered is gathered across the arriving

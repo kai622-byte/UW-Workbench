@@ -17,6 +17,9 @@
 - `playbook-flags.xlsx`: what each playbook passage should become (a rule that flags or
   comments, a "look for", or a note), written by `derive.py` from the playbook and its
   answer key `playbook_key.py`, which the owner confirms; never edited by hand.
+- `likelihood-model.json`: a placeholder likelihood model in the workbench's file format,
+  labelled synthetic, with coefficients set by hand (the synthetic history holds no signal
+  to fit); the model to use is fitted at work (depth contract DP15).
 """
 
 from __future__ import annotations
@@ -33,6 +36,7 @@ APPETITE_GUIDE_PDF = HERE / "appetite-guide.pdf"
 PROFITABILITY_TABLE = HERE / "profitability-table.csv"
 PLAYBOOK = HERE / "playbook.xlsx"
 PLAYBOOK_FLAGS = HERE / "playbook-flags.xlsx"
+LIKELIHOOD_MODEL = HERE / "likelihood-model.json"
 
 
 def industry_key(name: str) -> str:

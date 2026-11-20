@@ -14,13 +14,14 @@ import uuid
 from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
+from typing import Any
 
 from sqlalchemy import and_, exists, func, select
 from sqlalchemy.orm import Session, aliased
 
 from app import clock
 from app.enums import OutcomeKind, OutcomeSource
-from app.models import Outcome, Submission
+from app.models import Insured, Outcome, Producer, SicMapping, Submission
 from app.triage import settings as score_settings
 
 LEVELS = ("low", "below_average", "average", "above_average", "high")
@@ -66,9 +67,9 @@ class HitRatio:
     level: str | None
 
 
-def window(as_of: date) -> tuple[date, date]:
-    """The 24 months before `as_of`, as (first day, last day)."""
-    months = score_settings.HIT_RATIO_MONTHS
+def window(as_of: date, months: int | None = None) -> tuple[date, date]:
+    """The 24 months (or `months`) before `as_of`, as (first day, last day)."""
+    months = months or score_settings.HIT_RATIO_MONTHS
     year, month = divmod(as_of.year * 12 + as_of.month - 1 - months, 12)
     try:
         start = as_of.replace(year=year, month=month + 1)
@@ -77,7 +78,50 @@ def window(as_of: date) -> tuple[date, date]:
     return start, as_of
 
 
-def _quoted(organisation_id: uuid.UUID, since: date, until: date):  # type: ignore[no-untyped-def]
+# What a record can be grouped by: the broker (section 9b, what the score reads), the
+# broker's office and the industry type (m5c-triage, shown with their own counts).
+GROUPS = ("broker", "office", "industry_type")
+
+
+def _key(organisation_id: uuid.UUID, by: str, version_id: uuid.UUID | None):  # type: ignore[no-untyped-def]
+    if by == "broker":
+        return Submission.broker_id
+    if by == "office":
+        # The closed history names the producer, whose office stands for the submission's.
+        producer_office = (
+            select(Producer.office_id)
+            .where(
+                Producer.id == Submission.producer_id,
+                Producer.organisation_id == organisation_id,
+            )
+            .correlate(Submission)
+            .scalar_subquery()
+        )
+        return func.coalesce(Submission.office_id, producer_office)
+    if by == "industry_type":
+        return (
+            select(SicMapping.industry_type_key)
+            .join(Insured, Insured.sic_code == SicMapping.sic_code)
+            .where(
+                Insured.id == Submission.insured_id,
+                SicMapping.version_id == version_id,
+                SicMapping.organisation_id == organisation_id,
+            )
+            .correlate(Submission)
+            .limit(1)
+            .scalar_subquery()
+        )
+    raise ValueError(f"Unknown grouping {by}")
+
+
+def _quoted(  # type: ignore[no-untyped-def]
+    organisation_id: uuid.UUID,
+    since: date,
+    until: date,
+    by: str = "broker",
+    version_id: uuid.UUID | None = None,
+):
+    key = _key(organisation_id, by, version_id).label("key")
     bound = aliased(Outcome)
     is_bound = exists(
         select(bound.id).where(
@@ -89,7 +133,7 @@ def _quoted(organisation_id: uuid.UUID, since: date, until: date):  # type: igno
     )
     return (
         select(
-            Submission.broker_id,
+            key,
             func.count().label("quotes"),
             func.count().filter(is_bound).label("binds"),
             func.count()
@@ -104,7 +148,7 @@ def _quoted(organisation_id: uuid.UUID, since: date, until: date):  # type: igno
             Outcome.kind == OutcomeKind.QUOTED,
             and_(Outcome.occurred_on >= since, Outcome.occurred_on <= until),
         )
-        .group_by(Submission.broker_id)
+        .group_by(key)
     )
 
 
@@ -114,9 +158,68 @@ def counts_by_broker(
     """Every broker's binds and quotes in the window before `as_of`."""
     since, until = window(as_of)
     return {
-        row.broker_id: Counts(int(row.binds), int(row.quotes), int(row.synthetic))
+        row.key: Counts(int(row.binds), int(row.quotes), int(row.synthetic))
         for row in db.execute(_quoted(organisation_id, since, until))
     }
+
+
+def counts_by(
+    db: Session,
+    organisation_id: uuid.UUID,
+    as_of: date,
+    by: str,
+    version_id: uuid.UUID | None = None,
+    months: int | None = None,
+) -> dict[Any, Counts]:
+    """Binds and quotes in the window before `as_of`, grouped by broker, office or
+    industry type (under the appetite version `version_id`). Quotes with no office or no
+    industry type are grouped under None, and still count in the book."""
+    since, until = window(as_of, months)
+    return {
+        row.key: Counts(int(row.binds), int(row.quotes), int(row.synthetic))
+        for row in db.execute(_quoted(organisation_id, since, until, by, version_id))
+    }
+
+
+@dataclass(frozen=True)
+class GroupRecord:
+    """One office's or industry type's record, worked out as section 9b works out a
+    broker's: the adjusted ratio, and "not enough history" below the minimum."""
+
+    key: Any
+    binds: int
+    quotes: int
+    ratio: Decimal | None
+    adjusted_ratio: Decimal | None
+    enough_history: bool
+    factor: Decimal | None
+    level: str | None
+
+
+def record_of(
+    key: Any, counts: Counts, book_counts: Counts, k: Decimal, min_quotes: int
+) -> GroupRecord:
+    """A group's record against the book, with k and the minimum of the score settings."""
+    average = book_counts.ratio
+    adjusted = None
+    if average is not None and counts.quotes + k > 0:
+        adjusted = (Decimal(counts.binds) + k * average) / (Decimal(counts.quotes) + k)
+    enough = counts.quotes >= min_quotes and adjusted is not None and average is not None
+    value = (
+        factor(adjusted, average)
+        if enough and adjusted is not None and average is not None
+        else None
+    )
+    return GroupRecord(
+        key=key,
+        binds=counts.binds,
+        quotes=counts.quotes,
+        ratio=counts.ratio,
+        adjusted_ratio=adjusted,
+        enough_history=enough,
+        factor=value,
+        level=level(value),
+    )
 
 
 def book(db: Session, organisation_id: uuid.UUID, as_of: date) -> Counts:

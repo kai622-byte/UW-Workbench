@@ -113,6 +113,35 @@ export interface Enterable {
   value: string | null;
 }
 
+/** A broker's, office's or industry type's hit ratio, with its own counts. */
+export interface GroupRecord {
+  by: "broker" | "office" | "industry_type";
+  label: string;
+  key?: string | null;
+  name: string | null;
+  binds: number;
+  quotes: number;
+  ratio: string | null;
+  adjusted_ratio: string | null;
+  enough_history: boolean;
+  level: HitRatio["level"];
+  /** The submission has no office or industry type to look up. */
+  unknown: boolean;
+}
+
+export interface HitRatios {
+  by: GroupRecord["by"];
+  items: GroupRecord[];
+  book_binds: number;
+  book_quotes: number;
+  book_average: string | null;
+  book_synthetic: number;
+  min_quotes: number;
+  k: string;
+  since: string;
+  until: string;
+}
+
 export interface Likelihood {
   level: HitRatio["level"];
   level_words: string;
@@ -122,6 +151,78 @@ export interface Likelihood {
   until: string;
   days_to_effective_date: number | null;
   hit_ratio: HitRatio;
+  records: GroupRecord[];
+  /** The likelihood model the score used or tried, with each input and its value. */
+  model: ModelPart | null;
+}
+
+export interface ModelInput {
+  name: string;
+  label: string;
+  value: number | string | null;
+  used?: string;
+  term?: string;
+  direction?: "raises" | "lowers" | "none";
+  behind?: Record<string, unknown>;
+}
+
+export interface ModelPart {
+  version_id: string;
+  number: number;
+  name: string;
+  description: string;
+  fitted_on: FittedOn;
+  synthetic: boolean;
+  evaluated: boolean;
+  inputs: ModelInput[];
+  missing?: { name: string; label: string; why: string }[];
+  probability?: string;
+  book_average?: string;
+  factor_before_cap?: string;
+  factor?: string;
+  capped?: boolean;
+}
+
+export interface FittedOn {
+  synthetic: boolean;
+  outcomes: number;
+  bound: number;
+  from: string;
+  to: string;
+  source: string;
+  method?: string;
+}
+
+/** A playbook passage the score counted, or listed as moving nothing. */
+export interface PlaybookFlag {
+  key: string;
+  passage: { id: string; locator: string | null; text: string } | null;
+  passage_words: string;
+  statement: string;
+  confirmation: string;
+  counted: boolean;
+  points: string | null;
+  rules: { rule_id: string; name: string; message: string; subjects: string[] }[];
+  spotted: {
+    id: string;
+    statement: string;
+    quote: string;
+    page: number | null;
+    status: "recorded" | "confirmed" | "dismissed";
+    evidence: string;
+    counts: boolean;
+    confirmed_by: string | null;
+    reason: string | null;
+  }[];
+}
+
+/** A line a person dropped: on the file, out of the tier, the score and the missing list. */
+export interface DroppedLine {
+  line: Line;
+  label: string;
+  reason: string;
+  user: string | null;
+  at: string | null;
 }
 
 export interface EarlierScore {
@@ -157,6 +258,158 @@ export interface Triage {
   profitability_synthetic: boolean | null;
   my_feedback: Verdict | null;
   earlier: EarlierScore[];
+  dropped: DroppedLine[];
+  /** The assignment rule that assigned the current underwriter, when one did. */
+  assigned_by: { rule_ordinal: number | null; rule: string | null; at: string } | null;
+  playbook_version: number | null;
+  playbook_flags: PlaybookFlag[];
+}
+
+// -- the likelihood model, replays and the calibration memo -----------------------------------
+
+export interface ModelVersion {
+  version: Version;
+  name: string;
+  description: string;
+  fitted_on: FittedOn;
+  synthetic: boolean;
+  intercept: string;
+  inputs: { name: string; label: string; words: string }[];
+  hit_ratio: { window_months: number; k: number } | null;
+  filename: string | null;
+  sha256: string | null;
+  blockers: string[];
+}
+
+export interface LikelihoodModels {
+  current: ModelVersion | null;
+  waiting: ModelVersion | null;
+  earlier: Version[];
+  can_edit: boolean;
+}
+
+export interface ReplayVersion {
+  kind: "appetite_rules" | "playbook" | "score_settings" | "bind_model";
+  kind_words: string;
+  id: string;
+  number: number;
+  status: string;
+}
+
+export interface ReplayRun {
+  id: string;
+  scope: "open_book" | "closed_history";
+  status: "running" | "done" | "failed";
+  ran_at: string;
+  requested_by: UserSummary | null;
+  versions: ReplayVersion[];
+  counts: {
+    submissions?: number;
+    tier_changed?: number;
+    state_changed?: number;
+    moved_up?: number;
+    moved_down?: number;
+    tiers?: { current: Record<string, number>; replayed: Record<string, number> };
+    outcomes_by_tier?: Record<"current" | "replayed", Record<string, { quoted: number; bound: number }>>;
+  };
+}
+
+export interface Replays {
+  runs: ReplayRun[];
+  replayable: ReplayVersion[];
+  can_run: boolean;
+}
+
+export interface ReplayRow {
+  submission_id: string;
+  reference: string;
+  insured: string;
+  state: ScoreState;
+  value: string | null;
+  tier: Tier;
+  rank: number;
+  current_state: ScoreState;
+  current_value: string | null;
+  current_tier: Tier;
+  current_rank: number;
+  outcome: string | null;
+}
+
+export interface ReplayPage {
+  run: ReplayRun;
+  items: ReplayRow[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+export interface CalibrationMemo {
+  for_week: string;
+  written_at: string;
+  sections: {
+    key: string;
+    title: string;
+    rows: { label: string; quoted: number; bound: number; ratio: string | null }[];
+  }[];
+}
+
+// -- the triage design assistant ------------------------------------------------------------
+
+export interface AssistantMessage {
+  id: string;
+  author: "user" | "model";
+  who: string | null;
+  body: string;
+  at: string;
+  files: string[];
+  rules: { id: string; words: string; decision: "undecided" | "confirmed" | "rejected" }[];
+  notes: string[];
+  settings: Record<string, string>;
+  settings_version: number | null;
+  problems: string[];
+  replay: ReplayRun | null;
+}
+
+export interface Assistant {
+  version: Version | null;
+  state: "idle" | "asking" | "replying" | "failed";
+  failure: string | null;
+  messages: AssistantMessage[];
+  blockers: string[];
+  undecided: number;
+  can_start: boolean;
+  can_post: boolean;
+}
+
+// -- assignment rules ---------------------------------------------------------------------
+
+export interface AssignmentRuleInput {
+  line: Line | null;
+  industry_segment: string | null;
+  industry_type_key: string | null;
+  state: string | null;
+  broker_id: string | null;
+  assign_to_user_id: string | null;
+  team: string[] | null;
+  active: boolean;
+}
+
+export interface AssignmentRule extends AssignmentRuleInput {
+  id: string;
+  ordinal: number;
+  /** The rule in plain words, written by code. */
+  words: string;
+  /** How many submissions it has assigned. */
+  assigned: number;
+}
+
+export interface AssignmentRules {
+  rules: AssignmentRule[];
+  underwriters: { id: string; name: string }[];
+  brokers: { id: string; name: string }[];
+  industry_types: IndustryType[];
+  segments: string[];
+  can_manage: boolean;
 }
 
 // -- the CUO view -------------------------------------------------------------------------
@@ -223,6 +476,37 @@ export const triageApi = {
   rescore: (id: string) => post<Triage>(`/submissions/${id}/triage/rescore`),
   enterValue: (id: string, path: string, value: string) =>
     post<Triage>(`/submissions/${id}/values`, { path, value }),
+  dropLine: (id: string, line: Line, reason: string) =>
+    post<Triage>(`/submissions/${id}/triage/drop-line`, { line, reason }),
+  restoreLine: (id: string, line: Line) =>
+    post<Triage>(`/submissions/${id}/triage/restore-line`, { line }),
+  hitRatios: (by: GroupRecord["by"]) => request<HitRatios>(`/triage/hit-ratios${queryString({ by })}`),
+  likelihoodModels: () => request<LikelihoodModels>("/triage/likelihood-models"),
+  loadLikelihoodModel: (file: File) => {
+    const body = new FormData();
+    body.append("file", file);
+    return request<LikelihoodModels>("/triage/likelihood-models", { method: "POST", body });
+  },
+  replays: () => request<Replays>("/triage/replays"),
+  runReplay: (versions: Record<string, string>, scope: ReplayRun["scope"]) =>
+    post<ReplayRun>("/triage/replays", { versions, scope }),
+  replay: (id: string, query: { sort?: string; order?: "asc" | "desc"; changed?: boolean; page?: number; page_size?: number }) =>
+    request<ReplayPage>(`/triage/replays/${id}${queryString(query)}`),
+  calibrationMemo: () => request<CalibrationMemo | null>("/triage/calibration-memo"),
+  assistant: () => request<Assistant>("/triage/assistant"),
+  startAssistant: () => post<Assistant>("/triage/assistant"),
+  writeToAssistant: (text: string, files: File[]) => {
+    const body = new FormData();
+    body.append("text", text);
+    for (const file of files) body.append("files", file);
+    return request<Assistant>("/triage/assistant/messages", { method: "POST", body });
+  },
+  assignmentRules: () => request<AssignmentRules>("/triage/assignment-rules"),
+  saveAssignmentRules: (rules: AssignmentRuleInput[]) =>
+    request<AssignmentRules>("/triage/assignment-rules", {
+      method: "PUT",
+      body: JSON.stringify({ rules }),
+    }),
   rescoreAll: () => post<{ rescored: number }>("/triage/rescore"),
   industryTypes: () => request<{ items: IndustryType[] }>("/triage/industry-types"),
   scoreSettings: () => request<SettingsOverview>("/triage/settings"),

@@ -1,0 +1,275 @@
+"""Triage's unattended work (depth contract section 7), one line each in `app.tick.JOBS`.
+
+- `refresh_stale`: daily, a scored submission whose values changed since its score was
+  worked out (a fact changed while nothing listened) is scored again under the versions
+  it was triaged under.
+- `weekly`: once a week, the appetite replay of the current versions over the open book,
+  and the calibration memo: how tiers and the likelihood level compared with recorded
+  outcomes on the closed history, every figure with its counts.
+
+Both are written by code. Neither changes a point or a weight, moves a stage or declines
+anything. Each adds one line to the brief of the people who keep the configuration.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, date, datetime, timedelta
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.auth.permissions import Permission, has_permission
+from app.enums import ConfigKind, DecisionKind, ReplayScope
+from app.models import (
+    Brief,
+    CalibrationMemo,
+    DecisionBasis,
+    Fact,
+    Organisation,
+    ReplayResult,
+    ReplayRun,
+    Submission,
+    User,
+)
+from app.rules.loader import current_version
+from app.triage import replay, run
+
+LEVEL_WORDS = {
+    "low": "Low",
+    "below_average": "Below average",
+    "average": "Average",
+    "above_average": "Above average",
+    "high": "High",
+    None: "Not enough history",
+}
+TIER_WORDS = {
+    "attractive": "Attractive",
+    "caution": "Caution",
+    "adverse": "Adverse",
+    "none": "No tier",
+}
+
+
+def _monday(day: date) -> date:
+    return day - timedelta(days=day.weekday())
+
+
+def _tell_the_configuration_owners(
+    db: Session, organisation: Organisation, as_of: date, kind: str, text: str
+) -> None:
+    """Add a line to the day's brief of each person who keeps the configuration; the tick
+    writes the briefs first, and a line already there is not added again."""
+    people = db.scalars(
+        select(User).where(User.organisation_id == organisation.id, User.is_active)
+    ).all()
+    for person in people:
+        if not has_permission(person.role_keys, Permission.CONFIG_EDIT):
+            continue
+        brief = db.scalar(select(Brief).where(Brief.user_id == person.id, Brief.for_date == as_of))
+        if brief is None:
+            continue  # no brief that day (a weekend): the memo waits on its panel
+        if any(item.get("kind") == kind for item in brief.items or []):
+            continue
+        brief.items = [*(brief.items or []), {"kind": kind, "text": text, "source": "triage"}]
+    db.flush()
+
+
+# -- daily -----------------------------------------------------------------------------
+
+
+def _stale(db: Session, submission: Submission) -> bool:
+    """Whether a value the current score rested on has changed since."""
+    basis = db.scalar(
+        select(DecisionBasis).where(
+            DecisionBasis.organisation_id == submission.organisation_id,
+            DecisionBasis.submission_id == submission.id,
+            DecisionBasis.decision == DecisionKind.TRIAGE,
+            DecisionBasis.current.is_(True),
+        )
+    )
+    if basis is None:
+        return False
+    now = {
+        (f.subject_type, str(f.subject_id), f.field): f.value
+        for f in db.scalars(select(Fact).where(Fact.submission_id == submission.id))
+    }
+    return any(
+        now.get((r["subject_type"], r["subject_id"], r["field"])) != r["value"] for r in basis.facts
+    )
+
+
+def refresh_stale(db: Session, organisation: Organisation, as_of: date) -> dict[str, Any]:
+    """Score again, under the versions triaged under, each scored submission whose values
+    changed since its score. Safe to run again: a fresh score is no longer stale."""
+    refreshed = 0
+    for submission in db.scalars(
+        select(Submission)
+        .where(
+            Submission.organisation_id == organisation.id,
+            Submission.stage.in_(run.SCORED_STAGES),
+        )
+        .order_by(Submission.reference)
+    ):
+        if _stale(db, submission) and run.rerun_kept(db, submission) is not None:
+            refreshed += 1
+    if refreshed:
+        _tell_the_configuration_owners(
+            db,
+            organisation,
+            as_of,
+            "scores_refreshed",
+            f"{refreshed} score{'' if refreshed == 1 else 's'} worked out again after a value "
+            "changed, under the versions each was triaged under",
+        )
+    return {"refreshed": refreshed}
+
+
+# -- weekly ----------------------------------------------------------------------------
+
+
+def _ratio(bound: int, quoted: int) -> str | None:
+    if not quoted:
+        return None
+    return str((Decimal(bound) / Decimal(quoted)).quantize(Decimal("0.0001"), ROUND_HALF_UP))
+
+
+def _order(words: dict[Any, str], key: Any) -> int:
+    return list(words).index(key) if key in words else len(words)
+
+
+def sections(db: Session, closed: ReplayRun) -> list[dict[str, Any]]:
+    """The memo's figures, from a replay of the current versions over the closed history:
+    for each tier and each likelihood level, quotes and binds, with the submissions."""
+    rows = db.scalars(
+        select(ReplayResult).where(
+            ReplayResult.run_id == closed.id,
+            ReplayResult.organisation_id == closed.organisation_id,
+        )
+    ).all()
+    quoted = [r for r in rows if r.factors.get("outcome") in ("bound", "quoted, not bound")]
+
+    def table(key: Any, words: dict[Any, str]) -> list[dict[str, Any]]:
+        cells: dict[Any, dict[str, Any]] = {}
+        for r in quoted:
+            k = key(r)
+            cell = cells.setdefault(k, {"quoted": 0, "bound": 0, "submissions": []})
+            cell["quoted"] += 1
+            cell["bound"] += r.factors.get("outcome") == "bound"
+            cell["submissions"].append(str(r.submission_id))
+        return [
+            {
+                "label": words.get(k, str(k)),
+                "key": k,
+                "quoted": c["quoted"],
+                "bound": c["bound"],
+                "ratio": _ratio(c["bound"], c["quoted"]),
+                "submissions": c["submissions"],
+            }
+            for k, c in sorted(cells.items(), key=lambda kv: _order(words, kv[0]))
+        ]
+
+    bound = sum(r.factors.get("outcome") == "bound" for r in quoted)
+    return [
+        {
+            "key": "book",
+            "title": "The closed history",
+            "rows": [
+                {
+                    "label": "Quoted",
+                    "key": "all",
+                    "quoted": len(quoted),
+                    "bound": bound,
+                    "ratio": _ratio(bound, len(quoted)),
+                    "submissions": [],
+                }
+            ],
+        },
+        {
+            "key": "tier",
+            "title": "Bound of quoted, by the tier the current versions give",
+            "rows": table(lambda r: str(r.tier), TIER_WORDS),
+        },
+        {
+            "key": "likelihood",
+            "title": "Bound of quoted, by the likelihood to bind the current versions give",
+            "rows": table(lambda r: r.factors.get("level"), LEVEL_WORDS),
+        },
+    ]
+
+
+def weekly(db: Session, organisation: Organisation, as_of: date) -> dict[str, Any]:
+    """Once a week (the first tick of the week): the replay of the current appetite rules
+    over the open book, and the calibration memo. Safe to run again in the same week."""
+    week = _monday(as_of)
+    if db.scalar(
+        select(CalibrationMemo).where(
+            CalibrationMemo.organisation_id == organisation.id, CalibrationMemo.for_week == week
+        )
+    ):
+        return {"memo": 0, "replays": 0}
+    appetite = current_version(db, organisation.id, ConfigKind.APPETITE_RULES)
+    if appetite is None:
+        return {"memo": 0, "replays": 0, "no_appetite_rules": 1}
+    try:
+        open_book = replay.execute(
+            db,
+            replay.start(
+                db,
+                None,
+                organisation.id,
+                {ConfigKind.APPETITE_RULES.value: str(appetite.id)},
+                ReplayScope.OPEN_BOOK,
+            ),
+        )
+        closed = replay.execute(
+            db,
+            replay.start(
+                db,
+                None,
+                organisation.id,
+                {ConfigKind.APPETITE_RULES.value: str(appetite.id)},
+                ReplayScope.CLOSED_HISTORY,
+            ),
+        )
+    except replay.Refused:
+        return {"memo": 0, "replays": 0, "not_ready": 1}
+    memo = CalibrationMemo(
+        organisation_id=organisation.id,
+        for_week=week,
+        sections=[
+            *sections(db, closed),
+            {
+                "key": "replays",
+                "title": "The replays behind it",
+                "open_book_replay_id": str(open_book.id),
+                "closed_history_replay_id": str(closed.id),
+                "rows": [],
+            },
+        ],
+        written_at=datetime.now(UTC),
+    )
+    db.add(memo)
+    db.flush()
+    _tell_the_configuration_owners(
+        db,
+        organisation,
+        as_of,
+        "calibration_memo",
+        f"The calibration memo for the week of {week.isoformat()} is written, with the "
+        f"weekly replay over the open book ({open_book.counts.get('submissions', 0)} "
+        "submissions). It changes no point and no weight.",
+    )
+    return {"memo": 1, "replays": 2}
+
+
+def latest_memo(db: Session, organisation_id: uuid.UUID) -> CalibrationMemo | None:
+    found: CalibrationMemo | None = db.scalar(
+        select(CalibrationMemo)
+        .where(CalibrationMemo.organisation_id == organisation_id)
+        .order_by(CalibrationMemo.for_week.desc())
+        .limit(1)
+    )
+    return found

@@ -18,10 +18,10 @@ from fastapi import (
     status,
 )
 
-from app.auth.deps import DbSession, require
+from app.auth.deps import DbSession, require, require_any
 from app.auth.permissions import Permission
-from app.enums import Line
-from app.models import Broker, ConfigVersion, User
+from app.enums import Line, ReplayScope
+from app.models import Broker, ConfigVersion, ReplayRun, User
 from app.routers.common import (
     conflict,
     get_submission_or_404,
@@ -31,16 +31,29 @@ from app.routers.common import (
 from app.routers.submissions import submission_detail
 from app.rules.versions import NotADraft
 from app.schemas import HitRatioOut, SubmissionDetail
-from app.triage import profitability, run, shapes
+from app.triage import assignment, assistant, memo, profitability, run, shapes
+from app.triage import bind_model as models
+from app.triage import replay as replays
 from app.triage import settings as score_settings
 from app.triage.schemas import (
+    AssignmentRulesIn,
+    AssignmentRulesOut,
+    AssistantOut,
+    CalibrationMemoOut,
     EnterValueIn,
+    HitRatiosOut,
     IndustryTypesOut,
+    LikelihoodModelsOut,
+    LineIn,
     NoteIn,
     ProfitabilityHistoryOut,
     ProfitabilityLoadOut,
     ProfitabilityPage,
     ReasonIn,
+    ReplayIn,
+    ReplayPage,
+    ReplayRunOut,
+    ReplaysOut,
     RescoreAllOut,
     SettingsDraftIn,
     SettingsOverviewOut,
@@ -57,6 +70,7 @@ Rescorer = Annotated[User, Depends(require(Permission.TRIAGE_RESCORE))]
 Reviewer = Annotated[User, Depends(require(Permission.FACT_REVIEW))]
 ConfigReader = Annotated[User, Depends(require(Permission.CONFIG_READ))]
 Editor = Annotated[User, Depends(require(Permission.CONFIG_EDIT))]
+AssignmentManager = Annotated[User, Depends(require(Permission.ASSIGNMENT_MANAGE))]
 
 MAX_FILE_BYTES = 10 * 1024 * 1024
 
@@ -136,6 +150,31 @@ def rescore(db: DbSession, user: Rescorer, submission_id: uuid.UUID) -> TriageOu
     return shapes.triage_out(db, user, submission)
 
 
+@router.post("/submissions/{submission_id}/triage/drop-line")
+def drop_line(db: DbSession, user: Decider, submission_id: uuid.UUID, body: LineIn) -> TriageOut:
+    """Drop one line with a reason (DP10): it stays on the file, marked dropped, and
+    leaves the tier, the score and the missing list. Never the last line."""
+    submission = submission_for(db, user, submission_id, actions.DROP_LINE)
+    try:
+        actions.drop_line(db, submission, user, body.line, body.reason)
+    except actions.Refused as exc:
+        raise conflict(exc) from None
+    db.flush()
+    return shapes.triage_out(db, user, submission)
+
+
+@router.post("/submissions/{submission_id}/triage/restore-line")
+def restore_line(db: DbSession, user: Decider, submission_id: uuid.UUID, body: LineIn) -> TriageOut:
+    """Bring a dropped line back; triage scores it again."""
+    submission = submission_for(db, user, submission_id, actions.RESTORE_LINE)
+    try:
+        actions.restore_line(db, submission, user, body.line)
+    except actions.Refused as exc:
+        raise conflict(exc) from None
+    db.flush()
+    return shapes.triage_out(db, user, submission)
+
+
 @router.post("/submissions/{submission_id}/values")
 def enter_value(
     db: DbSession, user: Reviewer, submission_id: uuid.UUID, body: EnterValueIn
@@ -179,6 +218,40 @@ def broker_hit_ratio(
     return shapes.hit_ratio_out(db, user, broker.id, as_of)
 
 
+@router.get("/triage/hit-ratios", dependencies=[Depends(no_store)])
+def hit_ratios(
+    db: DbSession,
+    user: ConfigReader,
+    by: Literal["broker", "office", "industry_type"] = "broker",
+    as_of: date | None = None,
+) -> HitRatiosOut:
+    """Every broker's, office's or industry type's hit ratio, each with its counts and
+    "not enough history" below the minimum. The score reads the broker's (section 9b)."""
+    return shapes.hit_ratios_out(db, user, by, as_of)
+
+
+# -- assignment rules (DP7) --------------------------------------------------------------
+
+
+@router.get("/triage/assignment-rules", dependencies=[Depends(no_store)])
+def get_assignment_rules(db: DbSession, user: ConfigReader) -> AssignmentRulesOut:
+    """The manager's ordered list, in plain words, with what a rule can name."""
+    return shapes.assignment_rules_out(db, user)
+
+
+@router.put("/triage/assignment-rules")
+def put_assignment_rules(
+    db: DbSession, user: AssignmentManager, body: AssignmentRulesIn
+) -> AssignmentRulesOut:
+    """Keep the list in the order given. Logged; needs no approval."""
+    try:
+        assignment.replace(db, user, [assignment.RuleIn(**r.model_dump()) for r in body.rules])
+    except assignment.Refused as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
+    db.commit()
+    return shapes.assignment_rules_out(db, user)
+
+
 # -- the score settings ------------------------------------------------------------------
 
 
@@ -217,6 +290,136 @@ def edit_settings_draft(
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
     db.commit()
     return shapes.settings_overview(db, user)
+
+
+# -- the likelihood model (D6) ------------------------------------------------------------
+
+
+@router.get("/triage/likelihood-models", dependencies=[Depends(no_store)])
+def likelihood_models(db: DbSession, user: ConfigReader) -> LikelihoodModelsOut:
+    """The approved likelihood model, the version waiting, and earlier ones."""
+    return shapes.likelihood_models_out(db, user)
+
+
+@router.post("/triage/likelihood-models", status_code=status.HTTP_201_CREATED)
+async def load_likelihood_model(
+    db: DbSession, user: Editor, file: Annotated[UploadFile, File()]
+) -> LikelihoodModelsOut:
+    """Load a fitted model file as a draft version. It changes no score until it is
+    submitted and approved through the configuration routes."""
+    raw = await file.read(models.MAX_BYTES + 1)
+    try:
+        models.load(db, user, raw, file.filename or "model.json")
+    except models.ModelRefused as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "; ".join(exc.faults)) from None
+    db.commit()
+    return shapes.likelihood_models_out(db, user)
+
+
+# -- replays ---------------------------------------------------------------------------
+
+
+@router.get("/triage/replays", dependencies=[Depends(no_store)])
+def list_replays(db: DbSession, user: ConfigReader) -> ReplaysOut:
+    """The latest replays, and the versions that can be replayed."""
+    return shapes.replays_out(db, user)
+
+
+@router.post("/triage/replays", status_code=status.HTTP_201_CREATED)
+def run_replay(
+    db: DbSession, user: Editor, scheduler: replays.ReplayScheduler, body: ReplayIn
+) -> ReplayRunOut:
+    """Replay chosen versions over the open book or the closed history. It runs after
+    the answer, is never current and changes no score."""
+    try:
+        run = replays.start(
+            db,
+            user,
+            user.organisation_id,
+            {k: str(v) for k, v in body.versions.items()},
+            ReplayScope(body.scope),
+        )
+    except replays.Refused as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
+    db.commit()  # before the work is scheduled (AGENTS.md)
+    scheduler.replay(run.id)
+    return shapes.replay_run_out(db, run)
+
+
+@router.get("/triage/replays/{run_id}", dependencies=[Depends(no_store)])
+def get_replay(
+    db: DbSession,
+    user: ConfigReader,
+    run_id: uuid.UUID,
+    sort: shapes.ReplaySort = "rank",
+    order: Literal["asc", "desc"] = "asc",
+    changed: bool = False,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> ReplayPage:
+    """A replay's rows: each submission's tier and rank now and replayed."""
+    run = shapes.owned(db, ReplayRun, run_id, user.organisation_id)
+    if run is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such replay")
+    return shapes.replay_page(db, run, sort, order, changed, page, page_size)
+
+
+@router.get("/triage/calibration-memo", dependencies=[Depends(no_store)])
+def calibration_memo(db: DbSession, user: ConfigReader) -> CalibrationMemoOut | None:
+    """The latest weekly calibration memo, written by code; none before the first."""
+    found = memo.latest_memo(db, user.organisation_id)
+    if found is None:
+        return None
+    return CalibrationMemoOut(
+        for_week=found.for_week, written_at=found.written_at, sections=found.sections
+    )
+
+
+# -- the triage design assistant ----------------------------------------------------------
+
+Discussant = Annotated[
+    User, Depends(require_any(Permission.CONFIG_EDIT, Permission.CONFIG_APPROVE))
+]
+
+
+@router.get("/triage/assistant", dependencies=[Depends(no_store)])
+def get_assistant(db: DbSession, user: ConfigReader) -> AssistantOut:
+    """The conversation on the assistant's draft, with what each reply proposed and its
+    replay over the closed history."""
+    return shapes.assistant_out(db, user)
+
+
+@router.post("/triage/assistant", status_code=status.HTTP_201_CREATED)
+def start_assistant(db: DbSession, user: Discussant) -> AssistantOut:
+    """Start a conversation on a draft copied from the approved appetite rules."""
+    try:
+        assistant.start(db, user)
+    except assistant.Refused as exc:
+        raise conflict(exc) from None
+    db.commit()
+    return shapes.assistant_out(db, user)
+
+
+@router.post("/triage/assistant/messages", status_code=status.HTTP_201_CREATED)
+async def post_to_assistant(
+    db: DbSession,
+    user: Discussant,
+    scheduler: assistant.AssistantScheduler,
+    text: Annotated[str, Form(min_length=1, max_length=8000)],
+    files: Annotated[list[UploadFile] | None, File()] = None,
+) -> AssistantOut:
+    """Write to the assistant, with supporting files; it replies after the answer."""
+    version = assistant.current_draft(db, user.organisation_id)
+    if version is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Start a conversation first")
+    read = [(f.filename or "file", await f.read(assistant.MAX_FILE_BYTES + 1)) for f in files or []]
+    try:
+        message = assistant.post(db, user, version, text, read)
+    except assistant.Refused as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
+    db.commit()  # before the reply is scheduled (AGENTS.md)
+    scheduler.reply(version.id, message.id)
+    return shapes.assistant_out(db, user)
 
 
 # -- the profitability table -----------------------------------------------------------------

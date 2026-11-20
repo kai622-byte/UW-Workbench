@@ -227,6 +227,9 @@ class SubmissionListItem(Out):
     waiting_on_broker_since: datetime | None
     waiting_reason: str | None
     is_renewal: bool = False
+    # The insured's SIC code and the broker's office (m5c-triage: the queue's columns).
+    sic_code: str | None = None
+    office: BrokerOfficeOut | None = None
     # The industry type under the current appetite version, or why there is none.
     industry_type: IndustryOut | None = None
     industry_missing: str | None = None
@@ -452,6 +455,8 @@ class QueueFilters(BaseModel):
     lines: list[Line]
     brokers: list[BrokerSummary]
     underwriters: list[UserSummary]
+    # Broker offices with submissions (m5c-triage), named with their broker.
+    offices: list[BrokerOfficeOut] = []
 
 
 class AssignRequest(BaseModel):
