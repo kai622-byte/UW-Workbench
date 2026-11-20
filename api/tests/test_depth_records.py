@@ -46,6 +46,7 @@ from app.models import (
     ClassTable,
     ConfigVersion,
     Exposure,
+    Fact,
     GuideNote,
     IndustryType,
     IngestionDelivery,
@@ -685,3 +686,88 @@ def test_every_rule_field_of_the_catalogue_is_known_to_the_vocabulary(db: Sessio
         "broker_kind",
     ):
         assert key in vocab.fields, key
+
+
+def test_the_insureds_own_name_gets_a_relation_fact(db: Session) -> None:
+    submission = _submission(db, ["general_liability"])
+    _write(db, submission, [("named_insureds[0].name", submission.insured.legal_name)])
+    (named,) = submission.named_insureds
+    relation = db.scalars(
+        select(Fact).where(
+            Fact.subject_type == "named_insured",
+            Fact.subject_id == named.id,
+            Fact.field == "relation",
+        )
+    ).one()
+    assert relation.value == "first_named"
+    assert "first named insured" in relation.flags[0]
+
+
+def test_a_removed_building_leaves_the_total_insured_value(db: Session) -> None:
+    submission = _submission(db, ["property"])
+    location = Location(
+        organisation_id=submission.organisation_id,
+        submission_id=submission.id,
+        number=1,
+        street="1 Test St",
+        city="Testville",
+        state="TX",
+        postal_code="75001",
+    )
+    db.add(location)
+    db.flush()
+    for number, value in ((1, Decimal(100)), (2, Decimal(50))):
+        db.add(
+            Building(
+                organisation_id=submission.organisation_id,
+                location_id=location.id,
+                number=number,
+                building_value=value,
+                contents_value=Decimal(0),
+                business_income_value=Decimal(0),
+            )
+        )
+    db.flush()
+    version = _version(db, submission.organisation_id, ConfigKind.APPETITE_RULES)
+    _rule(db, version, RuleSubject.SUBMISSION, [("total_insured_value", "greater_than", 120)])
+    assert _results(db, submission, version)[1][0] == RuleResultKind.FIRED
+    second = db.scalars(
+        select(Building).where(Building.number == 2, Building.location_id == location.id)
+    ).one()
+    second.removed_at = datetime.now(UTC)
+    second.removed_reason = "Sold"
+    db.flush()
+    assert _results(db, submission, version)[1][0] == RuleResultKind.DID_NOT_FIRE
+
+
+def test_a_factor_row_has_one_shape_for_its_kind(db: Session) -> None:
+    from app.models import FactorLoad, FactorRow
+    from sqlalchemy.exc import IntegrityError
+
+    organisation_id = db.scalars(select(Broker.organisation_id).limit(1)).one()
+    load = FactorLoad(
+        organisation_id=organisation_id,
+        number=900,
+        filename="t.xlsx",
+        sha256="0" * 64,
+        row_count=1,
+        is_current=False,
+    )
+    db.add(load)
+    db.flush()
+    bad = [
+        {"kind": "loss_trend"},  # no rate
+        {"kind": "loss_trend", "annual_rate": Decimal("0.05"), "factor": Decimal(1)},
+        {"kind": "exposure_trend", "annual_rate": Decimal("0.03")},  # no measure
+        {"kind": "development", "factor": Decimal("1.2")},  # no maturity
+    ]
+    for row in bad:
+        savepoint = db.begin_nested()
+        db.add(
+            FactorRow(
+                organisation_id=organisation_id, load_id=load.id, line="general_liability", **row
+            )
+        )
+        with pytest.raises(IntegrityError):
+            db.flush()
+        savepoint.rollback()

@@ -485,12 +485,17 @@ class FactorRow(Base, IdMixin, TenantMixin):
 
     __tablename__ = "factor_row"
     __table_args__ = (
+        # A development row holds a factor at a maturity; a trend row an annual rate only.
         CheckConstraint(
-            "(kind = 'development') = (factor IS NOT NULL AND maturity_months IS NOT NULL"
-            " AND annual_rate IS NULL)",
+            "CASE WHEN kind = 'development'"
+            " THEN factor IS NOT NULL AND maturity_months IS NOT NULL AND annual_rate IS NULL"
+            " ELSE annual_rate IS NOT NULL AND factor IS NULL AND maturity_months IS NULL END",
             name="factor_or_rate",
         ),
-        CheckConstraint("kind = 'exposure_trend' OR measure IS NULL", name="measure_for_exposure"),
+        # Only an exposure trend names its measure, and it always does.
+        CheckConstraint(
+            "(kind = 'exposure_trend') = (measure IS NOT NULL)", name="measure_for_exposure"
+        ),
     )
 
     load_id: Mapped[uuid.UUID] = mapped_column(

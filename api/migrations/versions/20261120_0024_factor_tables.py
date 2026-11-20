@@ -130,11 +130,13 @@ def upgrade() -> None:
         sa.Column("id", sa.UUID(), nullable=False),
         sa.Column("organisation_id", sa.UUID(), nullable=False),
         sa.CheckConstraint(
-            "(kind = 'development') = (factor IS NOT NULL AND maturity_months IS NOT NULL AND annual_rate IS NULL)",
+            "CASE WHEN kind = 'development'"
+            " THEN factor IS NOT NULL AND maturity_months IS NOT NULL AND annual_rate IS NULL"
+            " ELSE annual_rate IS NOT NULL AND factor IS NULL AND maturity_months IS NULL END",
             name=op.f("ck_factor_row_factor_or_rate"),
         ),
         sa.CheckConstraint(
-            "kind = 'exposure_trend' OR measure IS NULL",
+            "(kind = 'exposure_trend') = (measure IS NOT NULL)",
             name=op.f("ck_factor_row_measure_for_exposure"),
         ),
         sa.ForeignKeyConstraint(

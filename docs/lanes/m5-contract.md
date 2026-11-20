@@ -158,4 +158,7 @@ Choices made while building, for the owner to confirm or change:
 - **The reader's prompts** each have their own version now (`application-3`, `loss-run-3`, `sov-3`, `named-insureds-1`, `vehicles-1`, `sheet-map-2`, `document-classify-2`); the appetite drafting prompt, whose list of fields and records grew, is `guide-draft-3`.
 - **A playbook rules file loads** through the rules loader as a draft of kind `playbook` (its rules, notes and "look for" sheet), and a playbook rule may only flag or comment; submitting one waits on every passage being decided, as for an appetite guide. `playbook-flags.xlsx` loads whole: 35 rules, 59 to look for, 15 notes.
 - **Recording an indication** on the existing outcome route is refused with "Not available yet" until the hand-off lane builds it.
+- **A grade a rule read** is cited in the result's facts read by its own `location_grade` record ("from an outside source"), since a grade is outside data, not a fact. Running the rules again when grades arrive is the property lane's (its work order says so).
+- **The first named insured's relation**, when not given, is written as a fact resting on the name's evidence and saying it was worked out from the insured's own name.
+- **The Exposure panel** shows "-" where a row is not by class or state (a line's drivers), and "unknown" for a class given without its words.
 - **Deleting an email** now also takes the loss periods, exposures, earlier years, underlying policies, named insureds and vehicles read from it.

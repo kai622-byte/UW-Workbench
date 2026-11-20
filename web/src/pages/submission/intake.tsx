@@ -145,7 +145,11 @@ export function ExposuresPanel({ submission }: PanelProps) {
             <TableRow key={exposure.id}>
               <TableCell>{label(exposure.line)}</TableCell>
               <TableCell className="tabular-nums">{exposure.class_code ?? "-"}</TableCell>
-              <TableCell>{exposure.class_description ?? "-"}</TableCell>
+              <TableCell>
+                {/* "-": the row is not by class; a class given without its words is unknown. */}
+                {exposure.class_description ??
+                  (exposure.class_code === null ? "-" : <Unknown />)}
+              </TableCell>
               <TableCell>{exposure.state ?? "-"}</TableCell>
               <TableCell>
                 {exposure.measure === "each" && exposure.unit_label

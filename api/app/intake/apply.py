@@ -658,6 +658,26 @@ def _named_insureds(w: _Writer, values: list[CheckedValue]) -> None:
             db.flush()
         for field_name, checked in item.items():
             w.write(named, "named_insured", field_name, field_name, checked)
+        if "relation" not in item and named.relation == NamedInsuredRelation.FIRST_NAMED:
+            # The relation was not given: it is the insured's own name. Its fact rests on
+            # the name's evidence and says how it was worked out.
+            given = item["name"]
+            spec = fields.NAMED_INSUREDS.field("relation")
+            assert spec is not None
+            w.write(
+                named,
+                "named_insured",
+                None,
+                "relation",
+                CheckedValue(
+                    path=fields.Path(fields.NAMED_INSUREDS, given.path.index, spec),
+                    raw=given.raw,
+                    value=NamedInsuredRelation.FIRST_NAMED.value,
+                    evidence=given.evidence,
+                    confidence=given.confidence,
+                    flags=["The insured's own name: the first named insured"],
+                ),
+            )
 
 
 def _vehicle_list(w: _Writer, values: list[CheckedValue]) -> None:

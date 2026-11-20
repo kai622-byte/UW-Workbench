@@ -95,16 +95,19 @@ _LINE_TOTALS: dict[str, tuple[Line, ...]] = {
 }
 
 
-def _latest_grades(db: Session, submission: Submission) -> dict[uuid.UUID, dict[str, str]]:
-    """Each premises' grades by subject, from the latest grades fetched."""
+def _latest_grades(
+    db: Session, submission: Submission
+) -> dict[uuid.UUID, dict[str, tuple[str, uuid.UUID]]]:
+    """Each premises' grades by subject, with the grade's own record, from the latest
+    grades fetched."""
     from app.property.grades import latest  # the property lane's; imported late
 
     result = latest(db, submission)
     if result is None:
         return {}
-    out: dict[uuid.UUID, dict[str, str]] = {}
+    out: dict[uuid.UUID, dict[str, tuple[str, uuid.UUID]]] = {}
     for row in db.scalars(select(LocationGrade).where(LocationGrade.result_id == result.id)):
-        out.setdefault(row.location_id, {})[str(row.subject)] = str(row.grade)
+        out.setdefault(row.location_id, {})[str(row.subject)] = (str(row.grade), row.id)
     return out
 
 
@@ -145,7 +148,7 @@ class Reader:
                 self._facts[key] = fact
         self._industry: Any = None
         self._cache: dict[tuple[Any, ...], Read] = {}
-        self._grades: dict[uuid.UUID, dict[str, str]] | None = None
+        self._grades: dict[uuid.UUID, dict[str, tuple[str, uuid.UUID]]] | None = None
 
     # -- facts -----------------------------------------------------------------
 
@@ -425,8 +428,24 @@ class Reader:
     def _grade(self, location: Location, subject: str) -> Read:
         if self._grades is None:
             self._grades = _latest_grades(self.db, self.submission)
-        worked = measures.grade(self._grades.get(location.id, {}), subject)
-        return Read(worked.value)
+        found = self._grades.get(location.id, {}).get(subject)
+        worked = measures.grade({subject: found[0]} if found else {}, subject)
+        # A grade is outside data, not a fact: it is cited by its own record, so the
+        # result says what it read and where from.
+        cited = (
+            [
+                {
+                    "fact_id": None,
+                    "subject_type": "location_grade",
+                    "subject_id": str(found[1]),
+                    "field": f"grade_{subject}",
+                    "status": "from an outside source",
+                }
+            ]
+            if found
+            else []
+        )
+        return Read(worked.value, cited)
 
     # -- calculated values (contract section 5) --------------------------------
 
@@ -439,7 +458,7 @@ class Reader:
         return Read(building.total_insured_value, facts)
 
     def _submission_total(self) -> Read:
-        buildings = [b for x in self.submission.locations for b in x.buildings]
+        buildings = [b for x in present(self.submission.locations) for b in present(x.buildings)]
         reads = [self._building_total(b) for b in buildings]
         facts = [f for r in reads for f in r.facts]
         if not reads or any(r.missing for r in reads):

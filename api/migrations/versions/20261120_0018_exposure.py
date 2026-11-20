@@ -168,7 +168,18 @@ def upgrade() -> None:
         UPDATE decision_basis SET facts = (
             SELECT jsonb_agg(
                 CASE WHEN f->>'subject_type' = 'liability_exposure'
-                    THEN jsonb_set(f, '{subject_type}', '"exposure"') ELSE f END
+                    THEN jsonb_set(
+                        jsonb_set(f, '{subject_type}', '"exposure"'),
+                        '{field}',
+                        to_jsonb(
+                            CASE f->>'field'
+                                WHEN 'exposure_basis' THEN 'measure'
+                                WHEN 'exposure_amount' THEN 'amount'
+                                ELSE f->>'field'
+                            END
+                        )
+                    )
+                    ELSE f END
             )
             FROM jsonb_array_elements(facts) AS f
         )
@@ -660,7 +671,18 @@ def downgrade() -> None:
         UPDATE decision_basis SET facts = (
             SELECT jsonb_agg(
                 CASE WHEN f->>'subject_type' = 'exposure'
-                    THEN jsonb_set(f, '{subject_type}', '"liability_exposure"') ELSE f END
+                    THEN jsonb_set(
+                        jsonb_set(f, '{subject_type}', '"liability_exposure"'),
+                        '{field}',
+                        to_jsonb(
+                            CASE f->>'field'
+                                WHEN 'measure' THEN 'exposure_basis'
+                                WHEN 'amount' THEN 'exposure_amount'
+                                ELSE f->>'field'
+                            END
+                        )
+                    )
+                    ELSE f END
             )
             FROM jsonb_array_elements(facts) AS f
         )
