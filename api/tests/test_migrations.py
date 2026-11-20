@@ -106,11 +106,11 @@ def test_0018_carries_liability_exposures_over(engine: Engine, dataset: Dataset)
             connection.execute(
                 text(
                     "INSERT INTO rule (id, organisation_id, version_id, ordinal, name, rule_set,"
-                    " applies_to, conditions, outcome, message, origin, decision)"
+                    " applies_to, conditions, outcome, message, origin, decision, edited)"
                     " VALUES (gen_random_uuid(), :org, :version, 9999, 'Migrated', 'Tests',"
                     " 'liability_exposure',"
                     ' \'[{"field": "exposure_amount", "is": "greater_than", "value": 1}]\','
-                    " 'flag', 'Test', 'manual', 'undecided')"
+                    " 'flag', 'Test', 'manual', 'undecided', false)"
                 ),
                 {"org": row.organisation_id, "version": version_id},
             )

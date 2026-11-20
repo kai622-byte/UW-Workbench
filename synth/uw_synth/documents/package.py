@@ -24,12 +24,14 @@ from uw_synth.documents.loss_run import render_loss_run
 from uw_synth.documents.model import (
     APPLICATION_STYLES,
     LOSS_RUN_LAYOUTS,
+    SCHEDULE_FORMATS,
     SOV_FORMATS,
     LossRunLayout,
     RenderedDocument,
     RenderedEmail,
     Variant,
 )
+from uw_synth.documents.schedules import render_named_insured_schedule, render_vehicle_schedule
 from uw_synth.documents.sov import render_statement_of_values
 from uw_synth.generator import INBOX
 from uw_synth.models import Broker, Dataset, Insured, Producer, Submission
@@ -41,6 +43,9 @@ def default_variant(dataset: Dataset, submission: Submission) -> Variant:
         application=rng.choice(APPLICATION_STYLES),
         statement_of_values=rng.choice(SOV_FORMATS),
         loss_run=rng.choice(DEFAULT_LOSS_RUN_LAYOUTS),
+        # Drawn after the first three, so those are as they were before 0.6.0.
+        named_insured_schedule=rng.choice(SCHEDULE_FORMATS),
+        vehicle_schedule=rng.choice(SCHEDULE_FORMATS),
     )
 
 
@@ -58,6 +63,8 @@ def cycled_variant(index: int) -> Variant:
         application=APPLICATION_STYLES[index % len(APPLICATION_STYLES)],
         statement_of_values=SOV_FORMATS[index % len(SOV_FORMATS)],
         loss_run=LOSS_RUN_LAYOUTS[index % len(LOSS_RUN_LAYOUTS)],
+        named_insured_schedule=SCHEDULE_FORMATS[index % len(SCHEDULE_FORMATS)],
+        vehicle_schedule=SCHEDULE_FORMATS[(index + 1) % len(SCHEDULE_FORMATS)],
     )
 
 
@@ -71,38 +78,68 @@ def _parties(dataset: Dataset, submission: Submission) -> tuple[Insured, Broker,
 def render_documents(
     dataset: Dataset, submission: Submission, variant: Variant | None = None
 ) -> list[RenderedDocument]:
-    """The application, a statement of values for property, and the loss run."""
+    """The application, a statement of values for property, a schedule of named insureds
+    and one of vehicles where the submission has them, and the loss run."""
     variant = variant or default_variant(dataset, submission)
     insured, broker, producer = _parties(dataset, submission)
+    retailer = next((b for b in dataset.brokers if b.id == submission.retail_broker_id), None)
     name = slug(insured.legal_name)
     received = submission.email.received_at.date()
     sov_extension = "pdf" if variant.statement_of_values == "pdf" else "xlsx"
     loss_extension = "pdf" if variant.loss_run.startswith("pdf") else "xlsx"
+    # Loss runs are a few days old by the time the broker forwards them; the generator
+    # gives each policy period that valuation date.
+    valued = next(
+        (p.valuation_date for p in submission.loss_periods if p.valuation_date),
+        received - timedelta(days=5),
+    )
     documents = [
         render_application(
-            submission, insured, broker, producer, variant.application, f"{name}_application.pdf"
-        ),
-        render_loss_run(
             submission,
             insured,
-            variant.loss_run,
-            # Loss runs are a few days old by the time the broker forwards them.
-            received - timedelta(days=5),
-            f"{name}_loss_runs.{loss_extension}",
+            broker,
+            producer,
+            variant.application,
+            f"{name}_application.pdf",
+            retailer=retailer,
         ),
     ]
     # A statement of values comes only with property: it schedules what is insured.
     if "property" in submission.lines:
-        documents.insert(
-            1,
+        documents.append(
             render_statement_of_values(
                 submission,
                 insured,
                 variant.statement_of_values,
                 received,
                 f"{name}_statement_of_values.{sov_extension}",
-            ),
+            )
         )
+    if submission.named_insured_schedule:
+        documents.append(
+            render_named_insured_schedule(
+                submission,
+                insured,
+                variant.named_insured_schedule,
+                received,
+                f"{name}_named_insureds.{variant.named_insured_schedule}",
+            )
+        )
+    if submission.vehicles:
+        documents.append(
+            render_vehicle_schedule(
+                submission,
+                insured,
+                variant.vehicle_schedule,
+                received,
+                f"{name}_vehicle_schedule.{variant.vehicle_schedule}",
+            )
+        )
+    documents.append(
+        render_loss_run(
+            submission, insured, variant.loss_run, valued, f"{name}_loss_runs.{loss_extension}"
+        )
+    )
     return documents
 
 

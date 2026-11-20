@@ -18,7 +18,6 @@ from app.enums import (
     Decision,
     EvaluationTrigger,
     ExposureMeasure,
-    FactSource,
     GradeKind,
     GuideNoteKind,
     Line,
@@ -48,6 +47,8 @@ from app.models import (
     Exposure,
     GuideNote,
     IndustryType,
+    IngestionDelivery,
+    IngestionSender,
     Insured,
     Location,
     LocationGrade,
@@ -103,6 +104,32 @@ def _submission(db: Session, lines: list[str], *, sic: str = "1711") -> Submissi
     return submission
 
 
+def _source(db: Session, submission: Submission) -> apply.Source:
+    """An outside delivery to `submission`: values without evidence, as a product sends."""
+    sender = IngestionSender(
+        organisation_id=submission.organisation_id,
+        name="Depth test",
+        product="Ingestor",
+        key_prefix=f"t{uuid.uuid4().hex[:7]}",
+        key_hash="not-a-real-hash",
+    )
+    db.add(sender)
+    db.flush()
+    delivery = IngestionDelivery(
+        organisation_id=submission.organisation_id,
+        sender_id=sender.id,
+        external_id=f"ext-{uuid.uuid4().hex[:6]}",
+        product="Ingestor",
+        product_version="2.1",
+        storage_key="deliveries/test.json",
+        sha256="0" * 64,
+        submission_id=submission.id,
+    )
+    db.add(delivery)
+    db.flush()
+    return apply.Source.delivered(delivery)
+
+
 def _write(db: Session, submission: Submission, values: list[tuple[str, Any]]) -> apply.Applied:
     result = ExtractionResult(
         provider="Test",
@@ -110,10 +137,7 @@ def _write(db: Session, submission: Submission, values: list[tuple[str, Any]]) -
         values=[ExtractedValue(field=path, value=value) for path, value in values],
     )
     checked, _ = checks.check_result(None, None, result)
-    delivery_source = apply.Source(
-        kind=FactSource.DELIVERY, provider="Test", provider_version="1", label="Test"
-    )
-    written = apply.apply(db, submission, delivery_source, checked)
+    written = apply.apply(db, submission, _source(db, submission), checked)
     db.flush()
     db.expire(submission)
     return written
@@ -171,7 +195,10 @@ def test_exposures_of_every_line_land_one_row_each_with_unknown_amounts(db: Sess
     # Missing is not zero: the amount stays unknown.
     assert rows[("workers_compensation", "WC-2000", "OK")].amount is None
     # A row that does not say what it is measured by cannot be told apart.
-    assert [f.code for f in written.findings] == ["exposure_without_measure"]
+    # The test's class codes are not in the seeded class tables: findings, values kept.
+    codes = [f.code for f in written.findings]
+    assert "exposure_without_measure" in codes
+    assert set(codes) <= {"exposure_without_measure", "class_code_not_in_table"}
     payroll = measures.line_total(submission, Line.WORKERS_COMPENSATION, "payroll")
     assert payroll.value is None and payroll.known == Decimal("1200000") and payroll.unknown == 1
 
@@ -235,12 +262,7 @@ def test_earlier_years_underlying_and_overlaps(db: Session) -> None:
     )
     checked, found = checks.check_result(None, None, result)
     assert "exposure_years_overlap" in [f.code for f in found]
-    apply.apply(
-        db,
-        submission,
-        apply.Source(FactSource.DELIVERY, "Test", "1", "Test"),
-        checked,
-    )
+    apply.apply(db, submission, _source(db, submission), checked)
     db.flush()
     db.expire(submission)
     assert len(submission.exposure_periods) == 2

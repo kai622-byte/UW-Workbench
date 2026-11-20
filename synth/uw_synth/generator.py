@@ -247,7 +247,7 @@ class _Generator:
                     line="general_liability",
                     class_code=gl_class.code,
                     class_description=gl_class.description,
-                    measure=gl_class.basis,  # type: ignore[arg-type]
+                    measure=gl_class.basis,
                     amount=amount,
                 )
             )
@@ -818,9 +818,12 @@ def _plant_wholesale(
         ),
         None,
     )
-    planted = []
+    planted: list[Submission] = []
     for k, (earlier, wholesaler, kind) in enumerate(
-        ((same, second_wholesaler, "second_wholesaler"), (other, first_wholesaler, "other_retailer"))
+        (
+            (same, second_wholesaler, "second_wholesaler"),
+            (other, first_wholesaler, "other_retailer"),
+        )
     ):
         if earlier is None:
             continue
@@ -864,7 +867,7 @@ def _plant_retailers(
     """The retailer of each planted wholesale case: the same as its earlier submission's for
     a second wholesaler; another retailer than the earlier submission's broker otherwise."""
     by_id = {s.id: s for s in submissions}
-    retail = [b.id for b in brokers if b.kind == "retailer"]
+    stem = {b.id: b.name.split(" ")[0] for b in brokers}
     out = []
     for s in planted:
         earlier = by_id[s.planted_with] if s.planted_with else None
@@ -873,7 +876,13 @@ def _plant_retailers(
         else:
             taken = {earlier.broker_id, earlier.retail_broker_id} if earlier else set()
             retailer = random.Random(f"{seed}:retailer:{s.id}").choice(
-                [b for b in retail if b not in taken]
+                [
+                    b.id
+                    for b in brokers
+                    if b.kind == "retailer"
+                    and b.id not in taken
+                    and stem[b.id] != stem[s.broker_id]
+                ]
             )
         out.append(s.model_copy(update={"retail_broker_id": retailer}))
     return out

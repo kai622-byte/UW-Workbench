@@ -130,7 +130,8 @@ def test_the_event_record_rejects_update_delete_and_truncate(db: Session) -> Non
 # names, model task names.
 NOT_ACTIONS = {
     "document.classify", "document.id", "endorsement.id", "guide.ask", "guide.draft",
-    "guide.reply", "profitability.csv", "rule.id", "rules.xlsx", "submission.effective_date",
+    "guide.reply", "outcome.id", "outside_finding.id", "profitability.csv", "rule.id",
+    "rules.xlsx", "submission.effective_date",
     "submission.id", "submission.lines", "submission.prior_carrier", "suggestion.restate",
 }  # fmt: skip
 

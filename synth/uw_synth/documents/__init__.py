@@ -6,6 +6,7 @@ The layouts are our own. Nothing here reproduces a standard industry form.
 from uw_synth.documents.model import (
     APPLICATION_STYLES,
     LOSS_RUN_LAYOUTS,
+    SCHEDULE_FORMATS,
     SOV_FORMATS,
     Label,
     RenderedDocument,
@@ -26,6 +27,7 @@ from uw_synth.documents.package import (
 __all__ = [
     "APPLICATION_STYLES",
     "LOSS_RUN_LAYOUTS",
+    "SCHEDULE_FORMATS",
     "SOV_FORMATS",
     "Label",
     "RenderedDocument",

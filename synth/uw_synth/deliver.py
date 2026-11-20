@@ -150,6 +150,11 @@ def _unevidenced(submission: Submission) -> list[dict[str, Any]]:
         ]
         if group.truck_size is not None:
             values.append({"path": f"vehicles[{index}].truck_size", "value": group.truck_size})
+        # Generator 0.6.0: unit and use (trucks, tractors and trailers), garaging, value.
+        for name in ("unit", "business_use", "garaging_state", "total_value"):
+            value = getattr(group, name)
+            if value is not None:
+                values.append({"path": f"vehicles[{index}].{name}", "value": str(value)})
     return values
 
 

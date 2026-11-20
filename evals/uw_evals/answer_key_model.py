@@ -21,6 +21,7 @@ from app.llm import Part, Reply
 from openpyxl.utils import get_column_letter
 from uw_synth.documents import RenderedDocument, RenderedEmail
 from uw_synth.documents.loss_run import _HEADINGS as LOSS_HEADINGS
+from uw_synth.documents.schedules import SHEET_HEADINGS as SCHEDULE_HEADINGS
 from uw_synth.documents.sov import _COLUMNS as SOV_COLUMNS
 from uw_synth.models import Dataset
 
@@ -32,6 +33,8 @@ Tamper = Callable[[str, dict[str, Any]], dict[str, Any]]
 _HEADING_FIELDS: dict[str, str] = {
     **{heading: name for layout in LOSS_HEADINGS.values() for name, heading in layout.items()},
     **{h: column[0] for column in SOV_COLUMNS for h in column[2:]},
+    # The schedules of named insureds and of vehicles (generator 0.6.0).
+    **SCHEDULE_HEADINGS,
     "Incurred": "total_incurred",
     "Total Incurred": "total_incurred",
     "TIV": "total_insured_value",

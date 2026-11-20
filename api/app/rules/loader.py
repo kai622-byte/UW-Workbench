@@ -388,6 +388,9 @@ def load_rules_file(
                 disposition=PassageDisposition.UNDECIDED,
             )
             db.add(passages[reference])
+            # Written now: a note names its passage by key alone, with no relationship to
+            # order the two inserts by.
+            db.flush()
         return passages[reference].id
 
     endorsements = {

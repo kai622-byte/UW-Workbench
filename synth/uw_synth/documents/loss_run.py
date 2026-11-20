@@ -13,10 +13,11 @@ from openpyxl import Workbook
 from openpyxl.styles import Font
 from openpyxl.utils import get_column_letter
 
+from uw_synth.depth import EXPOSURE_ON_LOSS_RUN
 from uw_synth.documents import formats as f
 from uw_synth.documents.model import PDF, XLSX, Labels, LossRunLayout, RenderedDocument
 from uw_synth.documents.pdf import MARGIN, PdfWriter
-from uw_synth.models import LINE_ORDER, Insured, Loss, LossPeriod, Submission
+from uw_synth.models import LINE_ORDER, ExposurePeriod, Insured, Loss, LossPeriod, Submission
 
 _CLAIM_FIELDS = (
     "claim_number",
@@ -50,6 +51,29 @@ def _covered(submission: Submission) -> list[tuple[int, LossPeriod]]:
     order = list(LINE_ORDER)
     ordered = sorted(submission.loss_periods, key=lambda p: (p.period_start, order.index(p.line)))
     return list(enumerate(ordered))
+
+
+def _exposures(submission: Submission) -> dict[tuple[str, date], list[ExposurePeriod]]:
+    """A year's exposure by line and policy period, for a carrier whose loss runs print
+    it; nothing for the others."""
+    if submission.prior_carrier not in EXPOSURE_ON_LOSS_RUN:
+        return {}
+    found: dict[tuple[str, date], list[ExposurePeriod]] = {}
+    for period in submission.exposure_periods:
+        found.setdefault((period.line, period.period_start), []).append(period)
+    return found
+
+
+class _Numbered:
+    """Numbers the earlier years a loss run prints, in the order it prints them."""
+
+    def __init__(self) -> None:
+        self.next = 0
+
+    def take(self) -> str:
+        key = f"exposure_periods[{self.next}]"
+        self.next += 1
+        return key
 
 
 def _ordered(submission: Submission) -> list[Loss]:
@@ -141,6 +165,8 @@ def _pdf_table(
 
     header()
     index = 0
+    exposures = _exposures(submission)
+    numbered = _Numbered()
     for start, end in _periods(submission):
         if pdf.ensure(40):
             header()
@@ -150,12 +176,42 @@ def _pdf_table(
         if lines_here:
             covers = ", ".join(f.LINE_NAMES[p.line] for _, p in lines_here)
             pdf.put(MARGIN + 260, f"Lines covered: {covers}", size=8)
+            valued_on = next((p.valuation_date for _, p in lines_here if p.valuation_date), None)
+            valued_text = f.date_us(valued_on) if valued_on else ""
+            if valued_on:
+                pdf.put(pdf.right, f"Valued as of {valued_text}", size=8, right=True)
             for i, period in lines_here:
                 key = f"loss_periods[{i}]"
                 labels.add(f"{key}.line", period.line, f.LINE_NAMES[period.line], page=pdf.page)
                 labels.add(f"{key}.period_start", period.period_start, start_text, page=pdf.page)
                 labels.add(f"{key}.period_end", period.period_end, end_text, page=pdf.page)
+                if period.valuation_date:
+                    labels.add(
+                        f"{key}.valuation_date", period.valuation_date, valued_text, page=pdf.page
+                    )
         pdf.down(13)
+        for _, period in lines_here:
+            for e in exposures.get((period.line, start), []):
+                if pdf.ensure(13):
+                    header()
+                key = numbered.take()
+                measure = f.MEASURE_NAMES[e.measure]
+                amount = f.amount_text(e.measure, e.amount, f.money_cents)
+                kind = f.PERIOD_KIND_NAMES[e.kind]
+                pdf.put(MARGIN + 12, f"{f.LINE_NAMES[e.line]} exposure:", size=8)
+                pdf.put(MARGIN + 160, measure, size=8)
+                pdf.put(MARGIN + 280, amount, size=8)
+                pdf.put(MARGIN + 400, kind, size=8)
+                for name, value, text in (
+                    ("line", e.line, f.LINE_NAMES[e.line]),
+                    ("measure", e.measure, measure),
+                    ("period_start", e.period_start, start_text),
+                    ("period_end", e.period_end, end_text),
+                    ("amount", e.amount, amount),
+                    ("kind", e.kind, kind),
+                ):
+                    labels.add(f"{key}.{name}", value, text, page=pdf.page)
+                pdf.down(13)
         period_claims = [c for c in claims if c.policy_period_start == start]
         if not period_claims:
             pdf.put(MARGIN + 12, "No claims reported for this period", size=8)
@@ -233,10 +289,12 @@ def _pdf_detail(
     pdf.down(4)
     # The policies the report covers, by line, whether or not they had claims.
     covered = _covered(submission)
+    exposures = _exposures(submission)
+    numbered = _Numbered()
     if covered:
         pdf.line("POLICIES COVERED", size=9, bold=True)
         for i, period in covered:
-            pdf.ensure(13)
+            pdf.ensure(26)
             key = f"loss_periods[{i}]"
             code = f.LINE_CODES[period.line]
             start_text, end_text = f.date_iso(period.period_start), f.date_iso(period.period_end)
@@ -244,6 +302,29 @@ def _pdf_detail(
             pair(MARGIN + 180, "Term from", start_text, f"{key}.period_start", period.period_start)
             pair(MARGIN + 360, "Term to", end_text, f"{key}.period_end", period.period_end)
             pdf.down(13)
+            if period.valuation_date:
+                pair(
+                    MARGIN + 180,
+                    "Valued as of",
+                    f.date_iso(period.valuation_date),
+                    f"{key}.valuation_date",
+                    period.valuation_date,
+                )
+                pdf.down(13)
+            for e in exposures.get((period.line, period.period_start), []):
+                pdf.ensure(13)
+                exposure = numbered.take()
+                measure = f.MEASURE_NAMES[e.measure]
+                amount = f.amount_text(e.measure, e.amount, f.money_dollar)
+                kind = f.PERIOD_KIND_NAMES[e.kind].upper()
+                pair(MARGIN, "Exposure basis", measure, f"{exposure}.measure", e.measure)
+                pair(MARGIN + 180, "Exposure", amount, f"{exposure}.amount", e.amount)
+                pair(MARGIN + 360, "Basis", kind, f"{exposure}.kind", e.kind)
+                # The policy it belongs to is the one printed just above.
+                labels.add(f"{exposure}.line", e.line, code, page=pdf.page)
+                labels.add(f"{exposure}.period_start", e.period_start, start_text, page=pdf.page)
+                labels.add(f"{exposure}.period_end", e.period_end, end_text, page=pdf.page)
+                pdf.down(13)
     pdf.rule(gap=12)
     if not claims:
         pdf.line("No claims have been reported during the experience period.", size=9)

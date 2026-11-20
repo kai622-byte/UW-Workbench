@@ -34,7 +34,6 @@ from uw_synth.models import (
     Insured,
     Line,
     Location,
-    LossPeriod,
     Measure,
     NamedInsured,
     OutcomeRow,
@@ -49,7 +48,7 @@ from uw_synth.models import (
 )
 from uw_synth.vocab import SubIndustry
 
-Uid = Callable[[str, int | str], UUID]
+Uid = Callable[[str, int], UUID]
 
 # Two of the eight brokers place business for retailers (whole-path 10.3, B4): mid-sized
 # and appointed, so the wholesale cases are not mixed up with an unappointed broker.
@@ -60,7 +59,9 @@ MONEY_MEASURES: frozenset[str] = frozenset(
      "insured_value"}
 )  # fmt: skip
 # Carriers whose loss runs print a year's exposure beside each policy period.
-EXPOSURE_ON_LOSS_RUN = frozenset({"Larkmoor Casualty", "Greyfriars Indemnity", "Stonechat Assurance"})
+EXPOSURE_ON_LOSS_RUN = frozenset(
+    {"Larkmoor Casualty", "Greyfriars Indemnity", "Stonechat Assurance"}
+)
 # The loss run is valued a few days before the broker forwards it.
 VALUATION_LAG = timedelta(days=5)
 
@@ -119,6 +120,7 @@ def retailers(seed: int, submissions: list[Submission], brokers: list[Broker]) -
     same wholesaler (a planted duplicate) names the same retailer; any other submission for
     the same insured keeps a retailer of its own, so only the planted cases clash."""
     kinds = {b.id: b.kind for b in brokers}
+    stem = {b.id: b.name.split(" ")[0] for b in brokers}
     retail = [b.id for b in brokers if b.kind == "retailer"]
     by_id = {s.id: s for s in submissions}
     out: dict[UUID, Submission] = {}
@@ -137,7 +139,8 @@ def retailers(seed: int, submissions: list[Submission], brokers: list[Broker]) -
                 settled = out.get(other.id, other)
                 if settled.retail_broker_id is not None:
                     taken.add(settled.retail_broker_id)
-        choices = [b for b in retail if b not in taken] or retail
+        # Never a retailer that shares the wholesaler's name: they would read as one firm.
+        choices = [b for b in retail if b not in taken and stem[b] != stem[s.broker_id]]
         retailer = _rng(seed, "retailer", s.id).choice(choices)
         out[s.id] = s.model_copy(update={"retail_broker_id": retailer})
     return [out[s.id] for s in submissions]
@@ -176,7 +179,9 @@ def enrich(
             "locations": locations,
             "exposures": exposures,
             "vehicle_groups": groups,
-            "loss_periods": [p.model_copy(update={"valuation_date": valued}) for p in submission.loss_periods],
+            "loss_periods": [
+                p.model_copy(update={"valuation_date": valued}) for p in submission.loss_periods
+            ],
             "underlying": underlying,
             "named_insureds": named,
             "named_insured_schedule": scheduled,
@@ -312,9 +317,7 @@ def _auto(seed: int, submission: Submission, groups: list[VehicleGroup]) -> list
                 amount=_blank(rng, _money(rng.uniform(5_000, 120_000), 500)),
             )
         )
-    far = any(
-        g.vehicle_type == "trucks_tractors_trailers" and g.radius != "local" for g in groups
-    )
+    far = any(g.vehicle_type == "trucks_tractors_trailers" and g.radius != "local" for g in groups)
     if far and rng.random() < 0.5:
         rows.append(
             Exposure(
@@ -370,7 +373,7 @@ def _workers_compensation(
                         class_code=wc.code,
                         class_description=wc.description,
                         state=state,
-                        measure=measure,  # type: ignore[arg-type]
+                        measure=measure,
                         amount=value,
                     )
                 )
@@ -523,6 +526,7 @@ def _named_insureds(
     home = insured.mailing_address.state
     named = [first]
     seen = {first.name}
+    tails = list(vocab.SUBSIDIARY_TAILS)
     parent_given = False
     for _ in range(rng.randint(2, 12)):
         relation = rng.choices([r for r, _ in _RELATIONS], [w for _, w in _RELATIONS])[0]
@@ -534,10 +538,10 @@ def _named_insureds(
         tax: str | None = f"00-{rng.randint(1000000, 9999999)}"
         state = home if rng.random() < 0.8 else rng.choice(vocab.CITIES)[1]
         if relation == "subsidiary":
-            if rng.random() < 0.25:
+            if rng.random() < 0.25 or not tails:
                 name = f"{base} of {rng.choice(vocab.CITIES)[0]} {suffix}"
             else:
-                name = f"{base} {rng.choice(vocab.SUBSIDIARY_TAILS)} {suffix}"
+                name = f"{base} {tails.pop(rng.randrange(len(tails)))} {suffix}"
             operations = rng.choice(vocab.SUBSIDIARY_OPERATIONS)
             subsidiaries = [n.name for n in named if n.relation == "subsidiary"]
             if subsidiaries and rng.random() < 0.2:
@@ -549,9 +553,7 @@ def _named_insureds(
             under = None
             note = "parent company"
         elif relation == "affiliate":
-            name = (
-                f"{rng.choice(vocab.LAST_NAMES)} {rng.choice(vocab.AFFILIATE_WORDS)} {suffix}"
-            )
+            name = f"{rng.choice(vocab.LAST_NAMES)} {rng.choice(vocab.AFFILIATE_WORDS)} {suffix}"
             operations = rng.choice(vocab.AFFILIATE_OPERATIONS)
         elif relation == "trading_name":
             name = f"{base.split(' ')[0]} {rng.choice(vocab.TRADING_WORDS)}"
@@ -575,7 +577,7 @@ def _named_insureds(
         named.append(
             NamedInsured(
                 name=name,
-                relation=relation,  # type: ignore[arg-type]
+                relation=relation,
                 relation_note=note,
                 operations=operations,
                 state=state,
@@ -625,9 +627,11 @@ def _periods(seed: int, submission: Submission) -> list[ExposurePeriod]:
         money = measure in MONEY_MEASURES
         growth = rng.uniform(-0.03, 0.09) if measure != "area" else 0.0
         years = rng.randint(3, 5)
+        skipped = False
         for back in range(years, 0, -1):
-            if back < years and rng.random() < 0.12:
-                continue  # no figure given for that year
+            if back < years and not skipped and rng.random() < 0.15:
+                skipped = True
+                continue  # no figure given for that year (one year at most)
             start = date(effective.year - back, effective.month, min(effective.day, 28))
             value = float(amount) / (1 + growth) ** back * rng.uniform(0.97, 1.03)
             if measure == "power_units":
@@ -722,7 +726,11 @@ def _vehicles(seed: int, submission: Submission, rng: random.Random) -> list[Veh
     seen: set[str] = set()
     for group in submission.vehicle_groups:
         listed = group.count if complete else max(1, round(group.count * rng.uniform(0.4, 0.9)))
-        wmi = _WMI["trailer"] if group.unit == "trailer" else _WMI.get(group.vehicle_type, _WMI["default"])
+        wmi = (
+            _WMI["trailer"]
+            if group.unit == "trailer"
+            else _WMI.get(group.vehicle_type, _WMI["default"])
+        )
         for _ in range(listed):
             # Ages spread from new to about eighteen years old; never after the effective year.
             age = min(18, int(rng.expovariate(1 / 6)))
@@ -766,7 +774,9 @@ def plant_bad_vin(submissions: list[Submission], among: range) -> list[Submissio
 def sanctions() -> list[SanctionsEntry]:
     """The synthetic stand-in list: invented names, countries and programme labels."""
     return [
-        SanctionsEntry(name=name, country=country, program=program, listed_on=date.fromisoformat(day))
+        SanctionsEntry(
+            name=name, country=country, program=program, listed_on=date.fromisoformat(day)
+        )
         for name, country, program, day in vocab.SANCTIONS
     ]
 
@@ -793,7 +803,9 @@ def plant_near_match(submissions: list[Submission], among: range) -> list[Submis
                 "under": named[0].name,
             }
         )
-        out[index] = s.model_copy(update={"named_insureds": named, "planted": "sanctions_near_match"})
+        out[index] = s.model_copy(
+            update={"named_insureds": named, "planted": "sanctions_near_match"}
+        )
         return out
     return out
 
@@ -816,7 +828,7 @@ def class_rows() -> list[ClassRow]:
                     line="general_liability",
                     code=c.code,
                     description=c.description,
-                    measure=c.basis,  # type: ignore[arg-type]
+                    measure=c.basis,
                     group=vocab.GL_GROUPS[sub.segment],
                 )
             )
@@ -837,13 +849,13 @@ def class_rows() -> list[ClassRow]:
 
 # Age-to-ultimate development factors at 12 to 120 months, by line: invented, plausible
 # shapes (short for property, long for excess). Synthetic, never a premium.
-_DEVELOPMENT: dict[Line, tuple[str, ...]] = {
-    "general_liability": ("3.150", "1.920", "1.460", "1.240", "1.130", "1.075", "1.045", "1.025", "1.010", "1.000"),
-    "commercial_auto": ("1.880", "1.330", "1.150", "1.070", "1.035", "1.015", "1.007", "1.003", "1.001", "1.000"),
-    "workers_compensation": ("2.600", "1.580", "1.270", "1.150", "1.090", "1.060", "1.040", "1.025", "1.012", "1.000"),
-    "excess": ("6.200", "3.050", "2.050", "1.620", "1.380", "1.240", "1.150", "1.090", "1.050", "1.020"),
-    "property": ("1.090", "1.020", "1.005", "1.000", "1.000", "1.000", "1.000", "1.000", "1.000", "1.000"),
-}  # fmt: skip
+_DEVELOPMENT: dict[Line, str] = {
+    "general_liability": "3.150 1.920 1.460 1.240 1.130 1.075 1.045 1.025 1.010 1.000",
+    "commercial_auto": "1.880 1.330 1.150 1.070 1.035 1.015 1.007 1.003 1.001 1.000",
+    "workers_compensation": "2.600 1.580 1.270 1.150 1.090 1.060 1.040 1.025 1.012 1.000",
+    "excess": "6.200 3.050 2.050 1.620 1.380 1.240 1.150 1.090 1.050 1.020",
+    "property": "1.090 1.020 1.005 1.000 1.000 1.000 1.000 1.000 1.000 1.000",
+}
 _LOSS_TREND: dict[Line, str] = {
     "general_liability": "0.060",
     "commercial_auto": "0.085",
@@ -868,7 +880,7 @@ def factor_rows() -> list[FactorRow]:
     rows = [
         FactorRow(line=line, kind="development", maturity_months=12 * (n + 1), factor=Decimal(f))
         for line in LINE_ORDER
-        for n, f in enumerate(_DEVELOPMENT[line])
+        for n, f in enumerate(_DEVELOPMENT[line].split())
     ]
     rows += [
         FactorRow(line=line, kind="loss_trend", annual_rate=Decimal(_LOSS_TREND[line]))
@@ -927,7 +939,7 @@ def outcome_import(
                 occurred_on=h.quoted_on,
                 occurred_at=h.quoted_at.time() if h.quoted_at is not None else None,
                 premium=total,
-                line_premiums={k: v for k, v in by_line.items()} if split else {},
+                line_premiums=dict(by_line) if split else {},
             )
         )
         bound = h.ending == "bound"
@@ -937,7 +949,7 @@ def outcome_import(
                 reference=h.reference,
                 insured_name=insured.legal_name,
                 effective_date=h.effective_date,
-                kind=h.ending,  # type: ignore[arg-type]
+                kind=h.ending,
                 occurred_on=h.ended_on,
                 occurred_at=at,
                 premium=total if bound else None,
@@ -947,9 +959,7 @@ def outcome_import(
     return rows
 
 
-def _line_premiums(
-    rng: random.Random, h: ClosedSubmission, insured: Insured
-) -> dict[str, Decimal]:
+def _line_premiums(rng: random.Random, h: ClosedSubmission, insured: Insured) -> dict[str, Decimal]:
     """Invented figures standing for what the system of record reported, by line."""
     revenue, payroll = float(insured.annual_revenue), float(insured.annual_payroll)
     tiv = float(

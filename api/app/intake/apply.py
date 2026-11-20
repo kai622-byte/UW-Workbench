@@ -676,6 +676,14 @@ def _vehicle_list(w: _Writer, values: list[CheckedValue]) -> None:
             )
             continue
         number = vin.normalise(item["vin"].value)
+        if len(number) > 17:
+            w.skip(
+                "vin_too_long",
+                f"Vehicle {index + 1}'s identification number {number} is longer than 17 "
+                "characters and was not stored; it needs a person",
+                [item["vin"].path.text],
+            )
+            continue
         vehicle = db.scalar(
             select(Vehicle).where(Vehicle.submission_id == submission.id, Vehicle.vin == number)
         )
@@ -683,11 +691,12 @@ def _vehicle_list(w: _Writer, values: list[CheckedValue]) -> None:
             vehicle = Vehicle(
                 organisation_id=submission.organisation_id,
                 submission_id=submission.id,
-                vin=number[:17],
+                vin=number,
             )
             db.add(vehicle)
             db.flush()
-        w.write(vehicle, "vehicle", "vin", "vin", item["vin"])
+        # The fact keeps the number as read; the record holds it without spaces or dashes.
+        w.write(vehicle, "vehicle", None, "vin", item["vin"])
         from_vin = vin.model_year(number, effective.year + 1)
         if from_vin is None:
             w.result.findings.append(

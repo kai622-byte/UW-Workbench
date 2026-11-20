@@ -96,6 +96,7 @@ def test_an_email_becomes_a_structured_submission(
             assert building.building_value == wanted.building_value
             assert building.contents_value == wanted.contents_value
             assert building.square_feet == wanted.square_feet
+
     # What the application shows of each exposure lands as one row per line, class, state
     # and measure, with its amount, unknown where the application leaves it blank.
     def key(line: Any, code: Any, state: Any, measure: Any) -> tuple[str, Any, Any, str]:
