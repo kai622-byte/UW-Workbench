@@ -578,3 +578,22 @@ def test_the_assistant_proposes_no_new_factor(db: Session, person: Person) -> No
     version = assistant.start(db, owner)
     kept = assistant._settings(db, owner, version, {"weight_size_of_premium": 40})
     assert kept == {}
+
+
+def test_a_score_with_no_playbook_reads_the_approved_one_when_a_flag_arrives(
+    db: Session, person: Person
+) -> None:
+    from app.rules.loader import current_version
+
+    submission = _with_documents(db)
+    score = current_score(db, submission)
+    assert score is not None
+    if score.playbook_version_id is not None:  # the seed read it already: start without
+        score.playbook_version_id = None
+        db.flush()
+    playbook = current_version(db, submission.organisation_id, ConfigKind.PLAYBOOK)
+    if playbook is None:
+        playbook = _approved_playbook(db, person)
+    run.rescore_for_flags(db, submission)
+    after = current_score(db, submission)
+    assert after is not None and after.playbook_version_id == playbook.id

@@ -274,8 +274,12 @@ def rerun_kept(
     settings = score_settings.settings_of(db, _version(db, org, current.settings_version_id))
     if settings is None:
         return None
+    # The playbook the score read. A score worked out before any playbook was approved
+    # had none to keep: the approved one is read, so a flag spotted since counts (D4).
     playbook = (
-        _version(db, org, current.playbook_version_id) if current.playbook_version_id else None
+        _version(db, org, current.playbook_version_id)
+        if current.playbook_version_id
+        else current_version(db, org, ConfigKind.PLAYBOOK)
     )
     # The likelihood model the score used, or tried and could not evaluate.
     tried = (((current.factors or {}).get("likelihood") or {}).get("model") or {}).get("version_id")
