@@ -68,6 +68,11 @@ def _result(document: RenderedDocument, **changes: dict[str, Any] | None) -> Ext
     return ExtractionResult(provider="test", version="0", values=values)
 
 
+def _kind(inbox: Inbox, variant: Variant, kind: str) -> RenderedDocument:
+    """The package's document of one kind (the package may also carry schedules)."""
+    return next(d for d in _documents(inbox, variant) if d.kind == kind)
+
+
 def _documents(inbox: Inbox, variant: Variant) -> list[RenderedDocument]:
     # A property submission, so its package has all three documents.
     with_property = [s for s in inbox.dataset.submissions if "property" in s.lines]
@@ -143,7 +148,7 @@ def test_the_submission_needs_attention_for_a_loss_run_not_by_line() -> None:
 
 
 def test_a_quote_that_is_not_on_the_page_is_caught(inbox: Inbox) -> None:
-    application = _documents(inbox, PDFS)[0]
+    application = _kind(inbox, PDFS, "application")
     changes: dict[str, dict[str, Any] | None] = {
         "insured.tax_id": {"value": "00-1234567", "quote": "00-1234567"},
         "insured.city": {"page": 9},
@@ -161,7 +166,7 @@ def test_a_quote_that_is_not_on_the_page_is_caught(inbox: Inbox) -> None:
 
 
 def test_a_cell_that_does_not_hold_the_quoted_text_is_caught(inbox: Inbox) -> None:
-    loss_run = _documents(inbox, SHEETS)[2]
+    loss_run = _kind(inbox, SHEETS, "loss_run")
     result = _result(loss_run, **{"claims[0].paid": {"value": "1", "quote": "1"}})
     values, _ = checks.check_result(_stored(loss_run), DocumentType.LOSS_RUN, result)
     by_path = {v.path.text: v for v in values}
@@ -170,7 +175,7 @@ def test_a_cell_that_does_not_hold_the_quoted_text_is_caught(inbox: Inbox) -> No
 
 
 def test_a_real_quote_that_does_not_show_the_number_is_caught(inbox: Inbox) -> None:
-    application = _documents(inbox, PDFS)[0]
+    application = _kind(inbox, PDFS, "application")
     # The quote is on the page, but it is not where this number came from.
     result = _result(application, **{"insured.annual_revenue": {"value": "123456789"}})
     values, findings = checks.check_result(_stored(application), DocumentType.APPLICATION, result)
@@ -181,7 +186,7 @@ def test_a_real_quote_that_does_not_show_the_number_is_caught(inbox: Inbox) -> N
 
 
 def test_values_without_evidence_still_work_but_are_marked(inbox: Inbox) -> None:
-    application = _documents(inbox, PDFS)[0]
+    application = _kind(inbox, PDFS, "application")
     result = _result(
         application, **{"insured.legal_name": {"page": None, "quote": None, "confidence": None}}
     )
@@ -194,7 +199,7 @@ def test_values_without_evidence_still_work_but_are_marked(inbox: Inbox) -> None
 
 
 def test_values_that_are_not_what_the_schema_asks_for_are_rejected(inbox: Inbox) -> None:
-    application = _documents(inbox, PDFS)[0]
+    application = _kind(inbox, PDFS, "application")
     result = _result(
         application,
         **{
@@ -215,7 +220,7 @@ def test_values_that_are_not_what_the_schema_asks_for_are_rejected(inbox: Inbox)
 def test_a_missing_claim_amount_means_the_totals_cannot_be_reconciled(inbox: Inbox) -> None:
     """Missing is not zero: a claim with no paid amount makes the paid total unknown."""
     for variant in (PDFS, SHEETS):
-        loss_run = _documents(inbox, variant)[2]
+        loss_run = _kind(inbox, variant, "loss_run")
         result = _result(loss_run, **{"claims[1].paid": None})  # one amount was missed
         _, findings = checks.check_result(_stored(loss_run), DocumentType.LOSS_RUN, result)
         assert not [f for f in findings if f.code == "totals_disagree"]
@@ -225,7 +230,7 @@ def test_a_missing_claim_amount_means_the_totals_cannot_be_reconciled(inbox: Inb
 
 def test_claims_must_add_up_to_the_stated_totals(inbox: Inbox) -> None:
     for variant in (PDFS, SHEETS):
-        loss_run = _documents(inbox, variant)[2]
+        loss_run = _kind(inbox, variant, "loss_run")
         claim = next(v for v in _result(loss_run).values if v.field == "claims[1].paid")
         result = _result(
             loss_run, **{"claims[1].paid": {"value": str(Decimal(str(claim.value)) + 999)}}
@@ -240,7 +245,7 @@ def test_claims_must_add_up_to_the_stated_totals(inbox: Inbox) -> None:
 
 
 def test_a_missed_claim_is_caught_by_the_stated_count(inbox: Inbox) -> None:
-    loss_run = _documents(inbox, PDFS)[2]
+    loss_run = _kind(inbox, PDFS, "loss_run")
     dropped = {
         label.field: None for label in loss_run.labels if label.field.startswith("claims[0].")
     }
@@ -252,7 +257,7 @@ def test_a_missed_claim_is_caught_by_the_stated_count(inbox: Inbox) -> None:
 
 
 def test_every_claim_needs_a_status_and_a_date(inbox: Inbox) -> None:
-    loss_run = _documents(inbox, PDFS)[2]
+    loss_run = _kind(inbox, PDFS, "loss_run")
     result = _result(loss_run, **{"claims[0].status": None, "claims[2].date_of_loss": None})
     values, findings = checks.check_result(_stored(loss_run), DocumentType.LOSS_RUN, result)
     incomplete = [f for f in findings if f.code == "claim_incomplete"]
@@ -265,7 +270,7 @@ def test_every_claim_needs_a_status_and_a_date(inbox: Inbox) -> None:
 
 
 def test_a_statement_of_values_must_add_up_to_its_stated_total(inbox: Inbox) -> None:
-    sov = _documents(inbox, SHEETS)[1]
+    sov = _kind(inbox, SHEETS, "statement_of_values")
     contents = next(v for v in _result(sov).values if v.field == "buildings[0].contents_value")
     wrong = str(Decimal(str(contents.value)) + 999)
     result = _result(sov, **{"buildings[0].contents_value": {"value": wrong}})
@@ -274,7 +279,7 @@ def test_a_statement_of_values_must_add_up_to_its_stated_total(inbox: Inbox) -> 
 
 
 def test_a_provider_that_returns_nothing_is_a_finding_not_a_crash(inbox: Inbox) -> None:
-    application = _documents(inbox, PDFS)[0]
+    application = _kind(inbox, PDFS, "application")
     empty = ExtractionResult(provider="test", version="0", values=[])
     values, findings = checks.check_result(_stored(application), DocumentType.APPLICATION, empty)
     assert values == []
@@ -407,7 +412,7 @@ def test_a_building_without_a_value_means_the_statement_cannot_be_reconciled(
     inbox: Inbox,
 ) -> None:
     """Missing is not zero: a building with no contents value makes the total unknown."""
-    sov = _documents(inbox, SHEETS)[1]
+    sov = _kind(inbox, SHEETS, "statement_of_values")
     result = _result(sov, **{"buildings[0].contents_value": None})
     _, findings = checks.check_result(_stored(sov), DocumentType.STATEMENT_OF_VALUES, result)
     codes = [f.code for f in findings]

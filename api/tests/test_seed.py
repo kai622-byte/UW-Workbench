@@ -42,7 +42,7 @@ def _not_delivered(db: Session, model: Any, column: Any) -> int:
 def test_seed_loads_the_whole_dataset(db: Session, dataset: Dataset) -> None:
     delivered = _count(db, IngestionDelivery)
     assert delivered == 5
-    assert _count(db, Submission) == 50 + delivered + len(dataset.history)
+    assert _count(db, Submission) == len(dataset.submissions) + delivered + len(dataset.history)
     assert _count(db, Insured) == len(dataset.insureds) + delivered
     assert _count(db, Broker) == len(dataset.brokers)
     assert _count(db, Producer) == sum(len(b.producers) for b in dataset.brokers)
@@ -75,7 +75,7 @@ def test_the_open_book_stops_at_extracted(db: Session, dataset: Dataset) -> None
         )
     )
     rows = list(open_book.unique())
-    assert len(rows) == 50
+    assert len(rows) == len(dataset.submissions)
     # Clearance's and triage's seed steps ran their own code: extracted with a flag open,
     # triaged, moved on to review or declined by a person (`app/seed/triage.py`).
     assert {s.stage for s in rows} <= {

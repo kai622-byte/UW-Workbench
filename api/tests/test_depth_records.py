@@ -16,6 +16,7 @@ from app.enums import (
     ClassTableSource,
     ConfigKind,
     Decision,
+    DocumentType,
     EvaluationTrigger,
     ExposureMeasure,
     GradeKind,
@@ -69,7 +70,7 @@ from app.rules.loader import load_rules_file, parse
 from app.rules.vocabulary import vocabulary
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from uw_synth.inputs import PLAYBOOK_FLAGS  # type: ignore[import-untyped]
+from uw_synth.inputs import PLAYBOOK_FLAGS
 
 EFFECTIVE = date(2027, 1, 1)
 
@@ -408,7 +409,7 @@ def test_every_new_record_is_in_the_field_schema() -> None:
     assert fields.spec_for_fact("submission", "broker.office") is not None
     assert fields.spec_for_fact("exposure", "amount") is not None
     # A workbook's main table stays the claims for a loss run.
-    loss_run = fields.DOCUMENT_GROUPS[fields.DocumentType.LOSS_RUN]
+    loss_run = fields.DOCUMENT_GROUPS[DocumentType.LOSS_RUN]
     assert [g for g in loss_run if g.repeated][-1] is fields.CLAIMS
 
 

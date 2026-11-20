@@ -14,9 +14,10 @@ from uw_synth import Dataset
 
 SignIn = Callable[[str], dict[str, str]]
 
-# The open book: the 50 seeded submissions and the 5 the seed delivered (`m2f-ingestion`,
-# one in each line, "SUB-2026-00051" to "-00055").
-OPEN_BOOK = 55
+# The open book: the 52 seeded submissions (50, and the two wholesale cases generator 0.6.0
+# plants after them) and the 5 the seed delivered (`m2f-ingestion`, one in each line,
+# "SUB-2026-00053" to "-00057").
+OPEN_BOOK = 57
 
 
 def _queue(client: TestClient, headers: dict[str, str], **params: Any) -> dict[str, Any]:
