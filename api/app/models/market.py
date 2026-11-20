@@ -8,7 +8,8 @@ from decimal import Decimal
 from sqlalchemy import Boolean, ForeignKey, Integer, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.models.base import Base, IdMixin, TenantMixin, TimestampMixin
+from app.enums import BrokerKind
+from app.models.base import Base, IdMixin, TenantMixin, TimestampMixin, text_enum
 
 
 class AddressMixin:
@@ -25,8 +26,30 @@ class Broker(Base, IdMixin, TenantMixin, TimestampMixin, AddressMixin):
     name: Mapped[str] = mapped_column(String(200), index=True)
     appointed: Mapped[bool] = mapped_column(Boolean)
     email_domain: Mapped[str | None] = mapped_column(String(255))
+    # A retailer places its own clients; a wholesaler places a retailer's (B4).
+    kind: Mapped[BrokerKind] = mapped_column(
+        text_enum(BrokerKind, "broker_kind"),
+        default=BrokerKind.RETAILER,
+        server_default=BrokerKind.RETAILER.value,
+    )
 
     producers: Mapped[list[Producer]] = relationship(back_populates="broker")
+    offices: Mapped[list[BrokerOffice]] = relationship(
+        back_populates="broker", order_by="BrokerOffice.name"
+    )
+
+
+class BrokerOffice(Base, IdMixin, TenantMixin, TimestampMixin):
+    """One office of a broker, between the broker and its producers (depth contract 4.2)."""
+
+    __tablename__ = "broker_office"
+
+    broker_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("broker.id"), index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    city: Mapped[str | None] = mapped_column(String(100))
+    state: Mapped[str | None] = mapped_column(String(2))
+
+    broker: Mapped[Broker] = relationship(back_populates="offices")
 
 
 class Producer(Base, IdMixin, TenantMixin, TimestampMixin):
@@ -36,8 +59,10 @@ class Producer(Base, IdMixin, TenantMixin, TimestampMixin):
     name: Mapped[str] = mapped_column(String(200))
     email: Mapped[str] = mapped_column(String(320), index=True)
     phone: Mapped[str | None] = mapped_column(String(40))
+    office_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("broker_office.id"))
 
     broker: Mapped[Broker] = relationship(back_populates="producers")
+    office: Mapped[BrokerOffice | None] = relationship()
 
 
 class Insured(Base, IdMixin, TenantMixin, TimestampMixin, AddressMixin):

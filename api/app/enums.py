@@ -47,6 +47,10 @@ class DocumentType(StrEnum):
     APPLICATION = "application"
     STATEMENT_OF_VALUES = "statement_of_values"
     LOSS_RUN = "loss_run"
+    # Depth contract 4.1: read for values (the first two); recorded by a person (the third).
+    NAMED_INSURED_SCHEDULE = "named_insured_schedule"
+    VEHICLE_SCHEDULE = "vehicle_schedule"
+    BROKER_OF_RECORD_LETTER = "broker_of_record_letter"
     OTHER = "other"
     UNKNOWN = "unknown"
 
@@ -73,10 +77,55 @@ class ConstructionType(StrEnum):
     FIRE_RESISTIVE = "fire_resistive"
 
 
-class ExposureBasis(StrEnum):
+class ExposureMeasure(StrEnum):
+    """What an exposure row counts (exposure research 6.1). Our own words; the kind of
+    each (money, area, count, distance) is `MEASURE_KINDS`. Unlike measures never add."""
+
     PAYROLL = "payroll"
     SALES = "sales"
     AREA = "area"
+    SUBCONTRACTED_COST = "subcontracted_cost"
+    ADMISSIONS = "admissions"
+    UNITS = "units"  # living units
+    EACH = "each"  # a unit of the class's own, named in `unit_label`
+    OPERATING_EXPENDITURES = "operating_expenditures"
+    EMPLOYEES = "employees"
+    DRIVERS = "drivers"
+    COST_OF_HIRE = "cost_of_hire"
+    MILES = "miles"
+    # For an earlier year only (`exposure_period`).
+    POWER_UNITS = "power_units"
+    INSURED_VALUE = "insured_value"
+
+
+MeasureKind = str  # "money", "area", "count" or "distance"
+
+MEASURE_KINDS: dict[ExposureMeasure, MeasureKind] = {
+    ExposureMeasure.PAYROLL: "money",
+    ExposureMeasure.SALES: "money",
+    ExposureMeasure.AREA: "area",
+    ExposureMeasure.SUBCONTRACTED_COST: "money",
+    ExposureMeasure.ADMISSIONS: "count",
+    ExposureMeasure.UNITS: "count",
+    ExposureMeasure.EACH: "count",
+    ExposureMeasure.OPERATING_EXPENDITURES: "money",
+    ExposureMeasure.EMPLOYEES: "count",
+    ExposureMeasure.DRIVERS: "count",
+    ExposureMeasure.COST_OF_HIRE: "money",
+    ExposureMeasure.MILES: "distance",
+    ExposureMeasure.POWER_UNITS: "count",
+    ExposureMeasure.INSURED_VALUE: "money",
+}
+# The measures a term's exposure row may take; the last two are for earlier years only.
+TERM_MEASURES: tuple[ExposureMeasure, ...] = tuple(
+    m for m in ExposureMeasure if m not in (ExposureMeasure.POWER_UNITS, ExposureMeasure.INSURED_VALUE)
+)
+
+
+class ExposurePeriodKind(StrEnum):
+    ESTIMATED = "estimated"
+    AUDITED = "audited"
+    NOT_STATED = "not_stated"
 
 
 class LossStatus(StrEnum):
@@ -205,12 +254,65 @@ class RadiusBand(StrEnum):
     LONG_DISTANCE = "long_distance"
 
 
+class VehicleUnit(StrEnum):
+    """Trucks, tractors and trailers only (exposure research 6.1). A power unit is any
+    vehicle that is not a trailer."""
+
+    TRUCK = "truck"
+    TRACTOR = "tractor"
+    TRAILER = "trailer"
+
+
+class BusinessUse(StrEnum):
+    SERVICE = "service"
+    RETAIL = "retail"
+    COMMERCIAL = "commercial"
+
+
+class ModelYearFrom(StrEnum):
+    """Where a vehicle's model year came from: read by code from the identification
+    number, or as the document gives it."""
+
+    VIN = "vin"
+    DOCUMENT = "document"
+
+
+class UnderlyingLine(StrEnum):
+    GENERAL_LIABILITY = "general_liability"
+    COMMERCIAL_AUTO = "commercial_auto"
+    EMPLOYERS_LIABILITY = "employers_liability"
+    EXCESS = "excess"
+    OTHER = "other"
+
+
+class ClassTableSource(StrEnum):
+    OWN = "own"
+    LICENSED = "licensed"  # codes and wording appear only from the loaded file
+
+
+class NamedInsuredRelation(StrEnum):
+    FIRST_NAMED = "first_named"
+    SUBSIDIARY = "subsidiary"
+    AFFILIATE = "affiliate"
+    PARENT = "parent"
+    JOINT_VENTURE = "joint_venture"
+    TRADING_NAME = "trading_name"
+    OTHER = "other"
+
+
+class BrokerKind(StrEnum):
+    RETAILER = "retailer"
+    WHOLESALER = "wholesaler"
+
+
 class ConfigKind(StrEnum):
     """What a version holds. Each kind is approved on its own (contract C3)."""
 
     APPETITE_RULES = "appetite_rules"
     ENDORSEMENT_RULES = "endorsement_rules"
     SCORE_SETTINGS = "score_settings"
+    PLAYBOOK = "playbook"  # depth contract D4
+    BIND_MODEL = "bind_model"  # depth contract D6
 
 
 class VersionStatus(StrEnum):
@@ -252,10 +354,14 @@ class RuleSubject(StrEnum):
     SUBMISSION = "submission"
     LINE = "line"
     VEHICLE_GROUP = "vehicle_group"
-    LIABILITY_EXPOSURE = "liability_exposure"
+    EXPOSURE = "exposure"  # was "liability_exposure" (exposure research 6.5)
     LOCATION = "location"
     BUILDING = "building"
     CLAIM = "claim"
+    # Depth contract 4.4 and exposure research 6.5.
+    VEHICLE = "vehicle"
+    UNDERLYING_POLICY = "underlying_policy"
+    NAMED_INSURED = "named_insured"
 
 
 class RuleOutcome(StrEnum):
@@ -272,6 +378,14 @@ class RuleOrigin(StrEnum):
     LOADED = "loaded"
     MANUAL = "manual"
     CARRIED = "carried"
+
+
+class GuideNoteKind(StrEnum):
+    """A statement no rule expresses (`note`), or, in a playbook, a "look for": one
+    sentence saying what a model reads a submission's documents for (depth contract D4)."""
+
+    NOTE = "note"
+    LOOK_FOR = "look_for"
 
 
 class Decision(StrEnum):
@@ -313,6 +427,7 @@ class CustomFieldOrigin(StrEnum):
 class EvaluationKind(StrEnum):
     APPETITE_RULES = "appetite_rules"
     ENDORSEMENT_RULES = "endorsement_rules"
+    PLAYBOOK_RULES = "playbook_rules"
 
 
 class EvaluationTrigger(StrEnum):
@@ -348,6 +463,9 @@ class ClearanceKind(StrEnum):
     SAME_INSURED = "same_insured"
     DUPLICATE = "duplicate"
     COMPETING_BROKER = "competing_broker"
+    # Whole-path 10.3, B2 and B4.
+    TOO_EARLY = "too_early"
+    SECOND_WHOLESALER = "second_wholesaler"
 
 
 class FindingStatus(StrEnum):
@@ -373,17 +491,27 @@ class OutcomeKind(StrEnum):
     BOUND = "bound"
     LOST = "lost"
     WITHDRAWN = "withdrawn"
+    # The figure the underwriter typed from the rating system (depth contract DP2): it
+    # leaves the submission open and is read by no rule and no score.
+    INDICATED = "indicated"
 
 
 class OutcomeSource(StrEnum):
     PERSON = "person"
     IMPORT = "import"
     SYNTHETIC_HISTORY = "synthetic_history"
+    SYSTEM_OF_RECORD = "system_of_record"
 
 
 class OutsideSource(StrEnum):
     WORKPLACE_SAFETY = "workplace_safety"
     LOCATION_GRADES = "location_grades"
+    SANCTIONS = "sanctions"  # depth contract DP6
+
+
+class SanctionsResolution(StrEnum):
+    NOT_A_MATCH = "not_a_match"
+    CONFIRMED_MATCH = "confirmed_match"
 
 
 class OutsideStatus(StrEnum):
@@ -404,9 +532,13 @@ class GradeSubject(StrEnum):
     TORNADO = "tornado"
     STORM_SURGE = "storm_surge"
     EARTHQUAKE = "earthquake"
+    WILDFIRE = "wildfire"  # exposure research 6.10
     BURGLARY = "burglary"
     THEFT = "theft"
     VANDALISM = "vandalism"
+    # Violent crime (depth contract DP11).
+    ROBBERY = "robbery"
+    ASSAULT = "assault"
 
 
 class Grade(StrEnum):
@@ -453,6 +585,7 @@ class DecisionKind(StrEnum):
     TRIAGE = "triage"
     ENDORSEMENT_SELECTION = "endorsement_selection"
     HAND_OFF = "hand_off"
+    LINE_DROPPED = "line_dropped"  # depth contract DP10
 
 
 class EventKind(StrEnum):
@@ -552,3 +685,77 @@ class SuggestionSubject(StrEnum):
     NEW_FEATURE = "new_feature"
     FAULT = "fault"
     OTHER = "other"
+
+
+# -- the depth contract's records (docs/contracts/depth.md, section 4.2) --------------
+
+
+class LetterStatus(StrEnum):
+    """A broker of record letter (whole-path 10.3, B1)."""
+
+    PENDING = "pending"
+    EFFECTIVE = "effective"
+    RESCINDED = "rescinded"
+    REJECTED = "rejected"
+
+
+class AskItemKind(StrEnum):
+    DOCUMENT = "document"
+    FIELD = "field"
+    LOSS_RUN_YEAR = "loss_run_year"
+    LOSS_RUN_BY_LINE = "loss_run_by_line"
+    NAMED_INSUREDS = "named_insureds"
+
+
+class ReceivedBy(StrEnum):
+    EMAIL = "email"
+    DELIVERY = "delivery"
+    PERSON = "person"
+
+
+class DraftTemplate(StrEnum):
+    MISSING_INFORMATION = "missing_information"
+    MISSING_LOSS_RUNS = "missing_loss_runs"
+    MISSING_NAMED_INSUREDS = "missing_named_insureds"
+    FOLLOW_UP = "follow_up"
+    DECLINE = "decline"
+    INDICATION = "indication"
+
+
+class WrittenBy(StrEnum):
+    CODE = "code"
+    MODEL = "model"
+
+
+class SpottedFlagStatus(StrEnum):
+    RECORDED = "recorded"  # counts from now, shown as not yet confirmed
+    CONFIRMED = "confirmed"
+    DISMISSED = "dismissed"  # moves nothing
+
+
+class FactorKind(StrEnum):
+    DEVELOPMENT = "development"
+    LOSS_TREND = "loss_trend"
+    EXPOSURE_TREND = "exposure_trend"
+
+
+class ImportStatus(StrEnum):
+    LOADED = "loaded"  # every row matched or settled
+    UNSETTLED = "unsettled"  # some rows wait for a person
+    FAILED = "failed"
+
+
+class BindModelKind(StrEnum):
+    ADJUSTED_RATIO = "adjusted_ratio"
+    FITTED = "fitted"
+
+
+class ReplayScope(StrEnum):
+    OPEN_BOOK = "open_book"
+    CLOSED_HISTORY = "closed_history"
+
+
+class ReplayStatus(StrEnum):
+    RUNNING = "running"
+    DONE = "done"
+    FAILED = "failed"

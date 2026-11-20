@@ -12,6 +12,7 @@ from typing import Any
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -27,12 +28,17 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.enums import (
     ApprovalDecision,
+    BindModelKind,
     ConfigKind,
     CustomFieldOrigin,
     CustomFieldScope,
     CustomFieldStatus,
     CustomFieldType,
+    ClassTableSource,
     Decision,
+    ExposureMeasure,
+    FactorKind,
+    GuideNoteKind,
     Line,
     MessageAuthor,
     PassageDisposition,
@@ -298,7 +304,10 @@ class Rule(Base, IdMixin, TenantMixin, TimestampMixin):
 
 
 class GuideNote(Base, IdMixin, TenantMixin, TimestampMixin):
-    """A statement no rule can express: shown on every submission as needing a person."""
+    """A statement no rule can express: shown on every submission as needing a person.
+
+    In a playbook version a passage that needs reading is kept as a "look for" (`kind`
+    `look_for`), which a model reads submissions against (depth contract D4)."""
 
     __tablename__ = "guide_note"
 
@@ -309,6 +318,11 @@ class GuideNote(Base, IdMixin, TenantMixin, TimestampMixin):
         ForeignKey("guide_passage.id", ondelete="SET NULL")
     )
     text: Mapped[str] = mapped_column(Text)
+    kind: Mapped[GuideNoteKind] = mapped_column(
+        text_enum(GuideNoteKind, "guide_note_kind"),
+        default=GuideNoteKind.NOTE,
+        server_default=GuideNoteKind.NOTE.value,
+    )
     origin: Mapped[RuleOrigin] = mapped_column(text_enum(RuleOrigin, "rule_origin"))
     source_message_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("config_message.id"))
     decision: Mapped[Decision] = mapped_column(
@@ -335,3 +349,159 @@ class ScoreSettings(Base, IdMixin, TenantMixin):
     tier_points: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     hit_ratio_k: Mapped[Decimal] = mapped_column(Numeric(8, 2))
     hit_ratio_min_quotes: Mapped[int] = mapped_column(Integer)
+
+
+class BindModel(Base, IdMixin, TenantMixin):
+    """The likelihood to bind of one `bind_model` version (depth contract D6). Fitted at
+    work; it never refits itself. With no approved version, section 9b's adjusted ratio
+    stands."""
+
+    __tablename__ = "bind_model"
+
+    version_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("config_version.id", ondelete="CASCADE"), unique=True
+    )
+    kind: Mapped[BindModelKind] = mapped_column(text_enum(BindModelKind, "bind_model_kind"))
+    # The fields it reads, and its coefficients, as fitted.
+    inputs: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    coefficients: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    # How many outcomes, from when to when, and whether synthetic.
+    fitted_on: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    filename: Mapped[str | None] = mapped_column(String(300))
+    sha256: Mapped[str | None] = mapped_column(String(64))
+
+
+class AssignmentRule(Base, IdMixin, TenantMixin, TimestampMixin):
+    """One entry of the manager's ordered list (depth contract DP7). Each criterion may be
+    empty, meaning any; the first rule that matches assigns an unassigned submission when
+    it is triaged, to one underwriter or a team taken in turn."""
+
+    __tablename__ = "assignment_rule"
+    __table_args__ = (
+        UniqueConstraint("organisation_id", "ordinal"),
+        CheckConstraint(
+            "(assign_to_user_id IS NULL) <> (team IS NULL)", name="one_underwriter_or_a_team"
+        ),
+    )
+
+    ordinal: Mapped[int] = mapped_column(Integer)
+    line: Mapped[Line | None] = mapped_column(text_enum(Line, "line"))
+    industry_segment: Mapped[str | None] = mapped_column(String(200))
+    industry_type_key: Mapped[str | None] = mapped_column(String(80))
+    state: Mapped[str | None] = mapped_column(String(2))
+    broker_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("broker.id"))
+    assign_to_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id"))
+    # A list of user ids, taken in turn.
+    team: Mapped[list[str] | None] = mapped_column(JSONB)
+    active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    changed_by_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id"))
+
+
+class ClearanceSettings(Base, IdMixin, TenantMixin, TimestampMixin):
+    """The numbers of clearance (whole-path 10.3, B5), one row per organisation; changed
+    by the configuration owner and logged, without approval."""
+
+    __tablename__ = "clearance_settings"
+    __table_args__ = (UniqueConstraint("organisation_id"),)
+
+    window_days: Mapped[int] = mapped_column(Integer, default=90, server_default="90")
+    rescission_business_days: Mapped[int] = mapped_column(Integer, default=5, server_default="5")
+    renewal_days: Mapped[int] = mapped_column(Integer, default=60, server_default="60")
+    duplicate_days: Mapped[int] = mapped_column(Integer, default=60, server_default="60")
+    # How long a clearance lasts (A-C4).
+    expiry_days: Mapped[int] = mapped_column(Integer, default=60, server_default="60")
+    changed_by_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id"))
+
+
+class ClassTable(Base, IdMixin, TenantMixin, TimestampMixin):
+    """One load of a class table (exposure research 6.2). At most one current table per
+    line and state; `states` empty means every state with no table of its own."""
+
+    __tablename__ = "class_table"
+
+    line: Mapped[Line] = mapped_column(text_enum(Line, "line"))
+    name: Mapped[str] = mapped_column(String(200))
+    source: Mapped[ClassTableSource] = mapped_column(
+        text_enum(ClassTableSource, "class_table_source")
+    )
+    states: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
+    filename: Mapped[str] = mapped_column(String(300))
+    sha256: Mapped[str] = mapped_column(String(64))
+    # Empty for the seed.
+    loaded_by_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id"))
+    row_count: Mapped[int] = mapped_column(Integer)
+    is_current: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class ClassRow(Base, IdMixin, TenantMixin):
+    """What a class code means, what the class is measured by, and its grouping. Labels
+    only: no rate, no loss cost, no factor."""
+
+    __tablename__ = "class_row"
+    __table_args__ = (UniqueConstraint("table_id", "code"),)
+
+    table_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("class_table.id", ondelete="CASCADE"), index=True
+    )
+    code: Mapped[str] = mapped_column(String(20))
+    description: Mapped[str] = mapped_column(String(300))
+    measure: Mapped[ExposureMeasure | None] = mapped_column(
+        text_enum(ExposureMeasure, "exposure_measure")
+    )
+    unit_label: Mapped[str | None] = mapped_column(String(100))
+    group: Mapped[str | None] = mapped_column(String(100))
+    hazard_group: Mapped[str | None] = mapped_column(String(40))
+
+
+class FactorLoad(Base, IdMixin, TenantMixin, TimestampMixin):
+    """One numbered load of the development and trend factors (depth contract DP13), by
+    the pricing actuary alone, logged without approval. It moves no score and never feeds
+    a premium."""
+
+    __tablename__ = "factor_load"
+    __table_args__ = (
+        UniqueConstraint("organisation_id", "number"),
+        Index(
+            "uq_factor_load_current",
+            "organisation_id",
+            unique=True,
+            postgresql_where=text("is_current"),
+        ),
+    )
+
+    number: Mapped[int] = mapped_column(Integer)
+    filename: Mapped[str] = mapped_column(String(300))
+    sha256: Mapped[str] = mapped_column(String(64))
+    loaded_by_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id"))
+    note: Mapped[str | None] = mapped_column(Text)
+    row_count: Mapped[int] = mapped_column(Integer)
+    is_current: Mapped[bool] = mapped_column(Boolean, default=True)
+    # True for the generated table at home: labelled synthetic on screen.
+    synthetic: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+
+
+class FactorRow(Base, IdMixin, TenantMixin):
+    """A lookup: a development factor by line and maturity, or an annual trend rate by line
+    (and, for exposure, by money measure)."""
+
+    __tablename__ = "factor_row"
+    __table_args__ = (
+        CheckConstraint(
+            "(kind = 'development') = (factor IS NOT NULL AND maturity_months IS NOT NULL"
+            " AND annual_rate IS NULL)",
+            name="factor_or_rate",
+        ),
+        CheckConstraint("kind = 'exposure_trend' OR measure IS NULL", name="measure_for_exposure"),
+    )
+
+    load_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("factor_load.id", ondelete="CASCADE"), index=True
+    )
+    line: Mapped[Line] = mapped_column(text_enum(Line, "line"))
+    kind: Mapped[FactorKind] = mapped_column(text_enum(FactorKind, "factor_kind"))
+    maturity_months: Mapped[int | None] = mapped_column(Integer)
+    measure: Mapped[ExposureMeasure | None] = mapped_column(
+        text_enum(ExposureMeasure, "exposure_measure")
+    )
+    factor: Mapped[Decimal | None] = mapped_column(Numeric(8, 4))
+    annual_rate: Mapped[Decimal | None] = mapped_column(Numeric(8, 4))
