@@ -201,7 +201,8 @@ class Theme(StrEnum):
 
 
 class Palette(StrEnum):
-    """The colours a person chooses (plan M1b): monochrome, or Ciel. Saved on the account."""
+    """The colours a person chooses (plan M1b): Ciel, the default since 20 November 2026, or
+    monochrome. Saved on the account."""
 
     MONOCHROME = "monochrome"
     CIEL = "ciel"

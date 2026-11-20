@@ -14,11 +14,10 @@
         var dark = choice === "dark" ||
           (choice !== "light" && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
         document.documentElement.dataset.theme = dark ? "dark" : "light";
-        // A trial palette, if one was chosen in this browser.
-        try {
-          var palette = localStorage.getItem("uw-palette");
-          if (palette && palette !== "monochrome") document.documentElement.dataset.palette = palette;
-        } catch (e) {}
+        // The palette chosen in this browser; Ciel when none was (the default).
+        var palette = "ciel";
+        try { palette = localStorage.getItem("uw-palette") || "ciel"; } catch (e) {}
+        if (palette !== "monochrome") document.documentElement.dataset.palette = palette;
       })();
     </script>
   </head>

@@ -164,7 +164,7 @@ Choices made while building, for the owner to confirm or change:
 - **Upgrading a database** makes each submission's insured its first named insured, with a name fact copied from the insured's legal name and a relation fact that says it was worked out (migration 0019).
 - **A vehicle group** is told apart by its unit, use and garaging state as well as type, size and radius, so trucks and trailers of one size are two groups.
 - **Triage runs again** when a value arrives on any record a rule can test (an exposure row, a vehicle group, a named insured…), since a new row can change a line's total.
-- **Not done: a spreadsheet loss run's policy periods and earlier years.** A workbook is read as one table, its claims; a loss run's periods and earlier years are read from PDFs only, as the periods were before. The synthetic workbooks print neither. Reading several tables of one workbook is a change to the spreadsheet reader for later.
+- **Not done: a spreadsheet loss run's policy periods and earlier years.** A workbook is read as one table, its claims; a loss run's periods and earlier years are read from PDFs only, as the periods were before. The synthetic workbooks print neither. Reading several tables of one workbook is a change to the spreadsheet reader for later, whose work order is `docs/lanes/m5f-ingestion.md`.
 - **A delivery without lines** gains commercial auto from a vehicle list and excess from underlying policies; an exposure's line adds none, since the general liability under an excess is measured, not asked for.
 - **A removed exposure row** stays on the Exposure panel, struck through.
 - **Downgrading** 0018 and 0019 deletes the facts of the records they drop.

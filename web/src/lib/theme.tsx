@@ -148,15 +148,15 @@ export function useTheme(): ThemeState {
 }
 
 /*
- * The palette: monochrome, or Ciel (céruléen and sky, the owner's choice of 18 November
- * 2026). Saved on the account like the theme, and kept in this browser for the sign-in
+ * The palette: Ciel (céruléen and sky, the owner's choice of 18 November 2026, the default
+ * since 20 November 2026), or monochrome. Saved on the account like the theme, and kept in this browser for the sign-in
  * page; index.html applies the browser's copy before the first paint.
  */
 export const PALETTE_KEY = "uw-palette";
 export type { PaletteChoice };
 export const PALETTE_CHOICES: { value: PaletteChoice; label: string }[] = [
-  { value: "monochrome", label: "Monochrome" },
   { value: "ciel", label: "Ciel (céruléen)" },
+  { value: "monochrome", label: "Monochrome" },
 ];
 
 function storedPalette(): PaletteChoice {
@@ -166,7 +166,7 @@ function storedPalette(): PaletteChoice {
   } catch {
     // storage blocked; the default
   }
-  return "monochrome";
+  return "ciel";
 }
 
 function applyPalette(choice: PaletteChoice) {
