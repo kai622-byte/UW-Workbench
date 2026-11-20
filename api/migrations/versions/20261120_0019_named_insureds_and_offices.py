@@ -219,6 +219,44 @@ def upgrade() -> None:
         ],
     )
 
+    # Each submission's insured is its first named insured (depth contract 4.2). Its name
+    # fact is the insured's legal name fact, copied; its relation fact says it was worked
+    # out from that name.
+    op.execute(
+        """
+        INSERT INTO named_insured (id, organisation_id, submission_id, name, relation)
+        SELECT gen_random_uuid(), s.organisation_id, s.id, i.legal_name, 'first_named'
+        FROM submission s JOIN insured i ON i.id = s.insured_id
+        """
+    )
+    for field, value, flags in (
+        ("name", "f.value", "f.flags"),
+        (
+            "relation",
+            "'\"first_named\"'::jsonb",
+            "'[\"The insured\u2019s own name: the first named insured\"]'::jsonb",
+        ),
+    ):
+        op.execute(
+            f"""
+            INSERT INTO fact (
+                id, organisation_id, submission_id, subject_type, subject_id, field, value,
+                source_type, document_id, delivery_id, page, quote, cell, provider,
+                provider_version, extraction_run_id, source_path, evidence, flags,
+                source_user_id, confidence, status, reviewed_by_user_id, reviewed_at
+            )
+            SELECT gen_random_uuid(), f.organisation_id, f.submission_id, 'named_insured',
+                n.id, '{field}', {value}, f.source_type, f.document_id, f.delivery_id,
+                f.page, f.quote, f.cell, f.provider, f.provider_version,
+                f.extraction_run_id, f.source_path, f.evidence, {flags}, f.source_user_id,
+                f.confidence, f.status, f.reviewed_by_user_id, f.reviewed_at
+            FROM named_insured n
+            JOIN submission s ON s.id = n.submission_id
+            JOIN fact f ON f.submission_id = s.id AND f.subject_type = 'insured'
+                AND f.subject_id = s.insured_id AND f.field = 'legal_name'
+            """
+        )
+
 
 def downgrade() -> None:
     op.execute(

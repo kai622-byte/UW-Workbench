@@ -181,6 +181,9 @@ FIELDS: tuple[CatalogueField, ...] = (
     # -- an underlying policy (it belongs to the excess line) --------------------------------
     CatalogueField("carrier", "Carrier", "text", (RuleSubject.UNDERLYING_POLICY,)),
     CatalogueField("description", "Description", "text", (RuleSubject.UNDERLYING_POLICY,)),
+    CatalogueField("period_start", "Policy period from", "date",
+                   (RuleSubject.UNDERLYING_POLICY,)),
+    CatalogueField("period_end", "Policy period to", "date", (RuleSubject.UNDERLYING_POLICY,)),
     CatalogueField("limit_each", "Each occurrence or accident limit", "money",
                    (RuleSubject.UNDERLYING_POLICY,)),
     CatalogueField("limit_aggregate", "Aggregate limit", "money",

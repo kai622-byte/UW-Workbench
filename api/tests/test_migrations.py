@@ -137,3 +137,27 @@ def test_0018_carries_liability_exposures_over(engine: Engine, dataset: Dataset)
         assert rule.conditions[0]["field"] == "amount"
     finally:
         _rebuild(engine, dataset)
+
+
+def test_0019_makes_each_insured_its_submissions_first_named_insured(
+    engine: Engine, dataset: Dataset
+) -> None:
+    config = _alembic_config()
+    try:
+        command.downgrade(config, "0018")
+        command.upgrade(config, "0019")
+        with engine.connect() as connection:
+            submissions = connection.execute(text("SELECT count(*) FROM submission")).scalar_one()
+            first = connection.execute(
+                text("SELECT count(*) FROM named_insured WHERE relation = 'first_named'")
+            ).scalar_one()
+            facts = connection.execute(
+                text(
+                    "SELECT count(*) FROM fact WHERE subject_type = 'named_insured'"
+                    " AND field = 'name'"
+                )
+            ).scalar_one()
+        assert first == submissions
+        assert facts > 0
+    finally:
+        _rebuild(engine, dataset)

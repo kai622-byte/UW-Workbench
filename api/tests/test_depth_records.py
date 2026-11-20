@@ -771,3 +771,27 @@ def test_a_factor_row_has_one_shape_for_its_kind(db: Session) -> None:
         with pytest.raises(IntegrityError):
             db.flush()
         savepoint.rollback()
+
+
+def test_trucks_and_trailers_of_the_same_size_stay_two_groups(db: Session) -> None:
+    submission = _submission(db, ["commercial_auto"])
+    _write(
+        db,
+        submission,
+        [
+            ("vehicles[0].vehicle_type", "trucks_tractors_trailers"),
+            ("vehicles[0].truck_size", "heavy"),
+            ("vehicles[0].unit", "tractor"),
+            ("vehicles[0].count", "4"),
+            ("vehicles[1].vehicle_type", "trucks_tractors_trailers"),
+            ("vehicles[1].truck_size", "heavy"),
+            ("vehicles[1].unit", "trailer"),
+            ("vehicles[1].count", "6"),
+        ],
+    )
+    assert sorted((str(g.unit), g.count) for g in submission.vehicle_groups) == [
+        ("tractor", 4),
+        ("trailer", 6),
+    ]
+    assert measures.power_units(submission).value == 4
+    assert measures.trailers(submission).value == 6

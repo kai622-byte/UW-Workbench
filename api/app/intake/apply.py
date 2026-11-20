@@ -389,24 +389,28 @@ def apply(
             )
             continue
         radius = item["radius"].value if "radius" in item else None
+        # A group is told apart by every one of its labels, so trucks and trailers, or two
+        # garaging states, are never merged (exposure research 6.1).
+        identity = {
+            "vehicle_type": kind,
+            "truck_size": size,
+            "radius": radius,
+            "unit": _value(item, "unit"),
+            "business_use": _value(item, "business_use"),
+            "garaging_state": _value(item, "garaging_state"),
+        }
         group_row = db.scalar(
             select(VehicleGroup).where(
                 VehicleGroup.submission_id == submission.id,
-                VehicleGroup.vehicle_type == kind,
-                VehicleGroup.truck_size.is_(None)
-                if size is None
-                else VehicleGroup.truck_size == size,
-                VehicleGroup.radius.is_(None) if radius is None else VehicleGroup.radius == radius,
+                *(_null_safe(getattr(VehicleGroup, k), v) for k, v in identity.items()),
             )
         )
         if group_row is None:
             group_row = VehicleGroup(
                 organisation_id=submission.organisation_id,
                 submission_id=submission.id,
-                vehicle_type=kind,
-                truck_size=size,
-                radius=radius,
                 count=item["count"].value,
+                **identity,
             )
             db.add(group_row)
             db.flush()
@@ -474,6 +478,25 @@ def _exposures(w: _Writer, values: list[CheckedValue]) -> None:
             # The premises' number is held as the premises itself; its fact keeps the number.
             attribute = None if name == "location_number" else name
             w.write(exposure, "exposure", attribute, name, checked)
+        if "line" not in item:
+            # No line given: general liability, worked out, resting on the measure's evidence.
+            measure = item["measure"]
+            spec = fields.EXPOSURES.field("line")
+            assert spec is not None
+            w.write(
+                exposure,
+                "exposure",
+                None,
+                "line",
+                CheckedValue(
+                    path=fields.Path(fields.EXPOSURES, measure.path.index, spec),
+                    raw=measure.raw,
+                    value=Line.GENERAL_LIABILITY.value,
+                    evidence=measure.evidence,
+                    confidence=measure.confidence,
+                    flags=["No line given: read as general liability"],
+                ),
+            )
         _check_class(w, exposure, item, index)
 
 

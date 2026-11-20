@@ -263,6 +263,8 @@ class Reader:
             "line",
             "carrier",
             "description",
+            "period_start",
+            "period_end",
             "limit_each",
             "limit_aggregate",
         ):
@@ -409,14 +411,25 @@ class Reader:
 
     def _total(self, line: Line, measure: ExposureMeasure) -> Read:
         worked = measures.line_total(self.submission, line, measure)
-        facts = [f for e in worked.records for f in self.fact("exposure", e.id, "amount")]
+        # Every row's amount, and what made it one of the line's rows of that measure.
+        facts = [
+            f
+            for e in worked.records
+            for name in ("amount", "line", "measure")
+            for f in self.fact("exposure", e.id, name)
+        ]
         return Read(worked.value, facts)
 
     def _vehicles(self, key: str) -> Read:
         worked = (measures.power_units if key == "power_units" else measures.trailers)(
             self.submission
         )
-        facts = [f for g in worked.records for f in self.fact("vehicle_group", g.id, "count")]
+        facts = [
+            f
+            for g in worked.records
+            for name in ("count", "vehicle_type", "unit")
+            for f in self.fact("vehicle_group", g.id, name)
+        ]
         return Read(worked.value, facts)
 
     def _age(self, record: Any, subject_type: str, year_field: str, how: Any) -> Read:

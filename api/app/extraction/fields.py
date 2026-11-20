@@ -344,7 +344,8 @@ VEHICLES = Group(
         _text("garaging_state", "Garaging state", hint="two-letter abbreviation"),
         _money("total_value", "Total value", hint="cost new or stated amount, as given"),
     ),
-    key=("vehicle_type", "truck_size", "radius"),
+    # Two groups that differ by unit, use or garaging state are two groups.
+    key=("vehicle_type", "truck_size", "radius", "unit", "business_use", "garaging_state"),
 )
 VEHICLE_LIST = Group(
     "vehicle_list",
