@@ -78,7 +78,8 @@ _STATE_ORDER = {
     ScoreState.NEEDS_INFORMATION: 1,
     ScoreState.DECLINE_SUGGESTED: 2,
 }
-OPEN_SCORED = (Stage.TRIAGED, Stage.IN_REVIEW)
+# The open book: every open stage a score is kept for, a file handed off included.
+OPEN_SCORED = (Stage.TRIAGED, Stage.IN_REVIEW, Stage.READY_FOR_RATING)
 
 
 class Refused(ValueError):
