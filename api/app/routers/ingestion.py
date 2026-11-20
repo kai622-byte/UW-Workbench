@@ -12,15 +12,16 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.security import APIKeyHeader
-from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.auth.deps import DbSession, require
 from app.auth.permissions import Permission
 from app.enums import DeliveryStatus
-from app.ingestion import deliveries, keys, senders
+from app.ingestion import deliveries, keys, senders, shapes
 from app.ingestion.schemas import BrokerChoice, DeliveryPage, DeliveryRow, TakeInAgain
-from app.models import Broker, IngestionDelivery, IngestionSender, Insured, Submission, User
+from app.ingestion.shapes import DeliverySort
+from app.models import Broker, IngestionDelivery, IngestionSender, User
+from app.models.base import TenantMixin
 from app.schemas import DeliveryOut, SenderIn, SenderOut
 
 router = APIRouter(prefix="/ingestion", tags=["ingestion"])
@@ -75,21 +76,23 @@ async def deliver(
 # -- senders ------------------------------------------------------------------------------
 
 
+def _owned[T: TenantMixin](
+    db: Session, user: User, model: type[T], record_id: uuid.UUID, missing: str
+) -> T:
+    """A record of the person's own organisation, or 404 with the words given."""
+    record = db.get(model, record_id)
+    if record is None or record.organisation_id != user.organisation_id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, missing)
+    return record
+
+
 def _sender(db: Session, user: User, sender_id: uuid.UUID) -> IngestionSender:
-    sender = db.get(IngestionSender, sender_id)
-    if sender is None or sender.organisation_id != user.organisation_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Sender not found")
-    return sender
+    return _owned(db, user, IngestionSender, sender_id, "Sender not found")
 
 
 @router.get("/senders")
 def list_senders(db: DbSession, user: Manager) -> list[SenderOut]:
-    found = db.scalars(
-        select(IngestionSender)
-        .where(IngestionSender.organisation_id == user.organisation_id)
-        .order_by(IngestionSender.created_at, IngestionSender.id)
-    ).all()
-    return [senders.out(s) for s in found]
+    return shapes.sender_list(db, user)
 
 
 @router.post("/senders", status_code=status.HTTP_201_CREATED)
@@ -117,32 +120,6 @@ def revoke_key(db: DbSession, user: Manager, sender_id: uuid.UUID) -> SenderOut:
 
 # -- deliveries ---------------------------------------------------------------------------
 
-DeliverySort = Literal["received_at", "external_id", "product", "status", "value_count"]
-_SORT_COLUMNS = {
-    "received_at": IngestionDelivery.received_at,
-    "external_id": IngestionDelivery.external_id,
-    "product": IngestionDelivery.product,
-    "status": IngestionDelivery.status,
-    "value_count": IngestionDelivery.value_count,
-}
-
-
-def _waiting(delivery: IngestionDelivery) -> bool:
-    return delivery.status == DeliveryStatus.RECEIVED and delivery.submission_id is None
-
-
-def _row(
-    delivery: IngestionDelivery, sender: IngestionSender, reference: str | None, name: str | None
-) -> DeliveryRow:
-    return DeliveryRow(
-        **DeliveryOut.model_validate(delivery).model_dump(),
-        sender_id=sender.id,
-        sender_name=sender.name,
-        submission_reference=reference,
-        insured_name=name,
-        waiting=_waiting(delivery),
-    )
-
 
 @router.get("/deliveries")
 def list_deliveries(
@@ -157,55 +134,7 @@ def list_deliveries(
     page_size: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> DeliveryPage:
     """Deliveries received, newest first, with what the checks found."""
-    org = IngestionDelivery.organisation_id == user.organisation_id
-    conditions = [org]
-    if status_filter:
-        conditions.append(IngestionDelivery.status.in_(status_filter))
-    if sender_id:
-        conditions.append(IngestionDelivery.sender_id == sender_id)
-    base = (
-        select(IngestionDelivery, IngestionSender, Submission.reference, Insured.legal_name)
-        .join(IngestionSender, IngestionSender.id == IngestionDelivery.sender_id)
-        .outerjoin(Submission, Submission.id == IngestionDelivery.submission_id)
-        .outerjoin(Insured, Insured.id == Submission.insured_id)
-    )
-    if q and q.strip():
-        like = f"%{q.strip()}%"
-        conditions.append(
-            or_(
-                IngestionDelivery.external_id.ilike(like),
-                IngestionSender.name.ilike(like),
-                Submission.reference.ilike(like),
-                Insured.legal_name.ilike(like),
-            )
-        )
-    total = db.scalar(select(func.count()).select_from(base.where(*conditions).subquery())) or 0
-    waiting = (
-        db.scalar(
-            select(func.count())
-            .select_from(IngestionDelivery)
-            .where(
-                org,
-                IngestionDelivery.status == DeliveryStatus.RECEIVED,
-                IngestionDelivery.submission_id.is_(None),
-            )
-        )
-        or 0
-    )
-    column = _SORT_COLUMNS[sort]
-    rows = db.execute(
-        base.where(*conditions)
-        .order_by(column.asc() if order == "asc" else column.desc(), IngestionDelivery.id)
-        .limit(page_size)
-        .offset((page - 1) * page_size)
-    ).all()
-    return DeliveryPage(
-        items=[_row(d, s, ref, name) for d, s, ref, name in rows],
-        total=total,
-        page=page,
-        page_size=page_size,
-        waiting=waiting,
-    )
+    return shapes.delivery_page(db, user, status_filter, sender_id, q, sort, order, page, page_size)
 
 
 @router.post("/deliveries/{delivery_id}/retry")
@@ -214,9 +143,7 @@ def take_in_again(
 ) -> DeliveryRow:
     """Take a delivery that waits for a person, or failed, in again; name the broker
     when the delivery's contact is not known."""
-    delivery = db.get(IngestionDelivery, delivery_id)
-    if delivery is None or delivery.organisation_id != user.organisation_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Delivery not found")
+    delivery = _owned(db, user, IngestionDelivery, delivery_id, "Delivery not found")
     if delivery.status not in (DeliveryStatus.RECEIVED, DeliveryStatus.FAILED):
         raise HTTPException(
             status.HTTP_409_CONFLICT,
@@ -224,25 +151,13 @@ def take_in_again(
         )
     broker = None
     if body.broker_id is not None:
-        broker = db.get(Broker, body.broker_id)
-        if broker is None or broker.organisation_id != user.organisation_id:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "Broker not found")
+        broker = _owned(db, user, Broker, body.broker_id, "Broker not found")
     deliveries.take_in_again(db, delivery, user, broker)
     db.commit()
-    sender = db.get_one(IngestionSender, delivery.sender_id)
-    submission = db.get(Submission, delivery.submission_id) if delivery.submission_id else None
-    return _row(
-        delivery,
-        sender,
-        submission.reference if submission else None,
-        submission.insured.legal_name if submission else None,
-    )
+    return shapes.delivery_row(db, delivery)
 
 
 @router.get("/brokers")
 def list_brokers(db: DbSession, user: Manager) -> list[BrokerChoice]:
     """The brokers a waiting delivery can be placed with."""
-    found = db.scalars(
-        select(Broker).where(Broker.organisation_id == user.organisation_id).order_by(Broker.name)
-    ).all()
-    return [BrokerChoice(id=b.id, name=b.name, email_domain=b.email_domain) for b in found]
+    return shapes.broker_choices(db, user)
