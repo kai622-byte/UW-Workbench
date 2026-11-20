@@ -35,6 +35,8 @@ MAX_STORED_CELLS = 500_000
 # Readers walk a sheet's used area, rows by columns, so one stray cell far out (XFD2000)
 # would have them walk millions of empty cells.
 MAX_CELLS = 2_000_000
+# Worksheet XML nests a handful of levels; the scan holds the path to where it is.
+MAX_DEPTH = 64
 
 
 class WorkbookTooLarge(ValueError):
@@ -46,11 +48,11 @@ def _too_large(message: str) -> WorkbookTooLarge:
 
 
 def _scan_sheet(part: IO[bytes], name: str) -> int:
-    """Read one part as a stream, freeing each row as it ends. A part whose root is not
-    a worksheet (whatever its name) is not one and counts nothing. Returns the objects
-    openpyxl would build for a worksheet; raises when it is over a limit."""
+    """Read one part as a stream, dropping every element as it ends, so memory holds only
+    the path to the current element. A part whose root is not a worksheet (whatever its
+    name) counts nothing. Returns the objects openpyxl would build for a worksheet;
+    raises when it is over a limit."""
     built = max_row = max_column = 0
-    parent: ET.Element | None = None
     events = ET.iterparse(part, events=("start", "end"))
     try:
         _, root = next(events)
@@ -58,37 +60,41 @@ def _scan_sheet(part: IO[bytes], name: str) -> int:
         return 0  # not XML: an image or other binary part
     if root.tag.rpartition("}")[2] != "worksheet":
         return 0
+    path = [root]
     for event, element in events:
-        namespace, _, tag = element.tag.rpartition("}")
-        if "spreadsheetml" not in namespace:
-            continue
         if event == "start":
-            if tag == "sheetData":
-                parent = element
+            path.append(element)
+            if len(path) > MAX_DEPTH:
+                raise _too_large(f"the part {name} nests deeper than {MAX_DEPTH} elements")
             continue
-        if tag == "c":
-            built += 1
-            ref = element.get("r")
-            if ref:
-                column, row = coordinate_from_string(ref)
-                max_row = max(max_row, row)
-                max_column = max(max_column, column_index_from_string(column))
-        elif tag == "row":
-            built += 1
-            number = element.get("r", "")
-            if number.isdigit():
-                max_row = max(max_row, int(number))
-            if parent is not None:
-                parent.remove(element)  # the row is counted; keep nothing of it
-        elif tag == "mergeCell":
-            bounds = range_boundaries(element.get("ref", ""))
-            # A range with no rows ("A:C") or no columns ("1:3") runs to the sheet's edge.
-            min_col, min_row = bounds[0] or 1, bounds[1] or 1
-            max_col, max_row_merged = bounds[2] or 16_384, bounds[3] or 1_048_576
-            built += (max_col - min_col + 1) * (max_row_merged - min_row + 1)
-            max_row = max(max_row, max_row_merged)
-            max_column = max(max_column, max_col)
-            element.clear()
+        path.pop()
+        namespace, _, tag = element.tag.rpartition("}")
+        if "spreadsheetml" in namespace:
+            if tag == "c":
+                built += 1
+                ref = element.get("r")
+                if ref:
+                    column, row = coordinate_from_string(ref)
+                    max_row = max(max_row, row)
+                    max_column = max(max_column, column_index_from_string(column))
+            elif tag == "row":
+                built += 1
+                number = element.get("r", "")
+                if number.isdigit():
+                    max_row = max(max_row, int(number))
+            elif tag == "mergeCell":
+                bounds = range_boundaries(element.get("ref", ""))
+                # A range with no rows ("A:C") or no columns ("1:3") runs to the sheet's edge.
+                min_col, min_row = bounds[0] or 1, bounds[1] or 1
+                max_col, max_row_merged = bounds[2] or 16_384, bounds[3] or 1_048_576
+                built += (max_col - min_col + 1) * (max_row_merged - min_row + 1)
+                max_row = max(max_row, max_row_merged)
+                max_column = max(max_column, max_col)
+        # Every element, counted or not, is dropped once read: it is its parent's only
+        # child left, since each earlier one was dropped as it ended.
+        element.clear()
+        if path:
+            path[-1].remove(element)
         if built > MAX_STORED_CELLS:
             raise _too_large(f"the part {name} holds more than {MAX_STORED_CELLS:,} cells")
         if max_row * max_column > MAX_CELLS:

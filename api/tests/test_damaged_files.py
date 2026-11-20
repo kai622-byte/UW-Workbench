@@ -110,6 +110,26 @@ def test_cell_references_outside_worksheets_are_not_counted() -> None:
     sheets.check_size(with_chain.getvalue())
 
 
+def test_elements_the_scan_does_not_count_are_dropped_as_it_reads() -> None:
+    sheet = "xl/worksheets/sheet1.xml"
+    padded = _with_part(
+        _workbook(),
+        sheet,
+        lambda xml: xml.replace(
+            b"</worksheet>", b"<extLst>" + b"<x/>" * 200_000 + b"</extLst></worksheet>"
+        ),
+    )
+    sheets.check_size(padded)  # nothing counted, and nothing kept
+
+    deep = _with_part(
+        _workbook(),
+        sheet,
+        lambda xml: xml.replace(b"</worksheet>", b"<x>" * 100 + b"</x>" * 100 + b"</worksheet>"),
+    )
+    with pytest.raises(sheets.WorkbookTooLarge, match="nests deeper"):
+        sheets.check_size(deep)
+
+
 def test_a_tiny_workbook_with_one_cell_far_out_is_refused() -> None:
     from openpyxl import Workbook
 
