@@ -165,6 +165,18 @@ SORT_KEYS = (
 )
 
 
+def claim_of(db: Session, submission: Submission, loss_id: uuid.UUID) -> Loss | None:
+    """A claim on the submission, by id; None when there is none."""
+    claim: Loss | None = db.scalar(
+        select(Loss).where(
+            Loss.id == loss_id,
+            Loss.submission_id == submission.id,
+            Loss.organisation_id == submission.organisation_id,
+        )
+    )
+    return claim
+
+
 def _text(row: ClaimRow) -> str:
     c = row.claim
     parts = [

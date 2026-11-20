@@ -1,0 +1,190 @@
+"""Risk analysis answers built from records: the loss grid and a page of the claims, the
+findings, the workplace safety answer with its findings, and the current summary."""
+
+from __future__ import annotations
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app import llm
+from app.enums import FeedbackSubject, OutsideSource
+from app.models import Feedback, Submission, SubmissionSummary, User
+from app.outside import sources
+from app.risk import claims as claim_actions
+from app.risk import findings as risk_findings
+from app.risk import outside
+from app.risk import summary as summaries
+from app.risk.grid import loss_grid
+from app.risk.schemas import (
+    ClaimOut,
+    ClaimSourceOut,
+    FindingsOut,
+    FindingWithFeedbackOut,
+    FiredRuleOut,
+    LossesOut,
+    NoteOut,
+    SummaryViewOut,
+    UnevaluatedOut,
+    WorkplaceSafetyOut,
+)
+from app.schemas import LossOut, OutsideDataResultOut, OutsideFindingOut, SummaryOut
+from app.triage.score import current_score
+
+
+def losses_out(
+    db: Session,
+    submission: Submission,
+    q: str | None = None,
+    sort: str = "date_of_loss",
+    order: str = "desc",
+    page: int = 1,
+    page_size: int = 50,
+) -> LossesOut:
+    """The loss grid by line and policy year, and one page of the claims with their sources."""
+    grid = loss_grid(submission)
+    found = claim_actions.rows(db, submission)
+    matched = claim_actions.search_and_sort(found, q, sort, order != "asc")
+    shown = matched[(page - 1) * page_size : page * page_size]
+    return LossesOut(
+        effective_date=submission.effective_date,
+        grid=grid.out if grid else None,
+        totals=grid.totals if grid else {},
+        unplaced=len(grid.unplaced) if grid else 0,
+        outside_years=len(grid.outside) if grid else 0,
+        excluded=sum(1 for r in found if r.claim.excluded),
+        claims=[
+            ClaimOut(
+                **LossOut.model_validate(r.claim).model_dump(),
+                source=ClaimSourceOut(**vars(r.source)),
+                excluded_by=r.excluded_by,
+                excluded_at=r.claim.excluded_at,
+                proposed=r.proposed,
+            )
+            for r in shown
+        ],
+        total=len(found),
+        matched=len(matched),
+        page=page,
+        page_size=page_size,
+    )
+
+
+def findings_out(db: Session, submission: Submission) -> FindingsOut:
+    """What the appetite rules found, the notes, what is missing and the documents that
+    have not arrived, with the labels of the fields a rule lacked."""
+    score = current_score(db, submission)
+    found = risk_findings.findings(db, submission, score, loss_grid(submission))
+    labels = {
+        m["field"]: m["label"] for m in ((score.factors or {}) if score else {}).get("missing", [])
+    }
+    return FindingsOut(
+        triaged=found.triaged,
+        state=found.state,
+        appetite_version=found.appetite_version,
+        rules=[FiredRuleOut.model_validate(r) for r in found.rules],
+        comments=[FiredRuleOut.model_validate(r) for r in found.comments],
+        unevaluated=[
+            UnevaluatedOut(
+                **u, missing_labels=[labels.get(k, k) for k in u.get("missing_fields", [])]
+            )
+            for u in found.unevaluated
+        ],
+        notes=[NoteOut.model_validate(n) for n in found.notes],
+        missing=found.missing,
+        documents=found.documents,
+        proposed_total=found.proposed_total,
+        needs_attention=found.needs_attention,
+    )
+
+
+def workplace_safety_out(db: Session, user: User, submission: Submission) -> WorkplaceSafetyOut:
+    """The latest workplace safety answer for the insured, with its findings and what the
+    person said about each."""
+    source = sources()[OutsideSource.WORKPLACE_SAFETY]
+    result = outside.latest(db, submission, OutsideSource.WORKPLACE_SAFETY)
+    if result is None:
+        return WorkplaceSafetyOut(source_name=source.name, synthetic=source.synthetic, result=None)
+    found = outside.results_findings(db, result)
+    mine = {
+        f.subject_id: f.verdict
+        for f in db.scalars(
+            select(Feedback).where(
+                Feedback.organisation_id == user.organisation_id,
+                Feedback.user_id == user.id,
+                Feedback.subject_type == FeedbackSubject.FINDING,
+                Feedback.subject_id.in_([f.id for f in found]),
+            )
+        )
+    }
+    people = {
+        u.id: u.name
+        for u in db.scalars(
+            select(User).where(
+                User.organisation_id == user.organisation_id,
+                User.id.in_(
+                    {f.hidden_by_user_id for f in found if f.hidden_by_user_id}
+                    | ({result.requested_by_user_id} if result.requested_by_user_id else set())
+                ),
+            )
+        )
+    }
+    return WorkplaceSafetyOut(
+        source_name=source.name,
+        synthetic=result.synthetic,
+        result=OutsideDataResultOut.model_validate(result),
+        findings=[
+            FindingWithFeedbackOut(
+                **OutsideFindingOut.model_validate(f).model_dump(),
+                my_feedback=mine.get(f.id),
+                hidden_by=people.get(f.hidden_by_user_id) if f.hidden_by_user_id else None,
+            )
+            for f in found
+        ],
+        requested_by=people.get(result.requested_by_user_id)
+        if result.requested_by_user_id
+        else None,
+        fetches=outside.fetch_count(db, submission, OutsideSource.WORKPLACE_SAFETY),
+    )
+
+
+def summary_out(db: Session, user: User, submission: Submission) -> SummaryViewOut:
+    """The current summary, with who asked for it, the person's own feedback and how many
+    came before."""
+    configured = llm.status() != "not_configured"
+    found = summaries.current(db, submission)
+    if found is None:
+        return SummaryViewOut(model_configured=configured)
+    mine = db.scalar(
+        select(Feedback.verdict).where(
+            Feedback.organisation_id == user.organisation_id,
+            Feedback.user_id == user.id,
+            Feedback.subject_type == FeedbackSubject.SUMMARY,
+            Feedback.subject_id == found.id,
+        )
+    )
+    who = (
+        db.scalar(
+            select(User.name).where(
+                User.id == found.requested_by_user_id,
+                User.organisation_id == user.organisation_id,
+            )
+        )
+        if found.requested_by_user_id
+        else None
+    )
+    earlier = len(
+        db.scalars(
+            select(SubmissionSummary.id).where(
+                SubmissionSummary.organisation_id == user.organisation_id,
+                SubmissionSummary.submission_id == submission.id,
+                SubmissionSummary.is_current.is_(False),
+            )
+        ).all()
+    )
+    return SummaryViewOut(
+        model_configured=configured,
+        summary=SummaryOut.model_validate(found),
+        requested_by=who,
+        my_feedback=mine,
+        earlier=earlier,
+    )
