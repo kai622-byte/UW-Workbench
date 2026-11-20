@@ -17,23 +17,28 @@ from decimal import Decimal
 from typing import Any
 
 from uw_synth import models as synth
+from uw_synth.documents import render_documents
 
-from app import activity, workflow
+from app import activity, storage, workflow
 from app.enums import (
     ActorType,
     ClassTableSource,
+    DocumentType,
     FactSource,
     FactStatus,
     ModelYearFrom,
     RoleKey,
     Stage,
 )
+from app.intake import text
 from app.models import (
     Broker,
     BrokerOffice,
     Building,
     ClassRow,
     ClassTable,
+    Document,
+    DocumentPage,
     Exposure,
     ExposurePeriod,
     Fact,
@@ -139,6 +144,50 @@ class _Loader:
         for submission in self.dataset.submissions:
             stage = self.rng.choices(stages, weights=weights)[0]
             self.submission(submission, insureds[submission.insured_id], stage)
+        self.db.flush()
+        self.planted_loss_run()
+
+    def planted_loss_run(self) -> None:
+        """The loss run of the submission whose claim was planted for the playbook (depth
+        contract section 8), stored as it was received, so a "look for" has the words to
+        find on its page. Its values are the seeded ones already; nothing reads it again.
+        No other seeded submission has its documents: the book is held as values."""
+        source = next((s for s in self.dataset.submissions if s.planted_claim), None)
+        if source is None:
+            return
+        rendered = next(
+            (d for d in render_documents(self.dataset, source) if d.kind == "loss_run"), None
+        )
+        if rendered is None:
+            return
+        document = Document(
+            id=uuid.uuid5(source.id, rendered.filename),
+            organisation_id=self.org_id,
+            submission_id=source.id,
+            type=DocumentType.LOSS_RUN,
+            classification={"by": "seed", "reason": "the seeded loss run of the planted claim"},
+            filename=rendered.filename[:300],
+            content_type=rendered.content_type[:100],
+            size_bytes=len(rendered.data),
+            sha256=hashlib.sha256(rendered.data).hexdigest(),
+        )
+        document.storage_key = (
+            f"{self.org_id}/seed/{document.id}/{storage.safe_name(rendered.filename)}"
+        )
+        storage.get_store().put(document.storage_key, rendered.data, rendered.content_type)
+        pages = text.extract_pages(rendered.filename, rendered.content_type, rendered.data)
+        document.page_count = len(pages) or None
+        self.db.add(document)
+        self.db.flush()
+        for number, page in enumerate(pages, start=1):
+            self.db.add(
+                DocumentPage(
+                    organisation_id=self.org_id,
+                    document_id=document.id,
+                    page_number=number,
+                    text=page.replace("\x00", ""),
+                )
+            )
         self.db.flush()
 
     def class_tables(self) -> None:
