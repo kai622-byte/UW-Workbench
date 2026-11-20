@@ -133,9 +133,9 @@ def extract_spreadsheet(document: StoredDocument, kind: DocumentType) -> list[Ex
                         _emit(values, path, kind, workbook, sheet, columns[name], row)
                 break
             filled = [n for n, c in data_columns.items() if texts[c - 1 : c] and texts[c - 1]]
-            # A note such as "No claims reported" is not a data row; a row holding only the
-            # table's key (a vehicle's number alone) is.
-            if len(filled) < 2 and not (table.key and set(table.key) <= set(filled)):
+            # A note such as "No claims reported" is not a data row. A vehicle's number alone
+            # is: its model year is read from it.
+            if len(filled) < 2 and not (table is fields.VEHICLE_LIST and "vin" in filled):
                 continue
             for name in filled:
                 _emit(
