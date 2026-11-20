@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import re
 import zipfile
 from collections.abc import Callable
 
@@ -42,15 +43,48 @@ def test_the_size_counted_is_the_unpacked_size() -> None:
         sheets.check_size(packed.getvalue())
 
 
-def test_cells_written_in_the_file_are_counted_before_it_loads(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    # Four cells in two rows: six objects for openpyxl to build.
-    monkeypatch.setattr(sheets, "MAX_STORED_CELLS", 5)
-    with pytest.raises(sheets.WorkbookTooLarge, match="more than 5 cells"):
-        sheets.check_size(_workbook())
-    monkeypatch.setattr(sheets, "MAX_STORED_CELLS", 6)
-    sheets.check_size(_workbook())
+def _elements(data: bytes) -> int:
+    count = sheets._Count()
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        for info in archive.infolist():
+            with archive.open(info) as part:
+                sheets._scan_part(part, info.filename, count)
+    return count.elements
+
+
+def test_elements_are_counted_before_the_workbook_loads(monkeypatch: pytest.MonkeyPatch) -> None:
+    data = _workbook()
+    elements = _elements(data)
+    monkeypatch.setattr(sheets, "MAX_ELEMENTS", elements - 1)
+    with pytest.raises(sheets.WorkbookTooLarge, match="more than"):
+        sheets.check_size(data)
+    monkeypatch.setattr(sheets, "MAX_ELEMENTS", elements)
+    sheets.check_size(data)
+
+
+def test_styles_and_other_parts_are_counted_too() -> None:
+    padded = _with_part(
+        _workbook(),
+        "xl/styles.xml",
+        lambda xml: xml.replace(b"</styleSheet>", b"<xf/>" * 10_000 + b"</styleSheet>"),
+    )
+    assert _elements(padded) == _elements(_workbook()) + 10_000
+
+
+def test_cells_without_a_reference_are_placed_as_openpyxl_places_them() -> None:
+    sheet = "xl/worksheets/sheet1.xml"
+    wide = _with_part(
+        _workbook(),
+        sheet,
+        lambda xml: re.sub(
+            rb"<sheetData>.*</sheetData>",
+            b'<sheetData><row r="2000">' + b"<c><v>1</v></c>" * 2000 + b"</row></sheetData>",
+            xml,
+            flags=re.S,
+        ),
+    )
+    with pytest.raises(sheets.WorkbookTooLarge, match="spans 2,000 rows"):
+        sheets.check_size(wide)
 
 
 def _with_part(data: bytes, name: str, replace: Callable[[bytes], bytes]) -> bytes:
@@ -76,26 +110,32 @@ def test_a_huge_merged_range_is_refused_before_it_loads() -> None:
         sheets.check_size(merged)
 
 
-def test_cells_are_counted_however_the_xml_spells_them(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_cells_are_counted_however_the_xml_spells_them() -> None:
     sheet = "xl/worksheets/sheet1.xml"
     spaced = _with_part(_workbook(), sheet, lambda xml: xml.replace(b"<c ", b"<c\n "))
-    monkeypatch.setattr(sheets, "MAX_STORED_CELLS", 5)  # 4 cells and 2 rows
-    with pytest.raises(sheets.WorkbookTooLarge):
-        sheets.check_size(spaced)
+    assert _elements(spaced) == _elements(_workbook())
 
 
-def test_a_worksheet_is_found_whatever_its_name(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_worksheet_is_found_whatever_its_name() -> None:
     out = io.BytesIO()
     with zipfile.ZipFile(io.BytesIO(_workbook())) as source, zipfile.ZipFile(out, "w") as target:
         for info in source.infolist():
             name = info.filename.replace("sheet1.xml", "sheet1.XML")
             target.writestr(name, source.read(info).replace(b"sheet1.xml", b"sheet1.XML"))
-    monkeypatch.setattr(sheets, "MAX_STORED_CELLS", 5)
+    assert _elements(out.getvalue()) == _elements(_workbook())
+    far = _with_part(
+        out.getvalue(),
+        "xl/worksheets/sheet1.XML",
+        lambda xml: xml.replace(
+            b"</worksheet>",
+            b'<mergeCells count="1"><mergeCell ref="A1:XFD1048576"/></mergeCells></worksheet>',
+        ),
+    )
     with pytest.raises(sheets.WorkbookTooLarge):
-        sheets.check_size(out.getvalue())
+        sheets.check_size(far)
 
 
-def test_cell_references_outside_worksheets_are_not_counted() -> None:
+def test_cell_references_outside_worksheets_span_nothing() -> None:
     # A calculation chain lists cells of every sheet; it builds nothing and spans nothing.
     chain = b'<calcChain xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
     chain += b'<c r="XFD1" i="1"/><c r="A1048576" i="2"/></calcChain>'
@@ -110,7 +150,7 @@ def test_cell_references_outside_worksheets_are_not_counted() -> None:
     sheets.check_size(with_chain.getvalue())
 
 
-def test_elements_the_scan_does_not_count_are_dropped_as_it_reads() -> None:
+def test_elements_are_dropped_as_the_scan_reads_them() -> None:
     sheet = "xl/worksheets/sheet1.xml"
     padded = _with_part(
         _workbook(),
@@ -119,7 +159,7 @@ def test_elements_the_scan_does_not_count_are_dropped_as_it_reads() -> None:
             b"</worksheet>", b"<extLst>" + b"<x/>" * 200_000 + b"</extLst></worksheet>"
         ),
     )
-    sheets.check_size(padded)  # nothing counted, and nothing kept
+    sheets.check_size(padded)  # counted, and nothing kept
 
     deep = _with_part(
         _workbook(),
