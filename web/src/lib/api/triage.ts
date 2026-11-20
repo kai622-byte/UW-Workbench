@@ -349,7 +349,7 @@ export interface CalibrationMemo {
   sections: {
     key: string;
     title: string;
-    rows: { label: string; quoted: number; bound: number; ratio: string | null }[];
+    rows: { label: string; quoted: number; bound: number; ratio: string | null; synthetic?: number }[];
   }[];
 }
 

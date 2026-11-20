@@ -18,17 +18,18 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.auth.permissions import Permission, has_permission
-from app.enums import ConfigKind, DecisionKind, ReplayScope
+from app.enums import ConfigKind, DecisionKind, OutcomeSource, ReplayScope
 from app.models import (
     Brief,
     CalibrationMemo,
     DecisionBasis,
     Fact,
     Organisation,
+    Outcome,
     ReplayResult,
     ReplayRun,
     Submission,
@@ -180,6 +181,21 @@ def sections(db: Session, closed: ReplayRun) -> list[dict[str, Any]]:
         ]
 
     bound = sum(r.factors.get("outcome") == "bound" for r in quoted)
+    # How many of the quotes stand in for an outcome import (labelled synthetic on screen).
+    synthetic = (
+        int(
+            db.scalar(
+                select(func.count(func.distinct(Outcome.submission_id))).where(
+                    Outcome.organisation_id == closed.organisation_id,
+                    Outcome.submission_id.in_([r.submission_id for r in quoted]),
+                    Outcome.source == OutcomeSource.SYNTHETIC_HISTORY,
+                )
+            )
+            or 0
+        )
+        if quoted
+        else 0
+    )
     return [
         {
             "key": "book",
@@ -192,6 +208,7 @@ def sections(db: Session, closed: ReplayRun) -> list[dict[str, Any]]:
                     "bound": bound,
                     "ratio": _ratio(bound, len(quoted)),
                     "submissions": [],
+                    "synthetic": synthetic,
                 }
             ],
         },

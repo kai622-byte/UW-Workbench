@@ -247,6 +247,10 @@ def work_out_from(
         kind = RuleResultKind(result.result)
         if _only_dropped(rule, result, dropped):
             continue
+        if kind == RuleResultKind.COULD_NOT_EVALUATE and _unknown_only_on_dropped(
+            rule, result, dropped, lines, reader
+        ):
+            continue
         # Any appetite rule with a known result, a Note included: the guide was read for
         # this submission, and appetite fit starts from 50 (contract section 6).
         if kind in (RuleResultKind.FIRED, RuleResultKind.DID_NOT_FIRE):
@@ -1021,6 +1025,27 @@ def _only_dropped(rule: Rule, result: RuleResult, dropped: set[str]) -> bool:
         return True
     lines = {s.get("line") for s in result.subjects or [] if s.get("line")}
     return bool(lines) and lines <= dropped
+
+
+def _unknown_only_on_dropped(
+    rule: Rule, result: RuleResult, dropped: set[str], lines: list[Line], reader: Reader
+) -> bool:
+    """A rule on every requested line that could not be evaluated names no line: it is
+    left out when each line still requested has every value it missed, so only a dropped
+    line lacked one (DP10). A missing record (no vehicles, say) is not judged here."""
+    if not dropped or not lines or RuleSubject(rule.applies_to) != RuleSubject.LINE:
+        return False
+    if rule.line is not None or any(s.get("line") for s in result.subjects or []):
+        return False
+    for line in lines:
+        subject = Subject(RuleSubject.LINE, line.value, line, LINE_LABELS[line.value])
+        for field in result.missing_fields or []:
+            try:
+                if reader.read(subject, field).missing:
+                    return False
+            except (KeyError, ValueError):
+                return False  # not a value a line holds: keep the result
+    return True
 
 
 def passage_of_note(

@@ -401,3 +401,30 @@ def test_a_line_is_refused_when_it_cannot_be_dropped_or_restored(
     assert _drop(client, headers, submission, line=line, reason="x").status_code == 200
     db.expire_all()
     assert _drop(client, headers, submission, line=line, reason="x").status_code == 409
+
+
+def test_an_unknown_on_every_line_leaves_the_score_when_only_a_dropped_line_lacked_it() -> None:
+    """A rule on every requested line names no line when it could not be evaluated: it is
+    left out when each line still requested has the value (DP10)."""
+    from types import SimpleNamespace
+
+    from app.enums import RuleSubject
+    from app.models import Rule, RuleResult
+    from app.triage.score import _unknown_only_on_dropped
+
+    rule = Rule(applies_to=RuleSubject.LINE, line=None)
+    result = RuleResult(subjects=[], missing_fields=["governing_state"])
+
+    class StandIn:
+        def __init__(self, missing_on: set[str]) -> None:
+            self.missing_on = missing_on
+
+        def read(self, subject: Any, field: str) -> Any:
+            return SimpleNamespace(missing=subject.line.value in self.missing_on)
+
+    kept = [Line.GENERAL_LIABILITY]
+    gone = {Line.COMMERCIAL_AUTO.value}
+    assert _unknown_only_on_dropped(rule, result, gone, kept, StandIn(set()))  # type: ignore[arg-type]
+    still = StandIn({Line.GENERAL_LIABILITY.value})
+    assert not _unknown_only_on_dropped(rule, result, gone, kept, still)  # type: ignore[arg-type]
+    assert not _unknown_only_on_dropped(rule, result, set(), kept, StandIn(set()))  # type: ignore[arg-type]

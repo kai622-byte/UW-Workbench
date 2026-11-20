@@ -829,13 +829,21 @@ export function TriagePanel(props: PanelProps) {
                 {t.likelihood.days_to_effective_date === null
                   ? "Days to the effective date: unknown"
                   : `${t.likelihood.days_to_effective_date} days from receipt to the effective date`}
-                <span className="block text-xs text-faint">Shown as context; not part of the score.</span>
+                <span className="block text-xs text-faint">
+                  {t.likelihood.model?.evaluated &&
+                  t.likelihood.model.inputs.some((i) => i.name === "days_to_effective_date")
+                    ? "Read by the likelihood model."
+                    : "Shown as context; not part of the score."}
+                </span>
               </p>
               {t.likelihood.model && <ModelInputs model={t.likelihood.model} />}
               {t.likelihood.records.length > 0 && (
                 <div className="space-y-1 pt-2">
                   <p className="text-xs text-faint">
-                    Hit ratio by broker, office and industry type. The score reads the broker's.
+                    Hit ratio by broker, office and industry type.{" "}
+                    {t.likelihood.model?.evaluated
+                      ? "The likelihood model reads its own inputs, listed above."
+                      : "The score reads the broker's."}
                   </p>
                   <RecordsTable records={t.likelihood.records} caption="Hit ratio by broker, office and industry type" />
                 </div>

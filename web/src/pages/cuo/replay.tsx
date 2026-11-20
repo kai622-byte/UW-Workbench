@@ -258,11 +258,13 @@ function Memo() {
   if (memo.isError) return <Notice kind="failed">Could not load the memo: {memo.error.message}</Notice>;
   if (!memo.data)
     return <p className="text-faint">No calibration memo yet: the tick writes one each week.</p>;
+  const synthetic = memo.data.sections.find((x) => x.key === "book")?.rows[0]?.synthetic ?? 0;
   return (
     <div className="space-y-3">
       <p className="text-muted-foreground">
         Week of {formatDate(memo.data.for_week)}, written {formatDateTime(memo.data.written_at)} by code. It changes no
-        point and no weight. <Tag>Synthetic history</Tag>
+        point and no weight.
+        {synthetic > 0 && <Tag className="ml-2">{synthetic} of the quotes synthetic</Tag>}
       </p>
       {memo.data.sections
         .filter((s) => s.rows.length > 0)

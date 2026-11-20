@@ -45,16 +45,6 @@ function Proposals({ m, versionId }: { m: AssistantMessage; versionId: string })
           </ul>
         </div>
       )}
-      {m.notes.length > 0 && (
-        <div className="space-y-1">
-          <p className="text-xs text-faint">Proposed notes</p>
-          <ul className="list-inside list-disc">
-            {m.notes.map((n, i) => (
-              <li key={i}>{n}</li>
-            ))}
-          </ul>
-        </div>
-      )}
       {changed.length > 0 && (
         <p>
           Score settings{m.settings_version ? ` draft v${m.settings_version}` : ""}:{" "}
@@ -90,6 +80,16 @@ function Message({ m, versionId }: { m: AssistantMessage; versionId: string }) {
       <li className="animate-enter">
         <WrittenByAI model={m.who ?? "the model"} writtenAt={m.at}>
           <p className="max-w-prose">{m.body}</p>
+          {m.notes.length > 0 && (
+            <div className="space-y-1">
+              <p className="text-xs text-faint">Proposed notes, undecided until a person decides them</p>
+              <ul className="list-inside list-disc">
+                {m.notes.map((n, i) => (
+                  <li key={i}>{n}</li>
+                ))}
+              </ul>
+            </div>
+          )}
         </WrittenByAI>
         <div className="mt-2">
           <Proposals m={m} versionId={versionId} />
