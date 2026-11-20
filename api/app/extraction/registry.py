@@ -34,6 +34,8 @@ PROVIDERS: dict[ExtractionSlot, dict[str, Provider]] = {
 SLOT_FOR_TYPE: dict[DocumentType, ExtractionSlot] = {
     DocumentType.APPLICATION: ExtractionSlot.SUBMISSION_DOCUMENTS,
     DocumentType.STATEMENT_OF_VALUES: ExtractionSlot.SUBMISSION_DOCUMENTS,
+    DocumentType.NAMED_INSURED_SCHEDULE: ExtractionSlot.SUBMISSION_DOCUMENTS,
+    DocumentType.VEHICLE_SCHEDULE: ExtractionSlot.SUBMISSION_DOCUMENTS,
     DocumentType.LOSS_RUN: ExtractionSlot.LOSS_RUNS,
 }
 

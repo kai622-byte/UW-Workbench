@@ -88,7 +88,7 @@ def extract_spreadsheet(document: StoredDocument, kind: DocumentType) -> list[Ex
 
     single, table = prompts.sheet_groups(kind)
     table_fields = {spec.name for spec in table.fields}
-    totals = _TOTALS[kind]
+    totals = _TOTALS.get(kind, {})
     values: list[ExtractedValue] = []
 
     for item in reply.data.get("cells", []):

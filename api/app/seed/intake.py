@@ -311,7 +311,7 @@ class _Loader:
                 and (vehicle.truck_size is None or group.truck_size == vehicle.truck_size)
                 and (vehicle.unit is None or group.unit == vehicle.unit)
             ]
-            vehicle_row = Vehicle(
+            listed = Vehicle(
                 organisation_id=self.org_id,
                 submission_id=submission.id,
                 vehicle_group_id=fits[0].id if len(fits) == 1 else None,
@@ -319,12 +319,12 @@ class _Loader:
                 model_year=vehicle.model_year,
                 model_year_from=ModelYearFrom.DOCUMENT,
             )
-            self.db.add(vehicle_row)
+            self.db.add(listed)
             self.db.flush()
             self.fact(
                 submission.id,
                 "vehicle",
-                vehicle_row.id,
+                listed.id,
                 {"vin": vehicle.vin, "model_year": vehicle.model_year},
                 reviewed_at,
             )
@@ -387,15 +387,13 @@ class _Loader:
                 exposure.model_dump(exclude_none=True, exclude={"class_description"}),
                 reviewed_at,
             )
-        for period in source.exposure_periods:
-            period_row = ExposurePeriod(
-                organisation_id=self.org_id, submission_id=submission.id, **period.model_dump()
+        for year in source.exposure_periods:
+            earlier = ExposurePeriod(
+                organisation_id=self.org_id, submission_id=submission.id, **year.model_dump()
             )
-            self.db.add(period_row)
+            self.db.add(earlier)
             self.db.flush()
-            self.fact(
-                submission.id, "exposure_period", period_row.id, period.model_dump(), reviewed_at
-            )
+            self.fact(submission.id, "exposure_period", earlier.id, year.model_dump(), reviewed_at)
         for policy in source.underlying:
             policy_row = UnderlyingPolicy(
                 organisation_id=self.org_id, submission_id=submission.id, **policy.model_dump()

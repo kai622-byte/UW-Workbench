@@ -40,6 +40,9 @@ DOCUMENT_WORDS = {
     DocumentType.APPLICATION: "Application",
     DocumentType.LOSS_RUN: "Loss runs",
     DocumentType.STATEMENT_OF_VALUES: "Statement of values",
+    DocumentType.NAMED_INSURED_SCHEDULE: "Schedule of named insureds",
+    DocumentType.VEHICLE_SCHEDULE: "Schedule of vehicles",
+    DocumentType.BROKER_OF_RECORD_LETTER: "Broker of record letter",
 }
 
 

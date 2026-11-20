@@ -54,6 +54,7 @@ export interface Fact {
   value_type:
     | "text"
     | "money"
+    | "number"
     | "integer"
     | "date"
     | "boolean"

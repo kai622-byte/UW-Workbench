@@ -73,7 +73,7 @@ def _money(name: str, label: str, **kw: Any) -> FieldSpec:
     return FieldSpec(name, "money", label, **kw)
 
 
-def _number(name: str, label: str, **kw: Any) -> FieldSpec:
+def _quantity(name: str, label: str, **kw: Any) -> FieldSpec:
     return FieldSpec(name, "number", label, **kw)
 
 
@@ -222,7 +222,7 @@ EXPOSURES = Group(
         _int("location_number", "Location number", hint="when the measure is for one premises"),
         FieldSpec("measure", "choice", "Measured by", choices=_TERM_MEASURES),
         _text("unit_label", "What is counted", hint="for the measure each only"),
-        _number(
+        _quantity(
             "amount",
             "Amount",
             hint="dollars for money measures, square feet for area, a count otherwise; omit "
@@ -240,7 +240,7 @@ EXPOSURE_PERIODS = Group(
         _choice("measure", "Measured by", ExposureMeasure),
         _date("period_start", "Policy period from"),
         _date("period_end", "Policy period to"),
-        _number("amount", "Amount"),
+        _quantity("amount", "Amount"),
         _choice("kind", "Estimated or audited", ExposurePeriodKind),
     ),
     key=("line", "measure", "period_start"),
@@ -441,7 +441,8 @@ DOCUMENT_GROUPS: dict[DocumentType, tuple[Group, ...]] = {
         BROKER,
     ),
     DocumentType.STATEMENT_OF_VALUES: (SOV, BUILDINGS),
-    DocumentType.LOSS_RUN: (LOSS_RUN, LOSS_PERIODS, CLAIMS, EXPOSURE_PERIODS),
+    # Claims last: a workbook's main table is the document's last repeated group.
+    DocumentType.LOSS_RUN: (LOSS_RUN, LOSS_PERIODS, EXPOSURE_PERIODS, CLAIMS),
     DocumentType.NAMED_INSURED_SCHEDULE: (NAMED_INSUREDS,),
     DocumentType.VEHICLE_SCHEDULE: (VEHICLE_LIST,),
 }

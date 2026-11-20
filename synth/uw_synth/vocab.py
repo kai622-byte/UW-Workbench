@@ -662,3 +662,139 @@ SUB_INDUSTRIES: tuple[SubIndustry, ...] = (
 
 # A code the owner's mapping does not hold, for a submission that needs information.
 UNMAPPED_SIC = "9999"
+
+
+# -- generator 0.6.0: our own class tables, named insureds, offices, sanctions -----------
+# Exposure research section 5: the synthetic world has its own classes. Workers
+# compensation classes are measured by payroll; each has a group and a hazard group of our
+# own invention (five grades, "Low" to "Severe"). Codes and words are ours, never a bureau's.
+
+
+@dataclass(frozen=True)
+class WCClass:
+    code: str
+    description: str
+    group: str
+    hazard_group: str
+    wage: tuple[int, int]  # a plausible annual wage band, for the employee count
+
+
+WC_CLASSES: tuple[WCClass, ...] = (
+    WCClass("WC-0110", "Office and clerical staff", "Office", "Low", (42_000, 68_000)),
+    WCClass("WC-0120", "Outside sales and account staff", "Office", "Low", (55_000, 90_000)),
+    WCClass("WC-0210", "Alarm and security system installers", "Field trades", "Moderate",
+            (46_000, 70_000)),
+    WCClass("WC-0220", "Building construction field crews", "Field trades", "Severe",
+            (50_000, 78_000)),
+    WCClass("WC-0230", "Heating and cooling technicians", "Field trades", "Elevated",
+            (48_000, 74_000)),
+    WCClass("WC-0310", "Golf course grounds and maintenance crews", "Grounds and property",
+            "Moderate", (32_000, 48_000)),
+    WCClass("WC-0320", "Event venue, bar and taproom staff", "Hospitality", "Moderate",
+            (26_000, 40_000)),
+    WCClass("WC-0330", "Restaurant kitchen and dining staff", "Hospitality", "Moderate",
+            (26_000, 40_000)),
+    WCClass("WC-0410", "Building maintenance and repair staff", "Grounds and property",
+            "Elevated", (38_000, 58_000)),
+    WCClass("WC-0420", "Residential building leasing and cleaning staff", "Grounds and property",
+            "Moderate", (32_000, 50_000)),
+    WCClass("WC-0510", "Vehicle sales and showroom staff", "Retail and sales", "Low",
+            (45_000, 80_000)),
+    WCClass("WC-0520", "Vehicle service technicians", "Retail and sales", "Elevated",
+            (42_000, 66_000)),
+    WCClass("WC-0610", "Rental yard, set-up and delivery crews", "Transport and yard", "High",
+            (34_000, 52_000)),
+    WCClass("WC-0620", "Equipment yard and repair shop staff", "Transport and yard", "High",
+            (40_000, 62_000)),
+    WCClass("WC-0710", "Delivery and haul drivers", "Transport and yard", "High",
+            (40_000, 60_000)),
+)  # fmt: skip
+WC_CLERICAL = "WC-0110"
+WC_SALES = "WC-0120"
+WC_DRIVERS = "WC-0710"
+# The workers who do each sub-industry's own work (a sub-industry's key to class codes).
+WC_OPERATIONS: dict[str, tuple[str, ...]] = {
+    "alarm_contractors": ("WC-0210",),
+    "construction": ("WC-0220",),
+    "hvac": ("WC-0230",),
+    "golf_courses_golf_facilities_eagle_3sm": ("WC-0310", "WC-0320"),
+    "hospitality_non_hotel_restaurant": ("WC-0320",),
+    "restaurants": ("WC-0330",),
+    "insurance_agents_companies_etc": (),
+    "security_brokers": (),
+    "trusts": (),
+    "commercial_property_owners_non_residential": ("WC-0410",),
+    "habitational": ("WC-0420", "WC-0410"),
+    "real_estate_owners_and_managers": ("WC-0410",),
+    "auto_and_truck_dealers": ("WC-0510", "WC-0520"),
+    "equipment_and_party_rental": ("WC-0610",),
+    "equipment_dealers": ("WC-0620",),
+}
+# Our own grouping of the general liability classes, by the owner's segment.
+GL_GROUPS: dict[str, str] = {
+    "Construction": "Contractors",
+    "Hospitality": "Hospitality and venues",
+    "Professional Services": "Offices",
+    "Real Estate": "Premises and real estate",
+    "Retail": "Dealers and rental",
+}
+
+# Named insureds beyond the first (depth contract 4.2): words to build them from.
+SUBSIDIARY_TAILS = [
+    "Holdings", "Properties", "Management", "Services", "Leasing", "Equipment", "Realty",
+    "Staffing", "Logistics", "Ventures", "Operations", "Supply",
+]  # fmt: skip
+AFFILIATE_WORDS = ["Family Partners", "Capital", "Investments", "Enterprises", "Associates"]
+TRADING_WORDS = ["Express", "Direct", "Outlet", "Studio", "Depot", "Works"]
+SUBSIDIARY_OPERATIONS = [
+    "Holds the real estate the first named insured occupies",
+    "Leases equipment to the first named insured",
+    "Employs the staff of the group",
+    "Runs the second location",
+    "Manages the group's properties",
+    "Owns the group's vehicles",
+    "Buys supplies for the group",
+]
+AFFILIATE_OPERATIONS = [
+    "Common ownership with the first named insured",
+    "Sister company with the same operations",
+    "Holds investments of the owners",
+]
+
+# The synthetic sanctions stand-in list (depth contract DP6). Every name, country and
+# programme label is invented; nothing here is from, or stands for, a real list.
+SANCTIONS: tuple[tuple[str, str, str, str], ...] = (
+    # (name, country, programme, listed on)
+    ("Karvella Shipping Holdings Ltd.", "Ostravia", "STL-MARITIME", "2019-03-14"),
+    ("Brannoc Metals Trading FZE", "Marrekand", "STL-TRADE", "2020-07-02"),
+    ("Tervasco Industrial Supply", "Vellmark", "STL-TRADE", "2018-11-20"),
+    ("Quillmont Finance House", "Tessaline", "STL-FIN", "2021-01-08"),
+    ("Ostrevin Freight Lines", "Ostravia", "STL-MARITIME", "2022-05-17"),
+    ("Sudrenne Arms Consortium", "Sudrenne", "STL-ARMS", "2017-09-29"),
+    ("Korvath Petrochemical Group", "Korvath", "STL-TRADE", "2020-02-11"),
+    ("Vellmark Strategic Investments", "Vellmark", "STL-FIN", "2023-04-03"),
+    ("Drezhan Aviation Services", "Marrekand", "STL-ARMS", "2019-08-26"),
+    ("Pellastrine Commodities Ltd.", "Tessaline", "STL-TRADE", "2021-10-12"),
+    ("Morvanic Telecom Systems", "Korvath", "STL-CYBER", "2022-12-01"),
+    ("Halverine Bank of Commerce", "Sudrenne", "STL-FIN", "2018-06-15"),
+    ("Ystrava Mining Concern", "Ostravia", "STL-TRADE", "2020-09-30"),
+    ("Corvessa Logistics Network", "Marrekand", "STL-MARITIME", "2023-01-19"),
+    ("Antheon Defence Holdings", "Vellmark", "STL-ARMS", "2016-04-22"),
+    ("Brisolde Capital Partners", "Tessaline", "STL-FIN", "2022-03-08"),
+    ("Kestivar Chemical Works", "Korvath", "STL-TRADE", "2019-12-05"),
+    ("Navrosk Data Solutions", "Sudrenne", "STL-CYBER", "2024-02-27"),
+    ("Tolmerin Shipping Agency", "Ostravia", "STL-MARITIME", "2021-06-21"),
+    ("Grevanta Import Export", "Marrekand", "STL-TRADE", "2017-03-16"),
+    ("Saveroth Energy Trading", "Korvath", "STL-TRADE", "2023-08-09"),
+    ("Ilvassa Precision Components", "Vellmark", "STL-ARMS", "2020-11-13"),
+    ("Durnesk Holding Company", "Sudrenne", "STL-FIN", "2018-02-02"),
+    ("Merovane Tanker Operations", "Tessaline", "STL-MARITIME", "2022-07-25"),
+    ("Varkossian Electronics", "Korvath", "STL-CYBER", "2021-04-30"),
+    ("Thessaran Ridge Ventures", "Ostravia", "STL-FIN", "2024-06-18"),
+    ("Orsavik Steel Products", "Marrekand", "STL-TRADE", "2019-05-07"),
+    ("Calvetra Security Group", "Sudrenne", "STL-ARMS", "2023-10-04"),
+    ("Rimvaud Lagoon Fisheries", "Tessaline", "STL-MARITIME", "2020-01-23"),
+    ("Zolnar Payment Services", "Vellmark", "STL-CYBER", "2024-09-11"),
+)
+# The planted near match (DP6): a named insured whose name is close to the first entry.
+SANCTIONS_NEAR_MATCH = ("Karvella Shipping Holdings Ltd.", "Karvella Shipping Holding LLC")

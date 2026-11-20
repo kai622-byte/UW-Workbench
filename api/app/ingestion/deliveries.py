@@ -75,6 +75,8 @@ _KIND_OF_PREFIX = {
     "loss_periods": DocumentType.LOSS_RUN,
     "sov": DocumentType.STATEMENT_OF_VALUES,
     "buildings": DocumentType.STATEMENT_OF_VALUES,
+    "named_insureds": DocumentType.NAMED_INSURED_SCHEDULE,
+    "vehicle_list": DocumentType.VEHICLE_SCHEDULE,
 }
 
 

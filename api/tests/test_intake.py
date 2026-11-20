@@ -102,9 +102,9 @@ def test_an_email_becomes_a_structured_submission(
         return (str(line), code, state, str(measure))
 
     exposures = {key(e.line, e.class_code, e.state, e.measure): e for e in submission.exposures}
-    wanted = {key(e.line, e.class_code, e.state, e.measure): e for e in truth.exposures}
-    assert set(exposures) == set(wanted)
-    for k, wanted_exposure in wanted.items():
+    given = {key(e.line, e.class_code, e.state, e.measure): e for e in truth.exposures}
+    assert set(exposures) == set(given)
+    for k, wanted_exposure in given.items():
         assert exposures[k].amount == wanted_exposure.amount
 
 

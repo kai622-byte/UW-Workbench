@@ -6,6 +6,7 @@ import { Link } from "react-router";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Marked, NoticeList, Tag } from "@/components/ui/marks";
+import { Unknown } from "@/components/ui/states";
 import {
   Table,
   TableBody,
@@ -19,6 +20,16 @@ import { formatMoney, formatNumber, label, plural } from "@/lib/format";
 import { attentionMark, runMark } from "@/lib/status";
 
 import { numeric, type PanelProps } from "./shared";
+
+// The measures counted in money (exposure research 6.1); the rest are areas and counts.
+const MONEY_MEASURES = new Set([
+  "payroll",
+  "sales",
+  "subcontracted_cost",
+  "operating_expenditures",
+  "cost_of_hire",
+  "insured_value",
+]);
 
 const documentsQuery = (id: string) => ({
   queryKey: ["documents", id],
@@ -93,31 +104,45 @@ export function DocumentsPanel({ submission }: PanelProps) {
 
 export function ExposuresPanel({ submission }: PanelProps) {
   const s = submission;
-  if (s.liability_exposures.length === 0) return null;
+  const rows = s.exposures.filter((exposure) => !exposure.removed_at);
+  if (rows.length === 0) return null;
+  // One measure of one line per row; unlike measures are never added (exposure research 6.4).
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Liability exposures</CardTitle>
+        <CardTitle>Exposure</CardTitle>
       </CardHeader>
       <Table>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
+            <TableHead>Line</TableHead>
             <TableHead>Class</TableHead>
             <TableHead>Description</TableHead>
-            <TableHead>Exposure basis</TableHead>
-            <TableHead className={numeric}>Exposure</TableHead>
+            <TableHead>State</TableHead>
+            <TableHead>Measured by</TableHead>
+            <TableHead className={numeric}>Amount</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
-          {s.liability_exposures.map((exposure) => (
+          {rows.map((exposure) => (
             <TableRow key={exposure.id}>
-              <TableCell className="tabular-nums">{exposure.class_code}</TableCell>
+              <TableCell>{label(exposure.line)}</TableCell>
+              <TableCell className="tabular-nums">{exposure.class_code ?? "-"}</TableCell>
               <TableCell>{exposure.class_description ?? "-"}</TableCell>
-              <TableCell>{label(exposure.exposure_basis)}</TableCell>
+              <TableCell>{exposure.state ?? "-"}</TableCell>
+              <TableCell>
+                {exposure.measure === "each" && exposure.unit_label
+                  ? exposure.unit_label
+                  : label(exposure.measure)}
+              </TableCell>
               <TableCell className={numeric}>
-                {exposure.exposure_basis === "area"
-                  ? formatNumber(exposure.exposure_amount)
-                  : formatMoney(exposure.exposure_amount)}
+                {exposure.amount === null ? (
+                  <Unknown />
+                ) : MONEY_MEASURES.has(exposure.measure) ? (
+                  formatMoney(exposure.amount)
+                ) : (
+                  formatNumber(exposure.amount)
+                )}
               </TableCell>
             </TableRow>
           ))}
