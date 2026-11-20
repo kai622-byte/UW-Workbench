@@ -21,13 +21,15 @@ from sqlalchemy.orm import Session
 from app import activity
 from app.enums import ApprovalDecision, ConfigKind, VersionStatus
 from app.guide import chat as guide_chat
-from app.models import Approval, ConfigVersion, ScoreSettings, User
+from app.models import Approval, BindModel, ConfigVersion, ScoreSettings, User
 from app.rules import versions
 
 KIND_WORDS = {
     ConfigKind.APPETITE_RULES: "appetite rules",
     ConfigKind.ENDORSEMENT_RULES: "endorsement rules",
     ConfigKind.SCORE_SETTINGS: "score settings",
+    ConfigKind.PLAYBOOK: "playbook",
+    ConfigKind.BIND_MODEL: "likelihood model",
 }
 
 
@@ -44,12 +46,20 @@ def _score_settings_blockers(db: Session, version: ConfigVersion) -> list[str]:
     return [] if found else ["it has no score settings"]
 
 
+def _bind_model_blockers(db: Session, version: ConfigVersion) -> list[str]:
+    found = db.scalar(select(BindModel.id).where(BindModel.version_id == version.id))
+    return [] if found else ["it has no fitted model"]
+
+
 # What must hold before a version of each kind can be submitted.
 READY: dict[ConfigKind, Callable[[Session, ConfigVersion], list[str]]] = {
     # An uploaded guide's draft also waits while the assistant is at work on it (m2h).
     ConfigKind.APPETITE_RULES: lambda db, v: versions.blockers(db, v) + guide_chat.blockers(db, v),
     ConfigKind.ENDORSEMENT_RULES: versions.blockers,
     ConfigKind.SCORE_SETTINGS: _score_settings_blockers,
+    # A playbook is decided passage by passage, as an appetite guide is (D4).
+    ConfigKind.PLAYBOOK: lambda db, v: versions.blockers(db, v) + guide_chat.blockers(db, v),
+    ConfigKind.BIND_MODEL: _bind_model_blockers,
 }
 
 

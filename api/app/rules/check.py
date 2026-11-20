@@ -37,6 +37,8 @@ OUTCOMES: dict[ConfigKind, tuple[RuleOutcome, ...]] = {
         RuleOutcome.COMMENT,
     ),
     ConfigKind.ENDORSEMENT_RULES: (RuleOutcome.RECOMMEND,),
+    # A playbook rule only flags or comments (depth contract D4).
+    ConfigKind.PLAYBOOK: (RuleOutcome.FLAG, RuleOutcome.COMMENT),
 }
 
 # Kinds whose values are numbers, read the way extraction reads money.

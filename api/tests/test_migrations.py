@@ -85,3 +85,55 @@ def test_0009_makes_a_zero_amount_with_no_fact_missing(engine: Engine, dataset: 
         assert now is None
     finally:
         _rebuild(engine, dataset)
+
+
+def test_0018_carries_liability_exposures_over(engine: Engine, dataset: Dataset) -> None:
+    """`liability_exposure` becomes `exposure` (exposure research 6.1): its rows, facts and
+    rules are kept, as general liability, with `measure` and `amount`."""
+    config = _alembic_config()
+    try:
+        command.downgrade(config, "0017")
+        with engine.begin() as connection:
+            row = connection.execute(
+                text(
+                    "SELECT id, organisation_id, exposure_basis, exposure_amount"
+                    " FROM liability_exposure ORDER BY class_code LIMIT 1"
+                )
+            ).one()
+            version_id = connection.execute(
+                text("SELECT id FROM config_version WHERE kind = 'appetite_rules' LIMIT 1")
+            ).scalar_one()
+            connection.execute(
+                text(
+                    "INSERT INTO rule (id, organisation_id, version_id, ordinal, name, rule_set,"
+                    " applies_to, conditions, outcome, message, origin, decision)"
+                    " VALUES (gen_random_uuid(), :org, :version, 9999, 'Migrated', 'Tests',"
+                    " 'liability_exposure',"
+                    ' \'[{"field": "exposure_amount", "is": "greater_than", "value": 1}]\','
+                    " 'flag', 'Test', 'manual', 'undecided')"
+                ),
+                {"org": row.organisation_id, "version": version_id},
+            )
+        command.upgrade(config, "0018")
+        with engine.connect() as connection:
+            moved = connection.execute(
+                text("SELECT line, measure, amount FROM exposure WHERE id = :id"), {"id": row.id}
+            ).one()
+            fact_fields = set(
+                connection.execute(
+                    text("SELECT field FROM fact WHERE subject_id = :id"), {"id": row.id}
+                ).scalars()
+            )
+            rule = connection.execute(
+                text("SELECT applies_to, conditions FROM rule WHERE ordinal = 9999")
+            ).one()
+        assert (moved.line, moved.measure, moved.amount) == (
+            "general_liability",
+            row.exposure_basis,
+            row.exposure_amount,
+        )
+        assert "measure" in fact_fields and "exposure_basis" not in fact_fields
+        assert rule.applies_to == "exposure"
+        assert rule.conditions[0]["field"] == "amount"
+    finally:
+        _rebuild(engine, dataset)

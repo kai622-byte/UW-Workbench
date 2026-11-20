@@ -58,6 +58,7 @@ RECORDS_MISSING: dict[RuleSubject, str] = {
 _KINDS = {
     ConfigKind.APPETITE_RULES: EvaluationKind.APPETITE_RULES,
     ConfigKind.ENDORSEMENT_RULES: EvaluationKind.ENDORSEMENT_RULES,
+    ConfigKind.PLAYBOOK: EvaluationKind.PLAYBOOK_RULES,
 }
 
 
@@ -238,7 +239,11 @@ def evaluate(
             )
         )
     db.flush()
-    what = "appetite rules" if kind == EvaluationKind.APPETITE_RULES else "endorsement rules"
+    what = {
+        EvaluationKind.APPETITE_RULES: "appetite rules",
+        EvaluationKind.ENDORSEMENT_RULES: "endorsement rules",
+        EvaluationKind.PLAYBOOK_RULES: "playbook rules",
+    }[kind]
     activity.record(
         db,
         organisation_id=submission.organisation_id,

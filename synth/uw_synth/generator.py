@@ -13,7 +13,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from uuid import UUID, uuid5
 
-from uw_synth import vocab
+from uw_synth import depth, vocab
 from uw_synth.models import (
     LINE_ORDER,
     Address,
@@ -25,9 +25,9 @@ from uw_synth.models import (
     Email,
     Ending,
     ExcessCoverage,
+    Exposure,
     Insured,
     LiabilityCoverage,
-    LiabilityExposure,
     Line,
     Location,
     Loss,
@@ -51,7 +51,17 @@ from uw_synth.vocab import IndustryProfile, SubIndustry
 # per-claim layout gained "Policies covered"), and two in three loss runs are PDFs.
 # 0.6.0: one claim in the seeded book carries planted text for the playbook's Habitational
 # general liability "look for" (the first of the 0.6.0 changes of the depth contract's
-# section 8; the rest come with its Part 3).
+# section 8). Then the rest, with the contract's Part 3 (`uw_synth.depth`): offices under
+# every broker and two wholesalers, with the planted wholesale cases (a second wholesaler
+# for the same retailer, a wholesaler for a different retailer) added after the book;
+# exposures for every line (`exposures` replaces `liability_exposures`) and three to five
+# earlier years of each line's main measure; vehicle groups' unit, use, garaging state and
+# value, and a schedule of vehicles with one planted bad check digit; underlying policies
+# and the attachment point on every excess; named insureds, with a schedule on a third of
+# submissions and one planted near match to the sanctions stand-in list; valuation dates on
+# loss periods; roof years; our class tables, the synthetic factor table, the outcome
+# import of the closed history and times of day on it. Every addition is drawn from a
+# generator of its own, so the book and the history of 0.5.0 are unchanged.
 GENERATOR_VERSION = "0.6.0"
 _NAMESPACE = UUID("6f0c8a52-3d1e-4c7b-9a40-5b1d2e7f9c11")
 INBOX = "submissions@workbench.example"
@@ -220,7 +230,9 @@ class _Generator:
 
     def exposures(
         self, profile: IndustryProfile, revenue: float, payroll: float, sqft: int
-    ) -> list[LiabilityExposure]:
+    ) -> list[Exposure]:
+        """The general liability classes, each on its one measure. The other lines' rows
+        come from `uw_synth.depth`."""
         classes = profile.gl_classes
         shares = [1.0] if len(classes) == 1 else [0.75, 0.25]
         exposures = []
@@ -231,11 +243,12 @@ class _Generator:
                 "area": Decimal(sqft),
             }[gl_class.basis]
             exposures.append(
-                LiabilityExposure(
+                Exposure(
+                    line="general_liability",
                     class_code=gl_class.code,
                     class_description=gl_class.description,
-                    exposure_basis=gl_class.basis,
-                    exposure_amount=amount,
+                    measure=gl_class.basis,  # type: ignore[arg-type]
+                    amount=amount,
                 )
             )
         return exposures
@@ -570,7 +583,7 @@ class _Generator:
             locations=locations
             if has_property
             else [loc.model_copy(update={"buildings": []}) for loc in locations[:1]],
-            liability_exposures=self.exposures(profile, revenue, payroll, sqft)
+            exposures=self.exposures(profile, revenue, payroll, sqft)
             if "general_liability" in lines
             else [],
             losses=self.losses(profile, periods, tiv if has_property else 0.0, carrier),
@@ -771,8 +784,105 @@ def _plant_claim(submissions: list[Submission], industry_of: dict[UUID, str]) ->
         return
 
 
+# Where the 0.6.0 plants go: among submissions past the 24 the accuracy evaluation renders
+# and within the seeded book of 50, so the evaluation set carries none of them.
+_PLANTS_AMONG = range(24, 50)
+
+
+def _plant_wholesale(
+    gen: _Generator,
+    submissions: list[Submission],
+    insureds: list[Insured],
+    brokers: list[Broker],
+    subs: dict[str, SubIndustry],
+) -> list[Submission]:
+    """The two planted wholesale cases (whole-path 10.3, B4), as new submissions after the
+    book: the insured of the first wholesaler's first submission among the plants' range,
+    sent again by the second wholesaler for the same retailer; and the insured of the first
+    retailer's submission there, sent by a wholesaler for a different retailer. Each is
+    drawn from a generator of its own, so the book before them is unchanged."""
+    first_wholesaler, second_wholesaler = (brokers[i] for i in depth.WHOLESALERS)
+    index_of = {b.id: n for n, b in enumerate(brokers)}
+    partners = {s.planted_with for s in submissions if s.planted_with}
+
+    def free(s: Submission) -> bool:
+        return s.planted is None and s.id not in partners
+
+    among = [submissions[i] for i in _PLANTS_AMONG if i < len(submissions)]
+    same = next((s for s in among if s.broker_id == first_wholesaler.id and free(s)), None)
+    other = next(
+        (
+            s
+            for s in among
+            if brokers[index_of[s.broker_id]].kind == "retailer" and free(s) and s is not same
+        ),
+        None,
+    )
+    planted = []
+    for k, (earlier, wholesaler, kind) in enumerate(
+        ((same, second_wholesaler, "second_wholesaler"), (other, first_wholesaler, "other_retailer"))
+    ):
+        if earlier is None:
+            continue
+        insured = next(i for i in insureds if i.id == earlier.insured_id)
+        kept = gen.rng
+        gen.rng = random.Random(f"{gen.seed}:wholesale:{k}")
+        try:
+            effective = earlier.effective_date + timedelta(days=gen.rng.randint(0, 20))
+            _, submission = gen.submission(
+                len(submissions) + len(planted),
+                brokers,
+                insured=insured,
+                sub=subs[insured.industry_code],
+                broker=wholesaler,
+                effective=effective,
+                lines=list(earlier.lines),
+            )
+        finally:
+            gen.rng = kept
+        email = submission.email.model_copy(
+            update={
+                "message_id": f"<{gen.uid('wholesale-email', k).hex}@{wholesaler.email_domain}>"
+            }
+        )
+        planted.append(
+            submission.model_copy(
+                update={
+                    "id": gen.uid("wholesale-submission", k),
+                    "email": email,
+                    "planted": kind,
+                    "planted_with": earlier.id,
+                }
+            )
+        )
+    return planted
+
+
+def _plant_retailers(
+    submissions: list[Submission], planted: list[Submission], seed: int, brokers: list[Broker]
+) -> list[Submission]:
+    """The retailer of each planted wholesale case: the same as its earlier submission's for
+    a second wholesaler; another retailer than the earlier submission's broker otherwise."""
+    by_id = {s.id: s for s in submissions}
+    retail = [b.id for b in brokers if b.kind == "retailer"]
+    out = []
+    for s in planted:
+        earlier = by_id[s.planted_with] if s.planted_with else None
+        if s.planted == "second_wholesaler" and earlier is not None:
+            retailer = earlier.retail_broker_id
+        else:
+            taken = {earlier.broker_id, earlier.retail_broker_id} if earlier else set()
+            retailer = random.Random(f"{seed}:retailer:{s.id}").choice(
+                [b for b in retail if b not in taken]
+            )
+        out.append(s.model_copy(update={"retail_broker_id": retailer}))
+    return out
+
+
 def generate(seed: int = 20261114, as_of: date | None = None, count: int = 50) -> Dataset:
-    """Build `count` open submissions and the closed history. `as_of` is "today"."""
+    """Build `count` open submissions and the closed history. `as_of` is "today". When the
+    book reaches past the 24 the accuracy evaluation renders, the planted wholesale cases
+    follow it, so the dataset then holds `count` + 2 open submissions."""
     as_of = as_of or date(2026, 11, 16)
     gen = _Generator(seed, as_of)
     brokers = gen.brokers(8)
@@ -829,6 +939,24 @@ def generate(seed: int = 20261114, as_of: date | None = None, count: int = 50) -
     _plant_claim(
         submissions, {i.id: subs[i.industry_code].key for i in insureds + history_insureds}
     )
+
+    # -- 0.6.0, the depth contract's Part 3 (`uw_synth.depth`) ---------------------------
+    brokers = depth.brokers(seed, gen.uid, brokers)
+    every_insured = {i.id: i for i in insureds + history_insureds}
+    broker_of = {b.id: b for b in brokers}
+
+    def enriched(s: Submission) -> Submission:
+        insured = every_insured[s.insured_id]
+        return depth.enrich(seed, s, insured, subs[insured.industry_code], broker_of[s.broker_id])
+
+    submissions = depth.retailers(seed, [enriched(s) for s in submissions], brokers)
+    planted_wholesale = _plant_wholesale(gen, submissions, insureds, brokers, subs)
+    submissions += _plant_retailers(
+        submissions, [enriched(s) for s in planted_wholesale], seed, brokers
+    )
+    submissions = depth.plant_near_match(submissions, _PLANTS_AMONG)
+    submissions = depth.plant_bad_vin(submissions, _PLANTS_AMONG)
+    history = depth.history_times(seed, history)
     return Dataset(
         generator_version=GENERATOR_VERSION,
         seed=seed,
@@ -837,4 +965,8 @@ def generate(seed: int = 20261114, as_of: date | None = None, count: int = 50) -
         insureds=insureds + history_insureds,
         submissions=submissions,
         history=history,
+        class_rows=depth.class_rows(),
+        factor_rows=depth.factor_rows(),
+        sanctions=depth.sanctions(),
+        outcome_import=depth.outcome_import(seed, history, insureds + history_insureds),
     )

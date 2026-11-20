@@ -29,6 +29,7 @@ from app import activity
 from app.enums import (
     ConfigKind,
     Decision,
+    GuideNoteKind,
     PassageDisposition,
     PassageKind,
     RuleOrigin,
@@ -84,6 +85,8 @@ class _Parsed:
     mapping: list[tuple[str, str | None, str]] = field(default_factory=list)
     rules: list[tuple[CheckedRule, str | None]] = field(default_factory=list)
     notes: list[tuple[str | None, str]] = field(default_factory=list)
+    # A playbook's "look for" passages: what a model reads submissions for (D4).
+    look_fors: list[tuple[str | None, str]] = field(default_factory=list)
 
 
 def industry_key(name: str) -> str:
@@ -173,20 +176,22 @@ def _industries(workbook: Any, problems: list[Problem], parsed: _Parsed) -> None
         problems.append(Problem(sheet.title, None, "no SIC codes"))
 
 
-def _notes(workbook: Any, problems: list[Problem], parsed: _Parsed) -> None:
-    sheet = _sheet(workbook, "Notes")
+def _notes(workbook: Any, problems: list[Problem], parsed: _Parsed, title: str = "Notes") -> None:
+    """The notes a file carries; in a playbook, also its "look for" sheet (D4)."""
+    sheet = _sheet(workbook, title)
     if sheet is None:
         return
     header, body = _rows(sheet)
     if body and "text" not in header:
         problems.append(Problem(sheet.title, 1, "no column headed 'Text'"))
         return
+    into = parsed.look_fors if title == "Look for" else parsed.notes
     for number, row in body:
         text = _text(_get(row, header, "Text"))
         if not text:
             problems.append(Problem(sheet.title, number, "a note needs its text"))
             continue
-        parsed.notes.append((_text(_get(row, header, "Passage")) or None, text))
+        into.append((_text(_get(row, header, "Passage")) or None, text))
 
 
 _RULE_COLUMNS = ("Name", "Set", "Applies to", "Line", "Outcome", "Message")
@@ -275,7 +280,7 @@ def _rules(
 
 def parse(db: Session, organisation_id: uuid.UUID, kind: ConfigKind, content: bytes) -> _Parsed:
     """Read and check a whole rules file. Raises `LoadRefused` with every problem."""
-    if kind not in (ConfigKind.APPETITE_RULES, ConfigKind.ENDORSEMENT_RULES):
+    if kind not in (ConfigKind.APPETITE_RULES, ConfigKind.ENDORSEMENT_RULES, ConfigKind.PLAYBOOK):
         raise LoadRefused([Problem("file", None, f"a {kind} version is not a rules file")])
     try:
         workbook = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
@@ -286,6 +291,9 @@ def parse(db: Session, organisation_id: uuid.UUID, kind: ConfigKind, content: by
     if kind == ConfigKind.APPETITE_RULES:
         _industries(workbook, problems, parsed)
         _notes(workbook, problems, parsed)
+    if kind == ConfigKind.PLAYBOOK:
+        _notes(workbook, problems, parsed)
+        _notes(workbook, problems, parsed, "Look for")
     _rules(db, organisation_id, kind, workbook, problems, parsed)
     if problems:
         raise LoadRefused(problems)
@@ -417,13 +425,17 @@ def load_rules_file(
                 decision=Decision.UNDECIDED,
             )
         )
-    for reference, text in parsed.notes:
+    notes = [(r, t, GuideNoteKind.NOTE) for r, t in parsed.notes] + [
+        (r, t, GuideNoteKind.LOOK_FOR) for r, t in parsed.look_fors
+    ]
+    for reference, text, note_kind in notes:
         db.add(
             GuideNote(
                 organisation_id=organisation_id,
                 version_id=version.id,
                 passage_id=passage_for(reference),
                 text=text,
+                kind=note_kind,
                 origin=RuleOrigin.LOADED,
                 decision=Decision.UNDECIDED,
             )
@@ -439,6 +451,7 @@ def load_rules_file(
             f"Loaded {filename} as draft {version.number}: {len(parsed.rules)} rules"
             + (f", {len(parsed.mapping)} SIC codes" if parsed.mapping else "")
             + (f", {len(parsed.notes)} notes" if parsed.notes else "")
+            + (f", {len(parsed.look_fors)} to look for" if parsed.look_fors else "")
         ),
         user=user,
         details={
@@ -447,6 +460,7 @@ def load_rules_file(
             "rules": len(parsed.rules),
             "sic_codes": len(parsed.mapping),
             "notes": len(parsed.notes),
+            "look_fors": len(parsed.look_fors),
         },
     )
     return version
