@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, field
+from typing import Any
 
 from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.orm import Session
@@ -33,22 +34,33 @@ from app.models import (
     ActivityEvent,
     Building,
     Document,
+    Exposure,
+    ExposurePeriod,
     Fact,
     InboundEmail,
     Insured,
-    LiabilityExposure,
     Location,
     Loss,
+    LossPeriod,
+    NamedInsured,
     Submission,
+    UnderlyingPolicy,
     User,
+    Vehicle,
 )
 
 # Records a document can create, which go when no fact describes them any more.
-# Buildings before locations, so a location is judged after its buildings.
-_RECORDS: dict[str, type[Building] | type[Location] | type[Loss] | type[LiabilityExposure]] = {
+# Buildings before locations, so a location is judged after its buildings; exposures before
+# locations too, since an exposure may name a premises.
+_RECORDS: dict[str, type[Any]] = {
     "building": Building,
     "loss": Loss,
-    "liability_exposure": LiabilityExposure,
+    "loss_period": LossPeriod,
+    "exposure": Exposure,
+    "exposure_period": ExposurePeriod,
+    "underlying_policy": UnderlyingPolicy,
+    "named_insured": NamedInsured,
+    "vehicle": Vehicle,
     "location": Location,
 }
 

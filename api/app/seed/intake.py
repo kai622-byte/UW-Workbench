@@ -9,6 +9,7 @@ it (AGENTS.md, "Synthetic data"). The closed history is `history.py`'s.
 
 from __future__ import annotations
 
+import hashlib
 import random
 import uuid
 from datetime import UTC, date, datetime, time, timedelta
@@ -18,18 +19,33 @@ from typing import Any
 from uw_synth import models as synth
 
 from app import activity, workflow
-from app.enums import ActorType, FactSource, FactStatus, RoleKey, Stage
+from app.enums import (
+    ActorType,
+    ClassTableSource,
+    FactSource,
+    FactStatus,
+    ModelYearFrom,
+    RoleKey,
+    Stage,
+)
 from app.models import (
     Broker,
+    BrokerOffice,
     Building,
+    ClassRow,
+    ClassTable,
+    Exposure,
+    ExposurePeriod,
     Fact,
     Insured,
-    LiabilityExposure,
     Location,
     Loss,
     LossPeriod,
+    NamedInsured,
     Producer,
     Submission,
+    UnderlyingPolicy,
+    Vehicle,
     VehicleGroup,
 )
 from app.seed.context import SeedContext
@@ -71,6 +87,7 @@ class _Loader:
         self.now = datetime.combine(dataset.as_of, time(0, 0), tzinfo=UTC)
 
     def load(self) -> None:
+        self.class_tables()
         for broker in self.dataset.brokers:
             self.db.add(
                 Broker(
@@ -79,9 +96,22 @@ class _Loader:
                     name=broker.name,
                     appointed=broker.appointed,
                     email_domain=broker.email_domain,
+                    kind=broker.kind,
                     **_address(broker.address),
                 )
             )
+            for office in broker.offices:
+                self.db.add(
+                    BrokerOffice(
+                        id=office.id,
+                        organisation_id=self.org_id,
+                        broker_id=broker.id,
+                        name=office.name,
+                        city=office.city,
+                        state=office.state,
+                    )
+                )
+            self.db.flush()
             for producer in broker.producers:
                 self.db.add(
                     Producer(
@@ -91,6 +121,7 @@ class _Loader:
                         name=producer.name,
                         email=producer.email,
                         phone=producer.phone,
+                        office_id=producer.office_id,
                     )
                 )
         for insured in self.dataset.insureds:
@@ -108,6 +139,41 @@ class _Loader:
         for submission in self.dataset.submissions:
             stage = self.rng.choices(stages, weights=weights)[0]
             self.submission(submission, insureds[submission.insured_id], stage)
+        self.db.flush()
+
+    def class_tables(self) -> None:
+        """Our own class tables, one per line, for every state (exposure research section 5).
+        Loaded by nobody: `loaded_by_user_id` stays empty for the seed."""
+        by_line: dict[str, list[synth.ClassRow]] = {}
+        for row in self.dataset.class_rows:
+            by_line.setdefault(row.line, []).append(row)
+        for line, rows in by_line.items():
+            body = "\n".join(f"{r.code}|{r.description}|{r.measure}" for r in rows)
+            table = ClassTable(
+                organisation_id=self.org_id,
+                line=line,
+                name=f"Our own {line.replace('_', ' ')} classes",
+                source=ClassTableSource.OWN,
+                states=[],
+                filename=f"{line}-classes.synthetic",
+                sha256=hashlib.sha256(body.encode()).hexdigest(),
+                row_count=len(rows),
+                is_current=True,
+            )
+            self.db.add(table)
+            self.db.flush()
+            for r in rows:
+                self.db.add(
+                    ClassRow(
+                        organisation_id=self.org_id,
+                        table_id=table.id,
+                        code=r.code,
+                        description=r.description,
+                        measure=r.measure,
+                        group=r.group,
+                        hazard_group=r.hazard_group,
+                    )
+                )
         self.db.flush()
 
     def fact(
@@ -174,6 +240,8 @@ class _Loader:
             insured_id=source.insured_id,
             broker_id=source.broker_id,
             producer_id=source.producer_id,
+            office_id=source.office_id,
+            retail_broker_id=source.retail_broker_id,
             lines=list(source.lines),
             effective_date=source.effective_date,
             expiration_date=source.expiration_date,
@@ -219,17 +287,45 @@ class _Loader:
             },
             reviewed_at,
         )
+        groups: list[tuple[synth.VehicleGroup, VehicleGroup]] = []
         for group in source.vehicle_groups:
             vehicle_row = VehicleGroup(
                 organisation_id=self.org_id, submission_id=submission.id, **group.model_dump()
             )
             self.db.add(vehicle_row)
             self.db.flush()
+            groups.append((group, vehicle_row))
             self.fact(
                 submission.id,
                 "vehicle_group",
                 vehicle_row.id,
                 {k: v for k, v in group.model_dump().items() if v is not None},
+                reviewed_at,
+            )
+        for vehicle in source.vehicles:
+            # The group it belongs to, when exactly one fits (as the writer places it).
+            fits = [
+                row
+                for group, row in groups
+                if group.vehicle_type == vehicle.vehicle_type
+                and (vehicle.truck_size is None or group.truck_size == vehicle.truck_size)
+                and (vehicle.unit is None or group.unit == vehicle.unit)
+            ]
+            vehicle_row = Vehicle(
+                organisation_id=self.org_id,
+                submission_id=submission.id,
+                vehicle_group_id=fits[0].id if len(fits) == 1 else None,
+                vin=vehicle.vin,
+                model_year=vehicle.model_year,
+                model_year_from=ModelYearFrom.DOCUMENT,
+            )
+            self.db.add(vehicle_row)
+            self.db.flush()
+            self.fact(
+                submission.id,
+                "vehicle",
+                vehicle_row.id,
+                {"vin": vehicle.vin, "model_year": vehicle.model_year},
                 reviewed_at,
             )
         for period in source.loss_periods:
@@ -242,10 +338,14 @@ class _Loader:
                 submission.id,
                 "loss_period",
                 period_row.id,
-                period.model_dump(include={"line", "period_start", "period_end", "carrier"}),
+                period.model_dump(
+                    include={"line", "period_start", "period_end", "carrier", "valuation_date"},
+                    exclude_none=True,
+                ),
                 reviewed_at,
             )
 
+        placed: list[tuple[synth.Location, uuid.UUID]] = []
         for loc in source.locations:
             location = Location(
                 organisation_id=self.org_id,
@@ -257,25 +357,79 @@ class _Loader:
             )
             self.db.add(location)
             self.db.flush()
+            placed.append((loc, location.id))
             for b in loc.buildings:
                 values = b.model_dump()
                 building = Building(organisation_id=self.org_id, location_id=location.id, **values)
                 self.db.add(building)
                 self.db.flush()
                 del values["number"], values["description"]
+                values = {k: v for k, v in values.items() if v is not None}
                 self.fact(submission.id, "building", building.id, values, reviewed_at)
 
-        for exposure in source.liability_exposures:
-            row = LiabilityExposure(
-                organisation_id=self.org_id, submission_id=submission.id, **exposure.model_dump()
+        numbers = {loc.number: loc_id for loc, loc_id in placed}
+        for exposure in source.exposures:
+            values = exposure.model_dump(exclude={"location_number"})
+            row = Exposure(
+                organisation_id=self.org_id,
+                submission_id=submission.id,
+                location_id=numbers.get(exposure.location_number)
+                if exposure.location_number
+                else None,
+                **values,
             )
             self.db.add(row)
             self.db.flush()
             self.fact(
                 submission.id,
-                "liability_exposure",
+                "exposure",
                 row.id,
-                exposure.model_dump(include={"class_code", "exposure_basis", "exposure_amount"}),
+                exposure.model_dump(exclude_none=True, exclude={"class_description"}),
+                reviewed_at,
+            )
+        for period in source.exposure_periods:
+            period_row = ExposurePeriod(
+                organisation_id=self.org_id, submission_id=submission.id, **period.model_dump()
+            )
+            self.db.add(period_row)
+            self.db.flush()
+            self.fact(
+                submission.id, "exposure_period", period_row.id, period.model_dump(), reviewed_at
+            )
+        for policy in source.underlying:
+            policy_row = UnderlyingPolicy(
+                organisation_id=self.org_id, submission_id=submission.id, **policy.model_dump()
+            )
+            self.db.add(policy_row)
+            self.db.flush()
+            self.fact(
+                submission.id,
+                "underlying_policy",
+                policy_row.id,
+                policy.model_dump(exclude_none=True),
+                reviewed_at,
+            )
+        named_rows: dict[str, NamedInsured] = {}
+        for named in source.named_insureds:
+            named_row = NamedInsured(
+                organisation_id=self.org_id,
+                submission_id=submission.id,
+                under_named_insured_id=named_rows[named.under].id
+                if named.under in named_rows
+                else None,
+                **named.model_dump(exclude={"under"}),
+            )
+            self.db.add(named_row)
+            self.db.flush()
+            named_rows[named.name] = named_row
+            self.fact(
+                submission.id,
+                "named_insured",
+                named_row.id,
+                named.model_dump(
+                    include={"name", "relation", "operations", "state", "tax_id"},
+                    exclude_none=True,
+                ),
                 reviewed_at,
             )
 

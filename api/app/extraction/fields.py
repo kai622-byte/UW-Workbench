@@ -690,6 +690,9 @@ def parse_custom(path: str) -> tuple[Line | None, str] | None:
 
 def spec_for_fact(subject_type: str, field: str) -> tuple[Group, FieldSpec] | None:
     """The schema entry behind a stored fact, by the record it is about and its field."""
+    if subject_type == "submission" and field.startswith("broker."):
+        spec = BROKER.field(field.removeprefix("broker."))
+        return (BROKER, spec) if spec else None
     if subject_type == "submission" and field.startswith("requested_coverage."):
         prefix, _, name = field.removeprefix("requested_").rpartition(".")
         group = GROUPS.get(prefix)

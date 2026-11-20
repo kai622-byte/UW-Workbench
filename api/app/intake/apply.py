@@ -16,21 +16,38 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import facts
-from app.enums import DocumentType, FactSource, FactStatus, Line
+from app import clock, facts, vin
+from app.enums import (
+    DocumentType,
+    ExposurePeriodKind,
+    FactSource,
+    FactStatus,
+    Line,
+    ModelYearFrom,
+    NamedInsuredRelation,
+    VehicleType,
+)
 from app.extraction import fields
 from app.intake.checks import CheckedValue, Finding
 from app.models import (
+    Broker,
+    BrokerOffice,
     Building,
+    ClassRow,
+    ClassTable,
     Document,
+    Exposure,
+    ExposurePeriod,
     ExtractionRun,
     Fact,
     IngestionDelivery,
-    LiabilityExposure,
     Location,
     Loss,
     LossPeriod,
+    NamedInsured,
     Submission,
+    UnderlyingPolicy,
+    Vehicle,
     VehicleGroup,
 )
 
@@ -38,6 +55,8 @@ DOCUMENT_LABELS = {
     DocumentType.APPLICATION: "the application",
     DocumentType.STATEMENT_OF_VALUES: "the statement of values",
     DocumentType.LOSS_RUN: "the loss run",
+    DocumentType.NAMED_INSURED_SCHEDULE: "the schedule of named insureds",
+    DocumentType.VEHICLE_SCHEDULE: "the schedule of vehicles",
 }
 
 
@@ -242,40 +261,10 @@ def apply(
         number = item["number"].value if "number" in item else index + 1
         _location(w, number, item)
 
-    for index, item in _grouped(values, "exposures").items():
-        code = item.get("class_code")
-        if code is None:
-            w.skip(
-                "exposure_without_class",
-                f"Liability classification {index + 1} has no class code and was not stored",
-                [v.path.text for v in item.values()],
-            )
-            continue
-        exposure = db.scalar(
-            select(LiabilityExposure).where(
-                LiabilityExposure.submission_id == submission.id,
-                LiabilityExposure.class_code == code.value,
-            )
-        )
-        if exposure is None:
-            if "exposure_basis" not in item or "exposure_amount" not in item:
-                w.skip(
-                    "exposure_incomplete",
-                    f"Class {code.value} has no exposure basis or amount and was not stored",
-                    [v.path.text for v in item.values()],
-                )
-                continue
-            exposure = LiabilityExposure(
-                organisation_id=submission.organisation_id,
-                submission_id=submission.id,
-                class_code=code.value,
-                exposure_basis=item["exposure_basis"].value,
-                exposure_amount=item["exposure_amount"].value,
-            )
-            db.add(exposure)
-            db.flush()
-        for name, checked in item.items():
-            w.write(exposure, "liability_exposure", name, name, checked)
+    _exposures(w, values)
+    _exposure_periods(w, values)
+    _underlying(w, values)
+    _named_insureds(w, values)
 
     for index, item in _grouped(values, "buildings").items():
         location_number = item["location_number"].value if "location_number" in item else 1
@@ -424,8 +413,384 @@ def apply(
         for name, checked in item.items():
             w.write(group_row, "vehicle_group", name, name, checked)
 
+    _vehicle_list(w, values)
+    _broker(w, values)
+
     db.flush()
     return w.result
+
+
+def _null_safe(column: Any, value: Any) -> Any:
+    return column.is_(None) if value is None else column == value
+
+
+def _value(item: dict[str, CheckedValue], name: str) -> Any:
+    return item[name].value if name in item else None
+
+
+def _exposures(w: _Writer, values: list[CheckedValue]) -> None:
+    """One measure of one line (exposure research 6.2). A row with no measure cannot be
+    told apart and is not stored; a row with no line is general liability, as an
+    application read before the depth contract gave none; an amount may be empty."""
+    db, submission = w.db, w.submission
+    for index, item in _grouped(values, "exposures").items():
+        if "measure" not in item:
+            w.skip(
+                "exposure_without_measure",
+                f"Exposure {index + 1} does not say what it is measured by and was not stored",
+                [v.path.text for v in item.values()],
+            )
+            continue
+        line = _value(item, "line") or Line.GENERAL_LIABILITY.value
+        location_id = None
+        if "location_number" in item:
+            location = db.scalar(
+                select(Location).where(
+                    Location.submission_id == submission.id,
+                    Location.number == item["location_number"].value,
+                )
+            )
+            location_id = location.id if location else None
+        key = {
+            "line": line,
+            "class_code": _value(item, "class_code"),
+            "state": _value(item, "state"),
+            "location_id": location_id,
+            "measure": item["measure"].value,
+        }
+        exposure = db.scalar(
+            select(Exposure).where(
+                Exposure.submission_id == submission.id,
+                *(_null_safe(getattr(Exposure, k), v) for k, v in key.items()),
+            )
+        )
+        if exposure is None:
+            exposure = Exposure(
+                organisation_id=submission.organisation_id, submission_id=submission.id, **key
+            )
+            db.add(exposure)
+            db.flush()
+        for name, checked in item.items():
+            # The premises' number is held as the premises itself; its fact keeps the number.
+            attribute = None if name == "location_number" else name
+            w.write(exposure, "exposure", attribute, name, checked)
+        _check_class(w, exposure, item, index)
+
+
+def class_row_for(
+    db: Session, organisation_id: Any, line: str, state: str | None, code: str
+) -> tuple[ClassTable | None, ClassRow | None]:
+    """The current class table for a line and state (one of its own, else the one for
+    every state), and the code's row in it. No table: (None, None)."""
+    tables = db.scalars(
+        select(ClassTable).where(
+            ClassTable.organisation_id == organisation_id,
+            ClassTable.line == line,
+            ClassTable.is_current.is_(True),
+        )
+    ).all()
+    table = next((t for t in tables if state and state in (t.states or [])), None) or next(
+        (t for t in tables if not t.states), None
+    )
+    if table is None:
+        return None, None
+    row = db.scalar(select(ClassRow).where(ClassRow.table_id == table.id, ClassRow.code == code))
+    return table, row
+
+
+def _check_class(w: _Writer, exposure: Exposure, item: dict[str, CheckedValue], index: int) -> None:
+    """A class code not in the current table for its line and state, and a measure that is
+    not the one the table gives for the class, are findings; the value is kept (exposure
+    research 6.3)."""
+    if exposure.class_code is None:
+        return
+    table, row = class_row_for(
+        w.db, w.submission.organisation_id, str(exposure.line), exposure.state, exposure.class_code
+    )
+    if table is None:
+        return
+    path = [item["class_code"].path.text] if "class_code" in item else []
+    if row is None:
+        w.result.findings.append(
+            Finding(
+                "class_code_not_in_table",
+                "warning",
+                f"Class {exposure.class_code} is not in the class table {table.name}",
+                path,
+            )
+        )
+    elif row.measure is not None and row.measure != exposure.measure:
+        w.result.findings.append(
+            Finding(
+                "measure_not_the_class_measure",
+                "warning",
+                f"Class {exposure.class_code} is measured by {str(row.measure).replace('_', ' ')} "
+                f"in {table.name}, not by {str(exposure.measure).replace('_', ' ')}",
+                [*path, *([item["measure"].path.text] if "measure" in item else [])],
+            )
+        )
+
+
+def _exposure_periods(w: _Writer, values: list[CheckedValue]) -> None:
+    """An earlier year exists only where a figure was given."""
+    db, submission = w.db, w.submission
+    needed = ("line", "measure", "period_start", "period_end", "amount")
+    for index, item in _grouped(values, "exposure_periods").items():
+        if any(name not in item for name in needed):
+            w.skip(
+                "exposure_period_incomplete",
+                f"Earlier year {index + 1} has no line, measure, dates or amount and was not "
+                "stored",
+                [v.path.text for v in item.values()],
+            )
+            continue
+        period = db.scalar(
+            select(ExposurePeriod).where(
+                ExposurePeriod.submission_id == submission.id,
+                ExposurePeriod.line == item["line"].value,
+                ExposurePeriod.measure == item["measure"].value,
+                ExposurePeriod.period_start == item["period_start"].value,
+            )
+        )
+        if period is None:
+            period = ExposurePeriod(
+                organisation_id=submission.organisation_id,
+                submission_id=submission.id,
+                line=item["line"].value,
+                measure=item["measure"].value,
+                period_start=item["period_start"].value,
+                period_end=item["period_end"].value,
+                amount=item["amount"].value,
+                kind=_value(item, "kind") or ExposurePeriodKind.NOT_STATED,
+            )
+            db.add(period)
+            db.flush()
+        for name, checked in item.items():
+            w.write(period, "exposure_period", name, name, checked)
+
+
+def _underlying(w: _Writer, values: list[CheckedValue]) -> None:
+    """A policy under the excess asked for. Its premium is held as reported and never
+    calculated with."""
+    db, submission = w.db, w.submission
+    for index, item in _grouped(values, "underlying").items():
+        if "line" not in item:
+            w.skip(
+                "underlying_without_line",
+                f"Underlying policy {index + 1} does not say its line and was not stored",
+                [v.path.text for v in item.values()],
+            )
+            continue
+        policy = db.scalar(
+            select(UnderlyingPolicy).where(
+                UnderlyingPolicy.submission_id == submission.id,
+                UnderlyingPolicy.line == item["line"].value,
+                _null_safe(UnderlyingPolicy.description, _value(item, "description")),
+                _null_safe(UnderlyingPolicy.carrier, _value(item, "carrier")),
+            )
+        )
+        if policy is None:
+            policy = UnderlyingPolicy(
+                organisation_id=submission.organisation_id,
+                submission_id=submission.id,
+                line=item["line"].value,
+            )
+            db.add(policy)
+            db.flush()
+        for name, checked in item.items():
+            w.write(policy, "underlying_policy", name, name, checked)
+
+
+def _named_insureds(w: _Writer, values: list[CheckedValue]) -> None:
+    """Every organisation the submission asks to cover. The insured's own name is the first
+    named insured; any other name needs its relation, which is never guessed."""
+    db, submission = w.db, w.submission
+    insured_name = fields._key(submission.insured.legal_name or "")
+    for index, item in _grouped(values, "named_insureds").items():
+        if "name" not in item:
+            w.skip(
+                "named_insured_without_name",
+                f"Named insured {index + 1} has no name and was not stored",
+                [v.path.text for v in item.values()],
+            )
+            continue
+        name = item["name"].value
+        relation = _value(item, "relation")
+        if relation is None and fields._key(name) == insured_name:
+            relation = NamedInsuredRelation.FIRST_NAMED.value
+        existing = [
+            n
+            for n in db.scalars(
+                select(NamedInsured).where(NamedInsured.submission_id == submission.id)
+            )
+            if n.removed_at is None
+        ]
+        named = next((n for n in existing if fields._key(n.name) == fields._key(name)), None)
+        if named is None and relation is None:
+            w.skip(
+                "named_insured_without_relation",
+                f"Named insured {name} does not say how it is related to the insured and was "
+                "not stored; it needs a person",
+                [v.path.text for v in item.values()],
+            )
+            continue
+        first = next((n for n in existing if n.relation == NamedInsuredRelation.FIRST_NAMED), None)
+        if (
+            relation == NamedInsuredRelation.FIRST_NAMED.value
+            and first is not None
+            and first is not named
+        ):
+            w.skip(
+                "second_first_named_insured",
+                f"{name} is given as the first named insured, but {first.name} already is; "
+                "it needs a person",
+                [v.path.text for v in item.values()],
+            )
+            continue
+        if named is None:
+            named = NamedInsured(
+                organisation_id=submission.organisation_id,
+                submission_id=submission.id,
+                name=name,
+                relation=relation,
+            )
+            db.add(named)
+            db.flush()
+        for field_name, checked in item.items():
+            w.write(named, "named_insured", field_name, field_name, checked)
+
+
+def _vehicle_list(w: _Writer, values: list[CheckedValue]) -> None:
+    """One vehicle per identification number. Its model year is read by code from the
+    number where it is well formed, else taken as the document gives it; a number that
+    fails its check digit is kept, with a finding. The type, size and unit place it in its
+    group when exactly one group fits; they are not stored on it."""
+    db, submission = w.db, w.submission
+    effective = submission.effective_date or clock.today(db, submission.organisation_id)
+    for index, item in _grouped(values, "vehicle_list").items():
+        if "vin" not in item:
+            w.skip(
+                "vehicle_without_vin",
+                f"Vehicle {index + 1} has no identification number and was not stored",
+                [v.path.text for v in item.values()],
+            )
+            continue
+        number = vin.normalise(item["vin"].value)
+        vehicle = db.scalar(
+            select(Vehicle).where(Vehicle.submission_id == submission.id, Vehicle.vin == number)
+        )
+        if vehicle is None:
+            vehicle = Vehicle(
+                organisation_id=submission.organisation_id,
+                submission_id=submission.id,
+                vin=number[:17],
+            )
+            db.add(vehicle)
+            db.flush()
+        w.write(vehicle, "vehicle", "vin", "vin", item["vin"])
+        from_vin = vin.model_year(number, effective.year + 1)
+        if from_vin is None:
+            w.result.findings.append(
+                Finding(
+                    "vin_not_well_formed",
+                    "warning",
+                    f"Vehicle {number} is not a well-formed identification number (its check "
+                    "digit or characters do not hold); it is kept, and its model year is taken "
+                    "as the document gives it",
+                    [item["vin"].path.text],
+                )
+            )
+            if "model_year" in item and w.write(
+                vehicle, "vehicle", "model_year", "model_year", item["model_year"]
+            ):
+                vehicle.model_year_from = ModelYearFrom.DOCUMENT
+        else:
+            given = item.get("model_year")
+            flags = ["Read by code from the identification number"]
+            if given is not None and given.value != from_vin:
+                flags.append(f"The document gives the model year as {given.value}")
+            read = CheckedValue(
+                path=fields.Path(
+                    fields.VEHICLE_LIST,
+                    index,
+                    fields.VEHICLE_LIST.field("model_year"),  # type: ignore[arg-type]
+                ),
+                raw=item["vin"].raw,
+                value=from_vin,
+                evidence=item["vin"].evidence,
+                confidence=item["vin"].confidence,
+                flags=flags,
+            )
+            if w.write(vehicle, "vehicle", "model_year", "model_year", read):
+                vehicle.model_year_from = ModelYearFrom.VIN
+        if vehicle.vehicle_group_id is None and "vehicle_type" in item:
+            vehicle.vehicle_group_id = _group_for(db, submission, item)
+
+
+def _group_for(db: Session, submission: Submission, item: dict[str, CheckedValue]) -> Any:
+    kind = item["vehicle_type"].value
+    query = select(VehicleGroup).where(
+        VehicleGroup.submission_id == submission.id, VehicleGroup.vehicle_type == kind
+    )
+    if kind == VehicleType.TRUCKS_TRACTORS_TRAILERS.value:
+        if "truck_size" in item:
+            query = query.where(VehicleGroup.truck_size == item["truck_size"].value)
+        if "unit" in item:
+            query = query.where(VehicleGroup.unit == item["unit"].value)
+    groups = [g for g in db.scalars(query) if g.removed_at is None]
+    return groups[0].id if len(groups) == 1 else None
+
+
+def _broker(w: _Writer, values: list[CheckedValue]) -> None:
+    """The broker's office and, on a wholesaler's submission, the retailer, as text with a
+    fact on the submission. Each is matched to a known office or broker by name; one that
+    matches none, or more than one, is left for a person."""
+    db, submission = w.db, w.submission
+    given = {v.path.spec.name: v for v in values if v.path.group is fields.BROKER}
+    if "office" in given:
+        checked = given["office"]
+        if w.write(submission, "submission", None, "broker.office", checked):
+            wanted = fields._key(checked.value)
+            offices = db.scalars(
+                select(BrokerOffice).where(BrokerOffice.broker_id == submission.broker_id)
+            ).all()
+            found = [
+                o for o in offices if wanted in (fields._key(o.name), fields._key(o.city or ""))
+            ]
+            if len(found) == 1:
+                submission.office_id = found[0].id
+            else:
+                _attention(
+                    submission,
+                    "office_not_matched",
+                    f"The broker's office is given as {checked.value}, which matches "
+                    + ("none of its offices" if not found else "more than one of its offices"),
+                    "broker.office",
+                )
+    if "retailer" in given:
+        checked = given["retailer"]
+        if w.write(submission, "submission", None, "broker.retailer", checked):
+            wanted = fields._key(checked.value)
+            brokers = db.scalars(
+                select(Broker).where(Broker.organisation_id == submission.organisation_id)
+            ).all()
+            found_brokers = [b for b in brokers if fields._key(b.name) == wanted]
+            if len(found_brokers) == 1 and found_brokers[0].id != submission.broker_id:
+                submission.retail_broker_id = found_brokers[0].id
+            else:
+                _attention(
+                    submission,
+                    "retailer_not_matched",
+                    f"The retail broker is given as {checked.value}, which matches no single "
+                    "known broker",
+                    "broker.retailer",
+                )
+
+
+def _attention(submission: Submission, code: str, message: str, path: str) -> None:
+    item = {"code": code, "severity": "warning", "message": message, "fields": [path]}
+    if item not in submission.attention:
+        submission.attention = [*submission.attention, item]
 
 
 def _delivery_conflict(submission: Submission, path: str, note: str) -> None:

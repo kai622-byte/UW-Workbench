@@ -17,17 +17,23 @@ from app.enums import Evidence, ExtractionSlot, FactSource, FactStatus
 from app.extraction import confidence, fields
 from app.models import (
     Building,
+    Exposure,
+    ExposurePeriod,
     ExtractionRun,
     Fact,
     Insured,
-    LiabilityExposure,
     Location,
     Loss,
     LossPeriod,
+    NamedInsured,
     Submission,
+    UnderlyingPolicy,
     User,
+    Vehicle,
     VehicleGroup,
 )
+from app.rules.values import LINE_LABELS as _LINE_WORDS
+from app.rules.values import exposure_label
 from app.schemas import FactCounts, FactList, FactOut, SlotConfidence
 
 _MODELS: dict[str, type[Any]] = {
@@ -35,15 +41,19 @@ _MODELS: dict[str, type[Any]] = {
     "submission": Submission,
     "location": Location,
     "building": Building,
-    "liability_exposure": LiabilityExposure,
+    "exposure": Exposure,
+    "exposure_period": ExposurePeriod,
+    "underlying_policy": UnderlyingPolicy,
+    "named_insured": NamedInsured,
+    "vehicle": Vehicle,
     "loss": Loss,
     "vehicle_group": VehicleGroup,
     "loss_period": LossPeriod,
 }
 # The order records are listed in on the review screen.
 _SUBJECT_ORDER = [
-    "insured", "submission", "location", "building", "liability_exposure", "vehicle_group",
-    "loss_period", "loss",
+    "insured", "submission", "named_insured", "location", "building", "exposure",
+    "exposure_period", "underlying_policy", "vehicle_group", "vehicle", "loss_period", "loss",
 ]  # fmt: skip
 
 
@@ -68,8 +78,24 @@ class _Labels:
                     location.number * 1000 + building.number,
                     f"Location {location.number}, building {building.number}",
                 )
-        for position, exposure in enumerate(submission.liability_exposures):
-            self._labels[exposure.id] = (position, f"Liability class {exposure.class_code}")
+        for position, exposure in enumerate(submission.exposures):
+            self._labels[exposure.id] = (position, exposure_label(exposure))
+        for position, period in enumerate(submission.exposure_periods):
+            self._labels[period.id] = (
+                position,
+                f"{_LINE_WORDS[period.line]} {period.measure.replace('_', ' ')}, "
+                f"{period.period_start.isoformat()}",
+            )
+        for position, policy in enumerate(submission.underlying_policies):
+            self._labels[policy.id] = (
+                position,
+                f"Underlying {policy.line.replace('_', ' ')}"
+                + (f", {policy.carrier}" if policy.carrier else ""),
+            )
+        for position, named in enumerate(submission.named_insureds):
+            self._labels[named.id] = (position, f"Named insured {named.name}")
+        for position, vehicle in enumerate(submission.vehicles):
+            self._labels[vehicle.id] = (position, f"Vehicle {vehicle.vin}")
         claims = sorted(
             submission.losses, key=lambda c: (c.date_of_loss or date.min, c.claim_number or "")
         )
@@ -79,6 +105,8 @@ class _Labels:
     def label(self, fact: Fact) -> str:
         if fact.subject_type == "submission" and fact.field.startswith("requested_coverage."):
             return "Coverage requested"
+        if fact.subject_type == "submission" and fact.field.startswith("broker."):
+            return "Broker"
         return self._labels.get(fact.subject_id, (0, fact.subject_type.replace("_", " ")))[1]
 
     def sort_key(self, fact: Fact) -> tuple[int, int, int, str]:

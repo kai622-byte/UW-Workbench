@@ -9,10 +9,10 @@ from __future__ import annotations
 from typing import Any
 
 from app.enums import Line, RuleSubject
-from app.rules.catalogue import FIELDS, SUBJECT_LINE
+from app.rules.catalogue import FIELDS, SUBJECT_LINE, lines_for
 
 DRAFT_TASK = "guide.draft"
-DRAFT_VERSION = "guide-draft-2"
+DRAFT_VERSION = "guide-draft-3"  # 3: the depth contract's records and fields
 
 
 def _catalogue() -> str:
@@ -38,7 +38,22 @@ def _records() -> str:
         "requested line.",
     ]
     for subject, line in SUBJECT_LINE.items():
-        lines.append(f"- {subject.value}: each such record; it belongs to the {line.value} line.")
+        others = [x for x in lines_for(subject) if x != line]
+        if not others:
+            lines.append(
+                f"- {subject.value}: each such record; it belongs to the {line.value} line."
+            )
+        elif len(others) == len(Line) - 1:
+            lines.append(
+                f"- {subject.value}: each such record of the line you name ({line.value} when "
+                "you name none)."
+            )
+        else:
+            lines.append(
+                f"- {subject.value}: each such record; it belongs to the {line.value} line, or "
+                f"to {' or '.join(x.value for x in others)} when you name it."
+            )
+    lines.append("- named_insured: each organisation the submission asks to cover.")
     lines.append("- claim: each claim of the loss history.")
     return "\n".join(lines)
 
@@ -49,7 +64,8 @@ def rule_format() -> str:
 - applies_to: the record it tests. One of:
 {_records()}
 - line: for applies_to "line", the line it is about: one of {", ".join(x.value for x in Line)}, \
-or "" for every requested line. For any other record, "".
+or "" for every requested line. For any other record, "", unless the list above lets that \
+record name a line.
 - conditions: one to four conditions, all of which must hold. Each is a field, a \
 comparison and a value. Comparisons: equals, is_not, is_one_of, is_not_one_of, \
 greater_than, less_than, is_missing. Text and choice fields take equals, is_not, \

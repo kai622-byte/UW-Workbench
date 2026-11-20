@@ -15,7 +15,7 @@ from typing import Any
 
 from app.enums import ConfigKind, Line, RuleOutcome, RuleSubject
 from app.extraction import fields as schema
-from app.rules.catalogue import SUBJECT_LINE, CatalogueField
+from app.rules.catalogue import SUBJECT_LINE, CatalogueField, lines_for
 from app.rules.vocabulary import Vocabulary
 
 COMPARISONS = (
@@ -202,12 +202,15 @@ def check_rule(vocab: Vocabulary, kind: ConfigKind, spec: RuleSpec) -> CheckedRu
         reasons.append("a rule on the submission is not about one line")
     implied = SUBJECT_LINE.get(subject)
     if implied is not None:
-        if line is not None and line != implied:
+        allowed = lines_for(subject)
+        if line is not None and line not in allowed:
             reasons.append(
                 f"a rule on {subject.value.replace('_', ' ')} is about "
-                f"{implied.value.replace('_', ' ')}"
+                + " or ".join(x.value.replace("_", " ") for x in allowed)
             )
-        line = implied
+        line = line if line in allowed else implied
+    elif subject == RuleSubject.NAMED_INSURED and line is not None:
+        reasons.append("a rule on a named insured is not about one line")
 
     try:
         outcome = RuleOutcome((spec.outcome or "").strip())
