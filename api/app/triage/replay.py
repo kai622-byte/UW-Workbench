@@ -53,6 +53,7 @@ from app.rules.loader import current_version
 from app.rules.values import Reader
 from app.rules.vocabulary import vocabulary
 from app.triage import bind_model as models
+from app.triage import hit_ratio as hr
 from app.triage import score as scoring
 from app.triage import settings as score_settings
 from app.triage.settings import Settings
@@ -276,8 +277,10 @@ def start(
     organisation_id: uuid.UUID,
     chosen: dict[str, Any],
     scope: ReplayScope,
+    quoted_only: bool = False,
 ) -> ReplayRun:
-    """Record a replay to run. Refused at once when the versions do not fit."""
+    """Record a replay to run. Refused at once when the versions do not fit.
+    `quoted_only` keeps to submissions with a quote (what the calibration memo reads)."""
     if not chosen:
         raise Refused("Choose at least one version to replay")
     for kind in chosen:
@@ -291,7 +294,7 @@ def start(
         versions={str(k): str(v) for k, v in chosen.items()},
         scope=scope,
         status=ReplayStatus.RUNNING,
-        counts={},
+        counts={"quoted_only": True} if quoted_only else {},
         ran_at=datetime.now(UTC),
     )
     db.add(run)
@@ -307,8 +310,26 @@ def execute(db: Session, run: ReplayRun) -> ReplayRun:
     today = clock.today(db, org)
     # The weekly replay of today's own versions: one working out serves both sides.
     same = _ids(chosen) == _ids(baseline)
+    with hr.reading(db, org):
+        rows = _rows(db, run, chosen, baseline, today, same)
+    _keep(db, run, rows)
+    return run
+
+
+def _rows(
+    db: Session,
+    run: ReplayRun,
+    chosen: Versions,
+    baseline: Versions,
+    today: date,
+    same: bool,
+) -> list[dict[str, Any]]:
+    org = run.organisation_id
     rows: list[dict[str, Any]] = []
+    quoted_only = bool((run.counts or {}).get("quoted_only"))
     for submission in _scope(db, org, ReplayScope(run.scope)):
+        if quoted_only and _outcome_of(db, submission) not in ("bound", "quoted, not bound"):
+            continue
         as_of = today if run.scope == ReplayScope.OPEN_BOOK else submission.received_at.date()
         # Both sides are worked out on the same day, so only the versions differ (a kept
         # score was worked out on its own day, under a hit-ratio window since moved on).
@@ -331,6 +352,13 @@ def execute(db: Session, run: ReplayRun) -> ReplayRun:
                 else None,
             }
         )
+    return rows
+
+
+def _keep(db: Session, run: ReplayRun, rows: list[dict[str, Any]]) -> None:
+    """Keep the rows, ranked both ways, and the counts; logged. No score is written."""
+    org = run.organisation_id
+    quoted_only = bool((run.counts or {}).get("quoted_only"))
     rank_now = _rank([{**r["current"], "id": r["id"], "reference": r["reference"]} for r in rows])
     rank_then = _rank(rows)
     for r in rows:
@@ -354,7 +382,10 @@ def execute(db: Session, run: ReplayRun) -> ReplayRun:
                 },
             )
         )
-    run.counts = _counts(rows, rank_now, rank_then, ReplayScope(run.scope))
+    run.counts = {
+        **_counts(rows, rank_now, rank_then, ReplayScope(run.scope)),
+        **({"quoted_only": True} if quoted_only else {}),
+    }
     run.status = ReplayStatus.DONE
     run.ran_at = datetime.now(UTC)
     words = ", ".join(
@@ -378,7 +409,6 @@ def execute(db: Session, run: ReplayRun) -> ReplayRun:
         details={"versions": run.versions, "scope": str(run.scope)},
     )
     db.flush()
-    return run
 
 
 def _counts(

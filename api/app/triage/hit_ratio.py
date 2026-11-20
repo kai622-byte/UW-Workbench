@@ -11,7 +11,10 @@ when it also has a bound outcome. The adjusted ratio is (binds + k x book averag
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
@@ -149,11 +152,131 @@ def _quoted(  # type: ignore[no-untyped-def]
     )
 
 
+# -- the book read once, for work over many submissions (a replay) ----------------------
+
+
+@dataclass
+class _Quote:
+    broker_id: Any
+    office_id: Any
+    sic_code: str | None
+    quoted_on: date
+    bound_on: list[date]
+    synthetic: bool
+
+
+@dataclass
+class Book:
+    """Every quoted outcome of an organisation, read once. While one is in use (`reading`),
+    the counts below are worked out from it instead of asking the database each time:
+    the same figures, for a replay that scores hundreds of submissions."""
+
+    organisation_id: uuid.UUID
+    quotes: list[_Quote]
+    industries: dict[Any, dict[str, str]] = field(default_factory=dict)
+
+    @staticmethod
+    def read(db: Session, organisation_id: uuid.UUID) -> Book:
+        bound: dict[uuid.UUID, list[date]] = {}
+        for sid, day in db.execute(
+            select(Outcome.submission_id, Outcome.occurred_on).where(
+                Outcome.organisation_id == organisation_id, Outcome.kind == OutcomeKind.BOUND
+            )
+        ):
+            bound.setdefault(sid, []).append(day)
+        rows = db.execute(
+            select(
+                Submission.id,
+                Submission.broker_id,
+                _key(organisation_id, "office", None).label("office"),
+                Insured.sic_code,
+                Outcome.occurred_on,
+                Outcome.source,
+            )
+            .select_from(Outcome)
+            .join(Submission, Submission.id == Outcome.submission_id)
+            .join(Insured, Insured.id == Submission.insured_id)
+            .where(
+                Outcome.organisation_id == organisation_id,
+                Submission.organisation_id == organisation_id,
+                Outcome.kind == OutcomeKind.QUOTED,
+            )
+        ).all()
+        return Book(
+            organisation_id,
+            [
+                _Quote(
+                    r.broker_id,
+                    r.office,
+                    r.sic_code,
+                    r.occurred_on,
+                    bound.get(r.id, []),
+                    r.source == OutcomeSource.SYNTHETIC_HISTORY,
+                )
+                for r in rows
+            ],
+        )
+
+    def _industry(self, db: Session, version_id: Any, sic: str | None) -> str | None:
+        if version_id not in self.industries:
+            mapped = db.execute(
+                select(SicMapping.sic_code, SicMapping.industry_type_key).where(
+                    SicMapping.version_id == version_id,
+                    SicMapping.organisation_id == self.organisation_id,
+                )
+            )
+            self.industries[version_id] = {str(code): str(key) for code, key in mapped}
+        return self.industries[version_id].get(sic) if sic else None
+
+    def counts(
+        self, db: Session, since: date, until: date, by: str, version_id: Any
+    ) -> dict[Any, Counts]:
+        found: dict[Any, list[int]] = {}
+        for q in self.quotes:
+            if not since <= q.quoted_on <= until:
+                continue
+            if by == "broker":
+                key = q.broker_id
+            elif by == "office":
+                key = q.office_id
+            elif by == "industry_type":
+                key = self._industry(db, version_id, q.sic_code)
+            else:
+                raise ValueError(f"Unknown grouping {by}")
+            cell = found.setdefault(key, [0, 0, 0])
+            cell[1] += 1
+            cell[0] += any(day <= until for day in q.bound_on)
+            cell[2] += q.synthetic
+        return {k: Counts(v[0], v[1], v[2]) for k, v in found.items()}
+
+
+_BOOK: ContextVar[Book | None] = ContextVar("hit_ratio_book", default=None)
+
+
+@contextmanager
+def reading(db: Session, organisation_id: uuid.UUID) -> Iterator[Book]:
+    """Work hit ratios out from the book read once, for the duration of the block."""
+    book = Book.read(db, organisation_id)
+    token = _BOOK.set(book)
+    try:
+        yield book
+    finally:
+        _BOOK.reset(token)
+
+
+def _from_book(organisation_id: uuid.UUID) -> Book | None:
+    book = _BOOK.get()
+    return book if book is not None and book.organisation_id == organisation_id else None
+
+
 def counts_by_broker(
     db: Session, organisation_id: uuid.UUID, as_of: date
 ) -> dict[uuid.UUID, Counts]:
     """Every broker's binds and quotes in the window before `as_of`."""
     since, until = window(as_of)
+    book = _from_book(organisation_id)
+    if book is not None:
+        return book.counts(db, since, until, "broker", None)
     return {
         row.key: Counts(int(row.binds), int(row.quotes), int(row.synthetic))
         for row in db.execute(_quoted(organisation_id, since, until))
@@ -172,6 +295,9 @@ def counts_by(
     industry type (under the appetite version `version_id`). Quotes with no office or no
     industry type are grouped under None, and still count in the book."""
     since, until = window(as_of, months)
+    book = _from_book(organisation_id)
+    if book is not None:
+        return book.counts(db, since, until, by, version_id)
     return {
         row.key: Counts(int(row.binds), int(row.quotes), int(row.synthetic))
         for row in db.execute(_quoted(organisation_id, since, until, by, version_id))

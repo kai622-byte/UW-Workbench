@@ -257,6 +257,7 @@ def weekly(db: Session, organisation: Organisation, as_of: date) -> dict[str, An
                 organisation.id,
                 {ConfigKind.APPETITE_RULES.value: str(appetite.id)},
                 ReplayScope.CLOSED_HISTORY,
+                quoted_only=True,  # the memo reads quoted submissions only
             ),
         )
     except replay.Refused:

@@ -597,3 +597,24 @@ def test_a_score_with_no_playbook_reads_the_approved_one_when_a_flag_arrives(
     run.rescore_for_flags(db, submission)
     after = current_score(db, submission)
     assert after is not None and after.playbook_version_id == playbook.id
+
+
+def test_the_book_read_once_gives_the_same_counts_as_the_database(db: Session) -> None:
+    from app.models import Organisation
+    from app.rules.industry import current_appetite_version
+
+    organisation = db.scalars(select(Organisation)).one()
+    version = current_appetite_version(db, organisation.id)
+    assert version is not None
+    days = [date(2025, 3, 1), date(2026, 1, 15), date(2026, 11, 16)]
+    asked = {
+        (day, by): hr.counts_by(db, organisation.id, day, by, version.id)
+        for day in days
+        for by in ("broker", "office", "industry_type")
+    }
+    brokers = {day: hr.counts_by_broker(db, organisation.id, day) for day in days}
+    with hr.reading(db, organisation.id):
+        for (day, by), counts in asked.items():
+            assert hr.counts_by(db, organisation.id, day, by, version.id) == counts, (day, by)
+        for day, counts in brokers.items():
+            assert hr.counts_by_broker(db, organisation.id, day) == counts
