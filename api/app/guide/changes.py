@@ -20,7 +20,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import activity
-from app.enums import Decision, RuleOrigin
+from app.enums import Decision, GuideNoteKind, RuleOrigin
 from app.models import (
     ConfigVersion,
     GuideNote,
@@ -117,9 +117,19 @@ class Base:
         found = self.by_slot.get(key)
         return found[0] if found else None
 
-    def same_note(self, text: str) -> GuideNote | None:
-        found = self.notes.get(" ".join(text.split()).casefold())
+    def same_note(
+        self, text: str, kind: GuideNoteKind = GuideNoteKind.NOTE, locator: str | None = None
+    ) -> GuideNote | None:
+        found = self.notes.get(note_key(text, kind, locator))
         return found.pop(0) if found else None
+
+
+def note_key(text: str, kind: GuideNoteKind | str, locator: str | None = None) -> str:
+    """A note, or a playbook's "look for", the same however it is spaced or cased. A "look
+    for" is about the industry type and line of its cell, so it is the same only in the
+    same cell."""
+    where = f"{locator}:" if kind == GuideNoteKind.LOOK_FOR else ""
+    return f"{kind}:{where}" + " ".join(text.split()).casefold()
 
 
 def base_rules(db: Session, version: ConfigVersion) -> list[Rule]:
@@ -151,7 +161,9 @@ def load_base(db: Session, version: ConfigVersion) -> Base:
                 GuideNote.decision == Decision.CONFIRMED,
             )
         ):
-            base.notes.setdefault(" ".join(note.text.split()).casefold(), []).append(note)
+            passage = db.get(GuidePassage, note.passage_id) if note.passage_id else None
+            locator = passage.locator if passage else None
+            base.notes.setdefault(note_key(note.text, note.kind, locator), []).append(note)
     return base
 
 

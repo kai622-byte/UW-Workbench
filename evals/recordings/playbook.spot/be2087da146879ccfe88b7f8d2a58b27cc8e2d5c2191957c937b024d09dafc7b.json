@@ -1,0 +1,22 @@
+{
+  "data": {
+    "found": [
+      {
+        "look_for": "L1",
+        "page": 1,
+        "quote": "Visitor assaulted in parking lot; gate broken",
+        "source": "D2",
+        "statement": "The loss runs show a closed 2024 general liability claim for a visitor assaulted in the parking lot, with the gate reported broken."
+      }
+    ]
+  },
+  "model": "claude-opus-5-5",
+  "prompt_version": "playbook-spot-1",
+  "task": "playbook.spot",
+  "usage": {
+    "cache_creation_input_tokens": 604,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 1757,
+    "output_tokens": 101
+  }
+}

@@ -16,7 +16,12 @@ export type RuleSubject =
 export type RuleOutcome = "decline" | "flag" | "prefer" | "comment" | "recommend";
 export type RuleOrigin = "drafted" | "clarified" | "loaded" | "manual" | "carried";
 export type Decision = "undecided" | "confirmed" | "rejected";
-export type ConfigKind = "appetite_rules" | "endorsement_rules" | "score_settings";
+export type ConfigKind =
+  | "appetite_rules"
+  | "endorsement_rules"
+  | "score_settings"
+  | "playbook" // depth contract D4
+  | "bind_model"; // depth contract D6
 export type VersionStatus = "draft" | "submitted" | "approved" | "superseded" | "discarded";
 export type RuleResultKind = "fired" | "did_not_fire" | "could_not_evaluate" | "not_applicable";
 export type FeedbackSubject = "score" | "summary" | "finding";

@@ -1,0 +1,1120 @@
+{
+  "data": {
+    "look_fors": [
+      {
+        "passage": "P2",
+        "text": "A driver with an at-fault crash, reckless driving or failure to yield in the last three years, in the driver list or the loss notes."
+      },
+      {
+        "passage": "P3",
+        "text": "A workforce largely in its first year: rapid hiring, heavy seasonal staffing or high turnover."
+      },
+      {
+        "passage": "P13",
+        "text": "Employees who drive as a regular part of the job where the class would not suggest it."
+      },
+      {
+        "passage": "P15",
+        "text": "Buildings or floors standing vacant, and whether they are secured."
+      },
+      {
+        "passage": "P16",
+        "text": "Fire alarm or other life-safety systems as a stated part of the work, and monitoring the insured runs or resells."
+      },
+      {
+        "passage": "P18",
+        "text": "Work at height from ladders or lifts, and work on active construction sites."
+      },
+      {
+        "passage": "P20",
+        "text": "Copper cable and devices kept in the shop or left in vans overnight."
+      },
+      {
+        "passage": "P21",
+        "text": "Homes built for sale (condominiums, townhouses or tract housing) in the project list or the description of operations."
+      },
+      {
+        "passage": "P22",
+        "text": "A DOT number with out-of-service orders or public safety scores over threshold."
+      },
+      {
+        "passage": "P25",
+        "text": "Welding, cutting or torch work in the shop."
+      },
+      {
+        "passage": "P26",
+        "text": "Subcontractors used without a written agreement or without certificates collected."
+      },
+      {
+        "passage": "P27",
+        "text": "Roofing or other regular work at height, and whether a fall protection programme is described."
+      },
+      {
+        "passage": "P30",
+        "text": "Fuel-fired work (gas, propane, oil, boilers) and any carbon monoxide incident in the loss notes."
+      },
+      {
+        "passage": "P32",
+        "text": "Torch brazing or welding, and asbestos or lead in retrofit work."
+      },
+      {
+        "passage": "P33",
+        "text": "Apartment buildings, schools or care homes among the customers."
+      },
+      {
+        "passage": "P34",
+        "text": "Copper coil, tubing or condensing units stored in an open yard."
+      },
+      {
+        "passage": "P35",
+        "text": "Golf carts driven on or across public streets, and carts rented to drivers under 16."
+      },
+      {
+        "passage": "P37",
+        "text": "Mowing on slopes, and whether the mowers have rollover bars and belts."
+      },
+      {
+        "passage": "P38",
+        "text": "Banquets, a bar or outings where the course serves alcohol."
+      },
+      {
+        "passage": "P39",
+        "text": "Golf carts charged inside or beneath the clubhouse."
+      },
+      {
+        "passage": "P40",
+        "text": "Alcohol served past midnight, and any earlier assault, fight or weapon on the premises or in the loss notes."
+      },
+      {
+        "passage": "P41",
+        "text": "Valet parking, guest shuttles or staff driving their own cars to events."
+      },
+      {
+        "passage": "P43",
+        "text": "An assault and battery exclusion or sublimit on the underlying liability policy."
+      },
+      {
+        "passage": "P44",
+        "text": "Pyrotechnics, open flame, or foam and fabric finishes inside the venue."
+      },
+      {
+        "passage": "P47",
+        "text": "Alcohol at more than about 40% of receipts, service past midnight, or entertainment and dancing."
+      },
+      {
+        "passage": "P48",
+        "text": "Delivery by employees in their own cars, and delivery time promises."
+      },
+      {
+        "passage": "P51",
+        "text": "Deep fryers, and the date the hood and duct were last cleaned."
+      },
+      {
+        "passage": "P53",
+        "text": "Producers, adjusters or loss-control staff on the road daily in their own cars."
+      },
+      {
+        "passage": "P55",
+        "text": "Whether hired and non-owned auto appears on the underlying schedule."
+      },
+      {
+        "passage": "P57",
+        "text": "Client seminars, entertainment or events where the firm serves alcohol."
+      },
+      {
+        "passage": "P58",
+        "text": "Travelling wholesalers or advisers, car allowances or frequent rentals."
+      },
+      {
+        "passage": "P59",
+        "text": "Representatives engaged as independent contractors without workers compensation of their own."
+      },
+      {
+        "passage": "P62",
+        "text": "What the trust holds title to: rental buildings, farms, timberland or an operating business."
+      },
+      {
+        "passage": "P63",
+        "text": "Vehicles or farm equipment titled to a trust."
+      },
+      {
+        "passage": "P64",
+        "text": "People the trust employs who are not office staff: farm, building or maintenance workers."
+      },
+      {
+        "passage": "P66",
+        "text": "Trust-held buildings standing vacant, and whether heat and water are kept on."
+      },
+      {
+        "passage": "P67",
+        "text": "Who keeps the parking lots and walkways, and any snow, ice or maintenance contractor working without a written agreement."
+      },
+      {
+        "passage": "P69",
+        "text": "Janitorial or maintenance work done by the owner's own employees."
+      },
+      {
+        "passage": "P70",
+        "text": "Tenants open late at night: bars, clubs or convenience stores."
+      },
+      {
+        "passage": "P71",
+        "text": "A restaurant or other cooking tenant in a building with several tenants."
+      },
+      {
+        "passage": "P74",
+        "text": "An earlier shooting, assault or other violence on the premises, and gates, locks, lighting or cameras reported broken."
+      },
+      {
+        "passage": "P76",
+        "text": "Leasing or maintenance staff who work alone on site or live there."
+      },
+      {
+        "passage": "P77",
+        "text": "Student or subsidised housing."
+      },
+      {
+        "passage": "P82",
+        "text": "A swimming pool, and wooden balconies, decks or outside stairs."
+      },
+      {
+        "passage": "P83",
+        "text": "Polybutylene or galvanised pipe, aluminium wiring, or water heaters over ten years old."
+      },
+      {
+        "passage": "P84",
+        "text": "Apartments or public-facing properties inside a schedule described as commercial."
+      },
+      {
+        "passage": "P85",
+        "text": "Employees driving their own cars between sites."
+      },
+      {
+        "passage": "P89",
+        "text": "Test drives that go out unaccompanied, and loaner cars handed over without a licence and insurance check."
+      },
+      {
+        "passage": "P90",
+        "text": "Dealer plates or demonstrators used by family members or for personal use."
+      },
+      {
+        "passage": "P92",
+        "text": "High-performance stock, or a transporter truck the dealer runs itself."
+      },
+      {
+        "passage": "P93",
+        "text": "Spray painting on site, and flammable liquids and waste in the service bays."
+      },
+      {
+        "passage": "P96",
+        "text": "Inflatables among the items rented."
+      },
+      {
+        "passage": "P98",
+        "text": "Seasonal set-up crews, and tents raised near power lines."
+      },
+      {
+        "passage": "P99",
+        "text": "Aerial lifts or towable trailers rented to the public."
+      },
+      {
+        "passage": "P100",
+        "text": "Battery equipment charged indoors beside stock, and fuel or propane cylinders stored inside."
+      },
+      {
+        "passage": "P101",
+        "text": "Large tents put up at public events."
+      },
+      {
+        "passage": "P103",
+        "text": "A rental fleet beside sales, and used or modified machines sold."
+      },
+      {
+        "passage": "P105",
+        "text": "Field technicians working alone, and work under raised buckets, booms or lift arms."
+      },
+      {
+        "passage": "P107",
+        "text": "A repair shop with welding, and oily rags kept in the open."
+      },
+      {
+        "passage": "P108",
+        "text": "Hauliers hired to move machines with no written agreement."
+      }
+    ],
+    "notes": [
+      {
+        "passage": "P11",
+        "text": "For general liability, where the premises are matters as much as the class: note the state and county of each, since a few venues account for most very large verdicts."
+      },
+      {
+        "passage": "P12",
+        "text": "Compare the driver count with the power unit count on auto; more drivers than power units suggests vehicles shared without control."
+      },
+      {
+        "passage": "P19",
+        "text": "Alarm contractors excess: a person hurt when a life-safety system fails is not bound by the customer's contract cap, so weigh the occupancies served."
+      },
+      {
+        "passage": "P24",
+        "text": "Construction excess: defect claims arrive years later and are combined; ask for ten years of completed projects before judging the excess."
+      },
+      {
+        "passage": "P42",
+        "text": "Hospitality (Non-Hotel/Restaurant) workers compensation: seasonal and event staff are first-year workers every year, so expect frequency and read the loss run by cause before judging the count."
+      },
+      {
+        "passage": "P49",
+        "text": "Restaurants workers compensation: cuts and burns are routine and cheap, strains and falls cost; read the loss run by cause before judging the count."
+      },
+      {
+        "passage": "P52",
+        "text": "Insurance agents and companies general liability: office premises with little to find; any slip-and-fall frequency is unusual for the class."
+      },
+      {
+        "passage": "P56",
+        "text": "Insurance agents and companies property: in an office the loss is water from above; note the storeys and the floor occupied."
+      },
+      {
+        "passage": "P60",
+        "text": "Security brokers excess: high earners make large wage-loss claims, and one road injury can reach the excess."
+      },
+      {
+        "passage": "P68",
+        "text": "Commercial property owners auto: mostly hired and non-owned auto, with little to find."
+      },
+      {
+        "passage": "P86",
+        "text": "Real estate owners and managers workers compensation: maintenance and janitorial payroll drives the result, not leasing staff; read the payroll by class."
+      },
+      {
+        "passage": "P88",
+        "text": "Real estate owners and managers property: values not appraised lately are usually too low; compare building value with square feet across the schedule."
+      },
+      {
+        "passage": "P91",
+        "text": "Auto and truck dealers workers compensation: the technicians' share of payroll sets the injury pattern, and lot attendants turn over fast."
+      },
+      {
+        "passage": "P106",
+        "text": "Equipment dealers excess: machines sold to builders and farmers can kill; products severity is the excess exposure here."
+      }
+    ],
+    "rules": [
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "claims_5y_count",
+            "is": "greater_than",
+            "value": "2",
+            "values": []
+          }
+        ],
+        "line": "general_liability",
+        "message": "Three or more general liability claims in the last five years. Frequency repeats itself.",
+        "name": "All industries: General Liability claims",
+        "outcome": "flag",
+        "passage": "P1",
+        "rule_set": "Playbook"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "attachment_point",
+            "is": "less_than",
+            "value": "1000000",
+            "values": []
+          }
+        ],
+        "line": "excess",
+        "message": "Excess attaching below $1,000,000.",
+        "name": "All industries: Excess attachment",
+        "outcome": "flag",
+        "passage": "P4",
+        "rule_set": "Playbook"
+      },
+      {
+        "applies_to": "building",
+        "conditions": [
+          {
+            "field": "construction_type",
+            "is": "equals",
+            "value": "frame",
+            "values": []
+          },
+          {
+            "field": "sprinklered",
+            "is": "equals",
+            "value": "no",
+            "values": []
+          }
+        ],
+        "line": "property",
+        "message": "A frame building without sprinklers.",
+        "name": "All industries: Property frame unsprinklered",
+        "outcome": "flag",
+        "passage": "P5",
+        "rule_set": "Playbook"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "years_in_business",
+            "is": "less_than",
+            "value": "3",
+            "values": []
+          }
+        ],
+        "line": "general_liability",
+        "message": "In business under three years. There is no loss history to judge.",
+        "name": "All industries: General Liability new business",
+        "outcome": "flag",
+        "passage": "P6",
+        "rule_set": "Playbook"
+      },
+      {
+        "applies_to": "vehicle_group",
+        "conditions": [
+          {
+            "field": "truck_size",
+            "is": "is_one_of",
+            "value": "",
+            "values": [
+              "heavy",
+              "extra_heavy"
+            ]
+          },
+          {
+            "field": "radius",
+            "is": "equals",
+            "value": "long_distance",
+            "values": []
+          }
+        ],
+        "line": "commercial_auto",
+        "message": "Heavy or extra-heavy trucks on long distance.",
+        "name": "All industries: Auto heavy long distance",
+        "outcome": "flag",
+        "passage": "P7",
+        "rule_set": "Playbook"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "claims_5y_count",
+            "is": "greater_than",
+            "value": "4",
+            "values": []
+          }
+        ],
+        "line": "workers_compensation",
+        "message": "Five or more workers compensation claims in the last five years. Many small claims tell more than one large one.",
+        "name": "All industries: Workers Compensation claims",
+        "outcome": "flag",
+        "passage": "P8",
+        "rule_set": "Playbook"
+      },
+      {
+        "applies_to": "underlying_policy",
+        "conditions": [
+          {
+            "field": "line",
+            "is": "equals",
+            "value": "commercial_auto",
+            "values": []
+          },
+          {
+            "field": "limit_each",
+            "is": "less_than",
+            "value": "1000000",
+            "values": []
+          }
+        ],
+        "line": "excess",
+        "message": "Underlying auto liability limit below $1,000,000.",
+        "name": "All industries: Underlying auto limit",
+        "outcome": "flag",
+        "passage": "P9",
+        "rule_set": "Playbook"
+      },
+      {
+        "applies_to": "building",
+        "conditions": [
+          {
+            "field": "roof_age",
+            "is": "greater_than",
+            "value": "20",
+            "values": []
+          }
+        ],
+        "line": "property",
+        "message": "A roof more than 20 years old.",
+        "name": "All industries: Property roof age",
+        "outcome": "flag",
+        "passage": "P10",
+        "rule_set": "Playbook"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "limit_requested",
+            "is": "greater_than",
+            "value": "10000000",
+            "values": []
+          }
+        ],
+        "line": "excess",
+        "message": "Excess limit above $10,000,000: senior review of capacity.",
+        "name": "All industries: Excess limit",
+        "outcome": "comment",
+        "passage": "P14",
+        "rule_set": "Playbook"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Alarm contractors",
+            "values": []
+          },
+          {
+            "field": "power_units",
+            "is": "greater_than",
+            "value": "25",
+            "values": []
+          }
+        ],
+        "line": "commercial_auto",
+        "message": "More than 25 power units. Every technician is a driver; ask for the driver standards.",
+        "name": "Alarm contractors: Auto",
+        "outcome": "comment",
+        "passage": "P17",
+        "rule_set": "Playbook"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Construction",
+            "values": []
+          },
+          {
+            "field": "employees",
+            "is": "less_than",
+            "value": "10",
+            "values": []
+          }
+        ],
+        "line": "workers_compensation",
+        "message": "Fewer than 10 employees.",
+        "name": "Construction: Workers Compensation",
+        "outcome": "flag",
+        "passage": "P23",
+        "rule_set": "Playbook"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Construction",
+            "values": []
+          },
+          {
+            "field": "governing_state",
+            "is": "equals",
+            "value": "NY",
+            "values": []
+          }
+        ],
+        "line": "excess",
+        "message": "Governing state New York. Liability for falls from height is strict there.",
+        "name": "Construction: Umbrella/ Excess",
+        "outcome": "flag",
+        "passage": "P28",
+        "rule_set": "Playbook"
+      },
+      {
+        "applies_to": "location",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Construction",
+            "values": []
+          },
+          {
+            "field": "grade_theft",
+            "is": "is_one_of",
+            "value": "",
+            "values": [
+              "high",
+              "very_high"
+            ]
+          }
+        ],
+        "line": "property",
+        "message": "A premises graded high or very high for theft. Machines in a yard are rarely recovered.",
+        "name": "Construction: Property theft",
+        "outcome": "flag",
+        "passage": "P29",
+        "rule_set": "Playbook"
+      },
+      {
+        "applies_to": "vehicle",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "HVAC",
+            "values": []
+          },
+          {
+            "field": "vehicle_age",
+            "is": "greater_than",
+            "value": "12",
+            "values": []
+          }
+        ],
+        "line": "commercial_auto",
+        "message": "A vehicle more than 12 years old.",
+        "name": "HVAC: Auto",
+        "outcome": "comment",
+        "passage": "P31",
+        "rule_set": "Playbook"
+      },
+      {
+        "applies_to": "vehicle_group",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Golf Courses & Golf Facilities \u2013 Eagle 3SM",
+            "values": []
+          },
+          {
+            "field": "vehicle_type",
+            "is": "equals",
+            "value": "public",
+            "values": []
+          }
+        ],
+        "line": "commercial_auto",
+        "message": "Passenger-carrying vehicles on the schedule. Guest shuttles roll over when full.",
+        "name": "Golf Courses & Golf Facilities \u2013 Eagle 3SM: Auto",
+        "outcome": "flag",
+        "passage": "P36",
+        "rule_set": "Playbook"
+      },
+      {
+        "applies_to": "location",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Hospitality (Non-Hotel/Restaurant)",
+            "values": []
+          },
+          {
+            "field": "grade_assault",
+            "is": "is_one_of",
+            "value": "",
+            "values": [
+              "high",
+              "very_high"
+            ]
+          }
+        ],
+        "line": "general_liability",
+        "message": "A premises graded high or very high for assault.",
+        "name": "Hospitality (Non-Hotel/Restaurant): General Liability assault",
+        "outcome": "flag",
+        "passage": "P45",
+        "rule_set": "Playbook"
+      },
+      {
+        "applies_to": "building",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Hospitality (Non-Hotel/Restaurant)",
+            "values": []
+          },
+          {
+            "field": "sprinklered",
+            "is": "equals",
+            "value": "no",
+            "values": []
+          }
+        ],
+        "line": "property",
+        "message": "A building without sprinklers.",
+        "name": "Hospitality (Non-Hotel/Restaurant): Property",
+        "outcome": "flag",
+        "passage": "P46",
+        "rule_set": "Playbook"
+      },
+      {
+        "applies_to": "underlying_policy",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Restaurants",
+            "values": []
+          },
+          {
+            "field": "line",
+            "is": "equals",
+            "value": "general_liability",
+            "values": []
+          },
+          {
+            "field": "limit_each",
+            "is": "less_than",
+            "value": "1000000",
+            "values": []
+          }
+        ],
+        "line": "excess",
+        "message": "Underlying general liability limit below $1,000,000.",
+        "name": "Restaurants: Umbrella/ Excess",
+        "outcome": "flag",
+        "passage": "P50",
+        "rule_set": "Playbook"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Insurance - Agents, Companies, etc.",
+            "values": []
+          },
+          {
+            "field": "claims_5y_count",
+            "is": "greater_than",
+            "value": "2",
+            "values": []
+          }
+        ],
+        "line": "workers_compensation",
+        "message": "Three or more workers compensation claims in the last five years. That is unusual for an office.",
+        "name": "Insurance - Agents, Companies, etc.: Workers Compensation",
+        "outcome": "comment",
+        "passage": "P54",
+        "rule_set": "Playbook"
+      },
+      {
+        "applies_to": "building",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Security Brokers",
+            "values": []
+          },
+          {
+            "field": "year_built",
+            "is": "less_than",
+            "value": "1980",
+            "values": []
+          }
+        ],
+        "line": "property",
+        "message": "A building built before 1980. Ask whether the wiring has been renewed.",
+        "name": "Security Brokers: Property",
+        "outcome": "comment",
+        "passage": "P61",
+        "rule_set": "Playbook"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Trusts",
+            "values": []
+          },
+          {
+            "field": "named_insured_count",
+            "is": "greater_than",
+            "value": "5",
+            "values": []
+          }
+        ],
+        "line": "excess",
+        "message": "More than five named insureds. Check each is named on the underlying policies.",
+        "name": "Trusts: Umbrella/ Excess",
+        "outcome": "flag",
+        "passage": "P65",
+        "rule_set": "Playbook"
+      },
+      {
+        "applies_to": "location",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Commercial Property Owners (Non-Residential)",
+            "values": []
+          },
+          {
+            "field": "grade_robbery",
+            "is": "is_one_of",
+            "value": "",
+            "values": [
+              "high",
+              "very_high"
+            ]
+          }
+        ],
+        "line": "general_liability",
+        "message": "A premises graded high or very high for robbery.",
+        "name": "Commercial Property Owners (Non-Residential): General Liability robbery",
+        "outcome": "flag",
+        "passage": "P72",
+        "rule_set": "Playbook"
+      },
+      {
+        "applies_to": "location",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Commercial Property Owners (Non-Residential)",
+            "values": []
+          },
+          {
+            "field": "grade_hail",
+            "is": "is_one_of",
+            "value": "",
+            "values": [
+              "high",
+              "very_high"
+            ]
+          }
+        ],
+        "line": "property",
+        "message": "A premises graded high or very high for hail. Ask the roof year.",
+        "name": "Commercial Property Owners (Non-Residential): Property hail",
+        "outcome": "comment",
+        "passage": "P73",
+        "rule_set": "Playbook"
+      },
+      {
+        "applies_to": "vehicle_group",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Habitational",
+            "values": []
+          },
+          {
+            "field": "vehicle_type",
+            "is": "equals",
+            "value": "public",
+            "values": []
+          }
+        ],
+        "line": "commercial_auto",
+        "message": "Passenger-carrying vehicles on the schedule.",
+        "name": "Habitational: Auto",
+        "outcome": "flag",
+        "passage": "P75",
+        "rule_set": "Playbook"
+      },
+      {
+        "applies_to": "building",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Habitational",
+            "values": []
+          },
+          {
+            "field": "sprinklered",
+            "is": "equals",
+            "value": "no",
+            "values": []
+          }
+        ],
+        "line": "property",
+        "message": "A building without sprinklers.",
+        "name": "Habitational: Property sprinklers",
+        "outcome": "flag",
+        "passage": "P78",
+        "rule_set": "Playbook"
+      },
+      {
+        "applies_to": "location",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Habitational",
+            "values": []
+          },
+          {
+            "field": "grade_assault",
+            "is": "is_one_of",
+            "value": "",
+            "values": [
+              "high",
+              "very_high"
+            ]
+          }
+        ],
+        "line": "general_liability",
+        "message": "A premises graded high or very high for assault.",
+        "name": "Habitational: General Liability assault",
+        "outcome": "flag",
+        "passage": "P79",
+        "rule_set": "Playbook"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Habitational",
+            "values": []
+          },
+          {
+            "field": "attachment_point",
+            "is": "less_than",
+            "value": "2000000",
+            "values": []
+          }
+        ],
+        "line": "excess",
+        "message": "Excess attaching below $2,000,000.",
+        "name": "Habitational: Umbrella/ Excess",
+        "outcome": "flag",
+        "passage": "P80",
+        "rule_set": "Playbook"
+      },
+      {
+        "applies_to": "building",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Habitational",
+            "values": []
+          },
+          {
+            "field": "year_built",
+            "is": "less_than",
+            "value": "1975",
+            "values": []
+          }
+        ],
+        "line": "property",
+        "message": "A building built before 1975. Expect aluminium wiring and old pipe.",
+        "name": "Habitational: Property age",
+        "outcome": "flag",
+        "passage": "P81",
+        "rule_set": "Playbook"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Real Estate Owners and Managers",
+            "values": []
+          },
+          {
+            "field": "named_insured_count",
+            "is": "greater_than",
+            "value": "10",
+            "values": []
+          }
+        ],
+        "line": "excess",
+        "message": "More than ten named insureds. Many single-purpose entities under one policy can leave gaps.",
+        "name": "Real Estate Owners and Managers: Umbrella/ Excess",
+        "outcome": "comment",
+        "passage": "P87",
+        "rule_set": "Playbook"
+      },
+      {
+        "applies_to": "line",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Auto and Truck Dealers",
+            "values": []
+          },
+          {
+            "field": "claims_5y_count",
+            "is": "greater_than",
+            "value": "5",
+            "values": []
+          }
+        ],
+        "line": "commercial_auto",
+        "message": "Six or more auto claims in the last five years.",
+        "name": "Auto and Truck Dealers: Auto claims",
+        "outcome": "flag",
+        "passage": "P94",
+        "rule_set": "Playbook"
+      },
+      {
+        "applies_to": "location",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Auto and Truck Dealers",
+            "values": []
+          },
+          {
+            "field": "grade_hail",
+            "is": "is_one_of",
+            "value": "",
+            "values": [
+              "high",
+              "very_high"
+            ]
+          }
+        ],
+        "line": "property",
+        "message": "A premises graded high or very high for hail. The stock stands in the open.",
+        "name": "Auto and Truck Dealers: Property hail",
+        "outcome": "flag",
+        "passage": "P95",
+        "rule_set": "Playbook"
+      },
+      {
+        "applies_to": "vehicle_group",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Equipment and Party Rental",
+            "values": []
+          },
+          {
+            "field": "truck_size",
+            "is": "is_one_of",
+            "value": "",
+            "values": [
+              "heavy",
+              "extra_heavy"
+            ]
+          }
+        ],
+        "line": "commercial_auto",
+        "message": "Heavy or extra-heavy trucks. Ask how machines are loaded and secured.",
+        "name": "Equipment and Party Rental: Auto",
+        "outcome": "comment",
+        "passage": "P97",
+        "rule_set": "Playbook"
+      },
+      {
+        "applies_to": "location",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Equipment and Party Rental",
+            "values": []
+          },
+          {
+            "field": "grade_theft",
+            "is": "is_one_of",
+            "value": "",
+            "values": [
+              "high",
+              "very_high"
+            ]
+          }
+        ],
+        "line": "property",
+        "message": "A premises graded high or very high for theft.",
+        "name": "Equipment and Party Rental: Property theft",
+        "outcome": "flag",
+        "passage": "P102",
+        "rule_set": "Playbook"
+      },
+      {
+        "applies_to": "vehicle_group",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Equipment Dealers",
+            "values": []
+          },
+          {
+            "field": "truck_size",
+            "is": "equals",
+            "value": "extra_heavy",
+            "values": []
+          }
+        ],
+        "line": "commercial_auto",
+        "message": "Extra-heavy trucks. Machines moved on the road are the severity.",
+        "name": "Equipment Dealers: Auto",
+        "outcome": "flag",
+        "passage": "P104",
+        "rule_set": "Playbook"
+      },
+      {
+        "applies_to": "location",
+        "conditions": [
+          {
+            "field": "industry_type",
+            "is": "equals",
+            "value": "Equipment Dealers",
+            "values": []
+          },
+          {
+            "field": "grade_theft",
+            "is": "is_one_of",
+            "value": "",
+            "values": [
+              "high",
+              "very_high"
+            ]
+          }
+        ],
+        "line": "property",
+        "message": "A premises graded high or very high for theft. Machines stand on an open lot.",
+        "name": "Equipment Dealers: Property theft",
+        "outcome": "flag",
+        "passage": "P109",
+        "rule_set": "Playbook"
+      }
+    ]
+  },
+  "model": "claude-opus-5-5",
+  "prompt_version": "playbook-draft-1",
+  "task": "playbook.draft",
+  "usage": {
+    "cache_creation_input_tokens": 5944,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 7997,
+    "output_tokens": 10618
+  }
+}

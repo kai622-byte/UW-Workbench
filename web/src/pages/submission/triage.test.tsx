@@ -124,6 +124,7 @@ beforeEach(() => {
       const url = String(input);
       sent.push({ method: init?.method ?? "GET", url, body: init?.body ? JSON.parse(String(init.body)) : null });
       if (url.endsWith("/api/me")) return new Response(JSON.stringify(me), { status: 200 });
+      if (url.endsWith("/flags")) return new Response(JSON.stringify({ flags: [], last_reading: null, current_version_number: null, can_read_again: false }), { status: 200 }); // prettier-ignore
       const body = url.endsWith("/triage") ? triage : { ...submission, stage: "declined" };
       return new Response(JSON.stringify(body), { status: 200 });
     }),

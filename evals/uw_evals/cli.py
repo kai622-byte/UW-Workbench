@@ -14,7 +14,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from uw_evals import dataset, drafting, report
+from uw_evals import dataset, drafting, playbook, report
 
 
 def main() -> None:
@@ -34,6 +34,7 @@ def main() -> None:
     args.out.mkdir(parents=True, exist_ok=True)
     markdown = report.to_markdown(result)
     markdown += "\n" + drafting.to_markdown(drafting.build())
+    markdown += "\n" + playbook.to_markdown(playbook.drafting_report(), playbook.spotting_report())
     (args.out / "report.md").write_text(markdown)
     (args.out / "report.json").write_text(report.to_json(result))
     print(markdown)

@@ -109,6 +109,11 @@ function Waiting({ version }: { version: VersionDetail }) {
             Open
           </Link>
         )}
+        {version.kind === "playbook" && (
+          <Link to={`/cuo/playbook?guide=${version.id}`} className="link ml-auto">
+            Open
+          </Link>
+        )}
         {version.kind === "score_settings" && (
           <Link to="/cuo/score" className="link ml-auto">
             Open

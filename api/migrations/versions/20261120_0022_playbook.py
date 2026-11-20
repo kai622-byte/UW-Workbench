@@ -245,6 +245,14 @@ def downgrade() -> None:
     )
     op.execute("DELETE FROM rule_evaluation WHERE kind = 'playbook_rules'")
     _check("rule_evaluation", "kind", "evaluation_kind", ["appetite_rules", "endorsement_rules"])
+    # What refers to those versions without cascading goes first: their approvals, and
+    # the link from a field proposed in one of their conversations.
+    gone = "SELECT id FROM config_version WHERE kind IN ('playbook', 'bind_model')"
+    op.execute(f"DELETE FROM approval WHERE version_id IN ({gone})")
+    op.execute(
+        "UPDATE custom_field SET proposed_in_version_id = NULL, source_message_id = NULL"
+        f" WHERE proposed_in_version_id IN ({gone})"
+    )
     op.execute("DELETE FROM config_version WHERE kind IN ('playbook', 'bind_model')")
     _check(
         "config_version",

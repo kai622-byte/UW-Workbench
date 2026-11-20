@@ -1,16 +1,21 @@
 /**
- * The appetite guide's calls (`m2h-appetite-upload`): upload a guide as a new draft, its
- * walk-through, marking a passage as needing no rule, keeping a rule the new guide
- * dropped, drafting again, and the file as uploaded. The rules themselves are decided
- * and edited through `./config.ts`.
+ * The appetite guide's and the playbook's calls (`m2h-appetite-upload`, `m5h-playbook`):
+ * upload a guide or a playbook as a new draft, its walk-through, marking a passage as
+ * needing no rule, keeping a rule the new one dropped, drafting again, and the file as
+ * uploaded. The rules themselves are decided and edited through `./config.ts`. Also the
+ * flags a model spotted on a submission for the playbook: read, confirm, dismiss.
  */
 
 import { download, post, request } from "./client";
 import type { UserSummary } from "./account";
 import type { CustomField, Message, Note, Passage, Rule, VersionStatus } from "./contract";
 
+/** What is uploaded as a document to draft from. */
+export type UploadedKind = "appetite_rules" | "playbook";
+
 export interface GuideVersion {
   version_id: string;
+  kind: UploadedKind;
   number: number;
   status: VersionStatus;
   filename: string;
@@ -39,6 +44,8 @@ export interface RuleStep extends Rule {
 }
 
 export interface NoteStep extends Note {
+  /** A note, or in a playbook a "look for": what a model reads the documents for. */
+  kind: "note" | "look_for";
   by_model: boolean;
   created_at: string;
 }
@@ -100,10 +107,12 @@ export interface GuideCounts {
   carried: number;
   removed: number;
   notes: number;
+  look_fors: number;
 }
 
 export interface Guide {
   version_id: string;
+  kind: UploadedKind;
   document: GuideDocument | null;
   uploaded_by: UserSummary | null;
   drafting: Drafting;
@@ -127,12 +136,58 @@ export interface Chat {
   messages: Message[];
 }
 
+export type FlagStatus = "recorded" | "confirmed" | "dismissed";
+
+/** A flag a model spotted in a submission's documents for a playbook "look for". */
+export interface SpottedFlag {
+  id: string;
+  status: FlagStatus;
+  evidence: "verified" | "not_found" | "unevidenced";
+  /** It moves the score: its words were found on its page and nobody dismissed it. */
+  counts: boolean;
+  statement: string;
+  quote: string;
+  page: number | null;
+  document_id: string | null;
+  document_filename: string | null;
+  outside_finding_id: string | null;
+  outside_finding_summary: string | null;
+  /** The outside source is a synthetic stand-in, labelled so on screen. */
+  outside_finding_synthetic: boolean | null;
+  passage: {
+    id: string;
+    locator: string | null;
+    text: string;
+    context: string | null;
+    look_for: string | null;
+  };
+  version_id: string;
+  version_number: number;
+  is_current: boolean;
+  model: string;
+  prompt_version: string;
+  spotted_at: string;
+  decided_by: UserSummary | null;
+  decided_at: string | null;
+  reason: string | null;
+}
+
+export interface SpottedFlags {
+  flags: SpottedFlag[];
+  last_reading: { at: string; summary: string; version_number: number | null } | null;
+  current_version_number: number | null;
+  can_read_again: boolean;
+}
+
+/** The appetite guide is the default; the playbook is asked for by name. */
+const ofKind = (kind: UploadedKind) => (kind === "appetite_rules" ? "" : `?kind=${kind}`);
+
 export const guideApi = {
-  guides: () => request<GuideVersion[]>("/guide"),
-  uploadGuide: (file: File) => {
+  guides: (kind: UploadedKind = "appetite_rules") => request<GuideVersion[]>(`/guide${ofKind(kind)}`),
+  uploadGuide: (file: File, kind: UploadedKind = "appetite_rules") => {
     const body = new FormData();
     body.append("file", file);
-    return request<GuideVersion>("/guide/upload", { method: "POST", body });
+    return request<GuideVersion>(`/guide/upload${ofKind(kind)}`, { method: "POST", body });
   },
   guide: (versionId: string) => request<Guide>(`/guide/versions/${versionId}`),
   draftAgain: (versionId: string) => post<Guide>(`/guide/versions/${versionId}/draft`),
@@ -147,4 +202,12 @@ export const guideApi = {
   askAgain: (versionId: string) => post<Chat>(`/guide/versions/${versionId}/ask`),
   confirmWithFields: (ruleId: string) => post<Rule>(`/guide/rules/${ruleId}/confirm`),
   rejectField: (fieldId: string) => post<CustomField>(`/guide/fields/${fieldId}/reject`),
+  spottedFlags: (submissionId: string) =>
+    request<SpottedFlags>(`/submissions/${submissionId}/flags`),
+  confirmFlag: (submissionId: string, flagId: string) =>
+    post<SpottedFlags>(`/submissions/${submissionId}/flags/${flagId}/confirm`),
+  dismissFlag: (submissionId: string, flagId: string, reason: string) =>
+    post<SpottedFlags>(`/submissions/${submissionId}/flags/${flagId}/dismiss`, { reason }),
+  readForPlaybook: (submissionId: string) =>
+    post<SpottedFlags>(`/submissions/${submissionId}/flags/read`),
 };

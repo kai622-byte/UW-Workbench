@@ -3,6 +3,9 @@
  * guide as a PDF or an Excel workbook, which makes a new draft of the appetite rules; the
  * model drafts its rules; what changed since the current version; the walk-through; and
  * submitting the draft for approval once everything is decided.
+ *
+ * The playbook panel (`m5h-playbook`, `./playbook.tsx`) is this same panel with the kind
+ * `playbook`: each passage drafted as a rule, a "look for" or a note.
  */
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -18,6 +21,7 @@ import {
   type Guide,
   type GuideVersion,
   type PassageStep,
+  type UploadedKind,
   type VersionDetail,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -28,7 +32,28 @@ import { useUrlState } from "@/lib/url-state";
 import { Assistant } from "./chat";
 import { Walkthrough } from "./walkthrough";
 
-const GUIDES_KEY = ["config", "guides"];
+/** The words of each kind of uploaded document. */
+const KIND_WORDS: Record<
+  UploadedKind,
+  { title: string; version: string; document: string; upload: string; empty: string }
+> = {
+  appetite_rules: {
+    title: "Appetite guide",
+    version: "Appetite rules",
+    document: "guide",
+    upload: "Upload a guide",
+    empty:
+      "No guide uploaded yet. Upload the appetite guide as a PDF or an Excel workbook: the assistant drafts its rules, and you go through them one part of the guide at a time.",
+  },
+  playbook: {
+    title: "Playbook",
+    version: "Playbook",
+    document: "playbook",
+    upload: "Upload a playbook",
+    empty:
+      "No playbook uploaded yet. Upload the playbook as a PDF or an Excel workbook: the assistant drafts each passage as a rule, a thing to look for in a submission's documents, or a note, and you go through them one part of the playbook at a time.",
+  },
+};
 
 const STATUS_WORDS: Record<VersionDetail["status"], string> = {
   draft: "Draft",
@@ -47,11 +72,12 @@ function chosen(guides: GuideVersion[], wanted: string[]): GuideVersion | undefi
   );
 }
 
-export function GuidePanel() {
+export function GuidePanel({ kind = "appetite_rules" }: { kind?: UploadedKind }) {
   const { user } = useAuth();
   const url = useUrlState();
+  const words = KIND_WORDS[kind];
   const canEdit = user?.permissions.includes("config:edit") ?? false;
-  const guides = useQuery({ queryKey: GUIDES_KEY, queryFn: api.guides });
+  const guides = useQuery({ queryKey: ["config", "guides", kind], queryFn: () => api.guides(kind) });
   // The version open last stays open when it stops being a draft (submitted, say).
   const [last, setLast] = useState("");
   const current = chosen(guides.data ?? [], [url.get("guide"), last]);
@@ -61,10 +87,10 @@ export function GuidePanel() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-lg">Appetite guide</h2>
+        <h2 className="text-lg">{words.title}</h2>
         {guides.data && guides.data.length > 1 && (
           <NativeSelect
-            aria-label="Uploaded guide"
+            aria-label={`Uploaded ${words.document}`}
             value={current?.version_id ?? ""}
             onChange={(event) => url.update({ guide: event.target.value, step: "", every: "" })}
           >
@@ -76,30 +102,35 @@ export function GuidePanel() {
           </NativeSelect>
         )}
         {canEdit && (
-          <UploadGuide onUploaded={(id) => url.update({ guide: id, step: "", every: "" })} />
+          <UploadGuide
+            kind={kind}
+            onUploaded={(id) => url.update({ guide: id, step: "", every: "" })}
+          />
         )}
       </div>
       {guides.isError && (
         <Notice kind="failed" role="alert">
-          Could not load the uploaded guides: {guides.error.message}
+          Could not load the uploaded {words.document}s: {guides.error.message}
         </Notice>
       )}
-      {guides.data && !current && (
-        <p className="text-muted-foreground">
-          No guide uploaded yet. Upload the appetite guide as a PDF or an Excel workbook: the
-          assistant drafts its rules, and you go through them one part of the guide at a time.
-        </p>
-      )}
+      {guides.data && !current && <p className="text-muted-foreground">{words.empty}</p>}
       {current && <GuideVersionView key={current.version_id} versionId={current.version_id} canEdit={canEdit} />}
     </div>
   );
 }
 
-function UploadGuide({ onUploaded }: { onUploaded: (versionId: string) => void }) {
+function UploadGuide({
+  kind,
+  onUploaded,
+}: {
+  kind: UploadedKind;
+  onUploaded: (versionId: string) => void;
+}) {
   const queryClient = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
+  const words = KIND_WORDS[kind];
   const send = useMutation({
-    mutationFn: (file: File) => api.uploadGuide(file),
+    mutationFn: (file: File) => api.uploadGuide(file, kind),
     onSuccess: (uploaded) => {
       void queryClient.invalidateQueries({ queryKey: ["config"] });
       onUploaded(uploaded.version_id);
@@ -111,7 +142,7 @@ function UploadGuide({ onUploaded }: { onUploaded: (versionId: string) => void }
         ref={input}
         type="file"
         accept=".pdf,.xlsx"
-        aria-label="Appetite guide file"
+        aria-label={`${words.title} file`}
         className="sr-only"
         onChange={(event) => {
           const file = event.target.files?.[0];
@@ -126,7 +157,7 @@ function UploadGuide({ onUploaded }: { onUploaded: (versionId: string) => void }
         onClick={() => input.current?.click()}
       >
         <Upload aria-hidden />
-        {send.isPending ? "Uploading…" : "Upload a guide"}
+        {send.isPending ? "Uploading…" : words.upload}
       </Button>
       {send.error && (
         <Notice kind="failed" role="alert" className="max-w-xl">
@@ -154,11 +185,12 @@ function GuideVersionView({ versionId, canEdit }: { versionId: string; canEdit: 
   if (guide.isError || version.isError) {
     return (
       <Notice kind="failed" role="alert">
-        Could not load the guide: {(guide.error ?? version.error)?.message}
+        Could not load the {KIND_WORDS[guide.data?.kind ?? "appetite_rules"].document}:{" "}
+        {(guide.error ?? version.error)?.message}
       </Notice>
     );
   }
-  if (!guide.data || !version.data) return <Working>Loading the guide</Working>;
+  if (!guide.data || !version.data) return <Working>Loading</Working>;
   return (
     <>
       <Summary guide={guide.data} version={version.data} canEdit={canEdit} />
@@ -213,6 +245,7 @@ function Summary({
     },
   });
   const draft = version.status === "draft";
+  const words = KIND_WORDS[guide.kind];
   const drafting = guide.drafting;
   const c = guide.counts;
   const file = guide.document;
@@ -226,7 +259,9 @@ function Summary({
   return (
     <div className="space-y-3 rounded-lg border p-4">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <p className="text-base">Appetite rules v{version.number}</p>
+        <p className="text-base">
+          {words.version} v{version.number}
+        </p>
         <Tag kind={VERSION_STATUS_MARK[version.status]}>{STATUS_WORDS[version.status]}</Tag>
         {guide.based_on_number != null && (
           <span className="text-muted-foreground">based on v{guide.based_on_number}</span>
@@ -251,7 +286,11 @@ function Summary({
         </p>
       )}
 
-      {drafting.state === "running" && <Working>The assistant is drafting the rules</Working>}
+      {drafting.state === "running" && (
+        <Working>
+          The assistant is drafting {guide.kind === "playbook" ? "the playbook" : "the rules"}
+        </Working>
+      )}
       {drafting.state === "failed" && (
         <div className="flex flex-wrap items-center gap-2">
           <Notice kind="failed">The rules could not be drafted: {drafting.message}</Notice>
@@ -269,7 +308,9 @@ function Summary({
       )}
       {drafting.state === "drafted" && (
         <p className="text-faint">
-          Drafted by {drafting.model} ({drafting.prompt_version})
+          {drafting.model
+            ? `Drafted by ${drafting.model} (${drafting.prompt_version})`
+            : (drafting.message ?? "Loaded from a file")}
           {drafting.at ? `, ${formatDateTime(drafting.at)}` : ""}. Every rule is worded from the
           rule itself.
         </p>
@@ -285,7 +326,9 @@ function Summary({
         {guide.based_on_number != null
           ? `${c.carried} unchanged from v${guide.based_on_number} · ${c.changed} changed · ${c.new} new · ${c.removed} removed`
           : `${c.rules} rules`}
-        {" · "}undecided {c.undecided} · notes {c.notes} · passages {c.passages}, not covered{" "}
+        {" · "}undecided {c.undecided} · notes {c.notes}
+        {guide.kind === "playbook" && ` · to look for ${c.look_fors}`} · passages {c.passages}, not
+        covered{" "}
         {c.uncovered}
         {c.no_rule_needed > 0 && `, no rule needed ${c.no_rule_needed}`}
       </p>

@@ -15,8 +15,16 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.enums import CustomFieldStatus, Decision, MessageAuthor, PassageDisposition, RuleOrigin
-from app.guide import changes, chat, passages, prompts
+from app.enums import (
+    ConfigKind,
+    CustomFieldStatus,
+    Decision,
+    GuideNoteKind,
+    MessageAuthor,
+    PassageDisposition,
+    RuleOrigin,
+)
+from app.guide import changes, chat, passages
 from app.guide.upload import DraftingState, state
 from app.models import (
     ConfigVersion,
@@ -55,6 +63,8 @@ class RuleStep(RuleOut):
 
 
 class NoteStep(NoteOut):
+    # A note, or in a playbook a "look for": what a model reads the documents for (D4).
+    kind: GuideNoteKind = GuideNoteKind.NOTE
     by_model: bool
     created_at: datetime
 
@@ -116,6 +126,7 @@ class Counts(BaseModel):
     carried: int = 0
     removed: int = 0
     notes: int = 0
+    look_fors: int = 0
 
 
 class ProposedFieldOut(CustomFieldOut):
@@ -132,6 +143,7 @@ class ChatOut(BaseModel):
 
 class GuideOut(BaseModel):
     version_id: uuid.UUID
+    kind: ConfigKind = ConfigKind.APPETITE_RULES
     document: GuideDocumentOut | None
     uploaded_by: UserSummary | None
     drafting: DraftingOut
@@ -201,6 +213,7 @@ def _note_step(note: GuideNote) -> NoteStep:
         id=note.id,
         passage_id=note.passage_id,
         text=note.text,
+        kind=note.kind,
         origin=note.origin,
         decision=note.decision,
         # Drafted, clarified or carried here: every note of an uploaded guide's draft that
@@ -293,7 +306,7 @@ def build(db: Session, version: ConfigVersion) -> GuideOut:
     asked = {
         p
         for m in chat.messages(db, version)
-        if m.author == MessageAuthor.MODEL and m.prompt_version == prompts.ASK_VERSION
+        if m.author == MessageAuthor.MODEL and m.prompt_version == chat.ask_version(version)
         for p in m.passage_ids
     }
     rule_steps = [_rule_step(db, vocab, r, was, users, still_proposed) for r in rules]
@@ -417,10 +430,12 @@ def build(db: Session, version: ConfigVersion) -> GuideOut:
     counts.changed = sum(1 for r in rule_steps if r.change == "changed")
     counts.carried = sum(1 for r in rule_steps if r.change in ("carried", "kept"))
     counts.removed = len(gone)
-    counts.notes = len(note_steps)
+    counts.look_fors = sum(1 for n in note_steps if n.kind == GuideNoteKind.LOOK_FOR)
+    counts.notes = len(note_steps) - counts.look_fors
 
     return GuideOut(
         version_id=version.id,
+        kind=ConfigKind(version.kind),
         document=GuideDocumentOut.model_validate(document) if document else None,
         uploaded_by=users.get(document.uploaded_by_user_id)
         if document and document.uploaded_by_user_id

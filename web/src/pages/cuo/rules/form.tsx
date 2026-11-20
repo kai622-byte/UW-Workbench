@@ -21,7 +21,14 @@ import {
 } from "@/lib/api";
 import { label } from "@/lib/format";
 
-import { APPETITE_OUTCOMES, COMPARISON_WORDS, LINES, OUTCOME_WORDS, SUBJECTS } from "./words";
+import {
+  APPETITE_OUTCOMES,
+  COMPARISON_WORDS,
+  LINES,
+  OUTCOME_WORDS,
+  PLAYBOOK_OUTCOMES,
+  SUBJECTS,
+} from "./words";
 
 interface ConditionDraft {
   field: string;
@@ -251,7 +258,7 @@ export function RuleForm({
             value={outcome}
             onChange={(e) => setOutcome(e.target.value as RuleOutcome)}
           >
-            {APPETITE_OUTCOMES.map((o) => (
+            {(version.kind === "playbook" ? PLAYBOOK_OUTCOMES : APPETITE_OUTCOMES).map((o) => (
               <option key={o} value={o}>
                 {o === "decline" && appliesTo === "submission" ? "Decline suggested" : OUTCOME_WORDS[o]}
               </option>
@@ -261,7 +268,7 @@ export function RuleForm({
         <Labelled text="Message" className="min-w-64 flex-1">
           <Input aria-label="Message" value={message} onChange={(e) => setMessage(e.target.value)} />
         </Labelled>
-        {outcome !== "comment" && (
+        {outcome !== "comment" && version.kind !== "playbook" && (
           <Labelled text="Points">
             <Input
               aria-label="Points"

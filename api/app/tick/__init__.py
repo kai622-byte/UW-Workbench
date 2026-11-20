@@ -26,6 +26,7 @@ from app.models import Organisation, TickRun
 log = logging.getLogger(__name__)
 
 JOBS: tuple[str, ...] = (
+    "app.guide.spotting:read_changed",  # read again for the playbook where documents changed
     "app.tick.brief:write_briefs",  # each person's brief for the day
 )
 

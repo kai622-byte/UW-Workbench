@@ -373,3 +373,201 @@ REPLY_SCHEMA: dict[str, Any] = {
     "required": ["reply", "fields", "rules", "notes"],
     "additionalProperties": False,
 }
+
+
+# -- the playbook (depth contract D4, plan design decision 19) -------------------------------
+
+PLAYBOOK_DRAFT_TASK = "playbook.draft"
+PLAYBOOK_DRAFT_VERSION = "playbook-draft-1"
+PLAYBOOK_ASK_VERSION = "playbook-ask-1"
+PLAYBOOK_REPLY_VERSION = "playbook-reply-2"  # 2: proposes look fors
+SPOT_TASK = "playbook.spot"
+SPOT_VERSION = "playbook-spot-1"
+
+_PLAYBOOK_OUTCOMES = """In a playbook a rule's outcome is only ever flag (caution: \
+something an experienced underwriter wants weighed) or comment (information shown to the \
+underwriter that does not move the score). Never prefer and never decline."""
+
+
+def playbook_draft_system(industries: str, added_fields: str = "") -> str:
+    added = (
+        f"\nFields the configuration owner added (test them as written):\n{added_fields}\n"
+        if added_fields
+        else ""
+    )
+    return f"""You turn a commercial insurance carrier's underwriting playbook into flags \
+for an underwriting workbench. The playbook is an experienced underwriter's knowledge of \
+what to look for in each industry and line; it has been split into numbered passages (P1, \
+P2, ...), each a cell of a grid of industry type by line. A person reviews everything you \
+draft; nothing you return applies until they confirm it.
+
+Draft each passage as exactly one of three things:
+1. A rule, when the fields listed below can decide it (a count, a limit, a construction \
+type, a premises' grade, a type of vehicle). Write it in the rule format. When the passage \
+belongs to an industry type, test industry_type equals that industry type, so the rule \
+applies only there.
+2. A "look for", when only reading the submission's documents can find it (a cause of \
+loss told in words, an activity, a condition of the premises). State in one sentence what \
+to find, for a model to read the documents for later: the thing itself, not advice.
+3. A note, when it is guidance for the underwriter that neither a rule nor reading can \
+act on: the passage in plain words.
+
+{_PLAYBOOK_OUTCOMES}
+
+{rule_format()}
+
+Fields a rule can test:
+{_catalogue()}
+{added}
+The industry types the carrier uses (name them exactly): {industries or "none"}.
+
+Never invent a field, a value or a passage. Cite the passage of every rule, look for and \
+note by its number. A passage that states nothing to act on (a title, a disclaimer) gets \
+nothing: the configuration owner marks it as needing no rule."""
+
+
+_LOOK_FOR = {
+    "type": "object",
+    "properties": {"passage": {"type": "string"}, "text": {"type": "string"}},
+    "required": ["passage", "text"],
+    "additionalProperties": False,
+}
+
+PLAYBOOK_DRAFT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "rules": {
+            "type": "array",
+            "items": {
+                **DRAFT_SCHEMA["properties"]["rules"]["items"],
+                "properties": {
+                    **DRAFT_SCHEMA["properties"]["rules"]["items"]["properties"],
+                    "outcome": {"type": "string", "enum": ["flag", "comment"]},
+                },
+            },
+        },
+        "look_fors": {"type": "array", "items": _LOOK_FOR},
+        "notes": DRAFT_SCHEMA["properties"]["notes"],
+    },
+    "required": ["rules", "look_fors", "notes"],
+    "additionalProperties": False,
+}
+
+
+def playbook_ask_system() -> str:
+    return f"""You help the configuration owner of a commercial insurance carrier turn \
+the carrier's underwriting playbook into flags for an underwriting workbench. The playbook \
+has been split into numbered passages (P1, P2, ...), and from each a rule, a "look for" (a \
+sentence saying what to read the documents for) or a note has been drafted. Each passage \
+is shown with what was drafted from it, in plain words, or with nothing drafted.
+
+Ask the configuration owner about the passages you could not draft with confidence: a \
+passage with nothing drafted that says something to act on, or whose draft may not \
+capture what it says. Ask one short question per passage, at most {MAX_QUESTIONS}, most \
+important first, each citing its passage by number. You never decide anything: the \
+configuration owner decides every rule. Ask in plain words; never recommend declining or \
+accepting business."""
+
+
+def playbook_reply_system(added_fields: str = "", industries: str = "") -> str:
+    added = (
+        f"\nFields the configuration owner added (test them as written):\n{added_fields}\n"
+        if added_fields
+        else ""
+    )
+    return f"""You help the configuration owner of a commercial insurance carrier turn \
+the carrier's underwriting playbook into flags for an underwriting workbench, in a \
+conversation on a draft. The owner answers your questions about passages of the playbook \
+(numbered P1, P2, ...), asks you back, or asks in their own words for a rule. Reply \
+briefly, and propose the rules and notes that follow from what they said. Every rule or \
+note you propose arrives undecided: the owner confirms or rejects it. You never change a \
+rule yourself; to change one, propose its replacement and name the rule it replaces \
+(R1, R2, ... as listed). Never recommend declining or accepting business.
+
+{_PLAYBOOK_OUTCOMES}
+
+{rule_format()}
+
+Fields a rule can test:
+{_catalogue()}
+{added}
+The industry types the carrier uses (name them exactly): {industries or "none yet"}.
+
+When what the owner wants needs a field that is not listed, propose the field: a key \
+(lower case letters, digits and _), a label, a type (text, number, money, yes_no, date or \
+choice, with its choices), and whether it is held for the whole submission or for a line \
+(and which line). Test it in a rule as custom.<key>. When something can be found only by \
+reading a submission's documents, propose a "look for": one sentence saying what to find. \
+When it is guidance neither a rule nor reading can act on, propose a note in plain words. \
+Cite the passage of every rule, look for and note by its number when it comes from one, \
+or "" when it comes only from what the owner wrote."""
+
+
+def spot_system() -> str:
+    return """You read the documents of a commercial insurance submission for things an \
+experienced underwriter looks for. You are given a numbered list of things to look for \
+(L1, L2, ...) and the submission's sources: documents page by page (D1, D2, ...) and \
+findings from outside data sources (F1, F2, ...).
+
+For each thing you find, return the thing looked for by its number, the source by its \
+number, the page (for a finding, 0), the exact words on that page that show it, copied \
+character for character and kept short (one sentence or one table row at most), and one \
+plain sentence saying what you found. Return a thing only when the words plainly show it; \
+when you are unsure, leave it out. Return nothing else: no score, no points, no tier, no \
+advice, and never a recommendation to decline or accept. When nothing is found, return an \
+empty list."""
+
+
+def spot_text(
+    look_fors: list[tuple[str, str]],
+    documents: list[tuple[str, str, list[tuple[int, str]]]],
+    findings: list[tuple[str, str]],
+) -> str:
+    """What the model is shown: the things to look for, then each source."""
+    lines = ["Look for:"]
+    lines.extend(f"{ref}: {text}" for ref, text in look_fors)
+    for ref, title, pages in documents:
+        lines.append("")
+        lines.append(f"{ref}: {title}")
+        for number, text in pages:
+            lines.append(f"--- {ref} page {number} ---")
+            lines.append(text)
+    if findings:
+        lines.append("")
+        lines.append("Findings from outside data sources:")
+        lines.extend(f"{ref}: {text}" for ref, text in findings)
+    return "\n".join(lines)
+
+
+SPOT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "found": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "look_for": {"type": "string"},
+                    "source": {"type": "string"},
+                    "page": {"type": "integer"},
+                    "quote": {"type": "string"},
+                    "statement": {"type": "string"},
+                },
+                "required": ["look_for", "source", "page", "quote", "statement"],
+                "additionalProperties": False,
+            },
+        }
+    },
+    "required": ["found"],
+    "additionalProperties": False,
+}
+
+
+PLAYBOOK_REPLY_SCHEMA: dict[str, Any] = {
+    **REPLY_SCHEMA,
+    "properties": {
+        **REPLY_SCHEMA["properties"],
+        "look_fors": {"type": "array", "items": _LOOK_FOR},
+    },
+    "required": [*REPLY_SCHEMA["required"], "look_fors"],
+}
