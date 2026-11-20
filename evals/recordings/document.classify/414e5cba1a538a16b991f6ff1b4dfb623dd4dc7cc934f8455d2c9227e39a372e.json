@@ -1,0 +1,16 @@
+{
+  "data": {
+    "confidence": 0.97,
+    "reason": "The document is a commercial insurance application, with named insured details, operations, the coverage applied for and its limits, premises, exposures, and an applicant attestation and signature line.",
+    "type": "application"
+  },
+  "model": "claude-opus-5-5",
+  "prompt_version": "document-classify-2",
+  "task": "document.classify",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 629,
+    "input_tokens": 932,
+    "output_tokens": 76
+  }
+}

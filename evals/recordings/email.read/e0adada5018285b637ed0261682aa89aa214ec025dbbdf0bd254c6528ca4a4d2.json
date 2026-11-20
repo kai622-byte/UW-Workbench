@@ -1,0 +1,30 @@
+{
+  "data": {
+    "confidence": 0.97,
+    "kind": "new_submission",
+    "reason": "There are no open submissions, and the broker is asking for general liability and excess terms on a new business account, Ashgrove Investments Group LLC.",
+    "submissions": [
+      {
+        "attachments": [
+          "ashgrove_investments_group_llc_application.pdf"
+        ],
+        "effective_date": "2027-01-12",
+        "existing_reference": "",
+        "insured_name": "Ashgrove Investments Group LLC",
+        "lines": [
+          "general_liability",
+          "excess"
+        ]
+      }
+    ]
+  },
+  "model": "claude-opus-5-5",
+  "prompt_version": "email-read-3",
+  "task": "email.read",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 1310,
+    "input_tokens": 1013,
+    "output_tokens": 313
+  }
+}

@@ -1,0 +1,365 @@
+{
+  "data": {
+    "values": [
+      {
+        "confidence": 0.98,
+        "field": "insured.legal_name",
+        "page": 1,
+        "quote": "Driftwood Bay Lounge LLC",
+        "value": "Driftwood Bay Lounge LLC"
+      },
+      {
+        "confidence": 0.97,
+        "field": "insured.tax_id",
+        "page": 1,
+        "quote": "00-3620019",
+        "value": "00-3620019"
+      },
+      {
+        "confidence": 0.97,
+        "field": "insured.street",
+        "page": 1,
+        "quote": "3510 Railroad St",
+        "value": "3510 Railroad St"
+      },
+      {
+        "confidence": 0.97,
+        "field": "insured.city",
+        "page": 1,
+        "quote": "Fort Collins",
+        "value": "Fort Collins"
+      },
+      {
+        "confidence": 0.95,
+        "field": "insured.state",
+        "page": 1,
+        "quote": "CO",
+        "value": "CO"
+      },
+      {
+        "confidence": 0.97,
+        "field": "insured.postal_code",
+        "page": 1,
+        "quote": "80524",
+        "value": "80524"
+      },
+      {
+        "confidence": 0.96,
+        "field": "insured.industry_description",
+        "page": 1,
+        "quote": "Drinking places and event venues",
+        "value": "Drinking places and event venues"
+      },
+      {
+        "confidence": 0.97,
+        "field": "insured.industry_code",
+        "page": 1,
+        "quote": "722410",
+        "value": "722410"
+      },
+      {
+        "confidence": 0.9,
+        "field": "insured.sic_code",
+        "page": 1,
+        "quote": "4056",
+        "value": "4056"
+      },
+      {
+        "confidence": 0.96,
+        "field": "insured.year_established",
+        "page": 1,
+        "quote": "1993",
+        "value": "1993"
+      },
+      {
+        "confidence": 0.96,
+        "field": "insured.annual_revenue",
+        "page": 1,
+        "quote": "15,194,000.00",
+        "value": "15194000"
+      },
+      {
+        "confidence": 0.96,
+        "field": "insured.annual_payroll",
+        "page": 1,
+        "quote": "3,787,000.00",
+        "value": "3787000"
+      },
+      {
+        "confidence": 0.96,
+        "field": "insured.employees",
+        "page": 1,
+        "quote": "98",
+        "value": "98"
+      },
+      {
+        "confidence": 0.95,
+        "field": "submission.lines",
+        "page": 1,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.9,
+        "field": "submission.effective_date",
+        "page": 1,
+        "quote": "01/04/2027",
+        "value": "2027-01-04"
+      },
+      {
+        "confidence": 0.9,
+        "field": "submission.expiration_date",
+        "page": 1,
+        "quote": "01/04/2028",
+        "value": "2028-01-04"
+      },
+      {
+        "confidence": 0.95,
+        "field": "submission.prior_carrier",
+        "page": 1,
+        "quote": "Windlass Specialty",
+        "value": "Windlass Specialty"
+      },
+      {
+        "confidence": 0.96,
+        "field": "coverage.general_liability.each_occurrence",
+        "page": 1,
+        "quote": "1,000,000.00",
+        "value": "1000000"
+      },
+      {
+        "confidence": 0.94,
+        "field": "coverage.general_liability.general_aggregate",
+        "page": 1,
+        "quote": "2,000,000.00",
+        "value": "2000000"
+      },
+      {
+        "confidence": 0.94,
+        "field": "coverage.general_liability.products_aggregate",
+        "page": 1,
+        "quote": "2,000,000.00",
+        "value": "2000000"
+      },
+      {
+        "confidence": 0.95,
+        "field": "coverage.general_liability.deductible",
+        "page": 1,
+        "quote": "1,000.00",
+        "value": "1000"
+      },
+      {
+        "confidence": 0.94,
+        "field": "coverage.general_liability.governing_state",
+        "page": 1,
+        "quote": "CO",
+        "value": "CO"
+      },
+      {
+        "confidence": 0.93,
+        "field": "broker.office",
+        "page": 1,
+        "quote": "Rochester",
+        "value": "Rochester"
+      },
+      {
+        "confidence": 0.96,
+        "field": "named_insureds[0].name",
+        "page": 1,
+        "quote": "Driftwood Bay Lounge LLC",
+        "value": "Driftwood Bay Lounge LLC"
+      },
+      {
+        "confidence": 0.96,
+        "field": "named_insureds[0].relation",
+        "page": 1,
+        "quote": "First named insured",
+        "value": "first_named"
+      },
+      {
+        "confidence": 0.93,
+        "field": "named_insureds[0].operations",
+        "page": 1,
+        "quote": "Drinking places and event venues",
+        "value": "Drinking places and event venues"
+      },
+      {
+        "confidence": 0.93,
+        "field": "named_insureds[0].state",
+        "page": 1,
+        "quote": "CO",
+        "value": "CO"
+      },
+      {
+        "confidence": 0.95,
+        "field": "named_insureds[0].tax_id",
+        "page": 1,
+        "quote": "00-3620019",
+        "value": "00-3620019"
+      },
+      {
+        "confidence": 0.94,
+        "field": "locations[0].number",
+        "page": 1,
+        "quote": "1",
+        "value": "1"
+      },
+      {
+        "confidence": 0.95,
+        "field": "locations[0].street",
+        "page": 1,
+        "quote": "3510 Railroad St",
+        "value": "3510 Railroad St"
+      },
+      {
+        "confidence": 0.95,
+        "field": "locations[0].city",
+        "page": 1,
+        "quote": "Fort Collins",
+        "value": "Fort Collins"
+      },
+      {
+        "confidence": 0.94,
+        "field": "locations[0].state",
+        "page": 1,
+        "quote": "CO",
+        "value": "CO"
+      },
+      {
+        "confidence": 0.95,
+        "field": "locations[0].postal_code",
+        "page": 1,
+        "quote": "80524",
+        "value": "80524"
+      },
+      {
+        "confidence": 0.94,
+        "field": "exposures[0].line",
+        "page": 1,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposures[0].class_code",
+        "page": 1,
+        "quote": "GL-6210",
+        "value": "GL-6210"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposures[0].class_description",
+        "page": 1,
+        "quote": "Event venues and drinking places",
+        "value": "Event venues and drinking places"
+      },
+      {
+        "confidence": 0.94,
+        "field": "exposures[0].measure",
+        "page": 1,
+        "quote": "Gross sales",
+        "value": "sales"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposures[0].amount",
+        "page": 1,
+        "quote": "8,108,000.00",
+        "value": "8108000"
+      },
+      {
+        "confidence": 0.93,
+        "field": "exposure_periods[0].line",
+        "page": 2,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.93,
+        "field": "exposure_periods[0].measure",
+        "page": 2,
+        "quote": "Gross sales",
+        "value": "sales"
+      },
+      {
+        "confidence": 0.9,
+        "field": "exposure_periods[0].period_start",
+        "page": 2,
+        "quote": "01/04/2024",
+        "value": "2024-01-04"
+      },
+      {
+        "confidence": 0.9,
+        "field": "exposure_periods[0].period_end",
+        "page": 2,
+        "quote": "01/04/2025",
+        "value": "2025-01-04"
+      },
+      {
+        "confidence": 0.94,
+        "field": "exposure_periods[0].amount",
+        "page": 2,
+        "quote": "7,147,000.00",
+        "value": "7147000"
+      },
+      {
+        "confidence": 0.94,
+        "field": "exposure_periods[0].kind",
+        "page": 2,
+        "quote": "Audited",
+        "value": "audited"
+      },
+      {
+        "confidence": 0.93,
+        "field": "exposure_periods[1].line",
+        "page": 2,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.93,
+        "field": "exposure_periods[1].measure",
+        "page": 2,
+        "quote": "Gross sales",
+        "value": "sales"
+      },
+      {
+        "confidence": 0.9,
+        "field": "exposure_periods[1].period_start",
+        "page": 2,
+        "quote": "01/04/2026",
+        "value": "2026-01-04"
+      },
+      {
+        "confidence": 0.9,
+        "field": "exposure_periods[1].period_end",
+        "page": 2,
+        "quote": "01/04/2027",
+        "value": "2027-01-04"
+      },
+      {
+        "confidence": 0.94,
+        "field": "exposure_periods[1].amount",
+        "page": 2,
+        "quote": "7,800,000.00",
+        "value": "7800000"
+      },
+      {
+        "confidence": 0.94,
+        "field": "exposure_periods[1].kind",
+        "page": 2,
+        "quote": "Estimated",
+        "value": "estimated"
+      }
+    ]
+  },
+  "model": "claude-opus-5-5",
+  "prompt_version": "application-3",
+  "task": "extract.application",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 2885,
+    "input_tokens": 4019,
+    "output_tokens": 2538
+  }
+}

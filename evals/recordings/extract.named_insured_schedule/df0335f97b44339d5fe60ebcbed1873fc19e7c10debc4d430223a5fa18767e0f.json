@@ -1,0 +1,365 @@
+{
+  "data": {
+    "values": [
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[0].name",
+        "page": 1,
+        "quote": "Juniper Fork Climate Services Co.",
+        "value": "Juniper Fork Climate Services Co."
+      },
+      {
+        "confidence": 0.97,
+        "field": "named_insureds[0].relation",
+        "page": 1,
+        "quote": "First named insured",
+        "value": "first_named"
+      },
+      {
+        "confidence": 0.97,
+        "field": "named_insureds[0].operations",
+        "page": 1,
+        "quote": "Plumbing, heating and air-conditioning contractors",
+        "value": "Plumbing, heating and air-conditioning contractors"
+      },
+      {
+        "confidence": 0.95,
+        "field": "named_insureds[0].state",
+        "page": 1,
+        "quote": "GA",
+        "value": "GA"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[0].tax_id",
+        "page": 1,
+        "quote": "00-5315028",
+        "value": "00-5315028"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[1].name",
+        "page": 1,
+        "quote": "Jaramillo Associates Co.",
+        "value": "Jaramillo Associates Co."
+      },
+      {
+        "confidence": 0.97,
+        "field": "named_insureds[1].relation",
+        "page": 1,
+        "quote": "Affiliate",
+        "value": "affiliate"
+      },
+      {
+        "confidence": 0.95,
+        "field": "named_insureds[1].operations",
+        "page": 1,
+        "quote": "Sister company with the same operations",
+        "value": "Sister company with the same operations"
+      },
+      {
+        "confidence": 0.95,
+        "field": "named_insureds[1].state",
+        "page": 1,
+        "quote": "GA",
+        "value": "GA"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[1].tax_id",
+        "page": 1,
+        "quote": "00-9101239",
+        "value": "00-9101239"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[2].name",
+        "page": 1,
+        "quote": "Juniper Fork Climate Services Operations LLC",
+        "value": "Juniper Fork Climate Services Operations LLC"
+      },
+      {
+        "confidence": 0.97,
+        "field": "named_insureds[2].relation",
+        "page": 1,
+        "quote": "Subsidiary",
+        "value": "subsidiary"
+      },
+      {
+        "confidence": 0.93,
+        "field": "named_insureds[2].operations",
+        "page": 1,
+        "quote": "Manages the group's properties",
+        "value": "Manages the group's properties"
+      },
+      {
+        "confidence": 0.95,
+        "field": "named_insureds[2].state",
+        "page": 1,
+        "quote": "GA",
+        "value": "GA"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[2].tax_id",
+        "page": 1,
+        "quote": "00-4032796",
+        "value": "00-4032796"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[3].name",
+        "page": 1,
+        "quote": "Thackeray Family Partners LLC",
+        "value": "Thackeray Family Partners LLC"
+      },
+      {
+        "confidence": 0.97,
+        "field": "named_insureds[3].relation",
+        "page": 1,
+        "quote": "Affiliate",
+        "value": "affiliate"
+      },
+      {
+        "confidence": 0.95,
+        "field": "named_insureds[3].operations",
+        "page": 1,
+        "quote": "Common ownership with the first named insured",
+        "value": "Common ownership with the first named insured"
+      },
+      {
+        "confidence": 0.95,
+        "field": "named_insureds[3].state",
+        "page": 1,
+        "quote": "GA",
+        "value": "GA"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[3].tax_id",
+        "page": 1,
+        "quote": "00-3933599",
+        "value": "00-3933599"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[4].name",
+        "page": 1,
+        "quote": "Juniper Fork Climate Services Staffing LLC",
+        "value": "Juniper Fork Climate Services Staffing LLC"
+      },
+      {
+        "confidence": 0.97,
+        "field": "named_insureds[4].relation",
+        "page": 1,
+        "quote": "Subsidiary",
+        "value": "subsidiary"
+      },
+      {
+        "confidence": 0.95,
+        "field": "named_insureds[4].operations",
+        "page": 1,
+        "quote": "Runs the second location",
+        "value": "Runs the second location"
+      },
+      {
+        "confidence": 0.95,
+        "field": "named_insureds[4].state",
+        "page": 1,
+        "quote": "GA",
+        "value": "GA"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[4].tax_id",
+        "page": 1,
+        "quote": "00-5276166",
+        "value": "00-5276166"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[5].name",
+        "page": 1,
+        "quote": "Juniper Fork Climate Services of Toledo Inc.",
+        "value": "Juniper Fork Climate Services of Toledo Inc."
+      },
+      {
+        "confidence": 0.97,
+        "field": "named_insureds[5].relation",
+        "page": 1,
+        "quote": "Subsidiary",
+        "value": "subsidiary"
+      },
+      {
+        "confidence": 0.93,
+        "field": "named_insureds[5].operations",
+        "page": 1,
+        "quote": "Manages the group's properties",
+        "value": "Manages the group's properties"
+      },
+      {
+        "confidence": 0.95,
+        "field": "named_insureds[5].state",
+        "page": 1,
+        "quote": "GA",
+        "value": "GA"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[5].tax_id",
+        "page": 1,
+        "quote": "00-7501609",
+        "value": "00-7501609"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[6].name",
+        "page": 1,
+        "quote": "Castellanos Capital LLC",
+        "value": "Castellanos Capital LLC"
+      },
+      {
+        "confidence": 0.97,
+        "field": "named_insureds[6].relation",
+        "page": 1,
+        "quote": "Affiliate",
+        "value": "affiliate"
+      },
+      {
+        "confidence": 0.95,
+        "field": "named_insureds[6].operations",
+        "page": 1,
+        "quote": "Sister company with the same operations",
+        "value": "Sister company with the same operations"
+      },
+      {
+        "confidence": 0.95,
+        "field": "named_insureds[6].state",
+        "page": 1,
+        "quote": "GA",
+        "value": "GA"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[6].tax_id",
+        "page": 1,
+        "quote": "00-6481588",
+        "value": "00-6481588"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[7].name",
+        "page": 1,
+        "quote": "Juniper Fork Climate Services Supply Inc.",
+        "value": "Juniper Fork Climate Services Supply Inc."
+      },
+      {
+        "confidence": 0.97,
+        "field": "named_insureds[7].relation",
+        "page": 1,
+        "quote": "Subsidiary",
+        "value": "subsidiary"
+      },
+      {
+        "confidence": 0.95,
+        "field": "named_insureds[7].operations",
+        "page": 1,
+        "quote": "Holds the real estate the first named insured occupies",
+        "value": "Holds the real estate the first named insured occupies"
+      },
+      {
+        "confidence": 0.95,
+        "field": "named_insureds[7].state",
+        "page": 1,
+        "quote": "GA",
+        "value": "GA"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[7].tax_id",
+        "page": 1,
+        "quote": "00-5270181",
+        "value": "00-5270181"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[8].name",
+        "page": 1,
+        "quote": "Whitlock Enterprises LLC",
+        "value": "Whitlock Enterprises LLC"
+      },
+      {
+        "confidence": 0.97,
+        "field": "named_insureds[8].relation",
+        "page": 1,
+        "quote": "Affiliate",
+        "value": "affiliate"
+      },
+      {
+        "confidence": 0.95,
+        "field": "named_insureds[8].operations",
+        "page": 1,
+        "quote": "Sister company with the same operations",
+        "value": "Sister company with the same operations"
+      },
+      {
+        "confidence": 0.95,
+        "field": "named_insureds[8].state",
+        "page": 1,
+        "quote": "GA",
+        "value": "GA"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[8].tax_id",
+        "page": 1,
+        "quote": "00-4745126",
+        "value": "00-4745126"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[9].name",
+        "page": 1,
+        "quote": "Juniper Fork Climate Services Realty Co.",
+        "value": "Juniper Fork Climate Services Realty Co."
+      },
+      {
+        "confidence": 0.97,
+        "field": "named_insureds[9].relation",
+        "page": 1,
+        "quote": "Subsidiary",
+        "value": "subsidiary"
+      },
+      {
+        "confidence": 0.95,
+        "field": "named_insureds[9].operations",
+        "page": 1,
+        "quote": "Buys supplies for the group",
+        "value": "Buys supplies for the group"
+      },
+      {
+        "confidence": 0.95,
+        "field": "named_insureds[9].state",
+        "page": 1,
+        "quote": "GA",
+        "value": "GA"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[9].tax_id",
+        "page": 1,
+        "quote": "00-2542634",
+        "value": "00-2542634"
+      }
+    ]
+  },
+  "model": "claude-opus-5-5",
+  "prompt_version": "named-insureds-1",
+  "task": "extract.named_insured_schedule",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 1164,
+    "input_tokens": 2092,
+    "output_tokens": 2669
+  }
+}

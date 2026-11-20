@@ -1,0 +1,288 @@
+{
+  "data": {
+    "values": [
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[0].name",
+        "page": 1,
+        "quote": "Driftwood Bay Equipment Rental Corp.",
+        "value": "Driftwood Bay Equipment Rental Corp."
+      },
+      {
+        "confidence": 0.97,
+        "field": "named_insureds[0].relation",
+        "page": 1,
+        "quote": "First named insured",
+        "value": "first_named"
+      },
+      {
+        "confidence": 0.96,
+        "field": "named_insureds[0].operations",
+        "page": 1,
+        "quote": "General rental centers",
+        "value": "General rental centers"
+      },
+      {
+        "confidence": 0.95,
+        "field": "named_insureds[0].state",
+        "page": 1,
+        "quote": "CO",
+        "value": "CO"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[0].tax_id",
+        "page": 1,
+        "quote": "00-6296107",
+        "value": "00-6296107"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[1].name",
+        "page": 1,
+        "quote": "Driftwood Bay Equipment Rental Logistics Co.",
+        "value": "Driftwood Bay Equipment Rental Logistics Co."
+      },
+      {
+        "confidence": 0.97,
+        "field": "named_insureds[1].relation",
+        "page": 1,
+        "quote": "Subsidiary",
+        "value": "subsidiary"
+      },
+      {
+        "confidence": 0.96,
+        "field": "named_insureds[1].operations",
+        "page": 1,
+        "quote": "Leases equipment to the first named insured",
+        "value": "Leases equipment to the first named insured"
+      },
+      {
+        "confidence": 0.95,
+        "field": "named_insureds[1].state",
+        "page": 1,
+        "quote": "CO",
+        "value": "CO"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[1].tax_id",
+        "page": 1,
+        "quote": "00-7363706",
+        "value": "00-7363706"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[2].name",
+        "page": 1,
+        "quote": "Eklund Enterprises Inc.",
+        "value": "Eklund Enterprises Inc."
+      },
+      {
+        "confidence": 0.97,
+        "field": "named_insureds[2].relation",
+        "page": 1,
+        "quote": "Affiliate",
+        "value": "affiliate"
+      },
+      {
+        "confidence": 0.96,
+        "field": "named_insureds[2].operations",
+        "page": 1,
+        "quote": "Holds investments of the owners",
+        "value": "Holds investments of the owners"
+      },
+      {
+        "confidence": 0.95,
+        "field": "named_insureds[2].state",
+        "page": 1,
+        "quote": "CO",
+        "value": "CO"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[3].name",
+        "page": 1,
+        "quote": "Driftwood Bay Equipment Rental of Corpus Christi Inc.",
+        "value": "Driftwood Bay Equipment Rental of Corpus Christi Inc."
+      },
+      {
+        "confidence": 0.93,
+        "field": "named_insureds[3].relation",
+        "page": 1,
+        "quote": "Subsidiary",
+        "value": "subsidiary"
+      },
+      {
+        "confidence": 0.93,
+        "field": "named_insureds[3].operations",
+        "page": 1,
+        "quote": "Buys supplies for the group; a subsidiary of a subsidiary",
+        "value": "Buys supplies for the group; a subsidiary of a subsidiary"
+      },
+      {
+        "confidence": 0.95,
+        "field": "named_insureds[3].state",
+        "page": 1,
+        "quote": "CO",
+        "value": "CO"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[3].tax_id",
+        "page": 1,
+        "quote": "00-8850778",
+        "value": "00-8850778"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[4].name",
+        "page": 1,
+        "quote": "Kowalczyk Investments LLC",
+        "value": "Kowalczyk Investments LLC"
+      },
+      {
+        "confidence": 0.97,
+        "field": "named_insureds[4].relation",
+        "page": 1,
+        "quote": "Affiliate",
+        "value": "affiliate"
+      },
+      {
+        "confidence": 0.96,
+        "field": "named_insureds[4].operations",
+        "page": 1,
+        "quote": "Common ownership with the first named insured",
+        "value": "Common ownership with the first named insured"
+      },
+      {
+        "confidence": 0.95,
+        "field": "named_insureds[4].state",
+        "page": 1,
+        "quote": "CO",
+        "value": "CO"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[4].tax_id",
+        "page": 1,
+        "quote": "00-7279234",
+        "value": "00-7279234"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[5].name",
+        "page": 1,
+        "quote": "Driftwood Bay Equipment Rental of Savannah LLC",
+        "value": "Driftwood Bay Equipment Rental of Savannah LLC"
+      },
+      {
+        "confidence": 0.97,
+        "field": "named_insureds[5].relation",
+        "page": 1,
+        "quote": "Subsidiary",
+        "value": "subsidiary"
+      },
+      {
+        "confidence": 0.96,
+        "field": "named_insureds[5].operations",
+        "page": 1,
+        "quote": "Employs the staff of the group",
+        "value": "Employs the staff of the group"
+      },
+      {
+        "confidence": 0.95,
+        "field": "named_insureds[5].state",
+        "page": 1,
+        "quote": "CO",
+        "value": "CO"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[5].tax_id",
+        "page": 1,
+        "quote": "00-9376873",
+        "value": "00-9376873"
+      },
+      {
+        "confidence": 0.97,
+        "field": "named_insureds[6].name",
+        "page": 1,
+        "quote": "Driftwood Bay Equipment Rental and Redfern Hollow Joint Venture",
+        "value": "Driftwood Bay Equipment Rental and Redfern Hollow Joint Venture"
+      },
+      {
+        "confidence": 0.97,
+        "field": "named_insureds[6].relation",
+        "page": 1,
+        "quote": "Joint venture",
+        "value": "joint_venture"
+      },
+      {
+        "confidence": 0.95,
+        "field": "named_insureds[6].operations",
+        "page": 1,
+        "quote": "A joint venture for one project; 60% owned",
+        "value": "A joint venture for one project; 60% owned"
+      },
+      {
+        "confidence": 0.95,
+        "field": "named_insureds[6].state",
+        "page": 1,
+        "quote": "CO",
+        "value": "CO"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[6].tax_id",
+        "page": 1,
+        "quote": "00-9634536",
+        "value": "00-9634536"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[7].name",
+        "page": 1,
+        "quote": "Varga Enterprises Co.",
+        "value": "Varga Enterprises Co."
+      },
+      {
+        "confidence": 0.97,
+        "field": "named_insureds[7].relation",
+        "page": 1,
+        "quote": "Affiliate",
+        "value": "affiliate"
+      },
+      {
+        "confidence": 0.96,
+        "field": "named_insureds[7].operations",
+        "page": 1,
+        "quote": "Common ownership with the first named insured",
+        "value": "Common ownership with the first named insured"
+      },
+      {
+        "confidence": 0.96,
+        "field": "named_insureds[7].state",
+        "page": 1,
+        "quote": "LA",
+        "value": "LA"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[7].tax_id",
+        "page": 1,
+        "quote": "00-8940898",
+        "value": "00-8940898"
+      }
+    ]
+  },
+  "model": "claude-opus-5-5",
+  "prompt_version": "named-insureds-1",
+  "task": "extract.named_insured_schedule",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 1164,
+    "input_tokens": 2053,
+    "output_tokens": 2292
+  }
+}

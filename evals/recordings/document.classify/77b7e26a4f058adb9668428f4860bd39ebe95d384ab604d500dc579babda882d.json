@@ -1,0 +1,16 @@
+{
+  "data": {
+    "confidence": 0.97,
+    "reason": "The document is a commercial insurance application that gives applicant details, nature of business, requested coverage lines and limits, exposures, underlying insurance and an applicant signature block.",
+    "type": "application"
+  },
+  "model": "claude-opus-5-5",
+  "prompt_version": "document-classify-2",
+  "task": "document.classify",
+  "usage": {
+    "cache_creation_input_tokens": 629,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 1420,
+    "output_tokens": 77
+  }
+}

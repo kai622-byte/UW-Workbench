@@ -1,0 +1,519 @@
+{
+  "data": {
+    "values": [
+      {
+        "confidence": 0.98,
+        "field": "insured.legal_name",
+        "page": 1,
+        "quote": "Bellhaven Links Corp.",
+        "value": "Bellhaven Links Corp."
+      },
+      {
+        "confidence": 0.97,
+        "field": "insured.tax_id",
+        "page": 1,
+        "quote": "00-7812822",
+        "value": "00-7812822"
+      },
+      {
+        "confidence": 0.97,
+        "field": "insured.street",
+        "page": 1,
+        "quote": "6687 Sawmill Pkwy",
+        "value": "6687 Sawmill Pkwy"
+      },
+      {
+        "confidence": 0.97,
+        "field": "insured.city",
+        "page": 1,
+        "quote": "Boise",
+        "value": "Boise"
+      },
+      {
+        "confidence": 0.95,
+        "field": "insured.state",
+        "page": 1,
+        "quote": "ID",
+        "value": "ID"
+      },
+      {
+        "confidence": 0.97,
+        "field": "insured.postal_code",
+        "page": 1,
+        "quote": "83702",
+        "value": "83702"
+      },
+      {
+        "confidence": 0.96,
+        "field": "insured.industry_description",
+        "page": 1,
+        "quote": "Golf courses and country clubs",
+        "value": "Golf courses and country clubs"
+      },
+      {
+        "confidence": 0.97,
+        "field": "insured.industry_code",
+        "page": 1,
+        "quote": "713910",
+        "value": "713910"
+      },
+      {
+        "confidence": 0.95,
+        "field": "insured.sic_code",
+        "page": 1,
+        "quote": "9463",
+        "value": "9463"
+      },
+      {
+        "confidence": 0.97,
+        "field": "insured.year_established",
+        "page": 1,
+        "quote": "1981",
+        "value": "1981"
+      },
+      {
+        "confidence": 0.96,
+        "field": "insured.annual_revenue",
+        "page": 1,
+        "quote": "$7,211,000",
+        "value": "7211000"
+      },
+      {
+        "confidence": 0.97,
+        "field": "insured.annual_payroll",
+        "page": 1,
+        "quote": "$2,159,000",
+        "value": "2159000"
+      },
+      {
+        "confidence": 0.96,
+        "field": "insured.employees",
+        "page": 1,
+        "quote": "41",
+        "value": "41"
+      },
+      {
+        "confidence": 0.95,
+        "field": "submission.lines",
+        "page": 1,
+        "quote": "General Liability, Excess Liability",
+        "value": "general_liability,excess"
+      },
+      {
+        "confidence": 0.96,
+        "field": "submission.effective_date",
+        "page": 1,
+        "quote": "January 1, 2027",
+        "value": "2027-01-01"
+      },
+      {
+        "confidence": 0.96,
+        "field": "submission.expiration_date",
+        "page": 1,
+        "quote": "January 1, 2028",
+        "value": "2028-01-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "submission.prior_carrier",
+        "page": 1,
+        "quote": "Thistledown Mutual",
+        "value": "Thistledown Mutual"
+      },
+      {
+        "confidence": 0.96,
+        "field": "coverage.general_liability.each_occurrence",
+        "page": 1,
+        "quote": "$2,000,000",
+        "value": "2000000"
+      },
+      {
+        "confidence": 0.96,
+        "field": "coverage.general_liability.general_aggregate",
+        "page": 1,
+        "quote": "$4,000,000",
+        "value": "4000000"
+      },
+      {
+        "confidence": 0.95,
+        "field": "coverage.general_liability.products_aggregate",
+        "page": 1,
+        "quote": "$4,000,000",
+        "value": "4000000"
+      },
+      {
+        "confidence": 0.9,
+        "field": "coverage.general_liability.deductible",
+        "page": 1,
+        "quote": "$0",
+        "value": "0"
+      },
+      {
+        "confidence": 0.93,
+        "field": "coverage.general_liability.governing_state",
+        "page": 1,
+        "quote": "ID",
+        "value": "ID"
+      },
+      {
+        "confidence": 0.96,
+        "field": "coverage.excess.limit",
+        "page": 1,
+        "quote": "$5,000,000",
+        "value": "5000000"
+      },
+      {
+        "confidence": 0.93,
+        "field": "coverage.excess.governing_state",
+        "page": 1,
+        "quote": "ID",
+        "value": "ID"
+      },
+      {
+        "confidence": 0.95,
+        "field": "coverage.excess.attachment_point",
+        "page": 1,
+        "quote": "$2,000,000",
+        "value": "2000000"
+      },
+      {
+        "confidence": 0.95,
+        "field": "broker.office",
+        "page": 1,
+        "quote": "Duluth",
+        "value": "Duluth"
+      },
+      {
+        "confidence": 0.96,
+        "field": "named_insureds[0].name",
+        "page": 1,
+        "quote": "Bellhaven Links Corp.",
+        "value": "Bellhaven Links Corp."
+      },
+      {
+        "confidence": 0.96,
+        "field": "named_insureds[0].relation",
+        "page": 1,
+        "quote": "First named insured",
+        "value": "first_named"
+      },
+      {
+        "confidence": 0.9,
+        "field": "named_insureds[0].operations",
+        "page": 1,
+        "quote": "Golf courses and country clubs",
+        "value": "Golf courses and country clubs"
+      },
+      {
+        "confidence": 0.92,
+        "field": "named_insureds[0].state",
+        "page": 1,
+        "quote": "ID",
+        "value": "ID"
+      },
+      {
+        "confidence": 0.95,
+        "field": "named_insureds[0].tax_id",
+        "page": 1,
+        "quote": "00-7812822",
+        "value": "00-7812822"
+      },
+      {
+        "confidence": 0.93,
+        "field": "locations[0].number",
+        "page": 1,
+        "quote": "1",
+        "value": "1"
+      },
+      {
+        "confidence": 0.95,
+        "field": "locations[0].street",
+        "page": 1,
+        "quote": "6687 Sawmill Pkwy",
+        "value": "6687 Sawmill Pkwy"
+      },
+      {
+        "confidence": 0.95,
+        "field": "locations[0].city",
+        "page": 1,
+        "quote": "Boise",
+        "value": "Boise"
+      },
+      {
+        "confidence": 0.93,
+        "field": "locations[0].state",
+        "page": 1,
+        "quote": "ID",
+        "value": "ID"
+      },
+      {
+        "confidence": 0.95,
+        "field": "locations[0].postal_code",
+        "page": 1,
+        "quote": "83702",
+        "value": "83702"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposures[0].line",
+        "page": 1,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[0].class_code",
+        "page": 1,
+        "quote": "GL-6110",
+        "value": "GL-6110"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[0].class_description",
+        "page": 1,
+        "quote": "Golf courses and clubhouses",
+        "value": "Golf courses and clubhouses"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposures[0].measure",
+        "page": 1,
+        "quote": "Gross sales",
+        "value": "sales"
+      },
+      {
+        "confidence": 0.94,
+        "field": "exposures[0].amount",
+        "page": 1,
+        "quote": "$7,211,000",
+        "value": "7211000"
+      },
+      {
+        "confidence": 0.93,
+        "field": "exposures[1].line",
+        "page": 1,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.93,
+        "field": "exposures[1].measure",
+        "page": 1,
+        "quote": "Each (holes)",
+        "value": "each"
+      },
+      {
+        "confidence": 0.9,
+        "field": "exposures[1].unit_label",
+        "page": 1,
+        "quote": "Each (holes)",
+        "value": "holes"
+      },
+      {
+        "confidence": 0.94,
+        "field": "exposures[1].amount",
+        "page": 1,
+        "quote": "18",
+        "value": "18"
+      },
+      {
+        "confidence": 0.94,
+        "field": "exposures[2].line",
+        "page": 1,
+        "quote": "Commercial Auto",
+        "value": "commercial_auto"
+      },
+      {
+        "confidence": 0.94,
+        "field": "exposures[2].measure",
+        "page": 1,
+        "quote": "Drivers",
+        "value": "drivers"
+      },
+      {
+        "confidence": 0.92,
+        "field": "exposures[2].amount",
+        "page": 1,
+        "quote": "6",
+        "value": "6"
+      },
+      {
+        "confidence": 0.94,
+        "field": "exposure_periods[0].line",
+        "page": 2,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.94,
+        "field": "exposure_periods[0].measure",
+        "page": 2,
+        "quote": "Gross sales",
+        "value": "sales"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[0].period_start",
+        "page": 2,
+        "quote": "January 1, 2024",
+        "value": "2024-01-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[0].period_end",
+        "page": 2,
+        "quote": "January 1, 2025",
+        "value": "2025-01-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[0].amount",
+        "page": 2,
+        "quote": "$7,989,000",
+        "value": "7989000"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[0].kind",
+        "page": 2,
+        "quote": "Audited",
+        "value": "audited"
+      },
+      {
+        "confidence": 0.94,
+        "field": "exposure_periods[1].line",
+        "page": 2,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.94,
+        "field": "exposure_periods[1].measure",
+        "page": 2,
+        "quote": "Gross sales",
+        "value": "sales"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[1].period_start",
+        "page": 2,
+        "quote": "January 1, 2026",
+        "value": "2026-01-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[1].period_end",
+        "page": 2,
+        "quote": "January 1, 2027",
+        "value": "2027-01-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[1].amount",
+        "page": 2,
+        "quote": "$7,234,000",
+        "value": "7234000"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[1].kind",
+        "page": 2,
+        "quote": "Estimated",
+        "value": "estimated"
+      },
+      {
+        "confidence": 0.95,
+        "field": "underlying[0].line",
+        "page": 2,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.95,
+        "field": "underlying[0].carrier",
+        "page": 2,
+        "quote": "Thistledown Mutual",
+        "value": "Thistledown Mutual"
+      },
+      {
+        "confidence": 0.95,
+        "field": "underlying[0].period_start",
+        "page": 2,
+        "quote": "January 1, 2027",
+        "value": "2027-01-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "underlying[0].period_end",
+        "page": 2,
+        "quote": "January 1, 2028",
+        "value": "2028-01-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "underlying[0].limit_each",
+        "page": 2,
+        "quote": "$2,000,000",
+        "value": "2000000"
+      },
+      {
+        "confidence": 0.95,
+        "field": "underlying[0].limit_aggregate",
+        "page": 2,
+        "quote": "$4,000,000",
+        "value": "4000000"
+      },
+      {
+        "confidence": 0.95,
+        "field": "underlying[1].line",
+        "page": 2,
+        "quote": "Commercial Auto",
+        "value": "commercial_auto"
+      },
+      {
+        "confidence": 0.95,
+        "field": "underlying[1].carrier",
+        "page": 2,
+        "quote": "Windlass Specialty",
+        "value": "Windlass Specialty"
+      },
+      {
+        "confidence": 0.95,
+        "field": "underlying[1].period_start",
+        "page": 2,
+        "quote": "January 1, 2027",
+        "value": "2027-01-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "underlying[1].period_end",
+        "page": 2,
+        "quote": "January 1, 2028",
+        "value": "2028-01-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "underlying[1].limit_each",
+        "page": 2,
+        "quote": "$1,000,000",
+        "value": "1000000"
+      },
+      {
+        "confidence": 0.93,
+        "field": "underlying[1].premium",
+        "page": 2,
+        "quote": "$11,500",
+        "value": "11500"
+      }
+    ]
+  },
+  "model": "claude-opus-5-5",
+  "prompt_version": "application-3",
+  "task": "extract.application",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 2885,
+    "input_tokens": 4052,
+    "output_tokens": 3683
+  }
+}

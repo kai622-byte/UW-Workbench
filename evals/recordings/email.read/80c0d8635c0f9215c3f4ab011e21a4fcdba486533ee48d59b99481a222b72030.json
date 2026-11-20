@@ -1,0 +1,17 @@
+{
+  "data": {
+    "confidence": 0.97,
+    "kind": "unrelated",
+    "reason": "This is a broker newsletter about office hours and a new hire; it explicitly says there is nothing to action and requests no terms on any account.",
+    "submissions": []
+  },
+  "model": "claude-opus-5-5",
+  "prompt_version": "email-read-3",
+  "task": "email.read",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 1310,
+    "input_tokens": 197,
+    "output_tokens": 76
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "data": {
+    "confidence": 0.98,
+    "reason": "This is a carrier-issued claims experience report listing past claims by policy term, with net paid, outstanding and total incurred amounts and a valuation date.",
+    "type": "loss_run"
+  },
+  "model": "claude-opus-5-5",
+  "prompt_version": "document-classify-2",
+  "task": "document.classify",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 629,
+    "input_tokens": 1753,
+    "output_tokens": 74
+  }
+}

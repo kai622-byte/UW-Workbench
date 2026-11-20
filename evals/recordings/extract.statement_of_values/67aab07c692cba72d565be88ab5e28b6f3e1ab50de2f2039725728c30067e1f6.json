@@ -1,0 +1,267 @@
+{
+  "data": {
+    "values": [
+      {
+        "confidence": 0.98,
+        "field": "sov.insured_name",
+        "page": 1,
+        "quote": "Larchmere Construction Inc.",
+        "value": "Larchmere Construction Inc."
+      },
+      {
+        "confidence": 0.97,
+        "field": "sov.total_insured_value",
+        "page": 1,
+        "quote": "$37,113,000",
+        "value": "37113000"
+      },
+      {
+        "confidence": 0.9,
+        "field": "buildings[0].location_number",
+        "page": 1,
+        "quote": "1",
+        "value": "1"
+      },
+      {
+        "confidence": 0.9,
+        "field": "buildings[0].building_number",
+        "page": 1,
+        "quote": "1",
+        "value": "1"
+      },
+      {
+        "confidence": 0.98,
+        "field": "buildings[0].street",
+        "page": 1,
+        "quote": "7962 Cannery Rd",
+        "value": "7962 Cannery Rd"
+      },
+      {
+        "confidence": 0.97,
+        "field": "buildings[0].city",
+        "page": 1,
+        "quote": "Tulsa",
+        "value": "Tulsa"
+      },
+      {
+        "confidence": 0.97,
+        "field": "buildings[0].state",
+        "page": 1,
+        "quote": "OK",
+        "value": "OK"
+      },
+      {
+        "confidence": 0.97,
+        "field": "buildings[0].postal_code",
+        "page": 1,
+        "quote": "74103",
+        "value": "74103"
+      },
+      {
+        "confidence": 0.97,
+        "field": "buildings[0].occupancy",
+        "page": 1,
+        "quote": "Warehouse, general merchandise",
+        "value": "Warehouse, general merchandise"
+      },
+      {
+        "confidence": 0.96,
+        "field": "buildings[0].construction_type",
+        "page": 1,
+        "quote": "Non-Combustible",
+        "value": "non_combustible"
+      },
+      {
+        "confidence": 0.96,
+        "field": "buildings[0].year_built",
+        "page": 1,
+        "quote": "1994",
+        "value": "1994"
+      },
+      {
+        "confidence": 0.95,
+        "field": "buildings[0].roof_year",
+        "page": 1,
+        "quote": "1999",
+        "value": "1999"
+      },
+      {
+        "confidence": 0.9,
+        "field": "buildings[0].stories",
+        "page": 1,
+        "quote": "3",
+        "value": "3"
+      },
+      {
+        "confidence": 0.96,
+        "field": "buildings[0].square_feet",
+        "page": 1,
+        "quote": "54,400",
+        "value": "54400"
+      },
+      {
+        "confidence": 0.9,
+        "field": "buildings[0].protection_class",
+        "page": 1,
+        "quote": "3",
+        "value": "3"
+      },
+      {
+        "confidence": 0.95,
+        "field": "buildings[0].sprinklered",
+        "page": 1,
+        "quote": "Yes",
+        "value": "true"
+      },
+      {
+        "confidence": 0.97,
+        "field": "buildings[0].building_value",
+        "page": 1,
+        "quote": "$5,519,000",
+        "value": "5519000"
+      },
+      {
+        "confidence": 0.97,
+        "field": "buildings[0].contents_value",
+        "page": 1,
+        "quote": "$2,202,000",
+        "value": "2202000"
+      },
+      {
+        "confidence": 0.97,
+        "field": "buildings[0].business_income_value",
+        "page": 1,
+        "quote": "$1,280,000",
+        "value": "1280000"
+      },
+      {
+        "confidence": 0.9,
+        "field": "buildings[1].location_number",
+        "page": 1,
+        "quote": "2",
+        "value": "2"
+      },
+      {
+        "confidence": 0.9,
+        "field": "buildings[1].building_number",
+        "page": 1,
+        "quote": "1",
+        "value": "1"
+      },
+      {
+        "confidence": 0.98,
+        "field": "buildings[1].street",
+        "page": 1,
+        "quote": "5520 Prospect Way",
+        "value": "5520 Prospect Way"
+      },
+      {
+        "confidence": 0.97,
+        "field": "buildings[1].city",
+        "page": 1,
+        "quote": "Tulsa",
+        "value": "Tulsa"
+      },
+      {
+        "confidence": 0.97,
+        "field": "buildings[1].state",
+        "page": 1,
+        "quote": "OK",
+        "value": "OK"
+      },
+      {
+        "confidence": 0.97,
+        "field": "buildings[1].postal_code",
+        "page": 1,
+        "quote": "74103",
+        "value": "74103"
+      },
+      {
+        "confidence": 0.97,
+        "field": "buildings[1].occupancy",
+        "page": 1,
+        "quote": "Warehouse, general merchandise",
+        "value": "Warehouse, general merchandise"
+      },
+      {
+        "confidence": 0.96,
+        "field": "buildings[1].construction_type",
+        "page": 1,
+        "quote": "Non-Combustible",
+        "value": "non_combustible"
+      },
+      {
+        "confidence": 0.96,
+        "field": "buildings[1].year_built",
+        "page": 1,
+        "quote": "2015",
+        "value": "2015"
+      },
+      {
+        "confidence": 0.95,
+        "field": "buildings[1].roof_year",
+        "page": 1,
+        "quote": "2022",
+        "value": "2022"
+      },
+      {
+        "confidence": 0.9,
+        "field": "buildings[1].stories",
+        "page": 1,
+        "quote": "2",
+        "value": "2"
+      },
+      {
+        "confidence": 0.96,
+        "field": "buildings[1].square_feet",
+        "page": 1,
+        "quote": "156,100",
+        "value": "156100"
+      },
+      {
+        "confidence": 0.9,
+        "field": "buildings[1].protection_class",
+        "page": 1,
+        "quote": "3",
+        "value": "3"
+      },
+      {
+        "confidence": 0.95,
+        "field": "buildings[1].sprinklered",
+        "page": 1,
+        "quote": "No",
+        "value": "false"
+      },
+      {
+        "confidence": 0.97,
+        "field": "buildings[1].building_value",
+        "page": 1,
+        "quote": "$16,965,000",
+        "value": "16965000"
+      },
+      {
+        "confidence": 0.97,
+        "field": "buildings[1].contents_value",
+        "page": 1,
+        "quote": "$6,277,000",
+        "value": "6277000"
+      },
+      {
+        "confidence": 0.97,
+        "field": "buildings[1].business_income_value",
+        "page": 1,
+        "quote": "$4,870,000",
+        "value": "4870000"
+      }
+    ]
+  },
+  "model": "claude-opus-5-5",
+  "prompt_version": "sov-3",
+  "task": "extract.statement_of_values",
+  "usage": {
+    "cache_creation_input_tokens": 1470,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 1893,
+    "output_tokens": 1624
+  }
+}

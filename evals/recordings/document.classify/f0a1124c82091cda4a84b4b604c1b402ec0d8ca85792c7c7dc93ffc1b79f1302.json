@@ -1,0 +1,16 @@
+{
+  "data": {
+    "confidence": 0.98,
+    "reason": "This is a carrier-issued loss run listing past claims with dates of loss, status, paid amounts, outstanding reserves and total incurred, valued as of a specific date.",
+    "type": "loss_run"
+  },
+  "model": "claude-opus-5-5",
+  "prompt_version": "document-classify-2",
+  "task": "document.classify",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 629,
+    "input_tokens": 497,
+    "output_tokens": 80
+  }
+}

@@ -1,0 +1,162 @@
+{
+  "data": {
+    "values": [
+      {
+        "confidence": 0.97,
+        "field": "vehicle_list[0].vin",
+        "page": 1,
+        "quote": "0SWV8MJZ5KP484352",
+        "value": "0SWV8MJZ5KP484352"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[0].model_year",
+        "page": 1,
+        "quote": "2019",
+        "value": "2019"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[0].vehicle_type",
+        "page": 1,
+        "quote": "Private passenger",
+        "value": "private_passenger"
+      },
+      {
+        "confidence": 0.97,
+        "field": "vehicle_list[1].vin",
+        "page": 1,
+        "quote": "0SWPV8DR1PS975316",
+        "value": "0SWPV8DR1PS975316"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[1].model_year",
+        "page": 1,
+        "quote": "2023",
+        "value": "2023"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[1].vehicle_type",
+        "page": 1,
+        "quote": "Private passenger",
+        "value": "private_passenger"
+      },
+      {
+        "confidence": 0.97,
+        "field": "vehicle_list[2].vin",
+        "page": 1,
+        "quote": "0SWM0DTM1T7090465",
+        "value": "0SWM0DTM1T7090465"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[2].model_year",
+        "page": 1,
+        "quote": "2026",
+        "value": "2026"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[2].vehicle_type",
+        "page": 1,
+        "quote": "Private passenger",
+        "value": "private_passenger"
+      },
+      {
+        "confidence": 0.97,
+        "field": "vehicle_list[3].vin",
+        "page": 1,
+        "quote": "0SWH8FUT7GT479345",
+        "value": "0SWH8FUT7GT479345"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[3].model_year",
+        "page": 1,
+        "quote": "2016",
+        "value": "2016"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[3].vehicle_type",
+        "page": 1,
+        "quote": "Private passenger",
+        "value": "private_passenger"
+      },
+      {
+        "confidence": 0.97,
+        "field": "vehicle_list[4].vin",
+        "page": 1,
+        "quote": "0SWFD6VV2KH671898",
+        "value": "0SWFD6VV2KH671898"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[4].model_year",
+        "page": 1,
+        "quote": "2019",
+        "value": "2019"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[4].vehicle_type",
+        "page": 1,
+        "quote": "Private passenger",
+        "value": "private_passenger"
+      },
+      {
+        "confidence": 0.97,
+        "field": "vehicle_list[5].vin",
+        "page": 1,
+        "quote": "0SWLPB0G0HF640455",
+        "value": "0SWLPB0G0HF640455"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[5].model_year",
+        "page": 1,
+        "quote": "2017",
+        "value": "2017"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[5].vehicle_type",
+        "page": 1,
+        "quote": "Private passenger",
+        "value": "private_passenger"
+      },
+      {
+        "confidence": 0.97,
+        "field": "vehicle_list[6].vin",
+        "page": 1,
+        "quote": "0SW1KP4D5RS408011",
+        "value": "0SW1KP4D5RS408011"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[6].model_year",
+        "page": 1,
+        "quote": "2024",
+        "value": "2024"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[6].vehicle_type",
+        "page": 1,
+        "quote": "Private passenger",
+        "value": "private_passenger"
+      }
+    ]
+  },
+  "model": "claude-opus-5-5",
+  "prompt_version": "vehicles-1",
+  "task": "extract.vehicle_schedule",
+  "usage": {
+    "cache_creation_input_tokens": 1213,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 1873,
+    "output_tokens": 1530
+  }
+}

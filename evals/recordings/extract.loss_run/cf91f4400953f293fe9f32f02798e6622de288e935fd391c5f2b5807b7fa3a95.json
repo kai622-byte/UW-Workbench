@@ -1,0 +1,778 @@
+{
+  "data": {
+    "values": [
+      {
+        "confidence": 0.97,
+        "field": "loss_run.carrier",
+        "page": 1,
+        "quote": "Greyfriars Indemnity",
+        "value": "Greyfriars Indemnity"
+      },
+      {
+        "confidence": 0.97,
+        "field": "loss_run.insured_name",
+        "page": 1,
+        "quote": "Foxglove Machinery Corp.",
+        "value": "Foxglove Machinery Corp."
+      },
+      {
+        "confidence": 0.96,
+        "field": "loss_run.valuation_date",
+        "page": 1,
+        "quote": "October 31, 2026",
+        "value": "2026-10-31"
+      },
+      {
+        "confidence": 0.93,
+        "field": "loss_run.claim_count",
+        "page": 1,
+        "quote": "1",
+        "value": "1"
+      },
+      {
+        "confidence": 0.93,
+        "field": "loss_run.total_paid",
+        "page": 1,
+        "quote": "$3,700",
+        "value": "3700"
+      },
+      {
+        "confidence": 0.93,
+        "field": "loss_run.total_reserved",
+        "page": 1,
+        "quote": "$5,500",
+        "value": "5500"
+      },
+      {
+        "confidence": 0.93,
+        "field": "loss_run.total_incurred",
+        "page": 1,
+        "quote": "$9,200",
+        "value": "9200"
+      },
+      {
+        "confidence": 0.93,
+        "field": "loss_periods[0].line",
+        "page": 1,
+        "quote": "GL",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[0].period_start",
+        "page": 1,
+        "quote": "2022-02-01",
+        "value": "2022-02-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[0].period_end",
+        "page": 1,
+        "quote": "2023-02-01",
+        "value": "2023-02-01"
+      },
+      {
+        "confidence": 0.85,
+        "field": "loss_periods[0].carrier",
+        "page": 1,
+        "quote": "Greyfriars Indemnity",
+        "value": "Greyfriars Indemnity"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[0].valuation_date",
+        "page": 1,
+        "quote": "2026-10-31",
+        "value": "2026-10-31"
+      },
+      {
+        "confidence": 0.93,
+        "field": "loss_periods[1].line",
+        "page": 1,
+        "quote": "AUTO",
+        "value": "commercial_auto"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[1].period_start",
+        "page": 1,
+        "quote": "2022-02-01",
+        "value": "2022-02-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[1].period_end",
+        "page": 1,
+        "quote": "2023-02-01",
+        "value": "2023-02-01"
+      },
+      {
+        "confidence": 0.85,
+        "field": "loss_periods[1].carrier",
+        "page": 1,
+        "quote": "Greyfriars Indemnity",
+        "value": "Greyfriars Indemnity"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[1].valuation_date",
+        "page": 1,
+        "quote": "2026-10-31",
+        "value": "2026-10-31"
+      },
+      {
+        "confidence": 0.93,
+        "field": "loss_periods[2].line",
+        "page": 1,
+        "quote": "GL",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[2].period_start",
+        "page": 1,
+        "quote": "2023-02-01",
+        "value": "2023-02-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[2].period_end",
+        "page": 1,
+        "quote": "2024-02-01",
+        "value": "2024-02-01"
+      },
+      {
+        "confidence": 0.85,
+        "field": "loss_periods[2].carrier",
+        "page": 1,
+        "quote": "Greyfriars Indemnity",
+        "value": "Greyfriars Indemnity"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[2].valuation_date",
+        "page": 1,
+        "quote": "2026-10-31",
+        "value": "2026-10-31"
+      },
+      {
+        "confidence": 0.93,
+        "field": "loss_periods[3].line",
+        "page": 1,
+        "quote": "AUTO",
+        "value": "commercial_auto"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[3].period_start",
+        "page": 1,
+        "quote": "2023-02-01",
+        "value": "2023-02-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[3].period_end",
+        "page": 1,
+        "quote": "2024-02-01",
+        "value": "2024-02-01"
+      },
+      {
+        "confidence": 0.85,
+        "field": "loss_periods[3].carrier",
+        "page": 1,
+        "quote": "Greyfriars Indemnity",
+        "value": "Greyfriars Indemnity"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[3].valuation_date",
+        "page": 1,
+        "quote": "2026-10-31",
+        "value": "2026-10-31"
+      },
+      {
+        "confidence": 0.93,
+        "field": "loss_periods[4].line",
+        "page": 1,
+        "quote": "GL",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[4].period_start",
+        "page": 1,
+        "quote": "2024-02-01",
+        "value": "2024-02-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[4].period_end",
+        "page": 1,
+        "quote": "2025-02-01",
+        "value": "2025-02-01"
+      },
+      {
+        "confidence": 0.85,
+        "field": "loss_periods[4].carrier",
+        "page": 1,
+        "quote": "Greyfriars Indemnity",
+        "value": "Greyfriars Indemnity"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[4].valuation_date",
+        "page": 1,
+        "quote": "2026-10-31",
+        "value": "2026-10-31"
+      },
+      {
+        "confidence": 0.93,
+        "field": "loss_periods[5].line",
+        "page": 1,
+        "quote": "AUTO",
+        "value": "commercial_auto"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[5].period_start",
+        "page": 1,
+        "quote": "2024-02-01",
+        "value": "2024-02-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[5].period_end",
+        "page": 1,
+        "quote": "2025-02-01",
+        "value": "2025-02-01"
+      },
+      {
+        "confidence": 0.85,
+        "field": "loss_periods[5].carrier",
+        "page": 1,
+        "quote": "Greyfriars Indemnity",
+        "value": "Greyfriars Indemnity"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[5].valuation_date",
+        "page": 1,
+        "quote": "2026-10-31",
+        "value": "2026-10-31"
+      },
+      {
+        "confidence": 0.93,
+        "field": "loss_periods[6].line",
+        "page": 1,
+        "quote": "GL",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[6].period_start",
+        "page": 1,
+        "quote": "2025-02-01",
+        "value": "2025-02-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[6].period_end",
+        "page": 1,
+        "quote": "2026-02-01",
+        "value": "2026-02-01"
+      },
+      {
+        "confidence": 0.85,
+        "field": "loss_periods[6].carrier",
+        "page": 1,
+        "quote": "Greyfriars Indemnity",
+        "value": "Greyfriars Indemnity"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[6].valuation_date",
+        "page": 1,
+        "quote": "2026-10-31",
+        "value": "2026-10-31"
+      },
+      {
+        "confidence": 0.93,
+        "field": "loss_periods[7].line",
+        "page": 1,
+        "quote": "AUTO",
+        "value": "commercial_auto"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[7].period_start",
+        "page": 1,
+        "quote": "2025-02-01",
+        "value": "2025-02-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[7].period_end",
+        "page": 1,
+        "quote": "2026-02-01",
+        "value": "2026-02-01"
+      },
+      {
+        "confidence": 0.85,
+        "field": "loss_periods[7].carrier",
+        "page": 1,
+        "quote": "Greyfriars Indemnity",
+        "value": "Greyfriars Indemnity"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[7].valuation_date",
+        "page": 1,
+        "quote": "2026-10-31",
+        "value": "2026-10-31"
+      },
+      {
+        "confidence": 0.93,
+        "field": "loss_periods[8].line",
+        "page": 1,
+        "quote": "GL",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[8].period_start",
+        "page": 1,
+        "quote": "2026-02-01",
+        "value": "2026-02-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[8].period_end",
+        "page": 1,
+        "quote": "2027-02-01",
+        "value": "2027-02-01"
+      },
+      {
+        "confidence": 0.85,
+        "field": "loss_periods[8].carrier",
+        "page": 1,
+        "quote": "Greyfriars Indemnity",
+        "value": "Greyfriars Indemnity"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[8].valuation_date",
+        "page": 1,
+        "quote": "2026-10-31",
+        "value": "2026-10-31"
+      },
+      {
+        "confidence": 0.93,
+        "field": "loss_periods[9].line",
+        "page": 1,
+        "quote": "AUTO",
+        "value": "commercial_auto"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[9].period_start",
+        "page": 1,
+        "quote": "2026-02-01",
+        "value": "2026-02-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[9].period_end",
+        "page": 1,
+        "quote": "2027-02-01",
+        "value": "2027-02-01"
+      },
+      {
+        "confidence": 0.85,
+        "field": "loss_periods[9].carrier",
+        "page": 1,
+        "quote": "Greyfriars Indemnity",
+        "value": "Greyfriars Indemnity"
+      },
+      {
+        "confidence": 0.95,
+        "field": "loss_periods[9].valuation_date",
+        "page": 1,
+        "quote": "2026-10-31",
+        "value": "2026-10-31"
+      },
+      {
+        "confidence": 0.9,
+        "field": "exposure_periods[0].line",
+        "page": 1,
+        "quote": "GL",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.93,
+        "field": "exposure_periods[0].measure",
+        "page": 1,
+        "quote": "Gross sales",
+        "value": "sales"
+      },
+      {
+        "confidence": 0.92,
+        "field": "exposure_periods[0].period_start",
+        "page": 1,
+        "quote": "2022-02-01",
+        "value": "2022-02-01"
+      },
+      {
+        "confidence": 0.92,
+        "field": "exposure_periods[0].period_end",
+        "page": 1,
+        "quote": "2023-02-01",
+        "value": "2023-02-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[0].amount",
+        "page": 1,
+        "quote": "$8,657,000",
+        "value": "8657000"
+      },
+      {
+        "confidence": 0.93,
+        "field": "exposure_periods[0].kind",
+        "page": 1,
+        "quote": "AUDITED",
+        "value": "audited"
+      },
+      {
+        "confidence": 0.9,
+        "field": "exposure_periods[1].line",
+        "page": 1,
+        "quote": "GL",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.93,
+        "field": "exposure_periods[1].measure",
+        "page": 1,
+        "quote": "Gross sales",
+        "value": "sales"
+      },
+      {
+        "confidence": 0.92,
+        "field": "exposure_periods[1].period_start",
+        "page": 1,
+        "quote": "2023-02-01",
+        "value": "2023-02-01"
+      },
+      {
+        "confidence": 0.92,
+        "field": "exposure_periods[1].period_end",
+        "page": 1,
+        "quote": "2024-02-01",
+        "value": "2024-02-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[1].amount",
+        "page": 1,
+        "quote": "$9,504,000",
+        "value": "9504000"
+      },
+      {
+        "confidence": 0.9,
+        "field": "exposure_periods[1].kind",
+        "page": 1,
+        "quote": "NOT STATED",
+        "value": "not_stated"
+      },
+      {
+        "confidence": 0.9,
+        "field": "exposure_periods[2].line",
+        "page": 1,
+        "quote": "GL",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.93,
+        "field": "exposure_periods[2].measure",
+        "page": 1,
+        "quote": "Gross sales",
+        "value": "sales"
+      },
+      {
+        "confidence": 0.92,
+        "field": "exposure_periods[2].period_start",
+        "page": 1,
+        "quote": "2024-02-01",
+        "value": "2024-02-01"
+      },
+      {
+        "confidence": 0.92,
+        "field": "exposure_periods[2].period_end",
+        "page": 1,
+        "quote": "2025-02-01",
+        "value": "2025-02-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[2].amount",
+        "page": 1,
+        "quote": "$10,364,000",
+        "value": "10364000"
+      },
+      {
+        "confidence": 0.93,
+        "field": "exposure_periods[2].kind",
+        "page": 1,
+        "quote": "AUDITED",
+        "value": "audited"
+      },
+      {
+        "confidence": 0.9,
+        "field": "exposure_periods[3].line",
+        "page": 1,
+        "quote": "AUTO",
+        "value": "commercial_auto"
+      },
+      {
+        "confidence": 0.93,
+        "field": "exposure_periods[3].measure",
+        "page": 1,
+        "quote": "Power units",
+        "value": "power_units"
+      },
+      {
+        "confidence": 0.92,
+        "field": "exposure_periods[3].period_start",
+        "page": 1,
+        "quote": "2024-02-01",
+        "value": "2024-02-01"
+      },
+      {
+        "confidence": 0.92,
+        "field": "exposure_periods[3].period_end",
+        "page": 1,
+        "quote": "2025-02-01",
+        "value": "2025-02-01"
+      },
+      {
+        "confidence": 0.92,
+        "field": "exposure_periods[3].amount",
+        "page": 1,
+        "quote": "11",
+        "value": "11"
+      },
+      {
+        "confidence": 0.93,
+        "field": "exposure_periods[3].kind",
+        "page": 1,
+        "quote": "ESTIMATED",
+        "value": "estimated"
+      },
+      {
+        "confidence": 0.9,
+        "field": "exposure_periods[4].line",
+        "page": 1,
+        "quote": "GL",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.93,
+        "field": "exposure_periods[4].measure",
+        "page": 1,
+        "quote": "Gross sales",
+        "value": "sales"
+      },
+      {
+        "confidence": 0.92,
+        "field": "exposure_periods[4].period_start",
+        "page": 1,
+        "quote": "2025-02-01",
+        "value": "2025-02-01"
+      },
+      {
+        "confidence": 0.92,
+        "field": "exposure_periods[4].period_end",
+        "page": 1,
+        "quote": "2026-02-01",
+        "value": "2026-02-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[4].amount",
+        "page": 1,
+        "quote": "$11,088,000",
+        "value": "11088000"
+      },
+      {
+        "confidence": 0.93,
+        "field": "exposure_periods[4].kind",
+        "page": 1,
+        "quote": "AUDITED",
+        "value": "audited"
+      },
+      {
+        "confidence": 0.9,
+        "field": "exposure_periods[5].line",
+        "page": 1,
+        "quote": "AUTO",
+        "value": "commercial_auto"
+      },
+      {
+        "confidence": 0.93,
+        "field": "exposure_periods[5].measure",
+        "page": 1,
+        "quote": "Power units",
+        "value": "power_units"
+      },
+      {
+        "confidence": 0.92,
+        "field": "exposure_periods[5].period_start",
+        "page": 1,
+        "quote": "2025-02-01",
+        "value": "2025-02-01"
+      },
+      {
+        "confidence": 0.92,
+        "field": "exposure_periods[5].period_end",
+        "page": 1,
+        "quote": "2026-02-01",
+        "value": "2026-02-01"
+      },
+      {
+        "confidence": 0.92,
+        "field": "exposure_periods[5].amount",
+        "page": 1,
+        "quote": "12",
+        "value": "12"
+      },
+      {
+        "confidence": 0.9,
+        "field": "exposure_periods[5].kind",
+        "page": 1,
+        "quote": "NOT STATED",
+        "value": "not_stated"
+      },
+      {
+        "confidence": 0.85,
+        "field": "exposure_periods[6].line",
+        "page": 1,
+        "quote": "AUTO",
+        "value": "commercial_auto"
+      },
+      {
+        "confidence": 0.88,
+        "field": "exposure_periods[6].measure",
+        "page": 1,
+        "quote": "Power units",
+        "value": "power_units"
+      },
+      {
+        "confidence": 0.85,
+        "field": "exposure_periods[6].period_start",
+        "page": 1,
+        "quote": "2026-02-01",
+        "value": "2026-02-01"
+      },
+      {
+        "confidence": 0.85,
+        "field": "exposure_periods[6].period_end",
+        "page": 1,
+        "quote": "2027-02-01",
+        "value": "2027-02-01"
+      },
+      {
+        "confidence": 0.85,
+        "field": "exposure_periods[6].amount",
+        "page": 1,
+        "quote": "11",
+        "value": "11"
+      },
+      {
+        "confidence": 0.85,
+        "field": "exposure_periods[6].kind",
+        "page": 1,
+        "quote": "ESTIMATED",
+        "value": "estimated"
+      },
+      {
+        "confidence": 0.97,
+        "field": "claims[0].claim_number",
+        "page": 1,
+        "quote": "GRE-26-81110",
+        "value": "GRE-26-81110"
+      },
+      {
+        "confidence": 0.95,
+        "field": "claims[0].policy_period_start",
+        "page": 1,
+        "quote": "2026-02-01",
+        "value": "2026-02-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "claims[0].policy_period_end",
+        "page": 1,
+        "quote": "2027-02-01",
+        "value": "2027-02-01"
+      },
+      {
+        "confidence": 0.96,
+        "field": "claims[0].date_of_loss",
+        "page": 1,
+        "quote": "2026-03-27",
+        "value": "2026-03-27"
+      },
+      {
+        "confidence": 0.95,
+        "field": "claims[0].date_reported",
+        "page": 1,
+        "quote": "2026-04-28",
+        "value": "2026-04-28"
+      },
+      {
+        "confidence": 0.94,
+        "field": "claims[0].line",
+        "page": 1,
+        "quote": "GL",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.97,
+        "field": "claims[0].status",
+        "page": 1,
+        "quote": "OPEN",
+        "value": "open"
+      },
+      {
+        "confidence": 0.95,
+        "field": "claims[0].paid",
+        "page": 1,
+        "quote": "$3,700",
+        "value": "3700"
+      },
+      {
+        "confidence": 0.95,
+        "field": "claims[0].reserved",
+        "page": 1,
+        "quote": "$5,500",
+        "value": "5500"
+      },
+      {
+        "confidence": 0.96,
+        "field": "claims[0].description",
+        "page": 1,
+        "quote": "Alleged defective ladder sold",
+        "value": "Alleged defective ladder sold"
+      }
+    ]
+  },
+  "model": "claude-opus-5-5",
+  "prompt_version": "loss-run-3",
+  "task": "extract.loss_run",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 1816,
+    "input_tokens": 2515,
+    "output_tokens": 5868
+  }
+}
