@@ -42,7 +42,7 @@ Counts by outcome over time, test runs against past submissions, comparing two v
 | `api/app/seed/rules.py` | Its seed step; one line in `STEPS` |
 | `api/tests/access/rows_config.py`, `api/tests/test_rules*.py`, `api/tests/test_approval.py` | Its tests |
 | `web/src/lib/api/config.ts` | Its calls |
-| `web/src/pages/cuo/index.tsx`, `web/src/pages/cuo/rules.tsx`, `web/src/pages/cuo/fields.tsx` | The CUO view shell and this lane's panels |
+| `web/src/pages/cuo/index.tsx`, `web/src/pages/cuo/rules/`, `web/src/pages/cuo/fields.tsx` | The CUO view shell and this lane's panels |
 | `web/src/pages/Approvals.tsx` | What waits for approval |
 
 Uses, does not change: `app/rules/catalogue.py`, `app/rules/industry.py`, `app/enums.py`, `app/schemas.py`, `app/auth/permissions.py`, the models and migrations.

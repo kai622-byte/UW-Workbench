@@ -32,7 +32,7 @@ A flag that changes a stage or declines (never); points a model sets (never: the
 
 ## Files
 
-Owns what `m2b-rules` and `m2h-appetite-upload` owned (`api/app/rules/`, `api/app/approval.py`, `api/app/guide/`, their routers, tests and access rows, `web/src/pages/cuo/rules.tsx`, `guide.tsx`, `walkthrough.tsx`, `chat.tsx`, `web/src/pages/Approvals.tsx`), and adds `api/app/guide/playbook.py`, `api/app/guide/spotting.py`, `api/app/workflow/playbook.py` (`confirm_flag`, `dismiss_flag`; one line in `STAGE_FILES`), `web/src/pages/cuo/playbook.tsx` (one line in `CUO_PANELS`), `web/src/pages/submission/flags.tsx` (a part the Triage topic shows through one line in `web/src/pages/submission/triage.tsx`, agreed with `m5c-triage`), `evals/uw_evals/playbook.py`.
+Owns what `m2b-rules` and `m2h-appetite-upload` owned (`api/app/rules/`, `api/app/approval.py`, `api/app/guide/`, their routers, tests and access rows, `web/src/pages/cuo/rules/`, `guide.tsx`, `walkthrough.tsx`, `chat.tsx`, `web/src/pages/Approvals.tsx`), and adds `api/app/guide/playbook.py`, `api/app/guide/spotting.py`, `api/app/workflow/playbook.py` (`confirm_flag`, `dismiss_flag`; one line in `STAGE_FILES`), `web/src/pages/cuo/playbook.tsx` (one line in `CUO_PANELS`), `web/src/pages/submission/flags.tsx` (a part the Triage topic shows through one line in `web/src/pages/submission/triage.tsx`, agreed with `m5c-triage`), `evals/uw_evals/playbook.py`.
 
 Uses, does not change: `app/intake/checks.py` (its quote check, called), `app/llm.py` beyond registering its two tasks, `app/triage/`, the models, migrations, enums and permissions.
 
