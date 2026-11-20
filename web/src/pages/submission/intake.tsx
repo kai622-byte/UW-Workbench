@@ -121,7 +121,8 @@ export function DocumentsPanel({ submission }: PanelProps) {
 
 export function ExposuresPanel({ submission }: PanelProps) {
   const s = submission;
-  const rows = s.exposures.filter((exposure) => !exposure.removed_at);
+  // A removed row stays, struck through; it leaves every total (depth contract DP12).
+  const rows = s.exposures;
   if (rows.length === 0) return null;
   // One measure of one line per row; unlike measures are never added (exposure research 6.4).
   return (
@@ -142,7 +143,10 @@ export function ExposuresPanel({ submission }: PanelProps) {
         </TableHeader>
         <TableBody>
           {rows.map((exposure) => (
-            <TableRow key={exposure.id}>
+            <TableRow
+              key={exposure.id}
+              className={exposure.removed_at ? "line-through text-muted-foreground" : undefined}
+            >
               <TableCell>{label(exposure.line)}</TableCell>
               <TableCell className="tabular-nums">{exposure.class_code ?? "-"}</TableCell>
               <TableCell>

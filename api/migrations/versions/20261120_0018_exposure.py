@@ -758,6 +758,22 @@ def downgrade() -> None:
     op.execute(
         "UPDATE fact SET subject_type = 'liability_exposure' WHERE subject_type = 'exposure'"
     )
+    # The records that go, and their facts: a fact names its record by id alone.
+    op.execute(
+        "DELETE FROM fact WHERE subject_type IN ('exposure_period', 'vehicle', 'underlying_policy')"
+    )
+    op.execute(
+        "DELETE FROM fact WHERE subject_type = 'liability_exposure' AND (field IN"
+        " ('line', 'state', 'location_number', 'unit_label') OR subject_id IN (SELECT id FROM"
+        " exposure WHERE line <> 'general_liability' OR measure NOT IN ('payroll', 'sales',"
+        " 'area') OR amount IS NULL OR class_code IS NULL))"
+    )
+    op.execute(
+        "DELETE FROM fact WHERE (subject_type = 'building' AND field = 'roof_year')"
+        " OR (subject_type = 'loss_period' AND field = 'valuation_date')"
+        " OR (subject_type = 'vehicle_group' AND field IN"
+        " ('unit', 'business_use', 'garaging_state', 'total_value'))"
+    )
     # Rows of other lines, or with measures the old record did not have, cannot go back.
     op.execute(
         "DELETE FROM exposure WHERE line <> 'general_liability'"

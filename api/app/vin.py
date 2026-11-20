@@ -42,7 +42,7 @@ def is_well_formed(vin: str) -> bool:
 def model_year(vin: str, not_after: int) -> int | None:
     """The model year the tenth character gives, or None when the number is not well
     formed. Where the character allows two years, the later one that is not after
-    `not_after` (the effective date's year, plus one for next year's models)."""
+    `not_after` (the effective date's year, exposure research 6.2)."""
     vin = normalise(vin)
     if not is_well_formed(vin) or vin[9] not in _YEAR_CODES:
         return None

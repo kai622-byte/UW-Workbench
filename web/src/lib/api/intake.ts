@@ -4,7 +4,9 @@ import { download, post, request } from "./client";
 import type { FactCounts, Finding, Line, Stage } from "./submission";
 
 export type DocumentType =
-  | "broker_email" | "application" | "statement_of_values" | "loss_run" | "other" | "unknown"; // prettier-ignore
+  | "broker_email" | "application" | "statement_of_values" | "loss_run"
+  | "named_insured_schedule" | "vehicle_schedule" | "broker_of_record_letter" | "other"
+  | "unknown"; // prettier-ignore
 export interface ExtractionRun {
   id: string;
   slot: "submission_documents" | "loss_runs";

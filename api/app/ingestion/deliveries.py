@@ -274,8 +274,12 @@ def _lines(payload: DeliveryIn) -> list[str]:
     for item in payload.values:
         if item.path.startswith("coverage."):
             found.add(item.path.split(".")[1])
-        elif item.path.startswith("vehicles["):
+        elif item.path.startswith(("vehicles[", "vehicle_list[")):
             found.add(Line.COMMERCIAL_AUTO.value)
+        elif item.path.startswith("underlying["):
+            found.add(Line.EXCESS.value)
+        # An exposure's line is not a line asked for: the general liability under an excess
+        # is measured, not requested (exposure research 6.2).
         elif item.path.startswith("buildings["):
             found.add(Line.PROPERTY.value)
     return [line.value for line in Line if line.value in found]

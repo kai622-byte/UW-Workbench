@@ -25,7 +25,15 @@ import { attentionMark, findingMark, runMark } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
 type Filter = "all" | "attention" | "document";
-const DOCUMENT_TYPES: DocumentType[] = ["application", "statement_of_values", "loss_run", "other"];
+const DOCUMENT_TYPES: DocumentType[] = [
+  "application",
+  "statement_of_values",
+  "loss_run",
+  "named_insured_schedule",
+  "vehicle_schedule",
+  "broker_of_record_letter",
+  "other",
+];
 
 const needsAttention = (fact: Fact) =>
   fact.status === "proposed" &&

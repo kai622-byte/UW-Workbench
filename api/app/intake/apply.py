@@ -740,7 +740,7 @@ def _vehicle_list(w: _Writer, values: list[CheckedValue]) -> None:
             db.flush()
         # The fact keeps the number as read; the record holds it without spaces or dashes.
         w.write(vehicle, "vehicle", None, "vin", item["vin"])
-        from_vin = vin.model_year(number, effective.year + 1)
+        from_vin = vin.model_year(number, effective.year)
         if from_vin is None:
             w.result.findings.append(
                 Finding(

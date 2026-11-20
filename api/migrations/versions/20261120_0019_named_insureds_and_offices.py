@@ -297,6 +297,12 @@ def downgrade() -> None:
     )
     op.drop_index(op.f("ix_named_insured_submission_id"), table_name="named_insured")
     op.drop_index(op.f("ix_named_insured_organisation_id"), table_name="named_insured")
+    # Their facts go with them: a fact names its record by id alone.
+    op.execute("DELETE FROM fact WHERE subject_type = 'named_insured'")
+    op.execute(
+        "DELETE FROM fact WHERE subject_type = 'submission'"
+        " AND field IN ('broker.office', 'broker.retailer')"
+    )
     op.drop_table("named_insured")
     op.drop_index(op.f("ix_broker_office_organisation_id"), table_name="broker_office")
     op.drop_index(op.f("ix_broker_office_broker_id"), table_name="broker_office")

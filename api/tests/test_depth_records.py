@@ -795,3 +795,9 @@ def test_trucks_and_trailers_of_the_same_size_stay_two_groups(db: Session) -> No
     ]
     assert measures.power_units(submission).value == 4
     assert measures.trailers(submission).value == 6
+
+
+def test_a_numbers_model_year_is_never_after_the_effective_year() -> None:
+    number = _make_vin("0ZXCUTOF", "V")  # V: 1997 or 2027
+    assert vin.model_year(number, 2026) == 1997
+    assert vin.model_year(number, 2027) == 2027
