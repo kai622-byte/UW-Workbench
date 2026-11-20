@@ -755,7 +755,7 @@ def test_a_factor_row_has_one_shape_for_its_kind(db: Session) -> None:
     )
     db.add(load)
     db.flush()
-    bad = [
+    bad: list[dict[str, Any]] = [
         {"kind": "loss_trend"},  # no rate
         {"kind": "loss_trend", "annual_rate": Decimal("0.05"), "factor": Decimal(1)},
         {"kind": "exposure_trend", "annual_rate": Decimal("0.03")},  # no measure
