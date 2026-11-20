@@ -31,5 +31,5 @@ fi
 # again when the synthetic world or the summary prompt changed. Needs TEST_DATABASE_URL.
 if [[ "${RECORD_SUMMARIES:-false}" == "true" ]]; then
   (cd api && ANTHROPIC_API_KEY="$key" SUMMARY_RECORD=1 \
-    uv run pytest -q tests/test_summary.py -k recorded_summary)
+    uv run pytest -q -p no:cacheprovider tests/test_summary.py -k recorded_summary >&2)
 fi
