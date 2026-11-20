@@ -194,8 +194,13 @@ def matches(rule: AssignmentRule, submission: Submission, factors: dict[str, Any
     return True
 
 
+def team_key(rule: AssignmentRule) -> str:
+    """The team, whatever rule names it: saving the list again keeps its turn."""
+    return ",".join(sorted(rule.team or []))
+
+
 def _turns_taken(db: Session, rule: AssignmentRule) -> int:
-    """How many submissions this rule has assigned, so a team is taken in turn."""
+    """How many submissions rules have assigned to this team, so it is taken in turn."""
     return int(
         db.scalar(
             select(func.count())
@@ -203,7 +208,7 @@ def _turns_taken(db: Session, rule: AssignmentRule) -> int:
             .where(
                 ActivityEvent.organisation_id == rule.organisation_id,
                 ActivityEvent.action == ASSIGNED,
-                ActivityEvent.details["rule_id"].astext == str(rule.id),
+                ActivityEvent.details["team"].astext == team_key(rule),
             )
         )
         or 0
@@ -228,6 +233,8 @@ def assign_by_rules(
         return None
     org = submission.organisation_id
     active = {u.id: u for u in underwriters(db, org)}
+    # One assignment at a time per organisation, so two triages cannot take the same turn.
+    db.execute(select(func.pg_advisory_xact_lock(func.hashtext(f"assignment:{org}"))))
     for rule in rules(db, org):
         if not rule.active or not matches(rule, submission, factors):
             continue
@@ -251,6 +258,7 @@ def assign_by_rules(
                 "rule_id": str(rule.id),
                 "rule_ordinal": rule.ordinal,
                 "rule": describe(db, rule),
+                "team": team_key(rule) if rule.team else None,
             },
         )
         db.flush()

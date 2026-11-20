@@ -285,7 +285,11 @@ def filter_options(db: Session, user: User) -> QueueFilters:
                 select(BrokerOffice)
                 .where(
                     BrokerOffice.organisation_id == user.organisation_id,
-                    BrokerOffice.id.in_(select(Submission.office_id)),
+                    BrokerOffice.id.in_(
+                        select(filters.office_of_submission()).where(
+                            Submission.organisation_id == user.organisation_id
+                        )
+                    ),
                 )
                 .order_by(BrokerOffice.name)
             )

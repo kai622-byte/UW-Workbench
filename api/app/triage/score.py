@@ -705,6 +705,9 @@ def _model_part(
             reads[name] = bm.Read(None, "no quotes in the book to compare with")
             continue
         mine = counts.get(key, hr.Counts(0, 0))
+        if mine.quotes + k <= 0:
+            reads[name] = bm.Read(None, "no quotes to work a ratio from")
+            continue
         adjusted = (Decimal(mine.binds) + k * book.ratio) / (Decimal(mine.quotes) + k)
         points = ((adjusted - book.ratio) * 100).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         reads[name] = bm.Read(
@@ -728,9 +731,11 @@ def _model_part(
     )
     reads["is_renewal"] = bm.Read("yes" if submission.is_renewal else "no")
     reads["line_count"] = bm.Read(len(lines))
-    kind = submission.broker.kind if submission.broker else None
-    reads["broker_kind"] = bm.Read(
-        str(kind) if kind else BrokerKind.RETAILER.value  # the contract's default
+    # A broker record's kind defaults to retailer (depth contract 4.1); no broker is missing.
+    reads["broker_kind"] = (
+        bm.Read(str(submission.broker.kind or BrokerKind.RETAILER.value))
+        if submission.broker
+        else bm.Read(None, "no broker")
     )
     if isinstance(industry, str):
         reads["industry_segment"] = bm.Read(None, MISSING_WORDS[industry])  # type: ignore[index]
@@ -907,8 +912,8 @@ def _playbook_flags(
         return by_passage[key]
 
     for result in sorted(playbook.results, key=lambda r: rules[r.rule_id].ordinal):
-        rule = rules.get(result.rule_id)
-        if rule is None or RuleOutcome(rule.outcome) != RuleOutcome.FLAG:
+        rule = rules[result.rule_id]
+        if RuleOutcome(rule.outcome) != RuleOutcome.FLAG:
             continue
         if RuleResultKind(result.result) != RuleResultKind.FIRED:
             continue
@@ -1096,7 +1101,7 @@ def _reasons(
                     }
                 )
     for flag in playbook_flags:
-        if not flag["counted"] and not flag["also"]:
+        if not flag["counted"]:
             continue
         hurts.append(
             {

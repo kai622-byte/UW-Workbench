@@ -75,8 +75,15 @@ def _rescore(db: Session, submission: Submission, user: User) -> None:
     run.rerun_kept(db, submission, user)
 
 
+def _lock(db: Session, submission: Submission) -> None:
+    """Hold the submission, so two drops at once cannot both pass "not the last line"."""
+    db.execute(select(Submission.id).where(Submission.id == submission.id).with_for_update())
+    db.refresh(submission)
+
+
 def drop(db: Session, submission: Submission, user: User, line: str, reason: str | None) -> None:
     """Drop `line` with a reason, then score again under the versions triaged under."""
+    _lock(db, submission)
     text = (reason or "").strip()
     if not text:
         raise Refused("A reason is required")
@@ -115,6 +122,7 @@ def drop(db: Session, submission: Submission, user: User, line: str, reason: str
 
 def restore(db: Session, submission: Submission, user: User, line: str) -> None:
     """Bring a dropped line back, then score again."""
+    _lock(db, submission)
     value = _line(submission, line)
     if value not in submission.dropped:
         raise Refused(f"{_label(value)} is not dropped")

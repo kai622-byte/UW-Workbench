@@ -7,7 +7,7 @@ from collections.abc import Callable
 from typing import Any
 
 from app import decisions
-from app.enums import DecisionKind, RoleKey, ScoreState, Stage
+from app.enums import DecisionKind, Line, RoleKey, ScoreState, Stage
 from app.models import (
     ActivityEvent,
     AssignmentRule,
@@ -333,3 +333,70 @@ def test_moving_stage_does_not_assign(db: Session, person: Callable[[RoleKey], U
     before = submission.assigned_underwriter_id
     moves.move_stage(db, submission, Stage.IN_REVIEW, user=person(RoleKey.UNDERWRITER))
     assert submission.assigned_underwriter_id == before
+
+
+def test_a_rule_names_only_active_underwriters_of_the_organisation(
+    client: TestClient, sign_in: SignIn
+) -> None:
+    headers = sign_in("constance")
+    me = client.get("/api/me", headers=headers).json()["id"]
+    refused = client.put(
+        "/api/triage/assignment-rules",
+        headers=headers,
+        json={"rules": [{"assign_to_user_id": me}]},
+    )
+    assert refused.status_code == 422 and "active underwriter" in refused.json()["detail"]
+    stranger = "00000000-0000-0000-0000-000000000001"
+    refused = client.put(
+        "/api/triage/assignment-rules",
+        headers=headers,
+        json={"rules": [{"team": [stranger]}]},
+    )
+    assert refused.status_code == 422
+    refused = client.put(
+        "/api/triage/assignment-rules",
+        headers=headers,
+        json={"rules": [{"state": "T1", "assign_to_user_id": me}]},
+    )
+    assert refused.status_code == 422
+
+
+def test_a_team_is_taken_in_turn_and_keeps_its_turn_when_the_list_is_saved(
+    db: Session, person: Callable[[RoleKey], User]
+) -> None:
+    manager = person(RoleKey.UNDERWRITING_MANAGER)
+    a, b = underwriters(db, manager.organisation_id)[:2]
+    submissions = db.scalars(
+        select(Submission)
+        .join(Score, (Score.submission_id == Submission.id) & Score.is_current.is_(True))
+        .where(Submission.stage == Stage.TRIAGED)
+        .order_by(Submission.reference)
+    ).all()[:3]
+    assignment.replace(db, manager, [assignment.RuleIn(team=[a.id, b.id])])
+    given = []
+    for n, submission in enumerate(submissions):
+        if n == 2:  # saving the list again keeps the team's turn
+            assignment.replace(db, manager, [assignment.RuleIn(team=[a.id, b.id], state=None)])
+        _cleared(db, submission)
+        run.triage(db, submission)
+        given.append(submission.assigned_underwriter_id)
+    assert given[0] != given[1] and given[2] == given[0]
+
+
+def test_a_line_is_refused_when_it_cannot_be_dropped_or_restored(
+    client: TestClient, sign_in: SignIn, db: Session
+) -> None:
+    submission = _triaged(db, lines=3)
+    headers = sign_in("priya")
+    line = submission.lines[0]
+    path = f"/api/submissions/{submission.id}/triage"
+    assert (
+        client.post(f"{path}/restore-line", headers=headers, json={"line": line}).status_code == 409
+    )
+    other = next((x.value for x in Line if x.value not in submission.lines), None)
+    if other is not None:
+        assert _drop(client, headers, submission, line=other, reason="x").status_code == 409
+    assert _drop(client, headers, submission, line="nonsense", reason="x").status_code == 409
+    assert _drop(client, headers, submission, line=line, reason="x").status_code == 200
+    db.expire_all()
+    assert _drop(client, headers, submission, line=line, reason="x").status_code == 409

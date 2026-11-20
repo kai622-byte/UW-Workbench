@@ -16,7 +16,7 @@ import logging
 import uuid
 from collections import Counter
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Annotated, Any
 
@@ -202,6 +202,25 @@ def work_out(
     )
 
 
+def _ids(versions: Versions) -> tuple[Any, ...]:
+    return (
+        versions.appetite.id,
+        versions.settings.version_id,
+        versions.playbook.id if versions.playbook else None,
+        versions.bind_model[0].id if versions.bind_model else None,
+    )
+
+
+# A replay still running after this long was stopped (a restart): it is shown as failed.
+STALE_AFTER = timedelta(hours=1)
+
+
+def shown_status(run: ReplayRun) -> str:
+    if run.status == ReplayStatus.RUNNING and datetime.now(UTC) - run.ran_at > STALE_AFTER:
+        return ReplayStatus.FAILED.value
+    return str(run.status)
+
+
 def _summary(state: Any, value: Any, tier: Any) -> dict[str, Any]:
     return {
         "state": str(state),
@@ -285,6 +304,8 @@ def execute(db: Session, run: ReplayRun) -> ReplayRun:
     chosen = chosen_versions(db, org, run.versions)
     baseline = current_versions(db, org)
     today = clock.today(db, org)
+    # The weekly replay of today's own versions: one working out serves both sides.
+    same = _ids(chosen) == _ids(baseline)
     rows: list[dict[str, Any]] = []
     for submission in _scope(db, org, ReplayScope(run.scope)):
         as_of = today if run.scope == ReplayScope.OPEN_BOOK else submission.received_at.date()
@@ -294,7 +315,7 @@ def execute(db: Session, run: ReplayRun) -> ReplayRun:
             continue
         before = work_out(db, submission, baseline, as_of)
         current = _summary(before.state, before.value, before.tier)
-        replayed = work_out(db, submission, chosen, as_of)
+        replayed = before if same else work_out(db, submission, chosen, as_of)
         rows.append(
             {
                 "id": str(submission.id),

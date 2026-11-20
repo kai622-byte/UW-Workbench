@@ -864,7 +864,7 @@ def replay_run_out(db: Session, run: ReplayRun) -> ReplayRunOut:
     return ReplayRunOut(
         id=run.id,
         scope=str(run.scope),
-        status=str(run.status),
+        status=replays.shown_status(run),
         ran_at=run.ran_at,
         requested_by=user_summary(db, run.requested_by_user_id, org),
         versions=[_replay_version(v) for v in versions if v is not None],

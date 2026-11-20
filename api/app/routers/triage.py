@@ -412,6 +412,11 @@ async def post_to_assistant(
     version = assistant.current_draft(db, user.organisation_id)
     if version is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Start a conversation first")
+    if len(files or []) > assistant.MAX_FILES:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            f"At most {assistant.MAX_FILES} files with one message",
+        )
     read = [(f.filename or "file", await f.read(assistant.MAX_FILE_BYTES + 1)) for f in files or []]
     try:
         message = assistant.post(db, user, version, text, read)

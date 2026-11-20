@@ -277,8 +277,8 @@ def parse(raw: bytes) -> dict[str, Any]:
             months, k = window["window_months"], window["k"]
             if not isinstance(months, int) or isinstance(months, bool) or not 1 <= months <= 60:
                 faults.append("hit_ratio.window_months must be 1 to 60")
-            if not _number(k) or k < 0:
-                faults.append("hit_ratio.k must be 0 or more")
+            if not _number(k) or k <= 0:
+                faults.append("hit_ratio.k must be more than 0")
     if faults:
         raise ModelRefused(faults)
     return data
@@ -485,7 +485,9 @@ def score(
                 {"name": "book", "label": "The book", "why": "no quotes to compare with"}
             )
         return {**head, "evaluated": False, "inputs": inputs, "missing": missing}
-    p = Decimal(1 / (1 + math.exp(-eta))).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+    # A stable logistic: exp() of a large positive number would overflow.
+    logistic = 1 / (1 + math.exp(-eta)) if eta >= 0 else math.exp(eta) / (1 + math.exp(eta))
+    p = Decimal(logistic).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
     from app.triage import settings as score_settings
 
     s = score_settings

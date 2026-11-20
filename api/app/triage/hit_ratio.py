@@ -78,11 +78,8 @@ def window(as_of: date, months: int | None = None) -> tuple[date, date]:
     return start, as_of
 
 
-# What a record can be grouped by: the broker (section 9b, what the score reads), the
-# broker's office and the industry type (m5c-triage, shown with their own counts).
-GROUPS = ("broker", "office", "industry_type")
-
-
+# A record is grouped by the broker (section 9b, what the score reads), the broker's
+# office or the industry type (m5c-triage, shown with their own counts).
 def _key(organisation_id: uuid.UUID, by: str, version_id: uuid.UUID | None):  # type: ignore[no-untyped-def]
     if by == "broker":
         return Submission.broker_id

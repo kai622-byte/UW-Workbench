@@ -209,6 +209,14 @@ def test_the_placeholder_and_the_worked_examples(db: Session) -> None:
     }
     out = bind_model.score(version, model, low, Decimal("0.41"), hr.factor)
     assert out["eta"] == "-1.7100" and out["probability"] == "0.1532" and out["factor"] == "25.00"
+    # A very large or very small log-odds is worked out without overflowing.
+    huge = {**reads, "days_to_effective_date": R(10)}
+    data_far = {**data, "intercept": -900.0}
+    far = bind_model.score(
+        version, BindModel(coefficients=data_far, fitted_on=data["fitted_on"]), huge,
+        Decimal("0.41"), hr.factor,
+    )  # fmt: skip
+    assert far["probability"] == "0.0000" and far["factor"] == "25.00"
     # A missing input: the model is not evaluated, and says what was missing.
     out = bind_model.score(
         version, model, {**reads, "office_hit_ratio_vs_book": R(None, "no office")},
@@ -226,6 +234,7 @@ def test_the_placeholder_and_the_worked_examples(db: Session) -> None:
         (lambda d: d.pop("fitted_on"), "fitted_on"),
         (lambda d: d.pop("hit_ratio"), "hit_ratio"),
         (lambda d: d["inputs"][3]["levels"].update({"maybe": 1}), "not one of"),
+        (lambda d: d["hit_ratio"].update({"k": 0}), "more than 0"),
     ],
 )
 def test_a_model_file_is_refused_with_its_faults(change: Any, fault: str) -> None:
@@ -241,7 +250,13 @@ def test_a_model_scores_only_once_approved(db: Session, person: Person) -> None:
     submission = db.scalars(
         select(Submission)
         .join(Score, (Score.submission_id == Submission.id) & Score.is_current.is_(True))
-        .where(Submission.stage == Stage.TRIAGED, Score.state == ScoreState.SCORED)
+        .where(
+            Submission.stage == Stage.TRIAGED,
+            Score.state == ScoreState.SCORED,
+            # Every input the placeholder reads is there: an office, an effective date.
+            Submission.office_id.is_not(None),
+            Submission.effective_date.is_not(None),
+        )
         .order_by(Submission.reference)
     ).first()
     assert submission is not None
@@ -267,16 +282,14 @@ def test_a_model_scores_only_once_approved(db: Session, person: Person) -> None:
     after = current_score(db, submission)
     assert after is not None
     model = after.factors["likelihood"]["model"]
-    if model["evaluated"]:
-        assert after.bind_model_version_id == version.id
-        factor = Decimal(after.factors["factors"][2]["value"])
-        assert Decimal(25) <= factor <= Decimal(75)
-        assert after.factors["factors"][2]["label"] == "Likelihood model"
-        assert {i["name"] for i in model["inputs"]} == {bind_model.parse(LIKELIHOOD_MODEL.read_bytes())["inputs"][i]["name"] for i in range(6)}  # fmt: skip  # noqa: E501
-        assert "synthetic" in after.factors["likelihood"]["words"]
-    else:
-        assert after.bind_model_version_id is None
-        assert model["missing"] and "could not be evaluated" in after.factors["likelihood"]["words"]
+    assert model["evaluated"], model.get("missing")
+    assert after.bind_model_version_id == version.id
+    factor = Decimal(after.factors["factors"][2]["value"])
+    assert Decimal(25) <= factor <= Decimal(75)
+    assert after.factors["factors"][2]["label"] == "Likelihood model"
+    expected = [i["name"] for i in bind_model.parse(LIKELIHOOD_MODEL.read_bytes())["inputs"]]
+    assert [i["name"] for i in model["inputs"]] == expected
+    assert "synthetic" in after.factors["likelihood"]["words"]
 
 
 # -- replays ----------------------------------------------------------------------------------

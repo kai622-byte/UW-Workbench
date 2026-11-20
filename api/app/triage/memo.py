@@ -94,7 +94,12 @@ def _stale(db: Session, submission: Submission) -> bool:
         return False
     now = {
         (f.subject_type, str(f.subject_id), f.field): f.value
-        for f in db.scalars(select(Fact).where(Fact.submission_id == submission.id))
+        for f in db.scalars(
+            select(Fact).where(
+                Fact.organisation_id == submission.organisation_id,
+                Fact.submission_id == submission.id,
+            )
+        )
     }
     return any(
         now.get((r["subject_type"], r["subject_id"], r["field"])) != r["value"] for r in basis.facts

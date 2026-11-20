@@ -461,7 +461,3 @@ class AssistantOut(BaseModel):
     undecided: int = 0
     can_start: bool
     can_post: bool
-
-
-class AssistantMessageIn(BaseModel):
-    text: str = Field(min_length=1, max_length=8000)

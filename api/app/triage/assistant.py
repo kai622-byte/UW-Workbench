@@ -203,20 +203,23 @@ def post(
         raise Refused("That draft is not the assistant's")
     if len(files) > MAX_FILES:
         raise Refused(f"At most {MAX_FILES} files with one message")
-    kept = []
     for name, data in files:
         lower = name.lower()
         if not (lower.endswith(".pdf") or lower.endswith(TEXT_TYPES)):
             raise Refused(f"{name}: send a PDF or a text file (.txt, .csv, .md)")
         if len(data) > MAX_FILE_BYTES:
             raise Refused(f"{name} is larger than 10 MB")
-        key = f"{version.organisation_id}/assistant/{version.id}/{uuid.uuid4()}/{safe_name(name)}"
-        get_store().put(key, data, "application/pdf" if lower.endswith(".pdf") else "text/plain")
-        kept.append({"name": name, "key": key, "bytes": len(data)})
     try:
         message = chat.post(db, user, version, text, [])
     except (chat.ChatRefused, versions.NotADraft) as exc:
         raise Refused(str(exc)) from None
+    # Written once the message is accepted, so a refused one leaves no file behind.
+    kept = []
+    for name, data in files:
+        key = f"{version.organisation_id}/assistant/{version.id}/{uuid.uuid4()}/{safe_name(name)}"
+        pdf = name.lower().endswith(".pdf")
+        get_store().put(key, data, "application/pdf" if pdf else "text/plain")
+        kept.append({"name": name, "key": key, "bytes": len(data)})
     message.proposed = {"files": kept}
     db.flush()
     return message
@@ -341,6 +344,15 @@ def _parts(db: Session, version: ConfigVersion, message: ConfigMessage) -> list[
 # -- the reply ----------------------------------------------------------------------------
 
 
+def _own_settings(db: Session, version: ConfigVersion) -> set[str]:
+    """The score settings drafts this conversation's replies made."""
+    return {
+        str((m.proposed or {}).get("settings_version_id"))
+        for m in chat.messages(db, version)
+        if (m.proposed or {}).get("settings_version_id")
+    }
+
+
 def _settings(
     db: Session, user: User, version: ConfigVersion, proposed: dict[str, Any] | None
 ) -> dict[str, Any]:
@@ -353,6 +365,12 @@ def _settings(
     if not changes:
         return {}
     waiting = score_settings.draft_version(db, org)
+    if waiting is not None and str(waiting.id) not in _own_settings(db, version):
+        # A person's own draft is theirs: the model's numbers never overwrite it.
+        return {
+            "settings_problem": f"score settings version {waiting.number} is a person's "
+            f"{waiting.status} draft; finish or discard it to see the assistant's numbers"
+        }
     base_version = waiting or current_version(db, org, ConfigKind.SCORE_SETTINGS)
     base = score_settings.settings_of(db, base_version) if base_version else None
     values: dict[str, Any] = (
