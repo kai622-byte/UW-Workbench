@@ -1,0 +1,262 @@
+"""Reviewing extracted values: the facts on a submission as the review screen shows
+them, and a person's confirmation or correction of a value."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, date, datetime
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session, selectinload
+
+from app import activity
+from app import facts as facts_module
+from app.enums import Evidence, ExtractionSlot, FactSource, FactStatus
+from app.extraction import confidence, fields
+from app.models import (
+    Building,
+    ExtractionRun,
+    Fact,
+    Insured,
+    LiabilityExposure,
+    Location,
+    Loss,
+    LossPeriod,
+    Submission,
+    User,
+    VehicleGroup,
+)
+from app.schemas import FactCounts, FactList, FactOut, SlotConfidence
+
+_MODELS: dict[str, type[Any]] = {
+    "insured": Insured,
+    "submission": Submission,
+    "location": Location,
+    "building": Building,
+    "liability_exposure": LiabilityExposure,
+    "loss": Loss,
+    "vehicle_group": VehicleGroup,
+    "loss_period": LossPeriod,
+}
+# The order records are listed in on the review screen.
+_SUBJECT_ORDER = [
+    "insured", "submission", "location", "building", "liability_exposure", "vehicle_group",
+    "loss_period", "loss",
+]  # fmt: skip
+
+
+class _Labels:
+    """Names each record a fact can be about, and sorts facts the way a person reads them."""
+
+    def __init__(self, db: Session, submission: Submission) -> None:
+        self._labels: dict[uuid.UUID, tuple[int, str]] = {
+            submission.insured_id: (0, "Insured"),
+            submission.id: (0, "Submission"),
+        }
+        locations = db.scalars(
+            select(Location)
+            .where(Location.submission_id == submission.id)
+            .options(selectinload(Location.buildings))
+            .order_by(Location.number)
+        ).all()
+        for location in locations:
+            self._labels[location.id] = (location.number, f"Location {location.number}")
+            for building in location.buildings:
+                self._labels[building.id] = (
+                    location.number * 1000 + building.number,
+                    f"Location {location.number}, building {building.number}",
+                )
+        for position, exposure in enumerate(submission.liability_exposures):
+            self._labels[exposure.id] = (position, f"Liability class {exposure.class_code}")
+        claims = sorted(
+            submission.losses, key=lambda c: (c.date_of_loss or date.min, c.claim_number or "")
+        )
+        for position, loss in enumerate(claims):
+            self._labels[loss.id] = (position, f"Claim {loss.claim_number or '(no number)'}")
+
+    def label(self, fact: Fact) -> str:
+        if fact.subject_type == "submission" and fact.field.startswith("requested_coverage."):
+            return "Coverage requested"
+        return self._labels.get(fact.subject_id, (0, fact.subject_type.replace("_", " ")))[1]
+
+    def sort_key(self, fact: Fact) -> tuple[int, int, int, str]:
+        subject = (
+            _SUBJECT_ORDER.index(fact.subject_type) if fact.subject_type in _SUBJECT_ORDER else 99
+        )
+        found = fields.spec_for_fact(fact.subject_type, fact.field)
+        position = found[0].fields.index(found[1]) if found else 999
+        if fact.field.startswith("requested_coverage."):
+            position += 100
+        return (subject, self._labels.get(fact.subject_id, (0, ""))[0], position, fact.field)
+
+
+def _fact_out(fact: Fact, labels: _Labels, reviewers: dict[uuid.UUID, str]) -> FactOut:
+    found = fields.spec_for_fact(fact.subject_type, fact.field)
+    spec = found[1] if found else None
+    return FactOut(
+        id=fact.id,
+        subject_type=fact.subject_type,
+        subject_id=fact.subject_id,
+        subject_label=labels.label(fact),
+        field=fact.field,
+        label=spec.label if spec else fact.field.replace("_", " ").capitalize(),
+        value=fact.value,
+        value_type=spec.type if spec else "text",
+        choices=list(spec.choices) if spec else [],
+        status=fact.status,
+        confidence=fact.confidence,
+        source_type=fact.source_type,
+        document_id=fact.document_id,
+        page=fact.page,
+        cell=fact.cell,
+        quote=fact.quote,
+        provider=fact.provider,
+        provider_version=fact.provider_version,
+        evidence=fact.evidence,
+        flags=fact.flags,
+        original_value=fact.original_value,
+        override_reason=fact.override_reason,
+        reviewed_by=reviewers.get(fact.reviewed_by_user_id) if fact.reviewed_by_user_id else None,
+        reviewed_at=fact.reviewed_at,
+    )
+
+
+def _needs_attention(fact: Fact) -> bool:
+    return fact.status == FactStatus.PROPOSED and (
+        bool(fact.flags)
+        or (fact.source_type == FactSource.DOCUMENT and fact.evidence != Evidence.VERIFIED)
+    )
+
+
+def fact_list(db: Session, submission: Submission) -> FactList:
+    """Every fact on the submission, sorted and labelled for the review screen, with counts."""
+    facts = list(db.scalars(select(Fact).where(Fact.submission_id == submission.id)))
+    labels = _Labels(db, submission)
+    reviewer_ids = {f.reviewed_by_user_id for f in facts if f.reviewed_by_user_id}
+    reviewers: dict[uuid.UUID, str] = {}
+    if reviewer_ids:
+        rows = db.execute(select(User.id, User.name).where(User.id.in_(reviewer_ids))).all()
+        reviewers = {row.id: row.name for row in rows}
+    facts.sort(key=labels.sort_key)
+    counts = FactCounts()
+    for fact in facts:
+        setattr(counts, fact.status.value, getattr(counts, fact.status.value) + 1)
+    return FactList(
+        facts=[_fact_out(f, labels, reviewers) for f in facts],
+        counts=counts,
+        needs_attention=sum(1 for f in facts if _needs_attention(f)),
+        confidence=_confidence_by_slot(db, facts),
+    )
+
+
+def _confidence_by_slot(db: Session, facts: list[Fact]) -> list[SlotConfidence]:
+    """How sure the readings were of the values now on the submission, per slot: as
+    read, whatever a person has since confirmed or overridden."""
+    run_ids = {f.extraction_run_id for f in facts if f.extraction_run_id}
+    if not run_ids:
+        return []
+    rows = db.execute(
+        select(ExtractionRun.id, ExtractionRun.slot).where(ExtractionRun.id.in_(run_ids))
+    )
+    slots: dict[uuid.UUID, ExtractionSlot] = {row.id: row.slot for row in rows}
+    by_slot: dict[ExtractionSlot, list[Decimal]] = {}
+    for fact in facts:
+        if fact.extraction_run_id in slots:
+            by_slot.setdefault(slots[fact.extraction_run_id], []).append(fact.confidence)
+    out = []
+    for slot in ExtractionSlot:
+        if summary := confidence.summarise(by_slot.get(slot, [])):
+            out.append(
+                SlotConfidence(
+                    slot=slot, confidence=summary.average, values=summary.values, low=summary.low
+                )
+            )
+    return out
+
+
+def _set_typed_value(db: Session, fact: Fact, submission: Submission, value: Any) -> None:
+    """Write a corrected value to the record the fact is about."""
+    if fact.subject_type == "submission" and fact.field.startswith("custom."):
+        facts_module.set_custom_value(submission, fact.field, value)
+        return
+    if fact.subject_type == "submission" and fact.field.startswith("requested_coverage."):
+        _, line, name = fact.field.split(".", 2)
+        coverage = {k: dict(v) for k, v in (submission.requested_coverage or {}).items()}
+        coverage.setdefault(line, {})[name] = fields.to_json(value)
+        submission.requested_coverage = coverage
+        return
+    model = _MODELS.get(fact.subject_type)
+    record = db.get(model, fact.subject_id) if model else None
+    if record is not None and hasattr(record, fact.field):
+        setattr(record, fact.field, value)
+
+
+def confirm(db: Session, submission: Submission, user: User, facts: list[Fact]) -> None:
+    """Accept proposed values as they stand, logged as one event."""
+    now = datetime.now(UTC)
+    for fact in facts:
+        fact.status = FactStatus.CONFIRMED
+        fact.reviewed_by_user_id = user.id
+        fact.reviewed_at = now
+    one = facts[0]
+    activity.record(
+        db,
+        organisation_id=submission.organisation_id,
+        action="fact.confirmed",
+        subject_type="fact" if len(facts) == 1 else "submission",
+        subject_id=one.id if len(facts) == 1 else submission.id,
+        submission_id=submission.id,
+        summary=(
+            f"Confirmed {one.subject_type.replace('_', ' ')} {one.field.replace('_', ' ')}"
+            if len(facts) == 1
+            else f"Confirmed {len(facts)} extracted values"
+        ),
+        user=user,
+        details={
+            "fact_ids": [str(f.id) for f in facts],
+            "flagged": sum(1 for f in facts if f.flags),
+        },
+    )
+    db.flush()
+
+
+def override(
+    db: Session,
+    submission: Submission,
+    user: User,
+    fact: Fact,
+    typed: Any,
+    new_value: Any,
+    reason: str,
+) -> None:
+    """Replace a fact's value with a reviewer's checked one, with a reason, keeping the
+    value first proposed beside it, and write it to the record the fact is about."""
+    before = fact.value
+    # The first proposed value is the one kept, however many times it is corrected.
+    if fact.status != FactStatus.OVERRIDDEN:
+        fact.original_value = before
+    fact.value = new_value
+    fact.status = FactStatus.OVERRIDDEN
+    fact.override_reason = reason.strip()
+    fact.reviewed_by_user_id = user.id
+    fact.reviewed_at = datetime.now(UTC)
+    _set_typed_value(db, fact, submission, typed)
+    activity.record(
+        db,
+        organisation_id=submission.organisation_id,
+        action="fact.overridden",
+        subject_type="fact",
+        subject_id=fact.id,
+        submission_id=submission.id,
+        summary=f"Corrected {fact.subject_type.replace('_', ' ')} {fact.field.replace('_', ' ')}",
+        user=user,
+        details={
+            "from": before,
+            "to": new_value,
+            "reason": fact.override_reason,
+            "provider": fact.provider,
+            "provider_version": fact.provider_version,
+        },
+    )

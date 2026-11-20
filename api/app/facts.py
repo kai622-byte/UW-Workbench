@@ -4,7 +4,7 @@
 give, a line's governing state, an added field's value. `add_record` adds a record by
 hand: a claim, a vehicle group, a policy period a loss run covers. Both write the typed
 value and its fact together, the fact naming the person; a value that already exists
-is corrected on the review screen instead (`app.routers.facts`). Functions only: the
+is corrected on the review screen instead (`app.intake.review`). Functions only: the
 lanes give them routes (`m2c-triage`, `m2d-risk`).
 """
 
