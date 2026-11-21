@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { signIn, topic } from "./helpers";
+import { signIn } from "./helpers";
 
 /*
  * The risk stage's depth (lane m5d-risk) on the seeded book: the Exposure topic with a row
@@ -11,11 +11,13 @@ import { signIn, topic } from "./helpers";
 
 /** The last submission in review, opened: other files' tests take the first, and the
  * version guard would refuse one of two changes made at once to the same file. */
-async function openInReview(page: Page) {
+async function openInReview(page: Page, topicKey: string) {
   await page.goto("/queue?tab=in_review");
   const links = page.getByRole("table", { name: /Work queue/ }).getByRole("link");
   await expect(links.first()).toBeVisible();
-  await links.last().click();
+  const href = await links.last().getAttribute("href");
+  // Straight to the topic through the address, as a link to it would.
+  await page.goto(`${href?.split("?")[0]}?topic=${topicKey}`);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 }
 
@@ -23,8 +25,7 @@ const stamp = () => Date.now().toString(36);
 
 test("the Exposure topic removes a row with a reason and restores it", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
-  await openInReview(page);
-  await topic(page, "Exposure").click();
+  await openInReview(page, "liability_classes");
   const region = page.getByRole("region", { name: "Exposure" });
   await expect(region.getByRole("heading", { name: "Exposure", exact: true })).toBeVisible();
   await expect(region.getByText(/each measure apart/)).toBeVisible();
@@ -44,8 +45,7 @@ test("the Exposure topic removes a row with a reason and restores it", async ({ 
 
 test("a named insured is added under the first named insured, then removed", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
-  await openInReview(page);
-  await topic(page, "Named insureds").click();
+  await openInReview(page, "named_insureds");
   const region = page.getByRole("region", { name: "Named insureds" });
   await region.getByRole("button", { name: "Add an organisation" }).click();
   const form = region.getByRole("form", { name: "Add an organisation to cover" });
@@ -66,8 +66,7 @@ test("a named insured is added under the first named insured, then removed", asy
 
 test("the loss runs show a developed and trended view that names its factor table", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
-  await openInReview(page);
-  await topic(page, "Loss runs").click();
+  await openInReview(page, "loss_runs");
   const region = page.getByRole("region", { name: "Loss runs" });
   await expect(region.getByRole("table", { name: "Losses by line and policy year" })).toBeVisible();
   await region.getByRole("button", { name: "Developed and trended" }).click();
@@ -84,8 +83,7 @@ test("a draft for the broker is written from what is missing and copied; nothing
 }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await signIn(page, "Priya Venkataraman");
-  await openInReview(page);
-  await topic(page, "Drafts for the broker").click();
+  await openInReview(page, "drafts");
   const region = page.getByRole("region", { name: "Drafts for the broker" });
   await expect(region.getByRole("heading", { name: "What is missing" })).toBeVisible();
   const form = region.getByRole("form", { name: "Write a draft" });

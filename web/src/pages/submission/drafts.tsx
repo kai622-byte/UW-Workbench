@@ -106,19 +106,24 @@ function AskCard({ ask, s, can }: { ask: Ask; s: SubmissionDetail; can: (action:
 function DraftView({ draft, s, can }: { draft: DraftInfo; s: SubmissionDetail; can: (action: string) => boolean }) {
   const queryClient = useQueryClient();
   const [copyFailed, setCopyFailed] = useState(false);
-  const copy = useMutation({
-    mutationFn: async () => {
-      try {
-        await navigator.clipboard.writeText(draft.body);
-        setCopyFailed(false);
-      } catch {
-        // The browser would not copy (no permission): the text is there to select by hand.
-        setCopyFailed(true);
-      }
-      return api.copyDraft(s.id, draft.id);
+  const record = useMutation({
+    mutationFn: () => api.copyDraft(s.id, draft.id),
+    onSuccess: (data) => {
+      setCopyFailed(false);
+      queryClient.setQueryData(["drafts", s.id], data);
     },
-    onSuccess: (data) => queryClient.setQueryData(["drafts", s.id], data),
   });
+  // Recorded as copied only once the text is on the clipboard, or the person says they
+  // copied it by hand.
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(draft.body);
+    } catch {
+      setCopyFailed(true);
+      return;
+    }
+    record.mutate();
+  };
   const text = (
     <pre className="max-h-96 overflow-auto rounded-md border bg-background p-3 font-sans text-sm whitespace-pre-wrap text-body">
       {draft.body}
@@ -150,7 +155,7 @@ function DraftView({ draft, s, can }: { draft: DraftInfo; s: SubmissionDetail; c
       )}
       <div className="flex flex-wrap items-center gap-3">
         {can("copy_draft") && (
-          <Button variant="outline" size="sm" onClick={() => copy.mutate()} disabled={copy.isPending}>
+          <Button variant="outline" size="sm" onClick={() => void copy()} disabled={record.isPending}>
             Copy
           </Button>
         )}
@@ -163,11 +168,16 @@ function DraftView({ draft, s, can }: { draft: DraftInfo; s: SubmissionDetail; c
         </label>
       </div>
       {copyFailed && (
-        <Notice kind="waiting">The browser would not copy: select the text above and copy it by hand.</Notice>
+        <div className="flex flex-wrap items-center gap-3">
+          <Notice kind="waiting">The browser would not copy: select the text above and copy it by hand.</Notice>
+          <Button variant="outline" size="sm" onClick={() => record.mutate()} disabled={record.isPending}>
+            I copied it
+          </Button>
+        </div>
       )}
-      {copy.error && (
+      {record.error && (
         <Notice kind="failed" role="alert">
-          {copy.error.message}
+          {record.error.message}
         </Notice>
       )}
     </div>
@@ -267,5 +277,6 @@ export const DRAFTS_TOPIC: Topic = {
   key: "drafts",
   label: "Drafts for the broker",
   content: DraftsTopic,
-  hasData: (s) => offered(s, "copy_draft"),
+  // Drafts stay to read once the file has closed; a file still arriving has none.
+  hasData: (s) => offered(s, "copy_draft") || !["received", "extracted"].includes(s.stage),
 };

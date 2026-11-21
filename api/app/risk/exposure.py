@@ -241,6 +241,26 @@ def class_info(db: Session, submission: Submission, row: Exposure) -> ClassInfoO
     )
 
 
+def _class_checks(db: Session, submission: Submission, row: Exposure, lookup: _Lookup) -> list[str]:
+    """The check's findings on a row, against the class table current now (a table loaded
+    since the row was read changes them), with any other flag its facts carry."""
+    found: list[str] = []
+    info = class_info(db, submission, row)
+    if info is not None and info.table is not None:
+        if not info.in_table:
+            found.append(f"Class {row.class_code} is not in the class table {info.table}")
+        elif info.measure is not None and info.measure != str(row.measure):
+            found.append(
+                f"Class {row.class_code} is measured by {info.measure.replace('_', ' ')} in "
+                f"{info.table}, not by {str(row.measure).replace('_', ' ')}"
+            )
+    for flag in lookup.flags("exposure", row.id, ("class_code", "measure")):
+        # The read-time class checks are worked out again above, against today's table.
+        if not flag.startswith("Class ") and flag not in found:
+            found.append(flag)
+    return found
+
+
 # -- one line ---------------------------------------------------------------------------
 
 
@@ -412,7 +432,7 @@ def _line_out(
             unit_label=e.unit_label,
             amount=e.amount,
             class_info=class_info(db, submission, e),
-            checks=lookup.flags("exposure", e.id, ("class_code", "measure")),
+            checks=_class_checks(db, submission, e, lookup),
             source=lookup.source("exposure", e.id, ("amount", "measure", "class_code")),
             removed_at=e.removed_at,
             removed_reason=e.removed_reason,
@@ -422,7 +442,7 @@ def _line_out(
             key=lambda e: (e.removed_at is not None, e.measure, e.class_code or "", e.state or ""),
         )
     ]
-    unknown_classes = sum(1 for e in present if e.class_code and e.amount is None)
+    unknown_classes = len({e.class_code for e in present if e.class_code and e.amount is None})
     classes = len({e.class_code for e in present if e.class_code})
     return LineExposureOut(
         line=line,

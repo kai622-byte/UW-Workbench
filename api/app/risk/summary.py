@@ -952,5 +952,36 @@ def rewrite_stale(db: Session, organisation: Any, as_of: Any) -> dict[str, int]:
             "rewritten": {"after": stale_since.isoformat(), "by": "the scheduled work"},
         }
         rewritten += 1
+        _tell_rewritten(db, submission, as_of)
     db.flush()
     return {"rewritten": rewritten, "failed": failed}
+
+
+def _tell_rewritten(db: Session, submission: Submission, as_of: Any) -> None:
+    """A line in the assignee's brief for the day: the file's summary was written again.
+    With no brief that day (a weekend), the file says so on its own."""
+    from app.models import Brief
+
+    if submission.assigned_underwriter_id is None:
+        return
+    brief = db.scalar(
+        select(Brief).where(
+            Brief.user_id == submission.assigned_underwriter_id, Brief.for_date == as_of
+        )
+    )
+    if brief is None or any(
+        i.get("kind") == "summary_rewritten" and i.get("submission_id") == str(submission.id)
+        for i in brief.items or []
+    ):
+        return
+    brief.items = [
+        *(brief.items or []),
+        {
+            "kind": "summary_rewritten",
+            "text": "The summary was written again: a value it cited had changed",
+            "source": "summary",
+            "submission_id": str(submission.id),
+            "reference": submission.reference,
+            "insured": submission.insured.legal_name,
+        },
+    ]

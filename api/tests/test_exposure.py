@@ -338,3 +338,25 @@ def test_an_earlier_years_change_is_only_against_the_year_just_before(
              period_start=start, period_end=end, amount=amount)  # fmt: skip
     years = _line(exposure.view(db, s), Line.GENERAL_LIABILITY).years  # type: ignore[attr-defined]
     assert [y.change for y in years] == [None, Decimal("0.1000"), None]
+
+
+def test_class_checks_follow_the_table_current_now_and_classes_count_once(
+    db: Session, underwriter: User, person: Callable[[RoleKey], User]
+) -> None:
+    s = _submission(db, ["general_liability"])
+    s.insured.state = "TX"
+    _add(db, s, underwriter, "exposures", line="general_liability", class_code="Q-1",
+         state="NV", measure="sales")  # fmt: skip
+    _add(db, s, underwriter, "exposures", line="general_liability", class_code="Q-1",
+         state="NV", measure="payroll")  # fmt: skip
+    line = _line(exposure.view(db, s), Line.GENERAL_LIABILITY)
+    assert line.classes == 1 and line.classes_unknown == 1  # type: ignore[attr-defined]
+    owner = person(RoleKey.CONFIGURATION_OWNER)
+    class_tables.load(
+        db, owner.organisation_id, b"code,description,measure\nQ-1,Test quarries,payroll\n",
+        "nv.csv", line=Line.GENERAL_LIABILITY, name="Nevada classes", states=["NV"],
+        source=ClassTableSource.OWN, user=owner,
+    )  # fmt: skip
+    rows_now = {r.measure: r for r in _line(exposure.view(db, s), Line.GENERAL_LIABILITY).rows}  # type: ignore[attr-defined]
+    assert rows_now["payroll"].checks == []
+    assert "measured by payroll in Nevada classes" in rows_now["sales"].checks[0]

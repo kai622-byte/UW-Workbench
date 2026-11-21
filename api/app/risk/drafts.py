@@ -270,6 +270,9 @@ def write(
         raise Refused("That template is not written here")
     # One writer at a time per submission, so two drafts at once ask for nothing twice.
     db.execute(select(Submission.id).where(Submission.id == submission.id).with_for_update())
+    # What arrived since without a changed value (a document that repeats what is held)
+    # is ticked off first, so a draft never asks for it again.
+    ask.tick_off(db, submission)
     items: list[AskItem] = []
     if template == DraftTemplate.DECLINE:
         if not (reason or "").strip():
@@ -391,6 +394,9 @@ def follow_up_job(db: Session, organisation: Organisation, as_of: date) -> dict[
             Submission.organisation_id == organisation.id, Submission.stage.in_(OPEN_STAGES)
         )
     ):
+        if not ask.open_items(db, submission):
+            continue
+        ask.tick_off(db, submission)  # what arrived since is not asked for again
         items = [i for i in ask.open_items(db, submission) if i.asked_on and i.asked_on <= overdue]
         if not items:
             continue
