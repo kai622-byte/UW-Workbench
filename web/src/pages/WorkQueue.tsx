@@ -151,7 +151,8 @@ const columns = helper.columns([
     // Each cut-short column keeps a readable floor; below it the table scrolls in its card.
     meta: { className: "max-w-0 min-w-36 w-[36%]" },
     // One line: the name cut short if it must be, the whole name and the reference under
-    // it on hover. Screen readers hear the reference after the name.
+    // it on hover. Screen readers hear the reference after the link, whose name stays
+    // the insured's.
     cell: ({ row }) => (
       <div
         className="flex min-w-0 items-center gap-2 overflow-hidden"
@@ -159,8 +160,8 @@ const columns = helper.columns([
       >
         <Link to={`/submissions/${row.original.id}`} className="link min-w-0 truncate">
           {row.original.insured.legal_name}
-          <span className="sr-only">, {row.original.reference}</span>
         </Link>
+        <span className="sr-only">{row.original.reference}</span>
         {row.original.is_renewal && <Tag className="shrink-0">Renewal</Tag>}
       </div>
     ),

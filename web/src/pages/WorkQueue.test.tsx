@@ -178,11 +178,12 @@ describe("WorkQueuePage", () => {
     ]); // prettier-ignore
 
     const first = within(screen.getAllByRole("row")[1]!);
-    // The reference is not a second line under the name: it is heard after the name, and
-    // shown under it on hover.
-    const link = first.getByRole("link", { name: "Insured 1 LLC, SUB-2026-00001" });
+    // The reference is not a second line under the name: it is heard after the link, and
+    // shown under the name on hover. The link's name stays the insured's.
+    const link = first.getByRole("link", { name: "Insured 1 LLC" });
     expect(link).toHaveAttribute("href", "/submissions/s1");
     expect(link.parentElement).toHaveAttribute("title", "Insured 1 LLC\nSUB-2026-00001");
+    expect(first.getByText("SUB-2026-00001")).toHaveClass("sr-only");
     expect(first.getByText("Aldergate Risk Partners")).toHaveAttribute("title", "Aldergate Risk Partners");
     expect(first.getByText("Dec 1, 2026")).toBeInTheDocument();
     expect(first.getByText("Triaged")).toBeInTheDocument();
