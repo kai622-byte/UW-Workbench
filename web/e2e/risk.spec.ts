@@ -92,9 +92,20 @@ test("workplace safety is labelled synthetic with when it was fetched", async ({
 test("with no model configured the summary card says so and shows nothing else", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
   await page.goto(everyonesQueue("tab=in_review"));
-  await page.getByRole("table", { name: /Work queue/ }).getByRole("link").first().click();
+  // A file in review with no summary written yet (the seed writes one only where a
+  // response is recorded), whatever order the queue shows them in.
+  const links = page.getByRole("table", { name: /Work queue/ }).getByRole("link");
+  await expect(links.first()).toBeVisible();
+  const hrefs = await links.evaluateAll((all) => all.map((a) => a.getAttribute("href") ?? ""));
   const overview = page.getByRole("region", { name: "Overview" });
-  await expect(overview.getByRole("heading", { name: "Summary" })).toBeVisible();
+  for (const href of hrefs.filter((h) => h.startsWith("/submissions/"))) {
+    await page.goto(href);
+    await expect(overview.getByRole("heading", { name: "Summary" })).toBeVisible();
+    // Loaded: either a summary written, or the card's word on why there is none.
+    const written = overview.getByText("Written by AI").first();
+    await expect(written.or(overview.getByText(/no summary/i).first())).toBeVisible();
+    if (!(await written.isVisible())) break;
+  }
   const health = await page.request.get("/api/health");
   if ((await health.json()).model === "not_configured") {
     await expect(overview.getByText("No language model is configured, so no summary is written.")).toBeVisible();

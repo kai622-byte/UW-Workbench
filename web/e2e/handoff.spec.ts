@@ -23,14 +23,28 @@ async function openOwnInReview(page: Page) {
   const flagged = page.getByRole("table", { name: /^Clearance/ }).locator("tbody a[href^='/submissions/']");
   if (flags > 0) await expect(flagged.first()).toBeVisible();
   const named = new Set(await flagged.evaluateAll((links) => links.map((a) => a.getAttribute("href"))));
+  // A possible sanctions match holds the hand-off (m5a-clearance): skip those files too.
+  await page.goto("/clearance?tab=sanctions");
+  const sanctions = page.getByRole("button", { name: /^Sanctions \d+$/ });
+  await expect(sanctions).toBeVisible();
+  if (Number((await sanctions.textContent())!.match(/\d+/)![0]) > 0) {
+    const held = page.getByRole("table", { name: /^Clearance/ }).locator("tbody a[href^='/submissions/']");
+    await expect(held.first()).toBeVisible();
+    for (const href of await held.evaluateAll((links) => links.map((a) => a.getAttribute("href")))) {
+      named.add(href ? (href.split("?")[0] ?? null) : null);
+    }
+  }
 
   await page.goto(everyonesQueue("tab=in_review"));
   const rows = page.getByRole("table", { name: /Work queue/ }).locator("tbody tr");
   await expect(rows.first()).toBeVisible();
+  // Not the planted claim's file: the playbook test reads it while it is in review.
   const hrefs = await rows.evaluateAll((trs) =>
-    trs.map((tr) => tr.querySelector("a[href^='/submissions/']")?.getAttribute("href") ?? null),
+    trs
+      .filter((tr) => !(tr.textContent ?? "").includes("Harrowgate Apartments"))
+      .map((tr) => tr.querySelector("a[href^='/submissions/']")?.getAttribute("href") ?? null),
   );
-  const own = hrefs.filter((href) => href && !named.has(href)).at(-1);
+  const own = hrefs.filter((href) => href && !named.has(href) && !named.has(href.split("?")[0] ?? null)).at(-1);
   expect(own, "a submission in review that no clearance flag names").toBeTruthy();
   await page.goto(own!);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();

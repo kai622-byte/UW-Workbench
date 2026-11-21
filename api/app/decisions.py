@@ -50,6 +50,7 @@ KEPT_ATTENTION = {
     "listener_failed",
     "delivery_conflict",
     "not_qualifying",  # m2a-clearance: what a submission lacks to be cleared
+    "sanctions_match",  # m5a-clearance: a possible or confirmed sanctions match
     "triage_waiting",  # m2c-triage: no approved appetite rules or score settings yet
     "endorsements_waiting",  # m2e-handoff: no approved endorsement rules yet
     "endorsement_unplaced",  # m2e-handoff: a recommendation that names no line

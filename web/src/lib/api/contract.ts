@@ -222,7 +222,7 @@ export interface HitRatio {
 
 export interface ClearanceFinding {
   id: string;
-  kind: "same_insured" | "duplicate" | "competing_broker";
+  kind: "same_insured" | "duplicate" | "competing_broker" | "too_early" | "second_wholesaler";
   other_submission_id: string | null;
   other_insured_id: string | null;
   basis: Record<string, unknown>;

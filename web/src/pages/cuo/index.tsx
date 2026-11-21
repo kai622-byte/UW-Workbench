@@ -17,6 +17,7 @@ import { SuggestionsPanel } from "@/pages/Suggestions";
 
 import { AssignmentRulesPanel } from "./assignment";
 import { AssistantPanel } from "./assistant";
+import { ClearanceSettingsPanel } from "./clearance";
 import { EndorsementRulesPanel } from "./endorsements";
 import { AddedFieldsPanel } from "./fields";
 import { GuidePanel } from "./guide";
@@ -45,6 +46,7 @@ export const CUO_PANELS: CuoPanel[] = [
   { key: "profitability", label: "Profitability table", render: () => <ProfitabilityPanel /> },
   { key: "endorsements", label: "Endorsement rules", render: () => <EndorsementRulesPanel /> },
   { key: "targets", label: "Portfolio targets", render: () => <TargetsPanel /> },
+  { key: "clearance", label: "Clearance settings", render: () => <ClearanceSettingsPanel /> },
   { key: "assignment", label: "Assignment rules", render: () => <AssignmentRulesPanel /> },
   { key: "likelihood", label: "Likelihood to bind", render: () => <LikelihoodPanel /> },
   { key: "replays", label: "Replays", render: () => <ReplayPanel /> },

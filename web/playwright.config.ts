@@ -20,5 +20,19 @@ export default defineConfig({
       ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH }
       : {},
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } }],
+  projects: [
+    {
+      name: "chromium",
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
+      testIgnore: /clearance-depth\.spec\.ts/,
+    },
+    // Tests that move "today" several days on (m5a-clearance) run after the rest, so the
+    // others never see the date jump under them.
+    {
+      name: "after the rest",
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
+      testMatch: /clearance-depth\.spec\.ts/,
+      dependencies: ["chromium"],
+    },
+  ],
 });

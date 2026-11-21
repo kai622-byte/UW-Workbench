@@ -1,4 +1,5 @@
-"""Actions at clearance: resolving a flag, and setting or clearing the renewal mark.
+"""Actions at clearance: resolving a flag, setting or clearing the renewal mark, broker of
+record letters, escalating and revoking a clearance, and deciding a sanctions match.
 
 A flag is resolved by a person with a reason (contract section 3):
 
@@ -11,19 +12,40 @@ A flag is resolved by a person with a reason (contract section 3):
 When the last open flag on an extracted submission is resolved without ending it,
 clearance runs again (a same-insured answer may raise a duplicate) and, with nothing
 left open, the submission moves to "cleared".
+
+The depth lane (whole-path 10.3, B1 and B2; depth contract section 3): a choice that
+displaces the incumbent's or the cleared broker waits for an effective broker of record
+letter (`app.clearance.letters.waits_for`); a cleared submission kept alive without
+substance is escalated by a person with `clearance:resolve`, and revoked, or left, by a
+person with `clearance:revoke`; a possible sanctions match is decided by a person.
 """
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, object_session
 
 from app import activity
 from app.auth.permissions import Permission
-from app.enums import ClearanceKind, ClearanceResolution, FindingStatus, Stage
-from app.models import ClearanceFinding, Insured, Submission, User
+from app.enums import (
+    ClearanceKind,
+    ClearanceResolution,
+    FindingStatus,
+    SanctionsResolution,
+    Stage,
+)
+from app.models import (
+    Broker,
+    BrokerOfRecordLetter,
+    ClearanceFinding,
+    Document,
+    Insured,
+    OutsideFinding,
+    Submission,
+    User,
+)
 from app.workflow.core import ENDED_STAGES, Action
 
 RESOLVE = Action(
@@ -40,6 +62,42 @@ CLEAR_WITHOUT_MINIMUM = Action(
 )
 SET_RENEWAL = Action(
     "set_renewal", "Mark or unmark as a renewal", Permission.CLEARANCE_RESOLVE, needs_person=True
+)
+RECORD_LETTER = Action(
+    "record_letter",
+    "Record a broker of record letter",
+    Permission.CLEARANCE_RESOLVE,
+    needs_person=True,
+)
+REJECT_LETTER = Action(
+    "reject_letter",
+    "Reject a broker of record letter",
+    Permission.CLEARANCE_RESOLVE,
+    needs_person=True,
+)
+RECORD_RESCISSION = Action(
+    "record_rescission",
+    "Record a rescinding letter",
+    Permission.CLEARANCE_RESOLVE,
+    needs_person=True,
+)
+ESCALATE = Action(
+    "escalate_clearance",
+    "Escalate the clearance, with a reason",
+    Permission.CLEARANCE_RESOLVE,
+    needs_person=True,
+)
+REVOKE = Action(
+    "revoke_clearance",
+    "Revoke the clearance, with a reason",
+    Permission.CLEARANCE_REVOKE,
+    needs_person=True,
+)
+RESOLVE_SANCTIONS = Action(
+    "resolve_sanctions_match",
+    "Decide a possible sanctions match",
+    Permission.CLEARANCE_RESOLVE,
+    needs_person=True,
 )
 
 # A flag is resolved where the submission stands, from extracted to in review (contract
@@ -66,6 +124,8 @@ def _has_open_flag(submission: Submission) -> bool:
                 ClearanceFinding.organisation_id == submission.organisation_id,
                 ClearanceFinding.submission_id == submission.id,
                 ClearanceFinding.status == FindingStatus.OPEN,
+                # Held as too early waits on its day, not on a person.
+                ClearanceFinding.kind != ClearanceKind.TOO_EARLY,
             )
             .limit(1)
         )
@@ -75,7 +135,7 @@ def _has_open_flag(submission: Submission) -> bool:
 
 def actions(submission: Submission) -> list[Action]:
     found = []
-    from app.clearance import engine
+    from app.clearance import engine, letters, sanctions, window
 
     open_flag = submission.stage in _RESOLVABLE and _has_open_flag(submission)
     if open_flag:
@@ -85,11 +145,39 @@ def actions(submission: Submission) -> list[Action]:
         found.append(CLEAR_WITHOUT_MINIMUM)
     if submission.stage in _RENEWAL_STAGES:
         found.append(SET_RENEWAL)
+    db = object_session(submission)
+    if db is None or submission.stage not in _RESOLVABLE:
+        return found
+    if letters.documents(db, submission):
+        found.append(RECORD_LETTER)
+    if letters.pending_here(db, submission):
+        found += [REJECT_LETTER, RECORD_RESCISSION]
+    # Escalated while the clearance holds (whole-path B2); revoked once escalated.
+    from app import clock
+
+    # Only a clearance that still holds the insured: not lapsed, not revoked.
+    holding = (
+        submission.stage in window.HOLDING
+        and submission.cleared_until is not None
+        and window.holds_insured(submission, clock.today(db, submission.organisation_id))
+    )
+    if holding and submission.clearance_escalated_at is None:
+        found.append(ESCALATE)
+    if holding and submission.clearance_escalated_at is not None:
+        found.append(REVOKE)
+    if sanctions.match_open(submission):
+        found.append(RESOLVE_SANCTIONS)
     return found
 
 
-def _log(db: Session, submission: Submission, user: User, action: str, summary: str,
-         details: dict[str, object]) -> None:  # fmt: skip
+def _log(
+    db: Session,
+    submission: Submission,
+    user: User,
+    action: str,
+    summary: str,
+    details: dict[str, object],
+) -> None:
     activity.record(
         db,
         organisation_id=submission.organisation_id,
@@ -103,8 +191,9 @@ def _log(db: Session, submission: Submission, user: User, action: str, summary: 
     )
 
 
-def _resolve(finding: ClearanceFinding, resolution: ClearanceResolution, reason: str,
-             user: User | None) -> None:  # fmt: skip
+def _resolve(
+    finding: ClearanceFinding, resolution: ClearanceResolution, reason: str, user: User | None
+) -> None:
     finding.status = FindingStatus.RESOLVED
     finding.resolution = resolution
     finding.reason = reason
@@ -130,6 +219,12 @@ def resolve_clearance(
     if finding.status != FindingStatus.OPEN:
         raise Refused("This flag has already been resolved")
     kind = ClearanceKind(finding.kind)
+    if kind == ClearanceKind.TOO_EARLY:
+        raise Refused(
+            "Held until the window opens on"
+            f" {wording.date_words(date.fromisoformat(finding.basis['opens_on']))}: it is"
+            " cleared then if nothing else is open"
+        )
     allowed = [choice for choice, _ in wording.CHOICES[kind]]
     if resolution not in allowed:
         words = ", ".join(wording.RESOLUTION_LABELS[c].lower() for c in allowed)
@@ -161,6 +256,16 @@ def resolve_clearance(
             raise Refused(
                 f"{other.reference} is already ready for rating: carry on, or let the other proceed"
             )
+    # Displacing the incumbent's or the cleared broker needs an effective broker of record
+    # letter (whole-path 10.3, B1).
+    from app import clock
+    from app.clearance import letters
+
+    waiting = letters.waits_for(
+        db, submission, finding, resolution, other, clock.today(db, submission.organisation_id)
+    )
+    if waiting is not None:
+        raise Refused(waiting)
 
     label = wording.RESOLUTION_LABELS[resolution]
     _resolve(finding, resolution, reason, user)
@@ -196,10 +301,14 @@ def resolve_clearance(
         ClearanceResolution.THE_OTHER_PROCEEDS,
     ):
         why = (
-            f"a duplicate of {other.reference}" if other and kind == ClearanceKind.DUPLICATE
-            else f"{other.reference} proceeds" if other
+            f"a duplicate of {other.reference}"
+            if other and kind == ClearanceKind.DUPLICATE
+            else f"the same retailer through another wholesaler as {other.reference}"
+            if other and kind == ClearanceKind.SECOND_WHOLESALER
+            else f"{other.reference} proceeds"
+            if other
             else label.lower()
-        )  # fmt: skip
+        )
         moves.move_stage(db, submission, Stage.BLOCKED, user=user, reason=f"{why}: {reason}")
     elif resolution == ClearanceResolution.THIS_ONE_PROCEEDS and other is not None:
         if other.stage not in ENDED_STAGES:
@@ -296,3 +405,146 @@ def clear_without_minimum(db: Session, submission: Submission, reason: str, user
     if not engine.clear_if_nothing_open(db, submission, user, without_minimum=reason):
         raise Refused("A clearance flag is still open: resolve it first")
     db.flush()
+
+
+# -- broker of record letters (whole-path 10.3, B1) ----------------------------------------
+
+
+def record_letter(
+    db: Session,
+    submission: Submission,
+    user: User,
+    *,
+    document: Document,
+    on_letterhead: bool,
+    signed: bool,
+    signed_by: str | None,
+    signer_title: str | None,
+    letter_date: date | None,
+    received_on: date | None,
+    lines: list[str],
+    from_broker: Broker | None,
+) -> BrokerOfRecordLetter:
+    from app.clearance import letters
+    from app.enums import Line
+
+    try:
+        return letters.record_letter(
+            db,
+            submission,
+            user,
+            document=document,
+            on_letterhead=on_letterhead,
+            signed=signed,
+            signed_by=signed_by,
+            signer_title=signer_title,
+            letter_date=letter_date,
+            received_on=received_on,
+            lines=[Line(x) for x in lines],
+            from_broker=from_broker,
+        )
+    except letters.Refused as exc:
+        raise Refused(str(exc)) from exc
+
+
+def reject_letter(
+    db: Session, submission: Submission, letter: BrokerOfRecordLetter, reason: str, user: User
+) -> None:
+    from app.clearance import letters
+
+    if letter.submission_id != submission.id:
+        raise Refused("The letter is on another file")
+    try:
+        letters.reject_letter(db, submission, letter, reason, user)
+    except letters.Refused as exc:
+        raise Refused(str(exc)) from exc
+
+
+def record_rescission(
+    db: Session,
+    submission: Submission,
+    letter: BrokerOfRecordLetter,
+    document: Document,
+    received_on: date,
+    user: User,
+) -> None:
+    from app.clearance import letters
+
+    if letter.submission_id != submission.id:
+        raise Refused("The letter is on another file")
+    try:
+        letters.record_rescission(db, submission, letter, document, received_on, user)
+    except letters.Refused as exc:
+        raise Refused(str(exc)) from exc
+
+
+# -- escalating and revoking a clearance (whole-path 10.3, B2) -----------------------------
+
+
+def escalate_clearance(db: Session, submission: Submission, reason: str, user: User) -> None:
+    """A person says the clearance is kept alive without substance, with a reason. Whether
+    a reply is substantial is their judgement, never the system's. Raises `Refused`."""
+    reason = reason.strip()
+    if not reason:
+        raise Refused("A reason is required")
+    if submission.clearance_escalated_at is not None:
+        raise Refused("The clearance has already been escalated")
+    submission.clearance_escalated_at = datetime.now(UTC)
+    submission.clearance_escalated_by_user_id = user.id
+    submission.clearance_escalation_reason = reason
+    _log(
+        db,
+        submission,
+        user,
+        "clearance.escalated",
+        f"Clearance escalated, kept alive without substance: {reason}",
+        {"reason": reason},
+    )
+    db.flush()
+
+
+def revoke_clearance(db: Session, submission: Submission, reason: str, user: User) -> None:
+    """Revoke an escalated clearance, with a reason. The submission stays open, says so,
+    and no longer holds the insured; nothing ends it. Raises `Refused`."""
+    from app import clock
+    from app.clearance import window
+
+    reason = reason.strip()
+    if not reason:
+        raise Refused("A reason is required")
+    if submission.clearance_escalated_at is None:
+        raise Refused("Only an escalated clearance is revoked")
+    if submission.clearance_revoked_at is not None:
+        raise Refused("The clearance has already been revoked")
+    submission.clearance_revoked_at = datetime.now(UTC)
+    submission.clearance_revoked_by_user_id = user.id
+    submission.clearance_revocation_reason = reason
+    _log(
+        db,
+        submission,
+        user,
+        "clearance.revoked",
+        f"Clearance revoked: {reason}. It stays open and no longer holds the insured",
+        {"reason": reason},
+    )
+    db.flush()
+    window.release(db, submission, clock.today(db, submission.organisation_id))
+
+
+# -- a possible sanctions match (depth contract DP6) ----------------------------------------
+
+
+def resolve_sanctions_match(
+    db: Session,
+    submission: Submission,
+    finding: OutsideFinding,
+    resolution: SanctionsResolution,
+    reason: str,
+    user: User,
+) -> None:
+    from app.clearance import sanctions
+
+    try:
+        sanctions.resolve(db, submission, finding, resolution, reason, user)
+    except sanctions.Refused as exc:
+        raise Refused(str(exc)) from exc

@@ -33,15 +33,31 @@ CHOICES: dict[ClearanceKind, list[tuple[ClearanceResolution, Literal["this", "ot
         (ClearanceResolution.THE_OTHER_PROCEEDS, "this"),
         (ClearanceResolution.CARRY_ON, None),
     ],
+    # The same retailer through a second wholesaler (whole-path 10.3, B4): blocking this
+    # one is suggested, and offered first.
+    ClearanceKind.SECOND_WHOLESALER: [
+        (ClearanceResolution.BLOCKED_AS_DUPLICATE, "this"),
+        (ClearanceResolution.CARRY_ON, None),
+    ],
+    # Held until the window opens (B2): it clears itself then; no person resolves it.
+    ClearanceKind.TOO_EARLY: [],
 }
+BLOCK_SUGGESTED = "Block this one (suggested)"
 
 
 def _lines(lines: list[str]) -> str:
     words = [LINE_WORDS.get(line, line).lower() for line in lines]
+    if not words:
+        return "No line"
     words[0] = words[0].capitalize()
     if len(words) == 1:
         return words[0]
     return ", ".join(words[:-1]) + " and " + words[-1]
+
+
+def lines_words(lines: list[str]) -> str:
+    """Lines in words: "General liability and property"."""
+    return _lines(lines)
 
 
 def date_words(day: date) -> str:
@@ -75,8 +91,21 @@ def _name(basis: dict[str, Any]) -> str:
     return f"names {round(float(basis.get('name_similarity', 0)) * 100)}% alike"
 
 
+def _broker(basis: dict[str, Any], side: str) -> str:
+    """A side's broker, with the retailer a wholesaler placed it for."""
+    broker = str(basis.get(f"{side}_broker"))
+    retailer = basis.get(f"{side}_retailer")
+    return f"{broker} for {retailer}" if retailer and retailer != broker else broker
+
+
 def why(kind: ClearanceKind, basis: dict[str, Any], by_system: bool = False) -> str:
     """What the finding rests on, in a sentence."""
+    if kind == ClearanceKind.TOO_EARLY:
+        return (
+            f"Too early: effective {_date(basis.get('effective'))}, more than"
+            f" {basis.get('window_days')} days away. The window opens on"
+            f" {_date(basis.get('opens_on'))}, and it is cleared then if nothing else is open"
+        )
     if kind == ClearanceKind.SAME_INSURED:
         parts = [_tax(str(basis.get("tax_id"))), _name(basis), _address(str(basis.get("address")))]
         lead = "Same insured" if by_system else "Possibly the same insured"
@@ -104,12 +133,16 @@ def why(kind: ClearanceKind, basis: dict[str, Any], by_system: bool = False) -> 
             " record letter"
         )
     if kind == ClearanceKind.DUPLICATE:
+        return f"Duplicate: same insured, same broker ({_broker(basis, 'this')}), {lines}, {timing}"
+    if kind == ClearanceKind.SECOND_WHOLESALER:
         return (
-            f"Duplicate: same insured, same broker ({basis.get('this_broker')}), {lines}, {timing}"
+            f"Same retailer through a second wholesaler: {basis.get('this_retailer')} placed"
+            f" this through {basis.get('this_broker')} and the other through"
+            f" {basis.get('other_broker')}, {lines}, {timing}. Blocking this one is suggested"
         )
     return (
-        f"Competing broker: same insured, {basis.get('this_broker')} here and"
-        f" {basis.get('other_broker')} there, {lines}"
+        f"Competing broker: same insured, {_broker(basis, 'this')} here and"
+        f" {_broker(basis, 'other')} there, {lines}"
         f" (effective {_date(basis.get('this_effective'))}"
         f" and {_date(basis.get('other_effective'))})"
     )
@@ -131,6 +164,8 @@ def choices(
         if side and resolution != ClearanceResolution.CARRY_ON:
             keeps = (side == "other") == (resolution == ClearanceResolution.THE_OTHER_PROCEEDS)
             label = INCUMBENT_KEEPS if keeps else NEW_BROKER
+        if kind == ClearanceKind.SECOND_WHOLESALER and resolution != ClearanceResolution.CARRY_ON:
+            label = BLOCK_SUGGESTED
         found.append((resolution, label, None if ends == "other" and other_ended else ends))
     # The incumbent's choice first.
     found.sort(key=lambda c: 0 if c[1] == INCUMBENT_KEEPS else 1)

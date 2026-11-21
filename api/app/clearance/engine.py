@@ -8,19 +8,32 @@
    for a person (`matching`).
 2. **Earlier submissions.** Link the same insured's submissions from the three years
    before this one (`submission_link`).
-3. **Flags.** A duplicate: the same insured, the same broker, a line in common and an
-   effective date within 60 days of an open or recently ended submission. A competing
-   broker: the same insured, a line in common, another broker, the other still open.
+3. **Flags.** Who placed a submission is its retailer: the broker, or the retailer a
+   wholesaler names (whole-path 10.3, B4). A duplicate: the same insured, the same
+   broker, a line in common and effective dates within the settings' days, against an
+   open or recently ended submission. A second wholesaler: the same retailer through
+   another wholesaler, with the suggestion to block it. A competing broker: the same
+   insured, another retailer, a line in common and effective dates within the settings'
+   days of each other (per term, A-P8), the other still open and still holding the
+   insured (not lapsed or revoked), or the incumbent's expiring policy.
 4. **Renewal.** Marked when an earlier submission of the same insured ended bound and
-   expires within 60 days of the new effective date, unless a person has set or cleared
-   the mark.
-5. **Cleared.** With no flag open, an extracted submission moves to "cleared", and the
-   values clearance read are recorded as the basis of the decision.
+   expires within the settings' days of the new effective date, unless a person has set
+   or cleared the mark.
+5. **Too early.** A submission more than the settings' window before its effective date
+   is held with a `too_early` flag saying the day the window opens (`window`).
+6. **Sanctions.** The named insureds are screened (`sanctions`); a possible match holds
+   the hand-off, not the clearance.
+7. **Cleared.** With no flag open, an extracted submission moves to "cleared", cleared
+   until the day plus the settings' expiry, and the values clearance read are recorded
+   as the basis of the decision.
 
 It is run when a submission enters "extracted" (`on_stage`), again when the insured's
-name, tax ID or address changes (`on_facts`), after a person resolves a flag, and by
-the seed. Flags are only raised on the later of two submissions, so one clash gives one
-flag. An open flag that no longer applies is withdrawn; a resolved one is never undone.
+name, tax ID or address changes or a named insured is named (`on_facts`), after a person
+resolves a flag, by the daily jobs, and by the seed. Every number comes from the
+clearance settings (`settings`), and every date from `today` (the organisation's, from
+`app.clock`, unless the caller says which day it is). Flags are only raised on the later
+of two submissions, so one clash gives one flag. An open flag that no longer applies is
+withdrawn; a resolved one is never undone.
 """
 
 from __future__ import annotations
@@ -33,8 +46,9 @@ from typing import Any
 from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.orm import Session
 
-from app import activity, decisions
-from app.clearance import matching, wording
+from app import activity, clock, decisions
+from app.clearance import matching, wholesale, window, wording
+from app.clearance import settings as clearance_settings
 from app.enums import (
     ActorType,
     ClearanceKind,
@@ -49,6 +63,7 @@ from app.enums import (
 from app.models import (
     ActivityEvent,
     ClearanceFinding,
+    ClearanceSettings,
     Fact,
     Insured,
     Submission,
@@ -63,14 +78,11 @@ PROVIDER_VERSION = "1"
 
 # The insured's values a match rests on: a change to one runs clearance again.
 MATCH_FIELDS = frozenset({"legal_name", "tax_id", "street", "city", "state", "postal_code"})
-# A duplicate: effective dates this close, against an open submission or one that ended
-# this long before the new one arrived.
-DUPLICATE_DAYS = 60
-RECENT_DAYS = 60
-# Earlier submissions are linked from this far back.
+# A named insured's name: a change, or a new one, screens it again (depth contract DP6).
+NAMED_FIELDS = frozenset({"name"})
+# Earlier submissions are linked from this far back. The windows of clearance itself
+# (duplicates, competing brokers, renewals, the window, the expiry) are its settings.
 LINK_DAYS = 3 * 365 + 1
-# A renewal: the earlier policy expires this close to the new effective date.
-RENEWAL_DAYS = 60
 
 # Activity actions that record a person's decision on the renewal mark.
 RENEWAL_MARKED = "submission.renewal_marked"
@@ -124,19 +136,29 @@ def _lock(db: Session, submission: Submission) -> None:
     db.execute(select(Submission.id).where(Submission.id == submission.id).with_for_update())
 
 
-def run(db: Session, submission: Submission, user: User | None = None) -> None:
+def run(
+    db: Session, submission: Submission, user: User | None = None, *, today: date | None = None
+) -> None:
     """Run clearance on `submission`, doing only what is missing. `user` is the person
-    whose action led to it (resolving a flag), or None for the system."""
+    whose action led to it (resolving a flag), or None for the system. `today` is the day
+    it runs as (the seed clears each submission on the day it arrived)."""
+    from app.clearance import sanctions
+
     _lock(db, submission)
     db.refresh(submission)
     if submission.stage not in RUNS_IN:
         return
+    today = today or clock.today(db, submission.organisation_id)
+    settings = clearance_settings.current(db, submission.organisation_id)
     _match_insured(db, submission)
     _link_earlier(db, submission)
-    _raise_flags(db, submission)
-    _mark_renewal(db, submission)
+    _raise_flags(db, submission, settings, today)
+    _mark_renewal(db, submission, settings)
+    _hold_too_early(db, submission, settings, today)
     _note_minimum(submission, missing_minimum(db, submission))
-    clear_if_nothing_open(db, submission, user)
+    if submission.stage.value in sanctions.SCREENED_IN:
+        sanctions.screen(db, submission)
+    clear_if_nothing_open(db, submission, user, today=today)
     db.flush()
 
 
@@ -361,6 +383,22 @@ def same_insured_earlier(db: Session, submission: Submission) -> list[Submission
     )
 
 
+def same_insured_all(db: Session, submission: Submission) -> list[Submission]:
+    """Every other submission of the same insured, received before or after this one."""
+    return list(
+        db.scalars(
+            select(Submission)
+            .join(Insured, Insured.id == Submission.insured_id)
+            .where(
+                Submission.organisation_id == submission.organisation_id,
+                _ROOT.in_([root_id(submission.insured)]),
+                Submission.id != submission.id,
+            )
+            .order_by(Submission.received_at, Submission.id)
+        )
+    )
+
+
 def _link_earlier(db: Session, submission: Submission) -> None:
     since = submission.received_at - timedelta(days=LINK_DAYS)
     wanted = {s.id for s in same_insured_earlier(db, submission) if s.received_at >= since}
@@ -397,34 +435,44 @@ def _days_apart(a: date | None, b: date | None) -> int | None:
     return abs((a - b).days)
 
 
-def incumbent_policy(submission: Submission, earlier: list[Submission]) -> Submission | None:
-    """The bound policy whose broker is the incumbent (contract A-P4): the same insured's
+retailer_id = wholesale.retailer_id
+_retailer_name = wholesale.retailer_name
+
+
+def incumbent_policy(
+    submission: Submission, earlier: list[Submission], renewal_days: int
+) -> Submission | None:
+    """The bound policy whose retailer is the incumbent (contract A-P4): the same insured's
     earlier submission that ended bound, shares a line with this one and expires within
-    60 days of its effective date; the closest if several."""
+    the settings' days of its effective date; the closest if several."""
     found = [
         (apart, s)
         for s in earlier
         if s.stage == Stage.BOUND
         and any(line in s.lines for line in submission.lines)
         and (apart := _days_apart(s.expiration_date, submission.effective_date)) is not None
-        and apart <= RENEWAL_DAYS
+        and apart <= renewal_days
     ]
     return min(found, key=lambda pair: (pair[0], str(pair[1].id)))[1] if found else None
 
 
 def _incumbent_basis(policy: Submission) -> dict[str, Any]:
     return {
-        "incumbent_broker": policy.broker.name,
+        "incumbent_broker": _retailer_name(policy),
         "incumbent_policy": policy.reference,
         "incumbent_expires": policy.expiration_date.isoformat() if policy.expiration_date else None,
     }
 
 
 def _clash(
-    submission: Submission, other: Submission, incumbent: Submission | None = None
+    submission: Submission,
+    other: Submission,
+    settings: ClearanceSettings,
+    today: date,
+    incumbent: Submission | None = None,
 ) -> tuple[ClearanceKind, dict[str, Any]] | None:
     """Whether `other` (the same insured, received earlier) clashes with `submission`.
-    `incumbent` is the bound policy whose broker is protected (contract A-C2), if any."""
+    `incumbent` is the bound policy whose retailer is protected (contract A-C2), if any."""
     common = [line for line in submission.lines if line in other.lines]
     if not common:
         return None
@@ -442,45 +490,73 @@ def _clash(
         "other_reference": other.reference,
         "other_stage": other.stage.value,
     }
-    if other.broker_id == submission.broker_id:
+    # A wholesaler's submission names its retailer: the basis says which, for the words.
+    if (
+        submission.retail_broker_id
+        or other.retail_broker_id
+        or not wholesale.retailer_known(submission)
+        or not wholesale.retailer_known(other)
+    ):
+        basis["this_retailer"] = _retailer_name(submission)
+        basis["other_retailer"] = _retailer_name(other)
+    # An effective date that is not known cannot rule a clash out: a person looks.
+    in_term = apart is None or apart <= settings.duplicate_days
+    if wholesale.same_retailer(other, submission):
         recent = other.stage not in ENDED_STAGES or (
-            other.stage_entered_at >= submission.received_at - timedelta(days=RECENT_DAYS)
+            other.stage_entered_at
+            >= submission.received_at - timedelta(days=settings.duplicate_days)
         )
-        # An effective date that is not known cannot rule a duplicate out: a person looks.
-        if recent and (apart is None or apart <= DUPLICATE_DAYS):
+        if not (recent and in_term):
+            return None
+        if other.broker_id == submission.broker_id:
             return ClearanceKind.DUPLICATE, basis
-        return None
+        # The same retailer through a second wholesaler (B4): suggest blocking this one.
+        return ClearanceKind.SECOND_WHOLESALER, basis
     if incumbent is not None and other.id == incumbent.id:
-        # Another broker on the incumbent's expiring policy: protected, a person decides.
+        # Another retailer on the incumbent's expiring policy: protected, a person decides.
         return ClearanceKind.COMPETING_BROKER, {
             **basis, "incumbent": "other", **_incumbent_basis(incumbent)
         }  # fmt: skip
-    if other.stage not in ENDED_STAGES:
-        # Between two open submissions the incumbent's broker is protected, whoever
-        # submitted first.
-        if incumbent is not None and incumbent.broker_id in (
-            submission.broker_id,
-            other.broker_id,
-        ):
-            side = "this" if incumbent.broker_id == submission.broker_id else "other"
-            basis = {**basis, "incumbent": side, **_incumbent_basis(incumbent)}
-        return ClearanceKind.COMPETING_BROKER, basis
-    return None
+    if other.stage in ENDED_STAGES or not in_term:
+        return None
+    # A lapsed or revoked clearance no longer holds the insured (B2).
+    if not window.holds_insured(other, today):
+        return None
+    # Between two open submissions the incumbent's retailer is protected, whoever
+    # submitted first.
+    if incumbent is not None and (
+        wholesale.same_retailer(incumbent, submission) or wholesale.same_retailer(incumbent, other)
+    ):
+        side = "this" if wholesale.same_retailer(incumbent, submission) else "other"
+        basis = {**basis, "incumbent": side, **_incumbent_basis(incumbent)}
+    return ClearanceKind.COMPETING_BROKER, basis
 
 
-def _raise_flags(db: Session, submission: Submission) -> None:
+# The kinds `_raise_flags` keeps in step; a same-insured flag and the hold before the
+# window opens are kept by their own steps.
+_CLASH_KINDS = (
+    ClearanceKind.DUPLICATE,
+    ClearanceKind.SECOND_WHOLESALER,
+    ClearanceKind.COMPETING_BROKER,
+)
+_RAISED_WORDS = {
+    ClearanceKind.DUPLICATE: "a duplicate of",
+    ClearanceKind.SECOND_WHOLESALER: "the same retailer through a second wholesaler as",
+    ClearanceKind.COMPETING_BROKER: "a competing broker on",
+}
+
+
+def _raise_flags(
+    db: Session, submission: Submission, settings: ClearanceSettings, today: date
+) -> None:
     wanted: dict[tuple[ClearanceKind, uuid.UUID | None], dict[str, Any]] = {}
     earlier = same_insured_earlier(db, submission)
-    incumbent = incumbent_policy(submission, earlier)
+    incumbent = incumbent_policy(submission, earlier, settings.renewal_days)
     for other in earlier:
-        clash = _clash(submission, other, incumbent)
+        clash = _clash(submission, other, settings, today, incumbent)
         if clash is not None:
             wanted[(clash[0], other.id)] = clash[1]
-    existing = [
-        f
-        for kind in (ClearanceKind.DUPLICATE, ClearanceKind.COMPETING_BROKER)
-        for f in _findings(db, submission, kind)
-    ]
+    existing = [f for kind in _CLASH_KINDS for f in _findings(db, submission, kind)]
     have = {(f.kind, f.other_submission_id) for f in existing}
     for finding in existing:
         key = (finding.kind, finding.other_submission_id)
@@ -504,7 +580,7 @@ def _raise_flags(db: Session, submission: Submission) -> None:
         )
         db.add(finding)
         db.flush()
-        words = "a duplicate of" if kind == ClearanceKind.DUPLICATE else "a competing broker on"
+        words = _RAISED_WORDS[kind]
         _log(
             db,
             submission,
@@ -536,10 +612,11 @@ def person_decided_renewal(db: Session, submission: Submission) -> bool:
 
 
 def renewal_candidates(db: Session, submission: Submission) -> list[Submission]:
-    """Linked earlier submissions that ended bound and expire within 60 days of the new
-    effective date, closest first."""
+    """Linked earlier submissions that ended bound and expire within the settings' days of
+    the new effective date, closest first."""
     if submission.effective_date is None:
         return []
+    renewal_days = clearance_settings.current(db, submission.organisation_id).renewal_days
     linked = db.scalars(
         select(Submission)
         .join(SubmissionLink, SubmissionLink.earlier_submission_id == Submission.id)
@@ -553,7 +630,7 @@ def renewal_candidates(db: Session, submission: Submission) -> list[Submission]:
         (apart, s)
         for s in linked
         if (apart := _days_apart(s.expiration_date, submission.effective_date)) is not None
-        and apart <= RENEWAL_DAYS
+        and apart <= renewal_days
     ]
     return [s for _, s in sorted(found, key=lambda pair: (pair[0], str(pair[1].id)))]
 
@@ -601,7 +678,7 @@ def write_renewal_fact(db: Session, submission: Submission, user: User | None) -
         fact.reviewed_at = now
 
 
-def _mark_renewal(db: Session, submission: Submission) -> None:
+def _mark_renewal(db: Session, submission: Submission, settings: ClearanceSettings) -> None:
     """The system's mark. Once a person has set or cleared it, it is theirs. After
     clearance it is only ever added; before, it follows what matching finds."""
     if person_decided_renewal(db, submission):
@@ -637,6 +714,66 @@ def _mark_renewal(db: Session, submission: Submission) -> None:
     db.flush()
 
 
+# -- the window (whole-path 10.3, B2) ---------------------------------------------------
+
+
+def _hold_too_early(
+    db: Session, submission: Submission, settings: ClearanceSettings, today: date
+) -> None:
+    """Before clearance, keep the `too_early` flag in step: open while the window has not
+    opened, saying the day it does; withdrawn once it has (or the date moved)."""
+    if submission.stage != Stage.EXTRACTED:
+        return
+    opens = window.opens_on(submission, settings)
+    held = window.too_early(submission, settings, today)
+    existing = [
+        f
+        for f in _findings(db, submission, ClearanceKind.TOO_EARLY)
+        if f.status == FindingStatus.OPEN
+    ]
+    if not held:
+        for finding in existing:
+            why = (
+                f"the window opened on {wording.date_words(opens)}"
+                if opens
+                else "the effective date is unknown"
+            )
+            _withdraw(db, submission, finding, why)
+        db.flush()
+        return
+    assert opens is not None and submission.effective_date is not None
+    basis = {
+        "opens_on": opens.isoformat(),
+        "effective": submission.effective_date.isoformat(),
+        "window_days": settings.window_days,
+    }
+    if existing:
+        for finding in existing:
+            if finding.basis != basis:
+                finding.basis = basis  # the effective date or the window changed
+        db.flush()
+        return
+    finding = ClearanceFinding(
+        organisation_id=submission.organisation_id,
+        submission_id=submission.id,
+        kind=ClearanceKind.TOO_EARLY,
+        other_submission_id=None,
+        other_insured_id=None,
+        basis=basis,
+        status=FindingStatus.OPEN,
+    )
+    db.add(finding)
+    db.flush()
+    _log(
+        db,
+        submission,
+        "clearance.flag_raised",
+        f"Held as too early: the window opens on {wording.date_words(opens)}",
+        None,
+        {"finding_id": str(finding.id), "kind": ClearanceKind.TOO_EARLY.value, "basis": basis},
+    )
+
+
 # -- 5. the qualifying submission (contract A-P1 to A-P3) ------------------------------
 
 NOT_QUALIFYING = "not_qualifying"
@@ -645,6 +782,8 @@ NOT_QUALIFYING = "not_qualifying"
 INTAKE_PLACEHOLDER_NAME = "Unknown insured"
 # The submission's own values that decide whether it qualifies: a change runs clearance.
 QUALIFYING_FIELDS = frozenset({"effective_date", "lines"})
+# Who placed it (whole-path B4): a retailer named or corrected runs clearance again.
+RETAILER_FIELDS = frozenset({"broker.retailer"})
 
 
 def missing_minimum(db: Session, submission: Submission) -> list[str]:
@@ -720,11 +859,16 @@ _READS_SUBMISSION = ("lines", "effective_date")
 
 
 def clear_if_nothing_open(
-    db: Session, submission: Submission, user: User | None, without_minimum: str | None = None
+    db: Session,
+    submission: Submission,
+    user: User | None,
+    without_minimum: str | None = None,
+    *,
+    today: date | None = None,
 ) -> bool:
     """Move an extracted submission with no open flag to "cleared", if it qualifies or a
-    person clears it without the minimum (`without_minimum` is their reason). True if it
-    moved."""
+    person clears it without the minimum (`without_minimum` is their reason), cleared
+    until `today` plus the settings' expiry. True if it moved."""
     if submission.stage != Stage.EXTRACTED or open_findings(db, submission):
         return False
     if without_minimum is None and not qualifies(submission):
@@ -747,6 +891,7 @@ def clear_if_nothing_open(
     if without_minimum is not None:
         reason = f"without the minimum: {without_minimum}"
     moves.move_stage(db, submission, Stage.CLEARED, user=user, actor_label=ACTOR, reason=reason)
+    window.set_cleared(db, submission, today or clock.today(db, submission.organisation_id))
     reads = [("insured", submission.insured_id, f) for f in _READS_INSURED] + [
         ("submission", submission.id, f) for f in _READS_SUBMISSION
     ]
@@ -766,12 +911,14 @@ def on_stage(db: Session, submission: Submission, move: moves.Move) -> None:
 
 def on_facts(db: Session, submission: Submission, changes: list[decisions.FactChange]) -> None:
     """Listener (`FACT_LISTENERS`): run again when the insured's name, tax ID or address
-    changes, or the effective date or lines (whether it qualifies), once it has been read."""
+    changes, or the effective date or lines (whether it qualifies, and its window), or a
+    named insured is named or renamed (screened again), once it has been read."""
     if any(
         c.value_changed
         and (
             (c.subject_type == "insured" and c.field in MATCH_FIELDS)
-            or (c.subject_type == "submission" and c.field in QUALIFYING_FIELDS)
+            or (c.subject_type == "submission" and c.field in QUALIFYING_FIELDS | RETAILER_FIELDS)
+            or (c.subject_type == "named_insured" and c.field in NAMED_FIELDS)
         )
         for c in changes
     ):
