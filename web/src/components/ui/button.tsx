@@ -4,27 +4,32 @@ import type { ComponentProps } from "react";
 
 import { cn } from "@/lib/utils";
 
+// 36px tall, 0 14px, 6px radius (the owner's layout tokens). Focus: the 2px focus ring
+// every control gets (index.css). Disabled: the disabled tokens, only in that state.
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:text-disabled aria-disabled:pointer-events-none aria-disabled:text-disabled [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm transition-colors disabled:pointer-events-none disabled:text-disabled aria-disabled:pointer-events-none aria-disabled:text-disabled [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        // The one dark button on a screen: its main action.
+        // The one primary button on a screen: its main action. no token yet: its hover is
+        // the button colour at 90% (hover:bg-primary/90); the others hover to the selected surface.
         default:
-          "bg-primary text-primary-foreground hover:bg-primary/85 disabled:border disabled:bg-card",
-        outline: "border bg-card hover:bg-accent hover:text-accent-foreground",
-        // A secondary action on the page itself: the hairline so it reads as a button
-        // (Step 3b); an icon-only one stays bare (see compoundVariants).
-        ghost: "border hover:bg-accent hover:text-accent-foreground",
+          "border border-primary bg-primary font-semibold text-primary-foreground hover:bg-primary/90 disabled:border-border-disabled disabled:bg-surface-disabled",
+        // Secondary: the panel with its border.
+        outline:
+          "border bg-card font-medium text-foreground hover:bg-accent disabled:border-border-disabled disabled:bg-surface-disabled",
+        // A secondary action on the page itself: the border, no fill; an icon-only one
+        // stays bare (see compoundVariants).
+        ghost: "border font-medium text-foreground hover:bg-accent disabled:border-border-disabled",
         link: "link",
       },
       size: {
-        default: "h-9 px-4",
+        default: "h-9 px-3.5",
         sm: "h-8 px-3 text-xs",
         icon: "size-9",
       },
     },
-    compoundVariants: [{ variant: "ghost", size: "icon", class: "border-transparent" }],
+    compoundVariants: [{ variant: "ghost", size: "icon", class: "border-transparent text-muted-foreground hover:text-foreground" }],
     defaultVariants: { variant: "default", size: "default" },
   },
 );

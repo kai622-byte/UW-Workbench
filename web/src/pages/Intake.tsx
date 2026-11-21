@@ -6,7 +6,7 @@ import { Link, useLocation } from "react-router";
 import { ResolveForm } from "@/components/ResolveEmailForm";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Marked, Notice, NoticeList, Tag, Working } from "@/components/ui/marks";
+import { Marked, Notice, NoticeList, rowTint, Tag, Working } from "@/components/ui/marks";
 import {
   Table,
   TableBody,
@@ -86,7 +86,7 @@ export function IntakePage() {
     <div className="space-y-4">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-xl tracking-tight">Intake</h1>
+          <h1 className="type-page-title">Intake</h1>
           <p className="mt-1 text-muted-foreground">
             Broker emails. Attachments are stored unchanged, classified and read; anything
             uncertain waits here for a person.
@@ -228,7 +228,8 @@ function EmailRow(props: {
   const correctable = canCorrect(email);
   return (
     <>
-      <TableRow>
+      {/* An email that failed is itself the exception: its row carries the fail tint. */}
+      <TableRow className={rowTint(email.status === "failed" ? "failed" : null)}>
         <TableCell className="whitespace-nowrap tabular-nums">
           {formatDateTime(email.received_at)}
         </TableCell>

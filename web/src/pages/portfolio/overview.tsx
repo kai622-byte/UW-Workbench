@@ -50,16 +50,16 @@ export function OverviewView({ bar }: { bar: PortfolioQuery }) {
       )}
 
       <Section title="From submissions to bound">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-lg">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 type-metric">
           {[received, quoted, bound].map((step, index) =>
             step ? (
               <span key={step.key} className="inline-flex items-center gap-3">
                 {index > 0 && <ChevronRight aria-hidden className="size-4 text-faint" />}
                 <span>
-                  <span className="text-muted-foreground">{index === 0 ? "Submissions" : step.label}</span>{" "}
+                  <span className="font-medium text-muted-foreground">{index === 0 ? "Submissions" : step.label}</span>{" "}
                   <CountLink bar={bar} queue={step.queue} count={step.count} label={`${step.label.toLowerCase()}`} />
                   {index > 0 && (index === 1 ? o.quote_rate : o.bind_rate) !== null && (
-                    <span className="ml-1 text-sm text-faint">
+                    <span className="ml-1 text-sm font-normal text-faint">
                       ({percent(index === 1 ? o.quote_rate : o.bind_rate)}
                       {index === 1 ? " of submissions" : " of quoted"})
                     </span>
@@ -74,7 +74,7 @@ export function OverviewView({ bar }: { bar: PortfolioQuery }) {
           a quote. Bound of quoted is the hit ratio for these submissions.
         </p>
         <div>
-          <h3 className="mb-1 text-sm text-muted-foreground">On the way to ready for rating</h3>
+          <h3 className="mb-1 text-sm font-semibold text-foreground">On the way to ready for rating</h3>
           <ol className="flex flex-wrap items-center gap-x-3 gap-y-1">
             {stages.map((step, index) => (
               <li key={step.key} className="inline-flex items-center gap-3">
@@ -98,7 +98,7 @@ export function OverviewView({ bar }: { bar: PortfolioQuery }) {
         </div>
       </Section>
 
-      <div className="grid gap-8 md:grid-cols-3">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,320px),1fr))] items-start gap-6">
         <CountList title="Where they stand now" counts={o.now} bar={bar} />
         <CountList title="By tier" counts={o.by_tier} bar={bar} />
         <CountList title="By state of the score" counts={o.by_score_state} bar={bar} />
@@ -115,7 +115,7 @@ export function OverviewView({ bar }: { bar: PortfolioQuery }) {
             <p className="text-sm text-muted-foreground">
               As reported on each outcome. Not added up, not estimated.
             </p>
-            <div className="rounded-lg border bg-card">
+            <div className="-mx-4">
               <Table aria-label="Premiums reported">
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">

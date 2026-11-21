@@ -54,7 +54,7 @@ function Numbers({ shown, current }: { shown: SettingsVersion; current: Settings
     return n(before) === n(now) ? null : <span className="text-faint"> (was {n(before)})</span>;
   };
   return (
-    <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
+    <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] gap-x-8 gap-y-3">
       {GROUPS.map((group) => (
         <div key={group}>
           <dt className="text-xs text-faint">{group}</dt>
@@ -134,7 +134,7 @@ function DraftForm({
   }
   return (
     <form onSubmit={submit} className="space-y-4" aria-label="Draft score settings">
-      <div className="grid gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] gap-x-8 gap-y-4">
         {GROUPS.map((group) => (
           <fieldset key={group} className="space-y-2">
             <legend className="text-xs text-faint">{group}</legend>
@@ -228,7 +228,7 @@ export function ScoreSettingsPanel() {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-lg">Score settings</h2>
+        <h2 className="type-section-header">Score settings</h2>
         <p className="text-muted-foreground">
           The weights and points the priority score uses. A change is a draft until it is submitted and
           approved by the {approver.toLowerCase()}; scores change when they are re-scored.
@@ -237,7 +237,7 @@ export function ScoreSettingsPanel() {
 
       {current ? (
         <section className="space-y-3 rounded-lg border p-4" aria-label="Current score settings">
-          <p className="text-base">
+          <p className="type-section-header">
             Score settings v{current.version.number}{" "}
             <span className="text-muted-foreground">{versionWords(current)}</span>
           </p>
@@ -246,7 +246,7 @@ export function ScoreSettingsPanel() {
             <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
               How the score is worked out
             </summary>
-            <div className="mt-2 max-w-prose space-y-2">
+            <div className="mt-2 measure space-y-2">
               {current.words.map((sentence, index) => (
                 <p key={index}>{sentence}</p>
               ))}
@@ -274,7 +274,7 @@ export function ScoreSettingsPanel() {
 
       {waiting && (
         <section className="space-y-3 rounded-lg border p-4 animate-enter" aria-label="Score settings waiting">
-          <p className="text-base">
+          <p className="type-section-header">
             Score settings v{waiting.version.number}{" "}
             <span className="text-muted-foreground">{versionWords(waiting)}</span>
           </p>

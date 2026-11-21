@@ -99,14 +99,14 @@ describe("the shell", () => {
     expect(screen.getByRole("button", { name: "Suggest" })).toBeInTheDocument();
   });
 
-  it("puts the ochre dot on Brief while today's brief is written and unopened", async () => {
+  it("puts a waiting count on Brief while today's brief is written and unopened", async () => {
     me = underwriter;
     renderShell();
     const link = await screen.findByRole("link", { name: /Brief/ });
     await waitFor(() => expect(within(link).getByLabelText("1 waiting")).toBeInTheDocument());
   });
 
-  it("has no dot once the brief is opened", async () => {
+  it("has no count once the brief is opened", async () => {
     me = underwriter;
     brief = { written: true, opened_at: "2026-11-20T12:00:00Z" };
     renderShell();

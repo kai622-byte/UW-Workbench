@@ -109,7 +109,7 @@ function Summary({ version, canEdit }: { version: VersionDetail; canEdit: boolea
   return (
     <div className="space-y-3 rounded-lg border p-4">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <p className="text-base">Endorsement rules v{version.number}</p>
+        <p className="type-section-header">Endorsement rules v{version.number}</p>
         <Tag kind={STATUS_MARK[version.status]}>{STATUS_WORDS[version.status]}</Tag>
         <span className="text-faint">
           {version.created_by ? `by ${version.created_by.name}, ` : ""}
@@ -249,7 +249,7 @@ export function EndorsementRulesPanel() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-lg">Endorsement rules</h2>
+        <h2 className="type-section-header">Endorsement rules</h2>
         {versions.data && versions.data.length > 1 && (
           <NativeSelect
             aria-label="Version"

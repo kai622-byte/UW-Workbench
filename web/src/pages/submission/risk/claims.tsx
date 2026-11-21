@@ -41,7 +41,7 @@ export function claimColumns(selected: string, onSelect: (id: string) => void, c
             ) : (
               c.proposed.length > 0 && (
                 // Routine: every value read from a loss run starts proposed. Plain words, so
-                // the ochre stays for what needs a person (Step 3b).
+                // the refer signal stays for what needs a person (Step 3b).
                 <span className="block text-xs whitespace-nowrap text-faint">{c.proposed.length} unconfirmed</span>
               )
             )}
@@ -66,15 +66,18 @@ export function claimColumns(selected: string, onSelect: (id: string) => void, c
     claimHelper.accessor("status", { header: "Status", cell: ({ getValue }) => <Known value={getValue()} /> }),
     claimHelper.accessor("paid", {
       header: "Paid",
-      cell: ({ getValue }) => <span className="whitespace-nowrap tabular-nums"><Amount value={getValue()} /></span>,
+      meta: { numeric: true },
+      cell: ({ getValue }) => <Amount value={getValue()} />,
     }),
     claimHelper.accessor("reserved", {
       header: "Reserved",
-      cell: ({ getValue }) => <span className="whitespace-nowrap tabular-nums"><Amount value={getValue()} /></span>,
+      meta: { numeric: true },
+      cell: ({ getValue }) => <Amount value={getValue()} />,
     }),
     claimHelper.accessor("incurred", {
       header: "Incurred",
-      cell: ({ getValue }) => <span className="whitespace-nowrap tabular-nums"><Amount value={getValue()} /></span>,
+      meta: { numeric: true },
+      cell: ({ getValue }) => <Amount value={getValue()} />,
     }),
     claimHelper.accessor("description", {
       header: "Description",
@@ -191,7 +194,7 @@ export function AddClaimForm({
   const caption = "mb-1 block text-faint";
   return (
     <form onSubmit={submit} aria-label="Add a claim" className="space-y-3 rounded-lg border bg-card p-3 animate-enter">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] gap-3">
         <label className={field}>
           <span className={caption}>Claim number (required)</span>
           <Input value={claim.claim_number} onChange={set("claim_number")} autoFocus maxLength={60} />

@@ -1,5 +1,5 @@
 """The depth contract's machinery (Part 1): the event record, the version guard, the
-clock, the tick and the brief, suggestions, the technical lead and the palette."""
+clock, the tick and the brief, suggestions, the technical lead and the display setting."""
 
 from __future__ import annotations
 
@@ -658,7 +658,7 @@ def test_with_no_model_the_words_are_kept_as_written(
     assert empty.status_code == 409
 
 
-# -- the technical lead and the palette ---------------------------------------------
+# -- the technical lead and the display setting --------------------------------------
 
 
 def test_the_technical_lead_reads_suggestions_and_feedback_and_no_submission(
@@ -674,18 +674,21 @@ def test_the_technical_lead_reads_suggestions_and_feedback_and_no_submission(
         assert client.get(path, headers=headers).status_code == 403, path
 
 
-def test_the_palette_is_saved_on_the_account(client: TestClient, sign_in: SignIn) -> None:
-    headers = sign_in("priya")
-    # Ciel is the default (the owner, 20 November 2026); monochrome is the other choice.
-    assert client.get("/api/me", headers=headers).json()["palette"] == "ciel"
-    changed = client.patch("/api/me", headers=headers, json={"palette": "monochrome"})
+def test_the_account_holds_only_the_theme(client: TestClient, sign_in: SignIn) -> None:
+    # One set of colours (the owner, 21 November 2026): no palette and no signal mode.
+    priya = sign_in("priya")
+    me = client.get("/api/me", headers=priya).json()
+    assert "palette" not in me and "signals" not in me
+    # A field the account does not have is ignored, as any unknown field is: the theme is
+    # still saved, and nothing else appears.
+    changed = client.patch(
+        "/api/me", headers=priya, json={"theme": "dark", "palette": "ciel", "signals": "cvi"}
+    )
     assert changed.status_code == 200
-    assert changed.json()["palette"] == "monochrome"
-    theme = changed.json()["theme"]
-    again = client.patch("/api/me", headers=headers, json={"theme": "dark"}).json()
-    assert (again["palette"], again["theme"]) == ("monochrome", "dark")
-    client.patch("/api/me", headers=headers, json={"palette": "ciel"})
-    assert theme != "dark" or again["theme"] == "dark"
+    body = changed.json()
+    assert body["theme"] == "dark"
+    assert "palette" not in body and "signals" not in body
+    client.patch("/api/me", headers=priya, json={"theme": me["theme"]})
 
 
 def test_each_days_brief_counts_from_its_own_day(db: Session) -> None:

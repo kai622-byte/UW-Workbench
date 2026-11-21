@@ -118,7 +118,7 @@ function Summary({ e, bar }: { e: PortfolioExposures; bar: PortfolioQuery }) {
   }
   return (
     <div className="space-y-1">
-      <p className="text-lg">
+      <p className="type-metric">
         {e.label}: <span className="tabular-nums">{show(e, e.value)}</span>
         <span className="ml-2 text-sm text-muted-foreground">
           across {formatNumber(e.submissions)} submission{e.submissions === 1 ? "" : "s"}
@@ -187,8 +187,8 @@ function Breakdown({
       {rows.length === 0 ? (
         <p className="text-muted-foreground">No submissions match these filters.</p>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-2">
-          <div className="space-y-4">
+        <div className="flex flex-wrap gap-6">
+          <div className="min-w-0 flex-[3_1_420px] space-y-4">
             {bySegment && <ShareBar label={`${e.label} by segment`} parts={shares} />}
             <BarChart
               label={`${e.label} ${title.toLowerCase()}`}
@@ -208,7 +208,7 @@ function Breakdown({
               }))}
             />
           </div>
-          <div className="self-start rounded-lg border bg-card">
+          <div className="min-w-0 flex-[2_1_300px] self-start overflow-hidden rounded-md border border-subtle">
             <Table aria-label={`${e.label} ${title.toLowerCase()}`}>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">

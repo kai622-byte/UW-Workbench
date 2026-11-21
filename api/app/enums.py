@@ -200,14 +200,6 @@ class Theme(StrEnum):
     DEVICE = "device"  # match the light or dark setting of the device in use
 
 
-class Palette(StrEnum):
-    """The colours a person chooses (plan M1b): Ciel, the default since 20 November 2026, or
-    monochrome. Saved on the account."""
-
-    MONOCHROME = "monochrome"
-    CIEL = "ciel"
-
-
 class QueueTab(StrEnum):
     """The work queue's tabs (contract decision P24). Each groups stages, except
     "waiting", which holds open submissions marked as waiting on the broker."""

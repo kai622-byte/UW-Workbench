@@ -41,7 +41,7 @@ export function SpottedFlags({ submission: s, can, onChanged }: PanelProps) {
   const counting = current.filter((x) => x.counts).length;
   return (
     <section id="playbook-flags" aria-label="Flags from the playbook" className="scroll-mt-20 space-y-2">
-      <h3 className="text-sm text-muted-foreground">Flags from the playbook</h3>
+      <h3 className="text-sm font-semibold text-foreground">Flags from the playbook</h3>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <p className="text-muted-foreground">
           {f.current_version_number === null

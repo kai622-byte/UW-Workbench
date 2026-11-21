@@ -64,7 +64,7 @@ export function Walkthrough({
   return (
     <section aria-label="Walk-through" className="space-y-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h3 className="text-base">Walk-through</h3>
+        <h3 className="type-section-header">Walk-through</h3>
         {step && (
           <p className="text-muted-foreground">
             Step {index} of {steps.length}: <span className="text-foreground">{step.title}</span>
@@ -148,7 +148,7 @@ function StepView({
 
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
-          <h4 className="text-muted-foreground">As rules</h4>
+          <h4 className="text-sm font-semibold text-foreground">As rules</h4>
           {editable && undecided.length > 1 && (
             <Button
               variant="outline"
@@ -209,13 +209,13 @@ function AsInTheFile({ step, kind }: { step: GuideStep; kind: Guide["kind"] }) {
     }
     return (
       <div className="space-y-1">
-        <h4 className="text-muted-foreground">{heading}</h4>
+        <h4 className="text-sm font-semibold text-foreground">{heading}</h4>
         <div className="overflow-x-auto">
           <table aria-label="As in the file" className="text-left">
             <thead>
               <tr>
                 {rows[0]!.map((p) => (
-                  <th key={p.id} scope="col" className="border-b px-3 py-1 text-xs text-faint">
+                  <th key={p.id} scope="col" className="border-b border-border bg-muted px-4 py-2 text-left type-label">
                     {p.column}
                   </th>
                 ))}
@@ -225,7 +225,7 @@ function AsInTheFile({ step, kind }: { step: GuideStep; kind: Guide["kind"] }) {
               {rows.map((row) => (
                 <tr key={row[0]!.id}>
                   {row.map((p) => (
-                    <td key={p.id} className="px-3 py-1 align-top">
+                    <td key={p.id} className="px-4 py-2.5 align-top">
                       {p.text}
                     </td>
                   ))}
@@ -239,7 +239,7 @@ function AsInTheFile({ step, kind }: { step: GuideStep; kind: Guide["kind"] }) {
   }
   return (
     <div className="space-y-1">
-      <h4 className="text-muted-foreground">{heading}</h4>
+      <h4 className="text-sm font-semibold text-foreground">{heading}</h4>
       <ul aria-label="As in the file" className="space-y-0.5">
         {step.passages.map((p) => (
           <li key={p.id} className={p.kind === "list_item" ? "pl-3" : undefined}>
@@ -475,7 +475,7 @@ function Removed({
   });
   return (
     <div className="space-y-2 border-t pt-3">
-      <h4 className="text-muted-foreground">No longer in the guide</h4>
+      <h4 className="text-sm font-semibold text-foreground">No longer in the guide</h4>
       <ul className="space-y-2">
         {step.removed.map((rule) => (
           <li key={rule.rule_id} aria-label={`Removed: ${rule.name}`} className="flex flex-wrap items-start gap-2">

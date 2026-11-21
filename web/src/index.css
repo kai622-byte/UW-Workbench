@@ -1,190 +1,311 @@
 @import "tailwindcss";
 
 /*
- * The theme. Every colour on every screen comes from here (src/design-rules.test.ts
- * fails the build otherwise).
+ * The theme (the owner, 20 November 2026). Every colour on every screen comes from here
+ * (src/design-rules.test.ts fails the build otherwise). It replaces the monochrome and
+ * Ciel palettes.
  *
- * Monochrome by default: black, white and greys, three text shades (foreground,
- * muted-foreground, faint) set well apart, and a fourth, --disabled, only for a control
- * that cannot be used now; no shadows or gradients. Panels sit on the page in the
- * page's own colour, outlined by a light hairline (--border, kept under 1.45:1 against
- * the page by the check; the owner raised it from 1.25 on 2026-11-17 so edges and the
- * selected item read); only form fields get a firmer edge, so they can be found
- * (--input, 3:1).
- * The four mark colours are Le Corbusier's: they mean "look here", appear only in
- * src/components/ui/marks.tsx (the shaped icons, and the pale wash with a rule of the
- * same pigment behind a notice), and always have words beside them.
- *   ochre dot         waits on the reader
- *   ultramarine ring  in progress
- *   sienna diamond    held
- *   vermilion triangle failed
+ * The owner's tokens are kept with their own names and values: surfaces, the text
+ * ladder, the navy chrome, the exception signals, the type roles, the layout tokens,
+ * the signal modes, and fields, disabled states and charts. Tailwind's colour names
+ * (background, card, foreground, muted-foreground, faint …) are fed from them in
+ * `@theme inline` below, so screens keep their class names.
  *
- * Charts are the one other place colour appears (the owner's call, 2026-11-17): five
- * further hues after Le Corbusier's Polychromie architecturale (céruléen, rubis, olive,
- * outremer violet, vert anglais), used only by src/components/ui/chart.tsx to tell
- * categories apart, never to mean "look here". None is a mark's pigment. Order and steps
- * were checked for colour-blind separation and 3:1 contrast, per theme.
+ * Text ladder: rank comes from ink and weight, never from size or capitals.
+ *   --text-primary     T1  section headers (600) and audited values (500-600)
+ *   --text-secondary   T2  body text, notes, table row labels, nav items (400)
+ *   --text-tertiary    T3  field labels, column headers, guideline thresholds (500, 12px)
+ *   --text-quaternary  T4  sources, timestamps, IDs, helper text (400, 12px)
+ * A header is never lighter than the text beneath it; a value outranks its label.
+ *
+ * Signal colours appear only on exceptions (src/components/ui/marks.tsx draws them),
+ * always with an icon and a word. Components never read --signal-* directly: they use
+ * the --chip-*, --row-*-bg and --signal-hot-text aliases below. Navy is for chrome (top
+ * bar, primary button, selection), not for text rank.
  *
  * <html data-theme="light|dark"> is set before the first paint (index.html) from the
- * person's choice: light, dark or match the device (src/lib/theme.tsx).
+ * person's choice (src/lib/theme.tsx).
+ *
+ * "no token yet": a colour the owner's tokens do not cover, kept at its earlier value
+ * until the owner supplies one.
  */
+
 :root,
-:root[data-theme="light"] {
+[data-theme="light"] {
   color-scheme: light;
-  --background: #f9f9f8;
-  --foreground: #111111;
-  --muted-foreground: #4a4a48;
-  --faint: #606060;
-  /* A control that cannot be used now. Never a value: a value is at least faint. */
-  --disabled: #a4a4a0;
-  --card: #f9f9f8;
-  --card-foreground: var(--foreground);
-  --muted: #f2f2f0;
-  /* The menu down the side: the page itself, unless a trial palette tints it. */
-  --rail: #f9f9f8;
-  --accent: #e5e5e1;
-  --accent-foreground: var(--foreground);
-  --border: #dcdcd8;
-  --input: #8f8f8b;
-  --primary: #111111;
-  --primary-foreground: #ffffff;
-  --ring: #161616;
-  /* Documents are shown as printed, on white paper, in both themes. */
+  /* surfaces */
+  --surface-ground: #F5F6F8;
+  --surface-panel: #FFFFFF;
+  --surface-table-header: #EEF1F5;
+  --surface-selected: #E3ECF7;
+  --border-strong: #D9DEE5;
+  --border-subtle: #E7EBF0;
+
+  /* text ladder */
+  --text-primary: #0B1A2E;
+  --text-secondary: #2B3A4F;
+  --text-tertiary: #485667;
+  --text-quaternary: #5C6878;
+  --text-link: #0B4F8A;
+
+  /* chrome */
+  --brand-navy: #002855;
+  --chrome-bar: #002855;
+  --chrome-bar-text: #FFFFFF;
+  --chrome-bar-text-muted: #B8C7DA;
+  --button-primary-bg: #002855;
+  --button-primary-text: #FFFFFF;
+
+  /* signal: exceptions only */
+  --signal-pass: #1B6E46;
+  --signal-pass-bg: #E6F4EC;
+  --signal-refer: #8A4B00;
+  --signal-refer-bg: #FFF3DF;
+  --signal-fail: #B42318;
+  --signal-fail-bg: #FDECEA;
+
+  /* no token yet: documents are shown as printed, on white paper, in both themes. */
   --paper: #ffffff;
-  /* The marker over the text a value was read from. */
+  /* no token yet: the marker over the text a value was read from. */
   --highlight: #f2cf6b;
-  --mark-ochre: #a8750c;
-  --mark-ultramarine: #2a48b5;
-  --mark-sienna: #994727;
-  --mark-vermilion: #d1361a;
-  /* Pale washes of the mark pigments, behind a notice that needs the reader. */
-  --mark-ochre-wash: #f7ecd2;
-  --mark-ultramarine-wash: #e6eafa;
-  --mark-sienna-wash: #f6e4dc;
-  --mark-vermilion-wash: #fbe3dc;
-  --chart-1: #2b86b0;
-  --chart-2: #a8325a;
-  --chart-3: #7d8a1c;
-  --chart-4: #5a4f99;
-  --chart-5: #2f7d48;
-  --radius: 0.375rem;
 }
 
-/* Warm charcoal, warm off-white text, the marks retuned to glow. */
-:root[data-theme="dark"] {
+[data-theme="dark"] {
   color-scheme: dark;
-  --background: #1c1b19;
-  --foreground: #f1ede6;
-  --muted-foreground: #bdb7ad;
-  --faint: #a39d93;
-  --disabled: #615d56;
-  --card: #1c1b19;
-  --card-foreground: var(--foreground);
-  --muted: #232220;
-  --rail: #1c1b19;
-  --accent: #34322d;
-  --accent-foreground: var(--foreground);
-  --border: #383631;
-  --input: #7a756d;
-  --primary: #f1ede6;
-  --primary-foreground: #1c1b19;
-  --ring: #f1ede6;
+  --surface-ground: #0B121C;
+  --surface-panel: #121C2A;
+  --surface-table-header: #1A2636;
+  --surface-selected: #1C3352;
+  --border-strong: #2A3748;
+  --border-subtle: #223042;
+
+  --text-primary: #F3F6FA;
+  --text-secondary: #C9D2DE;
+  --text-tertiary: #9BA8B8;
+  /* The owner's value is #8592A3, 4.04:1 on --surface-selected (below 4.5:1). The
+     nearest value that passes, lightened toward white: 4.52:1. Reported to the owner. */
+  --text-quaternary: #8F9BAA;
+  --text-link: #8CC2F5;
+
+  --brand-navy: #0F2440;
+  --chrome-bar: #0F2440;
+  --chrome-bar-text: #F3F6FA;
+  --chrome-bar-text-muted: #9DB3CF;
+  --button-primary-bg: #8CC2F5;
+  --button-primary-text: #0B121C;
+
+  --signal-pass: #6FD3A0;
+  --signal-pass-bg: #132B22;
+  --signal-refer: #F2B45A;
+  --signal-refer-bg: #2E2414;
+  --signal-fail: #FF8A80;
+  --signal-fail-bg: #33191A;
+
+  /* no token yet (see the light theme) */
   --paper: #ffffff;
+  /* no token yet (see the light theme) */
   --highlight: #b8862a;
-  --mark-ochre: #e6b44c;
-  --mark-ultramarine: #8ea5ff;
-  --mark-sienna: #e2906b;
-  --mark-vermilion: #ff6f50;
-  --mark-ochre-wash: #33291a;
-  --mark-ultramarine-wash: #21253a;
-  --mark-sienna-wash: #35231c;
-  --mark-vermilion-wash: #3a201a;
-  --chart-1: #4a98c4;
-  --chart-2: #cf5c80;
-  --chart-3: #8e9a32;
-  --chart-4: #8b7fd6;
-  --chart-5: #4a9a5c;
+}
+
+/* type roles */
+:root {
+  /* The owner's value is "Inter, system-ui, sans-serif"; the bundled copy
+     (@fontsource-variable/inter, imported in main.tsx) is named "Inter Variable". */
+  --font-sans: "Inter Variable", Inter, system-ui, sans-serif;
+  --type-page-title: 600 22px/28px var(--font-sans);   /* T1 */
+  --type-section-header: 600 15px/22px var(--font-sans); /* T1, downstyle */
+  --type-metric: 600 22px/28px var(--font-sans);       /* T1, tabular-nums */
+  --type-value: 500 13px/20px var(--font-sans);        /* T1, tabular-nums */
+  --type-body: 400 13px/20px var(--font-sans);         /* T2 */
+  --type-label: 500 12px/16px var(--font-sans);        /* T3 */
+  --type-meta: 400 12px/16px var(--font-sans);         /* T4 */
 }
 
 /*
- * Ciel, the one other palette (the owner, 18 November 2026): céruléen and sky after Le
- * Corbusier's colour keyboards of 1931, chosen under "Palette" in the side menu and kept
- * in this browser. It tints the page, the side menu, the selected item, the field edges
- * and the dark button; the marks, their washes, the charts and the document paper are
- * the default's, so colour on a mark still means "look here". src/design-rules.test.ts
- * checks its contrast in both modes like the default's.
+ * Layout tokens. Page: top bar 52px, 24px side padding; content up to 1440px wide, 24px
+ * padding and gap. Left nav 220px, items 8px 12px, 2px gap, 6px radius. Cards: panel on
+ * the ground, 1px --border-strong, 8px radius, no shadow; header row 14px 16px. Tables:
+ * header cells 8px 16px on the table-header surface, body cells 10px 16px (8px 16px
+ * compact), --border-subtle between rows. Buttons 36px, 0 14px, 6px radius. Chips 2px
+ * 8px, 4px radius, 12px/600, 12px stroke icon and a word.
  */
-
-/* Ciel: céruléen and sky, a cool plaster page. */
-:root[data-palette="ciel"][data-theme="light"] {
-  --background: #f4f7f8;
-  --card: #f4f7f8;
-  --rail: #e3edf1;
-  --muted: #eaf1f3;
-  --accent: #dde9ee;
-  --border: #d2dfe4;
-  --input: #6f8790;
-  --foreground: #0f1d24;
-  --muted-foreground: #3a4e57;
-  --faint: #50636b;
-  --disabled: #92a4aa;
-  --primary: #1d5a72;
-  --primary-foreground: #ffffff;
-  --ring: #1d5a72;
+:root {
+  --space-1: 2px;  --space-2: 4px;  --space-3: 6px;  --space-4: 8px;
+  --space-5: 12px; --space-6: 16px; --space-7: 24px; --space-8: 32px;
+  --radius-sm: 6px;  /* buttons, nav items, inputs */
+  --radius-md: 8px;  /* cards, sections */
+  --radius-pill: 999px;
+  --border-width: 1px;
+  --topbar-height: 52px;
+  /* Not applied (the owner, 21 November 2026): the page fills the screen's width, with
+     24px side padding, on a 14-inch laptop and a wide monitor alike. */
+  --content-max: 1440px;
+  --nav-width: 220px;
+  --control-height: 36px;
 }
-:root[data-palette="ciel"][data-theme="dark"] {
-  --background: #121c21;
-  --card: #121c21;
-  --rail: #172730;
-  --muted: #17242a;
-  --accent: #20323a;
-  --border: #25363d;
-  --input: #6d848d;
-  --foreground: #e8f1f4;
-  --muted-foreground: #a9bec6;
-  --faint: #8fa5ad;
-  --disabled: #4f6168;
-  --primary: #8ccbe0;
-  --primary-foreground: #0d1a1f;
-  --ring: #8ccbe0;
+
+/*
+ * The exception signals: one mode (the owner, 21 November 2026). Exception rows and
+ * notices take the standard warm tints, cream for refer and pale pink for fail; a
+ * notice's rule and icon carry the signal's ink. The fail and refer chips take the
+ * stronger colours of the owner's color-vision-safe blocks, otherwise retired (a solid
+ * fail block, an outlined refer tint), and the 4px chip radius, for every chip. Pass
+ * keeps the standard green chip; out-of-guideline numbers keep the fail ink.
+ * Components never read --signal-*: the marks use these aliases.
+ */
+:root {
+  --chip-radius: 4px;
+  --chip-pass-bg: var(--signal-pass-bg);
+  --chip-pass-fg: var(--signal-pass);
+  --chip-pass-weight: 600;
+  --chip-refer-bg: var(--signal-refer-bg);
+  --chip-refer-fg: var(--signal-refer);
+  --row-fail-bg: var(--signal-fail-bg);     /* the owner's standard tint (21 Nov 2026) */
+  --row-refer-bg: var(--signal-refer-bg);
+  --signal-hot-text: var(--signal-fail);   /* out-of-guideline numbers in tables */
+}
+:root,
+[data-theme="light"] {
+  --chip-refer-border: #B07020;   /* the owner's cvi value: 4.0:1 on panel */
+  --chip-fail-bg: #A3200F;        /* the owner's cvi value */
+  --chip-fail-fg: #FFFFFF;        /* 7.6:1 */
+}
+[data-theme="dark"] {
+  --signal-refer: #F5BC5E;        /* the owner's cvi value, in place of #F2B45A */
+  --chip-refer-border: #A07030;   /* the owner's cvi value: 4.0:1 on panel */
+  --chip-fail-bg: #FF9A8A;
+  --chip-fail-fg: #1A0806;        /* 9.5:1 */
+}
+
+/*
+ * Fields, disabled states and charts (the owner's second tokens file).
+ * Fields: the edge reaches 3:1 against the field fill and the panel. Rest --border-field,
+ *   hover --border-field-hover, focus a 2px --focus-ring outline with 2px offset, invalid
+ *   --border-field-invalid plus an icon and a message under the field. Placeholder T4.
+ * Disabled: below T4 on purpose, only through a disabled state; never for inactive or
+ *   zero data (that is T4).
+ * Charts (src/components/ui/chart.tsx only): four categorical slots in fixed order, never
+ *   cycled; a fifth series folds into "Other" (--chart-other), and so does "unknown",
+ *   with the word beside it. Orange, yellow, red and green are left to the signals.
+ *   Sequential: one blue ramp, low to high (dark flips the anchor). Threshold lines
+ *   --chart-threshold, 1.5px dashed, labelled. Text in charts uses the text inks.
+ */
+:root,
+[data-theme="light"] {
+  --surface-field: #FFFFFF;
+  --border-field: #7A8696;          /* 3.7:1 on panel/field */
+  --border-field-hover: #5C6878;
+  --border-field-invalid: var(--signal-fail);
+  --focus-ring: #0B4F8A;            /* 8.4:1 */
+
+  --text-disabled: #8C9AAC;         /* 2.9:1, below T4 on purpose */
+  --surface-disabled: #EEF1F5;
+  --border-disabled: #D9DEE5;
+
+  --chart-series-1: #2A78D6;        /* blue */
+  --chart-series-2: #16966A;        /* aqua */
+  --chart-series-3: #6250D6;        /* violet */
+  --chart-series-4: #D5598A;        /* magenta */
+  --chart-other: #7A8696;           /* 3.7:1, distinct from disabled */
+  --chart-seq-1: #86B6EF;
+  --chart-seq-2: #5598E7;
+  --chart-seq-3: #2A78D6;
+  --chart-seq-4: #1C5CAB;
+  --chart-seq-5: #0D366B;
+  --chart-grid: var(--border-subtle);
+  --chart-axis: var(--border-strong);
+  --chart-label: var(--text-tertiary);
+  --chart-threshold: var(--text-secondary);
+}
+[data-theme="dark"] {
+  --surface-field: #0B121C;
+  --border-field: #6B7A8F;          /* 4.3:1 on field, 3.9:1 on panel */
+  --border-field-hover: #8592A3;
+  --border-field-invalid: var(--signal-fail);
+  --focus-ring: #8CC2F5;            /* 9.1:1 */
+
+  --text-disabled: #566376;         /* 2.8:1, below T4 on purpose */
+  --surface-disabled: #1A2636;
+  --border-disabled: #223042;
+
+  --chart-series-1: #3987E5;
+  --chart-series-2: #199E70;
+  --chart-series-3: #9085E9;
+  --chart-series-4: #D55181;
+  --chart-other: #6B7A8F;
+  --chart-seq-1: #184F95;           /* low: closest to the panel */
+  --chart-seq-2: #256ABF;
+  --chart-seq-3: #3987E5;
+  --chart-seq-4: #86B6EF;
+  --chart-seq-5: #CDE2FB;           /* high */
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-muted: var(--muted);
-  --color-rail: var(--rail);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-faint: var(--faint);
-  --color-disabled: var(--disabled);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
+  /* surfaces */
+  --color-background: var(--surface-ground);
+  --color-card: var(--surface-panel);
+  --color-card-foreground: var(--text-secondary);
+  --color-muted: var(--surface-table-header);
+  --color-accent: var(--surface-selected);
+  --color-accent-foreground: var(--text-primary);
+  --color-border: var(--border-strong);
+  --color-subtle: var(--border-subtle);
+  /* the text ladder */
+  --color-foreground: var(--text-primary);
+  --color-body: var(--text-secondary);
+  --color-muted-foreground: var(--text-tertiary);
+  --color-faint: var(--text-quaternary);
+  --color-link: var(--text-link);
+  /* chrome and the primary button */
+  --color-primary: var(--button-primary-bg);
+  --color-primary-foreground: var(--button-primary-text);
+  --color-chrome: var(--chrome-bar);
+  --color-chrome-foreground: var(--chrome-bar-text);
+  --color-chrome-muted: var(--chrome-bar-text-muted);
+  /* fields and disabled states */
+  --color-field: var(--surface-field);
+  --color-input: var(--border-field);
+  --color-input-hover: var(--border-field-hover);
+  --color-input-invalid: var(--border-field-invalid);
+  --color-ring: var(--focus-ring);
+  --color-disabled: var(--text-disabled);
+  --color-surface-disabled: var(--surface-disabled);
+  --color-border-disabled: var(--border-disabled);
   --color-paper: var(--paper);
   --color-highlight: var(--highlight);
-  --color-ring: var(--ring);
-  --color-mark-ochre: var(--mark-ochre);
-  --color-mark-ultramarine: var(--mark-ultramarine);
-  --color-mark-sienna: var(--mark-sienna);
-  --color-mark-vermilion: var(--mark-vermilion);
-  --color-mark-ochre-wash: var(--mark-ochre-wash);
-  --color-mark-ultramarine-wash: var(--mark-ultramarine-wash);
-  --color-mark-sienna-wash: var(--mark-sienna-wash);
-  --color-mark-vermilion-wash: var(--mark-vermilion-wash);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
-  --radius-sm: calc(var(--radius) - 2px);
-  --radius-md: var(--radius);
-  --radius-lg: calc(var(--radius) + 2px);
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* exception signals, through their aliases (src/components/ui/marks.tsx only) */
+  --color-chip-pass-bg: var(--chip-pass-bg);
+  --color-chip-pass-fg: var(--chip-pass-fg);
+  --color-chip-refer-bg: var(--chip-refer-bg);
+  --color-chip-refer-fg: var(--chip-refer-fg);
+  --color-chip-refer-border: var(--chip-refer-border);
+  --color-chip-fail-bg: var(--chip-fail-bg);
+  --color-chip-fail-fg: var(--chip-fail-fg);
+  --color-row-fail: var(--row-fail-bg);
+  --color-row-refer: var(--row-refer-bg);
+  --color-hot: var(--signal-hot-text);
+  --radius-chip: var(--chip-radius);
+  --font-weight-chip-pass: var(--chip-pass-weight);
+  /* charts (src/components/ui/chart.tsx only) */
+  --color-chart-series-1: var(--chart-series-1);
+  --color-chart-series-2: var(--chart-series-2);
+  --color-chart-series-3: var(--chart-series-3);
+  --color-chart-series-4: var(--chart-series-4);
+  --color-chart-other: var(--chart-other);
+  --color-chart-seq-1: var(--chart-seq-1);
+  --color-chart-seq-2: var(--chart-seq-2);
+  --color-chart-seq-3: var(--chart-seq-3);
+  --color-chart-seq-4: var(--chart-seq-4);
+  --color-chart-seq-5: var(--chart-seq-5);
+  --color-chart-grid: var(--chart-grid);
+  --color-chart-axis: var(--chart-axis);
+  --color-chart-label: var(--chart-label);
+  --color-chart-threshold: var(--chart-threshold);
+  /* Radii are Tailwind's own: rounded-md 6px for controls, rounded-lg 8px for cards. */
+  /* body text is 13/20 */
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.25rem;
+  --font-sans: "Inter Variable", Inter, system-ui, sans-serif;
   --animate-enter: enter 180ms ease-in both;
   --animate-rise: rise 1.2s ease-in-out infinite;
 
@@ -212,40 +333,98 @@
   }
 }
 
-/* Links are underlined, never coloured. */
+/* The type roles as utilities: weight, size and ink together. */
+@utility type-page-title {
+  font-weight: 600;
+  font-size: 22px;
+  line-height: 28px;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+@utility type-section-header {
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 22px;
+  letter-spacing: -0.005em;
+  color: var(--text-primary);
+}
+@utility type-metric {
+  font-weight: 600;
+  font-size: 22px;
+  line-height: 28px;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+@utility type-value {
+  font-weight: 500;
+  font-size: 13px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+@utility type-body {
+  font-weight: 400;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--text-secondary);
+}
+@utility type-label {
+  font-weight: 500;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-tertiary);
+}
+@utility type-meta {
+  font-weight: 400;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-quaternary);
+}
+
+/* A readable measure for prose (a paragraph, the summary, the brief): about 85 characters. */
+@utility measure {
+  max-width: 85ch;
+}
+
+/* Links: the link ink, and underlined, so colour is not the only cue. */
 @utility link {
+  color: var(--text-link);
   text-decoration-line: underline;
-  text-decoration-color: var(--faint);
-  text-underline-offset: 4px;
+  text-decoration-color: currentColor;
+  text-underline-offset: 3px;
   &:hover {
-    text-decoration-color: var(--foreground);
+    text-decoration-thickness: 2px;
   }
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border;
   }
   html {
-    background-color: var(--background);
+    background-color: var(--surface-ground);
   }
   body {
-    @apply bg-background text-foreground text-sm antialiased;
-  }
-  /* One weight everywhere. Hierarchy comes from size and the three text shades. */
-  h1,
-  h2,
-  h3,
-  h4,
-  th,
-  b,
-  strong,
-  legend,
-  optgroup {
+    @apply bg-background antialiased;
+    font-family: var(--font-sans);
     font-weight: 400;
+    font-size: 13px;
+    line-height: 20px;
+    color: var(--text-secondary);
   }
-  input[type="checkbox"] {
-    accent-color: var(--foreground);
+  /* Every focusable control: a 2px focus ring with 2px offset. */
+  :focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--text-quaternary);
+  }
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--button-primary-bg);
   }
 }
 

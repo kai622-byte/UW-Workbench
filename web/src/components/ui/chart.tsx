@@ -1,17 +1,18 @@
 /**
  * The shared charts: the only place the chart colours appear (src/index.css; the design
- * rules check it). Colour here tells categories apart, after Le Corbusier's Polychromie
- * architecturale; it never means "look here", which stays with the marks.
+ * rules check it). Colour here tells categories apart; it never means "look here", which
+ * stays with the exception signals in the marks.
  *
  * - `BarChart`: a ranked horizontal bar chart, one bar per row, each a link to what it
  *   counts, with the value at the tip and its details on hover or focus.
- * - `ShareBar`: one whole split into a few parts (at most five), its shares printed
- *   inside the parts that have room.
- * - `MeterBar`: an inline bar in a table, with an optional target hairline.
+ * - `ShareBar`: one whole split into a few parts, the share of each beside its name.
+ * - `MeterBar`: an inline bar in a table, with an optional target line.
  * - `Legend`: the swatch and name of each colour in use. Identity is never colour alone.
  *
- * Slots are assigned in a fixed order and never cycled: a sixth category takes the
- * neutral fill. "Unknown" is always neutral.
+ * Four categorical slots, assigned in a fixed order and never cycled (the owner's
+ * tokens, 20 November 2026): a fifth category and beyond fold into "Other", and
+ * "unknown" is drawn in the same neutral (--chart-other), always with the word beside
+ * it. Text in charts uses the text inks, never a series colour.
  */
 
 import { useState, type ReactNode } from "react";
@@ -19,25 +20,27 @@ import { Link } from "react-router";
 
 import { cn } from "@/lib/utils";
 
-export type ChartSlot = 1 | 2 | 3 | 4 | 5;
+export type ChartSlot = 1 | 2 | 3 | 4;
 const FILL: Record<ChartSlot, string> = {
-  1: "bg-chart-1",
-  2: "bg-chart-2",
-  3: "bg-chart-3",
-  4: "bg-chart-4",
-  5: "bg-chart-5",
+  1: "bg-chart-series-1",
+  2: "bg-chart-series-2",
+  3: "bg-chart-series-3",
+  4: "bg-chart-series-4",
 };
-// Unknown, or a category past the fifth: a grey that still reads at 3:1.
-const NEUTRAL = "bg-faint";
+// Unknown, or a category past the fourth ("Other").
+const OTHER = "bg-chart-other";
 
 function fill(slot: ChartSlot | null | undefined): string {
-  return slot ? FILL[slot] : NEUTRAL;
+  return slot ? FILL[slot] : OTHER;
 }
 
-/** The slot for the `index`th of a fixed list of categories (-1: not in it). */
+/** The slot for the `index`th of a fixed list of categories (-1: not in it; past the fourth: Other). */
 export function slotOf(index: number): ChartSlot | null {
-  return index >= 0 && index < 5 ? ((index + 1) as ChartSlot) : null;
+  return index >= 0 && index < 4 ? ((index + 1) as ChartSlot) : null;
 }
+
+/** The name a category goes by in a chart: past the fourth, "Other". */
+export const OTHER_LABEL = "Other";
 
 /** A small square of a category's colour, beside its name in a table. */
 export function Swatch({ slot, className }: { slot: ChartSlot | null; className?: string }) {
@@ -53,7 +56,7 @@ export function Legend({
 }) {
   return (
     <ul className={cn("flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground", className)}>
-      {items.map((item) => (
+      {foldOther(items).map((item) => (
         <li key={item.label} className="inline-flex items-center gap-1.5">
           <span aria-hidden className={cn("inline-block size-2.5 rounded-[2px]", fill(item.slot))} />
           {item.label}
@@ -61,6 +64,22 @@ export function Legend({
       ))}
     </ul>
   );
+}
+
+/**
+ * Categories past the fourth share the neutral: in a legend they are one entry, "Other"
+ * with their names, so a neutral swatch is never left to name two things. "Unknown" keeps
+ * its own entry.
+ */
+function foldOther<T extends { label: string; slot: ChartSlot | null }>(items: T[]): { label: string; slot: ChartSlot | null }[] {
+  const others = items.filter((item) => item.slot === null && !item.label.toLowerCase().startsWith("unknown"));
+  if (others.length < 1) return items;
+  const rest = items.filter((item) => !others.includes(item));
+  const named = `${OTHER_LABEL}: ${others.map((item) => item.label).join(", ")}`;
+  const at = items.indexOf(others[0]!);
+  const before = rest.filter((item) => items.indexOf(item) < at);
+  const after = rest.filter((item) => items.indexOf(item) > at);
+  return [...before, { label: named, slot: null }, ...after];
 }
 
 export interface BarDatum {
@@ -170,32 +189,27 @@ export function ShareBar({
   const total = parts.reduce((sum, p) => sum + p.value, 0);
   if (total <= 0) return null;
   const shown = parts.filter((p) => p.value > 0);
-  const words = shown.map((p) => `${p.label} ${Math.round((p.value / total) * 100)}%`).join(", ");
+  const pct = (value: number) => `${Math.round((value / total) * 100)}%`;
+  const words = shown.map((p) => `${p.label} ${pct(p.value)}`).join(", ");
   return (
     <figure aria-label={`${label}: ${words}`} className="space-y-2">
       <div className="flex h-7 w-full gap-0.5" role="img" aria-label={words}>
-        {shown.map((p) => {
-          const share = p.value / total;
-          return (
-            <div
-              key={p.label}
-              title={`${p.label}: ${Math.round(share * 100)}%`}
-              className={cn("flex items-center overflow-hidden rounded-[4px] px-1.5", fill(p.slot))}
-              style={{ width: `${(share * 100).toFixed(2)}%` }}
-            >
-              {share >= 0.08 && (
-                <span className="text-xs text-primary-foreground tabular-nums">{Math.round(share * 100)}%</span>
-              )}
-            </div>
-          );
-        })}
+        {shown.map((p) => (
+          <div
+            key={p.label}
+            title={`${p.label}: ${pct(p.value)}`}
+            className={cn("rounded-[4px]", fill(p.slot))}
+            style={{ width: `${((p.value / total) * 100).toFixed(2)}%` }}
+          />
+        ))}
       </div>
-      <Legend items={shown.map((p) => ({ label: p.label, slot: p.slot }))} />
+      {/* The shares beside the names, in the text inks: never text on a series colour. */}
+      <Legend items={shown.map((p) => ({ label: `${p.label} ${pct(p.value)}`, slot: p.slot }))} />
     </figure>
   );
 }
 
-/** An inline bar for `value` out of `max`; a target, when given, is a hairline. */
+/** An inline bar for `value` out of `max`; a target, when given, is the threshold line. */
 export function MeterBar({
   value,
   max,
@@ -212,10 +226,10 @@ export function MeterBar({
   const share = max > 0 ? Math.min(1, value / max) : 0;
   const targetAt = target !== null && target !== undefined && max > 0 ? Math.min(1, target / max) : null;
   return (
-    <div aria-hidden className={cn("relative h-2 w-full rounded-sm bg-muted", className)}>
+    <div aria-hidden className={cn("relative h-2 w-full rounded-sm bg-chart-grid", className)}>
       <div className={cn("h-2 rounded-r-[4px]", fill(slot))} style={{ width: `${(share * 100).toFixed(1)}%` }} />
       {targetAt !== null && (
-        <div className="absolute -top-1 h-4 w-px bg-foreground" style={{ left: `${(targetAt * 100).toFixed(1)}%` }} />
+        <div className="absolute -top-1 h-4 border-l-[1.5px] border-dashed border-chart-threshold" style={{ left: `${(targetAt * 100).toFixed(1)}%` }} />
       )}
     </div>
   );

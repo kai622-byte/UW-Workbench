@@ -19,7 +19,7 @@ import { useUrlState } from "@/lib/url-state";
 
 export const TODAYS_BRIEF = ["brief", "today"] as const;
 
-/** Today's brief, for the page and for the menu's dot. */
+/** Today's brief, for the page and for the menu's waiting count. */
 export function useTodaysBrief(enabled = true) {
   return useQuery({
     queryKey: TODAYS_BRIEF,
@@ -29,7 +29,7 @@ export function useTodaysBrief(enabled = true) {
   });
 }
 
-/** Whether today's brief is written and not yet opened: the menu carries the ochre dot. */
+/** Whether today's brief is written and not yet opened: the menu carries a waiting count. */
 export function briefWaits(brief: Brief | undefined): boolean {
   return Boolean(brief?.written && !brief.opened_at);
 }
@@ -67,9 +67,9 @@ export function BriefPage() {
   const dates = today.data ? [today.data.for_date, ...today.data.earlier] : [];
 
   return (
-    <div className="max-w-3xl space-y-5">
+    <div className="measure space-y-5">
       <header className="space-y-1">
-        <h1 className="text-xl tracking-tight">Brief</h1>
+        <h1 className="type-page-title">Brief</h1>
         {clock.data ? <TodayLine clock={clock.data} /> : null}
         {clock.isError && (
           <Notice kind="failed" role="alert">
@@ -203,7 +203,7 @@ function MoveTodayForward({ clock }: { clock: Clock }) {
   }
   return (
     <section aria-label="Move today forward" className="space-y-2 rounded-lg border p-4">
-      <h2>Move today forward</h2>
+      <h2 className="type-section-header">Move today forward</h2>
       <p className="text-muted-foreground">
         A review-link control, for trying the brief: it moves the organisation's today forward
         and writes the brief for each day passed. It is not available anywhere else.

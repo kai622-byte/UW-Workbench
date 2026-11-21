@@ -99,9 +99,9 @@ function ScoreCell({ row }: { row: SubmissionListItem }) {
         onMouseLeave={() => setAt(null)}
         onFocus={hasReasons ? show : undefined}
         onBlur={() => setAt(null)}
-        className="cursor-default rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="cursor-default rounded-sm"
       >
-        <ScoreWords state={row.score_state} value={row.score} className="max-w-24" />
+        <ScoreWords state={row.score_state} value={row.score} className="max-w-24 type-value" />
       </span>
       {hasReasons && (
         <span id={`reasons-${row.id}`} className="sr-only">
@@ -259,7 +259,7 @@ function Board({ rows }: { rows: SubmissionListItem[] }) {
     <div className="flex gap-4 overflow-x-auto pb-2" aria-label="Board by stage">
       {stages.map((stage) => (
         <section key={stage.label} aria-label={stage.label} className="w-72 shrink-0 space-y-2">
-          <h2 className="text-sm text-muted-foreground">
+          <h2 className="type-section-header">
             {stage.label} <span className="tabular-nums text-faint">{stage.rows.length}</span>
           </h2>
           <ul className="space-y-2">
@@ -541,7 +541,7 @@ export function WorkQueuePage() {
   return (
     <div>
       <header className="flex items-baseline justify-between gap-4">
-        <h1 className="text-xl tracking-tight">Work queue</h1>
+        <h1 className="type-page-title">Work queue</h1>
         <p className="text-muted-foreground" aria-live="polite">
           {total === undefined
             ? "Loading…"

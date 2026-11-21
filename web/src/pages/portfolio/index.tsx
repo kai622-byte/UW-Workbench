@@ -52,19 +52,17 @@ export function PortfolioPage() {
   const search = url.params.toString();
   return (
     <div className="space-y-4">
-      <h1 className="text-xl tracking-tight">Portfolio</h1>
+      <h1 className="type-page-title">Portfolio</h1>
       <FilterBar url={url} />
-      <nav aria-label="Portfolio views" className="flex flex-wrap gap-1 border-b">
+      <nav aria-label="Portfolio views" className="flex flex-wrap gap-0.5">
         {VIEWS.map((v) => (
           <NavLink
             key={v.key}
             to={`/portfolio/${v.key}${search ? `?${search}` : ""}`}
             className={({ isActive }) =>
               cn(
-                "-mb-px rounded-t-md px-3 py-1.5",
-                isActive
-                  ? "border border-b-0 bg-accent text-foreground"
-                  : "text-muted-foreground hover:text-foreground",
+                "rounded-md px-3 py-2",
+                isActive ? "bg-accent font-semibold text-foreground" : "text-body hover:bg-accent/60 hover:text-foreground",
               )
             }
           >

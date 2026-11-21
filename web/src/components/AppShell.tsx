@@ -1,27 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
-import {
-  ChartColumn,
-  Inbox,
-  Lightbulb,
-  ListChecks,
-  MessageSquare,
-  Newspaper,
-  PackageOpen,
-  LogOut,
-  ShieldCheck,
-  SlidersHorizontal,
-  Stamp,
-  type LucideIcon,
-} from "lucide-react";
+import { Lightbulb, LogOut } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { NavLink, Outlet } from "react-router";
 
 import { SuggestPanel } from "@/components/SuggestPanel";
-import { MarkIcon, Marked, Notice } from "@/components/ui/marks";
+import { Marked, Notice, WaitingCount } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
 import { api, type ThemeChoice } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { PALETTE_CHOICES, THEME_CHOICES, usePalette, useTheme, type PaletteChoice } from "@/lib/theme";
+import { THEME_CHOICES, useTheme } from "@/lib/theme";
 import { FILE_CHANGED_MESSAGE } from "@/lib/api";
 import { useFileChanged } from "@/lib/open-file";
 import { cn } from "@/lib/utils";
@@ -36,26 +23,24 @@ import { CuoNavLabel } from "@/pages/cuo";
 const NAVIGATION: {
   to: string;
   label: ReactNode;
-  icon: LucideIcon;
   permission?: string;
   unless?: string;
 }[] = [
-  { to: "/queue", label: "Work queue", icon: ListChecks, permission: "submission:read" },
-  { to: "/brief", label: "Brief", icon: Newspaper },
-  { to: "/intake", label: "Intake", icon: Inbox, permission: "submission:read" },
-  { to: "/clearance", label: "Clearance", icon: ShieldCheck, permission: "submission:read" },
-  { to: "/portfolio", label: "Portfolio", icon: ChartColumn, permission: "portfolio:read" },
-  { to: "/cuo", label: <CuoNavLabel />, icon: SlidersHorizontal, permission: "config:read" },
-  { to: "/approvals", label: <ApprovalsNavLabel />, icon: Stamp, permission: "config:approve" },
-  { to: "/ingestion", label: "Ingestion", icon: PackageOpen, permission: "ingestion:manage" },
-  { to: "/feedback", label: "Feedback", icon: MessageSquare, permission: "feedback:read", unless: "config:read" },
-  { to: "/suggestions", label: "Suggestions", icon: Lightbulb, permission: "suggestion:read", unless: "config:read" },
+  { to: "/queue", label: "Work queue", permission: "submission:read" },
+  { to: "/brief", label: "Brief" },
+  { to: "/intake", label: "Intake", permission: "submission:read" },
+  { to: "/clearance", label: "Clearance", permission: "submission:read" },
+  { to: "/portfolio", label: "Portfolio", permission: "portfolio:read" },
+  { to: "/cuo", label: <CuoNavLabel />, permission: "config:read" },
+  { to: "/approvals", label: <ApprovalsNavLabel />, permission: "config:approve" },
+  { to: "/ingestion", label: "Ingestion", permission: "ingestion:manage" },
+  { to: "/feedback", label: "Feedback", permission: "feedback:read", unless: "config:read" },
+  { to: "/suggestions", label: "Suggestions", permission: "suggestion:read", unless: "config:read" },
 ];
 
 export function AppShell() {
   const { user, signOut } = useAuth();
   const theme = useTheme();
-  const [palette, setPalette] = usePalette();
   const [suggesting, setSuggesting] = useState(false);
   const fileChanged = useFileChanged();
   const readsSubmissions = user?.permissions.includes("submission:read") ?? false;
@@ -82,54 +67,27 @@ export function AppShell() {
     "/brief": briefWaits(brief.data) ? 1 : undefined,
   };
   const canSuggest = user.permissions.includes("suggestion:give");
+  // Controls on the top bar: chrome text with the muted chrome outline. no token yet:
+  // their hover is the chrome text at 10% (hover:bg-chrome-foreground/10).
+  const barButton =
+    "inline-flex h-8 items-center gap-1.5 rounded-md border border-chrome-muted px-3 text-xs font-medium text-chrome-foreground hover:bg-chrome-foreground/10";
   return (
-    <div className="flex min-h-screen flex-col md:flex-row">
-      {/* A sidebar on a wide screen; on a phone, a bar on top and the account at the foot. */}
-      <aside className="contents md:sticky md:top-0 md:flex md:h-screen md:w-56 md:shrink-0 md:flex-col md:border-r md:bg-rail">
-        <div className="border-b md:flex md:flex-1 md:flex-col md:border-b-0">
-          <div className="px-4 pt-4 pb-2 md:pt-5 md:pb-4">
-            <p>Underwriting workbench</p>
-            <p className="mt-0.5 text-xs text-faint">{user.organisation.name}</p>
+    <div className="flex min-h-screen flex-col">
+      {/* The top bar: the product and organisation; the person and their account controls. */}
+      <header className="flex min-h-[52px] flex-wrap items-center gap-x-4 gap-y-2 bg-chrome px-4 py-2 text-chrome-foreground md:px-6">
+        <p className="text-sm font-medium">Underwriting workbench</p>
+        <span aria-hidden className="hidden h-5 w-px bg-chrome-muted/50 sm:block" />
+        <p className="text-sm text-chrome-muted">{user.organisation.name}</p>
+        <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 md:w-auto md:flex-1 md:justify-end">
+          <div className="min-w-0 leading-4 md:text-right">
+            <p className="truncate text-xs font-medium">{user.name}</p>
+            <p className="truncate text-xs text-chrome-muted">{user.roles.map((role) => role.name).join(", ")}</p>
           </div>
-          <nav aria-label="Main" className="flex gap-1 px-2 pb-2 md:flex-col md:gap-0.5">
-            {NAVIGATION.filter(
-              ({ permission, unless }) =>
-                (!permission || user.permissions.includes(permission)) &&
-                !(unless && user.permissions.includes(unless)),
-            ).map(({ to, label, icon: Icon }) => (
-              <NavLink
-                key={to}
-                to={to}
-                className={({ isActive }) =>
-                  cn(
-                    "flex items-center gap-2 rounded-md px-2 py-1.5 text-muted-foreground hover:bg-accent hover:text-foreground",
-                    isActive && "bg-accent text-foreground",
-                  )
-                }
-              >
-                <Icon className="size-4" aria-hidden />
-                {label}
-                {counts[to] ? (
-                  <span
-                    aria-label={`${counts[to]} waiting`}
-                    className="ml-auto inline-flex items-center gap-1.5 pl-1 text-xs"
-                  >
-                    <MarkIcon kind="waiting" className="size-3" />
-                    {counts[to]}
-                  </span>
-                ) : null}
-              </NavLink>
-            ))}
-          </nav>
-        </div>
-        <div className="order-last border-t p-3 md:order-none">
-          <p className="truncate">{user.name}</p>
-          <p className="truncate text-xs text-faint">
-            {user.roles.map((role) => role.name).join(", ")}
-          </p>
-          <label className="mt-3 block text-xs">
-            <span className="mb-1 block text-faint">Theme</span>
+          <label className="inline-flex items-center gap-2 text-xs text-chrome-muted">
+            Theme
             <NativeSelect
+              tone="chrome"
+              className="w-44"
               aria-label="Theme"
               value={theme.choice}
               onChange={(event) => theme.setChoice(event.target.value as ThemeChoice)}
@@ -141,55 +99,64 @@ export function AppShell() {
               ))}
             </NativeSelect>
           </label>
-          <label className="mt-3 block text-xs">
-            <span className="mb-1 block text-faint">Palette</span>
-            <NativeSelect
-              aria-label="Palette"
-              value={palette}
-              onChange={(event) => setPalette(event.target.value as PaletteChoice)}
-            >
-              {PALETTE_CHOICES.map((choice) => (
-                <option key={choice.value} value={choice.value}>
-                  {choice.label}
-                </option>
-              ))}
-            </NativeSelect>
-          </label>
-          {theme.error && (
-            <p role="alert" className="mt-1 text-xs">
-              <Marked kind="failed">Your choice was not saved: {theme.error.message}</Marked>
-            </p>
-          )}
           {canSuggest && (
             <button
               type="button"
               aria-expanded={suggesting}
               onClick={() => setSuggesting((open) => !open)}
-              className="mt-3 flex items-center gap-1.5 rounded text-xs text-muted-foreground hover:text-foreground"
+              className={barButton}
             >
               <Lightbulb className="size-3.5" aria-hidden />
               Suggest
             </button>
           )}
-          <button
-            type="button"
-            onClick={signOut}
-            className="mt-3 flex items-center gap-1.5 rounded text-xs text-muted-foreground hover:text-foreground"
-          >
+          <button type="button" onClick={signOut} className={barButton}>
             <LogOut className="size-3.5" aria-hidden />
             Sign out
           </button>
         </div>
-      </aside>
-      <main className="min-w-0 flex-1 px-4 py-5 md:px-6">
-        {fileChanged && (
-          <Notice kind="waiting" role="status" className="mb-4">
-            {FILE_CHANGED_MESSAGE}
-          </Notice>
-        )}
-        {suggesting && canSuggest && <SuggestPanel onClose={() => setSuggesting(false)} />}
-        <Outlet />
-      </main>
+      </header>
+      {theme.error && (
+        <p role="alert" className="w-full px-4 pt-4 text-xs md:px-6">
+          <Marked kind="failed">Your choice was not saved: {theme.error.message}</Marked>
+        </p>
+      )}
+      <div className="flex w-full flex-1 flex-col gap-4 p-4 md:flex-row md:gap-6 md:p-6">
+        {/* The menu, on the ground: down the side on a wide screen, wrapped on a phone. */}
+        <nav
+          aria-label="Main"
+          className="flex flex-wrap gap-0.5 md:sticky md:top-6 md:w-max md:max-w-[200px] md:shrink-0 md:flex-col md:flex-nowrap md:self-start"
+        >
+          {NAVIGATION.filter(
+            ({ permission, unless }) =>
+              (!permission || user.permissions.includes(permission)) &&
+              !(unless && user.permissions.includes(unless)),
+          ).map(({ to, label }) => (
+            <NavLink
+              key={to}
+              to={to}
+              className={({ isActive }) =>
+                cn(
+                  "flex items-center gap-2.5 rounded-md px-3 py-2 hover:bg-accent/60 hover:text-foreground",
+                  isActive ? "bg-accent font-semibold text-foreground" : "text-body",
+                )
+              }
+            >
+              <span>{label}</span>
+              {counts[to] ? <WaitingCount count={counts[to]} aria-label={`${counts[to]} waiting`} /> : null}
+            </NavLink>
+          ))}
+        </nav>
+        <main className="min-w-0 flex-1">
+          {fileChanged && (
+            <Notice kind="waiting" role="status" className="mb-6">
+              {FILE_CHANGED_MESSAGE}
+            </Notice>
+          )}
+          {suggesting && canSuggest && <SuggestPanel onClose={() => setSuggesting(false)} />}
+          <Outlet />
+        </main>
+      </div>
     </div>
   );
 }

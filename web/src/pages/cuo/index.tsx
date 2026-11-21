@@ -74,7 +74,7 @@ export function CuoPage() {
   if (!current) return <Navigate to={`/cuo/${panels[0]?.key ?? "rules"}`} replace />;
   return (
     <div>
-      <h1 className="text-xl tracking-tight">
+      <h1 className="type-page-title">
         {overview.data ? `${overview.data.owner_title} view` : "Configuration view"}
       </h1>
       {overview.isError && (

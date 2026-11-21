@@ -24,9 +24,13 @@ export function SignInPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background p-4 sm:p-6">
+    <div className="flex min-h-screen flex-col bg-background">
+      <header className="flex min-h-[52px] items-center bg-chrome px-4 text-sm font-medium text-chrome-foreground md:px-6">
+        Underwriting workbench
+      </header>
+      <div className="flex flex-1 items-center justify-center p-4 sm:p-6">
       <div className="w-full max-w-md rounded-lg border bg-card p-6">
-        <h1 className="text-lg tracking-tight">Underwriting workbench</h1>
+        <h1 className="type-page-title">Sign in</h1>
         <p className="mt-1 text-muted-foreground">
           Development sign-in. Choose who to work as; there is no password.
         </p>
@@ -47,7 +51,7 @@ export function SignInPage() {
           </p>
         )}
 
-        <ul className="mt-5 divide-y">
+        <ul className="mt-5 divide-y divide-subtle">
           {users.data?.map((user) => (
             <li key={user.email}>
               <button
@@ -57,7 +61,7 @@ export function SignInPage() {
                 className="group -mx-3 flex w-[calc(100%+1.5rem)] flex-col gap-1 rounded-md px-3 py-2.5 text-left hover:bg-accent disabled:text-disabled sm:flex-row sm:items-center sm:justify-between sm:gap-3"
               >
                 <span className="min-w-0">
-                  <span className="block">{user.name}</span>
+                  <span className="block font-medium text-foreground group-disabled:text-disabled">{user.name}</span>
                   <span className="block text-xs break-all text-faint group-disabled:text-disabled">{user.email}</span>
                 </span>
                 <span className="shrink-0 text-xs text-muted-foreground group-disabled:text-disabled sm:text-right">
@@ -76,6 +80,7 @@ export function SignInPage() {
             {error}
           </Notice>
         )}
+      </div>
       </div>
     </div>
   );

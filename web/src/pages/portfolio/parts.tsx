@@ -71,13 +71,14 @@ export function Section({
   children: ReactNode;
   aside?: ReactNode;
 }) {
+  // A card: the header row (title, and anything aside on the right), then its body.
   return (
-    <section aria-label={title} className="space-y-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-lg">{title}</h2>
+    <section aria-label={title} className="overflow-hidden rounded-lg border bg-card">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-3.5">
+        <h2 className="type-section-header">{title}</h2>
         {aside}
       </div>
-      {children}
+      <div className="space-y-3 px-4 pb-4">{children}</div>
     </section>
   );
 }

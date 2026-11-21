@@ -35,7 +35,7 @@ const handoffKey = (id: string) => ["handoff", id] as const;
 function Section({ title, children, id }: { title: ReactNode; children: ReactNode; id?: string }) {
   return (
     <section id={id} className="scroll-mt-20 space-y-2">
-      <h3 className="text-sm text-muted-foreground">{title}</h3>
+      <h3 className="text-sm font-semibold text-foreground">{title}</h3>
       {children}
     </section>
   );
@@ -190,7 +190,7 @@ function LineCard({
   return (
     <div className="rounded-lg border p-4" aria-label={line.label} role="group">
       <div className="flex flex-wrap items-baseline gap-x-3">
-        <h4 className="text-base">{line.label}</h4>
+        <h4 className="type-section-header">{line.label}</h4>
         <span className="text-muted-foreground">
           {plural(selected, "endorsement")}
         </span>
@@ -352,7 +352,7 @@ function EndorsementsPanel({ submission: s, can, onChanged }: PanelProps) {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h2 className="text-lg">Endorsements and hand-off</h2>
+        <h2 className="type-section-header">Endorsements and hand-off</h2>
         {h.version_number !== null && (
           <span className="text-muted-foreground">
             Recommended under endorsement rules v{h.version_number}
@@ -399,7 +399,7 @@ function EndorsementsPanel({ submission: s, can, onChanged }: PanelProps) {
       <p className="text-xs text-faint">
         A recommendation is advice. Endorsements are known by number until their titles are loaded.
       </p>
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,420px),1fr))] items-start gap-4">
         {h.lines.map((line) => (
           <LineCard key={line.line} line={line} handoff={h} canAdjust={canAdjust} submissionId={s.id} />
         ))}
@@ -562,7 +562,7 @@ function OutcomesPanel({ submission: s, can, onChanged }: PanelProps) {
   const list = handoff.data.outcomes;
   return (
     <div className="space-y-5">
-      <h2 className="text-lg">Outcomes</h2>
+      <h2 className="type-section-header">Outcomes</h2>
       {list.length === 0 ? (
         <p className="text-faint">No outcome recorded yet.</p>
       ) : (

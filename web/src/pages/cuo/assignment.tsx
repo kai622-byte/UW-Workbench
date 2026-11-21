@@ -221,8 +221,8 @@ export function AssignmentRulesPanel() {
   return (
     <div className="space-y-4">
       <div>
-        <h2 className="text-lg">Assignment rules</h2>
-        <p className="max-w-prose text-muted-foreground">
+        <h2 className="type-section-header">Assignment rules</h2>
+        <p className="measure text-muted-foreground">
           When a submission with no underwriter is triaged, the first rule that matches assigns it, to one
           underwriter or to a team taken in turn, and the file says which rule. A criterion left open matches any
           submission; one the submission has no value for does not match. A manager can always reassign. Changes are

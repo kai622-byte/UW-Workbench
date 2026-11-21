@@ -47,7 +47,7 @@ function IndustryWords({ submission: s }: { submission: SubmissionDetail }) {
 function InsuredFields({ submission: s }: { submission: SubmissionDetail }) {
   const where = address(s);
   return (
-    <dl className="grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-3">
+    <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] gap-x-6 gap-y-4">
       <Field name="Legal name">
         {s.insured.legal_name}
         {s.insured.dba && <span className="block text-xs text-faint">doing business as {s.insured.dba}</span>}
@@ -157,7 +157,7 @@ export function CoveragesTopic({ submission: s }: PanelProps) {
       </CardHeader>
       <CardContent className="space-y-4">
         <CoverageList submission={s} />
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-t pt-4 md:grid-cols-3">
+        <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] gap-x-6 gap-y-4 border-t pt-4">
           <Field name="Broker">
             {s.broker.name}
             {!s.broker.appointed && <Tag className="ml-2">Not appointed</Tag>}

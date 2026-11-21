@@ -21,7 +21,7 @@ import {
 } from "@/components/DataTable";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Marked, Notice, NoticeList, Tag } from "@/components/ui/marks";
+import { Marked, Notice, NoticeList, rowTint, Tag } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
 import { api, type DeliveryQuery, type DeliveryRow, type Sender } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
@@ -59,7 +59,7 @@ export function IngestionPage() {
   return (
     <div className="space-y-8">
       <header>
-        <h1 className="text-xl tracking-tight">Ingestion</h1>
+        <h1 className="type-page-title">Ingestion</h1>
         <p className="mt-1 max-w-3xl text-muted-foreground">
           An outside ingestion product delivers submissions here as structured data, signed with a sender&apos;s
           key. Each delivery is stored as received, then its values go through the same checks as the built-in
@@ -156,7 +156,7 @@ function SendersSection() {
   return (
     <section aria-labelledby="senders-heading" className="space-y-3">
       <div>
-        <h2 id="senders-heading" className="text-lg">
+        <h2 id="senders-heading" className="type-section-header">
           Senders
         </h2>
         <p className="text-muted-foreground">
@@ -397,7 +397,7 @@ function DeliveriesSection() {
   return (
     <section aria-labelledby="deliveries-heading" className="space-y-3">
       <div className="flex items-baseline justify-between gap-4">
-        <h2 id="deliveries-heading" className="text-lg">
+        <h2 id="deliveries-heading" className="type-section-header">
           Deliveries
         </h2>
         <p className="text-muted-foreground" aria-live="polite">
@@ -438,6 +438,10 @@ function DeliveriesSection() {
       <DataTable
         table={table}
         label="Deliveries"
+        // A delivery that failed or was rejected is itself the exception.
+        rowClassName={(row) =>
+          rowTint(row.status === "failed" ? "failed" : row.status === "rejected" ? "held" : null)
+        }
         error={deliveries.isError ? `Could not load the deliveries: ${deliveries.error.message}` : null}
         empty={q || get("status") ? "Nothing matches." : "No delivery yet."}
       />
@@ -475,7 +479,7 @@ function DeliveryDetail({ row, onClose }: { row: DeliveryRow; onClose: () => voi
   return (
     <div role="region" aria-label={`Delivery ${row.external_id}`} className="space-y-3 rounded-lg border p-4 animate-enter">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3>
+        <h3 className="text-sm font-semibold text-foreground">
           Delivery {row.external_id}
           <span className="text-muted-foreground">
             {" "}
@@ -507,7 +511,7 @@ function DeliveryDetail({ row, onClose }: { row: DeliveryRow; onClose: () => voi
         <p className="text-muted-foreground">The checks found nothing.</p>
       ) : (
         <div className="space-y-3">
-          <h4 className="text-muted-foreground">What the checks found</h4>
+          <h4 className="text-sm font-semibold text-foreground">What the checks found</h4>
           {[...byDocument.entries()].map(([where, findings]) => (
             <div key={where} className="space-y-1">
               <p className="text-xs text-faint">{where}</p>

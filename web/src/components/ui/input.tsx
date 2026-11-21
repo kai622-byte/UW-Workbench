@@ -7,7 +7,7 @@ function Input({ className, type, ...props }: ComponentProps<"input">) {
     <input
       type={type}
       className={cn(
-        "flex h-9 w-full rounded-md border border-input bg-card px-3 py-1 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:border-border disabled:text-disabled",
+        "flex h-9 w-full rounded-md border border-input bg-field text-foreground hover:border-input-hover aria-[invalid=true]:border-input-invalid disabled:border-border-disabled disabled:bg-surface-disabled disabled:text-disabled px-3 py-1 text-sm placeholder:text-faint",
         className,
       )}
       {...props}

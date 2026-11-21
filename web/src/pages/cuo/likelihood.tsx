@@ -35,7 +35,7 @@ export function HitRatios() {
   return (
     <section className="space-y-3" aria-label="Hit ratio">
       <div className="flex flex-wrap items-center gap-3">
-        <h3 className="text-base">Hit ratio</h3>
+        <h3 className="type-section-header">Hit ratio</h3>
         <NativeSelect aria-label="Hit ratio grouped" value={by} onChange={(e) => url.update({ by: e.target.value })}>
           {GROUPS.map((g) => (
             <option key={g.value} value={g.value}>
@@ -48,7 +48,7 @@ export function HitRatios() {
       {ratios.isError && <Notice kind="failed">Could not load the hit ratio: {ratios.error.message}</Notice>}
       {ratios.data && (
         <>
-          <p className="max-w-prose text-muted-foreground">
+          <p className="measure text-muted-foreground">
             Quotes bound of quotes issued from {formatDate(ratios.data.since)} to {formatDate(ratios.data.until)}:
             the book bound {ratios.data.book_binds} of {ratios.data.book_quotes} ({percent(ratios.data.book_average)}).
             Each ratio is adjusted toward the book's with k = {Number(ratios.data.k)}; below{" "}
@@ -68,13 +68,13 @@ function ModelCard({ model, children }: { model: ModelVersion; children?: React.
   return (
     <div className="space-y-3 rounded-md border p-4">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <p className="text-base">
+        <p className="type-section-header">
           Version {model.version.number}: {model.name}
         </p>
         <span className="text-muted-foreground">{model.version.status}</span>
         {model.synthetic && <Tag>Synthetic</Tag>}
       </div>
-      <p className="max-w-prose text-muted-foreground">{model.description}</p>
+      <p className="measure text-muted-foreground">{model.description}</p>
       <p className="text-xs text-faint">
         Fitted on {formatNumber(f.outcomes)} quoted outcomes, {formatNumber(f.bound)} bound, quoted from{" "}
         {formatDate(f.from)} to {formatDate(f.to)}; {f.source}
@@ -85,21 +85,21 @@ function ModelCard({ model, children }: { model: ModelVersion; children?: React.
       </p>
       <table className="w-full text-left">
         <caption className="sr-only">The model's inputs</caption>
-        <thead className="text-xs text-faint">
+        <thead>
           <tr className="border-b">
-            <th className="py-1.5 pr-3 font-normal">Input</th>
-            <th className="py-1.5 font-normal">Effect on the log-odds of binding</th>
+            <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">Input</th>
+            <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">Effect on the log-odds of binding</th>
           </tr>
         </thead>
         <tbody>
           <tr className="border-b">
-            <td className="py-1.5 pr-3 text-muted-foreground">Starting point</td>
-            <td className="py-1.5 tabular-nums">{model.intercept}</td>
+            <td className="px-4 py-2.5 text-muted-foreground">Starting point</td>
+            <td className="px-4 py-2.5 tabular-nums">{model.intercept}</td>
           </tr>
           {model.inputs.map((i) => (
-            <tr key={i.name} className="border-b last:border-0">
-              <td className="py-1.5 pr-3">{i.label}</td>
-              <td className="py-1.5 tabular-nums">{i.words}</td>
+            <tr key={i.name} className="border-b border-subtle last:border-0">
+              <td className="px-4 py-2.5">{i.label}</td>
+              <td className="px-4 py-2.5 tabular-nums">{i.words}</td>
             </tr>
           ))}
         </tbody>
@@ -187,8 +187,8 @@ function Models() {
   const m = models.data;
   return (
     <section className="space-y-3" aria-label="Likelihood model">
-      <h3 className="text-base">Likelihood model</h3>
-      <p className="max-w-prose text-muted-foreground">
+      <h3 className="type-section-header">Likelihood model</h3>
+      <p className="measure text-muted-foreground">
         A model fitted elsewhere, on recorded outcomes, loaded as a draft and approved like the score settings. While a
         version is approved its probability takes the place of the broker&apos;s adjusted ratio in the score, capped as
         before; a submission it cannot read every input for keeps the adjusted ratio. A draft changes no score. The
@@ -214,8 +214,8 @@ export function LikelihoodPanel() {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-lg">Likelihood to bind</h2>
-        <p className="max-w-prose text-muted-foreground">
+        <h2 className="type-section-header">Likelihood to bind</h2>
+        <p className="measure text-muted-foreground">
           The score&apos;s likelihood to bind comes from the approved likelihood model, or else the broker&apos;s
           adjusted hit ratio (plan section 9b). The office&apos;s and the industry type&apos;s hit ratios are shown
           beside it.
