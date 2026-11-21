@@ -126,8 +126,11 @@ def vehicle_age(vehicle: Vehicle, effective: date | None) -> Worked:
 
 
 def roof_age(building: Building, effective: date | None) -> Worked:
-    """Whole years from the roof year to the effective date; unknown without either."""
+    """Whole years from the roof year to the effective date; unknown without either, and
+    unknown when the roof year is after the effective date (the two disagree)."""
     age = _years(building.roof_year, effective)
+    if age is not None and age < 0:
+        return Worked(None, (building,), why="roof year after the effective date")
     return Worked(age, (building,), why="" if age is not None else "roof year or effective date")
 
 

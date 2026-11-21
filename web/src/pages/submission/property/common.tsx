@@ -94,23 +94,36 @@ export const gradesQuery = (id: string) => ({
 
 /**
  * After an address is entered or corrected, the API fetches the grades again in the
- * background (when they were fetched before, in review) and runs the rules again. Look
- * for that fetch for a short while; when it lands, show the new grades, score, reasons
- * and summary. Nothing is guessed: if no new fetch comes, the screens stay as they are.
+ * background (when they were fetched before, in review), runs the rules again, and may
+ * clear the premises' map position. Look for that fetch for a short while; when it lands,
+ * show the new grades, score, reasons, summary and file. If none is seen in that time
+ * (the grades were never fetched, or the fetch landed before the first look), the score,
+ * summary and file are fetched again once anyway. Nothing is guessed.
  */
 export async function followRegrade(queryClient: QueryClient, id: string, tries = 8, pause = 1500): Promise<void> {
-  const before = queryClient.getQueryData<{ fetched_at: string | null }>(["property", id, "grades"])?.fetched_at ?? null;
-  if (before === null) return; // never fetched: nothing is fetched again by itself
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: ["property", id] });
+    void queryClient.invalidateQueries({ queryKey: ["triage", id] });
+    void queryClient.invalidateQueries({ queryKey: ["summary", id] });
+    void queryClient.invalidateQueries({ queryKey: ["submission", id] });
+    void queryClient.invalidateQueries({ queryKey: ["activity", id] });
+  };
+  const cached = queryClient.getQueryData<{ fetched_at: string | null }>(["property", id, "grades"]);
+  const before = cached ? cached.fetched_at : ((await api.grades(id).catch(() => null))?.fetched_at ?? null);
+  if (before === null) {
+    // Never fetched: no grade is fetched by itself, but the rules ran again.
+    await new Promise((resolve) => setTimeout(resolve, pause));
+    refresh();
+    return;
+  }
   for (let i = 0; i < tries; i++) {
     await new Promise((resolve) => setTimeout(resolve, pause));
     const now = await api.grades(id).catch(() => null);
     if (now && now.fetched_at !== before) {
       queryClient.setQueryData(["property", id, "grades"], now);
-      void queryClient.invalidateQueries({ queryKey: ["property", id] });
-      void queryClient.invalidateQueries({ queryKey: ["triage", id] });
-      void queryClient.invalidateQueries({ queryKey: ["summary", id] });
-      void queryClient.invalidateQueries({ queryKey: ["activity", id] });
+      refresh();
       return;
     }
   }
+  refresh();
 }

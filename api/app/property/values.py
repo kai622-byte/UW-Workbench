@@ -257,11 +257,10 @@ ROOF_BANDS: tuple[tuple[str, int, int | None], ...] = (
 
 
 def roof_age(building: Building, submission: Submission) -> int | None:
-    """Whole years from the roof year to the effective date; unknown without either, and
-    unknown when the roof year is after the effective date (the two disagree, and a
-    negative age is no age)."""
+    """Whole years from the roof year to the effective date (`app.measures.roof_age`, the
+    rules' own): unknown without either, or when the roof year is after the date."""
     age: int | None = measures.roof_age(building, submission.effective_date).value
-    return age if age is None or age >= 0 else None
+    return age
 
 
 def _band(age: int | None) -> str | None:

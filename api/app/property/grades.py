@@ -209,11 +209,8 @@ def on_facts(db: Session, submission: Submission, changes: list[FactChange]) -> 
         c.subject_id for c in address_changes if c.previous is not None and c.value is not None
     }
     for loc in submission.locations:
-        if (
-            loc.id in corrected
-            and loc.removed_at is None
-            and (loc.latitude is not None or loc.longitude is not None)
-        ):
+        # Removed or not: a position kept for the old address would come back with it.
+        if loc.id in corrected and (loc.latitude is not None or loc.longitude is not None):
             loc.latitude = None
             loc.longitude = None
             activity.record(

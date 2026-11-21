@@ -729,8 +729,12 @@ def test_roof_age_at_the_effective_date_and_unknown_counted(book: Book) -> None:
     assert shares["20_or_more"] == Decimal("0.2708")  # 1.3M of 4.8M
     row = next(r for r in premises(book.db, book.submission, Filters()).rows if r.number == 1)
     assert [b.roof_age for b in row.buildings] == [26, 3]
-    # A roof year after the effective date has no age: the two disagree.
+    # A roof year after the effective date has no age: the two disagree. The rules read
+    # the same measure, so a rule on roof age cannot read it either.
+    from app import measures
+
     two.roof_year = 2030
+    assert measures.roof_age(two, date(2027, 1, 1)).value is None
     row = next(r for r in premises(book.db, book.submission, Filters()).rows if r.number == 1)
     assert [b.roof_age for b in row.buildings] == [26, None]
     assert construction(book.submission).roof_age.unknown == 2
@@ -1014,6 +1018,18 @@ def test_an_address_corrected_after_grading_fetches_the_grades_again(
     assert again.requested_by_user_id is None  # fetched by the workbench, not a person
     # The corrected premises' position was for its old address: it is cleared.
     assert denver.latitude is None and denver.longitude is None
+    # A removed premises whose address is corrected loses its position too, so the old
+    # one does not come back with it.
+    first_premises = _location(book, 1)
+    first_premises.removed_at = datetime.now(UTC)
+    first_premises.latitude, first_premises.longitude = 27.95, -82.46
+    grades.on_facts(
+        book.db,
+        book.submission,
+        [FactChange("location", first_premises.id, "city", "Tampa", "Orlando", "overridden", True)],
+    )
+    assert first_premises.latitude is None and first_premises.longitude is None
+    first_premises.removed_at = None
     # A change to something other than the address fetches nothing.
     other = FactChange("building", denver.buildings[0].id, "stories", 1, 2, "overridden", True)
     grades.on_facts(book.db, book.submission, [other])
