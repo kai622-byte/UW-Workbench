@@ -438,8 +438,10 @@ function DeliveriesSection() {
       <DataTable
         table={table}
         label="Deliveries"
-        // A delivery that failed is itself the exception.
-        rowClassName={(row) => rowTint(row.status === "failed" ? "failed" : null)}
+        // A delivery that failed or was rejected is itself the exception.
+        rowClassName={(row) =>
+          rowTint(row.status === "failed" ? "failed" : row.status === "rejected" ? "held" : null)
+        }
         error={deliveries.isError ? `Could not load the deliveries: ${deliveries.error.message}` : null}
         empty={q || get("status") ? "Nothing matches." : "No delivery yet."}
       />

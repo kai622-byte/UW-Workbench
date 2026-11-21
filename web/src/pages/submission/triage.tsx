@@ -394,9 +394,9 @@ export function RecordsTable({ records, caption }: { records: GroupRecord[]; cap
           <tr className="border-b">
             <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">By</th>
             <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">Name</th>
-            <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">Bound of quoted</th>
-            <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">Ratio</th>
-            <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">Adjusted</th>
+            <th className="border-b border-border bg-muted px-4 py-2 text-right type-label">Bound of quoted</th>
+            <th className="border-b border-border bg-muted px-4 py-2 text-right type-label">Ratio</th>
+            <th className="border-b border-border bg-muted px-4 py-2 text-right type-label">Adjusted</th>
             <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">Level</th>
           </tr>
         </thead>
@@ -405,11 +405,11 @@ export function RecordsTable({ records, caption }: { records: GroupRecord[]; cap
             <tr key={`${r.by}-${r.key ?? r.name ?? index}`} className="border-b border-subtle last:border-0">
               <td className="px-4 py-2.5 text-muted-foreground">{r.label}</td>
               <td className="px-4 py-2.5">{r.name ?? <span className="text-faint">unknown</span>}</td>
-              <td className="px-4 py-2.5 tabular-nums">
+              <td className="px-4 py-2.5 text-right tabular-nums">
                 {r.unknown && !r.quotes ? <span className="text-faint">unknown</span> : `${r.binds} of ${r.quotes}`}
               </td>
-              <td className="px-4 py-2.5 tabular-nums">{percent(r.ratio)}</td>
-              <td className="px-4 py-2.5 tabular-nums">{percent(r.adjusted_ratio)}</td>
+              <td className="px-4 py-2.5 text-right tabular-nums">{percent(r.ratio)}</td>
+              <td className="px-4 py-2.5 text-right tabular-nums">{percent(r.adjusted_ratio)}</td>
               <td className="px-4 py-2.5">
                 {r.level ? LEVEL_WORDS[r.level] : <span className="text-faint">Not enough history</span>}
               </td>

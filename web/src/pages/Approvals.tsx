@@ -9,7 +9,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 
 import { Button } from "@/components/ui/button";
-import { MarkIcon, Notice } from "@/components/ui/marks";
+import { Notice, WaitingCount } from "@/components/ui/marks";
 import { api, type VersionDetail } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
@@ -32,13 +32,7 @@ export function ApprovalsNavLabel() {
     <>
       Approvals
       {count > 0 && (
-        <span
-          aria-label={`${count} waiting`}
-          className="ml-auto inline-flex items-center gap-1.5 pl-1 text-xs"
-        >
-          <MarkIcon kind="waiting" className="size-3" />
-          {count}
-        </span>
+        <WaitingCount count={count} aria-label={`${count} waiting`} className="ml-2.5" />
       )}
     </>
   );

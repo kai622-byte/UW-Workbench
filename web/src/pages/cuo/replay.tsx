@@ -173,10 +173,10 @@ export function Counts({ run }: { run: ReplayRun }) {
         <thead>
           <tr className="border-b">
             <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">Tier</th>
-            <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">Now</th>
-            <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">Replayed</th>
-            {c.outcomes_by_tier && <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">Bound of quoted, now</th>}
-            {c.outcomes_by_tier && <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">Bound of quoted, replayed</th>}
+            <th className="border-b border-border bg-muted px-4 py-2 text-right type-label">Now</th>
+            <th className="border-b border-border bg-muted px-4 py-2 text-right type-label">Replayed</th>
+            {c.outcomes_by_tier && <th className="border-b border-border bg-muted px-4 py-2 text-right type-label">Bound of quoted, now</th>}
+            {c.outcomes_by_tier && <th className="border-b border-border bg-muted px-4 py-2 text-right type-label">Bound of quoted, replayed</th>}
           </tr>
         </thead>
         <tbody>
@@ -185,17 +185,17 @@ export function Counts({ run }: { run: ReplayRun }) {
               <td className="px-4 py-2.5">
                 <TierWords tier={t} />
               </td>
-              <td className="px-4 py-2.5 tabular-nums">{c.tiers?.current[t] ?? 0}</td>
-              <td className="px-4 py-2.5 tabular-nums">{c.tiers?.replayed[t] ?? 0}</td>
+              <td className="px-4 py-2.5 text-right tabular-nums">{c.tiers?.current[t] ?? 0}</td>
+              <td className="px-4 py-2.5 text-right tabular-nums">{c.tiers?.replayed[t] ?? 0}</td>
               {c.outcomes_by_tier && (
-                <td className="px-4 py-2.5 tabular-nums">
+                <td className="px-4 py-2.5 text-right tabular-nums">
                   {c.outcomes_by_tier.current[t]
                     ? `${c.outcomes_by_tier.current[t].bound} of ${c.outcomes_by_tier.current[t].quoted}`
                     : "none quoted"}
                 </td>
               )}
               {c.outcomes_by_tier && (
-                <td className="px-4 py-2.5 tabular-nums">
+                <td className="px-4 py-2.5 text-right tabular-nums">
                   {c.outcomes_by_tier.replayed[t]
                     ? `${c.outcomes_by_tier.replayed[t].bound} of ${c.outcomes_by_tier.replayed[t].quoted}`
                     : "none quoted"}

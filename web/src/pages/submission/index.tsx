@@ -37,22 +37,14 @@ function Overview(props: PanelProps) {
       <MetricRow {...props} />
       {/* The cards packed into balanced columns (at least 340px each, three at most, so they always fill the width), so
           shorter cards stack under each other beside a tall one with no holes. The DOM,
-          and so the reading and focus order, stays the registry's: down, then across.
-          The summary, long prose, runs the full width after them. */}
+          and so the reading and focus order, stays the registry's: down, then across. */}
       <div className="columns-[340px_3] gap-4">
-        {cards
-          .filter(({ key }) => key !== "summary")
-          .map(({ key, card: CardView }) => (
-            <div key={key} className="mb-4 min-w-0 break-inside-avoid">
-              <CardView {...props} />
-            </div>
-          ))}
-      </div>
-      {cards
-        .filter(({ key }) => key === "summary")
-        .map(({ key, card: CardView }) => (
-          <CardView key={key} {...props} />
+        {cards.map(({ key, card: CardView }) => (
+          <div key={key} className="mb-4 min-w-0 break-inside-avoid">
+            <CardView {...props} />
+          </div>
         ))}
+      </div>
     </div>
   );
 }
