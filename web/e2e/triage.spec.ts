@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { assignTo, fileId, signIn } from "./helpers";
+import { assignTo, everyonesQueue, fileId, signIn } from "./helpers";
 
 /*
  * Triage on the seeded book (lane m2c-triage): the seed's triage step scored every
@@ -11,7 +11,7 @@ import { assignTo, fileId, signIn } from "./helpers";
 
 test("To work is ranked by score, with the reasons on hover", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
-  await page.goto("/queue?tab=to_work");
+  await page.goto(everyonesQueue("tab=to_work"));
   const table = page.getByRole("table", { name: "Work queue: To work" });
   await expect(table).toBeVisible();
   await expect(page.getByRole("columnheader", { name: "Score" })).toHaveAttribute("aria-sort", "descending");
@@ -34,7 +34,7 @@ test("To work is ranked by score, with the reasons on hover", async ({ page }) =
 
 test("a submission's Triage topic explains its score in two parts", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
-  await page.goto("/queue?tab=to_work");
+  await page.goto(everyonesQueue("tab=to_work"));
   const row = page.getByRole("row").nth(1);
   await row.getByRole("link").first().click();
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
@@ -52,7 +52,7 @@ test("a submission's Triage topic explains its score in two parts", async ({ pag
 
 test("a person declines a submission whose decline is suggested, with a reason", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
-  await page.goto("/queue?tab=to_work&score_state=decline_suggested");
+  await page.goto(everyonesQueue("tab=to_work&score_state=decline_suggested"));
   const row = page.getByRole("row").filter({ hasText: "Decline suggested" }).first();
   await expect(row).toBeVisible();
   await row.getByRole("link").first().click();

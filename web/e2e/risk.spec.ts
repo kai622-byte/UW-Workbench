@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { signIn } from "./helpers";
+import { everyonesQueue, signIn } from "./helpers";
 
 /*
  * Risk analysis on the seeded book (lane m2d-risk): the seed's triage step moved part of
@@ -12,12 +12,12 @@ import { signIn } from "./helpers";
 
 /** A submission in review with at least one claim, opened at its Loss runs topic. */
 async function openLossRuns(page: Page) {
-  await page.goto("/queue?tab=in_review");
+  await page.goto(everyonesQueue("tab=in_review"));
   const links = page.getByRole("table", { name: /Work queue/ }).getByRole("link");
   await expect(links.first()).toBeVisible();
   const count = await links.count();
   for (let index = 0; index < count; index++) {
-    await page.goto("/queue?tab=in_review");
+    await page.goto(everyonesQueue("tab=in_review"));
     await page.getByRole("table", { name: /Work queue/ }).getByRole("link").nth(index).click();
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     const topic = page.getByRole("navigation", { name: "Topics" }).getByRole("button", { name: "Loss runs" });
@@ -67,7 +67,7 @@ test("the Loss runs topic shows the grid and the claims, and a claim is excluded
 
 test("the Findings topic says what the rules found and what is missing", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
-  await page.goto("/queue?tab=in_review");
+  await page.goto(everyonesQueue("tab=in_review"));
   await page.getByRole("table", { name: /Work queue/ }).getByRole("link").first().click();
   await page.getByRole("navigation", { name: "Topics" }).getByRole("button", { name: "Findings" }).click();
   const region = page.getByRole("region", { name: "Findings" });
@@ -80,7 +80,7 @@ test("the Findings topic says what the rules found and what is missing", async (
 
 test("workplace safety is labelled synthetic with when it was fetched", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
-  await page.goto("/queue?tab=in_review");
+  await page.goto(everyonesQueue("tab=in_review"));
   await page.getByRole("table", { name: /Work queue/ }).getByRole("link").first().click();
   await page.getByRole("navigation", { name: "Topics" }).getByRole("button", { name: "Workplace safety" }).click();
   const region = page.getByRole("region", { name: "Workplace safety" });
@@ -91,7 +91,7 @@ test("workplace safety is labelled synthetic with when it was fetched", async ({
 
 test("with no model configured the summary card says so and shows nothing else", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
-  await page.goto("/queue?tab=in_review");
+  await page.goto(everyonesQueue("tab=in_review"));
   await page.getByRole("table", { name: /Work queue/ }).getByRole("link").first().click();
   const overview = page.getByRole("region", { name: "Overview" });
   await expect(overview.getByRole("heading", { name: "Summary" })).toBeVisible();

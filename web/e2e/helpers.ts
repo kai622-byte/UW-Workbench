@@ -62,3 +62,12 @@ export async function assignTo(page: Page, submissionId: string, name: string, b
   expect(response.ok(), await response.text()).toBeTruthy();
   if (page.url().includes(submissionId)) await page.reload();
 }
+
+/**
+ * The work queue with everyone's work: an underwriter's queue opens on their own, and
+ * these tests look for any submission in the seeded book. `query` is the rest of the
+ * address ("tab=in_review").
+ */
+export function everyonesQueue(query: string): string {
+  return `/queue?underwriter=anyone&${query}`;
+}

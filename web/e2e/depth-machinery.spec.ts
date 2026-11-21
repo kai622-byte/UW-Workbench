@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { everyonesQueue } from "./helpers";
 
 /*
  * The depth contract's machinery (Part 1): the brief after the administrator moves
@@ -97,7 +98,7 @@ test("an action on a file that changed since it was opened is refused and reload
       if (id) taken.add(id);
     }
   }
-  await first.goto("/queue?tab=to_work");
+  await first.goto(everyonesQueue("tab=to_work"));
   await expect(first.getByRole("row").nth(1)).toBeVisible();
   const rows = (await first.getByRole("row").all()).slice(1).reverse();
   let picked = false;

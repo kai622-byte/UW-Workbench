@@ -38,20 +38,20 @@ The configuration owner's entry is named from that role's title. "Approvals" sho
 Queue
 [Arriving 12] [To work 31] [In review 9] [Waiting on broker 4] [Ready for rating 6] [Quoted 5] [Bound 3] [Closed 48]   contract
 
-[ Search insured… ]  [Line ▾] [Tier ▾] [More filters 2]   [Views ▾] [Columns ▾] [Export]   contract
-  More filters: [Industry type ▾] [Score ▾] [Renewal ▾] [Broker ▾] [Office ▾] [SIC code] [Assigned to ▾]
+[ Search insured… ]  [Line ▾] [Tier ▾] [Assigned to me ▾] [More filters 2]   [Views ▾] [Columns ▾] [Export]   contract
+  More filters: [Industry type ▾] [Score ▾] [Renewal ▾] [Broker ▾] [Office ▾] [SIC code]
 
  Score            Tier          Insured                 Broker            Lines                 Industry type   SIC code  Effective  Stage
  ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  82               Attractive    Larchmere Hotels LLC    Aldergate Ri…     General liability +2  Hospitality     7011      01 Jan     Triaged     m2c
  61               (◆ Adverse)   Ironvale HVAC Inc.      Birchline Ins…    General liability +1  HVAC            1711      15 Dec     Triaged
  (● Needs info)   No tier       Mossbank Rentals Co.    Aldergate Ri…     Property              unknown         unknown   01 Feb     Triaged
- (◆ Decline suggested)  …
+ (◆ Decline?)     …
 ```
 
 - Hovering on a score shows its reasons in two short lists (appetite and book fit; likelihood to bind). m2c
 - Hovering on a cut-off list of lines shows all of them. contract
-- Each row is one line (the owner, 21 November 2026). The insured, broker and industry type are cut short to fit, with the whole value on hover; the reference is shown under the insured's name on hover, not as a second line. "Needs information" reads "Needs info" in the queue, with the full words on hover and for screen readers. Office, Assigned to and Time in stage are hidden at first and can be shown from Columns. Search, lines and tier are always in view; the other filters sit behind "More filters", which counts those in use.
+- Each row is one line (the owner, 21 November 2026). The insured, broker and industry type are cut short to fit, with the whole value on hover; the reference is shown under the insured's name on hover, not as a second line. "Needs information" reads "Needs info" and "Decline suggested" reads "Decline?" in the queue, with the full words on hover and for screen readers, so the Score column stays narrow. When the window narrows, the space beside the score and tier goes first: those columns take only what their words need, and the insured, broker and industry type share the rest (broker names run long, so the broker keeps more), each down to a readable floor before the table scrolls in its card. Assigned to and Time in stage are hidden at first and can be shown from Columns; Office is hidden at first too, except for an underwriter, who sees it. An underwriter's queue opens on their own work ("Assigned to me"); "Anyone" shows everyone's (the owner, 21 November 2026). Search, lines, tier and Assigned to are always in view; the other filters sit behind "More filters", which counts those in use.
 - "To work" is ordered by priority; every other tab by time in stage.
 - A renewal carries the word "Renewal" after the insured's name. m2a
 - Later: a board layout, tick-boxes for bulk actions, a menu on each row.
