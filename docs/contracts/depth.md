@@ -292,3 +292,16 @@ C stays the owner's preferred end state. Its obstacle is the permission to send 
 
 **What it changes elsewhere.** A submission seeded without an email (the seeded book stands in for the central mailbox, so no underwriter forwarded it) can be assigned only by a person who can assign it or by the assignment rules. The table of who may do what (`api/tests/access/`) checks the role, as before; whether the file is the person's is tested in `api/tests/test_ownership.py`.
 
+
+## 12. Amendment: rows by hand (21 November 2026)
+
+**Why.** Section 3 gives the risk and property lanes the same three actions, `add_row`, `remove_row` and `restore_row`, "one action each way, naming the kind of record", but the contract's code built neither the actions nor a way to add the new records by hand: `app.facts.add_record` took claims, vehicle groups and covered policy periods only, and nothing wrote the removal mark. Built once here, so the two lanes (`m5d-risk`, `m5i-property`, open at the same time) do not each build their own. The owner chose this on 21 November 2026.
+
+| | What | Where |
+|---|---|---|
+| R1 | Adding a row of each DP12 kind by hand: a premises, a building, an exposure row, an earlier year, an underlying policy, a vehicle group, a vehicle and a named insured. Each value given is a fact naming the person. A premises' number names the premises (an exposure row's, a building's); a building takes its premises' address; a vehicle's model year is read by code from a well-formed number, and a number that fails its check digit is kept with the check as a flag on its fact; its type places it in its group and is not held. A row the submission already holds is refused, and one that was removed is restored instead. A second first named insured is refused | `app/rows.py`; `app.facts.add_record` takes the new kinds through it |
+| R2 | Removing a row, with a reason, and restoring it. The mark of DP12; the first named insured is the insured and is not removed; a building is not restored while its premises is removed. To the decisions and the lanes' listeners a removal is the row's values going and a restore their coming back (`app.decisions`), so a decision that rested on them is flagged as for any changed value | `app/rows.py` |
+| R3 | The three actions, offered from extracted to in review under `fact:review`, in one stage file | `app/workflow/rows.py`, a line in `STAGE_FILES` |
+| R4 | One set of routes for every kind: `POST /submissions/{id}/rows/{kind}` (values by field name), `…/{row_id}/remove` (a reason), `…/{row_id}/restore`. Each answers the row's id and removal mark; the lanes read the row back through their own topics | `app/routers/rows.py`; `web/src/lib/api/rows.ts`; `api/tests/access/rows_records.py` |
+
+A correction of a value already held stays the value review (`app.intake.review`). No migration, permission or grant changes. The lanes draw the rows and their buttons; neither defines the actions again.

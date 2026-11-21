@@ -30,6 +30,7 @@ from app.routers import (
     portfolio,
     property,
     risk,
+    rows,
     submissions,
     suggestions,
     triage,
@@ -126,6 +127,7 @@ def create_app() -> FastAPI:
     api.include_router(guide.router)
     api.include_router(playbook.router)
     api.include_router(triage.router)
+    api.include_router(rows.router)
     api.include_router(risk.router)
     api.include_router(handoff.router)
     api.include_router(portfolio.router)
