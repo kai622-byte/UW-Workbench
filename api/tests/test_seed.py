@@ -183,5 +183,8 @@ def test_the_broker_of_record_letters_are_on_their_files(db: Session, dataset: D
         # Read, so clearance has run on it.
         assert db.get_one(Submission, source.id).stage != Stage.RECEIVED
     for source in dataset.submissions:
-        if source.planted in ("too_early", "clearance_lapse"):
+        if source.planted in (
+            "second_wholesaler", "other_retailer", "sanctions_near_match",
+            "too_early", "clearance_lapse",
+        ):  # fmt: skip
             assert db.get_one(Submission, source.id).stage != Stage.RECEIVED
