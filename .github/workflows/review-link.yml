@@ -1,13 +1,17 @@
 name: Review link
 
 # Publishes the workbench as a gated link on Azure (plan section 11, Step 1). main has a
-# standing link; each lane's branch (m2a-clearance, or kai622-byte/m2a-clearance as
-# Conductor names it) has its own, named by its lane code (m2a). Deleting the branch
-# removes the link, its database, document folder and any mailbox job.
+# standing link, rebuilt on every push. A lane's branch (m2a-clearance, or
+# kai622-byte/m2a-clearance as Conductor names it) gets its own link, named by its lane
+# code (m2a), only when the owner asks for one: run this workflow by hand on the branch
+# (gh workflow run review-link.yml --ref <branch>). A lane is reviewed on the stack in its
+# Conductor workspace (the Run button); a build here takes about half an hour. Deleting
+# the branch removes its link, if it has one, with its database, document folder and any
+# mailbox job.
 # Skipped until infra/azure/setup-review-links.sh and setup-review-gate.sh have run.
 on:
   push:
-    branches: [main, 'm[0-9]*', '*/m[0-9]*']
+    branches: [main]
   delete:
   workflow_dispatch:
 

@@ -159,7 +159,7 @@ Background work runs in the API process with steps that are safe to run again; a
 | Model | One module (`app/llm.py`) calls the model. Today Claude through the Anthropic API with the owner's key. Later also Claude or a GPT model through Microsoft Foundry, chosen by configuration | Key in Key Vault | Key in `.env`; tests replay recordings or use the answer-key stand-in |
 | Mail | Microsoft Graph | Shared mailbox in the owner's developer tenant (synthetic email only) | A folder |
 | Sign-in | Development user picker now; Entra ID in production readiness | Review links gated by Azure's sign-in layer (Step 1) | Development login |
-| Delivery | GitHub Actions: CI on every pull request; a review link per lane | Container Apps | Docker Compose or the workspace's own processes |
+| Delivery | GitHub Actions: CI on every pull request; a standing review link for `main`, and one for a lane only on request; lanes are reviewed on the workspace's own stack | Container Apps | Docker Compose or the workspace's own processes |
 
 Repository layout:
 
@@ -369,7 +369,7 @@ Done when two Conductor workspaces run the full test suite at the same time and 
 | Shared files | `workflow.py` becomes a package: one file per stage owning its actions, and an index that imports them (one-line additions). `seed.py` becomes a package with one seed step per stage. `web/src/lib/api.ts` and `Submission.tsx` split by stage. `permissions.py`, `enums.py` and `schemas.py` are not split for lanes: only contract steps edit them. No behaviour change |
 | Who may do what | One table-driven test, written first from the role checks now in `test_submissions.py`, `test_review.py` and `test_auth.py`, then held as one rows file per stage |
 | Migrations and dependencies | Migrations are written only in contract steps. CI fails if Alembic has two heads. A dependency known in advance is added in the contract; a lane that needs one later regenerates the lockfile after rebasing and never merges it by hand |
-| Review links per lane | The workflow publishes on pushes to `main`, `m*` and `*/m*` branches (so Conductor's `kai622-byte/` prefix works). `main` gets a standing link. Every lane opens a pull request on its first push so CI runs. Deleting a branch removes its link, database, document folder and any mailbox job (`remove-review.sh` accepts lane names) |
+| Review links per lane | The workflow publishes on pushes to `main`, which has a standing link. A lane branch (`m*` or `*/m*`, so Conductor's `kai622-byte/` prefix works) gets a link only when the workflow is run by hand on it; the owner otherwise reviews a lane on the stack in its Conductor workspace (owner, 21 November 2026: a build took about half an hour per push). Every lane opens a pull request on its first push so CI runs. Deleting a branch removes its link, if any, with its database, document folder and any mailbox job (`remove-review.sh` accepts lane names) |
 | The gate | Links are restricted to named Microsoft accounts by Azure's sign-in layer on the Container App, in front of both containers; no path is exempt. Order on first creation: create the app reachable only from the runner's address, run the health and sign-in checks, apply and confirm the sign-in restriction, then lift the address restriction. On every later push: write the spec with the runner-only address restriction, update, check, then restore. The gate's settings live inside the spec the script writes, because every push replaces the whole app definition. A failed first creation deletes the app; a failed update keeps the previous version running. If address restriction cannot be made to work, the fallback is to create the app with outside access off, check it through Azure, apply the sign-in restriction, then switch access on. Test twins are restricted to the runner's address and never get a model key; if that cannot work, browser tests run inside the runner against a local stack |
 | Model key and sample inbox | Only the `main` link gets the model key and takes in the sample inbox. A lane link gets the key only when its work order says the lane calls the model (`m2h-appetite-upload`), and never the sample inbox. The key has a spend limit |
 | First live run | Once the gate holds, one run of the sample inbox on the `main` link with the live model, and time to fix what it shows |
@@ -519,11 +519,11 @@ After Step 4, at most two at a time:
 ### How a lane runs
 
 1. The owner creates a workspace in Conductor from `main` and tells the agent to do the lane's work order. The work order names the branch, model and effort.
-2. The agent builds, runs the tests against its own database, checks its screens in a browser against its own running stack, and opens a pull request. CI runs; the lane's review link updates.
-3. The agent reports: the link, what to click, screenshots, test results and what it did not do.
+2. The agent builds, runs the tests against its own database, checks its screens in a browser against its own running stack, runs the browser tests against it, and opens a pull request. CI runs.
+3. The agent reports: the workspace's local address, what to click, screenshots, test results and what it did not do.
 4. A second model reviews the code; the agent fixes what it finds.
-5. The owner judges the link as an underwriter would. Comments go back to the agent.
-6. The lane merges into `main` and its branch is deleted, which removes its link. The workspace is archived, which drops its databases.
+5. The owner judges the lane on the workspace's running stack (the Run button in Conductor) as an underwriter would, or on an Azure link asked for by hand. Comments go back to the agent.
+6. The lane merges into `main` and its branch is deleted, which removes its link if it had one. The workspace is archived, which drops its databases.
 7. Open lanes rebase on `main` before their next push.
 
 Rules for every lane: one owner per file, and index files take one-line additions only; no migrations in a lane; no lane open longer than about three days, and if it must split, its halves run one after the other at the cut line its work order gives; never two lanes on the same stage at once; two lanes until the first merge, then up to three.

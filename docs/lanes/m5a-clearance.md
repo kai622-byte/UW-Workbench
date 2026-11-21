@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Branch | `m5a-clearance` (Conductor may prefix it with `kai622-byte/`) |
-| Review link | `uw-workbench-m5a`, published on each push; removed when the branch is deleted |
+| Review link | Reviewed on the stack in this workspace (the Run button). `uw-workbench-m5a` only if the owner asks for it (the workflow run by hand on the branch); removed when the branch is deleted |
 | Model and effort | Opus 5.5, high |
 | Starts after | `m5-contract`, all three parts merged |
 | Its link gets the model key | No |
@@ -55,4 +55,4 @@ Uses, does not change: `app/tick/` beyond its lines in `JOBS`, `app/clock.py` (e
 
 ## Report at the end
 
-The review link and what to click; screenshots under `.context/`; test results; what Codex found and what was fixed; what was not done.
+The local address and what to click (which development user, which submission); screenshots under `.context/`; test results; what Codex found and what was fixed; what was not done.
