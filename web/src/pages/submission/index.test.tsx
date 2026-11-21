@@ -146,7 +146,9 @@ describe("the submission file", () => {
     renderFile();
     await screen.findByRole("heading", { name: "Larchmere Kitchen LLC" });
     const topics = screen.getByRole("navigation", { name: "Topics" });
-    expect(screen.getByRole("button", { name: "Premises" })).toBeDisabled();
+    // Premises stays open on general liability, to add the first one (m5i-property, depth
+    // contract 4.4); Insured values needs a property line.
+    expect(screen.getByRole("button", { name: "Insured values" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Loss runs" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Vehicles" })).toBeDisabled();
     // In the header, among the topics and as an overview card.

@@ -1,6 +1,8 @@
+import { fileURLToPath } from "node:url";
+
 import { expect, test, type Page } from "@playwright/test";
 
-import { everyonesQueue, signIn } from "./helpers";
+import { everyonesQueue, fileId, signIn } from "./helpers";
 
 /*
  * Property on the seeded book (lane m2i-property): the seed's property step fetched the
@@ -8,7 +10,14 @@ import { everyonesQueue, signIn } from "./helpers";
  * shows its insured values, how its buildings spread, its premises with their buildings,
  * and the grades, labelled synthetic. A submission with no property line shows the
  * property topics greyed. Runs on the twin with no model key.
+ *
+ * The depth pass (lane m5i-property): a premises added by hand, removed with a reason
+ * (struck through, out of every count) and restored; and a rule on a premises' grade,
+ * written in the configuration owner's view and approved, firing on the premises with
+ * that grade after a re-score.
  */
+
+const RULES_FILE = fileURLToPath(new URL("../../synth/uw_synth/inputs/appetite-rules.xlsx", import.meta.url));
 
 /** Open the first submission in review whose lines do (or do not) include property. */
 async function openInReview(page: Page, property: boolean) {
@@ -31,7 +40,8 @@ test("the four property topics on a seeded property submission in review", async
   await openInReview(page, true);
 
   // The overview carries the total insured value and the grades.
-  await expect(page.getByRole("heading", { name: "Insured values" })).toBeVisible();
+  const overview = page.getByRole("region", { name: "Overview" });
+  await expect(overview.getByRole("heading", { name: "Insured values" })).toBeVisible();
   await expect(page.getByText(/premises, \d+ buildings?/).first()).toBeVisible();
 
   await topic(page, "Insured values").click();
@@ -74,5 +84,116 @@ test("a submission with no property line shows the property topics greyed", asyn
   await openInReview(page, false);
   await expect(topic(page, "Insured values")).toBeDisabled();
   await expect(topic(page, "Construction and protection")).toBeDisabled();
-  await expect(topic(page, "Hazard and crime grades")).toBeDisabled();
+  // Hazard and crime grades stay open on a general liability submission with premises: a
+  // rule on a premises may be about general liability (depth contract 4.4).
+});
+
+test("a premises added by hand, removed with a reason and restored", async ({ page }) => {
+  await signIn(page, "Priya Venkataraman");
+  await openInReview(page, true);
+  await topic(page, "Premises").click();
+  const premises = page.getByRole("region", { name: "Premises" });
+  const table = premises.getByRole("table", { name: "Premises" });
+  await expect(table.locator("tbody tr").first()).toBeVisible();
+  // A city of its own, so a retry or an earlier run does not find another's row, and the
+  // table can be narrowed to it however many premises earlier runs have added.
+  const city = `Testville ${Date.now() % 100000}`;
+
+  await premises.getByRole("button", { name: "Add a premises" }).click();
+  const form = page.getByRole("form", { name: "Add a premises" });
+  await form.getByLabel("Street").fill("9 Test Wharf");
+  await form.getByLabel("City").fill(city);
+  await form.getByLabel("State").fill("GA");
+  await form.getByLabel("ZIP code").fill("31401");
+  await form.getByRole("button", { name: "Add premises" }).click();
+  await expect(form).toHaveCount(0);
+  await premises.getByRole("combobox", { name: "City" }).selectOption(city);
+  const row = table.locator("tbody tr").filter({ hasText: city });
+  await expect(row).toBeVisible();
+  await expect(table.locator("tbody tr")).toHaveCount(1);
+
+  // Removed with a reason: it stays, struck through, and the count says so.
+  await row.getByRole("button").first().click();
+  await page.getByRole("button", { name: "Remove this premises…" }).click();
+  const remove = page.getByRole("form", { name: /^Remove premises/ });
+  await expect(remove.getByRole("button", { name: "Remove" })).toBeDisabled();
+  await remove.getByLabel("Reason for the removal").fill("Entered twice");
+  await remove.getByRole("button", { name: "Remove" }).click();
+  await expect(row).toHaveClass(/line-through/);
+  await expect(row).toContainText("Entered twice");
+  await expect(premises.getByText(/removed, struck through, counted in no total/)).toBeVisible();
+
+  await row.getByRole("button", { name: /^Restore premises/ }).click();
+  await expect(row).not.toHaveClass(/line-through/);
+});
+
+test("a rule on a premises' grade fires on the premises with that grade", async ({ page }) => {
+  // A submission in review with property, and a hazard graded high somewhere on it: the
+  // seed fetched its grades.
+  await signIn(page, "Priya Venkataraman");
+  await openInReview(page, true);
+  const id = fileId(page);
+  const token = await page.evaluate(() => localStorage.getItem("uw.session.token"));
+  const grades = (await (
+    await page.request.get(`/api/submissions/${id}/property/grades`, { headers: { "X-Workbench-Session": token ?? "" } })
+  ).json()) as {
+    cards: { subject: string; highest: string | null }[];
+    by_premises: { number: number; grades: Record<string, string> }[];
+  };
+  const card = grades.cards.find((c) => c.highest === "high" || c.highest === "very_high") ?? grades.cards[0]!;
+  const level = card.highest === "very_high" ? "Very high" : card.highest === "high" ? "High" : null;
+  const subject = card.subject.replace("_", " ");
+  // The premises the rule should fire on: high or very high, or any grade when none is.
+  const firing = grades.by_premises
+    .filter((p) => (level ? ["high", "very_high"].includes(p.grades[card.subject] ?? "") : card.subject in p.grades))
+    .map((p) => p.number)
+    .sort((a, b) => a - b);
+  expect(firing.length, "the seed graded a premises").toBeGreaterThan(0);
+  const name = `Graded ${Date.now() % 100000}`;
+
+  // The configuration owner writes the rule in a draft and submits it.
+  await signIn(page, "Margarethe Oyelaran", { signOutFirst: true });
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: / view$/ }).click();
+  const loaded = page.waitForResponse((r) => r.url().endsWith("/api/config/versions/load") && r.request().method() === "POST");
+  await page.getByLabel("Rules file").setInputFiles(RULES_FILE);
+  expect((await loaded).status()).toBe(201);
+  // The new draft is shown before its name is read.
+  await expect(page.getByText(/^90 rules · undecided 90/)).toBeVisible();
+  const version = (await page.getByText(/^Appetite rules v\d+$/).first().textContent()) ?? "";
+  await page.getByRole("button", { name: "Add a rule" }).click();
+  const form = page.getByRole("form", { name: "Add a rule" });
+  await form.getByLabel("Name").fill(name);
+  await form.getByLabel("Applies to").selectOption("location");
+  await form.getByLabel("Field 1").selectOption(`grade_${card.subject}`);
+  await form.getByLabel("Comparison 1").selectOption("is_one_of");
+  const values = form.getByRole("group", { name: "Value 1" });
+  for (const word of level ? ["high", "very high"] : ["very low", "low", "moderate", "high", "very high"])
+    await values.getByLabel(word, { exact: true }).check();
+  await form.getByLabel("Then").selectOption("flag");
+  await form.getByLabel("Message").fill(`A premises graded for ${subject}, ${name}`);
+  await form.getByRole("button", { name: "Add the rule" }).click();
+  await page.getByRole("button", { name: "Confirm all undecided" }).click();
+  await page.getByRole("button", { name: "Submit for approval" }).click();
+  await expect(page.getByText("Waiting for approval", { exact: true })).toBeVisible();
+
+  // The approver approves it.
+  await signIn(page, "Silas Thorvaldsen", { signOutFirst: true });
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^Approvals/ }).click();
+  const waiting = page.getByRole("listitem").filter({ hasText: version });
+  await waiting.getByRole("button", { name: "Approve" }).click();
+  await expect(waiting).toHaveCount(0);
+
+  // Re-scored against the approved version, the rule fires on the premises and names it.
+  await signIn(page, "Constance Achterberg", { signOutFirst: true });
+  await page.goto(`/submissions/${id}?topic=triage`);
+  await page.getByRole("button", { name: /^Re-score/ }).first().click();
+  // The message is this run's own, so it shows only once the re-score has finished.
+  await expect(page.getByText(`A premises graded for ${subject}, ${name}`).first()).toBeVisible();
+  // The grades topic names the premises it fired on, with the grade.
+  await page.goto(`/submissions/${id}?topic=grades`);
+  const fired = page.getByRole("list", { name: "Rules on these grades" }).getByRole("listitem").filter({ hasText: name });
+  await expect(fired).toContainText("Fired");
+  await expect(fired).toContainText(`when the ${subject} grade is one of`);
+  await expect(fired).toContainText(new RegExp(`On premises ${firing[0]} \\(`));
+  if (level) await expect(fired).toContainText(`${subject} ${level.toLowerCase()}`);
 });

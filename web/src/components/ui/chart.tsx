@@ -8,6 +8,8 @@
  * - `ShareBar`: one whole split into a few parts, the share of each beside its name.
  * - `MeterBar`: an inline bar in a table, with an optional target line.
  * - `Legend`: the swatch and name of each colour in use. Identity is never colour alone.
+ * - `MAP_INK`: the inks the shared map (`map.tsx`) draws with, so its colours too come
+ *   from here alone.
  *
  * Four categorical slots, assigned in a fixed order and never cycled (the owner's
  * tokens, 20 November 2026): a fifth category and beyond fold into "Other", and
@@ -34,6 +36,17 @@ const OTHER = "bg-chart-other";
 function fill(slot: ChartSlot | null | undefined): string {
   return slot ? FILL[slot] : OTHER;
 }
+
+/**
+ * What the map draws with (`components/ui/map.tsx`): county lines in the grid ink, state
+ * lines in the axis ink, places in the first series and their labels in the label ink.
+ */
+export const MAP_INK = {
+  county: "stroke-chart-grid",
+  state: "stroke-chart-axis",
+  place: "fill-chart-series-1",
+  label: "fill-chart-label",
+} as const;
 
 /** The slot for the `index`th of a fixed list of categories (-1: not in it; past the fourth: Other). */
 export function slotOf(index: number): ChartSlot | null {

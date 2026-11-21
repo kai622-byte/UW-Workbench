@@ -6,6 +6,11 @@ A sum over buildings is known only when every building's value is; otherwise it 
 unknown, and the sum of what was given is kept as "at least". Averages are over the
 buildings whose value is known, and say how many were left out. Every distribution
 counts its "unknown" group, so it adds up to the number of buildings.
+
+A premises or building a person removed (depth contract DP12) counts for nothing here: a
+removed premises takes its buildings with it. The figures say how many were removed.
+A roof's age is worked out against the effective date (`app.measures.roof_age`), never
+stored.
 """
 
 from __future__ import annotations
@@ -15,6 +20,7 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
+from app import measures
 from app.enums import Line
 from app.models import Building, Location, Submission
 from app.property.schemas import (
@@ -25,6 +31,7 @@ from app.property.schemas import (
     MeasureOut,
     PremisesValue,
     Range,
+    RoofBand,
     UnknownValue,
     ValueSum,
 )
@@ -52,16 +59,48 @@ def has_property(submission: Submission) -> bool:
     return Line.PROPERTY in submission.lines
 
 
+def gradable(submission: Submission) -> bool:
+    """Whether its premises' hazard and crime grades are asked for: a rule on a premises
+    may be about property or general liability (depth contract 4.4)."""
+    return Line.PROPERTY in submission.lines or Line.GENERAL_LIABILITY in submission.lines
+
+
 def address(location: Location) -> str:
     return f"{location.street}, {location.city} {location.state}"
 
 
+def present_locations(submission: Submission) -> list[Location]:
+    """The premises not removed, by number."""
+    return sorted(measures.present(submission.locations), key=lambda loc: loc.number)
+
+
+def present_buildings(location: Location) -> list[Building]:
+    """A premises' buildings not removed; none when the premises itself is removed."""
+    if location.removed_at is not None:
+        return []
+    return list(measures.present(location.buildings))
+
+
 def placed(submission: Submission) -> list[Placed]:
+    """Every building that counts, with its premises: none removed, none on a removed
+    premises."""
     return [
         Placed(location, building)
-        for location in sorted(submission.locations, key=lambda loc: loc.number)
-        for building in location.buildings
+        for location in present_locations(submission)
+        for building in present_buildings(location)
     ]
+
+
+def removed_counts(submission: Submission) -> tuple[int, int]:
+    """Premises removed, and buildings removed (by themselves or with their premises)."""
+    premises = sum(1 for loc in submission.locations if loc.removed_at is not None)
+    buildings = sum(
+        1
+        for loc in submission.locations
+        for b in loc.buildings
+        if loc.removed_at is not None or b.removed_at is not None
+    )
+    return premises, buildings
 
 
 def measure_of(building: Building, measure: Measure) -> Decimal | None:
@@ -124,11 +163,11 @@ def _average(values: list[Decimal | None]) -> tuple[Decimal | None, int, int]:
 
 def insured_values(submission: Submission) -> InsuredValuesOut:
     found = placed(submission)
-    locations = sorted(submission.locations, key=lambda loc: loc.number)
-    measures: dict[Measure, MeasureOut] = {}
+    locations = present_locations(submission)
+    by_measure: dict[Measure, MeasureOut] = {}
     for measure in MEASURES:
         average, averaged, left_out = _average([measure_of(p.building, measure) for p in found])
-        measures[measure] = MeasureOut(
+        by_measure[measure] = MeasureOut(
             sum=sum_of((p.building for p in found), measure),
             average=average,
             averaged=averaged,
@@ -138,8 +177,8 @@ def insured_values(submission: Submission) -> InsuredValuesOut:
                     location_id=loc.id,
                     number=loc.number,
                     address=address(loc),
-                    buildings=len(loc.buildings),
-                    value=sum_of(loc.buildings, measure),
+                    buildings=len(present_buildings(loc)),
+                    value=sum_of(present_buildings(loc), measure),
                 )
                 for loc in locations
             ],
@@ -155,12 +194,15 @@ def insured_values(submission: Submission) -> InsuredValuesOut:
         for p in found
         if p.building.total_insured_value is None
     ]
+    removed_premises, removed_buildings = removed_counts(submission)
     return InsuredValuesOut(
         has_property=has_property(submission),
         premises=len(locations),
         buildings=len(found),
-        measures=measures,
+        measures=by_measure,
         unknown=unknown,
+        removed_premises=removed_premises,
+        removed_buildings=removed_buildings,
     )
 
 
@@ -204,6 +246,64 @@ def _occupancy(building: Building) -> str | None:
     return text or None
 
 
+# Roof age bands, in whole years at the effective date: (key, lowest age, highest age).
+ROOF_BANDS: tuple[tuple[str, int, int | None], ...] = (
+    ("under_5", 0, 4),
+    ("5_to_9", 5, 9),
+    ("10_to_14", 10, 14),
+    ("15_to_19", 15, 19),
+    ("20_or_more", 20, None),
+)
+
+
+def roof_age(building: Building, submission: Submission) -> int | None:
+    """Whole years from the roof year to the effective date; unknown without either, and
+    unknown when the roof year is after the effective date (the two disagree, and a
+    negative age is no age)."""
+    age: int | None = measures.roof_age(building, submission.effective_date).value
+    return age if age is None or age >= 0 else None
+
+
+def _band(age: int | None) -> str | None:
+    if age is None:
+        return None
+    for key, low, high in ROOF_BANDS:
+        if age >= low and (high is None or age <= high):
+            return key
+    return None
+
+
+def _share(part: Decimal | None, whole: Decimal | None) -> Decimal | None:
+    if part is None or whole is None or whole == 0:
+        return None
+    return (part / whole).quantize(Decimal("0.0001"), ROUND_HALF_UP)
+
+
+def roof_bands(submission: Submission, buildings: list[Building]) -> list[RoofBand]:
+    """The share of buildings and of insured value in each roof age band, "unknown"
+    counted. A share of value is known only when the band's value and the total are."""
+    whole = sum_of(buildings, "total").value
+    groups: dict[str, list[Building]] = {}
+    for building in buildings:
+        groups.setdefault(_band(roof_age(building, submission)) or UNKNOWN, []).append(building)
+    keys = [key for key, _, _ in ROOF_BANDS if key in groups]
+    if UNKNOWN in groups:
+        keys.append(UNKNOWN)
+    out = []
+    for key in keys:
+        value = sum_of(groups[key], "total")
+        out.append(
+            RoofBand(
+                key=key,
+                count=len(groups[key]),
+                value=value,
+                share_of_buildings=_share(Decimal(len(groups[key])), Decimal(len(buildings))),
+                share_of_value=_share(value.value, whole),
+            )
+        )
+    return out
+
+
 def construction(submission: Submission) -> ConstructionOut:
     buildings = [p.building for p in placed(submission)]
     construction_order = {
@@ -235,6 +335,11 @@ def construction(submission: Submission) -> ConstructionOut:
         sprinklered=_buckets(buildings, _sprinklered, lambda k: 0 if k == "yes" else 1),
         year_built=_range([b.year_built for b in buildings]),
         protection=_range([b.protection_class for b in buildings]),
+        roof_year=_range([b.roof_year for b in buildings]),
+        roof_age=_range([roof_age(b, submission) for b in buildings]),
+        roof_bands=roof_bands(submission, buildings),
+        effective_date=submission.effective_date,
+        removed_buildings=removed_counts(submission)[1],
         average_area=average.quantize(Decimal(1), ROUND_HALF_UP) if average is not None else None,
         area_averaged=averaged,
         area_left_out=left_out,

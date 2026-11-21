@@ -262,6 +262,7 @@ NOT_EVENTS: frozenset[str] = frozenset(
         "portfolio.target_set",
         "draft.written",  # m5d-risk: a draft is text to copy; copying it is the event
         "ask.item_not_needed",  # m5d-risk: no longer missing, with nothing received
+        "premises.position_cleared",  # m5i-property: a premises' address corrected
         "record.added",
         "record.removed",  # DP12: a correction of the record itself
         "record.restored",

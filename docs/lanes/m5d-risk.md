@@ -45,6 +45,11 @@ Uses, does not change: `app/facts.py`, `app/waiting.py`, `app/tick/` beyond its 
 
 The exposure records of `docs/exposure-research.md` 6.1 and 6.2, `named_insured`, `factor_load`, `factor_row`, `loss_period.valuation_date`, `waiting_on`, `ask_item`, `draft`, the removal mark; `fact:review`, `config:edit`, `factors:load`, `submission:note`, `summary:write`; actions `add_row`, `remove_row`, `restore_row`, `set_waiting_on`, `copy_draft`; event kinds `waiting_started`, `waiting_ended`, `draft_copied`, `ask_item_received`, `summary_written`, `table_loaded`.
 
+## Found by `m5i-property` (21 November 2026)
+
+- `app.risk.summary.gather` and its subject labels still cite facts of a premises or building a person removed. Leave removed rows out. A grades fetch calls `summary.mark_if_changed`; a row added, removed or restored reaches the summary's fact listener through the shared rows.
+- The Exposure topic's catastrophe and crime rows call `app.property.grades.insured_value_by_grade`.
+
 ## Tests it adds
 
 - Its access rows; only the pricing actuary loads factors.

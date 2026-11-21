@@ -91,6 +91,13 @@ export function InsuredValuesPanel({ submission: s }: PanelProps) {
               <span className="type-metric">
                 {plural(v.premises, "premises", "premises")}, {plural(v.buildings, "building")}
               </span>
+              {(v.removed_premises > 0 || v.removed_buildings > 0) && (
+                <span className="block text-xs text-muted-foreground">
+                  Not counted, removed by a person:{" "}
+                  {v.removed_premises > 0 ? `${plural(v.removed_premises, "premises", "premises")}, ` : ""}
+                  {plural(v.removed_buildings, "building")} in all
+                </span>
+              )}
             </Field>
           </dl>
           {v.unknown.length > 0 && (
@@ -140,7 +147,9 @@ InsuredValuesPanel.queries = (id: string) => [valuesQuery(id)];
 
 export function InsuredValuesCard({ submission: s }: PanelProps) {
   const found = useQuery(gradesQuery(s.id));
-  const buildings = s.locations.reduce((n, l) => n + l.buildings.length, 0);
+  // A premises or building a person removed counts for nothing (DP12).
+  const premises = s.locations.filter((l) => !l.removed_at);
+  const buildings = premises.reduce((n, l) => n + l.buildings.filter((b) => !b.removed_at).length, 0);
   const high = found.data?.high_perils ?? [];
   const total = useQuery(valuesQuery(s.id)).data?.measures?.total.sum;
   return (
@@ -166,7 +175,7 @@ export function InsuredValuesCard({ submission: s }: PanelProps) {
           </>
         )}
         <p className="text-muted-foreground">
-          {plural(s.locations.length, "premises", "premises")}, {plural(buildings, "building")}
+          {plural(premises.length, "premises", "premises")}, {plural(buildings, "building")}
         </p>
         {found.data?.fetched_at ? (
           high.length > 0 ? (

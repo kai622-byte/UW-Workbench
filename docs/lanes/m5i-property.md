@@ -25,6 +25,12 @@ In the Premises topic, add a premises and a building by hand; correct an address
 - **A map** of the premises on the Premises topic, where addresses have a position; drawn with the chart tokens, no outside tile service at home (state and county outlines from a file in the repository).
 - **Seed step**: grades for the property submissions in review, as before, with the new subjects.
 
+## As built (21 November 2026)
+
+- Premises and buildings are added, removed and restored through the shared rows of the contract amendment (`app/rows.py`, `app/routers/rows.py`, `app/workflow/rows.py`; depth contract section 12), as the owner chose. This lane draws the rows and buttons on them and defines no action or route of its own for them. What is property's own: a removed premises takes its buildings out of every total, count and chart; a completed decision that read a grade of a removed premises or building is flagged (`app/property/records.py`, from the grades listener); an address corrected loses its map position; an address entered, corrected or restored in review asks for the grades again.
+- The Exposure topic is `m5d-risk`'s and has not merged: its catastrophe and crime rows call `app.property.grades.insured_value_by_grade`. Until then the insured value at each grade is shown in the Hazard and crime grades topic.
+- A rule's reason in the triage topic does not name the premises it fired on. The Hazard and crime grades topic lists each rule on a grade that fired, with the premises and their grades, and each that could not be evaluated, with the premises that have no grade.
+
 ## Left out
 
 Distance to the coast, modelled catastrophe loss, the per-premises profile of class-specific attributes (each needs a licensed source); wind.

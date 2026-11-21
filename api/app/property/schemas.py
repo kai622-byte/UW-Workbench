@@ -4,7 +4,7 @@ section 7)."""
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 
@@ -65,6 +65,10 @@ class InsuredValuesOut(BaseModel):
     buildings: int
     measures: dict[Measure, MeasureOut]
     unknown: list[UnknownValue]
+    # Removed by a person (DP12) and left out of every figure above; a removed premises'
+    # buildings are counted among the removed buildings.
+    removed_premises: int = 0
+    removed_buildings: int = 0
 
 
 class Bucket(BaseModel):
@@ -81,6 +85,19 @@ class Range(BaseModel):
     unknown: int
 
 
+class RoofBand(BaseModel):
+    """Buildings whose roof is of an age band at the effective date ("unknown" when the
+    roof year or the effective date is not known)."""
+
+    key: str  # under_5, 5_to_9, 10_to_14, 15_to_19, 20_or_more, unknown
+    count: int
+    value: ValueSum
+    # Fractions of the buildings, and of their total insured value; the second is null
+    # when the band's value or the total is unknown.
+    share_of_buildings: Decimal | None
+    share_of_value: Decimal | None
+
+
 class ConstructionOut(BaseModel):
     has_property: bool
     buildings: int
@@ -95,6 +112,27 @@ class ConstructionOut(BaseModel):
     average_area: Decimal | None
     area_averaged: int
     area_left_out: int
+    # The roof: the year laid or last replaced, and its age at the effective date.
+    roof_year: Range
+    roof_age: Range
+    roof_bands: list[RoofBand]
+    effective_date: date | None
+    removed_buildings: int = 0
+
+
+class Removal(BaseModel):
+    """A removal mark (DP12), with who made it."""
+
+    removed_at: datetime
+    removed_by: str | None
+    reason: str | None
+
+
+class PremisesBuilding(BuildingOut):
+    """A building under a premises, with its roof's age and its removal mark."""
+
+    roof_age: int | None
+    removal: Removal | None
 
 
 class PremisesRow(BaseModel):
@@ -114,17 +152,34 @@ class PremisesRow(BaseModel):
     stories: Range  # low to high (the tallest is `high`), with how many are unknown
     construction: list[str]  # the types among its buildings, "unknown" included
     sprinklered: Sprinklered
-    buildings: list[BuildingOut]
+    buildings: list[PremisesBuilding]  # removed ones included, marked
+    latitude: float | None = None
+    longitude: float | None = None
+    # Set when a person removed the premises: its figures above are its own, and it
+    # counts in no total.
+    removal: Removal | None = None
 
 
 class PremisesOut(BaseModel):
+    # The premises the filters let through, this page: those that count first, in the
+    # order asked, then the removed ones, struck through, by number.
     rows: list[PremisesRow]
-    total: int  # premises on the submission, before the filters
-    matched: int  # premises the filters let through, before paging
+    total: int  # premises that count on the submission (not removed), before the filters
+    removed: int  # premises removed, before the filters
+    matched: int  # premises the filters let through, removed ones included, before paging
     # Premises left out by the value range because their total is unknown.
     unknown_value_left_out: int
     states: list[str]
     cities: list[str]
+
+
+class GradeValue(BaseModel):
+    """The premises at one grade for one subject, and their insured value."""
+
+    grade: Grade | None  # None: not graded (no grade fetched, or the source gave none)
+    premises: int
+    buildings: int
+    value: ValueSum
 
 
 class GradeCard(BaseModel):
@@ -138,6 +193,8 @@ class GradeCard(BaseModel):
     not_graded: int  # premises with no grade from the latest fetch
     # The premises at the highest grade, by number.
     at_highest_premises: list[int]
+    # The insured value at each grade, highest first, then the premises not graded.
+    by_grade: list[GradeValue] = []
 
 
 class HighPeril(BaseModel):
@@ -159,8 +216,36 @@ class PremisesGrades(BaseModel):
     not_graded_reason: str | None = None
 
 
+class GradedPremises(BaseModel):
+    """A premises a rule on a grade fired on, or could not read: its grade of each subject
+    the rule tests (None: not graded)."""
+
+    location_id: uuid.UUID
+    number: int
+    address: str
+    grades: dict[str, Grade | None]
+
+
+class GradeRule(BaseModel):
+    """A rule that tests a premises' grade, and what it said on the current run. The
+    words are worked out by code from the rule itself."""
+
+    rule_id: uuid.UUID
+    rule_set: str  # appetite rules or playbook, as the version says
+    version_number: int | None  # the version the result was evaluated under
+    name: str
+    words: str
+    result: str  # fired, did_not_fire, could_not_evaluate, not_applicable
+    subjects: list[str]  # the grade subjects it tests
+    # Fired: the premises it fired on. Could not be evaluated: the premises with no grade
+    # for a subject it tests.
+    premises: list[GradedPremises]
+
+
 class GradesOut(BaseModel):
     has_property: bool
+    # Property or general liability: a rule on a premises may be about either.
+    gradable: bool = False
     source_name: str
     synthetic: bool
     premises: int
@@ -171,3 +256,4 @@ class GradesOut(BaseModel):
     cards: list[GradeCard] = []
     high_perils: list[HighPeril] = []
     by_premises: list[PremisesGrades] = []
+    rules: list[GradeRule] = []
