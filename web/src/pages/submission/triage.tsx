@@ -75,7 +75,7 @@ export function TierWords({ tier, className }: { tier: LineTier; className?: str
 const STATE_SHORT: Record<ScoreState, string> = {
   scored: "Scored",
   needs_information: "Needs info",
-  decline_suggested: "Decline suggested",
+  decline_suggested: "Decline?",
 };
 
 /**

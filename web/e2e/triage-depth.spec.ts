@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { assignTo, fileId, signIn, topic } from "./helpers";
+import { assignTo, everyonesQueue, fileId, signIn, topic } from "./helpers";
 
 /*
  * Triage's depth (lane m5c-triage) on the seeded book: the manager's assignment rules
@@ -34,7 +34,7 @@ test("an assignment rule assigned a triaged submission, and the file says which"
 
 test("a line is dropped with a reason, leaves the score, and is restored", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
-  await page.goto("/queue?tab=to_work&score_state=scored");
+  await page.goto(everyonesQueue("tab=to_work&score_state=scored"));
   // A submission with two lines or more: its Lines cell shows the first and a "+N" tag.
   const rows = page.getByRole("table", { name: /Work queue/ }).locator("tbody tr");
   await expect(rows.first()).toBeVisible();

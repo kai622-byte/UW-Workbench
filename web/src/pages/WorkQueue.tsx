@@ -9,9 +9,11 @@ import {
   columnHelper,
   DataTable,
   ExportButton,
+  NONE_HIDDEN,
   Pager,
   SavedViews,
   useDataTable,
+  type StatedKey,
 } from "@/components/DataTable";
 import { StageBadge } from "@/components/StageBadge";
 import { Button } from "@/components/ui/button";
@@ -148,8 +150,10 @@ const columns = helper.columns([
     id: "insured",
     header: "Insured",
     enableHiding: false,
-    // Each cut-short column keeps a readable floor; below it the table scrolls in its card.
-    meta: { className: "max-w-0 min-w-36 w-[36%]" },
+    // The fixed columns (score, tier, lines, dates) take only what their words need; the
+    // three cut-short columns share the rest, weighted by how long their values run
+    // (broker names run long), each keeping a readable floor before the table scrolls.
+    meta: { className: "max-w-0 min-w-36 w-[30%]" },
     // One line: the name cut short if it must be, the whole name and the reference under
     // it on hover. Screen readers hear the reference after the link, whose name stays
     // the insured's.
@@ -169,7 +173,7 @@ const columns = helper.columns([
   helper.accessor((row) => row.broker.name, {
     id: "broker",
     header: "Broker",
-    meta: { className: "max-w-0 min-w-24 w-[17%]" },
+    meta: { className: "max-w-0 min-w-36 w-[26%]" },
     cell: ({ getValue }) => <OneLine value={getValue()} />,
   }),
   helper.accessor((row) => row.office?.name ?? "", {
@@ -191,7 +195,7 @@ const columns = helper.columns([
     id: "industry_type",
     header: "Industry type",
     enableSorting: false,
-    meta: { className: "max-w-0 min-w-24 w-[17%]" },
+    meta: { className: "max-w-0 min-w-24 w-[22%]" },
     cell: ({ row }) =>
       row.original.industry_type ? (
         <OneLine value={row.original.industry_type.name} />
@@ -248,8 +252,17 @@ const columns = helper.columns([
   }),
 ]);
 
-/** Columns the queue opens without; each is still in the column chooser. */
+/** Columns the queue opens without; each is still in the column chooser. An underwriter
+ * also sees the office the work came from (the owner, 21 November 2026). */
 const HIDDEN_BY_DEFAULT = ["office", "underwriter", "time_in_stage"];
+const HIDDEN_FOR_UNDERWRITERS = ["underwriter", "time_in_stage"];
+/** `underwriter` in the address when an underwriter chooses everyone's work over their own. */
+const ANYONE = "anyone";
+/**
+ * When columns were first hidden by default: #74 reached the main link at this moment. A
+ * view saved before it without `hide` showed every column; one saved after, the three.
+ */
+const HIDE_DEFAULTS_FROM = "2026-11-21T12:47:23Z";
 
 /** A value on one line, cut short if the column is narrow, the whole of it on hover. */
 function OneLine({ value, className }: { value: string; className?: string }) {
@@ -390,7 +403,7 @@ function BulkAssign({
 }
 
 /** Filters behind "More filters": the button counts those in use. */
-const MORE_FILTER_KEYS = ["industry_type", "score_state", "renewal", "broker", "office", "sic", "underwriter"] as const;
+const MORE_FILTER_KEYS = ["industry_type", "score_state", "renewal", "broker", "office", "sic"] as const;
 const FILTER_KEYS = [
   "line", "broker", "office", "sic", "underwriter", "q", "score_state", "tier", "industry_type",
   "renewal", ...PORTFOLIO_KEYS,
@@ -430,7 +443,13 @@ export function WorkQueuePage() {
   // Any change of filter starts again from the first page.
   const filter = (changes: Record<string, string>) => update({ ...changes, page: "" });
 
-  const underwriter = get("underwriter");
+  // An underwriter's queue opens on their own work (the owner, 21 November 2026). Who is an
+  // underwriter is the API's to say: the queue's filters list them.
+  const filters = useQuery({ queryKey: ["queue-filters"], queryFn: api.queueFilters });
+  const isUnderwriter = Boolean(user && filters.data?.underwriters.some((u) => u.id === user.id));
+  const chosenUnderwriter = get("underwriter");
+  const underwriter =
+    chosenUnderwriter === ANYONE ? "" : chosenUnderwriter || (isUnderwriter && user ? user.id : "");
   const filtersOnly: QueueQuery = {
     line: get("line"),
     broker_id: get("broker"),
@@ -457,12 +476,14 @@ export function WorkQueuePage() {
     and_state: get("and_state"),
     lacking: get("lacking"),
   };
-  const filters = useQuery({ queryKey: ["queue-filters"], queryFn: api.queueFilters });
   const industries = useQuery({ queryKey: ["industry-types"], queryFn: api.industryTypes });
   const tabs = useQuery({
     queryKey: ["submissions", "tabs", filtersOnly],
     queryFn: () => api.queueTabs(filtersOnly),
     placeholderData: keepPreviousData,
+    // The default "Assigned to" waits on the list of underwriters; if that list cannot
+    // be had, the queue goes ahead without the default and says so.
+    enabled: !filters.isPending,
   });
   const opening =
     OPENING_ORDER.find((key) => (tabs.data?.find((t) => t.key === key)?.count ?? 0) > 0) ??
@@ -481,7 +502,7 @@ export function WorkQueuePage() {
     queryFn: () => api.submissions(query),
     placeholderData: keepPreviousData,
     // Without a tab in the address, wait for the counts to know which tab to open.
-    enabled: Boolean(chosenTab) || tabs.isSuccess,
+    enabled: !filters.isPending && (Boolean(chosenTab) || tabs.isSuccess),
   });
 
   // Bulk assigning: a person who may assign chooses rows, then an underwriter.
@@ -519,13 +540,25 @@ export function WorkQueuePage() {
       ];
   const board = get("layout") === "board";
 
+  const defaultHidden = isUnderwriter ? HIDDEN_FOR_UNDERWRITERS : HIDDEN_BY_DEFAULT;
   const table = useDataTable({
     columns: withChoice,
     data: rows,
     url,
     defaultSort: defaultSortFor(tab),
-    defaultHidden: HIDDEN_BY_DEFAULT,
+    defaultHidden,
   });
+  // A saved view states whose work and which columns it shows: views saved before these
+  // had defaults left them out, meaning anyone's work and every column.
+  const statedKeys: StatedKey[] = [
+    { key: "underwriter", now: chosenUnderwriter || underwriter || ANYONE, before: ANYONE },
+    {
+      key: "hide",
+      now: get("hide") || defaultHidden.join(","),
+      before: (view) =>
+        Date.parse(view.created_at) < Date.parse(HIDE_DEFAULTS_FROM) ? NONE_HIDDEN : HIDDEN_BY_DEFAULT.join(","),
+    },
+  ];
 
   const filtered = FILTER_KEYS.some((key) => get(key));
   const hiddenActive = MORE_FILTER_KEYS.filter((key) => get(key)).length;
@@ -539,7 +572,6 @@ export function WorkQueuePage() {
     if (hiddenActive > 0) setMoreOpen(true);
   }
   const total = queue.data?.total;
-  const canFilterMine = user?.roles.some((role) => role.key === "underwriter");
   const tabLabel =
     tab === "all" ? "All" : (tabs.data?.find((t) => t.key === tab)?.label ?? "");
   const allCount = tabs.data?.reduce((sum, t) => sum + t.count, 0);
@@ -611,6 +643,13 @@ export function WorkQueuePage() {
         </p>
       )}
 
+      {filters.isError && (
+        <Notice kind="failed" role="alert" className="mt-3">
+          Could not load the filters
+          {chosenUnderwriter ? "" : ", so the queue shows everyone\u2019s work"}: {filters.error.message}
+        </Notice>
+      )}
+
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <div className="relative w-full sm:w-64">
           <Search
@@ -648,6 +687,27 @@ export function WorkQueuePage() {
               {TIER_WORDS[tier]}
             </option>
           ))}
+        </NativeSelect>
+        <NativeSelect
+          aria-label="Assigned to"
+          value={underwriter || ANYONE}
+          // The default (an underwriter's own work) needs no word in the address.
+          onChange={(event) => {
+            const chosen = event.target.value;
+            const isDefault = isUnderwriter ? chosen === user?.id : chosen === ANYONE;
+            filter({ underwriter: isDefault ? "" : chosen });
+          }}
+        >
+          <option value={ANYONE}>Anyone</option>
+          {isUnderwriter && user && <option value={user.id}>Assigned to me</option>}
+          <option value="unassigned">Unassigned</option>
+          {filters.data?.underwriters
+            .filter((u) => !(isUnderwriter && u.id === user?.id))
+            .map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.name}
+              </option>
+            ))}
         </NativeSelect>
         <Button
           variant="outline"
@@ -690,7 +750,7 @@ export function WorkQueuePage() {
             <option value="table">Table</option>
             <option value="board">Board by stage</option>
           </NativeSelect>
-          <SavedViews screen="queue" url={url} />
+          <SavedViews screen="queue" url={url} statedKeys={statedKeys} />
           <ColumnChooser table={table} />
           <ExportButton filename="work-queue.csv" load={exportRows} />
         </span>
@@ -769,22 +829,6 @@ export function WorkQueuePage() {
           value={get("sic")}
           onChange={(event) => filter({ sic: event.target.value.replace(/\D/g, "") })}
         />
-        <NativeSelect
-          aria-label="Assigned to"
-          value={underwriter}
-          onChange={(event) => filter({ underwriter: event.target.value })}
-        >
-          <option value="">Anyone</option>
-          {canFilterMine && user && <option value={user.id}>Assigned to me</option>}
-          <option value="unassigned">Unassigned</option>
-          {filters.data?.underwriters
-            .filter((u) => !(canFilterMine && u.id === user?.id))
-            .map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.name}
-              </option>
-            ))}
-        </NativeSelect>
       </div>
 
       <div className="mt-4 space-y-3">

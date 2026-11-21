@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { signIn } from "./helpers";
+import { everyonesQueue, signIn } from "./helpers";
 
 /*
  * The submission file as one long page (docs/screens.md section 12): every topic on the
@@ -9,7 +9,7 @@ import { signIn } from "./helpers";
 
 test("every topic follows on one page, and the list goes to one", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
-  await page.goto("/queue?tab=in_review");
+  await page.goto(everyonesQueue("tab=in_review"));
   await page.getByRole("table").getByRole("link").first().click();
   await expect(page).toHaveURL(/\/submissions\//);
   await expect(page).toHaveTitle(/UW analysis/);
@@ -28,7 +28,7 @@ test("every topic follows on one page, and the list goes to one", async ({ page 
 
 test("files open as tabs, kept on reload; closing the last returns to the queue", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
-  await page.goto("/queue?tab=in_review");
+  await page.goto(everyonesQueue("tab=in_review"));
   const rows = page.getByRole("table").getByRole("link");
   const first = (await rows.nth(0).textContent())!.trim();
   await rows.nth(0).click();
@@ -36,7 +36,7 @@ test("files open as tabs, kept on reload; closing the last returns to the queue"
   await expect(page.getByRole("heading", { level: 1 })).not.toHaveText("Work queue");
   const firstName = (await page.getByRole("heading", { level: 1 }).textContent())!;
 
-  await page.goto("/queue?tab=in_review");
+  await page.goto(everyonesQueue("tab=in_review"));
   await page.getByRole("table").getByRole("link").nth(1).click();
   await expect(page).toHaveURL(/files=.+%2C/);
   await expect(page.getByRole("heading", { level: 1 })).not.toHaveText(firstName);
@@ -46,7 +46,7 @@ test("files open as tabs, kept on reload; closing the last returns to the queue"
   await expect(tabs.getByRole("link")).toHaveText([firstName, secondName]);
 
   // Opening a file that is open already switches to its tab.
-  await page.goto("/queue?tab=in_review");
+  await page.goto(everyonesQueue("tab=in_review"));
   await page.getByRole("table").getByRole("link", { name: first, exact: true }).first().click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(firstName);
   await expect(tabs.getByRole("link")).toHaveText([firstName, secondName]);

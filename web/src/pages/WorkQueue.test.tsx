@@ -8,6 +8,7 @@ import type {
   Me,
   QueueFilters,
   QueueTabCount,
+  SavedView,
   SubmissionListItem,
   SubmissionPage,
 } from "@/lib/api";
@@ -110,20 +111,33 @@ let tabs: QueueTabCount[] = [
 ];
 
 let requests: URL[];
+/** The person's saved views of the queue, and the views saved during a test. */
+let views: SavedView[] = [];
+let saved: { name: string; state: Record<string, string> }[];
+let filtersFail = false;
 
 beforeEach(() => {
   requests = [];
+  views = [];
+  saved = [];
+  filtersFail = false;
   session.set("test-token");
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (input: RequestInfo | URL) => {
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(input), "http://localhost");
       requests.push(url);
       let body: unknown;
-      if (url.pathname === "/api/me") body = me;
+      if (url.pathname === "/api/views" && init?.method === "POST") {
+        const view = JSON.parse(String(init.body)) as { name: string; state: Record<string, string> };
+        saved.push(view);
+        body = { id: "new", screen: "queue", created_at: "", ...view };
+      } else if (url.pathname === "/api/submissions/filters" && filtersFail)
+        return new Response(JSON.stringify({ detail: "The filters are down" }), { status: 500 });
+      else if (url.pathname === "/api/me") body = me;
       else if (url.pathname === "/api/submissions/filters") body = filters;
       else if (url.pathname === "/api/submissions/tabs") body = tabs;
-      else if (url.pathname === "/api/views") body = [];
+      else if (url.pathname === "/api/views") body = views;
       else if (url.pathname === "/api/triage/industry-types")
         body = { items: [{ key: "hvac", name: "HVAC", segment: "Construction" }] };
       else {
@@ -161,7 +175,7 @@ const lastQueueRequest = () =>
   requests.filter((url) => url.pathname === "/api/submissions").at(-1)!.searchParams;
 
 describe("WorkQueuePage", () => {
-  it("opens on the To work tab and lists its submissions, three columns hidden", async () => {
+  it("opens on the To work tab and lists its submissions, two columns hidden", async () => {
     renderQueue();
     expect(await screen.findByText("Insured 1 LLC")).toBeInTheDocument();
     expect(screen.getByText("2 submissions")).toBeInTheDocument();
@@ -171,10 +185,12 @@ describe("WorkQueuePage", () => {
     expect(screen.getByRole("button", { name: "Arriving 1" }).querySelector('[data-mark="waiting"]')).not.toBeNull();
     expect(screen.getByRole("button", { name: "To work 2" }).querySelector("[data-mark]")).toBeNull();
 
-    // Office, Assigned to and Time in stage open hidden, so a row fits on one line.
+    // Assigned to and Time in stage open hidden, so a row fits on one line; an underwriter
+    // sees the office the work came from.
     const headers = screen.getAllByRole("columnheader").map((h) => h.textContent);
     expect(headers).toEqual([
-      "Score", "Tier", "Insured", "Broker", "Lines", "Industry type", "SIC code", "Effective", "Stage",
+      "Score", "Tier", "Insured", "Broker", "Office", "Lines", "Industry type", "SIC code", "Effective",
+      "Stage",
     ]); // prettier-ignore
 
     const first = within(screen.getAllByRole("row")[1]!);
@@ -198,17 +214,109 @@ describe("WorkQueuePage", () => {
     await user.click(screen.getByRole("checkbox", { name: "Assigned to" }));
     expect(screen.getByRole("columnheader", { name: "Assigned to" })).toBeInTheDocument();
     expect(within(screen.getAllByRole("row")[1]!).getByText("Priya Venkataraman")).toBeInTheDocument();
-    expect(screen.queryByRole("columnheader", { name: "Office" })).not.toBeInTheDocument();
-    // The address keeps the choice: the two still hidden, then nothing once back to the
+    expect(screen.queryByRole("columnheader", { name: "Time in stage" })).not.toBeInTheDocument();
+    // The address keeps the choice: the one still hidden, then nothing once back to the
     // default, then "none" once every column shows.
-    expect(address().get("hide")).toBe("office,time_in_stage");
+    expect(address().get("hide")).toBe("time_in_stage");
     await user.click(screen.getByRole("checkbox", { name: "Assigned to" }));
     expect(address().get("hide")).toBeNull();
-    for (const name of ["Office", "Assigned to", "Time in stage"]) {
+    for (const name of ["Assigned to", "Time in stage"]) {
       await user.click(screen.getByRole("checkbox", { name }));
     }
     expect(address().get("hide")).toBe("none");
-    expect(screen.getByRole("columnheader", { name: "Office" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Time in stage" })).toBeInTheDocument();
+  });
+
+  it("opens an underwriter's queue on their own work, and Anyone shows everyone's", async () => {
+    const user = userEvent.setup();
+    renderQueue();
+    await screen.findByText("Insured 1 LLC");
+    // The first request already asks for their own work: nothing is fetched before the
+    // list of underwriters says who is one.
+    const asked = requests.filter((url) => url.pathname === "/api/submissions");
+    expect(asked.every((url) => url.searchParams.get("underwriter_id") === "u1")).toBe(true);
+    const select = screen.getByRole("combobox", { name: "Assigned to" });
+    expect(select).toHaveValue("u1");
+    expect(address().get("underwriter")).toBeNull();
+
+    await user.selectOptions(select, "anyone");
+    await waitFor(() => expect(lastQueueRequest().get("underwriter_id")).toBeNull());
+    expect(address().get("underwriter")).toBe("anyone");
+    // Back to their own work: the default, so the address says nothing.
+    await user.selectOptions(select, "u1");
+    await waitFor(() => expect(lastQueueRequest().get("underwriter_id")).toBe("u1"));
+    expect(address().get("underwriter")).toBeNull();
+  });
+
+  it("reads a view saved before the defaults as it meant then: anyone's work, every column", async () => {
+    const user = userEvent.setup();
+    views = [
+      { id: "v1", screen: "queue", name: "Old view", state: { tab: "to_work" }, created_at: "2026-11-20T09:00:00Z" },
+    ];
+    renderQueue();
+    await screen.findByText("Insured 1 LLC");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Saved views" }), "v1");
+    await waitFor(() => expect(lastQueueRequest().get("underwriter_id")).toBeNull());
+    expect(address().get("underwriter")).toBe("anyone");
+    expect(address().get("hide")).toBe("none");
+    expect(screen.getByRole("columnheader", { name: "Assigned to" })).toBeInTheDocument();
+    // Applied, it is the view in use.
+    expect(screen.getByRole("combobox", { name: "Saved views" })).toHaveValue("v1");
+  });
+
+  it("reads a view saved under the first column defaults with those three columns hidden", async () => {
+    const user = userEvent.setup();
+    views = [
+      { id: "v2", screen: "queue", name: "Today's", state: { tab: "to_work" }, created_at: "2026-11-21T14:00:00Z" },
+    ];
+    renderQueue();
+    await screen.findByText("Insured 1 LLC");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Saved views" }), "v2");
+    await waitFor(() => expect(address().get("hide")).toBe("office,underwriter,time_in_stage"));
+    expect(screen.queryByRole("columnheader", { name: "Office" })).not.toBeInTheDocument();
+  });
+
+  it("saves a view with whose work and which columns it shows", async () => {
+    const user = userEvent.setup();
+    renderQueue();
+    await screen.findByText("Insured 1 LLC");
+    await user.click(screen.getByRole("button", { name: "Save this view" }));
+    await user.type(screen.getByRole("textbox", { name: "Name of the view" }), "Mine");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0]!.state).toMatchObject({ underwriter: "u1", hide: "underwriter,time_in_stage" });
+  });
+
+  it("shows the queue, everyone's, when the filters cannot be loaded", async () => {
+    filtersFail = true;
+    renderQueue();
+    expect(await screen.findByText("Insured 1 LLC")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(/Could not load the filters, so the queue shows everyone/);
+    expect(lastQueueRequest().get("underwriter_id")).toBeNull();
+  });
+
+  it("does not claim everyone's work when the address names whose, and the filters fail", async () => {
+    filtersFail = true;
+    renderQueue("/queue?underwriter=u1");
+    await screen.findByText("Insured 1 LLC");
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not load the filters:");
+    expect(screen.getByRole("alert")).not.toHaveTextContent(/everyone/);
+    expect(lastQueueRequest().get("underwriter_id")).toBe("u1");
+  });
+
+  it("gives someone who is not an underwriter everyone's work and no office column", async () => {
+    const before = filters.underwriters;
+    filters.underwriters = [{ id: "u2", name: "Halima Osei", title: null }];
+    try {
+      renderQueue();
+      await screen.findByText("Insured 1 LLC");
+      expect(lastQueueRequest().get("underwriter_id")).toBeNull();
+      expect(screen.getByRole("combobox", { name: "Assigned to" })).toHaveValue("anyone");
+      expect(screen.queryByRole("option", { name: "Assigned to me" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("columnheader", { name: "Office" })).not.toBeInTheDocument();
+    } finally {
+      filters.underwriters = before;
+    }
   });
 
   it("opens More filters when the address brings a filter it holds", async () => {
@@ -372,7 +480,7 @@ describe("WorkQueuePage", () => {
     const user = userEvent.setup();
     renderQueue();
     await screen.findByText("Insured 1 LLC");
-    await user.click(screen.getByRole("button", { name: "More filters" }));
+    // In view, not behind "More filters": it is in use from the start.
     const select = screen.getByRole("combobox", { name: "Assigned to" });
     expect(within(select).getByRole("option", { name: "Assigned to me" })).toHaveValue("u1");
 

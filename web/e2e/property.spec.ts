@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { signIn } from "./helpers";
+import { everyonesQueue, signIn } from "./helpers";
 
 /*
  * Property on the seeded book (lane m2i-property): the seed's property step fetched the
@@ -12,7 +12,7 @@ import { signIn } from "./helpers";
 
 /** Open the first submission in review whose lines do (or do not) include property. */
 async function openInReview(page: Page, property: boolean) {
-  await page.goto("/queue?tab=in_review");
+  await page.goto(everyonesQueue("tab=in_review"));
   const rows = page.getByRole("table", { name: /Work queue/ }).locator("tbody tr");
   await expect(rows.first()).toBeVisible();
   // The Lines cell shows the first line and a count; its hover text names every line.

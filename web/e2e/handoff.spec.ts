@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { assignTo, fileId, fileStage, signIn, topic } from "./helpers";
+import { assignTo, everyonesQueue, fileId, fileStage, signIn, topic } from "./helpers";
 
 /*
  * The hand-off on the seeded book (lane m2e-handoff): the seed's hand-off step approved
@@ -24,7 +24,7 @@ async function openOwnInReview(page: Page) {
   if (flags > 0) await expect(flagged.first()).toBeVisible();
   const named = new Set(await flagged.evaluateAll((links) => links.map((a) => a.getAttribute("href"))));
 
-  await page.goto("/queue?tab=in_review");
+  await page.goto(everyonesQueue("tab=in_review"));
   const rows = page.getByRole("table", { name: /Work queue/ }).locator("tbody tr");
   await expect(rows.first()).toBeVisible();
   const hrefs = await rows.evaluateAll((trs) =>
