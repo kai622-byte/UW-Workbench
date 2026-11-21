@@ -21,7 +21,8 @@ test("an assignment rule assigned a triaged submission, and the file says which"
   await panel.getByRole("button", { name: "Save the rules" }).click();
   await expect(panel.getByText(/^Rule 1: Commercial auto/)).toBeVisible();
 
-  await page.goto("/queue?tab=in_review&underwriter=");
+  // Assigned to is hidden at first: show every column to find her rows by name.
+  await page.goto("/queue?tab=in_review&underwriter=&hide=none");
   const row = page.getByRole("row").filter({ hasText: "Priya Venkataraman" }).first();
   await expect(row).toBeVisible();
   await row.getByRole("link").first().click();
@@ -34,14 +35,13 @@ test("an assignment rule assigned a triaged submission, and the file says which"
 test("a line is dropped with a reason, leaves the score, and is restored", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
   await page.goto("/queue?tab=to_work&score_state=scored");
-  // A submission with two lines or more: its Lines cell shows two tags.
+  // A submission with two lines or more: its Lines cell shows the first and a "+N" tag.
   const rows = page.getByRole("table", { name: /Work queue/ }).locator("tbody tr");
   await expect(rows.first()).toBeVisible();
   const count = await rows.count();
   let opened = false;
   for (let i = 0; i < count && !opened; i++) {
-    const tags = rows.nth(i).locator("td").nth(5).locator("span");
-    if ((await tags.count()) >= 2) {
+    if ((await rows.nth(i).getByText(/^\+\d+$/).count()) > 0) {
       await rows.nth(i).getByRole("link").first().click();
       opened = true;
     }

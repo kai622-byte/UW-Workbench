@@ -15,7 +15,8 @@
  * it. Text in charts uses the text inks, never a series colour.
  */
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type FocusEvent, type MouseEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router";
 
 import { cn } from "@/lib/utils";
@@ -97,6 +98,17 @@ export interface BarDatum {
   unknown?: boolean;
 }
 
+/** The widest a bar's hover card grows; it is kept this far from the window's right edge. */
+const CARD_WIDTH = 320;
+const EDGE = 8;
+
+/** Under the track, inside the window (the scrollbar left out). */
+function cardPlace(track: Element): { top: number; left: number } {
+  const box = track.getBoundingClientRect();
+  const room = document.documentElement.clientWidth - CARD_WIDTH - EDGE;
+  return { top: box.bottom + 4, left: Math.max(EDGE, Math.min(box.left, room)) };
+}
+
 export function BarChart({
   label,
   data,
@@ -107,15 +119,32 @@ export function BarChart({
   data: BarDatum[];
   legend?: { label: string; slot: ChartSlot | null }[];
 }) {
-  const [active, setActive] = useState<string | null>(null);
+  // The bar hovered or focused, and its track: the hover card goes under the track,
+  // drawn over the page (a portal), so a card that clips its corners (overflow hidden)
+  // does not cut it off.
+  const [active, setActive] = useState<{ key: string; track: Element } | null>(null);
+  const [at, setAt] = useState<{ top: number; left: number } | null>(null);
   const max = Math.max(0, ...data.map((d) => d.value));
+  const shown = active ? data.find((d) => d.key === active.key) : undefined;
+  // The card is fixed to the window: it follows its bar when the page scrolls (focus
+  // scrolls a bar into view) or the window changes size.
+  useEffect(() => {
+    if (!active) return;
+    const place = () => setAt(cardPlace(active.track));
+    window.addEventListener("scroll", place, { capture: true, passive: true });
+    window.addEventListener("resize", place);
+    return () => {
+      window.removeEventListener("scroll", place, { capture: true });
+      window.removeEventListener("resize", place);
+    };
+  }, [active]);
   return (
     <figure aria-label={label} className="space-y-2">
       {legend && legend.length > 1 && <Legend items={legend} />}
       <ul className="space-y-0.5">
         {data.map((d) => {
           const share = max > 0 ? d.value / max : 0;
-          const card = active === d.key;
+          const card = active?.key === d.key;
           const body: ReactNode = (
             <>
               <span
@@ -124,7 +153,7 @@ export function BarChart({
               >
                 {d.label}
               </span>
-              <span className="relative flex h-5 min-w-0 flex-1 items-center">
+              <span className="flex h-5 min-w-0 flex-1 items-center">
                 <span
                   aria-hidden
                   className={cn(
@@ -135,24 +164,20 @@ export function BarChart({
                   style={{ width: `${(share * 100).toFixed(2)}%`, minWidth: d.value > 0 ? 2 : 0 }}
                 />
                 <span className="ml-1.5 shrink-0 text-xs text-foreground tabular-nums">{d.display}</span>
-                {card && d.detail && (
-                  <span
-                    role="tooltip"
-                    className="pointer-events-none absolute top-full left-0 z-10 mt-1 rounded-md border bg-card px-2 py-1 text-xs whitespace-nowrap animate-enter"
-                  >
-                    <span className="text-foreground">{d.display}</span>{" "}
-                    <span className="text-muted-foreground">
-                      {d.label} · {d.detail}
-                    </span>
-                  </span>
-                )}
               </span>
             </>
           );
+          const open = (event: MouseEvent<HTMLElement> | FocusEvent<HTMLElement>) => {
+            // The bar's track is the row's last element, after the label.
+            const track = event.currentTarget.lastElementChild;
+            if (!track) return;
+            setActive({ key: d.key, track });
+            setAt(cardPlace(track));
+          };
           const events = {
-            onMouseEnter: () => setActive(d.key),
+            onMouseEnter: open,
             onMouseLeave: () => setActive(null),
-            onFocus: () => setActive(d.key),
+            onFocus: open,
             onBlur: () => setActive(null),
           };
           return (
@@ -175,6 +200,21 @@ export function BarChart({
           );
         })}
       </ul>
+      {shown?.detail &&
+        at &&
+        createPortal(
+          <span
+            role="tooltip"
+            style={{ top: at.top, left: at.left, maxWidth: CARD_WIDTH }}
+            className="pointer-events-none fixed z-50 rounded-md border bg-card px-2 py-1 text-xs animate-enter"
+          >
+            <span className="text-foreground">{shown.display}</span>{" "}
+            <span className="text-muted-foreground">
+              {shown.label} · {shown.detail}
+            </span>
+          </span>,
+          document.body,
+        )}
     </figure>
   );
 }

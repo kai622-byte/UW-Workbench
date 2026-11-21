@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
@@ -137,11 +137,18 @@ beforeEach(() => {
   );
 });
 
-function renderQueue() {
+/** The address the queue is at, as the page last wrote it, read back with `address()`. */
+function AddressProbe() {
+  return <output data-testid="address">{useLocation().search}</output>;
+}
+const address = () => new URLSearchParams(screen.getByTestId("address").textContent ?? "");
+
+function renderQueue(path = "/queue") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={["/queue"]}>
+      <MemoryRouter initialEntries={[path]}>
+        <AddressProbe />
         <AuthProvider>
           <WorkQueuePage />
         </AuthProvider>
@@ -154,7 +161,7 @@ const lastQueueRequest = () =>
   requests.filter((url) => url.pathname === "/api/submissions").at(-1)!.searchParams;
 
 describe("WorkQueuePage", () => {
-  it("opens on the To work tab and lists its submissions with every column", async () => {
+  it("opens on the To work tab and lists its submissions, three columns hidden", async () => {
     renderQueue();
     expect(await screen.findByText("Insured 1 LLC")).toBeInTheDocument();
     expect(screen.getByText("2 submissions")).toBeInTheDocument();
@@ -164,20 +171,61 @@ describe("WorkQueuePage", () => {
     expect(screen.getByRole("button", { name: "Arriving 1" }).querySelector('[data-mark="waiting"]')).not.toBeNull();
     expect(screen.getByRole("button", { name: "To work 2" }).querySelector("[data-mark]")).toBeNull();
 
+    // Office, Assigned to and Time in stage open hidden, so a row fits on one line.
+    const headers = screen.getAllByRole("columnheader").map((h) => h.textContent);
+    expect(headers).toEqual([
+      "Score", "Tier", "Insured", "Broker", "Lines", "Industry type", "SIC code", "Effective", "Stage",
+    ]); // prettier-ignore
+
+    const first = within(screen.getAllByRole("row")[1]!);
+    // The reference is not a second line under the name: it is heard after the name, and
+    // shown under it on hover.
+    const link = first.getByRole("link", { name: "Insured 1 LLC, SUB-2026-00001" });
+    expect(link).toHaveAttribute("href", "/submissions/s1");
+    expect(link.parentElement).toHaveAttribute("title", "Insured 1 LLC\nSUB-2026-00001");
+    expect(first.getByText("Aldergate Risk Partners")).toHaveAttribute("title", "Aldergate Risk Partners");
+    expect(first.getByText("Dec 1, 2026")).toBeInTheDocument();
+    expect(first.getByText("Triaged")).toBeInTheDocument();
+    expect(first.queryByText("Priya Venkataraman")).not.toBeInTheDocument();
+  });
+
+  it("shows a hidden column again from the column chooser", async () => {
+    const user = userEvent.setup();
+    renderQueue();
+    await screen.findByText("Insured 1 LLC");
+    await user.click(screen.getByText("Columns"));
+    await user.click(screen.getByRole("checkbox", { name: "Assigned to" }));
+    expect(screen.getByRole("columnheader", { name: "Assigned to" })).toBeInTheDocument();
+    expect(within(screen.getAllByRole("row")[1]!).getByText("Priya Venkataraman")).toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "Office" })).not.toBeInTheDocument();
+    // The address keeps the choice: the two still hidden, then nothing once back to the
+    // default, then "none" once every column shows.
+    expect(address().get("hide")).toBe("office,time_in_stage");
+    await user.click(screen.getByRole("checkbox", { name: "Assigned to" }));
+    expect(address().get("hide")).toBeNull();
+    for (const name of ["Office", "Assigned to", "Time in stage"]) {
+      await user.click(screen.getByRole("checkbox", { name }));
+    }
+    expect(address().get("hide")).toBe("none");
+    expect(screen.getByRole("columnheader", { name: "Office" })).toBeInTheDocument();
+  });
+
+  it("opens More filters when the address brings a filter it holds", async () => {
+    renderQueue("/queue?broker=b1");
+    await screen.findByText("Insured 1 LLC");
+    expect(screen.getByRole("combobox", { name: "Broker" })).toHaveValue("b1");
+    expect(screen.getByRole("button", { name: "More filters, 1 in use" })).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("shows every column when the address says none is hidden", async () => {
+    renderQueue("/queue?hide=none");
+    await screen.findByText("Insured 1 LLC");
     const headers = screen.getAllByRole("columnheader").map((h) => h.textContent);
     expect(headers).toEqual([
       "Score", "Tier", "Insured", "Broker", "Office", "Lines", "Industry type", "SIC code",
       "Effective", "Stage", "Assigned to", "Time in stage",
     ]); // prettier-ignore
-
     const first = within(screen.getAllByRole("row")[1]!);
-    expect(first.getByRole("link", { name: "Insured 1 LLC" })).toHaveAttribute(
-      "href",
-      "/submissions/s1",
-    );
-    expect(first.getByText("Aldergate Risk Partners")).toBeInTheDocument();
-    expect(first.getByText("Dec 1, 2026")).toBeInTheDocument();
-    expect(first.getByText("Triaged")).toBeInTheDocument();
     expect(first.getByText("Priya Venkataraman")).toBeInTheDocument();
     expect(first.getByText("3h")).toBeInTheDocument();
     expect(screen.getAllByText("Unassigned").length).toBeGreaterThan(0);
@@ -208,8 +256,11 @@ describe("WorkQueuePage", () => {
     expect(within(tooltip).getByText("Appetite and book fit")).toBeInTheDocument();
     expect(within(tooltip).getByText("Likelihood to bind")).toBeInTheDocument();
     expect(within(tooltip).getByText(/suggested: decline this line/)).toBeInTheDocument();
+    // In place of a score, the state in short words; the full words on hover and for
+    // screen readers.
     const second = within(screen.getAllByRole("row")[2]!);
-    expect(second.getByText("Needs information")).toBeInTheDocument();
+    expect(second.getByText("Needs info")).toHaveAttribute("aria-hidden");
+    expect(second.getByText("Needs information")).toHaveClass("sr-only");
     expect(second.getByText("unknown: no SIC code")).toBeInTheDocument();
   });
 
@@ -219,6 +270,9 @@ describe("WorkQueuePage", () => {
     await screen.findByText("Insured 1 LLC");
     await user.selectOptions(screen.getByRole("combobox", { name: "Tier" }), "adverse");
     await waitFor(() => expect(lastQueueRequest().get("tier")).toBe("adverse"));
+    // Search, lines and tier are in view; the rest are behind "More filters".
+    expect(screen.queryByRole("combobox", { name: "Score" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "More filters" }));
     await user.selectOptions(screen.getByRole("combobox", { name: "Score" }), "decline_suggested");
     await waitFor(() => expect(lastQueueRequest().get("score_state")).toBe("decline_suggested"));
     await user.selectOptions(screen.getByRole("combobox", { name: "Renewal" }), "true");
@@ -226,6 +280,9 @@ describe("WorkQueuePage", () => {
     await screen.findByRole("option", { name: "HVAC" });
     await user.selectOptions(screen.getByRole("combobox", { name: "Industry type" }), "hvac");
     await waitFor(() => expect(lastQueueRequest().get("industry_type")).toBe("hvac"));
+    // Closed again, the button counts the filters it holds that are in use.
+    await user.click(screen.getByRole("button", { name: /More filters/ }));
+    expect(screen.getByRole("button", { name: "More filters, 3 in use" })).toHaveAttribute("aria-expanded", "false");
   });
 
   it("sorts through the API when a column header is clicked", async () => {
@@ -281,6 +338,7 @@ describe("WorkQueuePage", () => {
     renderQueue();
     await screen.findByText("Insured 1 LLC");
 
+    await user.click(screen.getByRole("button", { name: "More filters" }));
     await user.selectOptions(screen.getByRole("combobox", { name: "Broker" }), "b1");
     await waitFor(() => expect(lastQueueRequest().get("broker_id")).toBe("b1"));
     expect(screen.getByText("2 submissions match")).toBeInTheDocument();
@@ -294,6 +352,7 @@ describe("WorkQueuePage", () => {
     renderQueue();
     await screen.findByText("Insured 1 LLC");
 
+    await user.click(screen.getByRole("button", { name: "More filters" }));
     await user.selectOptions(screen.getByRole("combobox", { name: "Broker" }), "b1");
     await user.type(screen.getByLabelText("Search insured or reference"), "zz");
     // Clear before the delayed search update has fired, then filter again straight away.
@@ -312,6 +371,7 @@ describe("WorkQueuePage", () => {
     const user = userEvent.setup();
     renderQueue();
     await screen.findByText("Insured 1 LLC");
+    await user.click(screen.getByRole("button", { name: "More filters" }));
     const select = screen.getByRole("combobox", { name: "Assigned to" });
     expect(within(select).getByRole("option", { name: "Assigned to me" })).toHaveValue("u1");
 

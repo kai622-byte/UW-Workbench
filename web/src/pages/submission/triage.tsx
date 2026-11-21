@@ -7,6 +7,7 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronRight } from "lucide-react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 
@@ -70,19 +71,45 @@ export function TierWords({ tier, className }: { tier: LineTier; className?: str
   );
 }
 
-/** The number, or "Needs information" / "Decline suggested" in its place. */
+/** A state in fewer words, for a narrow column; the full words stay for screen readers. */
+const STATE_SHORT: Record<ScoreState, string> = {
+  scored: "Scored",
+  needs_information: "Needs info",
+  decline_suggested: "Decline suggested",
+};
+
+/**
+ * The number, or "Needs information" / "Decline suggested" in its place. `figure` is the
+ * number's type role; `className` goes on whichever is shown. `short` words the chip for
+ * a narrow column, with the full words on hover (unless `hint` is false, where the caller
+ * shows them itself) and for screen readers.
+ */
 export function ScoreWords({
   state,
   value,
+  figure,
   className,
+  short = false,
+  hint = true,
 }: {
   state: ScoreState;
   value: string | null;
+  figure?: "type-score" | "type-metric" | "type-value";
   className?: string;
+  short?: boolean;
+  hint?: boolean;
 }) {
-  if (state === "scored") return <span className={cn("tabular-nums", className)}>{wholeScore(value)}</span>;
+  if (state === "scored") return <span className={cn("tabular-nums", figure, className)}>{wholeScore(value)}</span>;
   // Not scored: the state as a chip in place of the number.
-  return <Tag kind={SCORE_STATE_MARK[state]}>{STATE_WORDS[state]}</Tag>;
+  const full = STATE_WORDS[state];
+  const words = short ? STATE_SHORT[state] : full;
+  if (words === full) return <Tag kind={SCORE_STATE_MARK[state]} className={className}>{full}</Tag>;
+  return (
+    <Tag kind={SCORE_STATE_MARK[state]} className={className} title={hint ? full : undefined}>
+      <span aria-hidden>{words}</span>
+      <span className="sr-only">{full}</span>
+    </Tag>
+  );
 }
 
 /** Thumbs up or down on a score, for the roles that may give feedback. */
@@ -507,7 +534,11 @@ function ModelInputs({ model }: { model: ModelPart }) {
             <tr key={i.name} className="border-b border-subtle last:border-0">
               <td className="px-4 py-2.5">{i.label}</td>
               <td className="px-4 py-2.5 tabular-nums">{i.value === null ? "unknown" : String(i.value)}</td>
-              <td className="px-4 py-2.5 tabular-nums">{i.used ?? "-"}</td>
+              <td className="px-4 py-2.5 tabular-nums">
+                {/* No "used as" means the input did not enter the model: its value was
+                    missing (unknown), or the model has no term for it (not used). */}
+                {i.used ?? <span className="text-faint">{i.value === null ? "unknown" : "not used"}</span>}
+              </td>
               <td className="px-4 py-2.5 tabular-nums text-muted-foreground">
                 {i.direction === "raises" ? "raises" : i.direction === "lowers" ? "lowers" : "no effect"}
                 {i.term && i.direction !== "none" ? ` (${i.term})` : ""}
@@ -530,15 +561,38 @@ function fieldWords(field: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-function FactsRead({ facts }: { facts: RuleApplied["facts"] }) {
-  if (facts.length === 0) return null;
+/**
+ * Where a rule comes from and what it read, as one line of meta cut short; opened, the
+ * whole passage with its context and each value read with whether it is proposed or
+ * confirmed.
+ */
+function RuleSource({ rule }: { rule: RuleApplied }) {
+  const { passage, facts } = rule;
+  if (!passage && facts.length === 0) return null;
+  const where = passage ? `Passage ${passage.locator ?? passage.text}` : null;
+  const short = [where, facts.length > 0 && `Read: ${facts.map((f) => fieldWords(f.field)).join(", ")}`]
+    .filter(Boolean)
+    .join(" · ");
   return (
-    <span className="text-xs text-faint">
-      Read:{" "}
-      {facts
-        .map((f) => `${fieldWords(f.field)} (${f.status ?? "proposed"})`)
-        .join(", ")}
-    </span>
+    <details className="group type-meta">
+      {/* The summary is the toggle: one line, cut short (the table sizes its cell from
+          it, so it is capped). The details sit below it, selectable without closing. */}
+      <summary className="flex max-w-[60ch] cursor-pointer list-none items-start gap-1 rounded-sm hover:text-muted-foreground [&::-webkit-details-marker]:hidden">
+        <ChevronRight aria-hidden className="mt-0.5 size-3 shrink-0 transition-transform group-open:rotate-90" />
+        <span className="min-w-0 truncate">{short}</span>
+      </summary>
+      <div className="space-y-0.5 pl-4">
+        {where && (
+          <p>
+            {where}
+            {passage?.context ? ` (${passage.context})` : ""}
+          </p>
+        )}
+        {facts.length > 0 && (
+          <p>Read: {facts.map((f) => `${fieldWords(f.field)} (${f.status ?? "proposed"})`).join(", ")}</p>
+        )}
+      </div>
+    </details>
   );
 }
 
@@ -565,15 +619,7 @@ function RuleLine({ rule }: { rule: RuleApplied }) {
         )}
       </p>
       <p className="text-xs text-muted-foreground">{rule.wording}</p>
-      <p className="flex flex-wrap gap-x-3 text-xs text-faint">
-        {rule.passage && (
-          <span>
-            Passage {rule.passage.locator ?? rule.passage.text}
-            {rule.passage.context ? ` (${rule.passage.context})` : ""}
-          </span>
-        )}
-        <FactsRead facts={rule.facts} />
-      </p>
+      <RuleSource rule={rule} />
     </li>
   );
 }
@@ -722,7 +768,7 @@ export function TriagePanel(props: PanelProps) {
       <header className="space-y-3 p-4">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <p className="type-label w-full">Score</p>
-          <ScoreWords state={score.state} value={score.value} className="type-metric" />
+          <ScoreWords state={score.state} value={score.value} figure="type-metric" />
           <TierWords tier={score.tier} />
           <ScoreFeedback scoreId={score.id} given={t.my_feedback} />
         </div>
@@ -962,7 +1008,7 @@ function ScoreCard({ submission: s }: PanelProps) {
         {t?.score && (
           <>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <ScoreWords state={t.score.state} value={t.score.value} className="type-metric" />
+              <ScoreWords state={t.score.state} value={t.score.value} figure="type-score" />
               <TierWords tier={t.score.tier} />
               <ScoreFeedback scoreId={t.score.id} given={t.my_feedback} />
             </div>

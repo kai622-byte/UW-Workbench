@@ -74,7 +74,7 @@ export function OverviewView({ bar }: { bar: PortfolioQuery }) {
           a quote. Bound of quoted is the hit ratio for these submissions.
         </p>
         <div>
-          <h3 className="mb-1 text-sm font-semibold text-foreground">On the way to ready for rating</h3>
+          <h3 className="mb-1 type-subheading">On the way to ready for rating</h3>
           <ol className="flex flex-wrap items-center gap-x-3 gap-y-1">
             {stages.map((step, index) => (
               <li key={step.key} className="inline-flex items-center gap-3">

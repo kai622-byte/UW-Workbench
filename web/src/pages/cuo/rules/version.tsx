@@ -221,7 +221,7 @@ export function Notes({ version, canEdit }: { version: VersionDetail; canEdit: b
   });
   return (
     <div className="space-y-2">
-      <h3 className="text-sm font-semibold text-foreground">Notes that need a person</h3>
+      <h3 className="type-subheading">Notes that need a person</h3>
       <ul className="space-y-2">
         {notes.data?.map((note) => (
           <li key={note.id} className="flex flex-wrap items-start gap-2 rounded-md border p-3">

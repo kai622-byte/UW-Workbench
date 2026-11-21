@@ -1,9 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
+import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { BarChart } from "@/components/ui/chart";
 import { FeedbackControl } from "@/components/ui/feedback";
 import { WrittenByAI } from "@/components/ui/written-by-ai";
 import { session } from "@/lib/api";
@@ -63,5 +65,35 @@ describe("WrittenByAI", () => {
     const region = screen.getByRole("region", { name: "Written by AI" });
     expect(region).toHaveTextContent("Written by AI · claude-opus-5-5");
     expect(region).toHaveTextContent("A summary.");
+  });
+});
+
+describe("BarChart", () => {
+  const data = [
+    { key: "oh", label: "OH", value: 5, display: "5", slot: 1 as const, detail: "5 submissions" },
+    { key: "ny", label: "NY", value: 3, display: "3", slot: 1 as const },
+  ];
+
+  it("shows a bar's details over the page, not inside its card, and keeps them on scroll", async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <MemoryRouter>
+        <div className="overflow-hidden">
+          <BarChart label="Submissions by state" data={data} />
+        </div>
+      </MemoryRouter>,
+    );
+    await user.hover(screen.getByText("OH"));
+    const card = screen.getByRole("tooltip");
+    expect(card).toHaveTextContent("5 OH · 5 submissions");
+    // Drawn on the page (a portal), so a card that clips its corners cannot cut it off.
+    expect(container.contains(card)).toBe(false);
+    fireEvent.scroll(window);
+    expect(screen.getByRole("tooltip")).toBeInTheDocument();
+    await user.unhover(screen.getByText("OH"));
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    // A bar without details has no card.
+    await user.hover(screen.getByText("NY"));
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   });
 });

@@ -115,7 +115,9 @@
   --type-page-title: 600 22px/28px var(--font-sans);   /* T1 */
   --type-section-header: 600 15px/22px var(--font-sans); /* T1, downstyle */
   --type-metric: 600 22px/28px var(--font-sans);       /* T1, tabular-nums */
+  --type-score: 600 32px/36px var(--font-sans);        /* T1, tabular-nums; ours, not the owner's (21 Nov): the overview's one large figure */
   --type-value: 500 13px/20px var(--font-sans);        /* T1, tabular-nums */
+  --type-subheading: 600 13px/20px var(--font-sans);   /* T1; ours, not the owner's (21 Nov): a heading inside a section */
   --type-body: 400 13px/20px var(--font-sans);         /* T2 */
   --type-label: 500 12px/16px var(--font-sans);        /* T3 */
   --type-meta: 400 12px/16px var(--font-sans);         /* T4 */
@@ -354,6 +356,23 @@
   line-height: 28px;
   letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+/* The score on the overview: the screen's one large figure, so it leads the page. */
+@utility type-score {
+  font-weight: 600;
+  font-size: 32px;
+  line-height: 36px;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+/* A heading inside a section card, under its section header: smaller than the header,
+   never lighter than the body text under it (600 against 400, T1 against T2). */
+@utility type-subheading {
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 20px;
   color: var(--text-primary);
 }
 @utility type-value {

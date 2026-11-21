@@ -35,7 +35,7 @@ const handoffKey = (id: string) => ["handoff", id] as const;
 function Section({ title, children, id }: { title: ReactNode; children: ReactNode; id?: string }) {
   return (
     <section id={id} className="scroll-mt-20 space-y-2">
-      <h3 className="text-sm font-semibold text-foreground">{title}</h3>
+      <h3 className="type-subheading">{title}</h3>
       {children}
     </section>
   );

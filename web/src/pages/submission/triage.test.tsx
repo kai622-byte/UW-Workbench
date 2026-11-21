@@ -166,7 +166,12 @@ describe("the Triage topic", () => {
     expect(gl.getByText(/Tier 2/)).toBeInTheDocument();
     expect(gl.getByText("lowest: the one used")).toBeInTheDocument();
     expect(gl.getByText(/On general_liability, when the industry type is Restaurants/)).toBeInTheDocument();
-    expect(gl.getByText(/Read: SIC code \(proposed\)/)).toBeInTheDocument();
+    // Where the rule comes from is one line; opened, each value read says proposed or confirmed.
+    const source = gl.getByText(/Read: SIC code$/).closest("details")!;
+    expect(source).not.toHaveAttribute("open");
+    await userEvent.setup().click(within(source).getByText(/Read: SIC code$/));
+    expect(source).toHaveAttribute("open");
+    expect(within(source).getByText(/Read: SIC code \(proposed\)/)).toBeInTheDocument();
 
     expect(screen.getByText(/left out: not enough history/)).toBeInTheDocument();
     expect(screen.getByText("Values the rules read: 4 proposed, 1 confirmed")).toBeInTheDocument();

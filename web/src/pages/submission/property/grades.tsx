@@ -144,7 +144,7 @@ export function GradesPanel({ submission: s, can }: PanelProps) {
       {g.fetched_at && (
         <>
           <section aria-label="Hazards" className="space-y-2">
-            <h3 className="text-sm font-semibold text-foreground">Hazards</h3>
+            <h3 className="type-subheading">Hazards</h3>
             <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,320px),1fr))] items-start gap-4">
               {hazards.map((c) => (
                 <GradeCardView key={c.subject} card={c} grades={g} />
@@ -152,7 +152,7 @@ export function GradesPanel({ submission: s, can }: PanelProps) {
             </div>
           </section>
           <section aria-label="Crime" className="space-y-2">
-            <h3 className="text-sm font-semibold text-foreground">Crime</h3>
+            <h3 className="type-subheading">Crime</h3>
             <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,320px),1fr))] items-start gap-4">
               {crimes.map((c) => (
                 <GradeCardView key={c.subject} card={c} grades={g} />
