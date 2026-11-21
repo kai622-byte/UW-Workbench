@@ -1,0 +1,23 @@
+{
+  "$schema": "https://github.com/garrytan/gstack/docs/pregate.md#pregate-v1",
+  "runner": "bash scripts/gstack/run-tests.sh {files}",
+  "dependencies": {
+    "api/app/**": ["api/tests/**/test_*.py"],
+    "api/migrations/**": ["api/tests/test_migrations.py", "api/tests/test_schema.py"],
+    "api/tests/conftest.py": ["api/tests/**/test_*.py"],
+    "api/tests/access/rows_*.py": ["api/tests/access/test_who_may_do_what.py"],
+    "synth/**": ["synth/tests/**/test_*.py"],
+    "evals/**": ["evals/tests/**/test_*.py"],
+    "web/e2e/helpers.ts": ["web/e2e/*.spec.ts"],
+    "docs/**": [],
+    "infra/**": [],
+    ".github/**": [],
+    "scripts/**": [],
+    ".gstack/**": [],
+    "Makefile": [],
+    "*.toml": [],
+    "uv.lock": [],
+    "web/package.json": [],
+    "web/pnpm-lock.yaml": []
+  }
+}
