@@ -151,7 +151,7 @@ export function ProfitabilityPanel() {
   return (
     <div className="space-y-4">
       <div>
-        <h2 className="text-lg">Profitability table</h2>
+        <h2 className="type-section-header">Profitability table</h2>
         <p className="text-muted-foreground">
           A tier for each line, governing state and industry type, which triage looks up for each requested
           line. It never holds or estimates a premium.

@@ -46,7 +46,7 @@ Approved as written: DP1, DP3 to DP19 and DP22. Changed by the owner: DP21, and 
 | DP16 **Q10** | The brief | One per person per working day, written by the tick at 06:00 in the organisation's time zone, which becomes a setting (America/New_York at home). Read on a Brief page; no email, no pop-up (design decision 16) | Another hour; one per week |
 | DP17 | The settable date | On a review link only, switched on by a setting with an off default, the administrator sets "today" for the organisation. Every clock, window and the tick read it through one function, `app.clock.today`. It can only move forward. Never available at work | Run the tick with a date argument only |
 | DP18 | The version guard | A submission carries a counter that rises with every change to it or to its records. Every action sends the counter the screen was drawn from; when it has moved, the action is refused with "this file has changed since you opened it" and the screen reloads. Reading is never refused | Compare timestamps |
-| DP19 | The palette is saved on the account | `app_user.palette`, beside the theme | Keep it in the browser |
+| DP19 | The palette is saved on the account (retired: the owner, 20 and 21 November 2026, replaced both palettes with one navy theme; migration 0027 drops `app_user.palette`) | `app_user.palette`, beside the theme | Keep it in the browser |
 | DP20 | The model's classification of a document is kept | When a person changes a document's type, the model's own answer stays on the record beside the person's choice. **Changed by the owner on 19 November 2026:** a document already read is not read again. Choosing another type for it is refused with a message that it has been read and asks for the file to be uploaded again as a new one, so no model call is spent twice on the same document. "Read again" is offered and allowed only for a read that failed or found no values; one that took values is not read again the same way. A document not read yet (not classified, or of a type not read) is read once its type is set | As written before: the screen asks before reading the document again; or as before the depth pass: overwritten and read again |
 | DP21 **Q11** | Who reads suggestions | The owner's answer: the CUO and above (the configuration owner and the configuration approver), and a new technical role for the build, whose holder reads them too. The person who wrote one reads their own. A new permission, `suggestion:read`, carries it (section 2) | The roles with `config:read`; or everyone |
 | DP22 **Q12** | The order of the build | Three contract parts on Opus, then the lanes in the plan's order (section 9). The first part is the machinery everything else stands on: the event record, the waiting-on record, the tick, the version guard, the settable date and the long page | The owner names what comes first |
@@ -114,7 +114,7 @@ Not on a submission:
 |---|---|
 | `organisation` | `timezone` (text, default America/New_York). `today_override` (a date, empty at work; DP17) |
 | `RoleKey` vocabulary | Adds `technical_lead` |
-| `app_user` | `palette` (`monochrome`, `ciel`; default monochrome) |
+| `app_user` | `palette`: retired, dropped by migration 0027 (one navy theme, the owner, 20 and 21 November 2026) |
 | `submission` | `version` (a counter, DP18). `completed_at` and `closed_at` (DP1; set by `move_stage`, never by hand). `office_id` → broker_office. `retail_broker_id` → broker. `cleared_until` and the escalation and revocation fields of whole-path B2. `dropped_lines` (JSON: line, reason, who, when; DP10). `waiting_on_broker_since` and `waiting_reason` are replaced by the `waiting_on` record; the migration carries them over |
 | `broker` | `kind` (`retailer`, `wholesaler`; default retailer) |
 | `producer` | `office_id` → broker_office |
@@ -230,7 +230,7 @@ Generator 0.6.0, deterministic as before: offices under every broker, two wholes
 
 Contract code, on Opus, in three parts, each reviewed by Codex and each with its migrations numbered in sequence from 0010:
 
-1. **The machinery:** vocabularies, permissions, `event` and its writer, `waiting_on`, the tick and `tick_settings`, the version guard, `app.clock`, the palette on the account, the Brief page, suggestions.
+1. **The machinery:** vocabularies, permissions, `event` and its writer, `waiting_on`, the tick and `tick_settings`, the version guard, `app.clock`, the palette on the account (retired since), the Brief page, suggestions.
 2. **The submission file as one long page,** with several files open as tabs (`docs/screens.md` section 12), and the document type fix of DP20.
 3. **Records and the synthetic world:** every other record of section 4, the field schema, the rule catalogue, generator 0.6.0, the seed.
 

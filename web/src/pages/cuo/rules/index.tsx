@@ -36,7 +36,7 @@ export function RulesPanel() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-lg">Appetite rules</h2>
+        <h2 className="type-section-header">Appetite rules</h2>
         {versions.data && versions.data.length > 1 && (
           <NativeSelect
             aria-label="Version"

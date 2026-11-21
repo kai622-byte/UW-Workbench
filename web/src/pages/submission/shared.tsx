@@ -71,19 +71,19 @@ export function byKey<T extends { key: string }>(entries: T[]): T[] {
 export function Field({ name, children }: { name: string; children: ReactNode }) {
   return (
     <div>
-      <dt className="text-xs text-faint">{name}</dt>
-      <dd className="mt-0.5">{children}</dd>
+      <dt className="type-label">{name}</dt>
+      <dd className="mt-0.5 type-value">{children}</dd>
     </div>
   );
 }
 
-export const numeric = "text-right tabular-nums";
+export const numeric = "text-right type-value";
 
 export function BackLink() {
   return (
     <Link
       to="/queue"
-      className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+      className="inline-flex items-center gap-1 text-xs text-faint hover:text-foreground"
     >
       <ArrowLeft className="size-3.5" aria-hidden />
       Work queue

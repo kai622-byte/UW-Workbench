@@ -165,7 +165,7 @@ export function AddedFieldsPanel() {
   return (
     <div className="space-y-4">
       <div>
-        <h2 className="text-lg">Added fields</h2>
+        <h2 className="type-section-header">Added fields</h2>
         <p className="text-muted-foreground">
           Fields rules can test that the workbench does not hold. A person or an outside delivery
           gives their values; until a value arrives, a rule on the field cannot be evaluated.

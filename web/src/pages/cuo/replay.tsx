@@ -170,32 +170,32 @@ export function Counts({ run }: { run: ReplayRun }) {
       </p>
       <table className="text-left">
         <caption className="sr-only">Tiers now and replayed</caption>
-        <thead className="text-xs text-faint">
+        <thead>
           <tr className="border-b">
-            <th className="py-1 pr-4 font-normal">Tier</th>
-            <th className="py-1 pr-4 font-normal">Now</th>
-            <th className="py-1 pr-4 font-normal">Replayed</th>
-            {c.outcomes_by_tier && <th className="py-1 pr-4 font-normal">Bound of quoted, now</th>}
-            {c.outcomes_by_tier && <th className="py-1 font-normal">Bound of quoted, replayed</th>}
+            <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">Tier</th>
+            <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">Now</th>
+            <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">Replayed</th>
+            {c.outcomes_by_tier && <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">Bound of quoted, now</th>}
+            {c.outcomes_by_tier && <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">Bound of quoted, replayed</th>}
           </tr>
         </thead>
         <tbody>
           {tiers.map((t) => (
-            <tr key={t} className="border-b last:border-0">
-              <td className="py-1 pr-4">
+            <tr key={t} className="border-b border-subtle last:border-0">
+              <td className="px-4 py-2.5">
                 <TierWords tier={t} />
               </td>
-              <td className="py-1 pr-4 tabular-nums">{c.tiers?.current[t] ?? 0}</td>
-              <td className="py-1 pr-4 tabular-nums">{c.tiers?.replayed[t] ?? 0}</td>
+              <td className="px-4 py-2.5 tabular-nums">{c.tiers?.current[t] ?? 0}</td>
+              <td className="px-4 py-2.5 tabular-nums">{c.tiers?.replayed[t] ?? 0}</td>
               {c.outcomes_by_tier && (
-                <td className="py-1 pr-4 tabular-nums">
+                <td className="px-4 py-2.5 tabular-nums">
                   {c.outcomes_by_tier.current[t]
                     ? `${c.outcomes_by_tier.current[t].bound} of ${c.outcomes_by_tier.current[t].quoted}`
                     : "none quoted"}
                 </td>
               )}
               {c.outcomes_by_tier && (
-                <td className="py-1 tabular-nums">
+                <td className="px-4 py-2.5 tabular-nums">
                   {c.outcomes_by_tier.replayed[t]
                     ? `${c.outcomes_by_tier.replayed[t].bound} of ${c.outcomes_by_tier.replayed[t].quoted}`
                     : "none quoted"}
@@ -299,8 +299,8 @@ export function ReplayPanel() {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-lg">Replays</h2>
-        <p className="max-w-prose text-muted-foreground">
+        <h2 className="type-section-header">Replays</h2>
+        <p className="measure text-muted-foreground">
           How tiers and order would differ under another version, before anyone approves it. A replay is never
           current: it changes no score.
         </p>
@@ -326,7 +326,7 @@ export function ReplayPanel() {
         </section>
       )}
       <section className="space-y-2" aria-label="Calibration memo">
-        <h3 className="text-base">Calibration memo</h3>
+        <h3 className="type-section-header">Calibration memo</h3>
         <Memo />
       </section>
     </div>

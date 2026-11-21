@@ -1,3 +1,5 @@
+// Inter, bundled with the app (no outside font host): weights 100 to 900 in one file.
+import "@fontsource-variable/inter";
 import "./index.css";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";

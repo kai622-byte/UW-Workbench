@@ -71,9 +71,9 @@ export function ConstructionPanel({ submission: s }: PanelProps) {
           <CardTitle>Construction, occupancy and protection</CardTitle>
         </CardHeader>
         <CardContent>
-          <dl className="grid gap-4 sm:grid-cols-4">
+          <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,160px),1fr))] gap-4">
             <Field name="Buildings">
-              <span className="text-lg tabular-nums">{c.buildings}</span>
+              <span className="type-metric">{c.buildings}</span>
             </Field>
             <Field name="Year built">{range(c.year_built.low, c.year_built.high, c.year_built.unknown)}</Field>
             <Field name="Protection class">
@@ -93,7 +93,7 @@ export function ConstructionPanel({ submission: s }: PanelProps) {
           </dl>
         </CardContent>
       </Card>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,360px),1fr))] items-start gap-4">
         <Distribution title="Construction" dimension="construction" buckets={c.construction} />
         <Distribution title="Sprinklered" dimension="sprinklered" buckets={c.sprinklered} />
         <Distribution title="Decade built" dimension="decade_built" buckets={c.decade_built} />

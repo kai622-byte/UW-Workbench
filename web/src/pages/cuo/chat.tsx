@@ -100,7 +100,7 @@ export function Assistant({
 
   return (
     <section aria-label="Assistant" id="assistant" className="space-y-3">
-      <h3 className="text-base">Assistant</h3>
+      <h3 className="type-section-header">Assistant</h3>
       {thread.isError && (
         <Notice kind="failed" role="alert">
           Could not load the conversation: {thread.error.message}

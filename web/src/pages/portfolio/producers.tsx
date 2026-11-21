@@ -210,7 +210,7 @@ export function ProducersView({ bar, url }: { bar: PortfolioQuery; url: UrlState
         </span>
       </div>
       {result.data && <SyntheticNote count={result.data.synthetic} />}
-      <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+      <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,260px),1fr))] gap-x-6 gap-y-1 text-sm">
         {DEFINITIONS.filter(([name]) => brokers || !name.startsWith("Hit ratio")).map(([name, words]) => (
           <div key={name}>
             <dt className="inline text-foreground">{name}: </dt>

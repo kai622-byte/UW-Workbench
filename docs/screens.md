@@ -6,7 +6,7 @@ How to read a sketch: `[ … ]` is a control, `( … )` is a mark with its words
 
 ## The look, in one paragraph
 
-Monochrome. Three text shades set well apart and one weight; size and shade carry the hierarchy; a control that cannot be used now is drawn in a fourth, paler shade. Panels in the page colour with hairline borders, no shadows. One dark button per screen. Colour appears only on the five marks, always with words: ochre dot (waits on you), ultramarine ring (in progress), sienna diamond (held), vermilion triangle (failed), grey tick (done). A notice that waits on you, is held or failed sits on a pale wash of its colour with a rule of the colour at its left; a count that waits on you (a queue tab, a menu item) carries the ochre dot. A tier is words, with a mark only when it asks for attention: Adverse carries the sienna diamond, Caution the ochre dot, Attractive and Note none. Text a model wrote sits inside the "Written by AI" label. Every table is the one shared table.
+The navy theme (the owner, 20 November 2026). A navy top bar with the product and organisation on the left and the person and their account controls (Theme, Suggest, Sign out) on the right; below it the menu down the side on the page ground, and the screen in panels with a 1px border. Rank comes from ink and weight (a four-ink text ladder; weights 400, 500 and 600), never from size or capitals; a header is never lighter than the text under it, and a value outranks its label. A control that cannot be used now is drawn in the disabled colours. One primary button per screen. Colour that means "look here" is only the exception signals, always with an icon and a word: done is pass (check), waiting on you is refer (triangle), failed and held are fail (octagon), in progress is a ring and rising dots in the link ink. A notice that waits on you, is held or failed sits on its warm exception tint (cream for refer, pale pink for held and failed) with a rule at its left in its signal's ink; a table row that is itself the exception carries the same tint; the fail chip is a solid block, the refer chip an outlined amber tint, the pass chip green; a figure the API says is out of line is drawn in the out-of-guideline ink with the triangle; a count that waits on you (a queue tab, a menu item) is drawn in the refer ink with the triangle. A tier is a chip with its word: Adverse the fail octagon, Caution the refer triangle, Attractive the pass check, Note a neutral chip. A score that is not a number (needs information, decline suggested) is a chip in its place. The submission file's overview packs its cards into balanced columns, the Score card first; a metric tile above them appears only for something no card shows (the total insured value when the insured-values card is not on the overview). Text a model wrote sits inside the "Written by AI" label. Every table is the one shared table.
 
 ## The words
 
@@ -81,7 +81,7 @@ Assigned to H. Varga [change]      (● Waiting on broker since 12 Nov: loss run
 │ Endorsements, hand-off  │  └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 │ Outcomes                │
 │ Files                   │     A topic with nothing for this submission is greyed and cannot be opened.
-│ Activity                │     A topic that needs attention carries the ochre dot and says why when opened.
+│ Activity                │     A topic that needs attention carries the refer triangle and says why when opened.
 └─────────────────────────┘     The actions this person may take now sit under the header, from `allowed_actions`.
 ```
 
@@ -252,7 +252,7 @@ Larchmere Hotels LLC   Renewal   ·   Effective 01 Jan 2027   ·   …   ·   In
 ```
 
 - Choosing a topic on the left scrolls the page to it; the list follows the reader down the page.
-- A topic with nothing for this submission stays greyed in the list and has no part on the page. A topic that needs attention keeps its ochre dot in the list and says why where it sits on the page.
+- A topic with nothing for this submission stays greyed in the list and has no part on the page. A topic that needs attention keeps its refer triangle in the list and says why where it sits on the page.
 - A topic's data is fetched as the reader nears it, so a long file opens as fast as a short one.
 - Each open file is a tab above the header; the open files are part of the address, so a reload keeps them. Closing the last one returns to the queue.
 - The owner's name for this view is "UW analysis". Where the view needs a name on screen (the page title, the menu), that is the name; the documents go on calling it the submission file.

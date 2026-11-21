@@ -6,11 +6,12 @@ import { Link } from "react-router";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Marked, Notice, NoticeList } from "@/components/ui/marks";
+import { Marked, Notice, NoticeList, rowTint } from "@/components/ui/marks";
 import { Failed, Loading } from "@/components/ui/states";
 import { api, type FiredRule, type SubmissionDetail } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { TIER_MARK } from "@/lib/status";
+import { cn } from "@/lib/utils";
 
 import type { PanelProps } from "../shared";
 import { loadFindings, ReasonForm } from "./pieces";
@@ -19,7 +20,8 @@ import { loadFindings, ReasonForm } from "./pieces";
 
 function RuleItem({ rule }: { rule: FiredRule }) {
   return (
-    <li className="space-y-0.5 border-t py-2 first:border-t-0">
+    // A rule that fired Adverse or Caution is itself the exception: its row is tinted.
+    <li className={cn("space-y-0.5 border-t border-subtle px-3 py-2 first:border-t-0", rowTint(TIER_MARK[rule.tier]))}>
       <p className="flex flex-wrap items-baseline gap-x-2">
         <Marked kind={TIER_MARK[rule.tier] ?? null}>{rule.word}</Marked>
         <span>{rule.name}</span>
@@ -114,8 +116,8 @@ export function FindingsPanel(props: PanelProps) {
   }
   const f = findings.data;
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <Card className="lg:col-span-2">
+    <div className="space-y-4">
+      <Card>
         <CardHeader>
           <CardTitle>Waiting on the broker</CardTitle>
         </CardHeader>
@@ -126,7 +128,8 @@ export function FindingsPanel(props: PanelProps) {
           )}
         </CardContent>
       </Card>
-
+      {/* The other cards packed into balanced columns: no holes under a short one. */}
+      <div className="columns-[420px_3] gap-4 [&>*]:mb-4 [&>*]:break-inside-avoid">
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-baseline justify-between gap-2">
           <CardTitle>What the appetite rules found</CardTitle>
@@ -244,6 +247,7 @@ export function FindingsPanel(props: PanelProps) {
           </p>
         </CardContent>
       </Card>
+      </div>
     </div>
   );
 }

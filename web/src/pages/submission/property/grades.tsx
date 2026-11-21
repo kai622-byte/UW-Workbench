@@ -22,7 +22,7 @@ function GradeCardView({ card, grades }: { card: GradeCard; grades: Grades }) {
     <Card>
       <CardHeader className="flex flex-row items-baseline justify-between gap-2">
         <CardTitle>{SUBJECT_WORD[card.subject] ?? label(card.subject)}</CardTitle>
-        <span className="text-lg">{card.highest ? GRADE_WORD[card.highest] : <Unknown>not graded</Unknown>}</span>
+        <span className="type-metric">{card.highest ? GRADE_WORD[card.highest] : <Unknown>not graded</Unknown>}</span>
       </CardHeader>
       <CardContent className="space-y-2">
         <ul className="space-y-1" aria-label={`${SUBJECT_WORD[card.subject]}: premises by grade`}>
@@ -144,16 +144,16 @@ export function GradesPanel({ submission: s, can }: PanelProps) {
       {g.fetched_at && (
         <>
           <section aria-label="Hazards" className="space-y-2">
-            <h3 className="text-muted-foreground">Hazards</h3>
-            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <h3 className="text-sm font-semibold text-foreground">Hazards</h3>
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,320px),1fr))] items-start gap-4">
               {hazards.map((c) => (
                 <GradeCardView key={c.subject} card={c} grades={g} />
               ))}
             </div>
           </section>
           <section aria-label="Crime" className="space-y-2">
-            <h3 className="text-muted-foreground">Crime</h3>
-            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <h3 className="text-sm font-semibold text-foreground">Crime</h3>
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,320px),1fr))] items-start gap-4">
               {crimes.map((c) => (
                 <GradeCardView key={c.subject} card={c} grades={g} />
               ))}

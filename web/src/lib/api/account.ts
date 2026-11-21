@@ -25,11 +25,8 @@ export interface Me extends UserSummary {
   permissions: string[];
   /** Light, dark or match the device; saved on the account. Absent from older answers. */
   theme?: ThemeChoice;
-  /** Monochrome or Ciel; saved on the account. Absent from older answers. */
-  palette?: PaletteChoice;
 }
 export type ThemeChoice = "light" | "dark" | "device";
-export type PaletteChoice = "monochrome" | "ciel";
 export interface DevUser {
   email: string;
   name: string;
@@ -46,6 +43,6 @@ export const accountApi = {
   devUsers: () => request<DevUser[]>("/auth/dev-users"),
   devLogin: (email: string) => post<Session>("/auth/dev-login", { email }),
   me: () => request<Me>("/me"),
-  updateMe: (changes: { theme?: ThemeChoice; palette?: PaletteChoice }) =>
+  updateMe: (changes: { theme?: ThemeChoice }) =>
     request<Me>("/me", { method: "PATCH", body: JSON.stringify(changes) }),
 };

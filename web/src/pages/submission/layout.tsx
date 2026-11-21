@@ -271,7 +271,7 @@ export function TopicList(props: {
   return (
     <nav
       aria-label="Topics"
-      className="shrink-0 md:sticky md:w-52 md:self-start md:overflow-y-auto"
+      className="shrink-0 md:sticky md:w-max md:max-w-[200px] md:self-start md:overflow-y-auto"
       style={{ top: props.top + 16, maxHeight: `calc(100vh - ${props.top + 32}px)` }}
     >
       <ul className="space-y-0.5">
@@ -288,8 +288,8 @@ export function TopicList(props: {
                 title={enabled ? (why ?? undefined) : "Nothing here for this submission"}
                 onClick={() => props.onChoose(topic.key)}
                 className={cn(
-                  "flex w-full flex-col items-start gap-0.5 rounded-md px-3 py-1.5 text-left",
-                  current ? "bg-accent text-foreground" : "text-muted-foreground",
+                  "flex w-full flex-col items-start gap-0.5 rounded-md px-3 py-2 text-left",
+                  current ? "bg-accent font-semibold text-foreground" : "text-body",
                   "hover:text-foreground disabled:cursor-default disabled:text-disabled",
                 )}
               >
@@ -354,14 +354,9 @@ export function TopicSection(props: {
       ref={ref}
       id={sectionId(topic.key)}
       aria-label={topic.label}
-      className={cn("space-y-4", !props.first && "border-t pt-4")}
+      className="space-y-4"
     >
-      {/* The section is named by its label already; the topic's own card titles are its headings. */}
-      {!props.first && (
-        <p aria-hidden className="text-xs text-faint">
-          {topic.label}
-        </p>
-      )}
+      {/* The section is named by its label already; the topic's own cards carry its headings. */}
       {props.attention && <Notice kind="waiting">{props.attention}</Notice>}
       {near ? (
         <UrlScope.Provider value={topic.key}>

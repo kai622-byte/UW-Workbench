@@ -79,7 +79,7 @@ function Message({ m, versionId }: { m: AssistantMessage; versionId: string }) {
     return (
       <li className="animate-enter">
         <WrittenByAI model={m.who ?? "the model"} writtenAt={m.at}>
-          <p className="max-w-prose">{m.body}</p>
+          <p className="measure">{m.body}</p>
           {m.notes.length > 0 && (
             <div className="space-y-1">
               <p className="text-xs text-faint">Proposed notes, undecided until a person decides them</p>
@@ -102,7 +102,7 @@ function Message({ m, versionId }: { m: AssistantMessage; versionId: string }) {
       <p className="text-xs text-faint">
         {m.who ?? "Someone"} · {formatDateTime(m.at)}
       </p>
-      <p className="max-w-prose">{m.body}</p>
+      <p className="measure">{m.body}</p>
       {m.files.length > 0 && <p className="text-xs text-faint">With {m.files.join(", ")}</p>}
     </li>
   );
@@ -196,8 +196,8 @@ export function AssistantPanel() {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-lg">Triage design assistant</h2>
-        <p className="max-w-prose text-muted-foreground">
+        <h2 className="type-section-header">Triage design assistant</h2>
+        <p className="measure text-muted-foreground">
           Discuss what triage should rest on. The assistant proposes appetite rules and the numbers of the score
           settings as a draft, and each reply is replayed over the closed history. It proposes no new factor and no
           new structure for the score. Nothing applies until the draft is decided, submitted and approved by someone

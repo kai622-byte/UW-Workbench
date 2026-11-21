@@ -74,7 +74,7 @@ export function PremisesBuildings({
         {facts.isError && <Notice kind="failed">Could not load where the values came from: {facts.error.message}</Notice>}
         {p.buildings.map((b) => (
           <section key={b.id} aria-label={`Building ${b.number}`} className="space-y-2 border-t pt-3 first:border-t-0 first:pt-0">
-            <h3 className="flex flex-wrap items-baseline gap-2">
+            <h3 className="flex flex-wrap items-baseline gap-2 text-sm font-semibold text-foreground">
               Building {b.number}
               {b.description && <span className="text-muted-foreground">{b.description}</span>}
               <span className="ml-auto text-muted-foreground">
@@ -91,7 +91,7 @@ export function PremisesBuildings({
                 )}
               </span>
             </h3>
-            <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2 xl:grid-cols-3">
+            <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] gap-x-6 gap-y-2">
               {BUILDING_FIELDS.map(({ field, name, kind }) => (
                 <BuildingValue
                   key={field}

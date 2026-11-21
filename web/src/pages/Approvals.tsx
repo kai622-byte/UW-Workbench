@@ -50,7 +50,7 @@ export function ApprovalsPage() {
   return (
     <div>
       <header className="flex items-baseline justify-between gap-4">
-        <h1 className="text-xl tracking-tight">Approvals</h1>
+        <h1 className="type-page-title">Approvals</h1>
         <p className="text-muted-foreground" aria-live="polite">
           {count === undefined ? "Loading…" : `${count} waiting`}
         </p>
@@ -90,7 +90,7 @@ function Waiting({ version }: { version: VersionDetail }) {
   return (
     <li className="space-y-3 rounded-lg border p-4 animate-enter">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <p className="text-base">{versionName(version)}</p>
+        <p className="type-section-header">{versionName(version)}</p>
         {round && (
           <span className="text-muted-foreground">
             submitted by {round.submitted_by.name} {formatDate(round.submitted_at)}

@@ -69,7 +69,7 @@ export function SuggestPanel({ onClose }: { onClose: () => void }) {
     <section aria-label="Suggest" className="mb-5 space-y-3 rounded-lg border p-4 animate-enter">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2>Suggest something about the workbench</h2>
+          <h2 className="type-section-header">Suggest something about the workbench</h2>
           <p className="text-muted-foreground">
             Say it in your own words. It is listed for the people who read suggestions, and
             nothing changes by itself.

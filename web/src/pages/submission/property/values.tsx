@@ -66,9 +66,9 @@ export function InsuredValuesPanel({ submission: s }: PanelProps) {
           </label>
         </CardHeader>
         <CardContent className="space-y-3">
-          <dl className="grid gap-4 sm:grid-cols-3">
+          <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] gap-4">
             <Field name={`${named}, sum`}>
-              <span className="text-lg">
+              <span className="type-metric">
                 <Sum sum={m.sum} />
               </span>
               {m.sum.value === null && (
@@ -79,7 +79,7 @@ export function InsuredValuesPanel({ submission: s }: PanelProps) {
               )}
             </Field>
             <Field name="Average per building">
-              <span className="text-lg">
+              <span className="type-metric">
                 {m.average !== null ? <span className="tabular-nums">{formatMoney(m.average)}</span> : <Unknown />}
               </span>
               <span className="block text-xs text-muted-foreground">
@@ -88,7 +88,7 @@ export function InsuredValuesPanel({ submission: s }: PanelProps) {
               </span>
             </Field>
             <Field name="Spread over">
-              <span className="text-lg">
+              <span className="type-metric">
                 {plural(v.premises, "premises", "premises")}, {plural(v.buildings, "building")}
               </span>
             </Field>
@@ -153,10 +153,10 @@ export function InsuredValuesCard({ submission: s }: PanelProps) {
       </CardHeader>
       <CardContent className="space-y-1">
         {s.total_insured_value !== null ? (
-          <p className="text-lg tabular-nums">{formatMoney(s.total_insured_value)}</p>
+          <p className="type-metric">{formatMoney(s.total_insured_value)}</p>
         ) : (
           <>
-            <p className="text-lg">unknown</p>
+            <p className="type-metric text-faint">unknown</p>
             {/* The topic's own sum knows whether anything was given ("at least $0"). */}
             {(total ? total.given > 0 : Number(s.known_insured_value) > 0) && (
               <Marked kind="waiting" className="text-muted-foreground">

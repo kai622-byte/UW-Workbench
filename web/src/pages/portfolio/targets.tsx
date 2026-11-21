@@ -130,7 +130,7 @@ function MixTable({
       {segments && segments.length > 1 && (
         <Legend items={segments.map((segment, index) => ({ label: segment, slot: slotOf(index) }))} />
       )}
-      <div className="rounded-lg border bg-card">
+      <div className="-mx-4">
         <Table aria-label={`Mix ${title.toLowerCase()}`}>
           <TableHeader>
             <TableRow className="hover:bg-transparent">

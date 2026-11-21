@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { api, type Me, type PaletteChoice, type ThemeChoice } from "@/lib/api";
+import { api, type Me, type ThemeChoice } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
 /*
@@ -59,8 +59,6 @@ function apply(choice: ThemeChoice) {
 interface ThemeState {
   choice: ThemeChoice;
   setChoice: (choice: ThemeChoice) => void;
-  palette: PaletteChoice;
-  setPalette: (palette: PaletteChoice) => void;
   error: Error | null;
 }
 
@@ -89,25 +87,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     return () => media?.removeEventListener("change", follow);
   }, [choice]);
 
-  // The palette, kept the same way: the account's wins once signed in.
-  const [localPalette, setLocalPalette] = useState<PaletteChoice>(storedPalette);
-  const [paletteFromAccount, setPaletteFromAccount] = useState(user?.palette);
-  if (user?.palette && user.palette !== paletteFromAccount) {
-    setPaletteFromAccount(user.palette);
-    setLocalPalette(user.palette);
-  }
-  const palette = user?.palette ?? localPalette;
-
-  useEffect(() => {
-    applyPalette(palette);
-    rememberPalette(palette);
-  }, [palette]);
-
   const save = useMutation({
     // One save at a time, in the order chosen: two quick choices sent together could
     // reach the account in the other order and leave the earlier one saved.
     scope: { id: "account-display" },
-    mutationFn: (changes: { theme?: ThemeChoice; palette?: PaletteChoice }) => api.updateMe(changes),
+    mutationFn: (changes: { theme?: ThemeChoice }) => api.updateMe(changes),
     onSuccess: (me) => queryClient.setQueryData(["me"], me),
     // Put back what the account really holds.
     onError: () => void queryClient.invalidateQueries({ queryKey: ["me"] }),
@@ -124,19 +108,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     [user, queryClient, mutate],
   );
 
-  const setPalette = useCallback(
-    (next: PaletteChoice) => {
-      setLocalPalette(next);
-      if (!user) return;
-      queryClient.setQueryData<Me | null>(["me"], (me) => (me ? { ...me, palette: next } : me));
-      mutate({ palette: next });
-    },
-    [user, queryClient, mutate],
-  );
-
   const value = useMemo(
-    () => ({ choice, setChoice, palette, setPalette, error: save.error }),
-    [choice, setChoice, palette, setPalette, save.error],
+    () => ({ choice, setChoice, error: save.error }),
+    [choice, setChoice, save.error],
   );
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
@@ -148,41 +122,13 @@ export function useTheme(): ThemeState {
 }
 
 /*
- * The palette: Ciel (céruléen and sky, the owner's choice of 18 November 2026, the default
- * since 20 November 2026), or monochrome. Saved on the account like the theme, and kept in this browser for the sign-in
- * page; index.html applies the browser's copy before the first paint.
+ * Retired settings (the owner, 20 and 21 November 2026): the palettes and the
+ * color-vision-safe signal mode are gone; forget what this browser kept of them, once.
  */
-export const PALETTE_KEY = "uw-palette";
-export type { PaletteChoice };
-export const PALETTE_CHOICES: { value: PaletteChoice; label: string }[] = [
-  { value: "ciel", label: "Ciel (céruléen)" },
-  { value: "monochrome", label: "Monochrome" },
-];
-
-function storedPalette(): PaletteChoice {
-  try {
-    const value = localStorage.getItem(PALETTE_KEY);
-    if (PALETTE_CHOICES.some((choice) => choice.value === value)) return value as PaletteChoice;
-  } catch {
-    // storage blocked; the default
-  }
-  return "ciel";
-}
-
-function applyPalette(choice: PaletteChoice) {
-  if (choice === "monochrome") delete document.documentElement.dataset.palette;
-  else document.documentElement.dataset.palette = choice;
-}
-
-function rememberPalette(choice: PaletteChoice) {
-  try {
-    localStorage.setItem(PALETTE_KEY, choice);
-  } catch {
-    // storage blocked; the account still has it
-  }
-}
-
-export function usePalette(): [PaletteChoice, (next: PaletteChoice) => void] {
-  const { palette, setPalette } = useTheme();
-  return [palette, setPalette];
+try {
+  localStorage.removeItem("uw-palette");
+  localStorage.removeItem("uw-signals");
+  delete document.documentElement.dataset.signals;
+} catch {
+  // storage blocked; nothing kept
 }

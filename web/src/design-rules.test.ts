@@ -1,11 +1,13 @@
 /*
- * The design rules, checked on every build (make check, CI). See AGENTS.md, "Web", and
- * plan section 11, M1b. It fails when a screen uses:
+ * The design rules, checked on every build (make check, CI). See AGENTS.md, "Web" (the
+ * owner's navy theme, 20 November 2026, and its one signal mode, 21 November). It fails when a screen uses:
  *   - a colour, shadow or gradient outside the theme in src/index.css;
- *   - one of the four mark colours outside the shared marks (src/components/ui/marks.tsx);
- *   - bold text;
- *   - text or marks below WCAG AA contrast, in the light or the dark theme;
- *   - the disabled shade on anything but a control that cannot be used.
+ *   - a signal colour (--signal-*) anywhere but index.css, or a chip, row-tint or
+ *     out-of-guideline colour outside the shared marks (src/components/ui/marks.tsx);
+ *   - a chart colour outside the shared chart (src/components/ui/chart.tsx);
+ *   - weight above 600, except the out-of-guideline number in the marks; <b> or <strong>;
+ *   - text, chips, fields or charts below WCAG AA contrast, in the light or the dark theme;
+ *   - the disabled colours on anything but a control that cannot be used.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -44,22 +46,25 @@ const RULES: { name: string; pattern: RegExp; allowedIn?: string[] }[] = [
   { name: "a retired colour token", pattern: /\b(text|bg|border|ring|fill|stroke)-(destructive|warning|success|sidebar[\w-]*)\b/ },
   { name: "a shadow", pattern: /(^|[\s"'`:])(drop-)?shadow(-[\w-]+)?(?=[\s"'`]|$)|boxShadow|box-shadow/m },
   { name: "a gradient", pattern: /\bbg-(linear|radial|conic|gradient)|gradient\(/ },
-  // One weight: hierarchy is shown by size and shade, never by weight.
-  { name: "bold text", pattern: /\bfont-(medium|semibold|bold|extrabold|black)\b|<(b|strong)[\s>]|fontWeight/ },
+  // Rank comes from ink and weight: 400, 500 and 600. Heavier only for the
+  // out-of-guideline number, drawn by the marks.
+  { name: "heavier than 600", pattern: /\bfont-(extrabold|black)\b|<(b|strong)[\s>]|fontWeight/ },
+  { name: "bold outside the marks", pattern: /\bfont-bold\b/, allowedIn: [MARKS_FILE] },
+  { name: "a signal colour read directly (use the marks)", pattern: /--signal-|\bsignal-(pass|refer|fail|hot)/ },
   {
-    name: "a mark colour outside the shared marks",
-    pattern: /mark-(ochre|ultramarine|sienna|vermilion)/,
+    name: "a signal colour outside the shared marks",
+    pattern: /\b(bg|text|border|fill|stroke|ring|outline|decoration)-(chip-[\w-]+|row-(fail|refer)|hot)\b|\b(rounded-chip|font-chip-pass)\b/,
     allowedIn: [MARKS_FILE],
   },
   {
-    // The disabled shade is below text contrast (WCAG exempts inactive controls), so it
-    // is only ever applied through the disabled state, never to a value.
-    name: "the disabled shade outside a disabled state",
-    pattern: /(?<![\w-]disabled:|^disabled:|["'`\s]disabled:)\b(text|border|fill|stroke|bg)-disabled\b/,
+    // The disabled colours are below text contrast (WCAG exempts inactive controls), so
+    // they are only ever applied through a disabled state, never to a value.
+    name: "the disabled colours outside a disabled state",
+    pattern: /(?:^|[\s"'`{(])(?!(?:[\w-]+:)*(?:aria-|peer-|group-)?disabled:)(?:[\w-]+:)*(text|bg|border|fill|stroke)-(disabled|surface-disabled|border-disabled)\b/,
   },
   {
     name: "a chart colour outside the shared chart",
-    pattern: /\bchart-[1-9]\b/,
+    pattern: /\bchart-(series-[1-9]|other|seq-[1-9]|grid|axis|label|threshold)\b/,
     allowedIn: [CHART_FILE],
   },
 ];
@@ -81,18 +86,28 @@ describe("design rules in the source", () => {
     expect(breaches('className="rounded-lg shadow-xs"')).toContain("a shadow");
     expect(breaches('className="shadow"')).toContain("a shadow");
     expect(breaches('className="bg-linear-to-r"')).toContain("a gradient");
-    expect(breaches('className="font-semibold"')).toContain("bold text");
-    expect(breaches('className="font-medium"')).toContain("bold text");
-    expect(breaches("<strong>x</strong>")).toContain("bold text");
-    expect(breaches('className="fill-mark-ochre"')).toContain("a mark colour outside the shared marks");
-    expect(breaches('className="fill-mark-ochre"', MARKS_FILE)).toEqual([]);
-    expect(breaches('className="bg-chart-2"')).toContain("a chart colour outside the shared chart");
-    expect(breaches('className="bg-chart-2"', CHART_FILE)).toEqual([]);
-    expect(breaches('className="text-disabled"')).toContain("the disabled shade outside a disabled state");
-    expect(breaches('className="disabled:text-disabled aria-disabled:text-disabled"')).toEqual([]);
-    expect(breaches('className="fill-mark-ochre-wash"')).toContain("a mark colour outside the shared marks");
+    expect(breaches('className="font-extrabold"')).toContain("heavier than 600");
+    expect(breaches("<strong>x</strong>")).toContain("heavier than 600");
+    expect(breaches('className="font-bold"')).toContain("bold outside the marks");
+    expect(breaches('className="font-bold"', MARKS_FILE)).toEqual([]);
+    expect(breaches('className="font-medium font-semibold"')).toEqual([]);
+    expect(breaches('style={{ color: "var(--signal-fail)" }}')).toContain("a signal colour read directly (use the marks)");
+    expect(breaches('className="text-signal-refer"')).toContain("a signal colour read directly (use the marks)");
+    expect(breaches('className="bg-chip-fail-bg"')).toContain("a signal colour outside the shared marks");
+    expect(breaches('className="bg-row-refer"')).toContain("a signal colour outside the shared marks");
+    expect(breaches('className="text-hot"')).toContain("a signal colour outside the shared marks");
+    expect(breaches('className="rounded-chip"')).toContain("a signal colour outside the shared marks");
+    expect(breaches('className="bg-row-fail text-hot"', MARKS_FILE)).toEqual([]);
+    expect(breaches('className="bg-chart-series-2"')).toContain("a chart colour outside the shared chart");
+    expect(breaches('className="bg-chart-other"', CHART_FILE)).toEqual([]);
+    expect(breaches('className="text-disabled"')).toContain("the disabled colours outside a disabled state");
+    expect(breaches('className="bg-surface-disabled"')).toContain("the disabled colours outside a disabled state");
+    expect(breaches('className="hover:border-border-disabled"')).toContain("the disabled colours outside a disabled state");
+    expect(
+      breaches('className="disabled:text-disabled aria-disabled:text-disabled disabled:bg-surface-disabled peer-disabled:text-disabled"'),
+    ).toEqual([]);
     // Ordinary utilities pass.
-    expect(breaches('className="text-xs text-muted-foreground border-b bg-accent ring-2 font-normal"')).toEqual([]);
+    expect(breaches('className="text-xs text-muted-foreground border-b border-subtle bg-accent text-link type-label"')).toEqual([]);
   });
 
   it.each(FILES.map((file) => [file.name, file.text]))("%s follows them", (name, text) => {
@@ -104,59 +119,70 @@ describe("design rules in the source", () => {
     expect(found).toEqual([]);
   });
 
-  it("keep shadows, gradients and bold out of the stylesheet", () => {
+  it("keep shadows, gradients and weights above 600 out of the stylesheet", () => {
     expect(CSS).not.toMatch(/box-shadow|gradient\(/);
-    expect(CSS).not.toMatch(/font-weight:\s*(bold|bolder|[5-9]00)/);
+    expect(CSS).not.toMatch(/font-weight:\s*(bold|bolder|[7-9]00)/);
+  });
+
+  it("keep the palettes that were retired out of the stylesheet", () => {
+    expect(CSS).not.toMatch(/data-palette|--rail|--mark-|--chart-[1-9]\b/);
   });
 });
 
-// -- the palettes and their contrast --------------------------------------------------
+// -- the theme and its contrast ------------------------------------------------------
 
-type Palette = { [token: string]: string };
+type Tokens = { [token: string]: string };
+type Mode = { theme: "light" | "dark" };
 
-function block(selector: string): Palette {
-  const start = CSS.indexOf(selector);
-  expect(start, `${selector} in index.css`).toBeGreaterThanOrEqual(0);
-  const body = CSS.slice(CSS.indexOf("{", start) + 1, CSS.indexOf("}", start));
-  const raw: Palette = {};
-  for (const [, name = "", value = ""] of body.matchAll(/--([\w-]+):\s*([^;]+);/g)) raw[name] = value.trim();
-  return raw;
-}
+/** Every rule in index.css with the custom properties it sets, in source order. */
+const BLOCKS = [...CSS.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selector = "", body = ""]) => ({
+  selector: selector.replace(/\/\*[\s\S]*?\*\//g, "").trim(),
+  tokens: Object.fromEntries([...body.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/--([\w-]+):\s*([^;]+);/g)].map(([, n = "", v = ""]) => [n, v.trim()])),
+}));
 
-function resolve(raw: Palette): Palette {
-  const out: Palette = {};
-  for (const [name, value] of Object.entries(raw)) {
-    const reference = /^var\(--([\w-]+)\)$/.exec(value);
-    out[name] = reference ? (raw[reference[1] ?? ""] ?? value) : value;
+/** The attribute conditions of the selector part that matches `mode`, or null. */
+function specificity(selector: string, mode: Mode): number | null {
+  let best: number | null = null;
+  for (const part of selector.split(",").map((p) => p.trim())) {
+    if (!/^(:root)?(\[data-theme="[\w-]+"\])*$/.test(part)) continue;
+    const conditions = [...part.matchAll(/\[data-(theme)="([\w-]+)"\]/g)];
+    if (!conditions.every(([, name, value]) => mode[name as keyof Mode] === value)) continue;
+    const weight = conditions.length || 1;
+    best = Math.max(best ?? 0, weight);
   }
-  return out;
+  return best;
 }
 
-const DEFAULTS = {
-  light: block(':root[data-theme="light"]'),
-  dark: block(':root[data-theme="dark"]'),
-};
-// The other palette (Ciel, index.css) changes some tokens of the light or dark default.
-const TRIALS = [...CSS.matchAll(/:root\[data-palette="([\w-]+)"\]\[data-theme="(light|dark)"\]/g)].map(
-  ([selector, name = "", mode = "light"]) => ({ name: `${name} ${mode}`, mode: mode as "light" | "dark", selector }),
-);
-const THEMES: Record<string, Palette> = {
-  light: resolve(DEFAULTS.light),
-  dark: resolve(DEFAULTS.dark),
-  ...Object.fromEntries(
-    TRIALS.map(({ name, mode, selector }) => [name, resolve({ ...DEFAULTS[mode], ...block(selector) })]),
-  ),
-};
-const MONOCHROME = new Set(["light", "dark"]);
+/** The custom properties on <html> in one mode: the cascade, then var() resolved. */
+function tokensFor(mode: Mode): Tokens {
+  const applied = BLOCKS.map((block, order) => ({ ...block, order, weight: specificity(block.selector, mode) }))
+    .filter((block) => block.weight !== null)
+    .sort((a, b) => (a.weight! - b.weight!) || a.order - b.order);
+  const raw: Tokens = {};
+  for (const block of applied) Object.assign(raw, block.tokens);
+  const resolve = (value: string, depth = 0): string => {
+    const reference = /^var\(--([\w-]+)\)$/.exec(value);
+    if (!reference || depth > 8) return value;
+    return resolve(raw[reference[1] ?? ""] ?? value, depth + 1);
+  };
+  return Object.fromEntries(Object.entries(raw).map(([name, value]) => [name, resolve(value)]));
+}
 
-function rgb(hex: string | undefined): [number, number, number] {
+const MODES: [string, Mode][] = [
+  ["light", { theme: "light" }],
+  ["dark", { theme: "dark" }],
+];
+
+type Rgb = [number, number, number];
+
+function rgb(hex: string | undefined): Rgb {
   const match = /^#([0-9a-f]{6})$/i.exec(hex ?? "");
   if (!match) throw new Error(`not a six-digit colour: ${hex}`);
   const n = parseInt(match[1] ?? "", 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-function luminance([r, g, b]: [number, number, number]): number {
+function luminance([r, g, b]: Rgb): number {
   const channel = (value: number) => {
     const c = value / 255;
     return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
@@ -164,12 +190,10 @@ function luminance([r, g, b]: [number, number, number]): number {
   return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
 }
 
-function contrast(a: [number, number, number], b: [number, number, number]): number {
+function contrast(a: Rgb, b: Rgb): number {
   const [x, y] = [luminance(a), luminance(b)];
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
-
-type Rgb = [number, number, number];
 
 function blend(top: string | undefined, alpha: number, under: string | undefined): Rgb {
   const [t, u] = [rgb(top), rgb(under)];
@@ -177,92 +201,115 @@ function blend(top: string | undefined, alpha: number, under: string | undefined
   return [mix(t[0], u[0]), mix(t[1], u[1]), mix(t[2], u[2])];
 }
 
+const TEXT = ["text-primary", "text-secondary", "text-tertiary", "text-quaternary"];
+const SURFACES = ["surface-ground", "surface-panel", "surface-table-header", "surface-selected"];
+const ROWS = ["row-fail-bg", "row-refer-bg"];
+const CHIPS = ["pass", "refer", "fail"];
+const SERIES = ["chart-series-1", "chart-series-2", "chart-series-3", "chart-series-4", "chart-other"];
 const COLOUR_TOKENS = [
-  "background", "foreground", "muted-foreground", "faint", "disabled", "card", "muted", "accent", "rail",
-  "border", "input", "primary", "primary-foreground", "ring", "paper", "highlight",
-  "mark-ochre", "mark-ultramarine", "mark-sienna", "mark-vermilion",
-  "mark-ochre-wash", "mark-ultramarine-wash", "mark-sienna-wash", "mark-vermilion-wash",
-  "chart-1", "chart-2", "chart-3", "chart-4", "chart-5",
+  ...SURFACES, "border-strong", "border-subtle", ...TEXT, "text-link",
+  "chrome-bar", "chrome-bar-text", "chrome-bar-text-muted", "button-primary-bg", "button-primary-text",
+  "surface-field", "border-field", "border-field-hover", "border-field-invalid", "focus-ring",
+  "text-disabled", "surface-disabled", "border-disabled", "paper", "highlight",
+  "chip-pass-bg", "chip-pass-fg", "chip-refer-bg", "chip-refer-border", "chip-refer-fg", "chip-fail-bg", "chip-fail-fg", ...ROWS, "signal-hot-text",
+  ...SERIES, "chart-seq-1", "chart-seq-2", "chart-seq-3", "chart-seq-4", "chart-seq-5",
+  "chart-grid", "chart-axis", "chart-label", "chart-threshold",
 ]; // prettier-ignore
-const MARKS = ["mark-ochre", "mark-ultramarine", "mark-sienna", "mark-vermilion"];
-const WASHES = MARKS.map((mark) => `${mark}-wash`);
-const CHARTS = ["chart-1", "chart-2", "chart-3", "chart-4", "chart-5"];
-const TEXT = ["foreground", "muted-foreground", "faint"];
-const SURFACES = ["background", "card", "muted", "accent", "rail"];
 
-describe.each(Object.entries(THEMES))("the %s theme", (_, theme) => {
+describe.each(MODES)("the theme in %s", (_, mode) => {
+  const theme = tokensFor(mode);
   const ratio = (a: string, b: string) => contrast(rgb(theme[a]), rgb(theme[b]));
+  // A chip with a transparent fill sits on the panel.
+  const chipBg = (chip: string) => {
+    const bg = theme[`chip-${chip}-bg`];
+    return bg === "transparent" ? "surface-panel" : `chip-${chip}-bg`;
+  };
 
   it("defines every colour token as a plain colour", () => {
     for (const token of COLOUR_TOKENS) expect(theme[token], token).toMatch(/^#[0-9a-f]{6}$/i);
   });
 
-  it.skipIf(!MONOCHROME.has(_))("is monochrome apart from the marks, the charts and the source highlight", () => {
-    const coloured = [...MARKS, ...WASHES, ...CHARTS, "highlight"];
-    for (const token of COLOUR_TOKENS.filter((t) => !coloured.includes(t))) {
-      const [r, g, b] = rgb(theme[token]);
-      // Warm greys are allowed a slight tint.
-      expect(Math.max(r, g, b) - Math.min(r, g, b), token).toBeLessThanOrEqual(16);
-    }
-  });
-
-  it.each(TEXT.flatMap((text) => SURFACES.map((surface) => [text, surface])))(
-    "%s text reads on %s (4.5:1)",
+  it.each(TEXT.flatMap((text) => [...SURFACES, ...ROWS].map((surface) => [text, surface])))(
+    "%s reads on %s (4.5:1)",
     (text, surface) => expect(ratio(text, surface)).toBeGreaterThanOrEqual(4.5),
   );
 
-  it("the dark button's text reads on it (4.5:1)", () => {
-    expect(ratio("primary-foreground", "primary")).toBeGreaterThanOrEqual(4.5);
+  it("a header is never lighter than the text under it (T1, T2, T3, T4 in order on the panel)", () => {
+    const steps = TEXT.map((text) => ratio(text, "surface-panel"));
+    for (let i = 1; i < steps.length; i++) expect(steps[i - 1]!, TEXT[i]).toBeGreaterThan(steps[i]!);
   });
 
-  it.each(MARKS.flatMap((mark) => SURFACES.map((surface) => [mark, surface])))(
-    "the %s mark stands out on %s (3:1)",
-    (mark, surface) => expect(ratio(mark, surface)).toBeGreaterThanOrEqual(3),
-  );
+  it.each(CHIPS)("the %s chip's word reads on its fill (4.5:1)", (chip) => {
+    expect(ratio(`chip-${chip}-fg`, chipBg(chip))).toBeGreaterThanOrEqual(4.5);
+  });
 
-  // Charts are never drawn in the side menu (the rail).
-  it.each(CHARTS.flatMap((chart) => SURFACES.filter((s) => s !== "rail").map((surface) => [chart, surface])))(
-    "the %s chart colour stands out on %s (3:1)",
-    (chart, surface) => expect(ratio(chart, surface)).toBeGreaterThanOrEqual(3),
-  );
+  it.each(["surface-panel", ...ROWS])("the out-of-guideline ink reads on %s (4.5:1)", (surface) => {
+    expect(ratio("signal-hot-text", surface)).toBeGreaterThanOrEqual(4.5);
+  });
 
-  it.each(TEXT.flatMap((text) => WASHES.map((wash) => [text, wash])))(
-    "%s text reads on the %s behind a notice (4.5:1)",
-    (text, wash) => expect(ratio(text, wash)).toBeGreaterThanOrEqual(4.5),
-  );
-
-  it.each(MARKS.map((mark) => [mark, `${mark}-wash`]))("the %s mark stands out on its wash (3:1)", (mark, wash) =>
-    expect(ratio(mark, wash)).toBeGreaterThanOrEqual(3),
-  );
-
-  it("the disabled shade is clearly fainter than faint text, and still visible", () => {
-    // Every surface a disabled control sits on: the page, a panel, a hovered row.
-    for (const surface of ["background", "card", "muted", "rail"]) {
-      expect(ratio("disabled", surface), surface).toBeLessThan(3);
-      expect(ratio("disabled", surface), surface).toBeGreaterThanOrEqual(2);
-      expect(ratio("faint", surface) / ratio("disabled", surface), surface).toBeGreaterThanOrEqual(2);
+  it("a waiting count, mark or notice rule in the refer ink reads on the ground, the panel and its tint (4.5:1)", () => {
+    for (const surface of ["surface-ground", "surface-panel", "surface-selected", "row-refer-bg"]) {
+      expect(ratio("chip-refer-fg", surface), surface).toBeGreaterThanOrEqual(4.5);
     }
   });
 
-  it("box outlines and dividers stay light (no more than 1.45:1)", () => {
-    // The owner's calls: panels barely show their edges (2026-11-15), raised so edges
-    // and the selected item read (2026-11-17, Step 3b).
-    for (const surface of ["background", "card"]) {
-      expect(ratio("border", surface), surface).toBeLessThanOrEqual(1.45);
-      expect(ratio("accent", surface), surface).toBeLessThanOrEqual(1.45);
+  it("the refer chip's outline stands out on the panel and on the exception tint (3:1)", () => {
+    for (const surface of ["surface-panel", ...ROWS]) {
+      expect(ratio("chip-refer-border", surface), surface).toBeGreaterThanOrEqual(3);
     }
   });
 
-  it("field borders stand out (3:1)", () => {
-    for (const surface of ["background", "card", "rail"]) {
-      expect(ratio("input", surface), surface).toBeGreaterThanOrEqual(3);
+  it("a lone fail or refer icon reads on the panel and on the exception tint (3:1)", () => {
+    for (const ink of ["signal-hot-text", "chip-refer-fg"]) {
+      for (const surface of ["surface-panel", ...ROWS]) {
+        expect(ratio(ink, surface), `${ink} on ${surface}`).toBeGreaterThanOrEqual(3);
+      }
     }
+  });
+
+  it("there is one signal mode: no data-signals block", () => {
+    expect(CSS).not.toMatch(/data-signals/);
+  });
+
+  it("the top bar's text reads on it (4.5:1)", () => {
+    expect(ratio("chrome-bar-text", "chrome-bar")).toBeGreaterThanOrEqual(4.5);
+    expect(ratio("chrome-bar-text-muted", "chrome-bar")).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("the primary button's text reads on it (4.5:1)", () => {
+    expect(ratio("button-primary-text", "button-primary-bg")).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("links read on the ground and the panel (4.5:1)", () => {
+    expect(ratio("text-link", "surface-ground")).toBeGreaterThanOrEqual(4.5);
+    expect(ratio("text-link", "surface-panel")).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("field edges stand out on the field and the panel (3:1)", () => {
+    for (const edge of ["border-field", "border-field-hover", "border-field-invalid"]) {
+      expect(ratio(edge, "surface-field"), edge).toBeGreaterThanOrEqual(3);
+      expect(ratio(edge, "surface-panel"), edge).toBeGreaterThanOrEqual(3);
+    }
+    expect(ratio("focus-ring", "surface-panel")).toBeGreaterThanOrEqual(3);
+    expect(ratio("focus-ring", "surface-ground")).toBeGreaterThanOrEqual(3);
+  });
+
+  it("disabled text stays legible but below T4 (2:1 to 3:1)", () => {
+    for (const surface of ["surface-panel", "surface-disabled"]) {
+      expect(ratio("text-disabled", surface), surface).toBeGreaterThanOrEqual(2);
+      expect(ratio("text-disabled", surface), surface).toBeLessThan(3);
+      expect(ratio("text-disabled", surface), surface).toBeLessThan(ratio("text-quaternary", surface));
+    }
+  });
+
+  it.each(SERIES)("the %s chart colour stands out on the panel (3:1)", (series) => {
+    expect(ratio(series, "surface-panel")).toBeGreaterThanOrEqual(3);
   });
 
   it("text over the source highlight still reads (4.5:1)", () => {
-    for (const surface of ["card", "accent"]) {
+    for (const surface of ["surface-panel", "surface-selected"]) {
       const under = blend(theme["highlight"], 0.45, theme[surface]);
-      expect(contrast(rgb(theme["foreground"]), under), surface).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(rgb(theme["text-primary"]), under), surface).toBeGreaterThanOrEqual(4.5);
     }
   });
 });

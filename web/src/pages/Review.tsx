@@ -7,7 +7,7 @@ import { DocumentView } from "@/components/DocumentView";
 import { StageBadge } from "@/components/StageBadge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Marked, Notice, NoticeList, Tag, Working } from "@/components/ui/marks";
+import { Marked, Notice, NoticeList, rowTint, Tag, Working } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
   api,
@@ -172,7 +172,7 @@ export function ReviewPage() {
             {s.reference}
           </Link>
           <div className="mt-1 flex flex-wrap items-center gap-2">
-            <h1 className="text-lg tracking-tight">
+            <h1 className="type-page-title">
               Documents and extracted values: {s.insured.legal_name}
             </h1>
             <StageBadge stage={s.stage} label={s.stage_label} />
@@ -316,7 +316,7 @@ export function ReviewPage() {
             )}
             {groups.map((group, index) => (
               <div key={`${group.name}-${index}`}>
-                <h2 className="sticky top-0 z-10 border-b bg-muted px-3 py-1.5 text-xs text-muted-foreground">
+                <h2 className="sticky top-0 z-10 border-b bg-muted px-3 py-1.5 text-xs font-semibold text-foreground">
                   {group.name}
                 </h2>
                 <ul>
@@ -486,7 +486,13 @@ function FactRow(props: {
         ? "no page given"
         : null;
   return (
-    <li className={cn("border-b", open && "bg-accent")}>
+    // A value a check flagged, or whose source was not found, is itself the exception.
+    <li
+      className={cn(
+        "border-b border-subtle",
+        open ? "bg-accent" : rowTint(fact.evidence === "not_found" ? "failed" : fact.flags.length > 0 ? "waiting" : null),
+      )}
+    >
       <button
         type="button"
         aria-expanded={open}
@@ -495,7 +501,7 @@ function FactRow(props: {
       >
         <span className="min-w-0">
           <span className="block text-xs text-muted-foreground">{fact.label}</span>
-          <span className="block truncate">
+          <span className="block truncate font-medium text-foreground">
             {formatValue(fact.value, fact.value_type)}
           </span>
         </span>

@@ -19,6 +19,7 @@ import { FileTabs, TopicList, TopicSection, useFileTabs, useHeight, useLongPage,
 import { BackLink, byKey, type OverviewCard, type PanelProps, type Topic } from "./shared";
 import { PROPERTY_CARD, PROPERTY_TOPICS } from "./property";
 import { RISK_TOPICS, WAITING_CARD } from "./risk";
+import { MetricRow } from "./metrics";
 import { ActivityPanel } from "./submission";
 import { SUMMARY_CARD } from "./summary";
 import { SCORE_CARD, TRIAGE_TOPIC } from "./triage";
@@ -32,10 +33,26 @@ const OVERVIEW_CARDS: OverviewCard[] = byKey([SCORE_CARD, SUMMARY_CARD, ...FILE_
 function Overview(props: PanelProps) {
   const cards = OVERVIEW_CARDS.filter((c) => !c.shows || c.shows(props.submission));
   return (
-    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-      {cards.map(({ key, card: CardView }) => (
-        <CardView key={key} {...props} />
-      ))}
+    <div className="space-y-6">
+      <MetricRow {...props} />
+      {/* The cards packed into balanced columns (at least 340px each, three at most, so they always fill the width), so
+          shorter cards stack under each other beside a tall one with no holes. The DOM,
+          and so the reading and focus order, stays the registry's: down, then across.
+          The summary, long prose, runs the full width after them. */}
+      <div className="columns-[340px_3] gap-4">
+        {cards
+          .filter(({ key }) => key !== "summary")
+          .map(({ key, card: CardView }) => (
+            <div key={key} className="mb-4 min-w-0 break-inside-avoid">
+              <CardView {...props} />
+            </div>
+          ))}
+      </div>
+      {cards
+        .filter(({ key }) => key === "summary")
+        .map(({ key, card: CardView }) => (
+          <CardView key={key} {...props} />
+        ))}
     </div>
   );
 }
@@ -170,14 +187,33 @@ export function SubmissionPage() {
     <div>
       <header
         ref={headerRef}
-        className="sticky top-0 z-10 -mx-4 -mt-5 space-y-2 border-b bg-background px-4 pb-3 pt-5 md:-mx-6 md:px-6"
+        className="sticky top-0 z-10 -mt-4 space-y-2 border-b bg-background pt-4 pb-3 md:-mt-6 md:pt-6"
       >
         {top}
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl tracking-tight">{s.insured.legal_name}</h1>
-            <StageBadge stage={s.stage} label={s.stage_label} />
-            {s.is_renewal && <Tag>Renewal</Tag>}
+        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+          <div className="min-w-0 flex-1 basis-96">
+            <p className="type-meta">
+              {[
+                s.reference,
+                s.assigned_underwriter ? `Assigned to ${s.assigned_underwriter.name}` : "Unassigned",
+                `${formatDuration(s.stage_entered_at)} in this stage`,
+              ].join(" · ")}
+            </p>
+            <div className="mt-1 flex flex-wrap items-center gap-2">
+              <h1 className="type-page-title">{s.insured.legal_name}</h1>
+              <StageBadge stage={s.stage} label={s.stage_label} />
+              {s.is_renewal && <Tag>Renewal</Tag>}
+            </div>
+            <p className="mt-0.5 text-body">
+              {[
+                s.lines.map(label).join(", "),
+                `Effective ${formatDate(s.effective_date)}`,
+                where,
+                s.producer ? `${s.broker.name}, ${s.producer.name}` : s.broker.name,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Link
@@ -190,19 +226,6 @@ export function SubmissionPage() {
             {assignment.controls(s, can)}
           </div>
         </div>
-        <p className="text-muted-foreground">
-          {[
-            s.reference,
-            s.lines.map(label).join(", "),
-            `Effective ${formatDate(s.effective_date)}`,
-            where,
-            s.producer ? `${s.broker.name}, ${s.producer.name}` : s.broker.name,
-            s.assigned_underwriter ? `Assigned to ${s.assigned_underwriter.name}` : "Unassigned",
-            `${formatDuration(s.stage_entered_at)} in this stage`,
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-        </p>
         {s.waiting_on_broker_since && (
           <Marked kind="waiting" className="text-muted-foreground">
             Waiting on the broker since {formatDate(s.waiting_on_broker_since)}

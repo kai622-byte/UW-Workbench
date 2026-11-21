@@ -76,9 +76,9 @@ export function SuggestionsPanel({ page = false }: { page?: boolean }) {
     <div className="space-y-3">
       <div>
         {page ? (
-          <h1 className="text-xl tracking-tight">Suggestions</h1>
+          <h1 className="type-page-title">Suggestions</h1>
         ) : (
-          <h2 className="text-lg">Suggestions</h2>
+          <h2 className="type-section-header">Suggestions</h2>
         )}
         <p className="text-muted-foreground">
           What people suggested about the workbench, in the wording they confirmed. It changes

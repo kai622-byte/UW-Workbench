@@ -87,7 +87,7 @@ export function GuidePanel({ kind = "appetite_rules" }: { kind?: UploadedKind })
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-lg">{words.title}</h2>
+        <h2 className="type-section-header">{words.title}</h2>
         {guides.data && guides.data.length > 1 && (
           <NativeSelect
             aria-label={`Uploaded ${words.document}`}
@@ -259,7 +259,7 @@ function Summary({
   return (
     <div className="space-y-3 rounded-lg border p-4">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <p className="text-base">
+        <p className="type-section-header">
           {words.version} v{version.number}
         </p>
         <Tag kind={VERSION_STATUS_MARK[version.status]}>{STATUS_WORDS[version.status]}</Tag>
@@ -400,7 +400,7 @@ function ProposedFields({ guide, editable }: { guide: Guide; editable: boolean }
   });
   return (
     <section aria-label="Proposed fields" className="space-y-2">
-      <h3 className="text-base">Fields the assistant proposed</h3>
+      <h3 className="type-section-header">Fields the assistant proposed</h3>
       <p className="text-muted-foreground">
         A proposed field exists for triage only once you confirm a rule on it. Rejecting a field
         rejects the rules on it.
@@ -459,7 +459,7 @@ function Coverage({ guide }: { guide: Guide }) {
   return (
     <section aria-label="Coverage" className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="text-base">Coverage</h3>
+        <h3 className="type-section-header">Coverage</h3>
         <span className="text-muted-foreground">
           {covered} of {c.passages} passages covered · no rule needed {c.no_rule_needed} · not
           covered {c.uncovered}

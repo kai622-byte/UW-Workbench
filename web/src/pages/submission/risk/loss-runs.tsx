@@ -14,7 +14,6 @@ import { Failed, Loading } from "@/components/ui/states";
 import { api, type Claim, type ClaimSort, type LossGridCell, type Losses } from "@/lib/api";
 import { formatDate, formatMoney, label, plural } from "@/lib/format";
 import { useUrlState } from "@/lib/url-state";
-import { cn } from "@/lib/utils";
 
 import type { PanelProps } from "../shared";
 import { AddClaimForm, ClaimSourcePanel, CLAIMS_PAGE, claimColumns, NO_CLAIMS, SORTS } from "./claims";
@@ -68,50 +67,50 @@ function LossGridCard({ losses }: { losses: Losses }) {
     );
   }
   return (
-    <Card>
-      <CardHeader className="flex flex-row flex-wrap items-baseline justify-between gap-2">
+    <Card className="overflow-hidden">
+      <CardHeader>
         <CardTitle>Loss history by line</CardTitle>
-        <p className="text-muted-foreground">
+        <p className="type-meta">
           5 policy years before {formatDate(losses.effective_date)} · claims and incurred · undeveloped, untrended
         </p>
       </CardHeader>
-      <CardContent className="space-y-2">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm" aria-label="Losses by line and policy year">
-            <thead>
-              <tr className="text-left text-xs text-faint">
-                <th scope="col" className="py-1 pr-4">
-                  Line
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm" aria-label="Losses by line and policy year">
+          <thead>
+            <tr>
+              <th scope="col" className="border-b border-border bg-muted px-4 py-2 type-label whitespace-nowrap text-left">
+                Line
+              </th>
+              {grid.years.map((year) => (
+                <th key={year} scope="col" className="border-b border-border bg-muted px-4 py-2 type-label whitespace-nowrap text-right">
+                  {year}
+                </th>
+              ))}
+              <th scope="col" className="border-b border-border bg-muted px-4 py-2 type-label whitespace-nowrap text-right">
+                5 years
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {grid.lines.map((line) => (
+              <tr key={line} className="border-b border-subtle align-top last:border-b-0">
+                <th scope="row" className="px-4 py-2 text-left font-normal text-body">
+                  {label(line)}
                 </th>
                 {grid.years.map((year) => (
-                  <th key={year} scope="col" className="py-1 pr-4">
-                    {year}
-                  </th>
-                ))}
-                <th scope="col" className="py-1 pr-4">
-                  5 years
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {grid.lines.map((line) => (
-                <tr key={line} className="border-t align-top">
-                  <th scope="row" className="py-1.5 pr-4 text-left">
-                    {label(line)}
-                  </th>
-                  {grid.years.map((year) => (
-                    <td key={year} className="py-1.5 pr-4">
-                      <GridCell cell={grid.cells[line]?.[String(year)]} />
-                    </td>
-                  ))}
-                  <td className="py-1.5 pr-4">
-                    <GridCell cell={losses.totals[line]} />
+                  <td key={year} className="px-4 py-2 text-right type-value">
+                    <GridCell cell={grid.cells[line]?.[String(year)]} />
                   </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                ))}
+                <td className="px-4 py-2 text-right type-value">
+                  <GridCell cell={losses.totals[line]} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <CardContent className="space-y-2 border-t border-subtle not-first:pt-3">
         {grid.lines.length === 0 && <p className="text-muted-foreground">No lines requested.</p>}
         <p className="text-xs text-faint">
           A year no loss run covers says "no loss run", and a total with a claim that has no
@@ -288,8 +287,8 @@ export function LossRunsPanel({ submission: s, can, onChanged }: PanelProps) {
         </div>
       )}
 
-      <div className={cn("grid gap-4", chosen && "2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]")}>
-        <div className="min-w-0 space-y-2">
+      <div className="flex flex-wrap items-start gap-6">
+        <div className="min-w-0 flex-[3_1_420px] space-y-2">
           <DataTable
             table={table}
             label="Claims"
@@ -313,7 +312,11 @@ export function LossRunsPanel({ submission: s, can, onChanged }: PanelProps) {
             claim was read.
           </p>
         </div>
-        {chosen && <ClaimSourcePanel key={chosen.id} claim={chosen} submissionId={s.id} />}
+        {chosen && (
+          <div className="min-w-0 flex-[2_1_300px]">
+            <ClaimSourcePanel key={chosen.id} claim={chosen} submissionId={s.id} />
+          </div>
+        )}
       </div>
     </div>
   );

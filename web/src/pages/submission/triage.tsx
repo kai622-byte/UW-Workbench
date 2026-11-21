@@ -11,10 +11,10 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardBleed, CardContent, CardHeader, CardTitle, SectionCard } from "@/components/ui/card";
 import { FeedbackControl } from "@/components/ui/feedback";
 import { Input } from "@/components/ui/input";
-import { Marked, Notice, Working } from "@/components/ui/marks";
+import { Marked, Notice, rowTint, Tag, Working } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
   api,
@@ -60,13 +60,13 @@ export function wholeScore(value: string | null): string {
   return value === null ? "unknown" : String(Math.round(Number(value)));
 }
 
-/** A tier in words, with its mark when it asks for attention. */
+/** A tier as a chip: its signal and icon with the word; Note is a neutral chip. */
 export function TierWords({ tier, className }: { tier: LineTier; className?: string }) {
   if (tier === "none") return <span className={cn("text-faint", className)}>{TIER_WORDS.none}</span>;
   return (
-    <Marked kind={TIER_MARK[tier]} className={className}>
+    <Tag kind={TIER_MARK[tier]} className={className}>
       {TIER_WORDS[tier]}
-    </Marked>
+    </Tag>
   );
 }
 
@@ -81,11 +81,8 @@ export function ScoreWords({
   className?: string;
 }) {
   if (state === "scored") return <span className={cn("tabular-nums", className)}>{wholeScore(value)}</span>;
-  return (
-    <Marked kind={SCORE_STATE_MARK[state]} className={className}>
-      {STATE_WORDS[state]}
-    </Marked>
-  );
+  // Not scored: the state as a chip in place of the number.
+  return <Tag kind={SCORE_STATE_MARK[state]}>{STATE_WORDS[state]}</Tag>;
 }
 
 /** Thumbs up or down on a score, for the roles that may give feedback. */
@@ -393,27 +390,27 @@ export function RecordsTable({ records, caption }: { records: GroupRecord[]; cap
     <div className="overflow-x-auto">
       <table className="w-full text-left">
         {caption && <caption className="sr-only">{caption}</caption>}
-        <thead className="text-xs text-faint">
+        <thead>
           <tr className="border-b">
-            <th className="py-1.5 pr-3 font-normal">By</th>
-            <th className="py-1.5 pr-3 font-normal">Name</th>
-            <th className="py-1.5 pr-3 font-normal">Bound of quoted</th>
-            <th className="py-1.5 pr-3 font-normal">Ratio</th>
-            <th className="py-1.5 pr-3 font-normal">Adjusted</th>
-            <th className="py-1.5 font-normal">Level</th>
+            <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">By</th>
+            <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">Name</th>
+            <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">Bound of quoted</th>
+            <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">Ratio</th>
+            <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">Adjusted</th>
+            <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">Level</th>
           </tr>
         </thead>
         <tbody>
           {records.map((r, index) => (
-            <tr key={`${r.by}-${r.key ?? r.name ?? index}`} className="border-b last:border-0">
-              <td className="py-1.5 pr-3 text-muted-foreground">{r.label}</td>
-              <td className="py-1.5 pr-3">{r.name ?? <span className="text-faint">unknown</span>}</td>
-              <td className="py-1.5 pr-3 tabular-nums">
+            <tr key={`${r.by}-${r.key ?? r.name ?? index}`} className="border-b border-subtle last:border-0">
+              <td className="px-4 py-2.5 text-muted-foreground">{r.label}</td>
+              <td className="px-4 py-2.5">{r.name ?? <span className="text-faint">unknown</span>}</td>
+              <td className="px-4 py-2.5 tabular-nums">
                 {r.unknown && !r.quotes ? <span className="text-faint">unknown</span> : `${r.binds} of ${r.quotes}`}
               </td>
-              <td className="py-1.5 pr-3 tabular-nums">{percent(r.ratio)}</td>
-              <td className="py-1.5 pr-3 tabular-nums">{percent(r.adjusted_ratio)}</td>
-              <td className="py-1.5">
+              <td className="px-4 py-2.5 tabular-nums">{percent(r.ratio)}</td>
+              <td className="px-4 py-2.5 tabular-nums">{percent(r.adjusted_ratio)}</td>
+              <td className="px-4 py-2.5">
                 {r.level ? LEVEL_WORDS[r.level] : <span className="text-faint">Not enough history</span>}
               </td>
             </tr>
@@ -497,21 +494,21 @@ function ModelInputs({ model }: { model: ModelPart }) {
       </p>
       <table className="w-full text-left">
         <caption className="sr-only">The likelihood model's inputs</caption>
-        <thead className="text-xs text-faint">
+        <thead>
           <tr className="border-b">
-            <th className="py-1.5 pr-3 font-normal">Input</th>
-            <th className="py-1.5 pr-3 font-normal">Value</th>
-            <th className="py-1.5 pr-3 font-normal">Used as</th>
-            <th className="py-1.5 font-normal">Effect</th>
+            <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">Input</th>
+            <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">Value</th>
+            <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">Used as</th>
+            <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">Effect</th>
           </tr>
         </thead>
         <tbody>
           {model.inputs.map((i) => (
-            <tr key={i.name} className="border-b last:border-0">
-              <td className="py-1.5 pr-3">{i.label}</td>
-              <td className="py-1.5 pr-3 tabular-nums">{i.value === null ? "unknown" : String(i.value)}</td>
-              <td className="py-1.5 pr-3 tabular-nums">{i.used ?? "-"}</td>
-              <td className="py-1.5 tabular-nums text-muted-foreground">
+            <tr key={i.name} className="border-b border-subtle last:border-0">
+              <td className="px-4 py-2.5">{i.label}</td>
+              <td className="px-4 py-2.5 tabular-nums">{i.value === null ? "unknown" : String(i.value)}</td>
+              <td className="px-4 py-2.5 tabular-nums">{i.used ?? "-"}</td>
+              <td className="px-4 py-2.5 tabular-nums text-muted-foreground">
                 {i.direction === "raises" ? "raises" : i.direction === "lowers" ? "lowers" : "no effect"}
                 {i.term && i.direction !== "none" ? ` (${i.term})` : ""}
               </td>
@@ -584,12 +581,16 @@ function RuleLine({ rule }: { rule: RuleApplied }) {
 function LineRow({ line, industry }: { line: TriageLine; industry: string | null }) {
   const p = line.profitability;
   return (
-    <tr id={`line-${line.line}`} className="scroll-mt-20 border-b align-top last:border-b-0">
-      <td className="py-2 pr-3">{line.label}</td>
-      <td className="py-2 pr-3 whitespace-nowrap">
+    // A line the rules made Adverse or Caution is itself the exception: its row is tinted.
+    <tr
+      id={`line-${line.line}`}
+      className={cn("scroll-mt-20 border-b border-subtle align-top last:border-b-0", rowTint(TIER_MARK[line.tier]))}
+    >
+      <td className="px-4 py-2.5">{line.label}</td>
+      <td className="px-4 py-2.5 whitespace-nowrap">
         <TierWords tier={line.tier} />
       </td>
-      <td className="py-2 pr-3">
+      <td className="px-4 py-2.5">
         {line.rules.length === 0 ? (
           <span className="text-faint">No rule applied to this line</span>
         ) : (
@@ -600,7 +601,7 @@ function LineRow({ line, industry }: { line: TriageLine; industry: string | null
           </ul>
         )}
       </td>
-      <td className="min-w-44 py-2">
+      <td className="px-4 py-2.5 min-w-44">
         {p.tier ? (
           <span>
             Tier {p.tier}
@@ -672,12 +673,11 @@ function EnterValue({ submission, item, can }: { submission: SubmissionDetail; i
   );
 }
 
-function Section({ title, children, id }: { title: string; children: ReactNode; id?: string }) {
+function Section({ title, children, id, meta }: { title: string; children: ReactNode; id?: string; meta?: ReactNode }) {
   return (
-    <section id={id} className="scroll-mt-20 space-y-2">
-      <h3 className="text-sm text-muted-foreground">{title}</h3>
+    <SectionCard id={id} title={title} meta={meta} level={3}>
       {children}
-    </section>
+    </SectionCard>
   );
 }
 
@@ -718,21 +718,21 @@ export function TriagePanel(props: PanelProps) {
 
   return (
     <div className="space-y-6">
-      <header className="space-y-3">
-        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2">
-          <ScoreWords state={score.state} value={score.value} className="text-3xl tracking-tight" />
-          <TierWords tier={score.tier} className="text-lg" />
-          <span className="text-muted-foreground">
-            {score.state === "scored" ? "scored" : "triaged"} under appetite guide v{t.appetite_version} and score
-            settings v{t.settings_version}
-            {t.playbook_version !== null && `, playbook v${t.playbook_version}`}
-            {t.likelihood?.model?.evaluated && `, likelihood model v${t.likelihood.model.number}`}
-            {(!t.appetite_is_current || !t.settings_is_current) && (
-              <span className="text-faint"> (newer versions are approved: re-score to use them)</span>
-            )}
-          </span>
+      <Card>
+      <header className="space-y-3 p-4">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <p className="type-label w-full">Score</p>
+          <ScoreWords state={score.state} value={score.value} className="type-metric" />
+          <TierWords tier={score.tier} />
           <ScoreFeedback scoreId={score.id} given={t.my_feedback} />
         </div>
+        <p className="type-meta">
+          {score.state === "scored" ? "scored" : "triaged"} under appetite guide v{t.appetite_version} and score
+          settings v{t.settings_version}
+          {t.playbook_version !== null && `, playbook v${t.playbook_version}`}
+          {t.likelihood?.model?.evaluated && `, likelihood model v${t.likelihood.model.number}`}
+          {(!t.appetite_is_current || !t.settings_is_current) && " (newer versions are approved: re-score to use them)"}
+        </p>
         {score.state === "decline_suggested" && (
           <p className="text-muted-foreground">
             Every requested line is Adverse for this class, or a rule suggests declining the submission. Nothing is
@@ -754,6 +754,7 @@ export function TriagePanel(props: PanelProps) {
         )}
         <Decisions {...props} />
       </header>
+      </Card>
 
       {/* Stacked, so the reasons get the page's width (Step 3b: side by side, "Why" was a
           column a few words wide). */}
@@ -769,14 +770,14 @@ export function TriagePanel(props: PanelProps) {
               <span className="text-foreground">unknown: {firstLower(t.industry_missing ?? "")}</span>
             )}
           </p>
-          <div className="overflow-x-auto">
+          <CardBleed>
             <table className="w-full text-left">
-              <thead className="text-xs text-faint">
+              <thead>
                 <tr className="border-b">
-                  <th className="py-1.5 pr-3 font-normal">Line</th>
-                  <th className="py-1.5 pr-3 font-normal">Tier</th>
-                  <th className="w-1/2 py-1.5 pr-3 font-normal">Why</th>
-                  <th className="py-1.5 font-normal">
+                  <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">Line</th>
+                  <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">Tier</th>
+                  <th className="border-b border-border bg-muted px-4 py-2 text-left type-label w-1/2">Why</th>
+                  <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">
                     Profitability
                     {t.profitability_synthetic && <span className="ml-1">(synthetic table)</span>}
                   </th>
@@ -788,7 +789,7 @@ export function TriagePanel(props: PanelProps) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </CardBleed>
           <DroppedLines {...props} triage={t} />
           <PlaybookFlags flags={t.playbook_flags} version={t.playbook_version} />
           {t.submission_rules.length > 0 && (
@@ -818,8 +819,10 @@ export function TriagePanel(props: PanelProps) {
 
         <Section title="Likelihood to bind" id="likelihood">
           {t.likelihood ? (
-            <div className="max-w-prose space-y-2">
-              <p className="text-lg">{t.likelihood.level_words}</p>
+            // A two-up row: the words (2) beside the records table (3), stacked when narrow.
+            <div className="flex flex-wrap items-start gap-6">
+            <div className="measure min-w-0 flex-[2_1_300px] space-y-2">
+              <p className="type-metric">{t.likelihood.level_words}</p>
               <p>{t.likelihood.words}</p>
               <p className="text-xs text-faint">
                 Quotes from {formatDate(t.likelihood.since)} to {formatDate(t.likelihood.until)}, from recorded
@@ -837,8 +840,9 @@ export function TriagePanel(props: PanelProps) {
                 </span>
               </p>
               {t.likelihood.model && <ModelInputs model={t.likelihood.model} />}
+            </div>
               {t.likelihood.records.length > 0 && (
-                <div className="space-y-1 pt-2">
+                <div className="min-w-0 flex-[3_1_420px] space-y-1">
                   <p className="text-xs text-faint">
                     Hit ratio by broker, office and industry type.{" "}
                     {t.likelihood.model?.evaluated
@@ -886,7 +890,7 @@ export function TriagePanel(props: PanelProps) {
                 <span className="text-faint">left out: {f.left_out_because}</span>
               ) : (
                 <>
-                  <span className="tabular-nums">{wholeScore(f.value)}</span>
+                  <span className="type-value">{wholeScore(f.value)}</span>
                   <span className="text-muted-foreground tabular-nums">
                     {" "}
                     (weight {wholeScore(f.weight)}
@@ -910,7 +914,7 @@ export function TriagePanel(props: PanelProps) {
         <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
           How the score is worked out (score settings v{t.settings_version})
         </summary>
-        <div className="mt-2 max-w-prose space-y-2">
+        <div className="mt-2 measure space-y-2">
           {t.how_worked_out.map((sentence, index) => (
             <p key={index}>{sentence}</p>
           ))}
@@ -958,7 +962,7 @@ function ScoreCard({ submission: s }: PanelProps) {
         {t?.score && (
           <>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <ScoreWords state={t.score.state} value={t.score.value} className="text-2xl tracking-tight" />
+              <ScoreWords state={t.score.state} value={t.score.value} className="type-metric" />
               <TierWords tier={t.score.tier} />
               <ScoreFeedback scoreId={t.score.id} given={t.my_feedback} />
             </div>

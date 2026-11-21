@@ -32,7 +32,6 @@ def _me(db: DbSession, user: User) -> Me:
         organisation=organisation,
         permissions=[p.value for p in permissions_for(user.role_keys)],
         theme=user.theme,
-        palette=user.palette,
     )
 
 
@@ -72,12 +71,9 @@ def me(db: DbSession, user: CurrentUser) -> Me:
 
 @router.patch("/me")
 def update_me(body: MeUpdate, db: DbSession, user: CurrentUser) -> Me:
-    """Change your own display settings: light, dark or match the device, and the palette.
-    A preference about how screens look, not a change to any record, so it is not in the
-    activity log."""
+    """Change your own display setting: light, dark or match the device. A preference about
+    how screens look, not a change to any record, so it is not in the activity log."""
     if body.theme is not None:
         user.theme = body.theme
-    if body.palette is not None:
-        user.palette = body.palette
     db.commit()
     return _me(db, user)

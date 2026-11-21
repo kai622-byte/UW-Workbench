@@ -9,7 +9,7 @@ from decimal import Decimal
 from sqlalchemy import Boolean, Date, ForeignKey, Numeric, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.enums import AuthorityKind, Line, Palette, RoleKey, Theme
+from app.enums import AuthorityKind, Line, RoleKey, Theme
 from app.models.base import Base, IdMixin, TenantMixin, TimestampMixin, text_enum
 
 
@@ -62,13 +62,6 @@ class User(Base, IdMixin, TenantMixin, TimestampMixin):
     # Light, dark or whatever the device is set to; follows the person to any device.
     theme: Mapped[Theme] = mapped_column(
         text_enum(Theme, "theme"), default=Theme.DEVICE, server_default=Theme.DEVICE.value
-    )
-    # Ciel (the default, the owner, 20 November 2026) or monochrome (DP19); follows the
-    # person to any device, like the theme.
-    palette: Mapped[Palette] = mapped_column(
-        text_enum(Palette, "palette"),
-        default=Palette.CIEL,
-        server_default=Palette.CIEL.value,
     )
 
     # Read-only: grant a role by adding a UserRole row, which carries the organisation.

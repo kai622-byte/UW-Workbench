@@ -97,7 +97,7 @@ export function TargetsPanel() {
   return (
     <div className="space-y-4">
       <div>
-        <h2 className="text-lg">Portfolio targets</h2>
+        <h2 className="type-section-header">Portfolio targets</h2>
         <p className="text-muted-foreground">
           How many submissions, and how many bound policies, to aim for in a year by line, industry type or
           governing state. The portfolio&apos;s{" "}

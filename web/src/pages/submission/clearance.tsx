@@ -13,7 +13,7 @@ import { StageBadge } from "@/components/StageBadge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Marked, Notice, Working } from "@/components/ui/marks";
+import { Marked, Notice, rowTint, Working } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
   api,
@@ -24,6 +24,7 @@ import {
   type SubmissionDetail,
 } from "@/lib/api";
 import { formatDate, formatDateTime, formatNumber, formatValue, label, plural } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 import { InsuredTopic } from "./file";
 import { offered, type OverviewCard, type PanelProps, type Topic } from "./shared";
@@ -214,9 +215,10 @@ function Flag({ item, canResolve, onResolved, clearedAt }: {
   const foundLate =
     open && clearedAt != null && new Date(item.raised_at).getTime() > new Date(clearedAt).getTime();
   return (
-    <li className="space-y-3 border-t pt-3 first:border-t-0 first:pt-0">
+    // An open flag is itself the exception: it carries the refer tint.
+    <li className={cn("space-y-3 border-t border-subtle pt-3 first:border-t-0 first:pt-0", open && cn(rowTint("waiting"), "rounded-md p-3 first:pt-3"))}>
       {open ? <Marked kind="waiting">{item.why}</Marked> : <p className="text-muted-foreground">{item.why}</p>}
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,280px),1fr))] gap-4">
         <div>
           <p className="mb-1 text-xs text-faint">This submission</p>
           <Brief submission={item.submission} link={false} />
@@ -384,26 +386,26 @@ function Comparison({ comparison, types }: { comparison: RenewalComparison; type
     <div className="overflow-x-auto">
       <table className="w-full text-sm" aria-label="Earlier values beside the new ones">
         <thead>
-          <tr className="border-b text-left text-xs text-faint">
-            <th className="py-2 pr-4">Value</th>
-            <th className="py-2 pr-4">Last term</th>
-            <th className="py-2 pr-4">This submission</th>
-            <th className="py-2" />
+          <tr className="text-left">
+            <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">Value</th>
+            <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">Last term</th>
+            <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">This submission</th>
+            <th className="border-b border-border bg-muted px-4 py-2 text-left type-label" />
           </tr>
         </thead>
         <tbody>
           {comparison.values.map((v) => (
-            <tr key={v.field} className="border-b align-top last:border-b-0">
-              <td className="py-2 pr-4 text-muted-foreground">{v.label}</td>
-              <td className="py-2 pr-4">
+            <tr key={v.field} className="border-b border-subtle align-top last:border-b-0">
+              <td className="px-4 py-2.5 text-muted-foreground">{v.label}</td>
+              <td className="px-4 py-2.5">
                 <span className={v.earlier === null ? "text-faint" : undefined}>{shown(v.earlier, types[v.field])}</span>
                 {v.earlier_source && <span className="block text-xs text-faint">{v.earlier_source}</span>}
               </td>
-              <td className="py-2 pr-4">
+              <td className="px-4 py-2.5">
                 <span className={v.now === null ? "text-faint" : undefined}>{shown(v.now, types[v.field])}</span>
                 {v.now_source && <span className="block text-xs text-faint">{v.now_source}</span>}
               </td>
-              <td className="py-2 whitespace-nowrap">
+              <td className="px-4 py-2.5 whitespace-nowrap">
                 {v.differs && <Marked kind="waiting">Changed</Marked>}
               </td>
             </tr>

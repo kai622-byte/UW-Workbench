@@ -38,7 +38,16 @@ import {
 import { api, type ViewScreen } from "@/lib/api";
 import type { useUrlState } from "@/lib/url-state";
 
-export const dataTableFeatures = tableFeatures({ rowSortingFeature, columnVisibilityFeature });
+/** What a column may say about itself: `numeric` right-aligns it, in the value role. */
+export interface DataColumnMeta {
+  numeric?: boolean;
+}
+
+export const dataTableFeatures = tableFeatures({
+  rowSortingFeature,
+  columnVisibilityFeature,
+  columnMeta: {} as DataColumnMeta,
+});
 type Features = typeof dataTableFeatures;
 export type DataTableInstance<Row extends RowData> = ReactTable<Features, Row>;
 
@@ -92,6 +101,7 @@ export function DataTable<Row extends RowData>({
   label,
   error,
   empty,
+  rowClassName,
 }: {
   table: DataTableInstance<Row>;
   /** What the table lists, for screen readers. */
@@ -99,10 +109,15 @@ export function DataTable<Row extends RowData>({
   error?: string | null;
   /** Shown when there are no rows. */
   empty?: ReactNode;
+  /**
+   * A class for a row, from the row's own data: `rowTint(kind)` for a row that is itself
+   * the exception (a failed email, a flag that waits). Queue rows stay untinted.
+   */
+  rowClassName?: (row: Row) => string | undefined;
 }) {
   const rows = table.getRowModel().rows;
   return (
-    <div className="rounded-lg border bg-card">
+    <div className="overflow-hidden rounded-lg border bg-card">
       <Table aria-label={label}>
         <TableHeader>
           {table.getHeaderGroups().map((group) => (
@@ -114,6 +129,7 @@ export function DataTable<Row extends RowData>({
                 return (
                   <TableHead
                     key={header.id}
+                    className={header.column.columnDef.meta?.numeric ? "text-right" : undefined}
                     aria-sort={
                       sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : undefined
                     }
@@ -122,7 +138,7 @@ export function DataTable<Row extends RowData>({
                       <button
                         type="button"
                         onClick={header.column.getToggleSortingHandler()}
-                        className="-mx-1 inline-flex items-center gap-1 rounded px-1 py-0.5 hover:text-foreground"
+                        className="-mx-1 inline-flex items-center gap-1 rounded px-1 type-label hover:text-foreground"
                       >
                         <table.FlexRender header={header} />
                         <Icon
@@ -141,9 +157,12 @@ export function DataTable<Row extends RowData>({
         </TableHeader>
         <TableBody>
           {rows.map((row) => (
-            <TableRow key={row.id}>
+            <TableRow key={row.id} className={rowClassName?.(row.original)}>
               {row.getVisibleCells().map((cell) => (
-                <TableCell key={cell.id}>
+                <TableCell
+                  key={cell.id}
+                  className={cell.column.columnDef.meta?.numeric ? "text-right whitespace-nowrap type-value" : undefined}
+                >
                   <table.FlexRender cell={cell} />
                 </TableCell>
               ))}
@@ -168,7 +187,7 @@ export function ColumnChooser<Row extends RowData>({ table }: { table: DataTable
   const columns = table.getAllLeafColumns().filter((column) => column.getCanHide());
   return (
     <details className="relative">
-      <summary className="inline-flex h-8 cursor-pointer list-none items-center gap-2 rounded-md border bg-card px-3 text-xs hover:bg-accent">
+      <summary className="inline-flex h-8 cursor-pointer list-none items-center gap-2 rounded-md border bg-card px-3 text-xs font-medium text-foreground hover:bg-accent">
         <Columns3 aria-hidden className="size-4" />
         Columns
       </summary>
@@ -183,7 +202,7 @@ export function ColumnChooser<Row extends RowData>({ table }: { table: DataTable
                 type="checkbox"
                 checked={column.getIsVisible()}
                 onChange={column.getToggleVisibilityHandler()}
-                className="accent-foreground"
+                className="size-4"
               />
               {name}
             </label>
@@ -348,7 +367,7 @@ export function Pager({
   const first = (page - 1) * pageSize + 1;
   const last = Math.min(total, page * pageSize);
   return (
-    <nav aria-label="Pages" className="flex items-center justify-end gap-2 text-muted-foreground">
+    <nav aria-label="Pages" className="flex items-center justify-end gap-2 type-meta">
       <span className="tabular-nums">
         {first} to {last} of {total}
       </span>

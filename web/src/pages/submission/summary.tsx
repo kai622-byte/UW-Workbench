@@ -226,7 +226,9 @@ function SummaryCard({ submission: s, can }: PanelProps) {
               </Notice>
             )}
             <WrittenByAI model={summary.model} writtenAt={summary.written_at}>
-              <SummaryBody sections={sections} submissionId={s.id} />
+              <div className="measure">
+                <SummaryBody sections={sections} submissionId={s.id} />
+              </div>
             </WrittenByAI>
             <p className="text-xs text-faint">
               {data.requested_by ? `Asked for by ${data.requested_by}.` : "Written on entering review."} Each

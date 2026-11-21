@@ -54,7 +54,7 @@ export function FeedbackPanel({ page = false }: { page?: boolean }) {
   return (
     <div className="space-y-3">
       <div>
-        {page ? <h1 className="text-xl tracking-tight">Feedback</h1> : <h2 className="text-lg">Feedback</h2>}
+        {page ? <h1 className="type-page-title">Feedback</h1> : <h2 className="type-section-header">Feedback</h2>}
         <p className="text-muted-foreground">
           What people said about scores, summaries and outside findings. It changes nothing by
           itself.

@@ -89,7 +89,7 @@ export function VersionSummary({
   return (
     <div className="space-y-3 rounded-lg border p-4">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <p className="text-base">{versionName(version)}</p>
+        <p className="type-section-header">{versionName(version)}</p>
         <Tag kind={STATUS_MARK[version.status]}>{STATUS_WORDS[version.status]}</Tag>
         {based && (
           <span className="text-muted-foreground">
@@ -221,7 +221,7 @@ export function Notes({ version, canEdit }: { version: VersionDetail; canEdit: b
   });
   return (
     <div className="space-y-2">
-      <h3>Notes that need a person</h3>
+      <h3 className="text-sm font-semibold text-foreground">Notes that need a person</h3>
       <ul className="space-y-2">
         {notes.data?.map((note) => (
           <li key={note.id} className="flex flex-wrap items-start gap-2 rounded-md border p-3">

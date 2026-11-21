@@ -3,19 +3,21 @@ import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 /*
- * The only place the four mark colours are drawn (src/design-rules.test.ts checks it).
- * Colour means "look here". It appears only on a small icon, each kind with its own
- * shape, and always with words beside it, so colour is never the only signal:
+ * The only place the exception signals are drawn (src/design-rules.test.ts checks it):
+ * the chip colours, the row tints and the out-of-guideline ink. Each kind has its own
+ * stroked icon shape and always words beside it, so colour is
+ * never the only signal (the owner, 20 November 2026):
  *
- *   waiting   ochre filled dot          waits on the reader
- *   progress  ultramarine ring          in progress
- *   held      burnt sienna diamond      held: cannot go on until something changes
- *   failed    vermilion triangle        failed
- *   done      dark tick, no colour      good news stays grey
+ *   done      pass       check
+ *   waiting   refer      triangle with !        waits on the reader
+ *   failed    fail       octagon with x
+ *   held      fail       octagon with x         the words say what is held
+ *   progress  no signal  ring in the link ink  (activity, not a status)
  *
- * A notice that waits on the reader, is held or failed also sits on a pale wash of its
- * mark's pigment with a rule of the full pigment at its left edge (the owner's call,
- * 2026-11-17, Step 3b). The words stay in the text colours.
+ * One signal mode (the owner, 21 November 2026): pass is the green chip, refer an
+ * outlined amber tint, fail a solid block. Exception tints, behind a row or a notice,
+ * are warm: cream for refer, pale pink for held and failed; a notice's rule and icon
+ * carry its signal's ink. Its words stay in the text inks.
  */
 export type MarkKind = "waiting" | "progress" | "held" | "failed" | "done";
 
@@ -30,41 +32,48 @@ export const MARK_MEANING: Record<MarkKind, string> = {
   done: "Done",
 };
 
-export function MarkIcon({ kind, className }: { kind: MarkKind; className?: string }) {
+const CHECK = "M3 8.5l3 3 7-7";
+const TRIANGLE = "M8 2.5L14 13H2z M8 6.5v3 M8 11.2v.3";
+const OCTAGON = "M5.5 1.5h5l4 4v5l-4 4h-5l-4-4v-5z M5.5 5.5l5 5 M10.5 5.5l-5 5";
+
+/** The ink of a mark standing on its own (not inside a chip). */
+const INK: Record<MarkKind, string> = {
+  done: "text-chip-pass-fg",
+  waiting: "text-chip-refer-fg",
+  // The fail ink (the out-of-guideline ink), readable on the panel and the tint.
+  failed: "text-hot",
+  held: "text-hot",
+  progress: "text-link",
+};
+
+function Shape({ kind }: { kind: MarkKind }) {
+  if (kind === "progress") return <circle cx="8" cy="8" r="5.5" />;
+  return <path d={kind === "done" ? CHECK : kind === "waiting" ? TRIANGLE : OCTAGON} />;
+}
+
+export function MarkIcon({
+  kind,
+  className,
+  inherit = false,
+}: {
+  kind: MarkKind;
+  className?: string;
+  /** Take the colour of the text around it (inside a chip). */
+  inherit?: boolean;
+}) {
   return (
     <svg
       aria-hidden
       data-mark={kind}
-      viewBox="0 0 12 12"
-      className={cn("inline-block size-3.5 shrink-0", className)}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={cn("inline-block size-3.5 shrink-0", !inherit && INK[kind], className)}
     >
-      {kind === "waiting" && <circle cx="6" cy="6" r="4" className="fill-mark-ochre" />}
-      {kind === "progress" && (
-        <circle
-          cx="6"
-          cy="6"
-          r="3.6"
-          fill="none"
-          strokeWidth="1.8"
-          className="stroke-mark-ultramarine"
-        />
-      )}
-      {kind === "held" && (
-        <polygon points="6,1.2 10.8,6 6,10.8 1.2,6" className="fill-mark-sienna" />
-      )}
-      {kind === "failed" && (
-        <polygon points="6,1 11.2,10.6 0.8,10.6" className="fill-mark-vermilion" />
-      )}
-      {kind === "done" && (
-        <path
-          d="M2.2 6.4 4.9 9 9.8 3.2"
-          fill="none"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="stroke-foreground"
-        />
-      )}
+      <Shape kind={kind} />
     </svg>
   );
 }
@@ -84,7 +93,19 @@ export function Marked({
   );
 }
 
-/** A short label with a thin border: a stage, a line, a document type, a status. */
+/** The chip of each kind: its fill, ink and edge. */
+const CHIP: Record<MarkKind, string> = {
+  done: "border-transparent bg-chip-pass-bg text-chip-pass-fg font-chip-pass",
+  waiting: "border-chip-refer-border bg-chip-refer-bg text-chip-refer-fg font-semibold",
+  failed: "border-transparent bg-chip-fail-bg text-chip-fail-fg font-semibold",
+  held: "border-transparent bg-chip-fail-bg text-chip-fail-fg font-semibold",
+  progress: "border-border bg-card text-muted-foreground font-semibold",
+};
+
+/**
+ * A short label. With a kind, a status chip: the signal's fill, its icon and the word.
+ * Without one, a neutral outlined label: a stage, a line, a document type.
+ */
 export function Tag({
   kind,
   children,
@@ -94,34 +115,51 @@ export function Tag({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-sm border px-1.5 py-0.5 text-xs whitespace-nowrap text-muted-foreground",
+        "inline-flex items-center gap-1 border text-xs whitespace-nowrap",
+        kind
+          ? cn("rounded-chip py-px pr-2 pl-1.5", CHIP[kind])
+          : "rounded-chip px-1.5 py-px font-medium text-muted-foreground",
         className,
       )}
       {...props}
     >
-      {kind && <MarkIcon kind={kind} className="size-3" />}
+      {kind && <MarkIcon kind={kind} inherit={kind !== "progress"} className="size-3" />}
       {children}
     </span>
   );
 }
 
-/** The wash and edge rule behind a notice, by kind; in progress and done have none. */
-const WASH: Record<MarkKind, string> = {
-  waiting: "border-l-2 border-mark-ochre bg-mark-ochre-wash",
-  held: "border-l-2 border-mark-sienna bg-mark-sienna-wash",
-  failed: "border-l-2 border-mark-vermilion bg-mark-vermilion-wash",
+/** The tint behind a table row that is itself the exception; none for other kinds. */
+const ROW: Record<MarkKind, string> = {
+  waiting: "bg-row-refer hover:bg-row-refer",
+  failed: "bg-row-fail hover:bg-row-fail",
+  held: "bg-row-fail hover:bg-row-fail",
   progress: "",
   done: "",
 };
 
-/** The wash for a kind, with its padding, for anything that should read as a notice. */
+/** The row tint for a kind, for a table row that is itself the exception. */
+export function rowTint(kind: MarkKind | null | undefined): string {
+  return kind ? ROW[kind] : "";
+}
+
+/** The tint and left rule behind a notice, by kind; in progress and done have none. */
+const WASH: Record<MarkKind, string> = {
+  waiting: "border-l-2 border-chip-refer-fg bg-row-refer",
+  held: "border-l-2 border-hot bg-row-fail",
+  failed: "border-l-2 border-hot bg-row-fail",
+  progress: "",
+  done: "",
+};
+
+/** The tint for a kind, with its padding, for anything that should read as a notice. */
 export function washFor(kind: MarkKind): string {
-  return WASH[kind] ? cn(WASH[kind], "rounded-r-sm px-2.5 py-1.5") : "";
+  return WASH[kind] ? cn(WASH[kind], "rounded-r-md px-3 py-2 text-body") : "";
 }
 
 /**
  * A line of text that needs noticing: an error, a hold, something waiting. `plain`
- * leaves out the wash, for a notice inside a row or a field that is itself the notice.
+ * leaves out the tint, for a notice inside a row or a field that is itself the notice.
  */
 export function Notice({
   kind,
@@ -161,7 +199,50 @@ export function NoticeList({
   );
 }
 
-/** Work in progress: three ultramarine dots rising in turn, beside the words. */
+/**
+ * A count of things that wait on the reader (a menu item, a queue tab): the refer ink,
+ * 12px/600, with the small triangle. Nothing is drawn for zero.
+ */
+export function WaitingCount({ count, className, ...props }: { count: number } & ComponentProps<"span">) {
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 text-xs font-semibold whitespace-nowrap text-chip-refer-fg tabular-nums",
+        className,
+      )}
+      {...props}
+    >
+      <MarkIcon kind="waiting" inherit className="size-[11px]" />
+      {count}
+    </span>
+  );
+}
+
+/**
+ * A figure that a fired rule or a finding points at, as the API reports it: the triangle
+ * and the figure in the out-of-guideline ink, bold and tabular. The web app adds no
+ * judgement of its own: a caller passes `hot` only from what the API said.
+ */
+export function HotNumber({
+  hot = true,
+  children,
+  className,
+  ...props
+}: { hot?: boolean; children: ReactNode } & ComponentProps<"span">) {
+  if (!hot) return <span className={cn("tabular-nums", className)} {...props}>{children}</span>;
+  return (
+    <span
+      data-hot
+      className={cn("inline-flex items-center gap-1 font-bold whitespace-nowrap text-hot tabular-nums", className)}
+      {...props}
+    >
+      <MarkIcon kind="waiting" inherit className="size-3" />
+      {children}
+    </span>
+  );
+}
+
+/** Work in progress: three dots in the link ink rising in turn, beside the words. */
 export function Working({ children, className }: { children?: ReactNode; className?: string }) {
   return (
     <span className={cn("inline-flex items-center gap-2", className)}>
@@ -170,7 +251,7 @@ export function Working({ children, className }: { children?: ReactNode; classNa
           <span
             key={delay}
             data-mark="progress"
-            className="size-1 rounded-full bg-mark-ultramarine animate-rise"
+            className="size-1 rounded-full bg-link animate-rise"
             style={{ animationDelay: `${delay}ms` }}
           />
         ))}

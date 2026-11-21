@@ -3,7 +3,8 @@ import type { Delivery, EmailStatus, ExtractionRun, Finding, VersionStatus } fro
 
 /*
  * Which mark goes beside a status the API reports. Only the choice of mark lives here;
- * the words always come from the API or the screen, and the colours from the marks.
+ * the words always come from the API or the screen, and the signal colours, icons and
+ * row tints from the marks (waiting is refer, failed and held are fail, done is pass).
  */
 
 export const EMAIL_STATUS_MARK: Record<EmailStatus, MarkKind | null> = {
@@ -57,13 +58,15 @@ export function runMark(run: Pick<ExtractionRun, "status">): MarkKind {
 }
 
 /**
- * A tier (`m2c-triage`, docs/screens.md): Adverse is held (the sienna diamond), Caution
- * waits on the reader (the ochre dot), Attractive and Note carry no mark.
+ * A tier (`m2c-triage`, docs/screens.md), drawn as a chip: Adverse is held (the fail
+ * signal, the octagon), Caution waits on the reader (the refer signal, the triangle),
+ * Attractive is pass (the green chip and check), Note is a
+ * neutral chip.
  */
 export const TIER_MARK: Record<string, MarkKind | null> = {
   adverse: "held",
   caution: "waiting",
-  attractive: null,
+  attractive: "done",
   note: null,
   none: null,
 };

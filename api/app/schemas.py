@@ -53,7 +53,6 @@ from app.enums import (
     OutcomeSource,
     OutsideSource,
     OutsideStatus,
-    Palette,
     PassageDisposition,
     PassageKind,
     QueueTab,
@@ -120,14 +119,12 @@ class Me(UserOut):
     organisation: OrganisationOut
     permissions: list[str]
     theme: Theme
-    palette: Palette
 
 
 class MeUpdate(BaseModel):
     """What a person may change about their own account; leave out what stays."""
 
     theme: Theme | None = None
-    palette: Palette | None = None
 
 
 class DevUser(Out):

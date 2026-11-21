@@ -131,7 +131,7 @@ export function RuleForm({
       aria-label={rule ? `Edit the rule ${rule.name}` : "Add a rule"}
       className="space-y-3 rounded-lg border p-4 animate-enter"
     >
-      <p className="text-base">{rule ? `Edit “${rule.name}”` : "Add a rule"}</p>
+      <p className="type-section-header">{rule ? `Edit “${rule.name}”` : "Add a rule"}</p>
       <div className="flex flex-wrap items-end gap-3">
         <Labelled text="Name">
           <Input aria-label="Name" value={name} onChange={(e) => setName(e.target.value)} />
