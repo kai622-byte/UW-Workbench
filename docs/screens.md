@@ -38,18 +38,20 @@ The configuration owner's entry is named from that role's title. "Approvals" sho
 Queue
 [Arriving 12] [To work 31] [In review 9] [Waiting on broker 4] [Ready for rating 6] [Quoted 5] [Bound 3] [Closed 48]   contract
 
-[ Search insured… ]  [Line ▾] [Industry type ▾] [Tier ▾] [Assigned to ▾] [Renewal ▾]   [Views ▾] [Columns ▾] [Export]   contract
+[ Search insured… ]  [Line ▾] [Tier ▾] [More filters 2]   [Views ▾] [Columns ▾] [Export]   contract
+  More filters: [Industry type ▾] [Score ▾] [Renewal ▾] [Broker ▾] [Office ▾] [SIC code] [Assigned to ▾]
 
- Score  Tier          Insured                 Lines              Industry type        Broker · producer      Effective   In stage   Assigned to
- ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- 82     Attractive    Larchmere Hotels LLC    GL · Excess · +2   Hospitality          Aldergate · A. Mbeki   01 Jan      2 d        H. Varga       m2c
- 61     (◆ Adverse)   Ironvale HVAC Inc.      GL · Auto          HVAC                 Birchline · K. Eklund  15 Dec      5 h        —
- —      (● Needs information: SIC code)  Mossbank Rentals Co.   Property              —                      01 Feb      1 d        —
- —      (◆ Decline suggested)            Redfern Alarm Co.      Auto · Excess         …
+ Score            Tier          Insured                 Broker            Lines                 Industry type   SIC code  Effective  Stage
+ ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ 82               Attractive    Larchmere Hotels LLC    Aldergate Ri…     General liability +2  Hospitality     7011      01 Jan     Triaged     m2c
+ 61               (◆ Adverse)   Ironvale HVAC Inc.      Birchline Ins…    General liability +1  HVAC            1711      15 Dec     Triaged
+ (● Needs info)   No tier       Mossbank Rentals Co.    Aldergate Ri…     Property              unknown         unknown   01 Feb     Triaged
+ (◆ Decline suggested)  …
 ```
 
 - Hovering on a score shows its reasons in two short lists (appetite and book fit; likelihood to bind). m2c
 - Hovering on a cut-off list of lines shows all of them. contract
+- Each row is one line (the owner, 21 November 2026). The insured, broker and industry type are cut short to fit, with the whole value on hover; the reference is shown under the insured's name on hover, not as a second line. "Needs information" reads "Needs info" in the queue, with the full words on hover and for screen readers. Office, Assigned to and Time in stage are hidden at first and can be shown from Columns. Search, lines and tier are always in view; the other filters sit behind "More filters", which counts those in use.
 - "To work" is ordered by priority; every other tab by time in stage.
 - A renewal carries the word "Renewal" after the insured's name. m2a
 - Later: a board layout, tick-boxes for bulk actions, a menu on each row.

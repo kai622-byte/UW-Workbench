@@ -37,10 +37,17 @@ import {
 } from "@/components/ui/table";
 import { api, type ViewScreen } from "@/lib/api";
 import type { useUrlState } from "@/lib/url-state";
+import { cn } from "@/lib/utils";
 
 /** What a column may say about itself: `numeric` right-aligns it, in the value role. */
 export interface DataColumnMeta {
   numeric?: boolean;
+  /**
+   * Classes for the column's header and cells. A column whose cells truncate to one line
+   * takes `max-w-0` and a share of the width (`w-[24%]`), so it gives way before the
+   * table scrolls; its cell shows the whole value on hover.
+   */
+  className?: string;
 }
 
 export const dataTableFeatures = tableFeatures({
@@ -58,21 +65,29 @@ export function columnHelper<Row extends RowData>() {
 
 type UrlState = ReturnType<typeof useUrlState>;
 
-/** A table whose sort and hidden columns live in the address bar (`sort`, `order`, `hide`). */
+/** `hide` when every column shows, so a table with columns hidden by default can show all. */
+const NONE_HIDDEN = "none";
+
+/**
+ * A table whose sort and hidden columns live in the address bar (`sort`, `order`, `hide`).
+ * Columns in `defaultHidden` are hidden while the address says nothing about columns;
+ * they stay in the column chooser.
+ */
 export function useDataTable<Row extends RowData>(options: {
   columns: ColumnDef<Features, Row, unknown>[];
   data: Row[];
   url: UrlState;
   defaultSort: string;
+  defaultHidden?: string[];
 }): DataTableInstance<Row> {
   const { url } = options;
+  const defaultHidden = options.defaultHidden ?? [];
   const sort = url.get("sort") || options.defaultSort;
   const order = url.get("order") === "asc" ? "asc" : "desc";
   const sorting: SortingState = [{ id: sort, desc: order === "desc" }];
-  const hidden = url.get("hide");
-  const columnVisibility = Object.fromEntries(
-    hidden ? hidden.split(",").map((id) => [id, false]) : [],
-  );
+  const hide = url.get("hide");
+  const hidden = hide === NONE_HIDDEN ? [] : hide ? hide.split(",") : defaultHidden;
+  const columnVisibility = Object.fromEntries(hidden.map((id) => [id, false]));
   return useTable({
     features: dataTableFeatures,
     columns: options.columns,
@@ -91,7 +106,10 @@ export function useDataTable<Row extends RowData>(options: {
       const ids = Object.entries(next)
         .filter(([, visible]) => !visible)
         .map(([id]) => id);
-      url.update({ hide: ids.join(",") });
+      // The default needs no word in the address; showing everything does, when the
+      // default hides something.
+      const isDefault = ids.length === defaultHidden.length && ids.every((id) => defaultHidden.includes(id));
+      url.update({ hide: isDefault ? "" : ids.length === 0 ? NONE_HIDDEN : ids.join(",") });
     },
   });
 }
@@ -129,7 +147,10 @@ export function DataTable<Row extends RowData>({
                 return (
                   <TableHead
                     key={header.id}
-                    className={header.column.columnDef.meta?.numeric ? "text-right" : undefined}
+                    className={cn(
+                      header.column.columnDef.meta?.numeric && "text-right",
+                      header.column.columnDef.meta?.className,
+                    )}
                     aria-sort={
                       sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : undefined
                     }
@@ -161,7 +182,10 @@ export function DataTable<Row extends RowData>({
               {row.getVisibleCells().map((cell) => (
                 <TableCell
                   key={cell.id}
-                  className={cell.column.columnDef.meta?.numeric ? "text-right whitespace-nowrap type-value" : undefined}
+                  className={cn(
+                    cell.column.columnDef.meta?.numeric && "text-right whitespace-nowrap type-value",
+                    cell.column.columnDef.meta?.className,
+                  )}
                 >
                   <table.FlexRender cell={cell} />
                 </TableCell>

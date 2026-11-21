@@ -479,7 +479,7 @@ function DeliveryDetail({ row, onClose }: { row: DeliveryRow; onClose: () => voi
   return (
     <div role="region" aria-label={`Delivery ${row.external_id}`} className="space-y-3 rounded-lg border p-4 animate-enter">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-sm font-semibold text-foreground">
+        <h3 className="type-subheading">
           Delivery {row.external_id}
           <span className="text-muted-foreground">
             {" "}
@@ -511,7 +511,7 @@ function DeliveryDetail({ row, onClose }: { row: DeliveryRow; onClose: () => voi
         <p className="text-muted-foreground">The checks found nothing.</p>
       ) : (
         <div className="space-y-3">
-          <h4 className="text-sm font-semibold text-foreground">What the checks found</h4>
+          <h4 className="type-subheading">What the checks found</h4>
           {[...byDocument.entries()].map(([where, findings]) => (
             <div key={where} className="space-y-1">
               <p className="text-xs text-faint">{where}</p>

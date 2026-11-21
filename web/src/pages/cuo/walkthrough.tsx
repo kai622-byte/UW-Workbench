@@ -148,7 +148,7 @@ function StepView({
 
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
-          <h4 className="text-sm font-semibold text-foreground">As rules</h4>
+          <h4 className="type-subheading">As rules</h4>
           {editable && undecided.length > 1 && (
             <Button
               variant="outline"
@@ -209,7 +209,7 @@ function AsInTheFile({ step, kind }: { step: GuideStep; kind: Guide["kind"] }) {
     }
     return (
       <div className="space-y-1">
-        <h4 className="text-sm font-semibold text-foreground">{heading}</h4>
+        <h4 className="type-subheading">{heading}</h4>
         <div className="overflow-x-auto">
           <table aria-label="As in the file" className="text-left">
             <thead>
@@ -239,7 +239,7 @@ function AsInTheFile({ step, kind }: { step: GuideStep; kind: Guide["kind"] }) {
   }
   return (
     <div className="space-y-1">
-      <h4 className="text-sm font-semibold text-foreground">{heading}</h4>
+      <h4 className="type-subheading">{heading}</h4>
       <ul aria-label="As in the file" className="space-y-0.5">
         {step.passages.map((p) => (
           <li key={p.id} className={p.kind === "list_item" ? "pl-3" : undefined}>
@@ -475,7 +475,7 @@ function Removed({
   });
   return (
     <div className="space-y-2 border-t pt-3">
-      <h4 className="text-sm font-semibold text-foreground">No longer in the guide</h4>
+      <h4 className="type-subheading">No longer in the guide</h4>
       <ul className="space-y-2">
         {step.removed.map((rule) => (
           <li key={rule.rule_id} aria-label={`Removed: ${rule.name}`} className="flex flex-wrap items-start gap-2">

@@ -74,7 +74,7 @@ export function PremisesBuildings({
         {facts.isError && <Notice kind="failed">Could not load where the values came from: {facts.error.message}</Notice>}
         {p.buildings.map((b) => (
           <section key={b.id} aria-label={`Building ${b.number}`} className="space-y-2 border-t pt-3 first:border-t-0 first:pt-0">
-            <h3 className="flex flex-wrap items-baseline gap-2 text-sm font-semibold text-foreground">
+            <h3 className="flex flex-wrap items-baseline gap-2 type-subheading">
               Building {b.number}
               {b.description && <span className="text-muted-foreground">{b.description}</span>}
               <span className="ml-auto text-muted-foreground">

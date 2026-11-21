@@ -15,7 +15,9 @@ async function openInReview(page: Page, property: boolean) {
   await page.goto("/queue?tab=in_review");
   const rows = page.getByRole("table", { name: /Work queue/ }).locator("tbody tr");
   await expect(rows.first()).toBeVisible();
-  const wanted = property ? rows.filter({ hasText: "Property" }) : rows.filter({ hasNotText: "Property" });
+  // The Lines cell shows the first line and a count; its hover text names every line.
+  const lines = page.locator('[title*="Property"]');
+  const wanted = property ? rows.filter({ has: lines }) : rows.filter({ hasNot: lines });
   await expect(wanted.first()).toBeVisible();
   await wanted.first().getByRole("link").first().click();
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();

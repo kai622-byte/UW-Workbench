@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Search, X } from "lucide-react";
+import { Search, SlidersHorizontal, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router";
@@ -23,8 +23,9 @@ import { api, type QueueQuery, type QueueTab, type SubmissionListItem } from "@/
 import { useAuth } from "@/lib/auth";
 import { formatDate, formatDuration, label, plural } from "@/lib/format";
 import { useUrlState } from "@/lib/url-state";
+import { cn } from "@/lib/utils";
 
-import { ReasonLists, ScoreWords, TIER_WORDS, TierWords, wholeScore } from "./submission/triage";
+import { ReasonLists, ScoreWords, STATE_WORDS, TIER_WORDS, TierWords, wholeScore } from "./submission/triage";
 
 /** Filters a portfolio count brings with it (`m2g-portfolio`); shown in words, cleared
  * with the others. */
@@ -101,7 +102,8 @@ function ScoreCell({ row }: { row: SubmissionListItem }) {
         onBlur={() => setAt(null)}
         className="cursor-default rounded-sm"
       >
-        <ScoreWords state={row.score_state} value={row.score} className="max-w-24 type-value" />
+        {/* Short words in the column; the reasons panel, or the hover, gives the full ones. */}
+        <ScoreWords state={row.score_state} value={row.score} figure="type-value" short hint={!hasReasons} />
       </span>
       {hasReasons && (
         <span id={`reasons-${row.id}`} className="sr-only">
@@ -113,8 +115,9 @@ function ScoreCell({ row }: { row: SubmissionListItem }) {
           <div
             role="tooltip"
             style={{ top: at.top, left: at.left }}
-            className="pointer-events-none fixed z-50 w-96 rounded-md border bg-card p-3 text-xs animate-enter"
+            className="pointer-events-none fixed z-50 w-96 space-y-2 rounded-md border bg-card p-3 text-xs animate-enter"
           >
+            {row.score_state !== "scored" && <p className="type-value">{STATE_WORDS[row.score_state]}</p>}
             <ReasonLists reasons={row.reasons} />
           </div>,
           document.body,
@@ -145,27 +148,36 @@ const columns = helper.columns([
     id: "insured",
     header: "Insured",
     enableHiding: false,
+    // Each cut-short column keeps a readable floor; below it the table scrolls in its card.
+    meta: { className: "max-w-0 min-w-36 w-[36%]" },
+    // One line: the name cut short if it must be, the whole name and the reference under
+    // it on hover. Screen readers hear the reference after the link, whose name stays
+    // the insured's.
     cell: ({ row }) => (
-      <div className="min-w-40">
-        <Link to={`/submissions/${row.original.id}`} className="link">
+      <div
+        className="flex min-w-0 items-center gap-2 overflow-hidden"
+        title={`${row.original.insured.legal_name}\n${row.original.reference}`}
+      >
+        <Link to={`/submissions/${row.original.id}`} className="link min-w-0 truncate">
           {row.original.insured.legal_name}
         </Link>
-        {row.original.is_renewal && <Tag className="ml-2">Renewal</Tag>}
-        <div className="text-xs text-faint">{row.original.reference}</div>
+        <span className="sr-only">{row.original.reference}</span>
+        {row.original.is_renewal && <Tag className="shrink-0">Renewal</Tag>}
       </div>
     ),
   }),
   helper.accessor((row) => row.broker.name, {
     id: "broker",
     header: "Broker",
-    cell: ({ getValue }) => <div className="min-w-28 max-w-40">{getValue()}</div>,
+    meta: { className: "max-w-0 min-w-24 w-[17%]" },
+    cell: ({ getValue }) => <OneLine value={getValue()} />,
   }),
   helper.accessor((row) => row.office?.name ?? "", {
     id: "office",
     header: "Office",
     cell: ({ row }) =>
       row.original.office ? (
-        <div className="max-w-32">{row.original.office.name}</div>
+        <span className="whitespace-nowrap">{row.original.office.name}</span>
       ) : (
         <span className="text-faint">unknown</span>
       ),
@@ -179,20 +191,22 @@ const columns = helper.columns([
     id: "industry_type",
     header: "Industry type",
     enableSorting: false,
+    meta: { className: "max-w-0 min-w-24 w-[17%]" },
     cell: ({ row }) =>
       row.original.industry_type ? (
-        <div className="max-w-32">{row.original.industry_type.name}</div>
+        <OneLine value={row.original.industry_type.name} />
       ) : (
-        <span className="text-faint">
-          {row.original.industry_missing === "no_sic_code" ? "unknown: no SIC code" : "unknown"}
-        </span>
+        <OneLine
+          className="text-faint"
+          value={row.original.industry_missing === "no_sic_code" ? "unknown: no SIC code" : "unknown"}
+        />
       ),
   }),
   helper.accessor("sic_code", {
     header: "SIC code",
     cell: ({ getValue }) =>
       getValue() ? (
-        <span className="tabular-nums">{getValue()}</span>
+        <span className="whitespace-nowrap tabular-nums">{getValue()}</span>
       ) : (
         <span className="text-faint">unknown</span>
       ),
@@ -206,10 +220,10 @@ const columns = helper.columns([
   helper.accessor("stage", {
     header: "Stage",
     cell: ({ row }) => (
-      <div className="space-y-1">
+      <div className="flex items-center gap-2 whitespace-nowrap">
         <StageBadge stage={row.original.stage} label={row.original.stage_label} />
         {row.original.waiting_on_broker_since && (
-          <Marked kind="waiting" className="block text-xs text-muted-foreground">
+          <Marked kind="waiting" className="text-xs text-muted-foreground">
             Waiting on broker
           </Marked>
         )}
@@ -219,7 +233,9 @@ const columns = helper.columns([
   helper.accessor((row) => row.assigned_underwriter?.name ?? "", {
     id: "underwriter",
     header: "Assigned to",
-    cell: ({ getValue }) => getValue() || <span className="text-faint">Unassigned</span>,
+    cell: ({ getValue }) => (
+      <span className="whitespace-nowrap">{getValue() || <span className="text-faint">Unassigned</span>}</span>
+    ),
   }),
   helper.accessor("stage_entered_at", {
     id: "time_in_stage",
@@ -232,16 +248,28 @@ const columns = helper.columns([
   }),
 ]);
 
-/** The first two lines, and a count of the rest with every line on hover. */
+/** Columns the queue opens without; each is still in the column chooser. */
+const HIDDEN_BY_DEFAULT = ["office", "underwriter", "time_in_stage"];
+
+/** A value on one line, cut short if the column is narrow, the whole of it on hover. */
+function OneLine({ value, className }: { value: string; className?: string }) {
+  return (
+    <div className={cn("min-w-0 truncate", className)} title={value}>
+      {value}
+    </div>
+  );
+}
+
+/** The first line, and a count of the rest, on one line; every line on hover. */
 function Lines({ lines }: { lines: SubmissionListItem["lines"] }) {
-  const shown = lines.slice(0, 2);
+  const shown = lines.slice(0, 1);
   const more = lines.length - shown.length;
   return (
-    <div className="flex max-w-44 flex-wrap gap-1" title={lines.map(label).join(", ")}>
+    <div className="flex gap-1 whitespace-nowrap" title={lines.map(label).join(", ")}>
       {shown.map((line) => (
         <Tag key={line}>{label(line)}</Tag>
       ))}
-      {more > 0 && <Tag aria-label={`and ${lines.slice(2).map(label).join(", ")}`}>+{more}</Tag>}
+      {more > 0 && <Tag aria-label={`and ${lines.slice(1).map(label).join(", ")}`}>+{more}</Tag>}
     </div>
   );
 }
@@ -361,6 +389,8 @@ function BulkAssign({
   );
 }
 
+/** Filters behind "More filters": the button counts those in use. */
+const MORE_FILTER_KEYS = ["industry_type", "score_state", "renewal", "broker", "office", "sic", "underwriter"] as const;
 const FILTER_KEYS = [
   "line", "broker", "office", "sic", "underwriter", "q", "score_state", "tier", "industry_type",
   "renewal", ...PORTFOLIO_KEYS,
@@ -494,9 +524,20 @@ export function WorkQueuePage() {
     data: rows,
     url,
     defaultSort: defaultSortFor(tab),
+    defaultHidden: HIDDEN_BY_DEFAULT,
   });
 
   const filtered = FILTER_KEYS.some((key) => get(key));
+  const hiddenActive = MORE_FILTER_KEYS.filter((key) => get(key)).length;
+  const [moreOpen, setMoreOpen] = useState(false);
+  // An address that arrives with hidden filters in use (a portfolio count, a saved view,
+  // a shared link) opens the panel, so what is applied is in view, not only counted.
+  const hiddenValues = MORE_FILTER_KEYS.map((key) => get(key)).join("|");
+  const [seenValues, setSeenValues] = useState("");
+  if (hiddenValues !== seenValues) {
+    setSeenValues(hiddenValues);
+    if (hiddenActive > 0) setMoreOpen(true);
+  }
   const total = queue.data?.total;
   const canFilterMine = user?.roles.some((role) => role.key === "underwriter");
   const tabLabel =
@@ -597,6 +638,72 @@ export function WorkQueuePage() {
           ))}
         </NativeSelect>
         <NativeSelect
+          aria-label="Tier"
+          value={get("tier")}
+          onChange={(event) => filter({ tier: event.target.value })}
+        >
+          <option value="">Any tier</option>
+          {(["attractive", "caution", "adverse", "none"] as const).map((tier) => (
+            <option key={tier} value={tier}>
+              {TIER_WORDS[tier]}
+            </option>
+          ))}
+        </NativeSelect>
+        <Button
+          variant="outline"
+          size="sm"
+          aria-expanded={moreOpen}
+          aria-controls="more-filters"
+          onClick={() => setMoreOpen((open) => !open)}
+        >
+          <SlidersHorizontal aria-hidden />
+          More filters
+          {hiddenActive > 0 && (
+            <>
+              <span aria-hidden className="tabular-nums text-muted-foreground">
+                {hiddenActive}
+              </span>
+              <span className="sr-only">, {hiddenActive} in use</span>
+            </>
+          )}
+        </Button>
+        {filtered && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              clearTimeout(searchTimer.current);
+              setSearch("");
+              filter(Object.fromEntries(FILTER_KEYS.map((key) => [key, ""])));
+            }}
+          >
+            <X aria-hidden />
+            Clear filters
+          </Button>
+        )}
+        <span className="ml-auto inline-flex flex-wrap items-center gap-2">
+          <NativeSelect
+            aria-label="Layout"
+            value={board ? "board" : "table"}
+            onChange={(event) => update({ layout: event.target.value === "board" ? "board" : "" })}
+          >
+            <option value="table">Table</option>
+            <option value="board">Board by stage</option>
+          </NativeSelect>
+          <SavedViews screen="queue" url={url} />
+          <ColumnChooser table={table} />
+          <ExportButton filename="work-queue.csv" load={exportRows} />
+        </span>
+      </div>
+      {/* Always rendered, so the button's aria-controls names a real element. */}
+      <div
+        id="more-filters"
+        role="group"
+        aria-label="More filters"
+        hidden={!moreOpen}
+        className="mt-2 flex flex-wrap items-center gap-2 animate-enter"
+      >
+        <NativeSelect
           aria-label="Industry type"
           value={get("industry_type")}
           onChange={(event) => filter({ industry_type: event.target.value })}
@@ -608,18 +715,6 @@ export function WorkQueuePage() {
             </option>
           ))}
           <option value="unknown">Unknown industry type</option>
-        </NativeSelect>
-        <NativeSelect
-          aria-label="Tier"
-          value={get("tier")}
-          onChange={(event) => filter({ tier: event.target.value })}
-        >
-          <option value="">Any tier</option>
-          {(["attractive", "caution", "adverse", "none"] as const).map((tier) => (
-            <option key={tier} value={tier}>
-              {TIER_WORDS[tier]}
-            </option>
-          ))}
         </NativeSelect>
         <NativeSelect
           aria-label="Score"
@@ -690,33 +785,6 @@ export function WorkQueuePage() {
               </option>
             ))}
         </NativeSelect>
-        {filtered && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              clearTimeout(searchTimer.current);
-              setSearch("");
-              filter(Object.fromEntries(FILTER_KEYS.map((key) => [key, ""])));
-            }}
-          >
-            <X aria-hidden />
-            Clear filters
-          </Button>
-        )}
-        <span className="ml-auto inline-flex flex-wrap items-center gap-2">
-          <NativeSelect
-            aria-label="Layout"
-            value={board ? "board" : "table"}
-            onChange={(event) => update({ layout: event.target.value === "board" ? "board" : "" })}
-          >
-            <option value="table">Table</option>
-            <option value="board">Board by stage</option>
-          </NativeSelect>
-          <SavedViews screen="queue" url={url} />
-          <ColumnChooser table={table} />
-          <ExportButton filename="work-queue.csv" load={exportRows} />
-        </span>
       </div>
 
       <div className="mt-4 space-y-3">
