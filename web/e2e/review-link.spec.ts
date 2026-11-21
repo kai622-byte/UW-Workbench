@@ -56,9 +56,9 @@ test("an underwriter sees the seeded work queue and a submission", async ({
     "aria-current",
     "location",
   );
-  await expect(
-    page.getByRole("button", { name: "Assign to me" }),
-  ).toBeVisible();
+  // Whose it is shows in the header. "Assign to me" is only for the underwriter who
+  // brought it in (depth contract section 11); the seeded book came in with no one's.
+  await expect(page.locator("main header").getByText(/Assigned to |Unassigned/)).toBeVisible();
 });
 
 test("a value is confirmed on the review screen", async ({ page }) => {

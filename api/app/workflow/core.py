@@ -59,6 +59,11 @@ class Action:
     refuse: Callable[[Submission, User], str | None] | None = None
 
 
+# Why an action is refused when the role lacks its permission; any other refusal is the
+# stage's own, about this submission and this person.
+ROLE_REFUSED = "Your role does not allow this"
+
+
 @dataclass(frozen=True)
 class AllowedAction:
     name: str
@@ -66,6 +71,10 @@ class AllowedAction:
     needs_person: bool
     allowed: bool  # for the user asking
     reason: str | None  # why not, when not allowed
+    # Whether the person's role holds the action's permission. False: the screen leaves
+    # the action out. True but not allowed: refused on this submission (it is not theirs,
+    # say), and the screen says why.
+    role_allows: bool
 
 
 # A stage's file offers this: the actions the submission's current state permits,
@@ -80,13 +89,19 @@ def allowed_actions(
     for actions in stages:
         for action in actions(submission):
             reason = None
-            if not has_permission(user.role_keys, action.permission):
-                reason = "Your role does not allow this"
+            role_allows = has_permission(user.role_keys, action.permission)
+            if not role_allows:
+                reason = ROLE_REFUSED
             elif action.refuse is not None:
                 reason = action.refuse(submission, user)
             result.append(
                 AllowedAction(
-                    action.name, action.label, action.needs_person, reason is None, reason
+                    action.name,
+                    action.label,
+                    action.needs_person,
+                    allowed=reason is None,
+                    reason=reason,
+                    role_allows=role_allows,
                 )
             )
     return result

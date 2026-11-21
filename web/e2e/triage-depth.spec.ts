@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { signIn, topic } from "./helpers";
+import { assignTo, fileId, signIn, topic } from "./helpers";
 
 /*
  * Triage's depth (lane m5c-triage) on the seeded book: the manager's assignment rules
@@ -47,6 +47,8 @@ test("a line is dropped with a reason, leaves the score, and is restored", async
     }
   }
   expect(opened).toBe(true);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await assignTo(page, fileId(page), "Priya Venkataraman");
   await topic(page, "Triage").click();
   const triage = page.getByRole("region", { name: "Triage" });
   await triage.getByRole("button", { name: "Drop a line…" }).click();

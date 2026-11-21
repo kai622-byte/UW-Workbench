@@ -1,0 +1,83 @@
+"""Whose submission it is (the owner, 21 November 2026; contract section 3).
+
+- **Assign to me** is open only to the underwriter who brought the submission in: the
+  person who uploaded the email that started it, who forwarded it to the central
+  mailbox, or to whom the broker addressed it. A copy (cc) does not count, and nor do
+  later emails on the submission. Anyone else is assigned by a person who can assign,
+  or by the assignment rules.
+- **Deciding** (moving on, declining, withdrawing, dropping a line, the endorsements and
+  the hand-off) is open only to the underwriter it is assigned to, or to a person who
+  can assign it.
+
+Both are refusals on an action (`Action.refuse`), so the screen and the endpoint read
+the same answer from `allowed_actions`. The words name no role (AGENTS.md, API).
+"""
+
+from __future__ import annotations
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session, object_session
+
+from app.auth.permissions import Permission, has_permission
+from app.enums import EmailLinkRole
+from app.models import EmailSubmission, InboundEmail, Submission, User
+
+NOT_ASSIGNED = "Assigned to someone else: only they, or a person who can assign it, may do this"
+UNASSIGNED = "Not assigned yet: it must be assigned to you first"
+ALREADY_YOURS = "Already assigned to you"
+NOT_BROUGHT_IN = (
+    "You did not upload or forward the email that started this submission, and it was"
+    " not addressed to you: a person who can assign it may assign it to you"
+)
+NO_ORIGIN = (
+    "No email started this submission in the workbench: a person who can assign it may"
+    " assign it to you"
+)
+
+
+def origin_email(db: Session, submission: Submission) -> InboundEmail | None:
+    """The email that started the submission, if it came in through intake."""
+    return db.scalar(
+        select(InboundEmail)
+        .join(EmailSubmission, EmailSubmission.inbound_email_id == InboundEmail.id)
+        .where(
+            EmailSubmission.organisation_id == submission.organisation_id,
+            EmailSubmission.submission_id == submission.id,
+            EmailSubmission.role == EmailLinkRole.ORIGIN,
+        )
+        .order_by(InboundEmail.received_at)
+        .limit(1)
+    )
+
+
+def brought_in_by(email: InboundEmail, user: User) -> bool:
+    """Whether this person uploaded, forwarded or was sent the email."""
+    if email.uploaded_by_user_id == user.id:
+        return True
+    mine = user.email.strip().lower()
+    return mine in {
+        (email.forwarded_by or "").strip().lower(),
+        (email.recipient or "").strip().lower(),
+    }
+
+
+def may_claim(submission: Submission, user: User) -> str | None:
+    """Why this person may not assign the submission to themselves, or None."""
+    if submission.assigned_underwriter_id == user.id:
+        return ALREADY_YOURS
+    db = object_session(submission)
+    email = origin_email(db, submission) if db is not None else None
+    if email is None:
+        return NO_ORIGIN
+    return None if brought_in_by(email, user) else NOT_BROUGHT_IN
+
+
+def assigned_to_you(submission: Submission, user: User) -> str | None:
+    """Why this person may not decide on the submission, or None."""
+    if submission.assigned_underwriter_id == user.id:
+        return None
+    if has_permission(user.role_keys, Permission.SUBMISSION_ASSIGN):
+        return None
+    if submission.assigned_underwriter_id is None:
+        return UNASSIGNED
+    return NOT_ASSIGNED

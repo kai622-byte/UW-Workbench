@@ -34,6 +34,7 @@ from app.auth.permissions import GRANTS, Permission
 from app.enums import RoleKey
 from app.main import app
 from app.models import Submission
+from app.workflow.core import ROLE_REFUSED
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -265,10 +266,15 @@ def test_allowed_actions_match_the_rows(
     # that needs information, say), so what is offered is gathered across the arriving
     # submissions, those to work, in review, waiting and ready for rating; on each, an action is
     # allowed exactly to the row's roles.
+    # Whether the role may take it is the same on every submission; whether the person
+    # may take it on this one also depends on whose it is (`app/workflow/ownership.py`),
+    # so an action refused for any other reason than the role counts as the role's.
     offered: dict[str, dict[str, Any]] = {}
     for item in items:
         submission = client.get(f"/api/submissions/{item['id']}", headers=headers).json()
         for action in submission["allowed_actions"]:
+            assert action["role_allows"] is (action["reason"] != ROLE_REFUSED), action
+            action = {**action, "allowed": action["role_allows"]}
             if action["name"] in offered:
                 assert action["allowed"] is offered[action["name"]]["allowed"], action["name"]
             offered[action["name"]] = action

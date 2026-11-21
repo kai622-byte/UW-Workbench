@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { fileStage, signIn, topic } from "./helpers";
+import { assignTo, fileId, fileStage, signIn, topic } from "./helpers";
 
 /*
  * The hand-off on the seeded book (lane m2e-handoff): the seed's hand-off step approved
@@ -39,6 +39,7 @@ async function openOwnInReview(page: Page) {
 test("adjust the endorsements, hand off, record quoted then bound", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
   await openOwnInReview(page);
+  await assignTo(page, fileId(page), "Priya Venkataraman");
 
   await topic(page, "Endorsements, hand-off").click();
   const panel = page.getByRole("region", { name: "Endorsements, hand-off" });

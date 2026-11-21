@@ -15,6 +15,7 @@ const submission = {
   stage: "triaged",
   lines: ["general_liability", "excess"],
   score_state: "scored",
+  allowed_actions: [],
 } as unknown as SubmissionDetail;
 
 const rule = (id: string, word: string, outcome: string, message: string): RuleApplied => ({
@@ -137,12 +138,12 @@ beforeEach(() => {
   );
 });
 
-function renderPanel(allowed: string[], onChanged = vi.fn()) {
+function renderPanel(allowed: string[], onChanged = vi.fn(), on: SubmissionDetail = submission) {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter>
         <AuthProvider>
-          <TriagePanel submission={submission} can={(name) => allowed.includes(name)} onChanged={onChanged} />
+          <TriagePanel submission={on} can={(name) => allowed.includes(name)} onChanged={onChanged} />
         </AuthProvider>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -192,6 +193,28 @@ describe("the Triage topic", () => {
       url: "/api/submissions/s1/triage/decline",
       body: { reason: "Outside our appetite" },
     });
+  });
+
+  it("says why the decisions are not offered when the file is not the person's", async () => {
+    const why = "Not assigned yet: it must be assigned to you first";
+    const refused = (name: string) => ({ name, label: name, needs_person: true, allowed: false, reason: why, role_allows: true });
+    renderPanel([], vi.fn(), {
+      ...submission,
+      allowed_actions: [refused("decline"), refused("withdraw")],
+    } as SubmissionDetail);
+    expect(await screen.findByText(why)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Decline…" })).not.toBeInTheDocument();
+  });
+
+  it("says nothing about decisions the role does not take", async () => {
+    renderPanel([], vi.fn(), {
+      ...submission,
+      allowed_actions: [
+        { name: "decline", label: "Decline", needs_person: true, allowed: false, reason: "Your role does not allow this", role_allows: false },
+      ],
+    } as unknown as SubmissionDetail);
+    await screen.findAllByText("58");
+    expect(screen.queryByText("Your role does not allow this")).not.toBeInTheDocument();
   });
 
   it("leads each reason to its evidence on the topic", () => {

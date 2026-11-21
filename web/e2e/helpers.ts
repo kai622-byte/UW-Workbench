@@ -30,3 +30,35 @@ export function topic(page: Page, name: string) {
 export function fileStage(page: Page, name: string) {
   return page.locator("main header").getByText(name, { exact: true });
 }
+
+/** The open file's id, from its address. */
+export function fileId(page: Page): string {
+  const id = new URL(page.url()).pathname.split("/")[2];
+  if (!id) throw new Error(`not on a submission file: ${page.url()}`);
+  return id;
+}
+
+async function sessionOf(page: Page, name: string) {
+  // The seeded people's addresses are their names, dotted, at the organisation's domain.
+  const email = `${name.toLowerCase().replace(" ", ".")}@quillfeather.example`;
+  const response = await page.request.post("/api/auth/dev-login", { data: { email } });
+  expect(response.ok(), await response.text()).toBeTruthy();
+  return { "X-Workbench-Session": ((await response.json()) as { access_token: string }).access_token };
+}
+
+/**
+ * Setup: a person who can assign assigns the submission to `name`, through the API, and
+ * the open page is reloaded. Deciding on a file is its assignee's (depth contract section
+ * 11), and the seeded book came in with no underwriter's email, so no one claims it.
+ */
+export async function assignTo(page: Page, submissionId: string, name: string, by = "Constance Achterberg") {
+  const me = (await (await page.request.get("/api/me", { headers: await sessionOf(page, name) })).json()) as {
+    id: string;
+  };
+  const response = await page.request.post(`/api/submissions/${submissionId}/assign`, {
+    headers: await sessionOf(page, by),
+    data: { underwriter_id: me.id },
+  });
+  expect(response.ok(), await response.text()).toBeTruthy();
+  if (page.url().includes(submissionId)) await page.reload();
+}

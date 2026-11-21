@@ -216,23 +216,6 @@ def test_assigning_to_a_non_underwriter_is_refused(client: TestClient, sign_in: 
     assert response.status_code == 422
 
 
-def test_underwriter_claims_once(client: TestClient, sign_in: SignIn) -> None:
-    headers = sign_in("tobias")
-    row = _first(client, headers, unassigned=True)
-    base = f"/api/submissions/{row['id']}"
-    body = client.post(f"{base}/claim", headers=headers).json()
-    assert body["assigned_underwriter"]["name"] == "Tobias Ferreira"
-    claim = next(a for a in body["allowed_actions"] if a["name"] == "claim")
-    assert claim == {
-        "name": "claim",
-        "label": "Assign to me",
-        "needs_person": True,
-        "allowed": False,
-        "reason": "Already assigned to you",
-    }
-    assert client.post(f"{base}/claim", headers=headers).status_code == 409
-
-
 def test_notes_appear_in_the_activity_log(client: TestClient, sign_in: SignIn) -> None:
     headers = sign_in("dexter")
     row = _first(client, headers)

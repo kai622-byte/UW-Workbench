@@ -16,15 +16,21 @@ from app.auth.permissions import Permission
 from app.enums import Line, OutcomeKind, Stage
 from app.models import EndorsementSelection, Outcome, Submission, User
 from app.workflow.core import Action
+from app.workflow.ownership import assigned_to_you
 
 ADJUST_ENDORSEMENTS = Action(
     "adjust_endorsements",
     "Add or remove an endorsement, with a reason",
     Permission.HANDOFF_DECIDE,
     needs_person=True,
+    refuse=assigned_to_you,
 )
 HAND_OFF = Action(
-    "hand_off", "Hand off ready for rating", Permission.HANDOFF_DECIDE, needs_person=True
+    "hand_off",
+    "Hand off ready for rating",
+    Permission.HANDOFF_DECIDE,
+    needs_person=True,
+    refuse=assigned_to_you,
 )
 RECORD_OUTCOME = Action(
     "record_outcome",

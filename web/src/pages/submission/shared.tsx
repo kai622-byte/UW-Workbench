@@ -53,6 +53,17 @@ export interface OverviewCard {
 /** Whether the API offers this action on the submission now, to anyone. */
 export const offered = (s: SubmissionDetail, name: string) => s.allowed_actions.some((a) => a.name === name);
 
+/**
+ * Why the person may not take one of these actions here although their role may (the
+ * submission is not assigned to them, say), in the API's words; null when one of them is
+ * allowed, or none is offered to their role.
+ */
+export function refusedHere(s: SubmissionDetail, names: string[]): string | null {
+  const mine = s.allowed_actions.filter((a) => names.includes(a.name) && a.role_allows);
+  if (mine.length === 0 || mine.some((a) => a.allowed)) return null;
+  return mine[0]!.reason;
+}
+
 export function byKey<T extends { key: string }>(entries: T[]): T[] {
   const result: T[] = [];
   const index = new Map<string, number>();

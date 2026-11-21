@@ -16,25 +16,45 @@ from app.auth.permissions import Permission
 from app.enums import ScoreState, Stage
 from app.models import Score, Submission, User
 from app.workflow.core import Action
+from app.workflow.ownership import assigned_to_you
 
 MOVE_TO_REVIEW = Action(
-    "move_to_review", "Move on to review", Permission.TRIAGE_DECIDE, needs_person=True
+    "move_to_review",
+    "Move on to review",
+    Permission.TRIAGE_DECIDE,
+    needs_person=True,
+    refuse=assigned_to_you,
 )
 SEND_ON = Action(
     "send_on_to_review",
     "Send on to review without the missing information",
     Permission.TRIAGE_SEND_ON,
     needs_person=True,
+    refuse=assigned_to_you,
 )
 ENTER_VALUE = Action(
     "enter_value", "Enter a missing value", Permission.FACT_REVIEW, needs_person=True
 )
-DECLINE = Action("decline", "Decline", Permission.TRIAGE_DECIDE, needs_person=True)
-WITHDRAW = Action("withdraw", "Withdraw", Permission.TRIAGE_DECIDE, needs_person=True)
-DROP_LINE = Action(
-    "drop_line", "Drop a line, with a reason", Permission.TRIAGE_DECIDE, needs_person=True
+DECLINE = Action(
+    "decline", "Decline", Permission.TRIAGE_DECIDE, needs_person=True, refuse=assigned_to_you
 )
-RESTORE_LINE = Action("restore_line", "Restore a line", Permission.TRIAGE_DECIDE, needs_person=True)
+WITHDRAW = Action(
+    "withdraw", "Withdraw", Permission.TRIAGE_DECIDE, needs_person=True, refuse=assigned_to_you
+)
+DROP_LINE = Action(
+    "drop_line",
+    "Drop a line, with a reason",
+    Permission.TRIAGE_DECIDE,
+    needs_person=True,
+    refuse=assigned_to_you,
+)
+RESTORE_LINE = Action(
+    "restore_line",
+    "Restore a line",
+    Permission.TRIAGE_DECIDE,
+    needs_person=True,
+    refuse=assigned_to_you,
+)
 RESCORE = Action(
     "rescore",
     "Re-score against the current versions",

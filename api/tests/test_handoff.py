@@ -51,6 +51,7 @@ from sqlalchemy.orm import Session
 from uw_synth.inputs import ENDORSEMENT_RULES
 
 SignIn = Callable[[str], dict[str, str]]
+Assign = Callable[[Submission, str], None]
 
 
 def _grid() -> dict[tuple[str, str], set[str]]:
@@ -232,9 +233,10 @@ def test_without_approved_endorsement_rules_it_waits_and_says_so(
 
 
 def test_a_change_needs_a_reason_and_is_logged(
-    client: TestClient, sign_in: SignIn, db: Session
+    client: TestClient, sign_in: SignIn, db: Session, assign_to: Assign
 ) -> None:
     submission = _in_review(db)[0]
+    assign_to(submission, "priya")
     line = submission.lines[0]
     codes = sorted(_selected(db, submission)[line], key=endorsements.code_order)
     headers = sign_in("priya")
@@ -283,9 +285,14 @@ def test_a_change_needs_a_reason_and_is_logged(
 
 
 def test_running_again_keeps_a_persons_changes_and_says_what_differs(
-    client: TestClient, sign_in: SignIn, db: Session, person: Callable[[RoleKey], User]
+    client: TestClient,
+    sign_in: SignIn,
+    db: Session,
+    person: Callable[[RoleKey], User],
+    assign_to: Assign,
 ) -> None:
     submission = _in_review(db)[0]
+    assign_to(submission, "priya")
     underwriter = person(RoleKey.UNDERWRITER)
     line = submission.lines[0]
     codes = sorted(_selected(db, submission)[line], key=endorsements.code_order)
@@ -407,9 +414,10 @@ def test_the_cuo_grid_shows_the_current_version_by_industry_type_and_line(
 
 
 def test_the_hand_off_is_logged_with_its_endorsement_set(
-    client: TestClient, sign_in: SignIn, db: Session
+    client: TestClient, sign_in: SignIn, db: Session, assign_to: Assign
 ) -> None:
     submission = _in_review(db)[0]
+    assign_to(submission, "priya")
     chosen = endorsements.selected_set(db, submission)
     response = client.post(
         f"/api/submissions/{submission.id}/hand-off",

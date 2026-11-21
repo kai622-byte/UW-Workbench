@@ -28,7 +28,7 @@ import {
 } from "@/lib/api";
 import { formatDate, formatDateTime, plural } from "@/lib/format";
 
-import type { PanelProps, Topic } from "./shared";
+import { refusedHere, type PanelProps, type Topic } from "./shared";
 
 const handoffKey = (id: string) => ["handoff", id] as const;
 
@@ -418,9 +418,8 @@ function EndorsementsPanel({ submission: s, can, onChanged }: PanelProps) {
           <HandOff submission={s} onChanged={onChanged} />
         ) : (
           <p className="text-faint">
-            {s.stage === "in_review"
-              ? "Your role does not hand submissions off."
-              : "Not handed off."}
+            {refusedHere(s, ["hand_off"]) ??
+              (s.stage === "in_review" ? "Your role does not hand submissions off." : "Not handed off.")}
           </p>
         )}
       </Section>

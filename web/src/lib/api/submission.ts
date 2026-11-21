@@ -210,6 +210,8 @@ export interface AllowedAction {
   needs_person: boolean;
   allowed: boolean;
   reason: string | null;
+  /** The role may take it; when not allowed, it is refused on this submission and `reason` says why. */
+  role_allows: boolean;
 }
 export interface SubmissionDetail extends SubmissionListItem {
   insured: {
