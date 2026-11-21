@@ -1,5 +1,7 @@
 # Lane `m5f-ingestion`: a spreadsheet loss run's policy periods and earlier years
 
+**Deferred (the owner, 21 November 2026). Not started.** Most loss runs arrive as PDF files, and the two PDF layouts already give the policy periods and earlier years by line; a workbook that prints its periods is too rare to be worth the lane now. A spreadsheet loss run still gives "Loss run needs to be by line of business" and a five-year rule on it is "could not be evaluated", for a person, as before. The lane is picked up only if the owner asks, for example when real workbooks at work show the need. The order below is kept as written.
+
 | | |
 |---|---|
 | Branch | `m5f-ingestion` (Conductor may prefix it with `kai622-byte/`) |

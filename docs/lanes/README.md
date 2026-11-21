@@ -4,6 +4,6 @@
 
 The depth pass (plan Step 5) has the same shape: `m5-contract.md` for the depth contract's code, then one work order per stage (`m5c-triage`, `m5h-playbook`, `m5a-clearance`, `m5d-risk`, `m5i-property`, `m5e-handoff`, `m5g-portfolio`), each a depth lane that owns the files its thin-slice lane owned and reads `docs/contracts/depth.md` as well. They start once all three parts of the contract's code have merged, at most three open, in that order; `m5g-portfolio` is last.
 
-`m5f-ingestion.md` is a small lane on the built-in reader, not a stage's: a spreadsheet loss run's policy periods and earlier years. It may run beside the depth lanes as one of the three open.
+`m5f-ingestion.md` is a small lane on the built-in reader, not a stage's: a spreadsheet loss run's policy periods and earlier years. It may run beside the depth lanes as one of the three open. Deferred by the owner on 21 November 2026 (most loss runs are PDF files); not started.
 
 A work order is changed only on `main`, by the owner or a contract step. A lane that finds its work order wrong or the contract missing something says so in its report and does not work around it.
