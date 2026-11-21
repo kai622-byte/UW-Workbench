@@ -20,6 +20,9 @@
 - `likelihood-model.json`: a placeholder likelihood model in the workbench's file format,
   labelled synthetic, with coefficients set by hand (the synthetic history holds no signal
   to fit); the model to use is fitted at work (depth contract DP15).
+- `underwriting-guideline.xlsx`: an invented underwriting guideline, a row per passage, and
+  its answer key `guideline_key.py`, which the owner confirms. Nothing is derived from it yet.
+- `letter-of-authority.xlsx`: invented letters of authority: a row per person, line and kind.
 """
 
 from __future__ import annotations
@@ -37,6 +40,8 @@ PROFITABILITY_TABLE = HERE / "profitability-table.csv"
 PLAYBOOK = HERE / "playbook.xlsx"
 PLAYBOOK_FLAGS = HERE / "playbook-flags.xlsx"
 LIKELIHOOD_MODEL = HERE / "likelihood-model.json"
+UNDERWRITING_GUIDELINE = HERE / "underwriting-guideline.xlsx"
+LETTER_OF_AUTHORITY = HERE / "letter-of-authority.xlsx"
 
 
 def industry_key(name: str) -> str:
