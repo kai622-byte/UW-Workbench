@@ -929,6 +929,15 @@ def rewrite_stale(db: Session, organisation: Any, as_of: Any) -> dict[str, int]:
     nothing is written and the summary stays marked."""
     client = llm.get_client()
     rewritten = failed = 0
+    # A rewrite on a day with no brief (a weekend) is told in the next brief there is.
+    for submission in db.scalars(
+        select(Submission).where(
+            Submission.organisation_id == organisation.id, Submission.stage == Stage.IN_REVIEW
+        )
+    ):
+        done = current(db, submission)
+        if done is not None and (done.sections or {}).get("rewritten"):
+            _tell_rewritten(db, submission, as_of, done)
     for submission in db.scalars(
         select(Submission).where(
             Submission.organisation_id == organisation.id, Submission.stage == Stage.IN_REVIEW
@@ -952,27 +961,28 @@ def rewrite_stale(db: Session, organisation: Any, as_of: Any) -> dict[str, int]:
             "rewritten": {"after": stale_since.isoformat(), "by": "the scheduled work"},
         }
         rewritten += 1
-        _tell_rewritten(db, submission, as_of)
+        _tell_rewritten(db, submission, as_of, summary)
     db.flush()
     return {"rewritten": rewritten, "failed": failed}
 
 
-def _tell_rewritten(db: Session, submission: Submission, as_of: Any) -> None:
-    """A line in the assignee's brief for the day: the file's summary was written again.
-    With no brief that day (a weekend), the file says so on its own."""
+def _tell_rewritten(
+    db: Session, submission: Submission, as_of: Any, summary: SubmissionSummary
+) -> None:
+    """A line in the assignee's brief: the file's summary was written again. Once per
+    summary, in the first brief there is (a weekend has none)."""
     from app.models import Brief
 
-    if submission.assigned_underwriter_id is None:
+    user_id = submission.assigned_underwriter_id
+    if user_id is None:
         return
-    brief = db.scalar(
-        select(Brief).where(
-            Brief.user_id == submission.assigned_underwriter_id, Brief.for_date == as_of
-        )
+    told = db.scalar(
+        select(Brief.id)
+        .where(Brief.user_id == user_id, Brief.items.contains([{"summary_id": str(summary.id)}]))
+        .limit(1)
     )
-    if brief is None or any(
-        i.get("kind") == "summary_rewritten" and i.get("submission_id") == str(submission.id)
-        for i in brief.items or []
-    ):
+    brief = db.scalar(select(Brief).where(Brief.user_id == user_id, Brief.for_date == as_of))
+    if told is not None or brief is None:
         return
     brief.items = [
         *(brief.items or []),
@@ -980,6 +990,7 @@ def _tell_rewritten(db: Session, submission: Submission, as_of: Any) -> None:
             "kind": "summary_rewritten",
             "text": "The summary was written again: a value it cited had changed",
             "source": "summary",
+            "summary_id": str(summary.id),
             "submission_id": str(submission.id),
             "reference": submission.reference,
             "insured": submission.insured.legal_name,

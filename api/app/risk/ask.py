@@ -162,6 +162,20 @@ def _received_by(db: Session, submission: Submission, item: AskItem) -> Received
     elif item.kind == AskItemKind.LOSS_RUN_YEAR:
         query = query.where(Fact.subject_type.in_(("loss_period", "loss")))
     elif item.kind == AskItemKind.NAMED_INSUREDS:
+        schedule = db.scalar(
+            select(Document)
+            .where(
+                Document.organisation_id == submission.organisation_id,
+                Document.submission_id == submission.id,
+                Document.type == DocumentType.NAMED_INSURED_SCHEDULE,
+            )
+            .order_by(Document.created_at.desc())
+            .limit(1)
+        )
+        if schedule is not None:  # the schedule that answered it, before any value
+            if schedule.delivery_id:
+                return ReceivedBy.DELIVERY
+            return ReceivedBy.EMAIL if schedule.inbound_email_id else None
         query = query.where(Fact.subject_type == "named_insured")
     elif item.kind in (AskItemKind.DOCUMENT, AskItemKind.LOSS_RUN_BY_LINE):
         document = db.scalar(

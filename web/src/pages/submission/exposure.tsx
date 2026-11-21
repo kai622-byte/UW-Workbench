@@ -315,6 +315,7 @@ function LineCard({ line, s, can, changed }: {
             { name: "class_code", label: "Class code" },
             { name: "class_description", label: "Description" },
             { name: "state", label: "State", hint: "two letters" },
+            { name: "location_number", label: "Premises number", type: "number", hint: "when for one premises" },
             { name: "unit_label", label: "What is counted", hint: "for each only" },
             { name: "amount", label: "Amount", type: "number" },
           ]}
@@ -456,6 +457,12 @@ function VehiclesCard({ v, s, can, changed }: {
           fields={[
             { name: "vin", label: "Identification number", required: true, hint: "17 characters" },
             { name: "model_year", label: "Model year", type: "number" },
+            { name: "vehicle_type", label: "Type of vehicle", type: "choice",
+              choices: ["trucks_tractors_trailers", "private_passenger", "public", "special", "dealers_garages"].map((value) => ({ value, label: label(value) })) }, // prettier-ignore
+            { name: "truck_size", label: "Truck size", type: "choice",
+              choices: ["light", "medium", "heavy", "extra_heavy"].map((value) => ({ value, label: label(value) })) }, // prettier-ignore
+            { name: "unit", label: "Truck, tractor or trailer", type: "choice",
+              choices: ["truck", "tractor", "trailer"].map((value) => ({ value, label: label(value) })) }, // prettier-ignore
           ]}
           onDone={() => {
             setAdding(false);

@@ -667,8 +667,8 @@ def _grades(db: Session, submission: Submission) -> tuple[list[GradeRowOut], boo
     if result is None:
         return [], False, None
     present = {loc.id: loc for loc in measures.present(submission.locations)}
-    values = {
-        loc_id: amount_of(b.total_insured_value for b in measures.present(loc.buildings))
+    building_values: dict[uuid.UUID, list[Decimal | None]] = {
+        loc_id: [b.total_insured_value for b in measures.present(loc.buildings)] or [None]
         for loc_id, loc in present.items()
     }
     by_subject: dict[str, dict[str, list[uuid.UUID]]] = defaultdict(lambda: defaultdict(list))
@@ -690,8 +690,9 @@ def _grades(db: Session, submission: Submission) -> tuple[list[GradeRowOut], boo
                     GradeCountOut(
                         grade=g,
                         premises=len(at[g]),
-                        # A premises with no building has no value held: unknown, not zero.
-                        insured_value=amount_of(values[loc].value for loc in at[g]),
+                        # Every building's value, so a known part stays "at least"; a premises
+                        # with no building has no value held: unknown, not zero.
+                        insured_value=amount_of(v for loc in at[g] for v in building_values[loc]),
                     )
                     for g in sorted(at, key=_GRADE_ORDER.index, reverse=True)
                 ],
