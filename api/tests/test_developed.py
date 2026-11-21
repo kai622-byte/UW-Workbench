@@ -146,7 +146,9 @@ def test_a_year_developed_trended_and_set_against_its_exposure(db: Session, load
         Decimal("0.05"), date(2024, 1, 1), date(2025, 1, 1), EFFECTIVE
     )
     assert years == Decimal("2.50")
-    assert cell.developed_trended == (Decimal(10000) * 2 * multiplier).quantize(Decimal("0.01"))
+    assert cell.developed_trended == (
+        Decimal(10000) * 2 * multiplier.quantize(Decimal("0.0001"))
+    ).quantize(Decimal("0.01"))
     assert cell.exposure is not None and cell.exposure.trend_rate == Decimal("0.03")
     assert cell.exposure.trended > cell.exposure.amount
     assert cell.per_unit == (
@@ -213,3 +215,16 @@ def test_no_development_factor_for_the_line(db: Session, loaded: None) -> None:
 
 def _line_cells(view: DevelopedOut, line: str) -> list[DevelopedCellOut]:
     return next(x for x in view.lines if x.line == line).cells
+
+
+def test_a_factor_file_out_of_range_names_its_rows() -> None:
+    bad = (
+        b"line,kind,maturity_months,measure,factor,annual_rate\n"
+        b"general_liability,development,12,,1e30,\n"
+        b"general_liability,development,\xc2\xb2,,1.5,\n"
+        b"general_liability,development,24,,0.00004,\n"
+        b"general_liability,loss_trend,,,,-0.99995\n"
+    )
+    with pytest.raises(factors.LoadRefused) as refused:
+        factors.parse(bad)
+    assert len(refused.value.problems) == 4

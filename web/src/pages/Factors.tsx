@@ -181,7 +181,7 @@ export function FactorsPage() {
           </div>
           </div>
         ) : (
-          <p className="text-muted-foreground">The developed and trended view says so until the pricing actuary loads one.</p>
+          <p className="text-muted-foreground">The developed and trended view says so until a factor table is loaded.</p>
         )}
       </SectionCard>
       {loads.length > 1 && (

@@ -192,10 +192,9 @@ def clear_waiting_on(
 
 @router.get(f"{SUBMISSION}/ask")
 def prepared_ask(db: DbSession, user: Reader, submission_id: uuid.UUID) -> AskOut:
-    """What is missing now, and what was asked of the broker, each ticked off when it came.
-    Reading it ticks off what has arrived since."""
+    """What is missing now, and what was asked of the broker, each ticked off when it came
+    (by the fact listener, `app.risk.ask.on_facts`). Reading changes nothing."""
     submission = get_submission_or_404(db, user, submission_id)
-    ask.tick_off(db, submission)
     return shapes.ask_out(db, submission)
 
 

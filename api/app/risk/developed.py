@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation, Overflow, localcontext
 
 from sqlalchemy.orm import Session
 
@@ -251,9 +251,10 @@ def _cell(
         and out.development_factor is not None
         and out.trend_factor is not None
     ):
-        out.developed_trended = (reported.incurred * out.development_factor * multiplier).quantize(
-            CENT
-        )
+        # The trend as shown, so the figures on screen multiply out to the result.
+        out.developed_trended = (
+            reported.incurred * out.development_factor * out.trend_factor
+        ).quantize(CENT)
     if measure is None:
         if line != Line.EXCESS:  # excess sets its losses against none of its own
             missing.append("exposure unknown")
@@ -266,6 +267,31 @@ def _cell(
             scale, _ = scale_of(measure)
             out.per_unit = (out.developed_trended / exposure.trended * scale).quantize(CENT)
     return out
+
+
+def _safe_cell(
+    submission: Submission,
+    grid: Grid,
+    line: Line,
+    year: PolicyYear,
+    measure: ExposureMeasure | None,
+    table: Table,
+    effective: date,
+) -> DevelopedCellOut:
+    """One cell, worked out with room to spare; a figure too large to work out says so for
+    that year alone, and the rest of the view stands."""
+    try:
+        with localcontext() as context:
+            context.prec = 50
+            return _cell(submission, grid, line, year, measure, table, effective)
+    except (InvalidOperation, Overflow):
+        reported = grid.out.cells[line.value][str(year.label)]
+        return DevelopedCellOut(
+            year=year.label,
+            count=reported.count,
+            incurred=reported.incurred,
+            missing=["could not be worked out: a figure is out of range"],
+        )
 
 
 def view(db: Session, submission: Submission, chosen: dict[str, str] | None = None) -> DevelopedOut:
@@ -294,7 +320,8 @@ def view(db: Session, submission: Submission, chosen: dict[str, str] | None = No
                 measures=held,
                 scale=scale_of(measure)[1] if measure else None,
                 cells=[
-                    _cell(submission, grid, line, y, measure, table, effective) for y in grid.years
+                    _safe_cell(submission, grid, line, y, measure, table, effective)
+                    for y in grid.years
                 ],
             )
         )

@@ -27,6 +27,9 @@ from app.enums import MEASURE_KINDS, ActorType, ExposureMeasure, FactorKind, Lin
 from app.models import FactorLoad, FactorRow, User
 
 COLUMNS = ("line", "kind", "maturity_months", "measure", "factor", "annual_rate")
+PLACES = Decimal("0.0001")  # as the columns hold them
+MAX_FACTOR = Decimal(100)
+MAX_RATE = Decimal("0.5")
 MAX_ROWS = 5_000
 
 
@@ -53,7 +56,7 @@ def _decimal(text: str) -> Decimal | None:
         value = Decimal(text)
     except InvalidOperation:
         return None
-    return value if value.is_finite() else None
+    return value if value.is_finite() and abs(value) < Decimal(10) ** 6 else None
 
 
 def parse(content: bytes) -> list[Row]:
@@ -87,18 +90,26 @@ def parse(content: bytes) -> list[Row]:
         measure: str | None = None
         if kind == FactorKind.DEVELOPMENT:
             raw_months = cells.get("maturity_months", "")
-            months = int(raw_months) if raw_months.isdigit() else None
+            ascii_digits = raw_months.isascii() and raw_months.isdigit() and len(raw_months) <= 4
+            months = int(raw_months) if ascii_digits else None
             factor = _decimal(cells.get("factor", ""))
+            factor = factor.quantize(PLACES) if factor is not None else None
             if months is None or months <= 0:
-                wrong.append("a development row needs maturity_months, a whole number of months")
-            if factor is None or factor <= 0:
-                wrong.append("a development row needs a factor above zero")
+                wrong.append("a development row needs maturity_months, 1 to 9999 months")
+            if factor is None or not Decimal(0) < factor <= MAX_FACTOR:
+                wrong.append(
+                    f"a development row needs a factor above zero and at most {MAX_FACTOR}"
+                )
             if cells.get("annual_rate"):
                 wrong.append("a development row takes no annual_rate")
         elif kind in kinds:
             rate = _decimal(cells.get("annual_rate", ""))
-            if rate is None or not Decimal("-1") < rate < Decimal("1"):
-                wrong.append("a trend row needs annual_rate as a fraction, such as 0.06")
+            rate = rate.quantize(PLACES) if rate is not None else None
+            if rate is None or not -MAX_RATE <= rate <= MAX_RATE:
+                wrong.append(
+                    f"a trend row needs annual_rate as a fraction between -{MAX_RATE} and "
+                    f"{MAX_RATE}, such as 0.06"
+                )
             if cells.get("factor") or cells.get("maturity_months"):
                 wrong.append("a trend row takes no factor or maturity_months")
             if kind == FactorKind.EXPOSURE_TREND:
@@ -247,5 +258,7 @@ def csv_of(
     writer = csv.writer(out)
     writer.writerow(COLUMNS)
     for line, kind, months, measure, factor, rate in rows:
-        writer.writerow([line, kind, months or "", measure or "", factor or "", rate or ""])
+        writer.writerow(
+            ["" if v is None else v for v in (line, kind, months, measure, factor, rate)]
+        )
     return out.getvalue().encode()

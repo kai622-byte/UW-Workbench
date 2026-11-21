@@ -92,7 +92,7 @@ def parse(content: bytes) -> list[Row]:
                 code,
                 description[:300],
                 measure,
-                cells.get("unit_label") or None,
+                (cells.get("unit_label") or None) and cells["unit_label"][:100],
                 (cells.get("group") or None) and cells["group"][:100],
                 (cells.get("hazard_group") or None) and cells["hazard_group"][:40],
             )
@@ -144,6 +144,14 @@ def load(
         )
     ):
         held = set(table.states or [])
+        if held & set(covered) and held - set(covered):
+            # Replacing part of a table would leave its other states with none of their own.
+            raise LoadRefused(
+                [
+                    f"{table.name} also covers {', '.join(sorted(held - set(covered)))}: load "
+                    f"the new table for all of {', '.join(sorted(held))}, or more"
+                ]
+            )
         if (not held and not covered) or held & set(covered):
             table.is_current = False
             replaced.append(table.name)

@@ -84,8 +84,10 @@ function AskCard({ ask, s, can }: { ask: Ask; s: SubmissionDetail; can: (action:
             {done.map((item) => (
               <li key={item.id}>
                 <Marked kind="done" className="text-muted-foreground">
-                  {item.label}: received {formatDate(item.received_on)}
-                  {item.received_by ? ` ${RECEIVED_WORDS[item.received_by]}` : ""}
+                  {item.label}:{" "}
+                  {item.received_by
+                    ? `received ${formatDate(item.received_on)} ${RECEIVED_WORDS[item.received_by]}`
+                    : `no longer missing since ${formatDate(item.received_on)}, with nothing to show it arrived`}
                 </Marked>
               </li>
             ))}

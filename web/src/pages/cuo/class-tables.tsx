@@ -130,8 +130,8 @@ function TableRows({ table }: { table: ClassTableInfo }) {
               <TableCell className="tabular-nums">{r.code}</TableCell>
               <TableCell>{r.description}</TableCell>
               <TableCell>{r.measure ? measureWords(r.measure, r.unit_label) : <span className="text-faint">not given</span>}</TableCell>
-              <TableCell>{r.group ?? <span className="text-faint">-</span>}</TableCell>
-              <TableCell>{r.hazard_group ?? <span className="text-faint">-</span>}</TableCell>
+              <TableCell>{r.group ?? <span className="text-faint">not given</span>}</TableCell>
+              <TableCell>{r.hazard_group ?? <span className="text-faint">not given</span>}</TableCell>
             </TableRow>
           ))}
         </TableBody>

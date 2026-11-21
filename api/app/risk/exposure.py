@@ -151,7 +151,12 @@ class _Lookup:
     @classmethod
     def load(cls, db: Session, submission: Submission) -> _Lookup:
         by_row: dict[tuple[str, uuid.UUID], dict[str, Fact]] = defaultdict(dict)
-        for fact in db.scalars(select(Fact).where(Fact.submission_id == submission.id)):
+        for fact in db.scalars(
+            select(Fact).where(
+                Fact.organisation_id == submission.organisation_id,
+                Fact.submission_id == submission.id,
+            )
+        ):
             by_row[(fact.subject_type, fact.subject_id)][fact.field] = fact
         documents = {
             d.id: d
@@ -665,11 +670,8 @@ def _grades(db: Session, submission: Submission) -> tuple[list[GradeRowOut], boo
                     GradeCountOut(
                         grade=g,
                         premises=len(at[g]),
-                        insured_value=amount_of(
-                            v
-                            for loc in at[g]
-                            for v in ([values[loc].value] if values[loc].rows else [])
-                        ),
+                        # A premises with no building has no value held: unknown, not zero.
+                        insured_value=amount_of(values[loc].value for loc in at[g]),
                     )
                     for g in sorted(at, key=_GRADE_ORDER.index, reverse=True)
                 ],

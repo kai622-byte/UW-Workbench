@@ -298,7 +298,7 @@ def factors_out(db: Session, user: User) -> FactorsOut:
 
 def waiting_out(db: Session, submission: Submission) -> WaitingViewOut:
     current = submission.waiting
-    parties = [{"value": p.value, "label": w} for p, w in waiting.PARTY_WORDS.items()]
+    parties = waiting.parties(db, submission.organisation_id)
     if current is None:
         return WaitingViewOut(current=None, parties=parties)
     names = _names(db, {current.set_by_user_id})
@@ -306,7 +306,7 @@ def waiting_out(db: Session, submission: Submission) -> WaitingViewOut:
     return WaitingViewOut(
         current=WaitingOnOut(
             party=WaitingParty(current.party),
-            party_words=waiting.PARTY_WORDS[WaitingParty(current.party)],
+            party_words=waiting.party_words(db, submission.organisation_id, current.party),
             thing=current.thing,
             due_on=current.due_on,
             since=current.since,
@@ -319,11 +319,7 @@ def waiting_out(db: Session, submission: Submission) -> WaitingViewOut:
 
 def ask_out(db: Session, submission: Submission) -> AskOut:
     items = ask.all_items(db, submission)
-    asked = {
-        (str(i.kind), i.field, str(i.line) if i.line else None, i.label): i.asked_on
-        for i in items
-        if i.received_on is None
-    }
+    asked = {ask._key(i): i.asked_on for i in items if i.received_on is None}
     return AskOut(
         missing=[
             AskMissingOut(

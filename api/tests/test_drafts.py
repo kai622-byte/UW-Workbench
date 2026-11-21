@@ -278,3 +278,49 @@ def test_the_routes_write_and_copy_a_draft(
     assert asked["items"] and all(m["asked_on"] for m in asked["missing"])
     indication = client.post(f"{base}/drafts", headers=headers, json={"template": "indication"})
     assert indication.status_code == 422  # the hand-off lane's
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "We look forward to offering terms at a very competitive price.",
+        "Kindly reply by next Friday.",
+        "It comes to one hundred thousand in all.",
+        "Ms Jane Doe will call you.",
+        "The cost is €500.",
+    ],
+)
+def test_a_model_sentence_that_is_not_courtesy_is_dropped(sentence: str) -> None:
+    assert drafts._kept(sentence, "Drafts Test LLC") is None
+
+
+def test_a_courteous_sentence_about_the_insured_is_kept() -> None:
+    text = "Following up on our request about Drafts Test LLC."
+    assert drafts._kept(text, "Drafts Test LLC") == text
+
+
+def test_ticking_off_twice_logs_once_and_no_evidence_is_not_received(
+    db: Session, underwriter: User
+) -> None:
+    s = _submission(db)
+    drafts.write(db, s, DraftTemplate.MISSING_INFORMATION, underwriter)
+    item = _state_item(db, s)
+    ask.mark_received(db, s, item, underwriter)
+    ask.mark_received(db, s, item, underwriter)
+    from app.models import ActivityEvent
+
+    logged = db.scalars(
+        select(ActivityEvent).where(
+            ActivityEvent.subject_id == item.id, ActivityEvent.action == "ask.item_received"
+        )
+    ).all()
+    assert len(logged) == 1
+    # An item that drops out of what is missing with nothing behind it is not "received".
+    s.lines = ["workers_compensation"]  # the governing state of general liability is moot
+    db.flush()
+    db.expire(s)
+    named = next(i for i in ask.open_items(db, s) if i.kind == AskItemKind.DOCUMENT)
+    named.field = "something_no_longer_asked"
+    db.flush()
+    closed = ask.tick_off(db, s)
+    assert named in closed and named.received_by is None

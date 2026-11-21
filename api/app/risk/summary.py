@@ -213,6 +213,7 @@ def _depth_sources(db: Session, submission: Submission, found: Sources) -> None:
                 line=line.line,
                 measure=total.measure,
                 class_code=total.class_code,
+                unit_label=total.unit_label,
             )
     flags = db.scalars(
         select(SpottedFlag)
@@ -748,6 +749,7 @@ def write(
     submission: Submission,
     user: User | None = None,
     client: llm.ModelClient | None = None,
+    requested_by: str = "entering review",
 ) -> SubmissionSummary:
     """Ask the model for the summary, keep what passes the checks, and store it as the
     current summary. Raises `llm.ModelUnavailable` with no model, `llm.ModelError` when
@@ -799,7 +801,7 @@ def write(
         actor_type=None if user else ActorType.MODEL,
         actor_label=None if user else reply.model,
         details={
-            "requested_by": "a person" if user else "entering review",
+            "requested_by": "a person" if user else requested_by,
             "model": reply.model,
             "prompt_version": PROMPT_VERSION,
             "kept": checked.kept,
@@ -851,7 +853,13 @@ def _source_key(source: dict[str, Any] | Source) -> tuple[Any, ...]:
     if kind == "finding" and ref.get("finding_id"):
         return (kind, ref.get("finding_id"))
     if kind == "exposure":
-        return (kind, ref.get("line"), ref.get("measure"), ref.get("class_code"))
+        return (
+            kind,
+            ref.get("line"),
+            ref.get("measure"),
+            ref.get("class_code"),
+            ref.get("unit_label"),
+        )
     if kind == "flag":
         return (kind, ref.get("spotted_flag_id"))
     return (kind, label)
@@ -931,7 +939,9 @@ def rewrite_stale(db: Session, organisation: Any, as_of: Any) -> dict[str, int]:
             continue
         stale_since = earlier.stale_since
         try:
-            summary = write(db, submission, client=client)
+            summary = write(
+                db, submission, client=client, requested_by="the scheduled work, after a change"
+            )
         except llm.ModelUnavailable:
             return {"rewritten": rewritten, "failed": failed, "no_model": 1}
         except (llm.ModelError, NothingKept):

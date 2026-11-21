@@ -8,23 +8,42 @@ the person asks in their own mail.
 
 from __future__ import annotations
 
+import uuid
 from datetime import date
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import waiting
-from app.enums import WaitingEndedBy, WaitingParty
-from app.models import Submission, User
+from app import clock, waiting
+from app.enums import RoleKey, WaitingEndedBy, WaitingParty
+from app.models import Role, Submission, User
 
 Refused = waiting.Refused
 
-PARTY_WORDS = {
-    WaitingParty.BROKER: "the broker",
-    WaitingParty.UNDERWRITER: "the underwriter",
-    WaitingParty.MANAGER: "the underwriting manager",
-    WaitingParty.CONFIGURATION_OWNER: "the configuration owner",
-    WaitingParty.OUTSIDE_SOURCE: "an outside source",
+# A party that is a role is named by its role's title, which is data (AGENTS.md, API).
+_PARTY_ROLES = {
+    WaitingParty.UNDERWRITER: RoleKey.UNDERWRITER,
+    WaitingParty.MANAGER: RoleKey.UNDERWRITING_MANAGER,
+    WaitingParty.CONFIGURATION_OWNER: RoleKey.CONFIGURATION_OWNER,
 }
+_OTHER_WORDS = {WaitingParty.BROKER: "the broker", WaitingParty.OUTSIDE_SOURCE: "an outside source"}
+
+
+def party_words(db: Session, organisation_id: uuid.UUID, party: WaitingParty | str) -> str:
+    """Who a party is, in words: the broker, an outside source, or a role's own title."""
+    party = WaitingParty(party)
+    if party in _OTHER_WORDS:
+        return _OTHER_WORDS[party]
+    title = db.scalar(
+        select(Role.name).where(
+            Role.organisation_id == organisation_id, Role.key == _PARTY_ROLES[party]
+        )
+    )
+    return f"the {title.lower()}" if title else party.value.replace("_", " ")
+
+
+def parties(db: Session, organisation_id: uuid.UUID) -> list[dict[str, str]]:
+    return [{"value": p.value, "label": party_words(db, organisation_id, p)} for p in WaitingParty]
 
 
 def set_waiting_on(
@@ -40,6 +59,8 @@ def set_waiting_on(
     text = (thing or "").strip()
     if not text:
         raise Refused("Say what the file waits for")
+    if due_on is not None and due_on < clock.today(db, submission.organisation_id):
+        raise Refused("The date it is due by has passed: give a later one")
     if submission.waiting is not None:
         waiting.end_waiting(
             db,
@@ -49,7 +70,7 @@ def set_waiting_on(
             summary="The wait was replaced by another",
             details={"replaced": True},
         )
-    who = PARTY_WORDS[WaitingParty(party)]
+    who = party_words(db, submission.organisation_id, party)
     by = f", by {due_on.day} {due_on.strftime('%B %Y')}" if due_on else ""
     waiting.set_waiting(
         db,
@@ -69,7 +90,7 @@ def clear(db: Session, submission: Submission, user: User, note: str | None = No
     current = submission.waiting
     if current is None:
         raise Refused("The file is not waiting on anyone")
-    who = PARTY_WORDS[WaitingParty(current.party)]
+    who = party_words(db, submission.organisation_id, current.party)
     waiting.end_waiting(
         db,
         submission,

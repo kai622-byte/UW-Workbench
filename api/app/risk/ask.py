@@ -14,7 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app import activity, clock
@@ -46,11 +46,24 @@ class Missing:
 
     @property
     def key(self) -> tuple[str, str | None, str | None, str]:
-        return (self.kind.value, self.field, self.line.value if self.line else None, self.label)
+        return _identity(self.kind, self.field, self.line, self.label)
+
+
+def _identity(kind: AskItemKind | str, field: str | None, line: Line | str | None,
+              label: str) -> tuple[str, str | None, str | None, str]:  # fmt: skip
+    """What an item names: its field or document and line. Its wording counts only where
+    nothing else tells two apart (a loss run year), so reworded labels tick nothing off."""
+    kind = AskItemKind(kind)
+    return (
+        kind.value,
+        field,
+        str(line.value if isinstance(line, Line) else line) if line else None,
+        label if kind == AskItemKind.LOSS_RUN_YEAR else "",
+    )
 
 
 def _key(item: AskItem) -> tuple[str, str | None, str | None, str]:
-    return (str(item.kind), item.field, str(item.line) if item.line else None, item.label)
+    return _identity(item.kind, item.field, item.line, item.label)
 
 
 def missing(db: Session, submission: Submission) -> list[Missing]:
@@ -138,8 +151,9 @@ def ask(db: Session, submission: Submission, wanted: list[Missing]) -> list[AskI
     return items
 
 
-def _received_by(db: Session, submission: Submission, item: AskItem) -> ReceivedBy:
-    """Who brought what an item names: the latest value or document behind it."""
+def _received_by(db: Session, submission: Submission, item: AskItem) -> ReceivedBy | None:
+    """Who brought what an item names: the latest value or document behind it; None when
+    nothing says (never guessed)."""
     query = select(Fact).where(
         Fact.organisation_id == submission.organisation_id, Fact.submission_id == submission.id
     )
@@ -163,13 +177,13 @@ def _received_by(db: Session, submission: Submission, item: AskItem) -> Received
         if document is not None:
             if document.delivery_id:
                 return ReceivedBy.DELIVERY
-            return ReceivedBy.EMAIL if document.inbound_email_id else ReceivedBy.PERSON
+            return ReceivedBy.EMAIL if document.inbound_email_id else None
         query = query.where(Fact.subject_type.in_(("loss_period", "loss")))
     fact = db.scalar(
         query.order_by(Fact.updated_at.desc().nulls_last(), Fact.created_at.desc()).limit(1)
     )
     if fact is None:
-        return ReceivedBy.PERSON
+        return None
     if fact.source_type == FactSource.USER:
         return ReceivedBy.PERSON
     if fact.source_type == FactSource.DELIVERY:
@@ -177,28 +191,50 @@ def _received_by(db: Session, submission: Submission, item: AskItem) -> Received
     return ReceivedBy.EMAIL
 
 
+def _close(db: Session, item: AskItem, today: date, by: ReceivedBy | None) -> bool:
+    """Close an open item once: True only for the call that closed it, so two readers at
+    once (two tabs, a read beside the listener) never log it twice."""
+    closed = db.execute(
+        update(AskItem)
+        .where(AskItem.id == item.id, AskItem.received_on.is_(None))
+        .values(received_on=today, received_by=by)
+        .returning(AskItem.id)
+    ).first()
+    db.refresh(item, ["received_on", "received_by"])
+    return closed is not None
+
+
 def tick_off(db: Session, submission: Submission) -> list[AskItem]:
-    """Tick off every open item whose thing has arrived: it is no longer missing."""
+    """Close every open item that is no longer missing. With a value or document behind
+    it, it was received, and by whom is recorded; with none (the rules stopped reading the
+    field, the effective date moved the years), it is no longer missing, and says so: it
+    is never recorded as received without evidence."""
     still = {m.key for m in missing(db, submission)}
     today = clock.today(db, submission.organisation_id)
     done: list[AskItem] = []
     for item in open_items(db, submission):
         if _key(item) in still:
             continue
-        item.received_on = today
-        item.received_by = _received_by(db, submission, item)
+        by = _received_by(db, submission, item)
+        if not _close(db, item, today, by):
+            continue
         done.append(item)
+        received = by is not None
         activity.record(
             db,
             organisation_id=submission.organisation_id,
-            action="ask.item_received",
+            action="ask.item_received" if received else "ask.item_not_needed",
             subject_type="ask_item",
             subject_id=item.id,
             submission_id=submission.id,
-            summary=f"Received what was asked for: {item.label}",
+            summary=(
+                f"Received what was asked for: {item.label}"
+                if received
+                else f"No longer missing, with nothing to show it arrived: {item.label}"
+            ),
             actor_type=ActorType.SYSTEM,
             actor_label=ACTOR,
-            details={"kind": str(item.kind), "received_by": str(item.received_by)},
+            details={"kind": str(item.kind), "received_by": str(by) if by else None},
         )
     return done
 
@@ -209,8 +245,9 @@ def mark_received(db: Session, submission: Submission, item: AskItem, user: obje
     from app.models import User
 
     assert isinstance(user, User)
-    item.received_on = today or clock.today(db, submission.organisation_id)
-    item.received_by = ReceivedBy.PERSON
+    day = today or clock.today(db, submission.organisation_id)
+    if not _close(db, item, day, ReceivedBy.PERSON):
+        return
     activity.record(
         db,
         organisation_id=submission.organisation_id,
