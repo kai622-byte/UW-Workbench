@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Branch | `m5d-risk` (Conductor may prefix it with `kai622-byte/`) |
-| Review link | `uw-workbench-m5d`, published on each push; removed when the branch is deleted |
+| Review link | Reviewed on the stack in this workspace (the Run button). `uw-workbench-m5d` only if the owner asks for it (the workflow run by hand on the branch); removed when the branch is deleted |
 | Model and effort | Opus 5.5, high |
 | Starts after | `m5-contract`, all three parts merged |
 | Its link gets the model key | Yes: the summary, and the wording of a follow-up draft. The owner adds `m5d` to `REVIEW_MODEL_KEY_LINKS` |
@@ -57,4 +57,4 @@ The exposure records of `docs/exposure-research.md` 6.1 and 6.2, `named_insured`
 
 ## Report at the end
 
-The review link and what to click; screenshots under `.context/`; test results; what Codex found and what was fixed; what was not done.
+The local address and what to click (which development user, which submission); screenshots under `.context/`; test results; what Codex found and what was fixed; what was not done.
