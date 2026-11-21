@@ -194,6 +194,12 @@ MAPPED: dict[str, Mapping] = {
     "profitability.loaded": lambda entry: [
         Spec(EventKind.TABLE_LOADED, measures={"table": "profitability"})
     ],
+    "class_table.loaded": lambda entry: [  # m5d-risk
+        Spec(EventKind.TABLE_LOADED, measures={"table": "class"})
+    ],
+    "factors.loaded": lambda entry: [  # m5d-risk
+        Spec(EventKind.TABLE_LOADED, measures={"table": "factors"})
+    ],
 }
 
 # Actions that make no event: corrections of the record itself, configuration drafting,

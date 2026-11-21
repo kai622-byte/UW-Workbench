@@ -6,28 +6,33 @@ from __future__ import annotations
 import uuid
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 
 from app import llm
 from app.auth.deps import DbSession, require
 from app.auth.permissions import Permission
-from app.enums import OutsideSource
-from app.models import User
+from app.enums import ClassTableSource, Line, OutsideSource
+from app.models import ClassTable, User
 from app.risk import claims as claim_actions
-from app.risk import outside, shapes, waiting
+from app.risk import class_tables, exposure, factors, named_insureds, outside, shapes, waiting
 from app.risk import summary as summaries
 from app.risk.schemas import (
     ClaimIn,
+    ClassTableDetailOut,
+    ClassTablesOut,
     ExcludeIn,
+    ExposureViewOut,
+    FactorsOut,
     FindingsOut,
     HideIn,
     LossesOut,
+    NamedInsuredsOut,
     RepliedIn,
     SummaryViewOut,
     WaitingIn,
     WorkplaceSafetyOut,
 )
-from app.routers.common import conflict, get_submission_or_404, submission_for
+from app.routers.common import conflict, get_submission_or_404, no_store, submission_for
 from app.routers.submissions import submission_detail
 from app.schemas import SubmissionDetail
 from app.workflow import risk as actions
@@ -39,6 +44,11 @@ Noter = Annotated[User, Depends(require(Permission.SUBMISSION_NOTE))]
 Reviewer = Annotated[User, Depends(require(Permission.FACT_REVIEW))]
 Requester = Annotated[User, Depends(require(Permission.OUTSIDE_DATA_REQUEST))]
 Writer = Annotated[User, Depends(require(Permission.SUMMARY_WRITE))]
+ConfigReader = Annotated[User, Depends(require(Permission.CONFIG_READ))]
+ConfigEditor = Annotated[User, Depends(require(Permission.CONFIG_EDIT))]
+FactorLoader = Annotated[User, Depends(require(Permission.FACTORS_LOAD))]
+
+MAX_FILE_BYTES = 10 * 1024 * 1024
 
 SUBMISSION = "/submissions/{submission_id}"
 ClaimSort = Literal[
@@ -209,3 +219,122 @@ def write_summary(db: DbSession, user: Writer, submission_id: uuid.UUID) -> Summ
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from None
     db.flush()
     return shapes.summary_out(db, user, submission)
+
+
+# -- exposure and named insureds (m5d-risk) ----------------------------------------------
+
+
+@router.get(f"{SUBMISSION}/exposure")
+def exposure_view(db: DbSession, user: Reader, submission_id: uuid.UUID) -> ExposureViewOut:
+    """Each line's measures with their totals and parts, the worked-out figures, the
+    excess tower, the vehicles' ages, and the catastrophe and crime grades with the
+    insured value at each. Unlike measures are never added."""
+    submission = get_submission_or_404(db, user, submission_id)
+    return exposure.view(db, submission)
+
+
+@router.get(f"{SUBMISSION}/named-insureds")
+def named_insureds_view(db: DbSession, user: Reader, submission_id: uuid.UUID) -> NamedInsuredsOut:
+    """Every organisation under the first named insured, with how it is related and where
+    that was read."""
+    submission = get_submission_or_404(db, user, submission_id)
+    return named_insureds.view(db, submission)
+
+
+# -- class tables ----------------------------------------------------------------------------
+
+
+async def _read(file: UploadFile) -> bytes:
+    content = await file.read(MAX_FILE_BYTES + 1)
+    if len(content) > MAX_FILE_BYTES:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "The file is larger than 10 MB")
+    return content
+
+
+def _refused(problems: list[str]) -> HTTPException:
+    return HTTPException(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "\n".join([f"The file was not loaded. {len(problems)} problems:", *problems]),
+    )
+
+
+@router.get("/risk/class-tables", dependencies=[Depends(no_store)])
+def get_class_tables(db: DbSession, user: ConfigReader) -> ClassTablesOut:
+    """Every load of a class table, the current ones first."""
+    return shapes.class_tables_out(db, user)
+
+
+@router.get("/risk/class-tables/{table_id}", dependencies=[Depends(no_store)])
+def get_class_table(db: DbSession, user: ConfigReader, table_id: uuid.UUID) -> ClassTableDetailOut:
+    """One load of a class table with its rows."""
+    table = db.get(ClassTable, table_id)
+    if table is None or table.organisation_id != user.organisation_id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Class table not found")
+    return shapes.class_table_detail_out(db, table)
+
+
+@router.post("/risk/class-tables", status_code=status.HTTP_201_CREATED)
+async def load_class_table(
+    db: DbSession,
+    user: ConfigEditor,
+    file: Annotated[UploadFile, File()],
+    line: Annotated[Line, Form()],
+    name: Annotated[str, Form()],
+    states: Annotated[str, Form()] = "",
+    source: Annotated[ClassTableSource, Form()] = ClassTableSource.OWN,
+) -> ClassTableDetailOut:
+    """Load a class table for a line, for the states named (none: every state with no
+    table of its own). It replaces the current table of the line for those states, and is
+    logged. Every bad row is named, and then nothing is loaded."""
+    content = await _read(file)
+    try:
+        table = class_tables.load(
+            db,
+            user.organisation_id,
+            content,
+            file.filename or "classes.csv",
+            line=line,
+            name=name,
+            states=states.replace(";", ",").split(","),
+            source=source,
+            user=user,
+        )
+    except class_tables.LoadRefused as exc:
+        raise _refused(exc.problems) from None
+    db.flush()
+    return shapes.class_table_detail_out(db, table)
+
+
+# -- the factor table ------------------------------------------------------------------------
+
+
+@router.get("/risk/factors", dependencies=[Depends(no_store)])
+def get_factors(db: DbSession, user: Reader) -> FactorsOut:
+    """The current factor load with its rows, and every earlier load."""
+    return shapes.factors_out(db, user)
+
+
+@router.post("/risk/factors", status_code=status.HTTP_201_CREATED)
+async def load_factors(
+    db: DbSession,
+    user: FactorLoader,
+    file: Annotated[UploadFile, File()],
+    note: Annotated[str, Form()] = "",
+) -> FactorsOut:
+    """Load a factor table (the pricing actuary alone). It becomes the current load, takes
+    the next number and is logged; it moves no score and never feeds a premium."""
+    content = await _read(file)
+    try:
+        factors.load(
+            db,
+            user.organisation_id,
+            content,
+            file.filename or "factors.csv",
+            note=note,
+            synthetic=False,
+            user=user,
+        )
+    except factors.LoadRefused as exc:
+        raise _refused(exc.problems) from None
+    db.flush()
+    return shapes.factors_out(db, user)

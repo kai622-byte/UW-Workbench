@@ -19,6 +19,8 @@ import { FileTabs, TopicList, TopicSection, useFileTabs, useHeight, useLongPage,
 import { BackLink, byKey, type OverviewCard, type PanelProps, type Topic } from "./shared";
 import { PROPERTY_CARD, PROPERTY_TOPICS } from "./property";
 import { RISK_TOPICS, WAITING_CARD } from "./risk";
+import { EXPOSURE_TOPIC } from "./exposure";
+import { NAMED_INSUREDS_TOPIC } from "./named-insureds";
 import { MetricRow } from "./metrics";
 import { ActivityPanel } from "./submission";
 import { SUMMARY_CARD } from "./summary";
@@ -58,6 +60,7 @@ Overview.queries = (id: string) => OVERVIEW_CARDS.flatMap((c) => c.card.queries?
 const TOPICS: Topic[] = byKey([
   { key: "overview", label: "Overview", content: Overview },
   { key: "insured", label: "Insured", content: InsuredTopic },
+  NAMED_INSUREDS_TOPIC, // m5d: every organisation under the first named insured
   { key: "coverages", label: "Coverages", content: CoveragesTopic },
   ...CLEARANCE_TOPICS, // m2a: insured with its other submissions, clearance, renewal
   TRIAGE_TOPIC, // m2c: the score explained, the decisions at triage
@@ -75,6 +78,7 @@ const TOPICS: Topic[] = byKey([
   },
   ...PROPERTY_TOPICS, // m2i: premises, insured values, construction, grades
   ...RISK_TOPICS, // m2d: loss runs, findings, workplace safety
+  EXPOSURE_TOPIC, // m5d: the Exposure topic, in the place of the display-only one above
   ...HANDOFF_TOPICS, // m2e: endorsements and the hand-off, outcomes
   {
     key: "files",

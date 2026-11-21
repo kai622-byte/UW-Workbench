@@ -160,6 +160,26 @@ def _subject_labels(submission: Submission) -> dict[uuid.UUID, str]:
     return labels
 
 
+def _removed_rows(submission: Submission) -> set[uuid.UUID]:
+    """The ids of the rows a person removed (DP12), whose values leave every source."""
+    rows: list[Any] = [
+        *submission.exposures,
+        *submission.exposure_periods,
+        *submission.underlying_policies,
+        *submission.named_insureds,
+        *submission.vehicles,
+        *submission.vehicle_groups,
+        *submission.locations,
+        *(b for loc in submission.locations for b in loc.buildings),
+    ]
+    removed = {r.id for r in rows if r.removed_at is not None}
+    # A removed premises takes its buildings with it.
+    removed |= {
+        b.id for loc in submission.locations if loc.removed_at is not None for b in loc.buildings
+    }
+    return removed
+
+
 def gather(db: Session, submission: Submission) -> Sources:
     """Everything the summary may rest on, each with an identifier. No identifier holds
     a time of day or a database id, so the same submission gives the same sources."""
@@ -191,7 +211,9 @@ def gather(db: Session, submission: Submission) -> Sources:
         facts, key=lambda f: (f.status != FactStatus.PROPOSED, f.updated_at or f.created_at)
     ):
         latest[(fact.subject_type, fact.subject_id, fact.field)] = fact
-    facts = list(latest.values())
+    # A removed row (DP12) leaves the sources, so a summary that cited it reads as changed.
+    removed = _removed_rows(submission)
+    facts = [f for f in latest.values() if f.subject_id not in removed]
     order = {"insured": 0, "submission": 1}
     for fact in sorted(
         facts,

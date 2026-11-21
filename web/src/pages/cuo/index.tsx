@@ -17,6 +17,7 @@ import { SuggestionsPanel } from "@/pages/Suggestions";
 
 import { AssignmentRulesPanel } from "./assignment";
 import { AssistantPanel } from "./assistant";
+import { ClassTablesPanel } from "./class-tables";
 import { EndorsementRulesPanel } from "./endorsements";
 import { AddedFieldsPanel } from "./fields";
 import { GuidePanel } from "./guide";
@@ -43,6 +44,7 @@ export const CUO_PANELS: CuoPanel[] = [
   { key: "fields", label: "Added fields", render: () => <AddedFieldsPanel /> },
   { key: "score", label: "Score settings", render: () => <ScoreSettingsPanel /> },
   { key: "profitability", label: "Profitability table", render: () => <ProfitabilityPanel /> },
+  { key: "class-tables", label: "Class tables", render: () => <ClassTablesPanel /> }, // m5d
   { key: "endorsements", label: "Endorsement rules", render: () => <EndorsementRulesPanel /> },
   { key: "targets", label: "Portfolio targets", render: () => <TargetsPanel /> },
   { key: "assignment", label: "Assignment rules", render: () => <AssignmentRulesPanel /> },

@@ -169,3 +169,333 @@ class SummaryViewOut(BaseModel):
     my_feedback: Verdict | None = None
     # How many summaries were written before this one (kept, not shown).
     earlier: int = 0
+
+
+# -- the Exposure topic (m5d-risk; exposure research 6.4 and 6.8) ---------------------------
+
+
+class AmountOut(BaseModel):
+    """A sum that may be "at least": `value` only when every row has its amount; `known`
+    is what the given amounts add up to, `unknown` how many rows lack one."""
+
+    value: Decimal | None
+    known: Decimal | None
+    unknown: int
+    rows: int
+
+
+class PartOut(BaseModel):
+    key: str
+    label: str
+    amount: AmountOut
+
+
+class FigureOut(BaseModel):
+    """A worked-out figure, never stored. `unit`: money, share (0 to 1), ratio or count."""
+
+    key: str
+    label: str
+    value: Decimal | None
+    unit: str
+    why: str | None = None
+
+
+class RowSourceOut(BaseModel):
+    """Where a row was read: a page of a document, a delivery, a person."""
+
+    kind: str  # document, delivery, person, provider, unknown
+    label: str
+    document_id: uuid.UUID | None = None
+    page: int | None = None
+    quote: str | None = None
+
+
+class ClassInfoOut(BaseModel):
+    """What the current class table for the row's line and state says of its code."""
+
+    table: str | None
+    in_table: bool
+    description: str | None = None
+    measure: str | None = None
+    unit_label: str | None = None
+    group: str | None = None
+    hazard_group: str | None = None
+
+
+class MeasureTotalOut(BaseModel):
+    """One measure of one line (for `each`, of one class): never added to another."""
+
+    measure: str
+    kind: str  # money, area, count, distance
+    unit_label: str | None
+    class_code: str | None
+    total: AmountOut
+    by_class: list[PartOut]
+    by_state: list[PartOut]
+    by_premises: list[PartOut]
+    largest_class: FigureOut | None
+
+
+class ExposureRowOut(BaseModel):
+    id: uuid.UUID
+    line: str
+    class_code: str | None
+    class_description: str | None
+    state: str | None
+    location_id: uuid.UUID | None
+    premises: str | None
+    measure: str
+    kind: str
+    unit_label: str | None
+    amount: Decimal | None
+    class_info: ClassInfoOut | None
+    # The checks' findings on the row: a code not in the table, a measure not the class's.
+    checks: list[str]
+    source: RowSourceOut
+    removed_at: datetime | None
+    removed_reason: str | None
+
+
+class YearRowOut(BaseModel):
+    """An earlier year: one measure of the line, estimated, audited or not stated."""
+
+    id: uuid.UUID
+    measure: str
+    kind: str
+    period_start: date
+    period_end: date
+    amount: Decimal
+    stated_as: str
+    # The change from the year before of the same measure, as a share; None for the first.
+    change: Decimal | None
+    source: RowSourceOut
+    removed_at: datetime | None
+    removed_reason: str | None
+
+
+class LineExposureOut(BaseModel):
+    line: str
+    # False for a line the measures describe but that was not asked of us (the general
+    # liability under an excess).
+    requested: bool
+    totals: list[MeasureTotalOut]
+    figures: list[FigureOut]
+    rows: list[ExposureRowOut]
+    years: list[YearRowOut]
+    classes: int
+    classes_unknown: int
+
+
+class VehicleGroupRowOut(BaseModel):
+    id: uuid.UUID
+    label: str
+    vehicle_type: str
+    unit: str | None
+    radius: str | None
+    business_use: str | None
+    garaging_state: str | None
+    count: int
+    total_value: Decimal | None
+    source: RowSourceOut
+    removed_at: datetime | None
+    removed_reason: str | None
+
+
+class VehicleRowOut(BaseModel):
+    id: uuid.UUID
+    vin: str
+    model_year: int | None
+    model_year_from: str | None
+    age: int | None
+    group_id: uuid.UUID | None
+    checks: list[str]
+    source: RowSourceOut
+    removed_at: datetime | None
+    removed_reason: str | None
+
+
+class VehiclesOut(BaseModel):
+    power_units: AmountOut
+    trailers: AmountOut
+    # The groups' counts as the submission states them; the list may be shorter.
+    stated: int | None
+    listed: int
+    without_age: int
+    fleet: bool | None
+    oldest: int | None
+    newest: int | None
+    by_type: list[PartOut]
+    by_radius: list[PartOut]
+    by_use: list[PartOut]
+    garaged: list[PartOut]
+    by_age: list[PartOut]
+    groups: list[VehicleGroupRowOut]
+    vehicles: list[VehicleRowOut]
+
+
+class UnderlyingRowOut(BaseModel):
+    """A policy under the excess. Its premium exactly as the submission reports it, with
+    its source; used in no figure."""
+
+    id: uuid.UUID
+    line: str
+    description: str | None
+    carrier: str | None
+    period_start: date | None
+    period_end: date | None
+    limit_each: Decimal | None
+    limit_aggregate: Decimal | None
+    premium: Decimal | None
+    premium_source: RowSourceOut | None
+    source: RowSourceOut
+    removed_at: datetime | None
+    removed_reason: str | None
+
+
+class TowerOut(BaseModel):
+    limit: Decimal | None
+    attachment_point: Decimal | None
+    underlying: list[UnderlyingRowOut]
+
+
+class PropertyExposureOut(BaseModel):
+    premises: int
+    insured_value: AmountOut
+    by_premises: list[PartOut]
+    largest_premises: FigureOut | None
+    value_per_square_foot: FigureOut
+
+
+class GradeCountOut(BaseModel):
+    grade: str
+    premises: int
+    insured_value: AmountOut
+
+
+class GradeRowOut(BaseModel):
+    kind: str  # hazard (catastrophe) or crime
+    subject: str
+    grades: list[GradeCountOut]
+
+
+class ExposureViewOut(BaseModel):
+    effective_date: date | None
+    lines: list[LineExposureOut]
+    vehicles: VehiclesOut | None
+    tower: TowerOut | None
+    property: PropertyExposureOut | None
+    property_years: list[YearRowOut]
+    grades: list[GradeRowOut]
+    grades_synthetic: bool
+    grades_fetched_at: datetime | None
+    # The insured's own totals, shown beside a line that has no rows, named as such; never
+    # put in place of a line's measure.
+    insured_totals: dict[str, Decimal | int | None]
+
+
+class MeasureChangeOut(BaseModel):
+    """One measure compared with the earlier term, for the Renewal topic."""
+
+    line: str
+    class_code: str | None
+    state: str | None
+    measure: str
+    kind: str
+    now: AmountOut | None
+    earlier: AmountOut | None
+    change: Decimal | None
+    earlier_reference: str
+
+
+# -- the Named insureds topic --------------------------------------------------------------
+
+
+class NamedInsuredNodeOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    relation: str
+    relation_words: str
+    relation_note: str | None
+    operations: str | None
+    state: str | None
+    tax_id: str | None
+    # The organisation it sits under; empty for the first named insured.
+    under: uuid.UUID | None
+    depth: int
+    source: RowSourceOut
+    # Values of it no person has confirmed yet.
+    proposed: list[str]
+    removed_at: datetime | None
+    removed_reason: str | None
+
+
+class NamedInsuredsOut(BaseModel):
+    # False: no schedule arrived and no organisation but the first named insured is held.
+    supplied: bool
+    schedule_arrived: bool
+    count: int
+    first_named: str | None
+    nodes: list[NamedInsuredNodeOut]
+
+
+# -- class tables and the factor table -----------------------------------------------------
+
+
+class ClassTableOut(BaseModel):
+    id: uuid.UUID
+    line: str
+    name: str
+    source: str
+    states: list[str]
+    filename: str
+    row_count: int
+    is_current: bool
+    loaded_by: str | None
+    loaded_at: datetime
+
+
+class ClassRowOut(BaseModel):
+    code: str
+    description: str
+    measure: str | None
+    unit_label: str | None
+    group: str | None
+    hazard_group: str | None
+
+
+class ClassTablesOut(BaseModel):
+    tables: list[ClassTableOut]
+    can_load: bool
+
+
+class ClassTableDetailOut(BaseModel):
+    table: ClassTableOut
+    rows: list[ClassRowOut]
+
+
+class FactorRowOut(BaseModel):
+    line: str
+    kind: str
+    maturity_months: int | None
+    measure: str | None
+    factor: Decimal | None
+    annual_rate: Decimal | None
+
+
+class FactorLoadOut(BaseModel):
+    id: uuid.UUID
+    number: int
+    filename: str
+    note: str | None
+    row_count: int
+    is_current: bool
+    synthetic: bool
+    loaded_by: str | None
+    loaded_at: datetime
+
+
+class FactorsOut(BaseModel):
+    current: FactorLoadOut | None
+    rows: list[FactorRowOut]
+    loads: list[FactorLoadOut]
+    can_load: bool

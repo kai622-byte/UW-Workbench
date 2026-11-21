@@ -7,17 +7,25 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import llm
+from app.auth.permissions import Permission, has_permission
 from app.enums import FeedbackSubject, OutsideSource
-from app.models import Feedback, Submission, SubmissionSummary, User
+from app.models import ClassTable, FactorLoad, Feedback, Submission, SubmissionSummary, User
 from app.outside import sources
 from app.risk import claims as claim_actions
+from app.risk import class_tables, factors, outside
 from app.risk import findings as risk_findings
-from app.risk import outside
 from app.risk import summary as summaries
 from app.risk.grid import loss_grid
 from app.risk.schemas import (
     ClaimOut,
     ClaimSourceOut,
+    ClassRowOut,
+    ClassTableDetailOut,
+    ClassTableOut,
+    ClassTablesOut,
+    FactorLoadOut,
+    FactorRowOut,
+    FactorsOut,
     FindingsOut,
     FindingWithFeedbackOut,
     FiredRuleOut,
@@ -187,4 +195,92 @@ def summary_out(db: Session, user: User, submission: Submission) -> SummaryViewO
         requested_by=who,
         my_feedback=mine,
         earlier=earlier,
+    )
+
+
+# -- class tables and the factor table (m5d-risk) -------------------------------------------
+
+
+def _names(db: Session, ids: set[object]) -> dict[object, str]:
+    found = {i for i in ids if i}
+    if not found:
+        return {}
+    return {u.id: u.name for u in db.scalars(select(User).where(User.id.in_(found)))}
+
+
+def class_tables_out(db: Session, user: User) -> ClassTablesOut:
+    loaded = class_tables.tables(db, user.organisation_id)
+    names = _names(db, {t.loaded_by_user_id for t in loaded})
+    return ClassTablesOut(
+        tables=[class_table_out(t, names) for t in loaded],
+        can_load=has_permission(user.role_keys, Permission.CONFIG_EDIT),
+    )
+
+
+def class_table_out(table: ClassTable, names: dict[object, str]) -> ClassTableOut:
+    return ClassTableOut(
+        id=table.id,
+        line=str(table.line),
+        name=table.name,
+        source=str(table.source),
+        states=list(table.states or []),
+        filename=table.filename,
+        row_count=table.row_count,
+        is_current=table.is_current,
+        loaded_by=names.get(table.loaded_by_user_id) if table.loaded_by_user_id else None,
+        loaded_at=table.created_at,
+    )
+
+
+def class_table_detail_out(db: Session, table: ClassTable) -> ClassTableDetailOut:
+    names = _names(db, {table.loaded_by_user_id})
+    return ClassTableDetailOut(
+        table=class_table_out(table, names),
+        rows=[
+            ClassRowOut(
+                code=r.code,
+                description=r.description,
+                measure=str(r.measure) if r.measure else None,
+                unit_label=r.unit_label,
+                group=r.group,
+                hazard_group=r.hazard_group,
+            )
+            for r in class_tables.rows_of(db, table)
+        ],
+    )
+
+
+def factor_load_out(load: FactorLoad, names: dict[object, str]) -> FactorLoadOut:
+    return FactorLoadOut(
+        id=load.id,
+        number=load.number,
+        filename=load.filename,
+        note=load.note,
+        row_count=load.row_count,
+        is_current=load.is_current,
+        synthetic=load.synthetic,
+        loaded_by=names.get(load.loaded_by_user_id) if load.loaded_by_user_id else None,
+        loaded_at=load.created_at,
+    )
+
+
+def factors_out(db: Session, user: User) -> FactorsOut:
+    loads = factors.loads(db, user.organisation_id)
+    names = _names(db, {x.loaded_by_user_id for x in loads})
+    current = next((x for x in loads if x.is_current), None)
+    return FactorsOut(
+        current=factor_load_out(current, names) if current else None,
+        rows=[
+            FactorRowOut(
+                line=str(r.line),
+                kind=str(r.kind),
+                maturity_months=r.maturity_months,
+                measure=str(r.measure) if r.measure else None,
+                factor=r.factor,
+                annual_rate=r.annual_rate,
+            )
+            for r in (factors.rows_of(db, current) if current else [])
+        ],
+        loads=[factor_load_out(x, names) for x in loads],
+        can_load=has_permission(user.role_keys, Permission.FACTORS_LOAD),
     )

@@ -347,7 +347,8 @@ def test_what_is_missing_names_states_years_and_documents_for_each_line(db: Sess
     assert ("loss_run_year", "General liability: no loss run for 2024") not in missing
     # Property's loss runs never arrived: every year is missing, and so is the document.
     assert ("loss_run_year", "Property: no loss run for 2022") in missing
-    documents = {m.label for m in found.documents}
+    # The list of named insureds is asked for apart (test_exposure.py).
+    documents = {m.label for m in found.documents if m.field != "named_insured_schedule"}
     assert documents == {
         "Property: loss runs",
         "Property: statement of values",

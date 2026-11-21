@@ -10,6 +10,9 @@ READ = P.SUBMISSION_READ
 REVIEWERS = {R.UNDERWRITER, R.UNDERWRITING_ASSISTANT, R.UNDERWRITING_MANAGER}
 NOTERS = {R.UNDERWRITER, R.UNDERWRITING_ASSISTANT, R.UNDERWRITING_MANAGER, R.CONFIGURATION_OWNER}
 SUBMISSION = "/api/submissions/{submission_id}"
+CONFIG_READERS = {
+    R.UNDERWRITING_MANAGER, R.PRICING_ACTUARY, R.CONFIGURATION_OWNER, R.CONFIGURATION_APPROVER,
+}  # fmt: skip
 
 # method, path, permission (or "public", "signed in"), roles, (action, needs a person)
 ROWS = [
@@ -66,4 +69,12 @@ ROWS = [
         REVIEWERS,
         ("write_summary", True),
     ),
+    # m5d-risk: exposure, named insureds, class tables and the factor table
+    ("GET", f"{SUBMISSION}/exposure", READ, EVERYONE),
+    ("GET", f"{SUBMISSION}/named-insureds", READ, EVERYONE),
+    ("GET", "/api/risk/class-tables", P.CONFIG_READ, CONFIG_READERS),
+    ("GET", "/api/risk/class-tables/{table_id}", P.CONFIG_READ, CONFIG_READERS),
+    ("POST", "/api/risk/class-tables", P.CONFIG_EDIT, {R.CONFIGURATION_OWNER}),
+    ("GET", "/api/risk/factors", READ, EVERYONE),
+    ("POST", "/api/risk/factors", P.FACTORS_LOAD, {R.PRICING_ACTUARY}),
 ]
