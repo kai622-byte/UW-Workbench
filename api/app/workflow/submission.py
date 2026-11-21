@@ -3,19 +3,13 @@
 from __future__ import annotations
 
 from app.auth.permissions import Permission
-from app.models import Submission, User
+from app.models import Submission
 from app.workflow.core import ENDED_STAGES, Action
-
-
-def _already_yours(submission: Submission, user: User) -> str | None:
-    if submission.assigned_underwriter_id == user.id:
-        return "Already assigned to you"
-    return None
-
+from app.workflow.ownership import may_claim
 
 ASSIGN = Action("assign", "Assign underwriter", Permission.SUBMISSION_ASSIGN, needs_person=False)
 CLAIM = Action(
-    "claim", "Assign to me", Permission.SUBMISSION_CLAIM, needs_person=True, refuse=_already_yours
+    "claim", "Assign to me", Permission.SUBMISSION_CLAIM, needs_person=True, refuse=may_claim
 )
 ADD_NOTE = Action("add_note", "Add note", Permission.SUBMISSION_NOTE, needs_person=True)
 

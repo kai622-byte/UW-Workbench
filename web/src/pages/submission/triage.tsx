@@ -37,7 +37,7 @@ import { SCORE_STATE_MARK, TIER_MARK } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
 import { SpottedFlags } from "./flags";
-import type { OverviewCard, PanelProps, Topic } from "./shared";
+import { refusedHere, type OverviewCard, type PanelProps, type Topic } from "./shared";
 
 // -- words and marks, shared with the work queue -------------------------------------------
 
@@ -208,6 +208,8 @@ function ReasonForm({
 
 type Open = "decline" | "withdraw" | "send_on" | null;
 
+const DECISIONS = ["move_to_review", "send_on_to_review", "decline", "withdraw", "drop_line", "restore_line"];
+
 function Decisions({ submission: s, can, onChanged }: PanelProps) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState<Open>(null);
@@ -239,7 +241,11 @@ function Decisions({ submission: s, can, onChanged }: PanelProps) {
     buttons.push({ name: "rescore", label: "Re-score", onClick: () => act.mutate({ what: "rescore" }) });
   if (can("decline")) buttons.push({ name: "decline", label: "Decline…", onClick: () => setOpen("decline") });
   if (can("withdraw")) buttons.push({ name: "withdraw", label: "Withdraw…", onClick: () => setOpen("withdraw") });
-  if (buttons.length === 0) return null;
+  if (buttons.length === 0) {
+    // Offered to the role but not to this person on this file: say why, not nothing.
+    const why = refusedHere(s, DECISIONS);
+    return why ? <p className="text-muted-foreground">{why}</p> : null;
+  }
 
   const forms: Record<Exclude<Open, null>, { label: string; confirm: string }> = {
     decline: { label: "Reason for declining", confirm: "Decline" },

@@ -50,6 +50,7 @@ from sqlalchemy.orm import Session
 from uw_synth.inputs import APPETITE_RULES
 
 SignIn = Callable[[str], dict[str, str]]
+Assign = Callable[[Submission, str], None]
 
 
 def _triaged(db: Session, state: ScoreState) -> Submission:
@@ -327,9 +328,10 @@ def test_a_submission_that_needs_information_cannot_simply_move_on(
 
 @pytest.mark.parametrize("path", ["triage/decline", "withdraw"])
 def test_decline_and_withdraw_need_a_reason_and_log_it(
-    client: TestClient, sign_in: SignIn, db: Session, path: str
+    client: TestClient, sign_in: SignIn, db: Session, path: str, assign_to: Assign
 ) -> None:
     submission = _triaged(db, ScoreState.DECLINE_SUGGESTED)
+    assign_to(submission, "priya")
     headers = sign_in("priya")
     assert _act(client, headers, submission, path).status_code == 422
     assert _act(client, headers, submission, path, {"reason": "   "}).status_code == 409
@@ -350,10 +352,11 @@ def test_decline_and_withdraw_need_a_reason_and_log_it(
 
 
 def test_a_decline_suggested_submission_stays_in_to_work_until_a_person_decides(
-    client: TestClient, sign_in: SignIn, db: Session
+    client: TestClient, sign_in: SignIn, db: Session, assign_to: Assign
 ) -> None:
     submission = _triaged(db, ScoreState.DECLINE_SUGGESTED)
     assert submission.stage == Stage.TRIAGED
+    assign_to(submission, "priya")
     detail = client.get(f"/api/submissions/{submission.id}", headers=sign_in("priya")).json()
     names = {a["name"]: a for a in detail["allowed_actions"]}
     assert names["decline"]["allowed"] and names["move_to_review"]["allowed"]

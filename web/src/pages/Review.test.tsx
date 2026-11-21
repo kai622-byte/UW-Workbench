@@ -180,8 +180,8 @@ const sheets: Sheet[] = [
 ];
 
 const ACTIONS: AllowedAction[] = [
-  { name: "review_facts", label: "Confirm or correct", needs_person: true, allowed: true, reason: null },
-  { name: "manage_documents", label: "Reclassify", needs_person: true, allowed: true, reason: null },
+  { name: "review_facts", label: "Confirm or correct", needs_person: true, allowed: true, reason: null, role_allows: true },
+  { name: "manage_documents", label: "Reclassify", needs_person: true, allowed: true, reason: null, role_allows: true },
 ]; // prettier-ignore
 
 let facts: Fact[];

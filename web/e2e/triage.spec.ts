@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { signIn } from "./helpers";
+import { assignTo, fileId, signIn } from "./helpers";
 
 /*
  * Triage on the seeded book (lane m2c-triage): the seed's triage step scored every
@@ -56,6 +56,8 @@ test("a person declines a submission whose decline is suggested, with a reason",
   const row = page.getByRole("row").filter({ hasText: "Decline suggested" }).first();
   await expect(row).toBeVisible();
   await row.getByRole("link").first().click();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await assignTo(page, fileId(page), "Priya Venkataraman");
   await page.getByRole("navigation", { name: "Topics" }).getByRole("button", { name: "Triage" }).click();
 
   const topic = page.getByRole("region", { name: "Triage" });

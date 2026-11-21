@@ -205,6 +205,8 @@ class AllowedActionOut(Out):
     needs_person: bool
     allowed: bool
     reason: str | None
+    # The role holds the permission; when not allowed, the refusal is about this submission.
+    role_allows: bool
 
 
 class SubmissionListItem(Out):

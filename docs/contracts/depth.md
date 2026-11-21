@@ -88,6 +88,8 @@ On a submission (each appears in `allowed_actions`, takes the version counter of
 | `copy_draft` | Write a draft for the broker from a template, and mark it copied | extracted to ready for rating | `submission:note` | risk |
 | `record_outcome` (existing) | Now also records "indicated", with its date and the figure as the underwriter typed it (DP2) | ready for rating | `outcome:record` | hand-off |
 | `assign` (existing) | Now also done by an assignment rule, named in the log | triaged | (system) | triage |
+| `claim` (existing) | "Assign to me" only for the underwriter who brought the submission in (section 11) | received to ready for rating | `submission:claim` | the contract's code |
+| `move_to_review`, `send_on_to_review`, `decline`, `withdraw`, `drop_line`, `restore_line`, `adjust_endorsements`, `hand_off` (existing) | Now only for the underwriter the submission is assigned to, or a person who can assign it (section 11) | as before | as before | the contract's code |
 
 Not on a submission:
 
@@ -275,3 +277,18 @@ The three ways that were set out; the owner chose B on 19 November 2026:
 | C | Send from the workbench | B, and the person sends it from the workbench. Decision 17 is reopened, in the narrow form above |
 
 C stays the owner's preferred end state. Its obstacle is the permission to send from the shared mailbox, which IT at the carrier decides; when it is agreed, C is an amendment that adds the send action and reopens design decision 17 in the narrow form above.
+
+## 11. Amendment: whose submission it is (the owner, 21 November 2026)
+
+**Why.** Any underwriter could assign any open submission to themselves, and any underwriter could decide on a submission assigned to someone else. The owner: an underwriter should not take a submission unless they brought it in.
+
+| | Decision | What it means |
+|---|---|---|
+| W1 | "Assign to me" only for the underwriter who brought it in | Allowed when the person uploaded the email that started the submission, forwarded it to the central mailbox, or is the address the broker sent it to. Only the email that started it counts, not later emails on the submission. A copy (cc) does not count. Otherwise the action is refused with the reason, and the submission is assigned by a person who can assign it or by the assignment rules (DP7) |
+| W2 | Deciding only for the assignee | Moving on to review, sending on, declining, withdrawing, dropping or restoring a line, adjusting the endorsements and the hand-off are allowed only to the underwriter the submission is assigned to, or to a person who holds `submission:assign`. An unassigned submission must be assigned first |
+| W3 | No other way round | A person who can assign may assign the submission to the underwriter; nothing else is added |
+
+**How.** Both are refusals on the actions (`Action.refuse`, in `app/workflow/ownership.py`), so `allowed_actions`, the screen and the endpoints give the same answer. No permission, grant or record changes, and no migration: the email that started a submission is its `email_submission` row with role `origin`, and the email keeps `uploaded_by_user_id`, `forwarded_by` and `recipient` (the first address it was sent to). Each allowed action now also says `role_allows`: whether the person's role holds its permission. A screen leaves out an action the role does not take, and says why one the role takes is refused on this submission. The words of a refusal name no role.
+
+**What it changes elsewhere.** A submission seeded without an email (the seeded book stands in for the central mailbox, so no underwriter forwarded it) can be assigned only by a person who can assign it or by the assignment rules. The table of who may do what (`api/tests/access/`) checks the role, as before; whether the file is the person's is tested in `api/tests/test_ownership.py`.
+

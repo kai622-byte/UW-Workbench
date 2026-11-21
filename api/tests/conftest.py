@@ -48,7 +48,7 @@ from app.enums import RoleKey
 from app.intake import pipeline
 from app.intake.jobs import get_scheduler
 from app.main import app
-from app.models import Document, InboundEmail, User
+from app.models import Document, InboundEmail, Submission, User
 from app.seed import EMAIL_DOMAIN, _alembic_config, seed
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, select
@@ -142,6 +142,20 @@ def email(first_name: str) -> str:
         "wendeline": "wendeline.marchetti",
     }
     return f"{names[first_name]}@{EMAIL_DOMAIN}"
+
+
+@pytest.fixture
+def assign_to(db: Session) -> Callable[[Submission, str], None]:
+    """Assign a submission to a seeded user by first name, as test setup: deciding on a
+    submission is its assignee's (depth contract section 11)."""
+
+    def _assign(submission: Submission, first_name: str) -> None:
+        user = db.scalar(select(User).where(User.email == email(first_name)))
+        assert user is not None
+        submission.assigned_underwriter_id = user.id
+        db.flush()
+
+    return _assign
 
 
 @pytest.fixture

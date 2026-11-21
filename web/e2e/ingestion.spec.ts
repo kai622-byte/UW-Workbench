@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
-import { fileStage, signIn, topic } from "./helpers";
+import { assignTo, fileStage, signIn, topic } from "./helpers";
 
 /*
  * Ingestion as one replaceable stage (lane m2f-ingestion). The administrator creates a
@@ -155,8 +155,10 @@ for (const line of LINES) {
     await page.goto(`${url}/review`);
     await expect(page.getByText("No source given").first()).toBeVisible();
 
-    // Reviewed: moved on to review, or sent on by a manager if it needs information.
+    // Reviewed: moved on to review, or sent on by a manager if it needs information. The
+    // delivery came from an outside product, not an underwriter's email: assigned first.
     await page.goto(url);
+    await assignTo(page, landed.submission_id, "Priya Venkataraman");
     await topic(page, "Triage").click();
     const decisions = page.getByRole("group", { name: "Triage decisions" });
     const move = decisions.getByRole("button", { name: "Move on to review" });
