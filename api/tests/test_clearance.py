@@ -559,8 +559,18 @@ def test_the_seed_finds_what_the_generator_planted(db: Session, dataset: Dataset
     found = {frozenset((f.submission_id, f.other_submission_id)): f.kind for f in flags}
     for source in planted.values():
         assert found[frozenset((source.id, source.planted_with))] == expected[str(source.planted)]
+    # Generator 0.6.1: another broker's submission against each planted renewal is flagged
+    # against the renewal and against the incumbent's bound submission (amendment 1, Part A).
+    by_id = {s.id: s for s in dataset.submissions}
+    lettered = [s for s in dataset.submissions if s.planted == "broker_of_record_letter"]
+    assert len(lettered) == 2
+    for source in lettered:
+        assert source.planted_with is not None
+        renewal = by_id[source.planted_with]
+        assert found[frozenset((source.id, renewal.id))] == "competing_broker"
+        assert found[frozenset((source.id, renewal.planted_with))] == "competing_broker"
     # Nothing else in the seeded book is flagged.
-    assert len(flags) == len(planted)
+    assert len(flags) == len(planted) + 2 * len(lettered)
 
 
 def test_the_clearance_queue_shows_each_flag_beside_its_other_submission(
@@ -568,8 +578,9 @@ def test_the_clearance_queue_shows_each_flag_beside_its_other_submission(
 ) -> None:
     body = client.get("/api/clearance", headers=sign_in("ignatius")).json()
     tabs = {t["key"]: t["count"] for t in body["tabs"]}
-    # The duplicate, the competing broker and the two wholesale cases (generator 0.6.0).
-    assert tabs["waiting"] == body["total"] == len(body["items"]) == 4
+    # The duplicate, the competing broker and the two wholesale cases (generator 0.6.0),
+    # and two flags on each of the two submissions against a planted renewal (0.6.1).
+    assert tabs["waiting"] == body["total"] == len(body["items"]) == 8
     assert tabs["cleared_today"] > 0
     kinds = set()
     for row in body["items"]:
@@ -775,7 +786,15 @@ def test_the_seed_marks_the_planted_renewals(db: Session, dataset: Dataset) -> N
         assert submission.is_renewal
         assert submission.renewal_of_submission_id == source.planted_with
     marked = db.scalars(select(Submission).where(Submission.is_renewal)).all()
-    assert {s.id for s in marked} <= {s.id for s in planted}
+    # Another broker's submission for the expiring policy is a renewal of it too (amendment
+    # 1, Part A): the two of generator 0.6.1 against the planted renewals.
+    lettered = [s for s in dataset.submissions if s.planted == "broker_of_record_letter"]
+    renewal_of = {s.id: s.planted_with for s in planted}
+    for source in lettered:
+        submission = db.get_one(Submission, source.id)
+        assert submission.is_renewal
+        assert submission.renewal_of_submission_id == renewal_of[source.planted_with]  # type: ignore[index]
+    assert {s.id for s in marked} <= {s.id for s in planted + lettered}
 
 
 # -- amendment 1: incumbent protection ---------------------------------------------------

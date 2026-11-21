@@ -17,7 +17,11 @@ from decimal import Decimal
 from typing import Any
 
 from uw_synth import models as synth
-from uw_synth.documents import render_documents
+from uw_synth.documents import (
+    RenderedDocument,
+    render_broker_of_record_letter,
+    render_documents,
+)
 
 from app import activity, storage, workflow
 from app.enums import (
@@ -64,6 +68,7 @@ STAGE_WEIGHTS: list[tuple[Stage, int]] = [
     (Stage.EXTRACTED, 6),
 ]
 _PIPELINE = [stage for stage, _ in STAGE_WEIGHTS]
+_CLEARANCE_PLANTS = {"too_early", "clearance_lapse", "broker_of_record_letter"}
 
 
 def _address(address: synth.Address) -> dict[str, str]:
@@ -143,9 +148,14 @@ class _Loader:
         weights = [weight for _, weight in STAGE_WEIGHTS]
         for submission in self.dataset.submissions:
             stage = self.rng.choices(stages, weights=weights)[0]
+            # The clearance cases of generator 0.6.1 are read, so clearance runs on them
+            # (the draw is still made, so the stages of the rest are unchanged).
+            if submission.planted in _CLEARANCE_PLANTS or submission.letter is not None:
+                stage = Stage.EXTRACTED
             self.submission(submission, insureds[submission.insured_id], stage)
         self.db.flush()
         self.planted_loss_run()
+        self.planted_letters()
 
     def planted_loss_run(self) -> None:
         """The loss run of the submission whose claim was planted for the playbook (depth
@@ -160,17 +170,49 @@ class _Loader:
         )
         if rendered is None:
             return
+        self._store(
+            source, rendered, DocumentType.LOSS_RUN, "the seeded loss run of the planted claim"
+        )
+
+    def planted_letters(self) -> None:
+        """The broker of record letters of generator 0.6.1 (whole-path 10.3, B1), each stored
+        on its submission as it was received. Whether one is recorded is a person's step,
+        clearance's seed step among them; nothing here records one."""
+        for source in self.dataset.submissions:
+            if source.letter is None:
+                continue
+            self._store(
+                source,
+                render_broker_of_record_letter(self.dataset, source),
+                DocumentType.BROKER_OF_RECORD_LETTER,
+                "a seeded broker of record letter",
+                received_at=source.letter.received_at,
+            )
+
+    def _store(
+        self,
+        source: synth.Submission,
+        rendered: RenderedDocument,
+        type_: DocumentType,
+        reason: str,
+        *,
+        received_at: datetime | None = None,
+    ) -> None:
+        """Store a rendered document on its submission; `received_at`, when given, is when
+        it arrived, if later than the submission."""
         document = Document(
             id=uuid.uuid5(source.id, rendered.filename),
             organisation_id=self.org_id,
             submission_id=source.id,
-            type=DocumentType.LOSS_RUN,
-            classification={"by": "seed", "reason": "the seeded loss run of the planted claim"},
+            type=type_,
+            classification={"by": "seed", "reason": reason},
             filename=rendered.filename[:300],
             content_type=rendered.content_type[:100],
             size_bytes=len(rendered.data),
             sha256=hashlib.sha256(rendered.data).hexdigest(),
         )
+        if received_at is not None:
+            document.created_at = received_at
         document.storage_key = (
             f"{self.org_id}/seed/{document.id}/{storage.safe_name(rendered.filename)}"
         )
