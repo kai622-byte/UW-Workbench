@@ -258,6 +258,11 @@ const HIDDEN_BY_DEFAULT = ["office", "underwriter", "time_in_stage"];
 const HIDDEN_FOR_UNDERWRITERS = ["underwriter", "time_in_stage"];
 /** `underwriter` in the address when an underwriter chooses everyone's work over their own. */
 const ANYONE = "anyone";
+/**
+ * When columns were first hidden by default: #74 reached the main link at this moment. A
+ * view saved before it without `hide` showed every column; one saved after, the three.
+ */
+const HIDE_DEFAULTS_FROM = "2026-11-21T12:47:23Z";
 
 /** A value on one line, cut short if the column is narrow, the whole of it on hover. */
 function OneLine({ value, className }: { value: string; className?: string }) {
@@ -547,7 +552,12 @@ export function WorkQueuePage() {
   // had defaults left them out, meaning anyone's work and every column.
   const statedKeys: StatedKey[] = [
     { key: "underwriter", now: chosenUnderwriter || underwriter || ANYONE, before: ANYONE },
-    { key: "hide", now: get("hide") || defaultHidden.join(","), before: NONE_HIDDEN },
+    {
+      key: "hide",
+      now: get("hide") || defaultHidden.join(","),
+      before: (view) =>
+        Date.parse(view.created_at) < Date.parse(HIDE_DEFAULTS_FROM) ? NONE_HIDDEN : HIDDEN_BY_DEFAULT.join(","),
+    },
   ];
 
   const filtered = FILTER_KEYS.some((key) => get(key));
@@ -635,7 +645,8 @@ export function WorkQueuePage() {
 
       {filters.isError && (
         <Notice kind="failed" role="alert" className="mt-3">
-          Could not load the filters, so the queue shows everyone&apos;s work: {filters.error.message}
+          Could not load the filters
+          {chosenUnderwriter ? "" : ", so the queue shows everyone\u2019s work"}: {filters.error.message}
         </Notice>
       )}
 

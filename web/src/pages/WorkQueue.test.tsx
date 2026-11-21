@@ -250,7 +250,9 @@ describe("WorkQueuePage", () => {
 
   it("reads a view saved before the defaults as it meant then: anyone's work, every column", async () => {
     const user = userEvent.setup();
-    views = [{ id: "v1", screen: "queue", name: "Old view", state: { tab: "to_work" }, created_at: "" }];
+    views = [
+      { id: "v1", screen: "queue", name: "Old view", state: { tab: "to_work" }, created_at: "2026-11-20T09:00:00Z" },
+    ];
     renderQueue();
     await screen.findByText("Insured 1 LLC");
     await user.selectOptions(screen.getByRole("combobox", { name: "Saved views" }), "v1");
@@ -260,6 +262,18 @@ describe("WorkQueuePage", () => {
     expect(screen.getByRole("columnheader", { name: "Assigned to" })).toBeInTheDocument();
     // Applied, it is the view in use.
     expect(screen.getByRole("combobox", { name: "Saved views" })).toHaveValue("v1");
+  });
+
+  it("reads a view saved under the first column defaults with those three columns hidden", async () => {
+    const user = userEvent.setup();
+    views = [
+      { id: "v2", screen: "queue", name: "Today's", state: { tab: "to_work" }, created_at: "2026-11-21T14:00:00Z" },
+    ];
+    renderQueue();
+    await screen.findByText("Insured 1 LLC");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Saved views" }), "v2");
+    await waitFor(() => expect(address().get("hide")).toBe("office,underwriter,time_in_stage"));
+    expect(screen.queryByRole("columnheader", { name: "Office" })).not.toBeInTheDocument();
   });
 
   it("saves a view with whose work and which columns it shows", async () => {
@@ -277,8 +291,17 @@ describe("WorkQueuePage", () => {
     filtersFail = true;
     renderQueue();
     expect(await screen.findByText("Insured 1 LLC")).toBeInTheDocument();
-    expect(screen.getByRole("alert")).toHaveTextContent(/Could not load the filters/);
+    expect(screen.getByRole("alert")).toHaveTextContent(/Could not load the filters, so the queue shows everyone/);
     expect(lastQueueRequest().get("underwriter_id")).toBeNull();
+  });
+
+  it("does not claim everyone's work when the address names whose, and the filters fail", async () => {
+    filtersFail = true;
+    renderQueue("/queue?underwriter=u1");
+    await screen.findByText("Insured 1 LLC");
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not load the filters:");
+    expect(screen.getByRole("alert")).not.toHaveTextContent(/everyone/);
+    expect(lastQueueRequest().get("underwriter_id")).toBe("u1");
   });
 
   it("gives someone who is not an underwriter everyone's work and no office column", async () => {

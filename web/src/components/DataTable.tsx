@@ -35,7 +35,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { api, type ViewScreen } from "@/lib/api";
+import { api, type SavedView, type ViewScreen } from "@/lib/api";
 import type { useUrlState } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 
@@ -286,14 +286,23 @@ export interface StatedKey {
   key: string;
   /** What the key is now when the address leaves it out. */
   now: string;
-  /** What leaving it out meant when older views were saved. */
-  before: string;
+  /** What leaving it out meant when the view was saved (it may depend on when). */
+  before: string | ((view: SavedView) => string);
 }
 
-/** `state` with every stated key filled in: from `value` where the state leaves it out. */
-function stated(state: Record<string, string>, keys: StatedKey[], value: "now" | "before") {
+/** The address with every stated key filled in from what it is now. */
+function statedNow(state: Record<string, string>, keys: StatedKey[]) {
   const filled = { ...state };
-  for (const k of keys) if (!filled[k.key]) filled[k.key] = k[value];
+  for (const k of keys) if (!filled[k.key]) filled[k.key] = k.now;
+  return filled;
+}
+
+/** A saved view with every stated key filled in from what leaving it out meant then. */
+function statedThen(view: SavedView, keys: StatedKey[]) {
+  const filled = { ...view.state };
+  for (const k of keys) {
+    if (!filled[k.key]) filled[k.key] = typeof k.before === "function" ? k.before(view) : k.before;
+  }
   return filled;
 }
 
@@ -313,7 +322,7 @@ export function SavedViews({
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState("");
   const save = useMutation({
-    mutationFn: () => api.saveView(screen, name.trim(), stated(viewState(url.all()), statedKeys, "now")),
+    mutationFn: () => api.saveView(screen, name.trim(), statedNow(viewState(url.all()), statedKeys)),
     onSuccess: () => {
       setNaming(false);
       setName("");
@@ -321,8 +330,8 @@ export function SavedViews({
     },
   });
   const remove = useMutation({ mutationFn: api.deleteView, onSuccess: () => void refresh() });
-  const shown = stated(viewState(url.all()), statedKeys, "now");
-  const current = views.data?.find((view) => sameState(stated(view.state, statedKeys, "before"), shown));
+  const shown = statedNow(viewState(url.all()), statedKeys);
+  const current = views.data?.find((view) => sameState(statedThen(view, statedKeys), shown));
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -336,7 +345,7 @@ export function SavedViews({
         value={current?.id ?? ""}
         onChange={(event) => {
           const view = views.data?.find((v) => v.id === event.target.value);
-          if (view) url.replace(stated(view.state, statedKeys, "before"));
+          if (view) url.replace(statedThen(view, statedKeys));
         }}
       >
         <option value="">{views.data?.length ? "Saved views" : "No saved views"}</option>

@@ -104,6 +104,9 @@ export function queueLink(bar: PortfolioQuery, extra: QueueParams = {}): string 
     if (key === "unassigned") params.set("underwriter", "unassigned");
     else params.set(QUEUE_KEY[key] ?? key, String(value));
   }
+  // A count opens on what it counted: everyone's work unless it names whose. (An
+  // underwriter's queue otherwise opens on their own.)
+  if (!params.has("underwriter")) params.set("underwriter", "anyone");
   return `/queue?${params.toString()}`;
 }
 
