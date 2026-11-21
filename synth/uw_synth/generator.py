@@ -19,6 +19,7 @@ from uw_synth.models import (
     Address,
     AutoCoverage,
     Broker,
+    BrokerOfRecordLetter,
     Building,
     ClosedSubmission,
     Dataset,
@@ -62,7 +63,14 @@ from uw_synth.vocab import IndustryProfile, SubIndustry
 # loss periods; roof years; our class tables, the synthetic factor table, the outcome
 # import of the closed history and times of day on it. Every addition is drawn from a
 # generator of its own, so the book and the history of 0.5.0 are unchanged.
-GENERATOR_VERSION = "0.6.0"
+# 0.6.1 (contract amendment, 21 November 2026): the cases the clearance depth lane shows
+# (whole-path 10.3, B1 and B2), added after the wholesale cases: a submission received more
+# than 90 days before its effective date; one received 70 days ago with no reply since; and
+# another broker's submission against each planted renewal, with a broker of record letter
+# received 12 days ago on the first and yesterday on the second. A third letter, received a
+# day after the competing broker's submission, goes on it. Drawn from generators of their
+# own, so 0.6.0's book is unchanged.
+GENERATOR_VERSION = "0.6.1"
 _NAMESPACE = UUID("6f0c8a52-3d1e-4c7b-9a40-5b1d2e7f9c11")
 INBOX = "submissions@workbench.example"
 
@@ -893,10 +901,154 @@ def _plant_retailers(
     return out
 
 
+# Generator 0.6.1: the clearance cases of the depth lane (whole-path 10.3, B1 and B2).
+_TOO_EARLY_DAYS = 120  # effective this long after "today": past the 90-day window
+_LAPSE_RECEIVED_DAYS = 70  # received this long ago; its clearance (60 days) has run out
+_LAPSE_EFFECTIVE_DAYS = 15  # and its cover starts this long after "today"
+# The letters against the planted renewals: how many days before "today" each arrived. The
+# first is past its five business days of rescission, the second inside them.
+_LETTER_DAYS = (12, 1)
+_SIGNER_TITLES = ("President", "Chief Financial Officer", "Owner", "Managing Member")
+
+
+def _letter(
+    gen: _Generator, submission: Submission, from_broker: UUID, received_at: datetime
+) -> BrokerOfRecordLetter:
+    """A broker of record letter appointing the submission's broker for its lines, dated a
+    day or two before it was received."""
+    return BrokerOfRecordLetter(
+        from_broker_id=from_broker,
+        to_broker_id=submission.broker_id,
+        lines=list(submission.lines),
+        letter_date=received_at.date() - timedelta(days=gen.rng.randint(1, 3)),
+        received_at=received_at,
+        signed_by=gen.person(),
+        signer_title=gen.rng.choice(_SIGNER_TITLES),
+    )
+
+
+def _received(day: date, rng: random.Random) -> datetime:
+    return datetime.combine(day, time(rng.randint(8, 16), rng.randint(0, 59)), tzinfo=UTC)
+
+
+def _plant_clearance(
+    gen: _Generator,
+    submissions: list[Submission],
+    insureds: dict[UUID, Insured],
+    brokers: list[Broker],
+    subs: dict[str, SubIndustry],
+) -> tuple[list[Submission], list[Insured]]:
+    """The clearance cases of generator 0.6.1, as new submissions after the book, from
+    retailers only (a wholesaler's submission would need a retailer as well). Returns them
+    with the new insureds of the first two. Each is drawn from a generator of its own."""
+    retailers = [b for b in brokers if b.kind == "retailer"]
+    planted: list[Submission] = []
+    new_insureds: list[Insured] = []
+    kept = gen.rng
+
+    def index() -> int:
+        return len(submissions) + len(planted)
+
+    def fresh(k: int, kind: str, effective: date, received: datetime | None) -> None:
+        broker = gen.rng.choice(retailers)
+        insured, submission = gen.submission(index(), brokers, broker=broker, effective=effective)
+        insured = insured.model_copy(update={"id": gen.uid("clearance-insured", k)})
+        email = submission.email.model_copy(
+            update={
+                "message_id": f"<{gen.uid('clearance-email', k).hex}@{broker.email_domain}>",
+                **({"received_at": received} if received else {}),
+            }
+        )
+        planted.append(
+            submission.model_copy(
+                update={
+                    "id": gen.uid("clearance-submission", k),
+                    "insured_id": insured.id,
+                    "email": email,
+                    "planted": kind,
+                }
+            )
+        )
+        new_insureds.append(insured)
+
+    try:
+        gen.rng = random.Random(f"{gen.seed}:clearance:too-early")
+        fresh(0, "too_early", (gen.as_of + timedelta(days=_TOO_EARLY_DAYS)).replace(day=1), None)
+        gen.rng = random.Random(f"{gen.seed}:clearance:lapse")
+        fresh(
+            1,
+            "clearance_lapse",
+            gen.as_of + timedelta(days=_LAPSE_EFFECTIVE_DAYS),
+            _received(gen.as_of - timedelta(days=_LAPSE_RECEIVED_DAYS), gen.rng),
+        )
+        renewals = [s for s in submissions if s.planted == "renewal"]
+        for k, (earlier, days) in enumerate(zip(renewals, _LETTER_DAYS, strict=False)):
+            gen.rng = random.Random(f"{gen.seed}:clearance:letter:{k}")
+            insured = insureds[earlier.insured_id]
+            stem = next(b for b in brokers if b.id == earlier.broker_id).name.split(" ")[0]
+            broker = gen.rng.choice(
+                [b for b in retailers if b.id != earlier.broker_id and b.name.split(" ")[0] != stem]
+            )
+            _, submission = gen.submission(
+                index(),
+                brokers,
+                insured=insured,
+                sub=subs[insured.industry_code],
+                broker=broker,
+                effective=earlier.effective_date,
+                lines=list(earlier.lines),
+            )
+            received = _received(gen.as_of - timedelta(days=days), gen.rng)
+            email = submission.email.model_copy(
+                update={
+                    "message_id": f"<{gen.uid('letter-email', k).hex}@{broker.email_domain}>",
+                    "received_at": received,
+                }
+            )
+            submission = submission.model_copy(
+                update={
+                    "id": gen.uid("letter-submission", k),
+                    "email": email,
+                    "planted": "broker_of_record_letter",
+                    "planted_with": earlier.id,
+                }
+            )
+            planted.append(
+                submission.model_copy(
+                    update={"letter": _letter(gen, submission, earlier.broker_id, received)}
+                )
+            )
+    finally:
+        gen.rng = kept
+    return planted, new_insureds
+
+
+def _letter_on_competing(gen: _Generator, submissions: list[Submission]) -> list[Submission]:
+    """The third letter: on the planted competing broker's submission, received the day
+    after it, displacing the broker of the submission it competes with. Left for a person
+    to record."""
+    out = list(submissions)
+    later, other = _COMPETING
+    if later >= len(out) or out[later].planted != "competing_broker":
+        return out
+    kept = gen.rng
+    gen.rng = random.Random(f"{gen.seed}:clearance:letter:competing")
+    try:
+        competing = out[later]
+        received = competing.email.received_at + timedelta(days=1)
+        out[later] = competing.model_copy(
+            update={"letter": _letter(gen, competing, out[other].broker_id, received)}
+        )
+    finally:
+        gen.rng = kept
+    return out
+
+
 def generate(seed: int = 20261114, as_of: date | None = None, count: int = 50) -> Dataset:
     """Build `count` open submissions and the closed history. `as_of` is "today". When the
     book reaches past the 24 the accuracy evaluation renders, the planted wholesale cases
-    follow it, so the dataset then holds `count` + 2 open submissions."""
+    follow it, and then the four clearance cases of 0.6.1, so the dataset then holds
+    `count` + 6 open submissions."""
     as_of = as_of or date(2026, 11, 16)
     gen = _Generator(seed, as_of)
     brokers = gen.brokers(8)
@@ -968,6 +1120,14 @@ def generate(seed: int = 20261114, as_of: date | None = None, count: int = 50) -
     submissions += _plant_retailers(
         submissions, [enriched(s) for s in planted_wholesale], seed, brokers
     )
+    if count > _PLANTS_AMONG.start:  # as the wholesale cases: never in the evaluation's 24
+        clearance, clearance_insureds = _plant_clearance(
+            gen, submissions, every_insured, brokers, subs
+        )
+        insureds += clearance_insureds
+        every_insured.update({i.id: i for i in clearance_insureds})
+        submissions += [enriched(s) for s in clearance]
+        submissions = _letter_on_competing(gen, submissions)
     submissions = depth.plant_near_match(submissions, _PLANTS_AMONG)
     submissions = depth.plant_bad_vin(submissions, _PLANTS_AMONG)
     history = depth.history_times(seed, history)

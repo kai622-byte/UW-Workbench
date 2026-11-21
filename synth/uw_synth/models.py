@@ -331,6 +331,13 @@ class Submission(Model):
             "second_wholesaler",
             "other_retailer",
             "sanctions_near_match",
+            # Generator 0.6.1 (whole-path 10.3, B1 and B2): received more than the 90-day
+            # window before its effective date; received long enough ago, with no reply
+            # since, for its clearance to lapse; and another broker's submission against a
+            # planted renewal, carrying a broker of record letter.
+            "too_early",
+            "clearance_lapse",
+            "broker_of_record_letter",
         ]
         | None
     ) = None
@@ -340,6 +347,21 @@ class Submission(Model):
     # synth/uw_synth/inputs/playbook_key.py.
     planted_claim: str | None = None
     planted_claim_passage: str | None = None
+    # A broker of record letter on the file (generator 0.6.1), as it was received.
+    letter: BrokerOfRecordLetter | None = None
+
+
+class BrokerOfRecordLetter(Model):
+    """A letter from the insured naming its broker of record for some lines (whole-path
+    10.3, B1), on the insured's letterhead and signed by an officer. Invented."""
+
+    from_broker_id: UUID  # the broker it replaces
+    to_broker_id: UUID  # the broker it appoints
+    lines: list[Line]
+    letter_date: date
+    received_at: datetime
+    signed_by: str
+    signer_title: str
 
 
 class SanctionsEntry(Model):

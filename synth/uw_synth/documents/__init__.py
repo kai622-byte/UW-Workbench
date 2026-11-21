@@ -3,6 +3,7 @@
 The layouts are our own. Nothing here reproduces a standard industry form.
 """
 
+from uw_synth.documents.letter import render_broker_of_record_letter
 from uw_synth.documents.model import (
     APPLICATION_STYLES,
     LOSS_RUN_LAYOUTS,
@@ -36,6 +37,7 @@ __all__ = [
     "cycled_variant",
     "default_variant",
     "forward",
+    "render_broker_of_record_letter",
     "render_combined",
     "render_documents",
     "render_email",
