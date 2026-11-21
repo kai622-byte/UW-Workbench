@@ -10,10 +10,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { BarChart, type BarDatum } from "@/components/ui/chart";
-import { CardBleed, SectionCard } from "@/components/ui/card";
+import { SectionCard } from "@/components/ui/card";
 import { Notice, rowTint, Tag } from "@/components/ui/marks";
 import { Failed, Loading, Unknown } from "@/components/ui/states";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   api,
   type ExposureLineRow,
@@ -23,11 +22,11 @@ import {
   type MeasureTotal,
   type Part,
   type SubmissionDetail,
+  type VehicleRow,
   type VehiclesView,
   type YearRow,
 } from "@/lib/api";
 import { formatDate, formatDateTime, formatMoney, formatNumber, label, plural } from "@/lib/format";
-import { cn } from "@/lib/utils";
 
 import {
   AddButton,
@@ -36,14 +35,12 @@ import {
   formatMeasure,
   LINE_CHOICES,
   measureWords,
-  RemovedNote,
-  RowActions,
-  struck,
+  RowsTable,
   SumOf,
   TERM_MEASURES,
   useRowsChanged,
 } from "./risk/rows";
-import { numeric, offered, type PanelProps, type Topic } from "./shared";
+import { offered, type PanelProps, type Topic } from "./shared";
 
 export const exposureQuery = (id: string) => ({
   queryKey: ["exposure", id],
@@ -90,57 +87,40 @@ function Parts({ total }: { total: MeasureTotal }) {
   );
 }
 
+function change(y: YearRow) {
+  return y.change === null ? (
+    <span className="text-faint">-</span>
+  ) : (
+    `${Number(y.change) > 0 ? "+" : ""}${Math.round(Number(y.change) * 100)}%`
+  );
+}
+
 function YearsTable({ years, submissionId, can, changed }: {
   years: YearRow[];
   submissionId: string;
   can: (action: string) => boolean;
   changed: () => void;
 }) {
-  if (years.length === 0) return null;
+  // The latest year first.
+  const latest = [...years].sort((a, b) => b.period_start.localeCompare(a.period_start));
   return (
-    <CardBleed>
-      <Table aria-label="Earlier years">
-        <TableHeader>
-          <TableRow className="hover:bg-transparent">
-            <TableHead>Earlier year</TableHead>
-            <TableHead>Measured by</TableHead>
-            <TableHead className={numeric}>Amount</TableHead>
-            <TableHead>Stated as</TableHead>
-            <TableHead className={numeric}>Change</TableHead>
-            <TableHead>Source</TableHead>
-            <TableHead className="sr-only">Actions</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {years.map((y) => (
-            <TableRow key={y.id}>
-              <TableCell className={cn("whitespace-nowrap tabular-nums", struck(y))}>
-                {formatDate(y.period_start)} to {formatDate(y.period_end)}
-                <RemovedNote row={y} />
-              </TableCell>
-              <TableCell className={struck(y)}>{measureWords(y.measure)}</TableCell>
-              <TableCell className={cn(numeric, struck(y))}>{formatMeasure(y.amount, y.kind)}</TableCell>
-              <TableCell className={struck(y)}>{y.stated_as === "not_stated" ? "not stated" : y.stated_as}</TableCell>
-              <TableCell className={cn(numeric, struck(y))}>
-                {y.change === null ? <span className="text-faint">-</span> : `${Number(y.change) > 0 ? "+" : ""}${Math.round(Number(y.change) * 100)}%`}
-              </TableCell>
-              <TableCell className="text-xs text-muted-foreground">{y.source.label}</TableCell>
-              <TableCell>
-                <RowActions
-                  submissionId={submissionId}
-                  kind="exposure_periods"
-                  row={y}
-                  what={`the year from ${formatDate(y.period_start)}`}
-                  canRemove={can("remove_row")}
-                  canRestore={can("restore_row")}
-                  onChanged={changed}
-                />
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </CardBleed>
+    <RowsTable
+      label="Earlier years"
+      kind="exposure_periods"
+      submissionId={submissionId}
+      rows={latest}
+      canRemove={can("remove_row")}
+      canRestore={can("restore_row")}
+      onChanged={changed}
+      columns={[
+        { header: "Earlier year", className: "whitespace-nowrap tabular-nums",
+          cell: (y) => `${formatDate(y.period_start)} to ${formatDate(y.period_end)}` },
+        { header: "Measured by", cell: (y) => measureWords(y.measure) },
+        { header: "Amount", numeric: true, cell: (y) => formatMeasure(y.amount, y.kind) },
+        { header: "Stated as", cell: (y) => (y.stated_as === "not_stated" ? "not stated" : y.stated_as) },
+        { header: "Change", numeric: true, cell: change },
+      ]} // prettier-ignore
+    />
   );
 }
 
@@ -161,66 +141,38 @@ function ClassCell({ row }: { row: ExposureLineRow }) {
   );
 }
 
-function RowsTable({ line, submissionId, can, changed }: {
+function ExposureRows({ line, submissionId, can, changed }: {
   line: LineExposure;
   submissionId: string;
   can: (action: string) => boolean;
   changed: () => void;
 }) {
-  if (line.rows.length === 0) return null;
   return (
-    <CardBleed>
-      <Table aria-label={`${label(line.line)} exposure rows`}>
-        <TableHeader>
-          <TableRow className="hover:bg-transparent">
-            <TableHead>Class</TableHead>
-            <TableHead>State</TableHead>
-            <TableHead>Premises</TableHead>
-            <TableHead>Measured by</TableHead>
-            <TableHead className={numeric}>Amount</TableHead>
-            <TableHead>Source</TableHead>
-            <TableHead className="sr-only">Actions</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {line.rows.map((row) => (
-            <TableRow key={row.id} className={cn(row.checks.length > 0 && !row.removed_at && rowTint("waiting"))}>
-              <TableCell className={struck(row)}>
-                <ClassCell row={row} />
-                <RemovedNote row={row} />
-                {!row.removed_at &&
-                  row.checks.map((check) => (
-                    <Notice key={check} kind="waiting" plain className="text-xs">
-                      {check}
-                    </Notice>
-                  ))}
-              </TableCell>
-              <TableCell className={struck(row)}>{row.state ?? "-"}</TableCell>
-              <TableCell className={struck(row)}>{row.premises ?? "-"}</TableCell>
-              <TableCell className={struck(row)}>
-                {measureWords(row.measure, row.unit_label)}
-
-              </TableCell>
-              <TableCell className={cn(numeric, struck(row))}>
-                {row.amount === null ? <Unknown /> : formatMeasure(row.amount, row.kind)}
-              </TableCell>
-              <TableCell className="text-xs text-muted-foreground">{row.source.label}</TableCell>
-              <TableCell>
-                <RowActions
-                  submissionId={submissionId}
-                  kind="exposures"
-                  row={row}
-                  what={`the row ${row.class_code ?? measureWords(row.measure)}`}
-                  canRemove={can("remove_row")}
-                  canRestore={can("restore_row")}
-                  onChanged={changed}
-                />
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </CardBleed>
+    <RowsTable
+      label={`${label(line.line)} exposure rows`}
+      kind="exposures"
+      submissionId={submissionId}
+      rows={line.rows}
+      canRemove={can("remove_row")}
+      canRestore={can("restore_row")}
+      onChanged={changed}
+      tint={(row) => (row.checks.length > 0 ? rowTint("waiting") : undefined)}
+      note={(row) =>
+        row.checks.map((check) => (
+          <Notice key={check} kind="waiting" plain className="text-xs">
+            {check}
+          </Notice>
+        ))
+      }
+      columns={[
+        { header: "Class", cell: (row) => <ClassCell row={row} /> },
+        { header: "State", cell: (row) => row.state ?? "-" },
+        { header: "Premises", cell: (row) => row.premises ?? "-" },
+        { header: "Measured by", cell: (row) => measureWords(row.measure, row.unit_label) },
+        { header: "Amount", numeric: true,
+          cell: (row) => (row.amount === null ? <Unknown /> : formatMeasure(row.amount, row.kind)) },
+      ]} // prettier-ignore
+    />
   );
 }
 
@@ -294,7 +246,7 @@ function LineCard({ line, s, can, changed }: {
       {line.totals.map((t) => (
         <Parts key={`${t.measure}:${t.class_code}`} total={t} />
       ))}
-      <RowsTable line={line} submissionId={s.id} can={can} changed={changed} />
+      <ExposureRows line={line} submissionId={s.id} can={can} changed={changed} />
       <YearsTable years={line.years} submissionId={s.id} can={can} changed={changed} />
       {line.years.length === 0 && <p className="text-xs text-faint">No earlier year is held for this line.</p>}
       {can("add_row") && adding === null && (
@@ -356,6 +308,7 @@ function VehiclesCard({ v, s, can, changed }: {
   changed: () => void;
 }) {
   const [adding, setAdding] = useState(false);
+  const groupLabel = new Map(v.groups.map((g) => [g.id, g.label]));
   const count = (sum: VehiclesView["power_units"]) => <SumOf sum={sum} kind="count" />;
   const chart = (title: string, parts: Part[]) =>
     parts.length > 0 && (
@@ -399,54 +352,38 @@ function VehiclesCard({ v, s, can, changed }: {
         {chart("Garaged in", v.garaged)}
         {chart("Vehicles by age", v.by_age)}
       </div>
-      {v.vehicles.length > 0 && (
-        <CardBleed>
-          <Table aria-label="Vehicles by identification number">
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead>Identification number</TableHead>
-                <TableHead className={numeric}>Model year</TableHead>
-                <TableHead className={numeric}>Age</TableHead>
-                <TableHead>Source</TableHead>
-                <TableHead className="sr-only">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {v.vehicles.map((x) => (
-                <TableRow key={x.id} className={cn(x.checks.length > 0 && !x.removed_at && rowTint("waiting"))}>
-                  <TableCell className={cn("font-mono text-xs", struck(x))}>
-                    {x.vin}
-                    <RemovedNote row={x} />
-                    {!x.removed_at &&
-                      x.checks.map((c) => (
-                        <Notice key={c} kind="waiting" plain className="font-sans text-xs">
-                          {c}
-                        </Notice>
-                      ))}
-                  </TableCell>
-                  <TableCell className={cn(numeric, struck(x))}>
-                    {x.model_year ?? <Unknown />}
-                    {x.model_year_from === "vin" && <span className="block text-xs text-faint">from the number</span>}
-                  </TableCell>
-                  <TableCell className={cn(numeric, struck(x))}>{x.age === null ? <Unknown /> : x.age}</TableCell>
-                  <TableCell className="text-xs text-muted-foreground">{x.source.label}</TableCell>
-                  <TableCell>
-                    <RowActions
-                      submissionId={s.id}
-                      kind="vehicle_list"
-                      row={x}
-                      what={`vehicle ${x.vin}`}
-                      canRemove={can("remove_row")}
-                      canRestore={can("restore_row")}
-                      onChanged={changed}
-                    />
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </CardBleed>
-      )}
+      <RowsTable
+        label="Vehicles by identification number"
+        kind="vehicle_list"
+        submissionId={s.id}
+        rows={v.vehicles}
+        canRemove={can("remove_row")}
+        canRestore={can("restore_row")}
+        onChanged={changed}
+        tint={(x) => (x.checks.length > 0 ? rowTint("waiting") : undefined)}
+        note={(x) =>
+          x.checks.map((c) => (
+            <Notice key={c} kind="waiting" plain className="font-sans text-xs">
+              {c}
+            </Notice>
+          ))
+        }
+        columns={[
+          { header: "Identification number", className: "font-mono text-xs", cell: (x) => x.vin },
+          { header: "Model year", numeric: true,
+            cell: (x) => (
+              <>
+                {x.model_year ?? <Unknown />}
+                {x.model_year_from === "vin" && <span className="block font-sans text-xs text-faint">from the number</span>}
+              </>
+            ) },
+          { header: "Age", numeric: true, cell: (x) => (x.age === null ? <Unknown /> : x.age) },
+          // The group a vehicle belongs to, once any vehicle has been placed in one.
+          ...(v.vehicles.some((x) => x.group_id)
+            ? [{ header: "Type", cell: (x: VehicleRow) => groupLabel.get(x.group_id ?? "") ?? <Unknown>not placed</Unknown> }]
+            : []),
+        ]} // prettier-ignore
+      />
       {can("add_row") && !adding && <AddButton onClick={() => setAdding(true)}>Add a vehicle</AddButton>}
       {adding && (
         <AddRowForm
@@ -499,55 +436,30 @@ function TowerCard({ view, s, can, changed }: {
       {tower.underlying.length === 0 ? (
         <p className="text-muted-foreground">No underlying policy is held.</p>
       ) : (
-        <CardBleed>
-          <Table aria-label="Underlying policies">
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead>Underlying</TableHead>
-                <TableHead>Carrier</TableHead>
-                <TableHead className={numeric}>Each</TableHead>
-                <TableHead className={numeric}>Aggregate</TableHead>
-                <TableHead className={numeric}>Premium as reported</TableHead>
-                <TableHead>Source</TableHead>
-                <TableHead className="sr-only">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {tower.underlying.map((u) => (
-                <TableRow key={u.id}>
-                  <TableCell className={struck(u)}>
-                    {label(u.line)}
-                    {u.description ? <span className="block text-xs text-faint">{u.description}</span> : null}
-                    <RemovedNote row={u} />
-                  </TableCell>
-                  <TableCell className={struck(u)}>{u.carrier ?? <Unknown />}</TableCell>
-                  <TableCell className={cn(numeric, struck(u))}>
-                    {u.limit_each === null ? <Unknown /> : formatMoney(u.limit_each)}
-                  </TableCell>
-                  <TableCell className={cn(numeric, struck(u))}>
-                    {u.limit_aggregate === null ? <Unknown /> : formatMoney(u.limit_aggregate)}
-                  </TableCell>
-                  <TableCell className={cn(numeric, struck(u))}>
-                    {u.premium === null ? <Unknown /> : formatMoney(u.premium)}
-                    {u.premium_source && <span className="block text-xs text-faint">{u.premium_source.label}</span>}
-                  </TableCell>
-                  <TableCell className="text-xs text-muted-foreground">{u.source.label}</TableCell>
-                  <TableCell>
-                    <RowActions
-                      submissionId={s.id}
-                      kind="underlying"
-                      row={u}
-                      what={`the underlying ${label(u.line).toLowerCase()}`}
-                      canRemove={can("remove_row")}
-                      canRestore={can("restore_row")}
-                      onChanged={changed}
-                    />
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </CardBleed>
+        <RowsTable
+          label="Underlying policies"
+          kind="underlying"
+          submissionId={s.id}
+          rows={tower.underlying}
+          canRemove={can("remove_row")}
+          canRestore={can("restore_row")}
+          onChanged={changed}
+          columns={[
+            { header: "Underlying",
+              cell: (u) => (
+                <>
+                  {label(u.line)}
+                  {u.description ? <span className="block text-xs text-faint">{u.description}</span> : null}
+                </>
+              ) },
+            { header: "Carrier", cell: (u) => u.carrier ?? <Unknown /> },
+            { header: "Each", numeric: true, cell: (u) => (u.limit_each === null ? <Unknown /> : formatMoney(u.limit_each)) },
+            { header: "Aggregate", numeric: true,
+              cell: (u) => (u.limit_aggregate === null ? <Unknown /> : formatMoney(u.limit_aggregate)) },
+            { header: "Premium as reported", numeric: true,
+              cell: (u) => (u.premium === null ? <Unknown /> : formatMoney(u.premium)) },
+          ]} // prettier-ignore
+        />
       )}
       <p className="text-xs text-faint">
         Each premium is shown as the submission reports it, with its source; the workbench calculates nothing from it.

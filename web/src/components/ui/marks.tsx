@@ -78,6 +78,34 @@ export function MarkIcon({
   );
 }
 
+const SPARKLE = "M8 1.5l1.6 4.9 4.9 1.6-4.9 1.6L8 14.5 6.4 9.6 1.5 8l4.9-1.6z";
+
+/**
+ * The AI mark (the owner, 21 November 2026): a value the workbench's reader or a model
+ * gave, that no person has confirmed. It stands as the default, with this small symbol
+ * in the refer ink beside it in place of a chip; hovering or a screen reader says what
+ * it means. A value a person confirmed or corrected has none.
+ */
+export function AiMark({ className, title = "From AI, not yet confirmed by a person" }: {
+  className?: string;
+  title?: string;
+}) {
+  return (
+    <span className={cn("inline-flex shrink-0 align-baseline", className)} title={title}>
+      <svg
+        aria-hidden
+        data-mark="ai"
+        viewBox="0 0 16 16"
+        fill="currentColor"
+        className={cn("inline-block size-3", INK.waiting)}
+      >
+        <path d={SPARKLE} />
+      </svg>
+      <span className="sr-only">{title}</span>
+    </span>
+  );
+}
+
 /** Words with a mark in front. With no kind, just the words. */
 export function Marked({
   kind,

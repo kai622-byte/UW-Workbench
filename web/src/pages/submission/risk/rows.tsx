@@ -9,15 +9,17 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
+import { CardBleed } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Notice, Working } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Unknown } from "@/components/ui/states";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, type AmountSum, type Figure, type MeasureKind, type Removable, type RowKind } from "@/lib/api";
 import { formatMoney, formatNumber, label, plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-import { ReasonForm } from "./pieces";
+import { numeric } from "../shared";
 
 // -- words and figures ----------------------------------------------------------------------
 
@@ -101,73 +103,6 @@ export function useRowsChanged(id: string, onChanged: () => void) {
     }
     onChanged();
   };
-}
-
-// -- remove and restore ---------------------------------------------------------------------
-
-/** Remove (with a reason) or restore one row, when the API offers it. */
-export function RowActions({
-  submissionId,
-  kind,
-  row,
-  canRemove,
-  canRestore,
-  onChanged,
-  what,
-}: {
-  submissionId: string;
-  kind: RowKind;
-  row: Removable & { id: string };
-  canRemove: boolean;
-  canRestore: boolean;
-  onChanged: () => void;
-  /** The row in words, for the form's label ("exposure row G-101"). */
-  what: string;
-}) {
-  const [asking, setAsking] = useState(false);
-  const remove = useMutation({
-    mutationFn: (reason: string) => api.removeRow(submissionId, kind, row.id, reason),
-    onSuccess: () => {
-      setAsking(false);
-      onChanged();
-    },
-  });
-  const restore = useMutation({
-    mutationFn: () => api.restoreRow(submissionId, kind, row.id),
-    onSuccess: onChanged,
-  });
-  const error = remove.error ?? restore.error;
-  if (row.removed_at) {
-    if (!canRestore) return null;
-    return (
-      <span className="inline-flex flex-col items-start gap-1">
-        <Button variant="link" size="sm" className="h-auto px-0" disabled={restore.isPending} onClick={() => restore.mutate()}>
-          Restore
-        </Button>
-        {error && <Notice kind="failed" role="alert">{error.message}</Notice>}
-      </span>
-    );
-  }
-  if (!canRemove) return null;
-  if (asking) {
-    return (
-      <span className="block min-w-72">
-        <ReasonForm
-          label={`Why remove ${what}`}
-          confirm="Remove"
-          pending={remove.isPending}
-          onSubmit={(reason) => remove.mutate(reason)}
-          onCancel={() => setAsking(false)}
-        />
-        {error && <Notice kind="failed" role="alert">{error.message}</Notice>}
-      </span>
-    );
-  }
-  return (
-    <Button variant="link" size="sm" className="h-auto px-0" onClick={() => setAsking(true)}>
-      Remove…
-    </Button>
-  );
 }
 
 // -- add a row ------------------------------------------------------------------------------
@@ -282,3 +217,175 @@ export function AddButton({ children, onClick, className }: { children: ReactNod
 export const LINE_CHOICES = ["general_liability", "commercial_auto", "workers_compensation", "excess", "property"].map(
   (value) => ({ value, label: label(value) }),
 );
+
+// -- a table of rows a person may remove or restore -------------------------------------------
+
+export interface RowColumn<R> {
+  header: string;
+  cell: (row: R) => ReactNode;
+  numeric?: boolean;
+  className?: string;
+}
+
+type EditableRow = Removable & { id: string; source: { label: string } };
+
+/**
+ * A table of rows (DP12) with the source said once above it when every row shares it, and
+ * a "Remove rows" switch: switched on, each row takes a box, and the ticked rows are
+ * removed with one reason, or restored. Nothing to click on a row otherwise.
+ */
+export function RowsTable<R extends EditableRow>({
+  label: name,
+  kind,
+  submissionId,
+  rows,
+  columns,
+  canRemove,
+  canRestore,
+  onChanged,
+  tint,
+  note,
+  pickable = () => true,
+}: {
+  label: string;
+  kind: RowKind;
+  submissionId: string;
+  rows: R[];
+  columns: RowColumn<R>[];
+  canRemove: boolean;
+  canRestore: boolean;
+  onChanged: () => void;
+  tint?: (row: R) => string | undefined;
+  /** Under a row's first cell: its checks, say. */
+  note?: (row: R) => ReactNode;
+  /** Whether a row may be removed at all (the first named insured may not). */
+  pickable?: (row: R) => boolean;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [reason, setReason] = useState("");
+  const sources = new Set(rows.map((r) => r.source.label));
+  const oneSource = sources.size === 1 ? [...sources][0] : null;
+  const chosen = rows.filter((r) => picked.has(r.id));
+  const toRemove = chosen.filter((r) => !r.removed_at);
+  const toRestore = chosen.filter((r) => r.removed_at);
+  const done = () => {
+    setPicked(new Set());
+    setReason("");
+    setEditing(false);
+    onChanged();
+  };
+  const remove = useMutation({
+    mutationFn: async () => {
+      for (const r of toRemove) await api.removeRow(submissionId, kind, r.id, reason.trim());
+    },
+    onSuccess: done,
+  });
+  const restore = useMutation({
+    mutationFn: async () => {
+      for (const r of toRestore) await api.restoreRow(submissionId, kind, r.id);
+    },
+    onSuccess: done,
+  });
+  const error = remove.error ?? restore.error;
+  if (rows.length === 0) return null;
+  const toggle = (id: string) => {
+    const next = new Set(picked);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setPicked(next);
+  };
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <span className="type-meta">{oneSource ? `Source: ${oneSource}` : ""}</span>
+        {(canRemove || canRestore) && (
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-pressed={editing}
+            onClick={() => {
+              setEditing(!editing);
+              setPicked(new Set());
+            }}
+          >
+            {editing ? "Done" : "Remove rows"}
+          </Button>
+        )}
+      </div>
+      <CardBleed>
+        <Table aria-label={name}>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              {editing && <TableHead className="w-8"><span className="sr-only">Pick</span></TableHead>}
+              {columns.map((c) => (
+                <TableHead key={c.header} className={cn(c.numeric && numeric, c.className)}>
+                  {c.header}
+                </TableHead>
+              ))}
+              {!oneSource && <TableHead>Source</TableHead>}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((r) => (
+              <TableRow key={r.id} className={cn(!r.removed_at && tint?.(r))}>
+                {editing && (
+                  <TableCell className="w-8">
+                    {pickable(r) && <input
+                      type="checkbox"
+                      aria-label={r.removed_at ? "Pick this row to restore" : "Pick this row to remove"}
+                      checked={picked.has(r.id)}
+                      disabled={r.removed_at ? !canRestore : !canRemove}
+                      onChange={() => toggle(r.id)}
+                    />}
+                  </TableCell>
+                )}
+                {columns.map((c, i) => (
+                  <TableCell key={c.header} className={cn(c.numeric && numeric, c.className, struck(r))}>
+                    {c.cell(r)}
+                    {i === 0 && <RemovedNote row={r} />}
+                    {i === 0 && !r.removed_at && note?.(r)}
+                  </TableCell>
+                ))}
+                {!oneSource && <TableCell className="text-xs text-muted-foreground">{r.source.label}</TableCell>}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </CardBleed>
+      {editing && (
+        <form
+          aria-label={`Remove or restore ${name}`}
+          className="flex flex-wrap items-end gap-2 animate-enter"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (toRemove.length > 0 && reason.trim()) remove.mutate();
+          }}
+        >
+          {canRemove && (
+            <label className="block min-w-64 flex-1 text-xs">
+              <span className="mb-1 block text-faint">Why remove them (required)</span>
+              <Input value={reason} onChange={(event) => setReason(event.target.value)} maxLength={500} />
+            </label>
+          )}
+          {canRemove && (
+            <Button type="submit" variant="outline" disabled={toRemove.length === 0 || !reason.trim() || remove.isPending}>
+              Remove {toRemove.length || ""}
+            </Button>
+          )}
+          {canRestore && toRestore.length > 0 && (
+            <Button type="button" variant="outline" disabled={restore.isPending} onClick={() => restore.mutate()}>
+              Restore {toRestore.length}
+            </Button>
+          )}
+          {(remove.isPending || restore.isPending) && <Working>Saving</Working>}
+        </form>
+      )}
+      {error && (
+        <Notice kind="failed" role="alert">
+          {error.message}
+        </Notice>
+      )}
+    </div>
+  );
+}

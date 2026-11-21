@@ -30,16 +30,21 @@ test("the Exposure topic removes a row with a reason and restores it", async ({ 
   await expect(region.getByRole("heading", { name: "Exposure", exact: true })).toBeVisible();
   await expect(region.getByText(/each measure apart/)).toBeVisible();
   const table = region.getByRole("table", { name: /exposure rows/ }).first();
-  const row = table.locator("tbody tr").filter({ has: page.getByRole("button", { name: "Remove…" }) }).first();
-  await row.getByRole("button", { name: "Remove…" }).click();
+  // The table's own switch: boxes appear, the ticked rows go with one reason.
+  const block = table.locator("xpath=ancestor::div[contains(@class,'space-y-2')][1]");
+  await block.getByRole("button", { name: "Remove rows" }).click();
+  const row = table.locator("tbody tr").first();
+  await row.getByRole("checkbox").check();
   const reason = `Counted twice (browser test ${stamp()})`;
-  const form = region.getByRole("form", { name: /Why remove/ });
-  await form.getByRole("textbox").fill(reason);
-  await form.getByRole("button", { name: "Remove" }).click();
+  const form = block.getByRole("form", { name: /Remove or restore/ });
+  await form.getByLabel(/Why remove them/).fill(reason);
+  await form.getByRole("button", { name: "Remove 1" }).click();
   const removed = table.locator("tbody tr").filter({ hasText: reason });
   await expect(removed.getByText(`Removed: ${reason}`)).toBeVisible();
   // Restore it, so the twin's book is as it was.
-  await removed.getByRole("button", { name: "Restore" }).click();
+  await block.getByRole("button", { name: "Remove rows" }).click();
+  await removed.getByRole("checkbox").check();
+  await block.getByRole("button", { name: "Restore 1" }).click();
   await expect(table.getByText(`Removed: ${reason}`)).toHaveCount(0);
 });
 
@@ -53,14 +58,15 @@ test("a named insured is added under the first named insured, then removed", asy
   await form.getByLabel(/Name/).fill(name);
   await form.getByLabel(/Relation/).selectOption("affiliate");
   await form.getByRole("button", { name: "Add" }).click();
-  const added = region.getByRole("listitem").filter({ hasText: name });
+  const added = region.getByRole("row").filter({ hasText: name });
   await expect(added).toBeVisible();
   await expect(added.getByText("affiliate")).toBeVisible();
   await expect(added.getByText(/Given by/)).toBeVisible();
-  await added.getByRole("button", { name: "Remove…" }).click();
-  const why = region.getByRole("form", { name: `Why remove ${name}` });
-  await why.getByRole("textbox").fill("Added by the browser test");
-  await why.getByRole("button", { name: "Remove" }).click();
+  await region.getByRole("button", { name: "Remove rows" }).click();
+  await added.getByRole("checkbox").check();
+  const why = region.getByRole("form", { name: /Remove or restore/ });
+  await why.getByLabel(/Why remove them/).fill("Added by the browser test");
+  await why.getByRole("button", { name: "Remove 1" }).click();
   await expect(added.getByText("Removed: Added by the browser test")).toBeVisible();
 });
 

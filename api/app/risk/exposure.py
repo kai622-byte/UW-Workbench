@@ -249,7 +249,13 @@ def _class_checks(db: Session, submission: Submission, row: Exposure, lookup: _L
     if info is not None and info.table is not None:
         if not info.in_table:
             found.append(f"Class {row.class_code} is not in the class table {info.table}")
-        elif info.measure is not None and info.measure != str(row.measure):
+        elif (
+            info.measure is not None
+            and info.measure != str(row.measure)
+            # A class's headcount beside its payroll is the second measure workers
+            # compensation keeps, not a measure that differs (exposure research 6.9).
+            and not (info.measure == "payroll" and str(row.measure) == "employees")
+        ):
             found.append(
                 f"Class {row.class_code} is measured by {info.measure.replace('_', ' ')} in "
                 f"{info.table}, not by {str(row.measure).replace('_', ' ')}"
