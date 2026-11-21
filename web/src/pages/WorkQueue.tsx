@@ -9,9 +9,11 @@ import {
   columnHelper,
   DataTable,
   ExportButton,
+  NONE_HIDDEN,
   Pager,
   SavedViews,
   useDataTable,
+  type StatedKey,
 } from "@/components/DataTable";
 import { StageBadge } from "@/components/StageBadge";
 import { Button } from "@/components/ui/button";
@@ -474,8 +476,9 @@ export function WorkQueuePage() {
     queryKey: ["submissions", "tabs", filtersOnly],
     queryFn: () => api.queueTabs(filtersOnly),
     placeholderData: keepPreviousData,
-    // The default "Assigned to" waits on the list of underwriters.
-    enabled: filters.isSuccess,
+    // The default "Assigned to" waits on the list of underwriters; if that list cannot
+    // be had, the queue goes ahead without the default and says so.
+    enabled: !filters.isPending,
   });
   const opening =
     OPENING_ORDER.find((key) => (tabs.data?.find((t) => t.key === key)?.count ?? 0) > 0) ??
@@ -494,7 +497,7 @@ export function WorkQueuePage() {
     queryFn: () => api.submissions(query),
     placeholderData: keepPreviousData,
     // Without a tab in the address, wait for the counts to know which tab to open.
-    enabled: filters.isSuccess && (Boolean(chosenTab) || tabs.isSuccess),
+    enabled: !filters.isPending && (Boolean(chosenTab) || tabs.isSuccess),
   });
 
   // Bulk assigning: a person who may assign chooses rows, then an underwriter.
@@ -532,13 +535,20 @@ export function WorkQueuePage() {
       ];
   const board = get("layout") === "board";
 
+  const defaultHidden = isUnderwriter ? HIDDEN_FOR_UNDERWRITERS : HIDDEN_BY_DEFAULT;
   const table = useDataTable({
     columns: withChoice,
     data: rows,
     url,
     defaultSort: defaultSortFor(tab),
-    defaultHidden: isUnderwriter ? HIDDEN_FOR_UNDERWRITERS : HIDDEN_BY_DEFAULT,
+    defaultHidden,
   });
+  // A saved view states whose work and which columns it shows: views saved before these
+  // had defaults left them out, meaning anyone's work and every column.
+  const statedKeys: StatedKey[] = [
+    { key: "underwriter", now: chosenUnderwriter || underwriter || ANYONE, before: ANYONE },
+    { key: "hide", now: get("hide") || defaultHidden.join(","), before: NONE_HIDDEN },
+  ];
 
   const filtered = FILTER_KEYS.some((key) => get(key));
   const hiddenActive = MORE_FILTER_KEYS.filter((key) => get(key)).length;
@@ -621,6 +631,12 @@ export function WorkQueuePage() {
             <Tag key={key}>{portfolioWords(key, get(key))}</Tag>
           ))}
         </p>
+      )}
+
+      {filters.isError && (
+        <Notice kind="failed" role="alert" className="mt-3">
+          Could not load the filters, so the queue shows everyone&apos;s work: {filters.error.message}
+        </Notice>
       )}
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -723,7 +739,7 @@ export function WorkQueuePage() {
             <option value="table">Table</option>
             <option value="board">Board by stage</option>
           </NativeSelect>
-          <SavedViews screen="queue" url={url} />
+          <SavedViews screen="queue" url={url} statedKeys={statedKeys} />
           <ColumnChooser table={table} />
           <ExportButton filename="work-queue.csv" load={exportRows} />
         </span>

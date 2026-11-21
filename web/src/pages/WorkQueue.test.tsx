@@ -8,6 +8,7 @@ import type {
   Me,
   QueueFilters,
   QueueTabCount,
+  SavedView,
   SubmissionListItem,
   SubmissionPage,
 } from "@/lib/api";
@@ -110,20 +111,33 @@ let tabs: QueueTabCount[] = [
 ];
 
 let requests: URL[];
+/** The person's saved views of the queue, and the views saved during a test. */
+let views: SavedView[] = [];
+let saved: { name: string; state: Record<string, string> }[];
+let filtersFail = false;
 
 beforeEach(() => {
   requests = [];
+  views = [];
+  saved = [];
+  filtersFail = false;
   session.set("test-token");
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (input: RequestInfo | URL) => {
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(input), "http://localhost");
       requests.push(url);
       let body: unknown;
-      if (url.pathname === "/api/me") body = me;
+      if (url.pathname === "/api/views" && init?.method === "POST") {
+        const view = JSON.parse(String(init.body)) as { name: string; state: Record<string, string> };
+        saved.push(view);
+        body = { id: "new", screen: "queue", created_at: "", ...view };
+      } else if (url.pathname === "/api/submissions/filters" && filtersFail)
+        return new Response(JSON.stringify({ detail: "The filters are down" }), { status: 500 });
+      else if (url.pathname === "/api/me") body = me;
       else if (url.pathname === "/api/submissions/filters") body = filters;
       else if (url.pathname === "/api/submissions/tabs") body = tabs;
-      else if (url.pathname === "/api/views") body = [];
+      else if (url.pathname === "/api/views") body = views;
       else if (url.pathname === "/api/triage/industry-types")
         body = { items: [{ key: "hvac", name: "HVAC", segment: "Construction" }] };
       else {
@@ -232,6 +246,39 @@ describe("WorkQueuePage", () => {
     await user.selectOptions(select, "u1");
     await waitFor(() => expect(lastQueueRequest().get("underwriter_id")).toBe("u1"));
     expect(address().get("underwriter")).toBeNull();
+  });
+
+  it("reads a view saved before the defaults as it meant then: anyone's work, every column", async () => {
+    const user = userEvent.setup();
+    views = [{ id: "v1", screen: "queue", name: "Old view", state: { tab: "to_work" }, created_at: "" }];
+    renderQueue();
+    await screen.findByText("Insured 1 LLC");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Saved views" }), "v1");
+    await waitFor(() => expect(lastQueueRequest().get("underwriter_id")).toBeNull());
+    expect(address().get("underwriter")).toBe("anyone");
+    expect(address().get("hide")).toBe("none");
+    expect(screen.getByRole("columnheader", { name: "Assigned to" })).toBeInTheDocument();
+    // Applied, it is the view in use.
+    expect(screen.getByRole("combobox", { name: "Saved views" })).toHaveValue("v1");
+  });
+
+  it("saves a view with whose work and which columns it shows", async () => {
+    const user = userEvent.setup();
+    renderQueue();
+    await screen.findByText("Insured 1 LLC");
+    await user.click(screen.getByRole("button", { name: "Save this view" }));
+    await user.type(screen.getByRole("textbox", { name: "Name of the view" }), "Mine");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0]!.state).toMatchObject({ underwriter: "u1", hide: "underwriter,time_in_stage" });
+  });
+
+  it("shows the queue, everyone's, when the filters cannot be loaded", async () => {
+    filtersFail = true;
+    renderQueue();
+    expect(await screen.findByText("Insured 1 LLC")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(/Could not load the filters/);
+    expect(lastQueueRequest().get("underwriter_id")).toBeNull();
   });
 
   it("gives someone who is not an underwriter everyone's work and no office column", async () => {

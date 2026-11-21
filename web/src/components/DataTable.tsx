@@ -66,7 +66,7 @@ export function columnHelper<Row extends RowData>() {
 type UrlState = ReturnType<typeof useUrlState>;
 
 /** `hide` when every column shows, so a table with columns hidden by default can show all. */
-const NONE_HIDDEN = "none";
+export const NONE_HIDDEN = "none";
 
 /**
  * A table whose sort and hidden columns live in the address bar (`sort`, `order`, `hide`).
@@ -276,15 +276,44 @@ function csvCell(value: string): string {
   return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 }
 
+/**
+ * A key every saved view states, because leaving it out of the address means something
+ * that has changed (a default added later). A view is saved with the key's value `now`;
+ * a view saved without the key is read as it meant then, `before`, so it keeps showing
+ * what it showed.
+ */
+export interface StatedKey {
+  key: string;
+  /** What the key is now when the address leaves it out. */
+  now: string;
+  /** What leaving it out meant when older views were saved. */
+  before: string;
+}
+
+/** `state` with every stated key filled in: from `value` where the state leaves it out. */
+function stated(state: Record<string, string>, keys: StatedKey[], value: "now" | "before") {
+  const filled = { ...state };
+  for (const k of keys) if (!filled[k.key]) filled[k.key] = k[value];
+  return filled;
+}
+
 /** The person's own saved views of this screen: apply one, save the current one, delete. */
-export function SavedViews({ screen, url }: { screen: ViewScreen; url: UrlState }) {
+export function SavedViews({
+  screen,
+  url,
+  statedKeys = [],
+}: {
+  screen: ViewScreen;
+  url: UrlState;
+  statedKeys?: StatedKey[];
+}) {
   const queryClient = useQueryClient();
   const views = useQuery({ queryKey: ["views", screen], queryFn: () => api.views(screen) });
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["views", screen] });
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState("");
   const save = useMutation({
-    mutationFn: () => api.saveView(screen, name.trim(), viewState(url.all())),
+    mutationFn: () => api.saveView(screen, name.trim(), stated(viewState(url.all()), statedKeys, "now")),
     onSuccess: () => {
       setNaming(false);
       setName("");
@@ -292,7 +321,8 @@ export function SavedViews({ screen, url }: { screen: ViewScreen; url: UrlState 
     },
   });
   const remove = useMutation({ mutationFn: api.deleteView, onSuccess: () => void refresh() });
-  const current = views.data?.find((view) => sameState(view.state, viewState(url.all())));
+  const shown = stated(viewState(url.all()), statedKeys, "now");
+  const current = views.data?.find((view) => sameState(stated(view.state, statedKeys, "before"), shown));
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -306,7 +336,7 @@ export function SavedViews({ screen, url }: { screen: ViewScreen; url: UrlState 
         value={current?.id ?? ""}
         onChange={(event) => {
           const view = views.data?.find((v) => v.id === event.target.value);
-          if (view) url.replace(view.state);
+          if (view) url.replace(stated(view.state, statedKeys, "before"));
         }}
       >
         <option value="">{views.data?.length ? "Saved views" : "No saved views"}</option>
