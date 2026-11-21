@@ -135,6 +135,8 @@ NOT_ACTIONS = {
     "submission.id", "submission.lines", "submission.prior_carrier", "suggestion.restate",
     "playbook.draft", "playbook.spot",  # model tasks (m5h-playbook)
     "triage.assistant",
+    "draft.follow_up", "factors.csv",  # a model task, a default filename (m5d-risk)
+    "class_table.id",  # a foreign key's target (m5d-risk)
 }  # fmt: skip
 
 

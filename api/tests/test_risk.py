@@ -387,19 +387,25 @@ def test_the_findings_topic_reads_what_triage_found(
 # -- waiting on the broker ---------------------------------------------------------------
 
 
-def test_marking_as_waiting_needs_a_reason_and_a_follow_up_clears_it(
+def test_waiting_on_says_who_for_what_and_by_when_and_a_follow_up_clears_it(
     client: TestClient, sign_in: SignIn, db: Session
 ) -> None:
     submission = _in_review(db)
     headers = sign_in("priya")
-    path = f"/api/submissions/{submission.id}"
-    refused = client.post(f"{path}/waiting", headers=headers, json={"reason": ""})
+    path = f"/api/submissions/{submission.id}/waiting-on"
+    refused = client.post(path, headers=headers, json={"party": "broker", "thing": ""})
     assert refused.status_code == 422
-    marked = client.post(f"{path}/waiting", headers=headers, json={"reason": "Loss runs for 2026"})
+    marked = client.post(
+        path,
+        headers=headers,
+        json={"party": "broker", "thing": "Loss runs for 2026", "due_on": "2026-12-01"},
+    )
     assert marked.status_code == 200, marked.text
     assert marked.json()["waiting_reason"] == "Loss runs for 2026"
     names = {a["name"]: a["allowed"] for a in marked.json()["allowed_actions"]}
-    assert names.get("mark_replied") is True and "mark_waiting" not in names
+    assert names.get("set_waiting_on") is True
+    view = client.get(path, headers=headers).json()["current"]
+    assert view["party"] == "broker" and view["due_on"] == "2026-12-01"
 
     email = InboundEmail(
         organisation_id=submission.organisation_id,
@@ -418,11 +424,16 @@ def test_marking_as_waiting_needs_a_reason_and_a_follow_up_clears_it(
     db.flush()
     assert submission.waiting_on_broker_since is None
 
-    client.post(f"{path}/waiting", headers=headers, json={"reason": "Payroll by state"})
-    replied = client.post(f"{path}/replied", headers=headers, json={"note": "By phone"})
-    assert replied.status_code == 200
-    assert replied.json()["waiting_on_broker_since"] is None
-    again = client.post(f"{path}/replied", headers=headers, json={})
+    # Waiting on someone other than the broker: not the broker's tab, and a person clears it.
+    client.post(path, headers=headers, json={"party": "manager", "thing": "Authority"})
+    assert client.get(path, headers=headers).json()["current"]["party"] == "manager"
+    # Setting another replaces it: one wait at a time.
+    client.post(path, headers=headers, json={"party": "broker", "thing": "Payroll by state"})
+    assert client.get(path, headers=headers).json()["current"]["thing"] == "Payroll by state"
+    cleared = client.post(f"{path}/clear", headers=headers, json={"note": "By phone"})
+    assert cleared.status_code == 200
+    assert cleared.json()["waiting_on_broker_since"] is None
+    again = client.post(f"{path}/clear", headers=headers, json={})
     assert again.status_code == 409
 
 

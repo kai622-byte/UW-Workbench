@@ -32,19 +32,26 @@ ROWS = [
         ("add_claim", True),
     ),
     ("GET", f"{SUBMISSION}/findings", READ, EVERYONE),
+    # m5d-risk: who the file waits on, the prepared ask and drafts to copy
+    ("GET", f"{SUBMISSION}/waiting-on", READ, EVERYONE),
+    ("POST", f"{SUBMISSION}/waiting-on", P.SUBMISSION_NOTE, NOTERS, ("set_waiting_on", True)),
+    ("POST", f"{SUBMISSION}/waiting-on/clear", P.SUBMISSION_NOTE, NOTERS, ("set_waiting_on", True)),
+    ("GET", f"{SUBMISSION}/ask", READ, EVERYONE),
     (
         "POST",
-        f"{SUBMISSION}/waiting",
+        f"{SUBMISSION}/ask/{{item_id}}/received",
         P.SUBMISSION_NOTE,
         NOTERS,
-        ("mark_waiting", True),
+        ("copy_draft", True),
     ),
+    ("GET", f"{SUBMISSION}/drafts", READ, EVERYONE),
+    ("POST", f"{SUBMISSION}/drafts", P.SUBMISSION_NOTE, NOTERS, ("copy_draft", True)),
     (
         "POST",
-        f"{SUBMISSION}/replied",
+        f"{SUBMISSION}/drafts/{{draft_id}}/copy",
         P.SUBMISSION_NOTE,
         NOTERS,
-        ("mark_replied", True),
+        ("copy_draft", True),
     ),
     ("GET", f"{SUBMISSION}/outside/workplace-safety", READ, EVERYONE),
     (
@@ -71,6 +78,7 @@ ROWS = [
     ),
     # m5d-risk: exposure, named insureds, class tables and the factor table
     ("GET", f"{SUBMISSION}/exposure", READ, EVERYONE),
+    ("GET", f"{SUBMISSION}/losses/developed", READ, EVERYONE),
     ("GET", f"{SUBMISSION}/named-insureds", READ, EVERYONE),
     ("GET", "/api/risk/class-tables", P.CONFIG_READ, CONFIG_READERS),
     ("GET", "/api/risk/class-tables/{table_id}", P.CONFIG_READ, CONFIG_READERS),

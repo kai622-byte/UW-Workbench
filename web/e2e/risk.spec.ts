@@ -36,7 +36,7 @@ test("the Loss runs topic shows the grid and the claims, and a claim is excluded
   await signIn(page, "Priya Venkataraman");
   const region = await openLossRuns(page);
   await expect(region.getByText(/5 policy years before/)).toBeVisible();
-  await expect(region.getByText(/undeveloped, untrended/)).toBeVisible();
+  await expect(region.getByText(/claims and incurred · undeveloped, untrended/)).toBeVisible();
   await expect(region.getByRole("columnheader", { name: "5 years" })).toBeVisible();
 
   const row = region
@@ -75,7 +75,7 @@ test("the Findings topic says what the rules found and what is missing", async (
   await expect(region.getByText(/Appetite guide version \d+/)).toBeVisible();
   await expect(region.getByRole("heading", { name: "What is missing" })).toBeVisible();
   await expect(region.getByRole("heading", { name: "Documents not received" })).toBeVisible();
-  await expect(region.getByRole("heading", { name: "Waiting on the broker" })).toBeVisible();
+  await expect(region.getByRole("heading", { name: "Waiting on", exact: true })).toBeVisible();
 });
 
 test("workplace safety is labelled synthetic with when it was fetched", async ({ page }) => {

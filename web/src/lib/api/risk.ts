@@ -158,7 +158,7 @@ export interface SummarySentence {
 export type SummarySection = "exposure" | "financials" | "claims" | "flags";
 
 export interface SummarySource {
-  kind: "fact" | "score" | "rule" | "note" | "grid" | "claim" | "finding" | "missing";
+  kind: "fact" | "score" | "rule" | "note" | "grid" | "claim" | "finding" | "missing" | "exposure" | "flag";
   label: string;
   text: string;
   ref: Record<string, string | number | null>;
@@ -172,6 +172,8 @@ export interface SummarySections {
   sources: Record<string, SummarySource>;
   dropped: number;
   dropped_reasons: string[];
+  /** Set when the scheduled work wrote it again after a cited value changed (m5d-risk). */
+  rewritten?: { after: string; by: string };
 }
 
 export interface SummaryView {
@@ -447,6 +449,96 @@ export interface Factors {
   can_load: boolean;
 }
 
+export interface WaitingView {
+  current: {
+    party: string;
+    party_words: string;
+    thing: string | null;
+    due_on: string | null;
+    since: string;
+    set_by: string | null;
+    overdue: boolean;
+  } | null;
+  parties: { value: string; label: string }[];
+}
+
+export interface AskItemInfo {
+  id: string;
+  kind: string;
+  label: string;
+  field: string | null;
+  line: string | null;
+  asked_on: string | null;
+  received_on: string | null;
+  received_by: "email" | "delivery" | "person" | null;
+}
+
+export interface Ask {
+  missing: { kind: string; label: string; field: string | null; line: string | null; asked_on: string | null }[];
+  items: AskItemInfo[];
+}
+
+/** Text for a person to copy into their own mail. There is no sent time: nothing is sent. */
+export interface DraftInfo {
+  id: string;
+  template: string;
+  template_words: string;
+  body: string;
+  items: string[];
+  written_by: "code" | "model";
+  model: string | null;
+  prompt_version: string | null;
+  created_by: string | null;
+  created_at: string;
+  copied_at: string | null;
+}
+
+export interface Drafts {
+  drafts: DraftInfo[];
+  templates: { value: string; label: string }[];
+  model_configured: boolean;
+}
+
+export interface DevelopedCell {
+  year: number;
+  count: number | null;
+  incurred: string | null;
+  period_start: string | null;
+  period_end: string | null;
+  valuation_date: string | null;
+  age_months: number | null;
+  development_factor: string | null;
+  factor_months: number | null;
+  trend_rate: string | null;
+  trend_years: string | null;
+  trend_factor: string | null;
+  developed_trended: string | null;
+  exposure: {
+    measure: string;
+    kind: MeasureKind;
+    period_start: string;
+    period_end: string;
+    amount: string;
+    stated_as: string;
+    trend_rate: string | null;
+    trend_years: string | null;
+    trended: string;
+    as_reported: boolean;
+  } | null;
+  per_unit: string | null;
+  missing: string[];
+}
+
+export interface Developed {
+  load_number: number | null;
+  load_synthetic: boolean;
+  load_filename: string | null;
+  load_id: string | null;
+  effective_date: string | null;
+  years: number[];
+  lines: { line: string; measure: string | null; measures: string[]; scale: string | null; cells: DevelopedCell[] }[];
+}
+
 const base = (id: string) => `/submissions/${id}`;
 
 export const riskApi = {
@@ -456,10 +548,17 @@ export const riskApi = {
     post<Losses>(`${base(id)}/claims/${lossId}/exclude`, { excluded, reason }),
   addClaim: (id: string, claim: ClaimInput) => post<Losses>(`${base(id)}/claims`, claim),
   findings: (id: string) => request<Findings>(`${base(id)}/findings`),
-  markWaiting: (id: string, reason: string) =>
-    post<SubmissionDetail>(`${base(id)}/waiting`, { reason }),
-  markReplied: (id: string, note?: string) =>
-    post<SubmissionDetail>(`${base(id)}/replied`, { note: note || null }),
+  waitingOn: (id: string) => request<WaitingView>(`${base(id)}/waiting-on`),
+  setWaitingOn: (id: string, party: string, thing: string, dueOn: string | null) =>
+    post<SubmissionDetail>(`${base(id)}/waiting-on`, { party, thing, due_on: dueOn || null }),
+  clearWaitingOn: (id: string, note?: string) =>
+    post<SubmissionDetail>(`${base(id)}/waiting-on/clear`, { note: note || null }),
+  ask: (id: string) => request<Ask>(`${base(id)}/ask`),
+  askReceived: (id: string, itemId: string) => post<Ask>(`${base(id)}/ask/${itemId}/received`),
+  drafts: (id: string) => request<Drafts>(`${base(id)}/drafts`),
+  writeDraft: (id: string, template: string, options: { reason?: string; worded_by_model?: boolean } = {}) =>
+    post<Drafts>(`${base(id)}/drafts`, { template, ...options }),
+  copyDraft: (id: string, draftId: string) => post<Drafts>(`${base(id)}/drafts/${draftId}/copy`),
   workplaceSafety: (id: string) =>
     request<WorkplaceSafety>(`${base(id)}/outside/workplace-safety`),
   requestWorkplaceSafety: (id: string) =>
@@ -469,6 +568,10 @@ export const riskApi = {
   summary: (id: string) => request<SummaryView>(`${base(id)}/summary`),
   writeSummary: (id: string) => post<SummaryView>(`${base(id)}/summary`),
   exposure: (id: string) => request<ExposureView>(`${base(id)}/exposure`),
+  developed: (id: string, measures: Record<string, string> = {}) =>
+    request<Developed>(
+      `${base(id)}/losses/developed${queryString({ measures: Object.entries(measures).map(([l, m]) => `${l}:${m}`).join(",") })}`,
+    ),
   namedInsureds: (id: string) => request<NamedInsureds>(`${base(id)}/named-insureds`),
   classTables: () => request<ClassTables>("/risk/class-tables"),
   classTable: (tableId: string) => request<ClassTableDetail>(`/risk/class-tables/${tableId}`),

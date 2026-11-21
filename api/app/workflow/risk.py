@@ -1,6 +1,7 @@
-"""Actions in risk analysis (contract section 3, `m2d-risk`): ask an outside source and
-hide one of its findings; mark as waiting on the broker and as replied; exclude a claim
-or include it again; add a claim by hand; have the summary written again.
+"""Actions in risk analysis (contract section 3, `m2d-risk`; depth contract section 3,
+`m5d-risk`): ask an outside source and hide one of its findings; say who the file waits
+on, for what and by when, or clear it; exclude a claim or include it again; add a claim
+by hand; have the summary written again; write a draft for the broker and copy it.
 
 Each takes a person. None decides anything about the submission.
 """
@@ -24,11 +25,17 @@ HIDE_FINDING = Action(
     Permission.OUTSIDE_DATA_REQUEST,
     needs_person=True,
 )
-MARK_WAITING = Action(
-    "mark_waiting", "Mark as waiting on the broker", Permission.SUBMISSION_NOTE, needs_person=True
+SET_WAITING_ON = Action(
+    "set_waiting_on",
+    "Say who the file waits on, for what and by when; clear it",
+    Permission.SUBMISSION_NOTE,
+    needs_person=True,
 )
-MARK_REPLIED = Action(
-    "mark_replied", "Mark as replied", Permission.SUBMISSION_NOTE, needs_person=True
+COPY_DRAFT = Action(
+    "copy_draft",
+    "Write a draft for the broker from a template, and mark it copied",
+    Permission.SUBMISSION_NOTE,
+    needs_person=True,
 )
 EXCLUDE_CLAIM = Action(
     "exclude_claim",
@@ -54,7 +61,7 @@ _LOSS_HISTORY = (Stage.EXTRACTED, Stage.CLEARED, Stage.TRIAGED, Stage.IN_REVIEW)
 def actions(submission: Submission) -> list[Action]:
     found: list[Action] = []
     if submission.stage in _WAITABLE:
-        found.append(MARK_REPLIED if submission.waiting_on_broker_since else MARK_WAITING)
+        found += [SET_WAITING_ON, COPY_DRAFT]
     if submission.stage in _LOSS_HISTORY:
         if submission.losses:
             found.append(EXCLUDE_CLAIM)

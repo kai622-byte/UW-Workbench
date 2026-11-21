@@ -32,6 +32,7 @@ FACT_LISTENERS: tuple[str, ...] = (
     "app.clearance.engine:on_facts",  # the insured's name, tax ID or address changed
     "app.triage.run:on_facts",  # a value triage read was entered, corrected or confirmed
     "app.risk.summary:on_facts",  # a value the summary cites changed: it is marked stale
+    "app.risk.ask:on_facts",  # a changed value may bring what an ask item asked for (m5d)
     "app.guide.spotting:on_facts",  # a document was read in review: read for the playbook
 )
 

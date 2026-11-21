@@ -199,9 +199,7 @@ function RowsTable({ line, submissionId, can, changed }: {
               <TableCell className={struck(row)}>{row.premises ?? "-"}</TableCell>
               <TableCell className={struck(row)}>
                 {measureWords(row.measure, row.unit_label)}
-                {row.class_info?.in_table && row.class_info.measure && row.class_info.measure !== row.measure && (
-                  <span className="block text-xs text-faint">the table: {measureWords(row.class_info.measure)}</span>
-                )}
+
               </TableCell>
               <TableCell className={cn(numeric, struck(row))}>
                 {row.amount === null ? <Unknown /> : formatMeasure(row.amount, row.kind)}

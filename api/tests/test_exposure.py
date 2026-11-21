@@ -125,7 +125,7 @@ def test_a_removed_row_leaves_the_total_and_stays_listed(db: Session, underwrite
     db.flush()
     db.expire(s)
     gl = _line(exposure.view(db, s), Line.GENERAL_LIABILITY)
-    assert _total(gl, "sales").value == Decimal("100")  # the unknown amount left with it
+    assert _total(gl, "sales").value == Decimal("100")  # type: ignore[attr-defined]
     listed = {r.id: r for r in gl.rows}  # type: ignore[attr-defined]
     assert listed[gone.id].removed_reason == "Not this insured's class"  # type: ignore[attr-defined]
     assert listed[keep.id].removed_at is None  # type: ignore[attr-defined]
@@ -191,6 +191,7 @@ def test_the_tower_shows_each_underlying_premium_as_reported(
     assert tower is not None and tower.attachment_point == Decimal("1000000")
     premiums = {u.line: (u.premium, u.premium_source) for u in tower.underlying}
     assert premiums["general_liability"][0] == Decimal("41200")
+    assert premiums["general_liability"][1] is not None
     assert premiums["general_liability"][1].kind == "person"
     assert premiums["commercial_auto"] == (None, None)  # unknown, never zero
 
@@ -322,3 +323,18 @@ def test_the_summarys_sources_leave_a_removed_row(db: Session, underwriter: User
     db.expire(s)
     texts = [x.text for x in summaries.gather(db, s).items.values()]
     assert not any("777" in t for t in texts)
+
+
+def test_an_earlier_years_change_is_only_against_the_year_just_before(
+    db: Session, underwriter: User
+) -> None:
+    s = _submission(db, ["general_liability"])
+    for start, end, amount in (
+        ("2022-01-01", "2023-01-01", "100"),
+        ("2023-01-01", "2024-01-01", "110"),
+        ("2025-01-01", "2026-01-01", "200"),  # 2024 is missing
+    ):
+        _add(db, s, underwriter, "exposure_periods", line="general_liability", measure="sales",
+             period_start=start, period_end=end, amount=amount)  # fmt: skip
+    years = _line(exposure.view(db, s), Line.GENERAL_LIABILITY).years  # type: ignore[attr-defined]
+    assert [y.change for y in years] == [None, Decimal("0.1000"), None]

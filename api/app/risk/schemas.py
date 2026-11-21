@@ -10,7 +10,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from app.enums import Verdict
+from app.enums import DraftTemplate, Verdict, WaitingParty
 from app.schemas import (
     LossGridCell,
     LossGridOut,
@@ -129,12 +129,83 @@ class FindingsOut(BaseModel):
     needs_attention: int
 
 
-class WaitingIn(BaseModel):
-    reason: str = Field(default="", max_length=500)
+class WaitingOnIn(BaseModel):
+    """Who the file waits on (`waiting_on`), for what and by when."""
+
+    party: WaitingParty
+    thing: str = Field(default="", max_length=500)
+    due_on: date | None = None
 
 
-class RepliedIn(BaseModel):
+class WaitingClearIn(BaseModel):
     note: str | None = Field(default=None, max_length=500)
+
+
+class WaitingOnOut(BaseModel):
+    party: WaitingParty
+    party_words: str
+    thing: str | None
+    due_on: date | None
+    since: datetime
+    set_by: str | None
+    overdue: bool
+
+
+class WaitingViewOut(BaseModel):
+    current: WaitingOnOut | None
+    parties: list[dict[str, str]]
+
+
+class AskMissingOut(BaseModel):
+    kind: str
+    label: str
+    field: str | None
+    line: str | None
+    # Already asked, and when.
+    asked_on: date | None
+
+
+class AskItemOut(BaseModel):
+    id: uuid.UUID
+    kind: str
+    label: str
+    field: str | None
+    line: str | None
+    asked_on: date | None
+    received_on: date | None
+    received_by: str | None
+
+
+class AskOut(BaseModel):
+    missing: list[AskMissingOut]
+    items: list[AskItemOut]
+
+
+class DraftIn(BaseModel):
+    template: DraftTemplate
+    reason: str | None = Field(default=None, max_length=2000)
+    worded_by_model: bool = False
+
+
+class DraftOut(BaseModel):
+    id: uuid.UUID
+    template: str
+    template_words: str
+    body: str
+    items: list[str]
+    written_by: str
+    model: str | None
+    prompt_version: str | None
+    created_by: str | None
+    created_at: datetime
+    # When the person copied it into their own mail. There is no sent time: nothing is sent.
+    copied_at: datetime | None
+
+
+class DraftsOut(BaseModel):
+    drafts: list[DraftOut]
+    templates: list[dict[str, str]]
+    model_configured: bool
 
 
 class FindingWithFeedbackOut(OutsideFindingOut):
@@ -499,3 +570,61 @@ class FactorsOut(BaseModel):
     rows: list[FactorRowOut]
     loads: list[FactorLoadOut]
     can_load: bool
+
+
+# -- losses developed and trended --------------------------------------------------------------
+
+
+class DevelopedExposureOut(BaseModel):
+    measure: str
+    kind: str
+    period_start: date
+    period_end: date
+    amount: Decimal
+    stated_as: str
+    trend_rate: Decimal | None
+    trend_years: Decimal | None
+    trended: Decimal
+    # True when no exposure trend applies (a count, or no rate loaded): as reported.
+    as_reported: bool
+
+
+class DevelopedCellOut(BaseModel):
+    year: int
+    count: int | None
+    # As reported: undeveloped, untrended.
+    incurred: Decimal | None
+    period_start: date | None = None
+    period_end: date | None = None
+    valuation_date: date | None = None
+    age_months: int | None = None
+    development_factor: Decimal | None = None
+    factor_months: int | None = None
+    trend_rate: Decimal | None = None
+    trend_years: Decimal | None = None
+    trend_factor: Decimal | None = None
+    developed_trended: Decimal | None = None
+    exposure: DevelopedExposureOut | None = None
+    # Developed and trended losses for a unit of the scale; only where the periods agree.
+    per_unit: Decimal | None = None
+    # What is missing, in words: no loss run, no valuation date, no development factor,
+    # no loss trend, incurred unknown, periods differ, exposure unknown.
+    missing: list[str]
+
+
+class DevelopedLineOut(BaseModel):
+    line: str
+    measure: str | None
+    measures: list[str]
+    scale: str | None
+    cells: list[DevelopedCellOut]
+
+
+class DevelopedOut(BaseModel):
+    load_number: int | None
+    load_synthetic: bool
+    load_filename: str | None
+    load_id: uuid.UUID | None
+    effective_date: date | None
+    years: list[int]
+    lines: list[DevelopedLineOut]

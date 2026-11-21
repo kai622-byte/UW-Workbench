@@ -157,6 +157,8 @@ def _subject_labels(submission: Submission) -> dict[uuid.UUID, str]:
         labels[exposure.id] = f"{kind} class {exposure.class_code or i}"
     for i, group in enumerate(submission.vehicle_groups, start=1):
         labels[group.id] = f"Vehicle group {i}"
+    for named in submission.named_insureds:  # m5d-risk
+        labels[named.id] = f"Named insured {named.name}"
     return labels
 
 
@@ -178,6 +180,70 @@ def _removed_rows(submission: Submission) -> set[uuid.UUID]:
         b.id for loc in submission.locations if loc.removed_at is not None for b in loc.buildings
     }
     return removed
+
+
+def _depth_sources(db: Session, submission: Submission, found: Sources) -> None:
+    """m5d-risk: each line's total of each measure (never added across measures), and the
+    flags a model spotted for the playbook that a person has not dismissed."""
+    from app.models import SpottedFlag
+    from app.risk import exposure
+
+    view = exposure.view(db, submission)
+    for line in view.lines:
+        for total in line.totals:
+            words = total.measure.replace("_", " ")
+            if total.class_code:
+                words = f"{total.unit_label or words} in class {total.class_code}"
+            amount = total.total
+            unit = "money" if total.kind == "money" else total.kind
+            if amount.value is not None:
+                text = _amount_words(amount.value, unit)
+            elif amount.known is not None:
+                text = (
+                    f"at least {_amount_words(amount.known, unit)}; "
+                    f"{amount.unknown} amount(s) unknown"
+                )
+            else:
+                text = "unknown"
+            found.add(
+                "E",
+                "exposure",
+                f"{_line(line.line)}: {words}, the term asked for",
+                text,
+                line=line.line,
+                measure=total.measure,
+                class_code=total.class_code,
+            )
+    flags = db.scalars(
+        select(SpottedFlag)
+        .where(
+            SpottedFlag.organisation_id == submission.organisation_id,
+            SpottedFlag.submission_id == submission.id,
+            SpottedFlag.is_current.is_(True),
+            SpottedFlag.status != "dismissed",
+            SpottedFlag.evidence != "not_found",
+        )
+        .order_by(SpottedFlag.created_at)
+    ).all()
+    for flag in flags:
+        state = "confirmed by a person" if flag.status == "confirmed" else "not yet confirmed"
+        found.add(
+            "P",
+            "flag",
+            f"Playbook flag a model spotted ({state})",
+            flag.statement,
+            spotted_flag_id=str(flag.id),
+        )
+
+
+def _amount_words(value: Decimal, unit: str) -> str:
+    if unit == "money":
+        return money(value)
+    if unit == "area":
+        return f"{int(value):,} sq ft"
+    if unit == "distance":
+        return f"{int(value):,} miles"
+    return f"{int(value):,}"
 
 
 def gather(db: Session, submission: Submission) -> Sources:
@@ -355,6 +421,7 @@ def gather(db: Session, submission: Submission) -> Sources:
                 finding_id=str(finding.id),
             )
 
+    _depth_sources(db, submission, found)
     gaps = risk_findings.findings(db, submission, score, grid)
     for item in [*gaps.missing, *gaps.documents]:
         prefix = "Not received" if item.kind == "document" else "Missing"
@@ -783,6 +850,10 @@ def _source_key(source: dict[str, Any] | Source) -> tuple[Any, ...]:
         return (kind, ref.get("loss_id"))
     if kind == "finding" and ref.get("finding_id"):
         return (kind, ref.get("finding_id"))
+    if kind == "exposure":
+        return (kind, ref.get("line"), ref.get("measure"), ref.get("class_code"))
+    if kind == "flag":
+        return (kind, ref.get("spotted_flag_id"))
     return (kind, label)
 
 
@@ -839,3 +910,37 @@ def write_for_seed(db: Session, submission: Submission) -> SubmissionSummary | N
         return write(db, submission, client=client)
     except (llm.ModelUnavailable, llm.ModelError, NothingKept):
         return None
+
+
+# -- the tick: summaries a changed value made stale (m5d-risk) -----------------------------
+
+
+def rewrite_stale(db: Session, organisation: Any, as_of: Any) -> dict[str, int]:
+    """Tick job (`JOBS`): each summary in review that a changed value made stale is written
+    again, and marked as rewritten, so it never changes silently. With no model configured,
+    nothing is written and the summary stays marked."""
+    client = llm.get_client()
+    rewritten = failed = 0
+    for submission in db.scalars(
+        select(Submission).where(
+            Submission.organisation_id == organisation.id, Submission.stage == Stage.IN_REVIEW
+        )
+    ):
+        earlier = current(db, submission)
+        if earlier is None or earlier.stale_since is None:
+            continue
+        stale_since = earlier.stale_since
+        try:
+            summary = write(db, submission, client=client)
+        except llm.ModelUnavailable:
+            return {"rewritten": rewritten, "failed": failed, "no_model": 1}
+        except (llm.ModelError, NothingKept):
+            failed += 1
+            continue
+        summary.sections = {
+            **summary.sections,
+            "rewritten": {"after": stale_since.isoformat(), "by": "the scheduled work"},
+        }
+        rewritten += 1
+    db.flush()
+    return {"rewritten": rewritten, "failed": failed}

@@ -310,9 +310,11 @@ def _years(submission: Submission, line: Line, lookup: _Lookup) -> list[YearRowO
     previous: dict[str, ExposurePeriod] = {}
     for period in periods:
         before = previous.get(period.measure) if period.removed_at is None else None
+        # Only against the year just before: a year missing between leaves no change.
+        follows = before is not None and abs((period.period_start - before.period_end).days) <= 31
         change = (
             _ratio(period.amount - before.amount, before.amount, "0.0001")
-            if before is not None and before.amount
+            if before is not None and follows and before.amount
             else None
         )
         out.append(

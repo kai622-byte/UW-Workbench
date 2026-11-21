@@ -75,6 +75,46 @@ function rate(value: string | null): string {
   return value === null ? "-" : `${(Number(value) * 100).toFixed(1)}% a year`;
 }
 
+/** Development to ultimate: a line in each row, a maturity in each column. */
+function DevelopmentGrid({ rows }: { rows: FactorRowInfo[] }) {
+  const shown = rows.filter((r) => r.kind === "development");
+  if (shown.length === 0) return null;
+  const months = [...new Set(shown.map((r) => r.maturity_months ?? 0))].sort((a, b) => a - b);
+  const lines = [...new Set(shown.map((r) => r.line))];
+  const at = (line: string, m: number) => shown.find((r) => r.line === line && r.maturity_months === m)?.factor;
+  return (
+    <div className="space-y-1">
+      <p className="type-subheading">Development to ultimate, by months of maturity</p>
+      <CardBleed>
+        <Table aria-label="Development to ultimate">
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead>Line</TableHead>
+              {months.map((m) => (
+                <TableHead key={m} className={numeric}>
+                  {m}
+                </TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {lines.map((line) => (
+              <TableRow key={line}>
+                <TableCell>{label(line)}</TableCell>
+                {months.map((m) => (
+                  <TableCell key={m} className={numeric}>
+                    {at(line, m) ?? <span className="text-faint">-</span>}
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </CardBleed>
+    </div>
+  );
+}
+
 function FactorTable({ title, rows, kind }: { title: string; rows: FactorRowInfo[]; kind: FactorRowInfo["kind"] }) {
   const shown = rows.filter((r) => r.kind === kind);
   if (shown.length === 0) return null;
@@ -133,10 +173,12 @@ export function FactorsPage() {
       >
         {current?.note && <p className="text-body">{current.note}</p>}
         {current ? (
+          <div className="space-y-4">
+          <DevelopmentGrid rows={rows} />
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,320px),1fr))] gap-4">
-            <FactorTable title="Development to ultimate" rows={rows} kind="development" />
             <FactorTable title="Loss trend" rows={rows} kind="loss_trend" />
             <FactorTable title="Exposure trend" rows={rows} kind="exposure_trend" />
+          </div>
           </div>
         ) : (
           <p className="text-muted-foreground">The developed and trended view says so until the pricing actuary loads one.</p>
