@@ -17,12 +17,15 @@ sheet's name holds at most 31 characters), is exactly one of:
   row of the letter of authority, the submission is compared with. It is not a rule: the
   figure differs from person to person and changes whenever a letter is reissued. An amount
   above the handler's figure is referred up `LINE_OF_REFERRAL` a step at a time, to the
-  first person whose letter covers it, and that one person signs;
+  first person whose letter covers it, and that one person signs. The last step's letter
+  says "No limit", a stated authority and not a missing figure, so the line always ends;
 - a note "decided after rating": it rests on a premium, on a departure from the rating
   system's figure or on a credit, none of which the workbench holds or works out;
 - a note that needs a person, with why no rule can decide it.
 
-A gate is not weighed: neither outcome moves the score or the tier.
+A gate is not weighed: neither outcome moves the score or the tier. A `decline` is not
+final either: one person may write what the guideline says is not written, the holder of
+the role `DECLINE_SET_ASIDE_BY`, alone and with the reason on the file (passage 8.8).
 
 The rules file derived from this key waits for the contract step. Today the rules-file
 loader and `derive.py` know `decline`, `flag`, `prefer`, `comment` and `recommend`, and not
@@ -39,14 +42,17 @@ Condition = tuple[str, str, str | int]
 
 # The line of referral, lowest first, by role key (the owner, 21 November 2026). An amount
 # above the handler's letter goes up it a step at a time and stops at the first person whose
-# letter covers it; one signature is enough. Everyone on it holds a letter, and only the last
-# two roles change one.
+# letter covers it; one signature is enough. Everyone on it holds a letter. The last step's
+# holds no limit, so the line always ends there. Only the last two roles change a letter,
+# and never their own: each changes the other's.
 LINE_OF_REFERRAL = (
     "underwriter",
     "underwriting_manager",
     "configuration_approver",
     "configuration_owner",
 )
+# Who may write a risk a `decline` reading says is not written: this role alone.
+DECLINE_SET_ASIDE_BY = "configuration_owner"
 
 
 @dataclass(frozen=True)
@@ -420,13 +426,17 @@ KEY: dict[str, Entry] = {
         "The account's premium, set against the premium figure in the handler's letter of "
         "authority."
     ),
+    "Synthetic Guideline!E55": NeedsPerson(
+        "Says who may set a prohibition aside (`DECLINE_SET_ASIDE_BY`); it tests nothing on a "
+        "submission."
+    ),
     # 9. Pricing and terms
-    "Synthetic Guideline!E55": AfterRating(
+    "Synthetic Guideline!E56": AfterRating(
         "How far the quote departs from the figure the rating system gives."
     ),
-    "Synthetic Guideline!E56": AfterRating("The credits given on the quote."),
-    "Synthetic Guideline!E57": AfterRating("The renewal's premium beside the expiring policy's."),
-    "Synthetic Guideline!E58": AfterRating(
+    "Synthetic Guideline!E57": AfterRating("The credits given on the quote."),
+    "Synthetic Guideline!E58": AfterRating("The renewal's premium beside the expiring policy's."),
+    "Synthetic Guideline!E59": AfterRating(
         "The premium for the layer, against the company's minimum."
     ),
 }

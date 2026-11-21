@@ -13,6 +13,7 @@ from openpyxl import load_workbook
 from uw_synth import vocab
 from uw_synth.inputs import LETTER_OF_AUTHORITY, UNDERWRITING_GUIDELINE, derive
 from uw_synth.inputs.guideline_key import (
+    DECLINE_SET_ASIDE_BY,
     KEY,
     LINE_OF_REFERRAL,
     AfterRating,
@@ -35,6 +36,9 @@ AUTHORITY_WORDS = {
     "Maximum total insured value": "max_total_insured_value",
     "Maximum premium": "max_premium",
 }
+# What the letter says where a person's authority has no ceiling: a stated authority, kept
+# apart from a missing figure (an empty cell), which the letter never has.
+NO_LIMIT = "No limit"
 EMAIL_DOMAIN = "quillfeather.example"  # the seed's (api/app/seed/organisation.py)
 
 
@@ -268,7 +272,7 @@ def _checks() -> dict[str, AuthorityCheck]:
 def test_every_passage_has_exactly_one_reading() -> None:
     found = passages()
     locators = [p.locator for p in found]
-    assert len(locators) == len(set(locators)) == 54
+    assert len(locators) == len(set(locators)) == 55
     assert set(locators) == set(KEY)
     assert all(p.section and p.heading and p.text for p in found)
     assert len({p.section for p in found}) == len(found)
@@ -282,7 +286,7 @@ def test_every_passage_has_exactly_one_reading() -> None:
         "refer": 19,
         "AuthorityCheck": 5,
         "AfterRating": 5,
-        "NeedsPerson": 14,
+        "NeedsPerson": 15,
     }
     notes = [e for e in KEY.values() if isinstance(e, AfterRating | NeedsPerson)]
     assert all((e.rests_on if isinstance(e, AfterRating) else e.why).strip() for e in notes)
@@ -301,6 +305,8 @@ def test_a_guideline_rule_declines_or_refers_and_a_referral_names_a_role() -> No
     # A prohibition on the whole submission and one on a single line are both there.
     declines = {rule.applies_to for rule in rules.values() if rule.outcome == "decline"}
     assert {"submission", "line"} <= declines
+    # A decline is set aside by one role alone, the one the line of referral ends with.
+    assert DECLINE_SET_ASIDE_BY == LINE_OF_REFERRAL[-1] == "configuration_owner"
 
 
 def test_every_condition_tests_a_field_of_the_record_the_rule_applies_to() -> None:
@@ -388,7 +394,11 @@ def test_the_letter_of_authority_has_a_row_per_person_line_and_kind() -> None:
             if kind == "max_total_insured_value"
             else [w for w, line in derive.LINE_COLUMNS.items() if line != "property"]
         ), row
-        assert isinstance(row["Amount"], int) and row["Amount"] > 0, row
+        # A figure, or the stated "No limit" on the last step of the line; never empty.
+        if row["Role"] == LINE_OF_REFERRAL[-1]:
+            assert row["Amount"] == NO_LIMIT, row
+        else:
+            assert isinstance(row["Amount"], int) and row["Amount"] > 0, row
         assert isinstance(row["Effective from"], datetime), row
     keys = [(row["Email"], row["Line"], row["Authority"]) for row in rows]
     assert len(keys) == len(set(keys))
@@ -414,7 +424,7 @@ def test_every_person_holds_a_figure_for_each_authority_check_and_a_premium() ->
 def test_people_in_the_same_role_hold_different_letters() -> None:
     """Authority is personal (the owner, 21 November 2026): the same role, different figures."""
     rows = authority_rows()
-    letters: dict[str, set[frozenset[tuple[str, str, int]]]] = {}
+    letters: dict[str, set[frozenset[tuple[str, str, int | str]]]] = {}
     people: dict[str, set[str]] = {}
     for email in {row["Email"] for row in rows}:
         mine = [row for row in rows if row["Email"] == email]
@@ -431,18 +441,22 @@ def test_people_in_the_same_role_hold_different_letters() -> None:
     assert excess == {10_000_000, 20_000_000}
 
 
-def test_figures_rise_or_stay_level_up_the_line_of_referral() -> None:
-    """A file referred up the line never reaches a letter smaller than the one it left."""
+def test_figures_rise_or_stay_level_up_the_line_and_its_last_step_has_no_limit() -> None:
+    """A file referred up the line never reaches a letter smaller than the one it left, and
+    the line always ends: the last step's letter covers any amount."""
     rows = authority_rows()
     step = {role: at for at, role in enumerate(LINE_OF_REFERRAL)}
+    last = LINE_OF_REFERRAL[-1]
     for line, kind in {(row["Line"], row["Authority"]) for row in rows}:
         held = [row for row in rows if (row["Line"], row["Authority"]) == (line, kind)]
-        for lower in held:
-            for higher in held:
+        assert [row["Amount"] for row in held if row["Role"] == last] == [NO_LIMIT], (line, kind)
+        figures = [row for row in held if row["Role"] != last]
+        for lower in figures:
+            for higher in figures:
                 if step[lower["Role"]] < step[higher["Role"]]:
                     assert lower["Amount"] <= higher["Amount"], (line, kind, lower, higher)
-    # The owner's example: the last two steps hold $25,000,000 and $50,000,000 of excess.
+    # The owner's figures for excess: the step before the last holds $25,000,000, and a
+    # manager between $15,000,000 and $25,000,000.
     excess = {row["Role"]: row["Amount"] for row in rows if row["Line"] == "Umbrella/ Excess"}
     assert excess["configuration_approver"] == 25_000_000
-    assert excess["configuration_owner"] == 50_000_000
     assert 15_000_000 <= excess["underwriting_manager"] <= 25_000_000
