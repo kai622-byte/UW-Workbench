@@ -361,6 +361,11 @@ def record_rescission(
     zone = clock.zone(db, submission.organisation_id)
     if received_on < letter.received_at.astimezone(zone).date():
         raise Refused("The rescinding letter cannot have been received before the letter")
+    if (
+        document.created_at is not None
+        and received_on < document.created_at.astimezone(zone).date()
+    ):
+        raise Refused("The rescinding letter cannot have been received before its document arrived")
     if received_on >= letter.effective_on:
         raise Refused(
             f"Too late: the letter took effect on {wording.date_words(letter.effective_on)}"

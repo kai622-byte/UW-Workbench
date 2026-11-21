@@ -131,6 +131,9 @@ def screen(db: Session, submission: Submission, user: User | None = None) -> boo
     for finding in before:
         if finding.resolution is not None:
             continue
+        # Set aside by screening (a match a person hid elsewhere included: the activity
+        # log keeps who hid it), so it no longer counts.
+        finding.hidden_by_user_id = None
         finding.hidden = True
         finding.hidden_reason = (
             "Screened again" if _pair(finding) in still else "The name is no longer on the file"
@@ -207,6 +210,11 @@ SCREENED_IN = ("extracted", "cleared", "triaged", "in_review")
 
 def screened(db: Session, submission: Submission) -> bool:
     return bool(_results(db, submission))
+
+
+def undecided(db: Session, submission: Submission) -> list[OutsideFinding]:
+    """The possible matches that wait on a person's decision."""
+    return [f for f in matches(db, submission) if f.resolution is None]
 
 
 def match_open(submission: Submission) -> bool:

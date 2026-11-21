@@ -1853,3 +1853,63 @@ def test_sanctions_findings_are_not_read_for_the_playbook(db: Session, book: Boo
     submission = _near_match(book)
     engine.run(db, submission, today=DAY)
     assert spotting.findings(db, submission) == []
+
+
+# -- Codex round 1 (m5a-clearance) ------------------------------------------------------
+
+
+def test_deciding_a_match_is_offered_only_when_there_is_one(db: Session, book: Book) -> None:
+    from app.clearance import holds, sanctions
+    from app.workflow import clearance as clearance_actions
+
+    submission = book.submission(book.insured(_unique("Hollins Weaving")), stage=Stage.IN_REVIEW)
+    submission.cleared_until = DAY + timedelta(days=30)
+    db.flush()
+    assert holds.hand_off_held(submission)  # not screened yet
+    names = {a.name for a in clearance_actions.actions(submission)}
+    assert "resolve_sanctions_match" not in names
+    sanctions.screen(db, submission)
+    assert "resolve_sanctions_match" not in {a.name for a in clearance_actions.actions(submission)}
+
+
+def test_a_rescinding_letter_cannot_be_backdated_before_its_document(
+    client: TestClient, sign_in: SignIn, db: Session, book: Book, on_day: Callable[[date], None]
+) -> None:
+    _, later = _incumbent_case(book)
+    engine.run(db, later, today=DAY)
+    headers = sign_in("priya")
+    document = _letter_document(book, later, datetime(2026, 11, 16, 15, 0, tzinfo=UTC))
+    assert _record(client, headers, later, document).status_code == 200
+    [letter] = client.get(f"/api/submissions/{later.id}/clearance", headers=headers).json()[
+        "letters"
+    ]
+    on_day(date(2026, 11, 24))
+    arrived_late = _letter_document(book, later, datetime(2026, 11, 24, 9, 0, tzinfo=UTC))
+    answer = client.post(
+        f"/api/submissions/{later.id}/clearance/letters/{letter['id']}/rescind",
+        headers=headers,
+        json={"document_id": str(arrived_late.id), "received_on": "2026-11-18"},
+    )
+    assert answer.status_code == 422
+    assert "before its document arrived" in answer.json()["detail"]
+
+
+def test_a_match_hidden_elsewhere_is_retired_when_the_name_is_corrected(
+    db: Session, book: Book, on_day: Any
+) -> None:
+    from app.clearance import holds, sanctions
+
+    submission = _near_match(book)
+    engine.run(db, submission, today=DAY)
+    [match] = sanctions.matches(db, submission)
+    match.hidden, match.hidden_reason = True, "Not ours"
+    from app.models import User
+
+    match.hidden_by_user_id = db.scalars(select(User.id)).first()
+    db.flush()
+    assert sanctions.matches(db, submission)  # still counts: hidden elsewhere
+    submission.insured.legal_name = "Lindqvist Freight Partners LLC"
+    db.flush()
+    assert sanctions.screen(db, submission)
+    assert sanctions.matches(db, submission) == []
+    assert not holds.hand_off_held(submission)

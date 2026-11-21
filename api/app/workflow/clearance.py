@@ -165,7 +165,7 @@ def actions(submission: Submission) -> list[Action]:
         found.append(ESCALATE)
     if holding and submission.clearance_escalated_at is not None:
         found.append(REVOKE)
-    if sanctions.match_open(submission):
+    if sanctions.undecided(db, submission):  # a match to decide, not merely unscreened
         found.append(RESOLVE_SANCTIONS)
     return found
 
