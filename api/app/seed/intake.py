@@ -68,7 +68,16 @@ STAGE_WEIGHTS: list[tuple[Stage, int]] = [
     (Stage.EXTRACTED, 6),
 ]
 _PIPELINE = [stage for stage, _ in STAGE_WEIGHTS]
-_CLEARANCE_PLANTS = {"too_early", "clearance_lapse", "broker_of_record_letter"}
+# The planted cases clearance shows, of generator 0.6.0 and 0.6.1: kept read, so clearance
+# runs on each (a plant drawn as only received would show nothing).
+_CLEARANCE_PLANTS = {
+    "second_wholesaler",
+    "other_retailer",
+    "sanctions_near_match",
+    "too_early",
+    "clearance_lapse",
+    "broker_of_record_letter",
+}
 
 
 def _address(address: synth.Address) -> dict[str, str]:
@@ -148,8 +157,8 @@ class _Loader:
         weights = [weight for _, weight in STAGE_WEIGHTS]
         for submission in self.dataset.submissions:
             stage = self.rng.choices(stages, weights=weights)[0]
-            # The clearance cases of generator 0.6.1 are read, so clearance runs on them
-            # (the draw is still made, so the stages of the rest are unchanged).
+            # The planted clearance cases are read, so clearance runs on them (the draw is
+            # still made, so the stages of the rest are unchanged).
             if submission.planted in _CLEARANCE_PLANTS or submission.letter is not None:
                 stage = Stage.EXTRACTED
             self.submission(submission, insureds[submission.insured_id], stage)
