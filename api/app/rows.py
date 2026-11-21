@@ -153,6 +153,11 @@ def _prepare(
         given = [n for n in _PREMISES_ADDRESS if n in typed]
         if given:
             raise Refused("A building takes its premises' address: give the premises' number")
+        if not set(typed) - set(kind.placing):
+            # Every value given is a fact; a building of numbers alone would have none.
+            raise Refused("Give at least one of the building's values")
+        if "protection_class" in typed and not 1 <= typed["protection_class"] <= 10:
+            raise Refused("The protection class is 1 to 10")
         location = _location(db, submission, typed["location_number"])
         numbers = [b.number for b in location.buildings]
         number = typed.get("building_number") or _next_number(numbers)
@@ -200,10 +205,22 @@ def _prepare(
             typed["model_year"] = from_vin
         if "vehicle_type" in typed:
             attrs["vehicle_group_id"] = _group_for(db, submission, typed)
+    elif kind.name == "vehicles":
+        identity = {
+            name: typed.get(name)
+            for name in ("vehicle_type", "truck_size", "radius", "unit", "business_use",
+                         "garaging_state")
+        }  # fmt: skip
+        _refuse_held(held, identity, "The submission already holds that group of vehicles")
+    elif kind.name == "underlying":
+        key = {k: typed.get(k) for k in ("line", "description", "carrier")}
+        _refuse_held(held, key, "That underlying policy is already held")
     elif kind.name == "named_insureds":
         present = [n for n in held if n.removed_at is None]
         if any(fields._key(n.name) == fields._key(typed["name"]) for n in present):
             raise Refused(f"{typed['name']} is already a named insured")
+        if any(fields._key(n.name) == fields._key(typed["name"]) for n in held):
+            raise Refused(f"{typed['name']} was removed: restore it instead")
         if typed["relation"] == NamedInsuredRelation.FIRST_NAMED and any(
             n.relation == NamedInsuredRelation.FIRST_NAMED for n in present
         ):
@@ -237,10 +254,12 @@ def add(db: Session, submission: Submission, kind_name: str, values: dict[str, A
         user: User) -> Any:  # fmt: skip
     """Add a row of `kind_name` by hand, as `user`, with a fact for each value given."""
     kind = kind_of(kind_name)
-    if kind.name in facts.RECORDS:
-        # A vehicle group was added by hand before the depth contract: one way to add it.
-        return facts.add_record(db, submission, kind.name, values, user)
     typed = _typed(kind, values)
+    if kind.name in facts.RECORDS:
+        # A vehicle group was added by hand before the depth contract: one way to add it,
+        # once the submission is known not to hold it already.
+        _prepare(db, submission, kind, typed)
+        return facts.add_record(db, submission, kind.name, values, user)
     attrs, flags = _prepare(db, submission, kind, typed)
     owner = {} if kind.model is Building else {"submission_id": submission.id}
     record = kind.model(
@@ -273,11 +292,16 @@ def row_of(db: Session, submission: Submission, kind_name: str, row_id: uuid.UUI
     """The row of `kind_name` with `row_id` on `submission`, or None (a row of another
     submission or organisation is not found)."""
     kind = kind_of(kind_name)
-    record = db.get(kind.model, row_id)
-    if record is None or record.organisation_id != submission.organisation_id:
-        return None
-    owner = record.location.submission_id if kind.model is Building else record.submission_id
-    return record if owner == submission.id else None
+    query = select(kind.model).where(
+        kind.model.id == row_id, kind.model.organisation_id == submission.organisation_id
+    )
+    if kind.model is Building:
+        query = query.join(Location, Building.location_id == Location.id).where(
+            Location.submission_id == submission.id
+        )
+    else:
+        query = query.where(kind.model.submission_id == submission.id)
+    return db.scalar(query)
 
 
 def _facts_of(db: Session, submission: Submission, kind: Kind, record: Any) -> list[Fact]:

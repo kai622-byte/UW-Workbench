@@ -329,3 +329,48 @@ def test_rows_are_not_offered_once_handed_off(db: Session) -> None:
     assert [a.name for a in row_actions.actions(extracted)] == [
         "add_row", "remove_row", "restore_row",
     ]  # fmt: skip
+
+
+def test_a_held_or_removed_group_policy_or_name_is_not_added_twice(
+    db: Session, underwriter: User
+) -> None:
+    submission = _submission(db, ["commercial_auto", "excess"])
+    group = {"vehicle_type": "private_passenger", "count": 2}
+    rows.add(db, submission, "vehicles", group, underwriter)
+    with pytest.raises(rows.Refused, match="already holds that group"):
+        rows.add(db, submission, "vehicles", {**group, "count": 5}, underwriter)
+    policy = {"line": "general_liability", "carrier": "Test Mutual", "limit_each": "1000000"}
+    added = rows.add(db, submission, "underlying", policy, underwriter)
+    with pytest.raises(rows.Refused, match="already held"):
+        rows.add(db, submission, "underlying", policy, underwriter)
+    rows.remove(db, submission, "underlying", added, underwriter, "Duplicate")
+    with pytest.raises(rows.Refused, match="restore it instead"):
+        rows.add(db, submission, "underlying", policy, underwriter)
+    named = rows.add(
+        db, submission, "named_insureds", {"name": "Gone LLC", "relation": "affiliate"},
+        underwriter,
+    )  # fmt: skip
+    rows.remove(db, submission, "named_insureds", named, underwriter, "Sold")
+    with pytest.raises(rows.Refused, match="restore it instead"):
+        rows.add(
+            db, submission, "named_insureds", {"name": "Gone LLC", "relation": "affiliate"},
+            underwriter,
+        )  # fmt: skip
+
+
+def test_a_building_needs_a_value_and_a_protection_class_of_one_to_ten(
+    db: Session, underwriter: User
+) -> None:
+    submission = _submission(db, ["property"])
+    rows.add(
+        db, submission, "locations",
+        {"street": "3 Test St", "city": "Austin", "state": "TX", "postal_code": "78701"},
+        underwriter,
+    )  # fmt: skip
+    with pytest.raises(rows.Refused, match="at least one"):
+        rows.add(db, submission, "buildings", {"location_number": 1}, underwriter)
+    with pytest.raises(rows.Refused, match="1 to 10"):
+        rows.add(
+            db, submission, "buildings", {"location_number": 1, "protection_class": 11},
+            underwriter,
+        )  # fmt: skip
