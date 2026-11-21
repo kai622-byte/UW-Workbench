@@ -13,8 +13,8 @@ from openpyxl import load_workbook
 from uw_synth import vocab
 from uw_synth.inputs import LETTER_OF_AUTHORITY, UNDERWRITING_GUIDELINE, derive
 from uw_synth.inputs.guideline_key import (
-    ABOVE_EVERY_LETTER,
     KEY,
+    LINE_OF_REFERRAL,
     AfterRating,
     AuthorityCheck,
     NeedsPerson,
@@ -361,8 +361,11 @@ def test_an_authority_check_compares_a_limit_or_a_value_never_a_premium() -> Non
         record = "submission" if check.compares == "total_insured_value" else "line"
         field = field_for(record, check.compares, check.line if record == "line" else "")
         assert field is not None and field.kind == "money", locator
-        assert check.above_every_letter == ABOVE_EVERY_LETTER, locator
-        assert set(check.above_every_letter) <= ROLE_KEYS, locator
+        assert check.referred_up == LINE_OF_REFERRAL, locator
+    assert len(set(LINE_OF_REFERRAL)) == len(LINE_OF_REFERRAL)
+    assert set(LINE_OF_REFERRAL) <= ROLE_KEYS
+    # Nothing in the guideline asks for two signatures (the owner, 21 November 2026).
+    assert not [p.locator for p in passages() if "together" in p.text]
 
 
 # -- the letter of authority ---------------------------------------------------------------
@@ -376,7 +379,7 @@ def test_the_letter_of_authority_has_a_row_per_person_line_and_kind() -> None:
         assert isinstance(name, str) and name.strip() == name and " " in name
         # The seed's own rule for an email: the name, lower case, joined by dots.
         assert row["Email"] == f"{name.lower().replace(' ', '.')}@{EMAIL_DOMAIN}"
-        assert row["Role"] in ROLE_KEYS
+        assert row["Role"] in LINE_OF_REFERRAL
         kind = AUTHORITY_WORDS[row["Authority"]]
         assert row["Line"] in (
             [ALL_LINES]
@@ -393,6 +396,8 @@ def test_the_letter_of_authority_has_a_row_per_person_line_and_kind() -> None:
     assert all(
         len({row["Role"] for row in rows if row["Email"] == email}) == 1 for email, _, _ in keys
     )
+    # Everyone on the line of referral holds a letter, its last two roles included.
+    assert {row["Role"] for row in rows} == set(LINE_OF_REFERRAL)
 
 
 def test_every_person_holds_a_figure_for_each_authority_check_and_a_premium() -> None:
@@ -424,3 +429,20 @@ def test_people_in_the_same_role_hold_different_letters() -> None:
         if row["Role"] == "underwriter" and row["Line"] == "Umbrella/ Excess"
     }
     assert excess == {10_000_000, 20_000_000}
+
+
+def test_figures_rise_or_stay_level_up_the_line_of_referral() -> None:
+    """A file referred up the line never reaches a letter smaller than the one it left."""
+    rows = authority_rows()
+    step = {role: at for at, role in enumerate(LINE_OF_REFERRAL)}
+    for line, kind in {(row["Line"], row["Authority"]) for row in rows}:
+        held = [row for row in rows if (row["Line"], row["Authority"]) == (line, kind)]
+        for lower in held:
+            for higher in held:
+                if step[lower["Role"]] < step[higher["Role"]]:
+                    assert lower["Amount"] <= higher["Amount"], (line, kind, lower, higher)
+    # The owner's example: the last two steps hold $25,000,000 and $50,000,000 of excess.
+    excess = {row["Role"]: row["Amount"] for row in rows if row["Line"] == "Umbrella/ Excess"}
+    assert excess["configuration_approver"] == 25_000_000
+    assert excess["configuration_owner"] == 50_000_000
+    assert 15_000_000 <= excess["underwriting_manager"] <= 25_000_000

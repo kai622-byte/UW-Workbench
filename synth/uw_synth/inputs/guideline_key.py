@@ -15,7 +15,9 @@ sheet's name holds at most 31 characters), is exactly one of:
   `refer` names the role that signs off by its key, never by its title;
 - an authority check: the line and the kind of authority whose figure, in the handler's own
   row of the letter of authority, the submission is compared with. It is not a rule: the
-  figure differs from person to person and changes whenever a letter is reissued;
+  figure differs from person to person and changes whenever a letter is reissued. An amount
+  above the handler's figure is referred up `LINE_OF_REFERRAL` a step at a time, to the
+  first person whose letter covers it, and that one person signs;
 - a note "decided after rating": it rests on a premium, on a departure from the rating
   system's figure or on a credit, none of which the workbench holds or works out;
 - a note that needs a person, with why no rule can decide it.
@@ -35,8 +37,16 @@ from typing import Literal
 
 Condition = tuple[str, str, str | int]
 
-# Who signs when a figure is above every manager's letter (the owner, 21 November 2026).
-ABOVE_EVERY_LETTER = ("configuration_owner", "configuration_approver")
+# The line of referral, lowest first, by role key (the owner, 21 November 2026). An amount
+# above the handler's letter goes up it a step at a time and stops at the first person whose
+# letter covers it; one signature is enough. Everyone on it holds a letter, and only the last
+# two roles change one.
+LINE_OF_REFERRAL = (
+    "underwriter",
+    "underwriting_manager",
+    "configuration_approver",
+    "configuration_owner",
+)
 
 
 @dataclass(frozen=True)
@@ -54,7 +64,7 @@ class AuthorityCheck:
     line: str
     kind: Literal["max_liability_limit", "max_total_insured_value"]
     compares: str  # the field set against the figure in the handler's letter
-    above_every_letter: tuple[str, ...] = ABOVE_EVERY_LETTER
+    referred_up: tuple[str, ...] = LINE_OF_REFERRAL  # a step at a time; the first signs
 
 
 @dataclass(frozen=True)
@@ -389,7 +399,10 @@ KEY: dict[str, Entry] = {
         "No field holds vacancy; read from the schedule and the application."
     ),
     # 8. Authority
-    "Synthetic Guideline!E48": NeedsPerson(_PRINCIPLE),
+    "Synthetic Guideline!E48": NeedsPerson(
+        "Says where the figures of authority are kept and who may change them; it tests "
+        "nothing on a submission."
+    ),
     "Synthetic Guideline!E49": AuthorityCheck(
         "general_liability", "max_liability_limit", "limit_requested"
     ),
