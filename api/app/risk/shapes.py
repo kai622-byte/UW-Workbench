@@ -3,6 +3,8 @@ findings, the workplace safety answer with its findings, and the current summary
 
 from __future__ import annotations
 
+import uuid
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -11,6 +13,7 @@ from app.auth.permissions import Permission, has_permission
 from app.enums import DraftTemplate, FeedbackSubject, OutsideSource, WaitingParty
 from app.models import ClassTable, FactorLoad, Feedback, Submission, SubmissionSummary, User
 from app.outside import sources
+from app.people import names as people_names
 from app.risk import ask, class_tables, drafts, factors, outside, waiting
 from app.risk import claims as claim_actions
 from app.risk import findings as risk_findings
@@ -131,18 +134,11 @@ def workplace_safety_out(db: Session, user: User, submission: Submission) -> Wor
             )
         )
     }
-    people = {
-        u.id: u.name
-        for u in db.scalars(
-            select(User).where(
-                User.organisation_id == user.organisation_id,
-                User.id.in_(
-                    {f.hidden_by_user_id for f in found if f.hidden_by_user_id}
-                    | ({result.requested_by_user_id} if result.requested_by_user_id else set())
-                ),
-            )
-        )
-    }
+    people = people_names(
+        db,
+        [f.hidden_by_user_id for f in found] + [result.requested_by_user_id],
+        user.organisation_id,
+    )
     return WorkplaceSafetyOut(
         source_name=source.name,
         synthetic=result.synthetic,
@@ -208,23 +204,16 @@ def summary_out(db: Session, user: User, submission: Submission) -> SummaryViewO
 # -- class tables and the factor table (m5d-risk) -------------------------------------------
 
 
-def _names(db: Session, ids: set[object]) -> dict[object, str]:
-    found = {i for i in ids if i}
-    if not found:
-        return {}
-    return {u.id: u.name for u in db.scalars(select(User).where(User.id.in_(found)))}
-
-
 def class_tables_out(db: Session, user: User) -> ClassTablesOut:
     loaded = class_tables.tables(db, user.organisation_id)
-    names = _names(db, {t.loaded_by_user_id for t in loaded})
+    names = people_names(db, (t.loaded_by_user_id for t in loaded), user.organisation_id)
     return ClassTablesOut(
         tables=[class_table_out(t, names) for t in loaded],
         can_load=has_permission(user.role_keys, Permission.CONFIG_EDIT),
     )
 
 
-def class_table_out(table: ClassTable, names: dict[object, str]) -> ClassTableOut:
+def class_table_out(table: ClassTable, names: dict[uuid.UUID, str]) -> ClassTableOut:
     return ClassTableOut(
         id=table.id,
         line=str(table.line),
@@ -240,7 +229,7 @@ def class_table_out(table: ClassTable, names: dict[object, str]) -> ClassTableOu
 
 
 def class_table_detail_out(db: Session, table: ClassTable) -> ClassTableDetailOut:
-    names = _names(db, {table.loaded_by_user_id})
+    names = people_names(db, [table.loaded_by_user_id], table.organisation_id)
     return ClassTableDetailOut(
         table=class_table_out(table, names),
         rows=[
@@ -257,7 +246,7 @@ def class_table_detail_out(db: Session, table: ClassTable) -> ClassTableDetailOu
     )
 
 
-def factor_load_out(load: FactorLoad, names: dict[object, str]) -> FactorLoadOut:
+def factor_load_out(load: FactorLoad, names: dict[uuid.UUID, str]) -> FactorLoadOut:
     return FactorLoadOut(
         id=load.id,
         number=load.number,
@@ -273,7 +262,7 @@ def factor_load_out(load: FactorLoad, names: dict[object, str]) -> FactorLoadOut
 
 def factors_out(db: Session, user: User) -> FactorsOut:
     loads = factors.loads(db, user.organisation_id)
-    names = _names(db, {x.loaded_by_user_id for x in loads})
+    names = people_names(db, (x.loaded_by_user_id for x in loads), user.organisation_id)
     current = next((x for x in loads if x.is_current), None)
     return FactorsOut(
         current=factor_load_out(current, names) if current else None,
@@ -301,7 +290,7 @@ def waiting_out(db: Session, submission: Submission) -> WaitingViewOut:
     parties = waiting.parties(db, submission.organisation_id)
     if current is None:
         return WaitingViewOut(current=None, parties=parties)
-    names = _names(db, {current.set_by_user_id})
+    names = people_names(db, [current.set_by_user_id], submission.organisation_id)
     today = clock.today(db, submission.organisation_id)
     return WaitingViewOut(
         current=WaitingOnOut(
@@ -349,7 +338,7 @@ def ask_out(db: Session, submission: Submission) -> AskOut:
 
 def drafts_out(db: Session, submission: Submission) -> DraftsOut:
     found = drafts.drafts_of(db, submission)
-    names = _names(db, {d.created_by_user_id for d in found})
+    names = people_names(db, (d.created_by_user_id for d in found), submission.organisation_id)
     return DraftsOut(
         drafts=[
             DraftOut(

@@ -26,6 +26,7 @@ from app.models import (
     Submission,
     User,
 )
+from app.people import summaries
 from app.schemas import UserSummary
 
 
@@ -152,15 +153,7 @@ def flags_out(db: Session, user: User, submission: Submission) -> FlagsOut:
             )
         )
     }
-    people = {
-        u.id: UserSummary.model_validate(u)
-        for u in db.scalars(
-            select(User).where(
-                User.organisation_id == submission.organisation_id,
-                User.id.in_({f.decided_by_user_id for f in rows if f.decided_by_user_id}),
-            )
-        )
-    }
+    people = summaries(db, (f.decided_by_user_id for f in rows), submission.organisation_id)
     out = []
     for flag in rows:
         passage = passages[flag.passage_id]

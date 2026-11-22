@@ -26,7 +26,7 @@ import {
   type SelectionView,
   type SubmissionDetail,
 } from "@/lib/api";
-import { formatDate, formatDateTime, plural } from "@/lib/format";
+import { formatAsReported, formatDate, formatDateTime, plural } from "@/lib/format";
 
 import { refusedHere, type PanelProps, type Topic } from "./shared";
 
@@ -39,13 +39,6 @@ function Section({ title, children, id }: { title: ReactNode; children: ReactNod
       {children}
     </section>
   );
-}
-
-/** A premium as reported: the digits as entered, grouped in thousands, never rounded. */
-function premiumWords(premium: string): string {
-  const [whole = "", cents] = premium.split(".");
-  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  return `$${grouped}${cents !== undefined ? `.${cents}` : ""}`;
 }
 
 /** A change that needs a reason: a field and a button, opened from the action. */
@@ -573,7 +566,7 @@ function OutcomesPanel({ submission: s, can, onChanged }: PanelProps) {
               {o.premium !== null && (
                 <span>
                   {" "}
-                  · premium <span className="tabular-nums">{premiumWords(o.premium)}</span>{" "}
+                  · premium <span className="tabular-nums">{formatAsReported(o.premium)}</span>{" "}
                   <span className="text-xs text-faint">as reported</span>
                 </span>
               )}

@@ -26,7 +26,7 @@ import {
   type VehiclesView,
   type YearRow,
 } from "@/lib/api";
-import { formatDate, formatDateTime, formatMoney, formatNumber, label, plural } from "@/lib/format";
+import { formatAsReported, formatDate, formatDateTime, formatMoney, formatNumber, label, plural } from "@/lib/format";
 
 import {
   AddButton,
@@ -457,7 +457,7 @@ function TowerCard({ view, s, can, changed }: {
             { header: "Aggregate", numeric: true,
               cell: (u) => (u.limit_aggregate === null ? <Unknown /> : formatMoney(u.limit_aggregate)) },
             { header: "Premium as reported", numeric: true,
-              cell: (u) => (u.premium === null ? <Unknown /> : formatMoney(u.premium)) },
+              cell: (u) => (u.premium === null ? <Unknown /> : formatAsReported(u.premium)) },
           ]} // prettier-ignore
         />
       )}

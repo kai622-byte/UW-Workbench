@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from app import activity
 from app.enums import ActorType, Line
 from app.models import ActivityEvent, AssignmentRule, Broker, IndustryType, Submission, User
+from app.people import names as people_names
 from app.queue.shapes import underwriters
 from app.rules.values import LINE_LABELS
 
@@ -126,12 +127,6 @@ def replace(db: Session, user: User, wanted: list[RuleIn]) -> list[AssignmentRul
 # -- in words ------------------------------------------------------------------------------
 
 
-def _names(db: Session, ids: list[uuid.UUID]) -> dict[uuid.UUID, str]:
-    if not ids:
-        return {}
-    return {u.id: u.name for u in db.scalars(select(User).where(User.id.in_(ids)))}
-
-
 def describe(db: Session, rule: AssignmentRule) -> str:
     """A rule in plain words, written by code: "Rule 2: Commercial auto, broker Lakeside
     Risk, in TX → a team taken in turn: A, B"."""
@@ -155,7 +150,7 @@ def describe(db: Session, rule: AssignmentRule) -> str:
         parts.append(f"broker {broker.name if broker else 'unknown'}")
     when = ", ".join(parts) if parts else "Any submission"
     team = [uuid.UUID(x) for x in rule.team or []]
-    names = _names(db, [*team, *([rule.assign_to_user_id] if rule.assign_to_user_id else [])])
+    names = people_names(db, [*team, rule.assign_to_user_id], rule.organisation_id)
     if team:
         to = "a team taken in turn: " + ", ".join(names.get(x, "unknown") for x in team)
     else:

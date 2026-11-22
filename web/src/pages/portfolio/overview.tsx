@@ -11,7 +11,7 @@ import { Link } from "react-router";
 import { Notice, Working } from "@/components/ui/marks";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, type PortfolioCount, type PortfolioQuery } from "@/lib/api";
-import { formatDate, formatMoney, formatNumber, label } from "@/lib/format";
+import { formatAsReported, formatDate, formatNumber, label } from "@/lib/format";
 
 import { percent } from "./filters";
 import { CountLink, Section, SyntheticNote } from "./parts";
@@ -136,7 +136,7 @@ export function OverviewView({ bar }: { bar: PortfolioQuery }) {
                       </TableCell>
                       <TableCell>{sentence(label(p.kind))}</TableCell>
                       <TableCell>{formatDate(p.occurred_on)}</TableCell>
-                      <TableCell className="tabular-nums">{formatMoney(p.premium)}</TableCell>
+                      <TableCell className="tabular-nums">{formatAsReported(p.premium)}</TableCell>
                       <TableCell>
                         {p.recorded_by ?? (p.source === "synthetic_history" ? "Synthetic history" : label(p.source))}
                       </TableCell>

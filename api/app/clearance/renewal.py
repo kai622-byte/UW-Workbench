@@ -20,7 +20,8 @@ from sqlalchemy.orm import Session
 from app.enums import FactSource, FactStatus, Line
 from app.extraction import fields
 from app.facts import provider_words
-from app.models import Document, Fact, Submission, User
+from app.models import Document, Fact, Submission
+from app.people import names as people_names
 from app.schemas import RenewalComparisonOut, RenewalValueOut
 
 LINE_WORDS = {
@@ -84,17 +85,7 @@ def _values(db: Session, submission: Submission) -> dict[tuple[str, str], _Value
             Document.organisation_id == submission.organisation_id, Document.id.in_(document_ids)
         )
         documents = {row[0]: row[1] for row in db.execute(found).all()}
-    people = (
-        dict(
-            db.execute(
-                select(User.id, User.name).where(
-                    User.organisation_id == submission.organisation_id, User.id.in_(user_ids)
-                )
-            ).all()
-        )
-        if user_ids
-        else {}
-    )
+    people = people_names(db, user_ids, submission.organisation_id)
     return {
         (f.subject_type, f.field): _Value(f.value, _source(f, documents, people))
         for f in facts

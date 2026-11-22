@@ -18,7 +18,9 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.enums import Line, ScoreState, Stage, TargetDimension, TargetMeasure, Tier
-from app.models import Broker, IndustryType, PortfolioTarget, Producer, Submission, User
+from app.models import Broker, IndustryType, PortfolioTarget, Producer, Submission
+from app.people import names as people_names
+from app.people import summaries as people_summaries
 from app.portfolio import filters
 from app.portfolio.book import Entry, read
 from app.portfolio.schemas import (
@@ -40,7 +42,7 @@ from app.portfolio.schemas import (
 )
 from app.rules.industry import current_appetite_version
 from app.rules.values import LINE_LABELS
-from app.schemas import BrokerSummary, FunnelOut, HitRatioOut, StageCount, UserSummary
+from app.schemas import BrokerSummary, FunnelOut, HitRatioOut, StageCount
 from app.triage import hit_ratio as hr
 from app.workflow import OPEN_STAGES, STAGE_LABELS
 
@@ -173,7 +175,7 @@ def overview(db: Session, organisation_id: uuid.UUID, f: filters.PortfolioFilter
         now=now,
         by_tier=by_tier,
         by_score_state=by_state,
-        premiums=premiums(db, entries),
+        premiums=premiums(db, organisation_id, entries),
     )
 
 
@@ -196,17 +198,10 @@ def _without_effective_date(
     )
 
 
-def premiums(db: Session, entries: Iterable[Entry]) -> list[PremiumOut]:
+def premiums(db: Session, organisation_id: uuid.UUID, entries: Iterable[Entry]) -> list[PremiumOut]:
     """Each premium an outcome recorded, as it was reported. Nothing is added up."""
     found = [(e, o) for e in entries for o in e.outcomes if o.premium is not None]
-    people = {
-        u.id: u.name
-        for u in db.scalars(
-            select(User).where(
-                User.id.in_({o.recorded_by_user_id for _, o in found if o.recorded_by_user_id})
-            )
-        )
-    } if found else {}  # fmt: skip
+    people = people_names(db, (o.recorded_by_user_id for _, o in found), organisation_id)
     return [
         PremiumOut(
             submission_id=e.id,
@@ -422,21 +417,17 @@ def team(db: Session, organisation_id: uuid.UUID, f: filters.PortfolioFilters) -
     grouped: dict[uuid.UUID | None, list[Entry]] = defaultdict(list)
     for e in entries:
         grouped[e.underwriter_id].append(e)
-    people = {
-        u.id: u
-        for u in db.scalars(
-            select(User).where(User.id.in_([k for k in grouped if k is not None]))
-        )
-    } if any(k is not None for k in grouped) else {}  # fmt: skip
+    people = people_summaries(db, grouped, organisation_id)
     rows: list[TeamRow] = []
     for key, members in sorted(
-        grouped.items(), key=lambda kv: (kv[0] is None, people[kv[0]].name if kv[0] else "")
+        grouped.items(),
+        key=lambda kv: (kv[0] is None, p.name if kv[0] and (p := people.get(kv[0])) else ""),
     ):
         submissions, quoted, bound = _counts(members)
         queue: Queue = {"underwriter_id": str(key)} if key else {"unassigned": "true"}
         rows.append(
             TeamRow(
-                underwriter=UserSummary.model_validate(people[key]) if key else None,
+                underwriter=people.get(key) if key else None,
                 submissions=submissions,
                 quoted=quoted,
                 bound=bound,

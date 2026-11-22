@@ -49,9 +49,9 @@ from app.models import (
     Location,
     LocationGrade,
     Submission,
-    User,
     VehicleGroup,
 )
+from app.people import names as people_names
 from app.risk.schemas import (
     AmountOut,
     ClassInfoOut,
@@ -162,12 +162,11 @@ class _Lookup:
             d.id: d
             for d in db.scalars(select(Document).where(Document.submission_id == submission.id))
         }
-        ids = {
-            f.source_user_id for row in by_row.values() for f in row.values() if f.source_user_id
-        }
-        people = {
-            u.id: u.name for u in db.scalars(select(User).where(User.id.in_(ids)))
-        } if ids else {}  # fmt: skip
+        people = people_names(
+            db,
+            (f.source_user_id for row in by_row.values() for f in row.values()),
+            submission.organisation_id,
+        )
         return cls(by_row, documents, people)
 
     def row(self, subject: str, row_id: uuid.UUID) -> dict[str, Fact]:
