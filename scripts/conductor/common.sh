@@ -1,4 +1,5 @@
-# Shared by the Conductor setup, run and archive scripts (sourced, not run).
+# Shared by the Conductor setup, run and archive scripts, and by up.sh and down.sh
+# for agents (sourced, not run).
 #
 # Each Conductor workspace gets its own pair of databases on one PostgreSQL server
 # shared by every workspace on the machine, its own ports (ten from CONDUCTOR_PORT)
@@ -43,6 +44,8 @@ DB_TEST="uw_${SLUG}_${CHECKSUM}_test"
 
 # Ten ports per workspace: the web app on the first, the API on the second. The rest
 # are spare. Outside Conductor, the usual 5173 and 8000.
+CALLER_WEB_PORT="${WEB_PORT:-}"
+CALLER_API_PORT="${API_PORT:-}"
 if [ -n "${CONDUCTOR_PORT:-}" ]; then
   WEB_PORT="$CONDUCTOR_PORT"
   API_PORT="$((CONDUCTOR_PORT + 1))"
@@ -92,3 +95,34 @@ ensure_postgres() {
 }
 
 psql_admin() { psql -X -q -v ON_ERROR_STOP=1 -d postgres "$@"; }
+
+# -- for up.sh and down.sh ---------------------------------------------------------
+
+# An agent's shell may not have CONDUCTOR_PORT, so the ports above can be wrong there.
+# Picks them as the Makefile does: from the caller's environment, else .env (written by
+# setup.sh), else the ones above. Exported, so make uses the same.
+use_workspace_ports() {
+  local from_env
+  from_env="$(sed -n 's/^WEB_PORT=//p' "$ROOT/.env" 2>/dev/null | tail -1)"
+  WEB_PORT="${CALLER_WEB_PORT:-${from_env:-$WEB_PORT}}"
+  from_env="$(sed -n 's/^API_PORT=//p' "$ROOT/.env" 2>/dev/null | tail -1)"
+  API_PORT="${CALLER_API_PORT:-${from_env:-$API_PORT}}"
+  export WEB_PORT API_PORT
+}
+
+# Process IDs listening on a TCP port, one per line (none if the port is free).
+listeners() { lsof -nP -t -iTCP:"$1" -sTCP:LISTEN 2>/dev/null || true; }
+
+# What is listening on a port, for a message.
+describe_port() { lsof -nP -iTCP:"$1" -sTCP:LISTEN 2>/dev/null || echo "(nothing)"; }
+
+# Whether a process belongs to this workspace: its working folder or its command line
+# is under $ROOT. Another workspace's stack never passes.
+owned_by_workspace() {
+  local pid="$1" cwd cmd
+  cwd="$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -1)"
+  case "$cwd/" in "$ROOT"/*) return 0 ;; esac
+  cmd="$(ps -o command= -p "$pid" 2>/dev/null || true)"
+  case " $cmd " in *" $ROOT/"* | *" $ROOT "*) return 0 ;; esac
+  return 1
+}

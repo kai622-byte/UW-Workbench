@@ -11,6 +11,7 @@ The repository rules are in `AGENTS.md` above; they apply in full. This file add
 - **Owner inputs to ask for, not invent:** at the start of the contract step, ask the owner to upload the invented appetite guide (PDF and Excel), its expected rules file, the industry types with their SIC codes, and the endorsement sets. Rating variables are not needed (plan section 2).
 - **Second-model review:** each lane's code is reviewed by Codex before the owner judges the link. If Codex is unavailable, say so; a fresh Claude session in another workspace is the weaker fallback.
 - **Review before each Codex round:** run `/review` on the lane diff and fix what it finds first, so Codex spends its round on what a first pass misses.
+- **To start the stack from an agent,** run `bash scripts/conductor/up.sh`: it returns once the API and web app answer, and `bash scripts/conductor/down.sh` stops them. Never run `run.sh` (the Run button) as a background task and wait on it: it runs until stopped.
 - Screenshots for the owner go under `.context/` in the workspace and are shown inline in the final report.
 - **gstack's `/verify`** runs `scripts/gstack/checks.sh` (lint and type-check, as `make check` does) and the tests gstack selects through `.gstack/pregate.json`, with `scripts/gstack/run-tests.sh`: pytest, vitest, and the browser tests against this workspace's running stack (start it with the Run button first; with no stack, the browser tests are reported as an environment problem, not a failure). `make check` stays the full gate CI runs.
 

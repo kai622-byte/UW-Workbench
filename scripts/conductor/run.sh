@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Conductor's Run button: the API and the web app on this workspace's own ports, with
 # the shared PostgreSQL server started if it is not running. Ctrl-C stops both.
+# It runs until stopped, so an agent should not wait on it: agents start the stack
+# with up.sh, which returns once both answer, and stop it with down.sh.
 source "$(dirname "$0")/common.sh"
 cd "$ROOT"
 ensure_postgres
