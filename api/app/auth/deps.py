@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.permissions import Permission, has_permission
 from app.auth.tokens import InvalidToken, read_token
+from app.config import get_settings
 from app.db import get_db
 from app.models import User
 
@@ -19,7 +20,27 @@ from app.models import User
 SESSION_HEADER = "X-Workbench-Session"
 _session_header = APIKeyHeader(name=SESSION_HEADER, auto_error=False)
 
-DbSession = Annotated[Session, Depends(get_db)]
+# A request's database session, and how many requests may hold one at once.
+#
+# A request takes its connection in its first dependency (who is signed in, below), then
+# goes back to the thread pool for each later step (the permission check, the route, the
+# check of its response), keeping the connection. With no limit, a burst of about 55
+# requests left every thread waiting for a connection and every connection held by a
+# request waiting for a thread, until the pool's 30-second timeout failed them (the load
+# test of 22 November 2026). So at most MAX_CONCURRENT_REQUESTS requests hold a session;
+# the rest wait for one without holding a thread (FastAPI's `max_concurrency`).
+#
+# `scope="function"` closes the session (commit, then close) once the route has returned
+# and its response is checked: before the response is sent, and before any work the
+# route left to run after it, so that work never keeps the request's connection.
+#
+# Every route takes its session through this one alias: a second `Depends(get_db)` would
+# be a second limit and, with another scope, a second session in the same request. The
+# limit is read once, when this module is imported.
+DbSession = Annotated[
+    Session,
+    Depends(get_db, scope="function", max_concurrency=get_settings().max_concurrent_requests),
+]
 
 
 def get_current_user(

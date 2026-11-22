@@ -17,6 +17,7 @@ from fastapi import BackgroundTasks, Depends
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.background import after_response
 from app.db import get_sessionmaker
 from app.enums import EmailStatus
 from app.intake import pipeline
@@ -91,10 +92,10 @@ class Scheduler:
         self._background = background
 
     def email(self, email_id: uuid.UUID) -> None:
-        self._background.add_task(process_in_new_session, email_id)
+        after_response(self._background, process_in_new_session, email_id, kind="intake")
 
     def document(self, document_id: uuid.UUID) -> None:
-        self._background.add_task(reread_in_new_session, document_id)
+        after_response(self._background, reread_in_new_session, document_id, kind="intake")
 
 
 def get_scheduler(background: BackgroundTasks) -> Scheduler:

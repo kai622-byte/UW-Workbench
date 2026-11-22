@@ -19,6 +19,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import activity, llm
+from app.background import after_response
 from app.db import get_sessionmaker
 from app.enums import (
     ActorType,
@@ -410,13 +411,13 @@ class Scheduler:
         self._background = background
 
     def draft(self, version_id: uuid.UUID) -> None:
-        self._background.add_task(draft_in_new_session, version_id)
+        after_response(self._background, draft_in_new_session, version_id)
 
     def ask(self, version_id: uuid.UUID) -> None:
-        self._background.add_task(ask_in_new_session, version_id)
+        after_response(self._background, ask_in_new_session, version_id)
 
     def reply(self, version_id: uuid.UUID, message_id: uuid.UUID) -> None:
-        self._background.add_task(reply_in_new_session, version_id, message_id)
+        after_response(self._background, reply_in_new_session, version_id, message_id)
 
 
 def get_scheduler(background: BackgroundTasks) -> Scheduler:

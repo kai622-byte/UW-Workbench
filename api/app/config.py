@@ -2,20 +2,48 @@
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # The repository root (or /app in the container image), so paths do not depend on where
 # a command is run from.
 ROOT = Path(__file__).resolve().parents[2]
 
+# Other users of an API process's database pool, besides requests and background work:
+# the threads that run fact listeners (`app.listeners`), the thread that carries on with
+# half-worked emails at start-up (`app.intake.startup`), and the health check, which reads
+# the database one call at a time (`app.main`).
+LISTENER_THREADS = 2
+START_UP_THREADS = 1
+HEALTH_CHECKS = 1
+OTHER_CONNECTIONS = LISTENER_THREADS + START_UP_THREADS + HEALTH_CHECKS
+
 
 class Settings(BaseSettings):
     # The repository's .env, wherever a command is run from (`make api` runs in api/).
-    model_config = SettingsConfigDict(env_file=ROOT / ".env", extra="ignore")
+    # No input in an error message: a setting's value may be a secret.
+    model_config = SettingsConfigDict(
+        env_file=ROOT / ".env", extra="ignore", hide_input_in_errors=True
+    )
 
     database_url: str = "postgresql+psycopg://workbench:workbench@localhost:5432/workbench"
+    # Database connections one API process keeps (pool) and may open beyond them when busy
+    # (overflow). Several review links share one database server, so these stay small.
+    db_pool_size: Annotated[int, Field(ge=1)] = 5
+    # Never negative: SQLAlchemy reads a negative overflow as no limit at all.
+    db_max_overflow: Annotated[int, Field(ge=0)] = 10
+    # How many requests one API process lets hold a database session at once; the rest
+    # wait for one without holding a thread (`app.auth.deps.DbSession` says why).
+    max_concurrent_requests: Annotated[int, Field(ge=1)] = 7
+    # Threads for the work an endpoint leaves to run after its response: a model call or
+    # the intake lock can keep one for minutes, so this work has threads of its own and
+    # never takes the ones requests need (`app.background`). Reading emails has its own
+    # (one organisation's emails are read one at a time anyway), so a burst of uploads
+    # cannot hold up a draft, an assistant reply or a replay.
+    intake_threads: Annotated[int, Field(ge=1)] = 2
+    background_threads: Annotated[int, Field(ge=1)] = 2
 
     # "dev" enables the development login. M8 adds "oidc" (Microsoft Entra ID).
     auth_mode: Literal["dev"] = "dev"
@@ -72,6 +100,33 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ["http://localhost:5173"]
 
 
+class SettingsError(ValueError):
+    """Settings that cannot work together. It carries no setting's value."""
+
+
+def check_connections(settings: Settings) -> None:
+    """Every request holding a session, every background thread, the listeners, the
+    start-up thread and the health check can each have a connection at once, so none of
+    them waits on another for one. Checked outside pydantic's validation, whose error
+    would carry every setting, secrets included, in its details."""
+    needed = (
+        settings.max_concurrent_requests
+        + settings.intake_threads
+        + settings.background_threads
+        + OTHER_CONNECTIONS
+    )
+    available = settings.db_pool_size + settings.db_max_overflow
+    if needed > available:
+        raise SettingsError(
+            "MAX_CONCURRENT_REQUESTS + INTAKE_THREADS + BACKGROUND_THREADS, plus "
+            f"{OTHER_CONNECTIONS} for listeners, start-up and the health check ({needed}), "
+            f"is more than DB_POOL_SIZE + DB_MAX_OVERFLOW ({available}): "
+            "raise the pool or lower them"
+        )
+
+
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    settings = Settings()
+    check_connections(settings)
+    return settings

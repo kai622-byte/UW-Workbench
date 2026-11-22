@@ -25,6 +25,7 @@ from typing import Any, Literal
 from sqlalchemy import event
 from sqlalchemy.orm import Session
 
+from app.config import LISTENER_THREADS
 from app.db import get_sessionmaker
 
 log = logging.getLogger(__name__)
@@ -32,7 +33,7 @@ log = logging.getLogger(__name__)
 Mode = Literal["background", "inline", "off"]
 mode: Mode = "background"
 
-_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="listener")
+_executor = ThreadPoolExecutor(max_workers=LISTENER_THREADS, thread_name_prefix="listener")
 _PENDING = "pending_listeners"
 # Set on a listener's session: what it writes follows from a change already counted in the
 # submission's version, so it does not raise the version again (`app.activity.record`).

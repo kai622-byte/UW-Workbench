@@ -25,6 +25,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import activity, clock
+from app.background import after_response
 from app.db import get_sessionmaker
 from app.enums import (
     ActorType,
@@ -485,7 +486,7 @@ class Scheduler:
         self._background = background
 
     def replay(self, run_id: uuid.UUID) -> None:
-        self._background.add_task(run_in_new_session, run_id)
+        after_response(self._background, run_in_new_session, run_id)
 
 
 def get_scheduler(background: BackgroundTasks) -> Scheduler:
