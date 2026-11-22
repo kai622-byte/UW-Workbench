@@ -193,9 +193,19 @@ function SettledRow({ row }: { row: ImportRow }) {
   );
 }
 
-function ImportCard({ outcomeImport: i }: { outcomeImport: OutcomeImport }) {
+function ImportCard({ outcomeImport: first }: { outcomeImport: OutcomeImport }) {
+  // The waiting rows a page at a time: the list brings the first page, the rest on asking.
+  const [offset, setOffset] = useState(0);
+  const page = useQuery({
+    queryKey: [...KEY, first.id, offset],
+    queryFn: () => api.outcomeImport(first.id, offset),
+    enabled: offset > 0,
+  });
+  const i = offset > 0 && page.data ? page.data : first;
   const waiting = i.rows.filter((r) => r.state === "waiting");
   const settled = i.rows.filter((r) => r.state !== "waiting");
+  const from = i.waiting === 0 ? 0 : i.offset + 1;
+  const to = i.offset + waiting.length;
   // Loaded by no person: the seed's synthetic history, standing in for an outcome import.
   const synthetic = i.loaded_by === null;
   return (
@@ -213,8 +223,20 @@ function ImportCard({ outcomeImport: i }: { outcomeImport: OutcomeImport }) {
       {waiting.length > 0 ? (
         <div className="space-y-2">
           <p className="type-subheading">
-            Waiting for a person <WaitingCount count={waiting.length} />
+            Waiting for a person <WaitingCount count={i.waiting} />
           </p>
+          {i.waiting > i.page_size && (
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              Rows {from} to {to} of {i.waiting}
+              <Button variant="outline" size="sm" disabled={i.offset === 0} onClick={() => setOffset(Math.max(0, i.offset - i.page_size))}>
+                Previous
+              </Button>
+              <Button variant="outline" size="sm" disabled={to >= i.waiting} onClick={() => setOffset(i.offset + i.page_size)}>
+                Next
+              </Button>
+              {page.isFetching && <Working>Loading</Working>}
+            </div>
+          )}
           <ul className="space-y-2">
             {waiting.map((row) => (
               <WaitingRow key={row.line} outcomeImport={i} row={row} />
@@ -226,7 +248,9 @@ function ImportCard({ outcomeImport: i }: { outcomeImport: OutcomeImport }) {
       )}
       {settled.length > 0 && (
         <div className="mt-3 space-y-1">
-          <p className="type-subheading">Settled by a person</p>
+          <p className="type-subheading">
+            Settled by a person{i.settled > settled.length ? ` (the latest ${settled.length} of ${i.settled})` : ""}
+          </p>
           <ul className="space-y-1">
             {settled.map((row) => (
               <SettledRow key={row.line} row={row} />

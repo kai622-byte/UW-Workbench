@@ -545,12 +545,14 @@ def dismiss(db: Session, outcome_import: OutcomeImport, line: int, reason: str, 
     )
 
 
-def imports_of(db: Session, organisation_id: uuid.UUID) -> list[OutcomeImport]:
+def imports_of(db: Session, organisation_id: uuid.UUID, limit: int = 20) -> list[OutcomeImport]:
+    """The latest imports, newest first."""
     return list(
         db.scalars(
             select(OutcomeImport)
             .where(OutcomeImport.organisation_id == organisation_id)
             .order_by(OutcomeImport.created_at.desc())
+            .limit(limit)
         )
     )
 

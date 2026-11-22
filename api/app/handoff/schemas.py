@@ -148,6 +148,10 @@ class OutcomeImportOut(BaseModel):
     row_count: int
     matched: int
     waiting: int
+    settled: int
+    # One page of the rows that wait (from `offset`), then the latest settled ones.
+    offset: int
+    page_size: int
     rows: list[ImportRowOut]
 
 

@@ -360,7 +360,7 @@ def drafts_out(db: Session, submission: Submission) -> DraftsOut:
         templates=[
             {"value": t.value, "label": drafts.TEMPLATE_WORDS[t]}
             for t in drafts.TEMPLATES
-            if t != DraftTemplate.INDICATION or indication.offered(submission)
+            if t != DraftTemplate.INDICATION or indication.offered(db, submission)
         ],
         model_configured=llm.status() == "configured",
     )

@@ -247,18 +247,28 @@ def _snapshot_out(db: Session, submission: Submission) -> QuoteSnapshotOut | Non
 
 # -- the outcome import ---------------------------------------------------------------------
 
+# The rows that wait, a page at a time; the latest settled rows; the latest imports.
+IMPORT_PAGE = 50
+SETTLED_SHOWN = 20
+IMPORTS_SHOWN = 20
 
-def import_out(db: Session, outcome_import: OutcomeImport) -> OutcomeImportOut:
-    """An outcome import, with each row that waited for a person and what became of it."""
+
+def import_out(db: Session, outcome_import: OutcomeImport, offset: int = 0) -> OutcomeImportOut:
+    """An outcome import, with one page of the rows that wait for a person (from
+    `offset`) and the latest rows a person settled: never every row of a large file."""
     from app.handoff import imports
 
     org = outcome_import.organisation_id
     entries = list(outcome_import.unmatched or [])
+    waiting = [e for e in entries if e["state"] == imports.WAITING]
+    settled = [e for e in entries if e["state"] != imports.WAITING]
+    offset = max(0, min(offset, max(len(waiting) - 1, 0)))
+    shown = waiting[offset : offset + IMPORT_PAGE] + settled[-SETTLED_SHOWN:]
     people = people_names(
         db,
         [
             outcome_import.loaded_by_user_id,
-            *(uuid.UUID(e["settled_by_user_id"]) for e in entries if e.get("settled_by_user_id")),
+            *(uuid.UUID(e["settled_by_user_id"]) for e in shown if e.get("settled_by_user_id")),
         ],
         org,
     )
@@ -272,7 +282,10 @@ def import_out(db: Session, outcome_import: OutcomeImport) -> OutcomeImportOut:
         status=str(outcome_import.status),
         row_count=outcome_import.row_count,
         matched=outcome_import.matched or 0,
-        waiting=sum(1 for e in entries if e["state"] == imports.WAITING),
+        waiting=len(waiting),
+        settled=len(settled),
+        offset=offset,
+        page_size=IMPORT_PAGE,
         rows=[
             ImportRowOut(
                 line=e["line"],
@@ -288,16 +301,17 @@ def import_out(db: Session, outcome_import: OutcomeImport) -> OutcomeImportOut:
                 else None,
                 settled_at=e.get("settled_at"),
             )
-            for e in entries
+            for e in shown
         ],
     )
 
 
 def imports_out(db: Session, organisation_id: uuid.UUID) -> OutcomeImportsOut:
+    """The latest imports, newest first, each with its first page of waiting rows."""
     from app.handoff import imports
 
     return OutcomeImportsOut(
-        imports=[import_out(db, i) for i in imports.imports_of(db, organisation_id)],
+        imports=[import_out(db, i) for i in imports.imports_of(db, organisation_id, IMPORTS_SHOWN)],
         columns=list(imports.COLUMNS),
     )
 

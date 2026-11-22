@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app import activity
 from app.clearance.renewal import LINE_WORDS
-from app.enums import DraftTemplate, Stage, WrittenBy
+from app.enums import DraftTemplate, OutcomeKind, Stage, WrittenBy
 from app.handoff.outcomes import Refused as OutcomeRefused
 from app.handoff.outcomes import check_premium
 from app.models import Draft, Submission, User
@@ -23,10 +23,14 @@ from app.models import Draft, Submission, User
 WORDS = "Indication"
 
 
-def offered(submission: Submission) -> bool:
-    """An indication follows the hand-off: offered while the submission is ready for
-    rating."""
-    return submission.stage == Stage.READY_FOR_RATING
+def offered(db: Session, submission: Submission) -> bool:
+    """An indication follows the hand-off and comes before the quote (DP2): offered while
+    the submission is ready for rating with no quote recorded."""
+    from app.handoff.outcomes import of
+
+    if submission.stage != Stage.READY_FOR_RATING:
+        return False
+    return not any(o.kind == OutcomeKind.QUOTED for o in of(db, submission))
 
 
 def _lines(submission: Submission) -> str:
@@ -72,8 +76,10 @@ def write(db: Session, submission: Submission, user: User, figure: Decimal | Non
     `app.risk.drafts.Refused` when it cannot be written."""
     from app.risk.drafts import Refused
 
-    if not offered(submission):
-        raise Refused("An indication is drafted once the submission is ready for rating")
+    if not offered(db, submission):
+        raise Refused(
+            "An indication is drafted once the submission is ready for rating, before its quote"
+        )
     try:
         value = check_premium(figure)
     except OutcomeRefused as exc:

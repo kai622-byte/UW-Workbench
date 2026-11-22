@@ -684,3 +684,56 @@ def test_an_indicated_figure_is_not_a_premium_in_the_portfolio(
         outcomes = outcomes.of(db, ready)
 
     assert views.premiums(db, ready.organisation_id, [Entry()]) == []  # type: ignore[list-item]
+
+
+# -- Codex round 1 -------------------------------------------------------------------------
+
+
+def test_the_indication_is_not_offered_once_quoted(
+    client: TestClient, sign_in: SignIn, db: Session, ready: Submission
+) -> None:
+    headers = sign_in("priya")
+    assert _record(client, headers, ready, kind="quoted").status_code == 200
+    url = f"/api/submissions/{ready.id}/drafts"
+    listed = client.get(url, headers=headers).json()
+    assert "indication" not in [t["value"] for t in listed["templates"]]
+    body = {"template": "indication", "figure": "10"}
+    assert client.post(url, headers=headers, json=body).status_code == 422
+
+
+def test_on_one_day_the_times_keep_the_order(
+    client: TestClient, sign_in: SignIn, db: Session, ready: Submission
+) -> None:
+    headers = sign_in("priya")
+    day = date.today().isoformat()
+    at_three = {"occurred_on": day, "occurred_at": "15:00"}
+    assert (
+        _record(client, headers, ready, kind="indicated", premium="5", **at_three).status_code
+        == 200
+    )
+    early = {"occurred_on": day, "occurred_at": "09:00"}
+    response = _record(client, headers, ready, kind="quoted", **early)
+    assert response.status_code == 422 and "before it was indicated" in response.json()["detail"]
+    later = {"occurred_on": day, "occurred_at": "16:00"}
+    assert _record(client, headers, ready, kind="quoted", **later).status_code == 200
+    response = _record(client, headers, ready, kind="lost", occurred_on=day, occurred_at="15:30")
+    assert response.status_code == 422 and "before it was quoted" in response.json()["detail"]
+    # A time on one side only: the date alone decides.
+    assert _record(client, headers, ready, kind="lost", occurred_on=day).status_code == 200
+
+
+def test_the_waiting_rows_come_a_page_at_a_time(
+    client: TestClient, sign_in: SignIn, db: Session, ready: Submission
+) -> None:
+    from app.handoff import shapes
+
+    day = _today(db, ready).isoformat()
+    rows = [
+        {"reference": f"SUB-NONE-{n}", "kind": "quoted", "occurred_on": day} for n in range(120)
+    ]
+    headers = sign_in("constance")
+    loaded = _load(client, headers, _csv(*rows)).json()["outcome_import"]
+    assert loaded["waiting"] == 120 and len(loaded["rows"]) == shapes.IMPORT_PAGE
+    url = f"/api/outcome-imports/{loaded['id']}"
+    last = client.get(url, headers=headers, params={"offset": 100}).json()
+    assert last["offset"] == 100 and [r["line"] for r in last["rows"]] == list(range(102, 122))

@@ -214,11 +214,17 @@ def _import_or_404(db: DbSession, user: User, import_id: uuid.UUID) -> OutcomeIm
 
 
 @router.get("/outcome-imports/{import_id}")
-def get_import(db: DbSession, user: Importer, import_id: uuid.UUID) -> OutcomeImportOut:
+def get_import(
+    db: DbSession,
+    user: Importer,
+    import_id: uuid.UUID,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> OutcomeImportOut:
+    """One import, with the page of waiting rows from `offset`."""
     found = imports.import_of(db, user.organisation_id, import_id)
     if found is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Outcome import not found")
-    return shapes.import_out(db, found)
+    return shapes.import_out(db, found, offset)
 
 
 @router.post("/outcome-imports/{import_id}/rows/{line}/settle")

@@ -367,6 +367,19 @@ def _source_words(source: OutcomeSource) -> str:
     }[source]
 
 
+def _before(occurred_on: date, occurred_at: time | None, earlier: Outcome) -> bool:
+    """Whether an outcome on `occurred_on` (at `occurred_at`) comes before `earlier`: by
+    date, and on the same date by time where both have one (both are the organisation's
+    local time of day)."""
+    if occurred_on != earlier.occurred_on:
+        return occurred_on < earlier.occurred_on
+    return (
+        occurred_at is not None
+        and earlier.occurred_at is not None
+        and occurred_at < earlier.occurred_at
+    )
+
+
 def land(
     db: Session,
     submission: Submission,
@@ -410,7 +423,7 @@ def land(
             raise Refused("An indication holds the figure you got from the rating system: type it")
         return [_add(db, submission, origin, kind, occurred_on, occurred_at, premium, text)]
 
-    if indicated is not None and occurred_on < indicated.occurred_on:
+    if indicated is not None and _before(occurred_on, occurred_at, indicated):
         raise Refused(
             f"It cannot be {WORDS[kind]} before it was indicated "
             f"({indicated.occurred_on.isoformat()})"
@@ -420,7 +433,7 @@ def land(
             raise Refused(f"A quote is already recorded, on {quoted.occurred_on.isoformat()}")
         return [_add(db, submission, origin, kind, occurred_on, occurred_at, premium, text, lines)]
 
-    if quoted is not None and occurred_on < quoted.occurred_on:
+    if quoted is not None and _before(occurred_on, occurred_at, quoted):
         raise Refused(
             f"It cannot be {WORDS[kind]} before it was quoted ({quoted.occurred_on.isoformat()})"
         )

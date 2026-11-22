@@ -118,6 +118,10 @@ export interface OutcomeImport {
   row_count: number;
   matched: number;
   waiting: number;
+  settled: number;
+  /** One page of the waiting rows, from `offset`, then the latest settled rows. */
+  offset: number;
+  page_size: number;
   rows: ImportRow[];
 }
 
@@ -166,6 +170,8 @@ export const handoffApi = {
   endorsementGrid: (versionId?: string) =>
     request<EndorsementGrid>(`/handoff/endorsement-rules${queryString({ version_id: versionId })}`),
   outcomeImports: () => request<OutcomeImports>("/outcome-imports"),
+  outcomeImport: (importId: string, offset: number) =>
+    request<OutcomeImport>(`/outcome-imports/${encodeURIComponent(importId)}${queryString({ offset })}`),
   loadOutcomeImport: (file: File) => {
     const body = new FormData();
     body.append("file", file);
