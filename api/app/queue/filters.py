@@ -55,6 +55,7 @@ class QueueFilterParams:
     and_line: Line | None = None
     and_state: str | None = None
     lacking: LackingFilter | None = None
+    cut: Annotated[str | None, Query(max_length=1000)] = None
 
 
 def office_of_submission() -> Any:
@@ -118,6 +119,7 @@ def conditions(db: Session, user: User, f: QueueFilterParams) -> list[ColumnElem
             and_line=f.and_line,
             and_state=f.and_state,
             lacking=f.lacking,
+            cut=f.cut,
         ),
     )
     return conditions

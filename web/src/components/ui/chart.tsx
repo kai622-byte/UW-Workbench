@@ -6,7 +6,12 @@
  * - `BarChart`: a ranked horizontal bar chart, one bar per row, each a link to what it
  *   counts, with the value at the tip and its details on hover or focus.
  * - `ShareBar`: one whole split into a few parts, the share of each beside its name.
- * - `MeterBar`: an inline bar in a table, with an optional target line.
+ * - `MeterBar`: an inline bar in a table, with an optional target line and an optional
+ *   "expected by today" tick (`m5g-portfolio`).
+ * - `LineChart`: one series over time, each point a link to what it counts; a period with
+ *   nothing to show is a gap, never a zero (`m5g-portfolio`).
+ * - `SpreadBar`: a median with the middle half around it, on a shared scale
+ *   (`m5g-portfolio`).
  * - `Legend`: the swatch and name of each colour in use. Identity is never colour alone.
  * - `MAP_INK`: the inks the shared map (`map.tsx`) draws with, so its colours too come
  *   from here alone.
@@ -262,28 +267,175 @@ export function ShareBar({
   );
 }
 
-/** An inline bar for `value` out of `max`; a target, when given, is the threshold line. */
+/**
+ * An inline bar for `value` out of `max`; a target, when given, is the threshold line
+ * (dashed), and `expected`, the share of it due by today, a short solid tick in the axis
+ * ink.
+ */
 export function MeterBar({
   value,
   max,
   target,
+  expected,
   slot = 1,
   className,
 }: {
   value: number;
   max: number;
   target?: number | null;
+  expected?: number | null;
   slot?: ChartSlot | null;
   className?: string;
 }) {
   const share = max > 0 ? Math.min(1, value / max) : 0;
   const targetAt = target !== null && target !== undefined && max > 0 ? Math.min(1, target / max) : null;
+  const expectedAt =
+    expected !== null && expected !== undefined && max > 0 ? Math.min(1, expected / max) : null;
   return (
     <div aria-hidden className={cn("relative h-2 w-full rounded-sm bg-chart-grid", className)}>
       <div className={cn("h-2 rounded-r-[4px]", fill(slot))} style={{ width: `${(share * 100).toFixed(1)}%` }} />
       {targetAt !== null && (
         <div className="absolute -top-1 h-4 border-l-[1.5px] border-dashed border-chart-threshold" style={{ left: `${(targetAt * 100).toFixed(1)}%` }} />
       )}
+      {expectedAt !== null && (
+        <div className="absolute -top-0.5 h-3 w-[3px] -translate-x-1/2 rounded-full bg-chart-axis" style={{ left: `${(expectedAt * 100).toFixed(1)}%` }} />
+      )}
+    </div>
+  );
+}
+
+export interface LinePoint {
+  key: string;
+  /** The period, under the axis ("Nov 2026"). */
+  label: string;
+  /** null: nothing to show for the period (no denominator), drawn as a gap. */
+  value: number | null;
+  /** The value in words ("23%", "1,204"). */
+  display: string;
+  /** What opens when the point is followed. */
+  href?: string;
+  /** More for the hover text and screen readers ("31 of 140 submissions"). */
+  detail?: string;
+}
+
+// Drawn near the size it is shown at (a card of about 420 to 700 pixels), so its words
+// keep their size.
+const LINE_W = 520;
+const LINE_H = 200;
+const PAD_L = 44;
+const PAD_R = 16;
+const PAD_T = 12;
+const PAD_B = 28;
+
+/**
+ * One series over time: a line in the first series colour through points that each open
+ * what they count. A point with no value breaks the line and draws nothing, so a period
+ * with nothing to divide by is never read as zero. The grid has three lines; the
+ * axis labels are in the label ink.
+ */
+export function LineChart({
+  label,
+  points,
+  max,
+  format,
+}: {
+  label: string;
+  points: LinePoint[];
+  /** The top of the scale (1 for a share); the largest value when not given. */
+  max?: number;
+  /** How a grid value is written ("50%"). */
+  format: (value: number) => string;
+}) {
+  const top = max ?? Math.max(1, ...points.map((p) => p.value ?? 0));
+  const width = LINE_W - PAD_L - PAD_R;
+  const height = LINE_H - PAD_T - PAD_B;
+  const step = points.length > 1 ? width / (points.length - 1) : 0;
+  const x = (i: number) => PAD_L + (points.length > 1 ? i * step : width / 2);
+  const y = (v: number) => PAD_T + height - (top > 0 ? (v / top) * height : 0);
+  // The line, broken at every point without a value.
+  const runs: string[] = [];
+  let run: string[] = [];
+  points.forEach((p, i) => {
+    if (p.value === null) {
+      if (run.length) runs.push(run.join(" "));
+      run = [];
+    } else run.push(`${run.length ? "L" : "M"}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`);
+  });
+  if (run.length) runs.push(run.join(" "));
+  // Label every point when few, else about six along the axis.
+  const every = Math.max(1, Math.ceil(points.length / 6));
+  const stroke = "stroke-chart-series-1";
+  const dot = "fill-chart-series-1";
+  return (
+    <figure aria-label={label} className="space-y-1">
+      <svg viewBox={`0 0 ${LINE_W} ${LINE_H}`} className="h-auto w-full" role="group" aria-label={label}>
+        {[0, 0.5, 1].map((share) => (
+          <g key={share}>
+            <line x1={PAD_L} x2={LINE_W - PAD_R} y1={y(top * share)} y2={y(top * share)} className="stroke-chart-grid" strokeWidth={1} />
+            <text x={PAD_L - 6} y={y(top * share) + 4} textAnchor="end" fontSize={12} className="fill-chart-label">
+              {format(top * share)}
+            </text>
+          </g>
+        ))}
+        <line x1={PAD_L} x2={LINE_W - PAD_R} y1={PAD_T + height} y2={PAD_T + height} className="stroke-chart-axis" strokeWidth={1} />
+        {runs.map((d) => (
+          <path key={d} d={d} fill="none" className={stroke} strokeWidth={2} />
+        ))}
+        {points.map((p, i) => (
+          <g key={p.key}>
+            {i % every === 0 && (
+              <text x={x(i)} y={LINE_H - 8} textAnchor="middle" fontSize={12} className="fill-chart-label">
+                {p.label}
+              </text>
+            )}
+            {p.value === null ? (
+              // Nothing drawn, not even a mark on the zero line: a gap, which the table
+              // beside the chart names in words.
+              <title>{`${p.label}: ${p.display}`}</title>
+            ) : p.href ? (
+              <Link to={p.href} aria-label={`${p.label}: ${p.display}${p.detail ? `, ${p.detail}` : ""}. Open in the work queue`} className="outline-none [&:focus-visible>circle]:stroke-ring [&:focus-visible>circle]:stroke-2">
+                <circle cx={x(i)} cy={y(p.value)} r={4.5} className={dot}>
+                  <title>{`${p.label}: ${p.display}${p.detail ? ` · ${p.detail}` : ""}`}</title>
+                </circle>
+              </Link>
+            ) : (
+              <circle cx={x(i)} cy={y(p.value)} r={4.5} className={dot}>
+                <title>{`${p.label}: ${p.display}${p.detail ? ` · ${p.detail}` : ""}`}</title>
+              </circle>
+            )}
+          </g>
+        ))}
+      </svg>
+    </figure>
+  );
+}
+
+/**
+ * A median and the middle half around it (25th to 75th percentile), on a scale from 0 to
+ * `max` shared by every bar in its table: the half in the first series colour, the
+ * median a tick in the axis ink. Nothing is drawn when there is no figure.
+ */
+export function SpreadBar({
+  median,
+  low,
+  high,
+  max,
+  className,
+}: {
+  median: number | null;
+  low: number | null;
+  high: number | null;
+  max: number;
+  className?: string;
+}) {
+  if (median === null || max <= 0) return <div aria-hidden className={cn("h-2 w-full", className)} />;
+  const at = (v: number) => `${(Math.min(1, Math.max(0, v / max)) * 100).toFixed(1)}%`;
+  const from = low ?? median;
+  const to = high ?? median;
+  return (
+    <div aria-hidden className={cn("relative h-2 w-full rounded-sm bg-chart-grid", className)}>
+      <div className="absolute h-2 rounded-[3px] bg-chart-series-1" style={{ left: at(from), width: `calc(${at(to)} - ${at(from)})`, minWidth: 2 }} />
+      <div className="absolute -top-1 h-4 w-[2px] -translate-x-1/2 bg-chart-axis" style={{ left: at(median) }} />
     </div>
   );
 }

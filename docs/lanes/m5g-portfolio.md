@@ -30,6 +30,17 @@ The portfolio's period takes last month and last quarter. Targets shows each tar
 - **Charts**: the chart tokens in their fixed order; "unknown" in grey; a new hue only with the colour-blind and contrast checks the design rules ask for.
 - **Seed step**: targets as before; nothing else by hand.
 
+## As built (22 November 2026)
+
+- **A figure no plain filter can open carries a cut** (`app/portfolio/cuts.py`): the queue's `cut` filter, one field added to the portfolio's part of `QueueFilterParams` and passed through, as `m2g-portfolio` added its filters. The view counts with the same function the cut opens with, so a count always equals its queue: exposure parts and the risks holding a measure (`x`, `held`), size bands (`band`), premium cuts (`premium`, `perunit`), operations times (`ops`), indicated then quoted or bound (`outcomes`), and the offices not known (`office:none`). Cuts joined with `;` are all of them. A bad cut answers 422.
+- **Exposure** is read per submission from the Exposure topic's `view` where there are exposure rows, and from `app.measures` and `app.property` for vehicles and buildings (the topic's whole view over the history's vehicles took four seconds); a book of the dev seed reads in under a second. The chosen measure's route parameter is `measure_line`, not `line`, which is the bar's filter.
+- **The map by state** places one dot per state at its centre, worked out with d3 from the same outlines `map.tsx` draws; `map.tsx` is unchanged.
+- **Chart kinds added** to `chart.tsx`, as agreed in the opening report: `LineChart`, `SpreadBar`, and an "expected by today" tick on `MeterBar`.
+- **Operations** time from received to each milestone ("From received"), and from each milestone to the next for the whole view ("Step by step"). By underwriter in place of "by team" (the owner, 22 November 2026: no team record). The page keeps its state in its address but has no saved views: `ViewScreen` has no "operations" and a lane adds no enum value.
+- **Periods** are counted from the organisation's today (`app.clock`), which the filter options now carry.
+- **Found and fixed for `m5i-property`:** the book's premises count, insured value and the "lacking" filters leave out removed premises, buildings and vehicle groups.
+- **Seeded data:** the synthetic history holds no exposure rows (vehicles and premises, yes), and only the history holds line premiums, so the share of premium beside exposure and the premium per unit rest on few outcomes; each says how many. The seed records no indication (nothing by hand): two were recorded through the app on this workspace's stack for the owner's review.
+
 ## Left out
 
 Loss ratio and anything on premium earned (the system of record); premium by class; time spent on a screen (not recorded, DP4); the book as an earlier version would have scored it beyond opening `m5c-triage`'s replays.

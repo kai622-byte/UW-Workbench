@@ -3,11 +3,11 @@ import { expect, test } from "@playwright/test";
 import { signIn } from "./helpers";
 
 /*
- * The portfolio on the seeded book (lane m2g-portfolio): the five views behind one filter
+ * The portfolio on the seeded book (lane m2g-portfolio): the views behind one filter
  * bar, one count followed through to the work queue, and a target set by the CUO.
  */
 
-test("the five views, and a count followed through to the queue", async ({ page }) => {
+test("the views, and a count followed through to the queue", async ({ page }) => {
   await signIn(page, "Silas Thorvaldsen");
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Portfolio" }).click();
   await expect(page.getByRole("heading", { name: "Portfolio", level: 1 })).toBeVisible();
@@ -18,8 +18,9 @@ test("the five views, and a count followed through to the queue", async ({ page 
   await expect(flow.getByText("Quoted", { exact: true })).toBeVisible();
   await expect(page.getByText("Synthetic history").first()).toBeVisible();
 
-  // Exposures: a measure by state and industry type, with what lacks it.
+  // Exposures, the insured's figures: a measure by state and industry type, with what lacks it.
   await page.getByRole("link", { name: "Exposures" }).click();
+  await page.getByRole("button", { name: "The insured's figures" }).click();
   await page.getByLabel("Measure").selectOption("total_insured_value");
   await expect(page.getByText(/do not request property/)).toBeVisible();
   await expect(page.getByRole("table", { name: /by governing state/i })).toBeVisible();
@@ -70,5 +71,6 @@ test("the CUO sets a target and sees the mix against it", async ({ page }) => {
 
   await page.getByRole("link", { name: "Targets view" }).click();
   const states = page.getByRole("table", { name: "Mix by governing state" });
-  await expect(states.getByRole("row").filter({ hasText: "NV" }).getByText("5")).toBeVisible();
+  // The target for the year, then what it expects by today beside it.
+  await expect(states.getByRole("row").filter({ hasText: "NV" }).getByRole("cell", { name: /^5\s*\(/ }).first()).toBeVisible();
 });

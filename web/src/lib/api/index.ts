@@ -19,6 +19,7 @@ export * from "./rows";
 export * from "./risk";
 export * from "./handoff";
 export * from "./portfolio";
+export * from "./operations";
 export * from "./ingestion";
 export * from "./property";
 export * from "./unattended";
@@ -37,6 +38,7 @@ import { rowsApi } from "./rows";
 import { riskApi } from "./risk";
 import { handoffApi } from "./handoff";
 import { portfolioApi } from "./portfolio";
+import { operationsApi } from "./operations";
 import { ingestionApi } from "./ingestion";
 import { propertyApi } from "./property";
 import { unattendedApi } from "./unattended";
@@ -56,6 +58,7 @@ export const api = {
   ...riskApi,
   ...handoffApi,
   ...portfolioApi,
+  ...operationsApi,
   ...ingestionApi,
   ...propertyApi,
   ...unattendedApi,

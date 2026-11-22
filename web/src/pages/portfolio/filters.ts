@@ -11,13 +11,15 @@ type UrlState = ReturnType<typeof useUrlState>;
 
 /** The address keys the filter bar owns ("period" with "from" and "to" for the dates). */
 export const BAR_KEYS = [
-  "period", "from", "to", "underwriter", "broker", "producer", "line", "industry_type",
-  "segment", "state", "tier", "stage",
+  "period", "from", "to", "underwriter", "broker", "office", "producer", "line",
+  "industry_type", "segment", "state", "tier", "stage",
 ] as const; // prettier-ignore
 
-export type Period = "" | "this_year" | "last_year" | "all" | "custom";
+export type Period = "" | "last_month" | "last_quarter" | "this_year" | "last_year" | "all" | "custom";
 export const PERIODS: { value: Period; label: string }[] = [
   { value: "", label: "Effective in the last 365 days, and later" },
+  { value: "last_month", label: "Effective last month" },
+  { value: "last_quarter", label: "Effective last quarter" },
   { value: "this_year", label: "Effective this year" },
   { value: "last_year", label: "Effective last year" },
   { value: "all", label: "Any effective date" },
@@ -28,17 +30,36 @@ function iso(day: Date): string {
   return day.toISOString().slice(0, 10);
 }
 
-/** The effective-date range a period means, as of `today`. */
-function periodRange(
+/** From the first day of `month` (0-based; may run past the year either way) for `months` months. */
+function monthRange(year: number, month: number, months: number): { effective_from: string; effective_to: string } {
+  const first = new Date(Date.UTC(year, month, 1));
+  const last = new Date(Date.UTC(year, month + months, 0));
+  return { effective_from: iso(first), effective_to: iso(last) };
+}
+
+/**
+ * The effective-date range a period means, as of `today`: the organisation's today from
+ * the API (`app.clock`; a review link may move it), the browser's only until it arrives.
+ */
+export function periodRange(
   period: string,
   from: string,
   to: string,
   today: Date = new Date(),
 ): { effective_from?: string; effective_to?: string } {
   const year = today.getUTCFullYear();
+  const month = today.getUTCMonth();
   switch (period) {
     case "all":
       return {};
+    case "last_month":
+      // The whole calendar month before this one (December, from a January).
+      return monthRange(year, month - 1, 1);
+    case "last_quarter": {
+      // The whole calendar quarter before this one (October to December, from a January).
+      const quarterStart = month - (month % 3);
+      return monthRange(year, quarterStart - 3, 3);
+    }
     case "this_year":
       return { effective_from: `${year}-01-01`, effective_to: `${year}-12-31` };
     case "last_year":
@@ -65,6 +86,7 @@ export function barQuery(url: UrlState, today?: Date): PortfolioQuery {
     underwriter_id: underwriter && underwriter !== "unassigned" ? underwriter : undefined,
     unassigned: underwriter === "unassigned" || undefined,
     broker_id: get("broker") || undefined,
+    office_id: get("office") || undefined,
     producer_id: get("producer") || undefined,
     line: get("line") || undefined,
     industry_type: get("industry_type") || undefined,
@@ -80,6 +102,7 @@ export function barQuery(url: UrlState, today?: Date): PortfolioQuery {
 /** The API's names for the queue's filters, as the queue's address names them. */
 const QUEUE_KEY: Record<string, string> = {
   broker_id: "broker",
+  office_id: "office",
   producer_id: "producer",
   underwriter_id: "underwriter",
 };

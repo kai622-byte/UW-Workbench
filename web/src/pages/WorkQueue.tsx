@@ -27,13 +27,14 @@ import { formatDate, formatDuration, label, lineCode, plural } from "@/lib/forma
 import { useUrlState } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 
+import { cutWords } from "./portfolio/cuts";
 import { ReasonLists, ScoreWords, STATE_WORDS, TIER_WORDS, TierWords, wholeScore } from "./submission/triage";
 
 /** Filters a portfolio count brings with it (`m2g-portfolio`); shown in words, cleared
  * with the others. */
 const PORTFOLIO_KEYS = [
   "effective_from", "effective_to", "producer", "segment", "state", "triaged", "open",
-  "outcome", "reached", "stage", "and_line", "and_state", "lacking",
+  "outcome", "reached", "stage", "and_line", "and_state", "lacking", "cut",
 ] as const; // prettier-ignore
 
 function portfolioWords(key: (typeof PORTFOLIO_KEYS)[number], value: string): string {
@@ -53,7 +54,7 @@ function portfolioWords(key: (typeof PORTFOLIO_KEYS)[number], value: string): st
     case "open":
       return "Open";
     case "outcome":
-      return `With a ${label(value).toLowerCase()} outcome`;
+      return `With ${/^[aeiou]/i.test(value) ? "an" : "a"} ${label(value).toLowerCase()} outcome`;
     case "reached":
       return `Reached ${label(value).toLowerCase()}`;
     case "stage":
@@ -64,6 +65,8 @@ function portfolioWords(key: (typeof PORTFOLIO_KEYS)[number], value: string): st
       return value === "unknown" ? "Governing state unknown" : `Also written in ${value}`;
     case "lacking":
       return `Lacking ${label(value).toLowerCase()}`;
+    case "cut":
+      return cutWords(value);
   }
 }
 
@@ -479,6 +482,7 @@ export function WorkQueuePage() {
     and_line: get("and_line"),
     and_state: get("and_state"),
     lacking: get("lacking"),
+    cut: get("cut"),
   };
   const industries = useQuery({ queryKey: ["industry-types"], queryFn: api.industryTypes });
   const tabs = useQuery({

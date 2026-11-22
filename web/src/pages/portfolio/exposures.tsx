@@ -1,7 +1,9 @@
 /**
- * Exposures: a measure the reader picks, by governing state and by industry type, as
- * bars with a table beside them. It always says how many submissions lack the measure;
- * a submission with no state or no industry type is counted under "Unknown".
+ * Exposures: each line's own measures (`exposure-book.tsx`, `m5g-portfolio`), premium as
+ * reported (`premium.tsx`), and the insured's own figures: a measure the reader picks, by
+ * governing state and by industry type, as bars with a table beside them. It always says
+ * how many submissions lack the measure; a submission with no state or no industry type
+ * is counted under "Unknown".
  */
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -21,8 +23,20 @@ import {
 import { formatMoney, formatNumber, label } from "@/lib/format";
 import type { useUrlState } from "@/lib/url-state";
 
+import { ExposureBookView } from "./exposure-book";
 import { queueLink } from "./filters";
 import { CountLink, Section, SyntheticNote } from "./parts";
+import { PremiumView } from "./premium";
+
+const INSURED = new Set<string>([
+  "submissions", "bound", "annual_revenue", "annual_payroll", "total_insured_value", "vehicles", "premises",
+]); // prettier-ignore
+
+const PARTS = [
+  { value: "", label: "By measure" },
+  { value: "premium", label: "Premium as reported" },
+  { value: "insured", label: "The insured's figures" },
+] as const;
 
 const MEASURES: { value: ExposureMeasure; label: string }[] = [
   { value: "submissions", label: "Submissions" },
@@ -41,7 +55,52 @@ export function ExposuresView({
   bar: PortfolioQuery;
   url: ReturnType<typeof useUrlState>;
 }) {
-  const measure = (url.get("measure") || "submissions") as ExposureMeasure;
+  // A view saved before the exposure measures named the insured's measure `measure`, with
+  // no `measure_line`: it still opens on the insured's figures.
+  const saved = url.get("measure");
+  const older = !url.get("x") && !url.get("measure_line") && INSURED.has(saved);
+  const part = older ? "insured" : (PARTS.find((p) => p.value === url.get("x"))?.value ?? "");
+  return (
+    <div className="space-y-6">
+      <nav aria-label="Exposures" className="inline-flex gap-1 rounded-md border p-0.5">
+        {PARTS.map((p) => (
+          <button
+            key={p.value}
+            type="button"
+            aria-current={p.value === part ? "page" : undefined}
+            onClick={() => url.update({ x: p.value })}
+            className={
+              p.value === part
+                ? "rounded-sm bg-accent px-3 py-1 font-semibold text-foreground"
+                : "rounded-sm px-3 py-1 text-muted-foreground hover:text-foreground"
+            }
+          >
+            {p.label}
+          </button>
+        ))}
+      </nav>
+      {part === "" ? (
+        <ExposureBookView bar={bar} url={url} />
+      ) : part === "premium" ? (
+        <PremiumView bar={bar} url={url} />
+      ) : (
+        <InsuredFigures bar={bar} url={url} />
+      )}
+    </div>
+  );
+}
+
+function InsuredFigures({
+  bar,
+  url,
+}: {
+  bar: PortfolioQuery;
+  url: ReturnType<typeof useUrlState>;
+}) {
+  // Its own key: "measure" is the exposure measure's (exposure-book.tsx).
+  const measure = (url.get("insured_measure") ||
+    (INSURED.has(url.get("measure")) && !url.get("measure_line") ? url.get("measure") : "") ||
+    "submissions") as ExposureMeasure;
   const exposures = useQuery({
     queryKey: ["portfolio", "exposures", bar, measure],
     queryFn: () => api.portfolioExposures(bar, measure),
@@ -55,7 +114,7 @@ export function ExposuresView({
         <NativeSelect
           aria-label="Measure"
           value={measure}
-          onChange={(event) => url.update({ measure: event.target.value })}
+          onChange={(event) => url.update({ insured_measure: event.target.value })}
         >
           {MEASURES.map((m) => (
             <option key={m.value} value={m.value}>

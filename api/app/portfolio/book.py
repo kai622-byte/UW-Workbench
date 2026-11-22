@@ -47,6 +47,8 @@ class Entry:
     stage: Stage
     effective_date: date | None
     broker_id: uuid.UUID
+    # The submission's office, or its producer's (`filters.office_of_submission`).
+    office_id: uuid.UUID | None
     producer_id: uuid.UUID | None
     underwriter_id: uuid.UUID | None
     states: set[str]
@@ -55,6 +57,8 @@ class Entry:
     score_state: ScoreState | None
     quoted: bool
     bound: bool
+    # A recorded outcome of the kind "indicated" (m5e-handoff): never a quote.
+    indicated: bool
     synthetic: bool
     reached: set[Stage]
     annual_revenue: Decimal | None
@@ -95,6 +99,7 @@ def read(db: Session, organisation_id: uuid.UUID, f: filters.PortfolioFilters) -
             Submission.stage,
             Submission.effective_date,
             Submission.broker_id,
+            filters.office_of_submission().label("office_id"),
             Submission.producer_id,
             Submission.assigned_underwriter_id,
             Submission.requested_coverage,
@@ -151,7 +156,11 @@ def read(db: Session, organisation_id: uuid.UUID, f: filters.PortfolioFilters) -
     premises = dict(
         db.execute(
             select(Location.submission_id, func.count())
-            .where(Location.organisation_id == organisation_id, Location.submission_id.in_(ids))
+            .where(
+                Location.organisation_id == organisation_id,
+                Location.submission_id.in_(ids),
+                Location.removed_at.is_(None),
+            )
             .group_by(Location.submission_id)
         ).all()
     )
@@ -161,6 +170,7 @@ def read(db: Session, organisation_id: uuid.UUID, f: filters.PortfolioFilters) -
             .where(
                 VehicleGroup.organisation_id == organisation_id,
                 VehicleGroup.submission_id.in_(ids),
+                VehicleGroup.removed_at.is_(None),
             )
             .group_by(VehicleGroup.submission_id)
         ).all()
@@ -173,6 +183,9 @@ def read(db: Session, organisation_id: uuid.UUID, f: filters.PortfolioFilters) -
             Location.organisation_id == organisation_id,
             Building.organisation_id == organisation_id,
             Location.submission_id.in_(ids),
+            # A premises or building a person removed counts for nothing (DP12).
+            Location.removed_at.is_(None),
+            Building.removed_at.is_(None),
         )
     ):
         values[submission_id].append(building.total_insured_value)
@@ -198,6 +211,7 @@ def read(db: Session, organisation_id: uuid.UUID, f: filters.PortfolioFilters) -
                 stage=r.stage,
                 effective_date=r.effective_date,
                 broker_id=r.broker_id,
+                office_id=r.office_id,
                 producer_id=r.producer_id,
                 underwriter_id=r.assigned_underwriter_id,
                 states=filters.states_of(list(r.lines), r.requested_coverage or {}),
@@ -206,6 +220,7 @@ def read(db: Session, organisation_id: uuid.UUID, f: filters.PortfolioFilters) -
                 score_state=score.state if score else None,
                 quoted=bool(kinds & set(filters.QUOTED_KINDS)),
                 bound=OutcomeKind.BOUND in kinds,
+                indicated=OutcomeKind.INDICATED in kinds,
                 synthetic=r.id in imported
                 or any(o.source == OutcomeSource.SYNTHETIC_HISTORY for o in found),
                 reached=filters.reached(r.stage, logged.get(r.id, set()), bool(found)),

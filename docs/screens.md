@@ -358,6 +358,22 @@ Exposures    by state: a map beside the bars
 - Viewing the book as an earlier version of the rules and settings would have scored it waits for test runs against past submissions (plan Step 5).
 - Loss ratio waits for a connection to the company's system of record for premium and losses, after the depth pass.
 
+### Operations (`m5g-portfolio`; the owner, 22 November 2026)
+
+```
+Operations   [Effective: last quarter ▾] [Assigned to ▾] [Broker ▾] [Office ▾] [Line ▾] [Tier ▾] …   (the portfolio's bar)
+             Nothing on this page changes a rule, a weight or a score.
+From received        To extracted · cleared · triaged · in review · completed · quoted · closed
+                     median (middle half) ▕━━┿━━▏   on n · unknown m          Waited on the broker: k, median d days
+                     Quoted · Bound · quote rate · bind rate · Indicated · indicated to quoted · indicated to bound
+Step by step         Received → extracted → … → closed, each with its median and what it rests on
+[By line ▾] [Days to quoted ▾]   by line, industry type, tier, broker, office, underwriter, month of the effective date
+```
+
+- Days are calendar days, weekends as they fall; time waiting on the broker is taken out and shown apart.
+- A time not recorded is "unknown" and counted beside the figure; the seeded history has only received, quoted and the ending.
+- Every count opens its submissions in the queue. The view by underwriter is open to the roles that read the portfolio by underwriter. There is no "by team": the workbench holds no team record (the owner, 22 November 2026).
+
 ### Drafts to copy
 
 ```
