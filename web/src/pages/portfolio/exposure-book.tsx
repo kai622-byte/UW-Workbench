@@ -171,12 +171,21 @@ function MeasureView({ m, bar, url }: { m: MeasureBook; bar: PortfolioQuery; url
               <StateMap
                 label={`${m.label} by state`}
                 figures={states.parts
-                  .filter((p) => p.key !== "unknown" && p.risks > 0)
-                  .map((p) => ({
-                    state: p.key,
-                    display: `${p.key} ${p.amount.known !== null ? figure(m.kind, p.amount.known) : "unknown"}`,
-                    words: `${p.label}: ${p.amount.known !== null ? figure(m.kind, p.amount.known) : "unknown"} across ${p.risks} risks`,
-                  }))}
+                    .filter((p) => p.key !== "unknown" && p.risks > 0)
+                    .map((p) => {
+                      // A state with a row lacking its amount is "at least" its known part.
+                      const shown =
+                        p.amount.value !== null
+                          ? figure(m.kind, p.amount.value)
+                          : p.amount.known !== null
+                            ? `at least ${figure(m.kind, p.amount.known)}`
+                            : "unknown";
+                      return {
+                        state: p.key,
+                        display: `${p.key} ${shown}`,
+                        words: `${p.label}: ${shown} across ${p.risks} risks${p.amount.unknown ? `, ${p.amount.unknown} without an amount` : ""}`,
+                      };
+                    })}
               />
               )}
             </div>

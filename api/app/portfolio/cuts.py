@@ -101,7 +101,11 @@ def condition(db: Session, organisation_id: uuid.UUID, cut: str) -> ColumnElemen
     """The work queue's condition for `cut`. A cut that does not parse answers 422, never
     an empty queue that would look like a true count of nothing."""
     if ";" in cut:
-        parts = list(dict.fromkeys(p for p in cut.split(";") if p))
+        split = cut.split(";")
+        if any(not p for p in split):
+            # `cut=;` would leave no condition, and no condition opens the whole queue.
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "cut: an empty part")
+        parts = list(dict.fromkeys(split))
         if len(parts) > MOST:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"cut: at most {MOST} parts")
         return and_(*(condition(db, organisation_id, part) for part in parts))

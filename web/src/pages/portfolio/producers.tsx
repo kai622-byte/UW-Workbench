@@ -139,7 +139,7 @@ function columnsFor(bar: PortfolioQuery, of: Of) {
       header: "Quoted per indication",
       enableSorting: false,
       cell: ({ row }) =>
-        row.original.indications ? <PerIndication ratio={row.original.indications.quoted_per_indication} /> : null,
+        row.original.indications ? <PerIndication bar={bar} indications={row.original.indications} label={`quoted per indication from ${row.original.name}`} /> : null,
     }),
     ...(brokers
       ? [

@@ -76,7 +76,7 @@ function Ratios({ row, bar }: { row: OperationsRow; bar: PortfolioQuery }) {
         ["Indicated", <CountLink key="i" bar={bar} queue={i.indicated.queue} count={i.indicated.count} label="indicated" />],
         ["Indicated to quoted", <RatioWords key="iq" ratio={i.to_quoted} none="no indications" opens={{ bar, part: i.indicated_quoted.queue, whole: i.indicated.queue, label: "indicated to quoted" }} />],
         ["Indicated to bound", <RatioWords key="ib" ratio={i.to_bound} none="no indications" opens={{ bar, part: i.indicated_bound.queue, whole: i.indicated.queue, label: "indicated to bound" }} />],
-        ["Quoted per indication", <PerIndication key="qpi" ratio={i.quoted_per_indication} />],
+        ["Quoted per indication", <PerIndication key="qpi" bar={bar} indications={i} label="quoted per indication" />],
       ].map(([name, value]) => (
         <div key={String(name)}>
           <dt className="type-label">{name}</dt>

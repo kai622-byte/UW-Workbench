@@ -33,7 +33,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app import clock, measures
 from app.enums import Line
-from app.models import Exposure, Location, Submission, Vehicle, VehicleGroup
+from app.models import Building, Exposure, Location, Submission, Vehicle, VehicleGroup
 from app.portfolio import filters
 from app.portfolio.book import Entry, read
 from app.portfolio.over_time import label_of, period_of
@@ -90,6 +90,7 @@ DIMENSIONS: dict[str, str] = {
     "occupancy": "By occupancy",
     "protection": "By protection class",
     "year_built": "By year built",
+    "size": "By truck size",
 }
 # The parts of a by-postcode, by-county or by-class chart shown before the rest are left out
 # of the chart (and counted under it).
@@ -146,6 +147,17 @@ def combined(amounts: Iterable[AmountOut]) -> AmountOut:
     return AmountOut(
         value=known if unknown == 0 and rows else None, known=known, unknown=unknown, rows=rows
     )
+
+
+def _building(building: Building) -> AmountOut:
+    """A building's insured value as property sums it: unknown, with what was given as its
+    known part ("at least"), as the Property topic says (decision P31)."""
+    value = property_values.measure_of(building, "total")
+    if value is not None:
+        return AmountOut(value=value, known=value, unknown=0, rows=1)
+    gave = property_values.gave_any(building, "total")
+    known = property_values.given_of(building, "total") if gave else None
+    return AmountOut(value=None, known=known, unknown=1, rows=1)
 
 
 def _quarter(effective: date | None) -> tuple[str, str]:
@@ -246,6 +258,15 @@ def held(db: Session, submission: Submission, entry: Entry) -> Held:
                 if power_count is not None:
                     out.add(POWER_UNITS, dim, part or UNKNOWN, label or "unknown", power_count)
             out.add(VEHICLE_VALUE, "type", kind, kind.replace("_", " "), value)
+            # Trucks by size; any other vehicle is not a truck, not one of unknown size.
+            truck = kind == "trucks_tractors_trailers"
+            size = str(g.truck_size) if g.truck_size else None
+            size_part = (size or UNKNOWN) if truck else "not_a_truck"
+            size_label = (size.replace("_", " ") if size else "unknown") if truck else "not a truck"
+            out.add(VEHICLE_VALUE, "size", size_part, size_label, value)
+            out.add(VEHICLES, "size", size_part, size_label, count)
+            if power_count is not None:
+                out.add(POWER_UNITS, "size", size_part, size_label, power_count)
             state = g.garaging_state
             out.add(VEHICLE_VALUE, "state", state or UNKNOWN, state or "unknown", value)
     # Vehicles listed by number, with or without a group (a schedule may come alone).
@@ -261,13 +282,10 @@ def held(db: Session, submission: Submission, entry: Entry) -> Held:
     if Line.PROPERTY.value in submission.lines:
         placed = property_values.placed(submission)
         if placed:
-            whole(
-                INSURED_VALUE,
-                topic.amount_of(property_values.measure_of(p.building, "total") for p in placed),
-            )
+            whole(INSURED_VALUE, combined(_building(p.building) for p in placed))
             for p in placed:
                 loc, b = p.location, p.building
-                value = _one(property_values.measure_of(b, "total"))
+                value = _building(b)
                 decade = f"{b.year_built // 10 * 10}s" if b.year_built else None
                 construction = str(b.construction_type) if b.construction_type else None
                 protection = str(b.protection_class) if b.protection_class is not None else None

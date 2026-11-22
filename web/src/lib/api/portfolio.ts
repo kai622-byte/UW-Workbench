@@ -44,6 +44,7 @@ export interface Indications {
   indicated: PortfolioCount;
   indicated_quoted: PortfolioCount;
   indicated_bound: PortfolioCount;
+  quoted: PortfolioCount;
   to_quoted: Ratio;
   to_bound: Ratio;
   quoted_per_indication: Ratio;

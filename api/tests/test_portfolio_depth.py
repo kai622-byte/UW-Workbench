@@ -163,7 +163,7 @@ def test_every_new_count_opens_exactly_its_submissions(
 
     def check_indications(i: dict[str, Any] | None) -> None:
         if i:
-            for key in ("indicated", "indicated_quoted", "indicated_bound"):
+            for key in ("indicated", "indicated_quoted", "indicated_bound", "quoted"):
                 check(i[key])
 
     check_indications(get("overview")["indications"])

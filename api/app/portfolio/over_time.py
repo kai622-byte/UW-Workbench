@@ -91,10 +91,12 @@ def over_time(
         assert e.effective_date is not None
         grouped[period_of(e.effective_date, by)[0]].append(e)
     points: list[SeriesPoint] = []
-    if dated:
-        days = [e.effective_date for e in dated if e.effective_date]
-        start = max(f.effective_from, min(days)) if f.effective_from else min(days)
-        end = min(f.effective_to, max(days)) if f.effective_to else max(days)
+    days = [e.effective_date for e in dated if e.effective_date]
+    # The chosen range from edge to edge, so an empty first or last month is drawn as
+    # empty; where the range is open, the book's own first or last date closes it.
+    start = f.effective_from or (min(days) if days else None)
+    end = f.effective_to or (max(days) if days else None)
+    if start is not None and end is not None and start <= end:
         spans = []
         for span in periods(start, end, by):
             spans.append(span)

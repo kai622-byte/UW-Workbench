@@ -100,7 +100,10 @@ export function OverTimeView({ bar, url }: { bar: PortfolioQuery; url: UrlState 
       ) : !s ? (
         <Working>Loading the series</Working>
       ) : s.points.length === 0 ? (
-        <p className="text-muted-foreground">No submissions with an effective date match these filters.</p>
+        <div className="space-y-1">
+          <p className="text-muted-foreground">No submissions with an effective date match these filters.</p>
+          <Undated bar={bar} count={s.without_effective_date} />
+        </div>
       ) : (
         <>
           <SyntheticNote count={s.synthetic} />
@@ -188,7 +191,7 @@ export function OverTimeView({ bar, url }: { bar: PortfolioQuery; url: UrlState 
                         <RatioWords ratio={p.indications.to_bound} none="no indications" opens={{ bar, part: p.indications.indicated_bound.queue, whole: p.indications.indicated.queue, label: `indicated to bound, ${p.label}` }} />
                       </TableCell>
                       <TableCell className="text-right">
-                        <PerIndication ratio={p.indications.quoted_per_indication} />
+                        <PerIndication bar={bar} indications={p.indications} label={`quoted per indication, ${p.label}`} />
                       </TableCell>
                     </TableRow>
                   ))}
@@ -199,15 +202,23 @@ export function OverTimeView({ bar, url }: { bar: PortfolioQuery; url: UrlState 
               An indication is counted on its own and never as a quote: the quote and bind rates rest
               on quoted outcomes. A submission lost after an indication, with no quote, is not a quote.
             </p>
-            {s.without_effective_date > 0 && (
-              <p className="text-xs text-faint">
-                {formatNumber(s.without_effective_date)} more match the filters but have no effective date, so are in
-                no period.
-              </p>
-            )}
+            <Undated bar={bar} count={s.without_effective_date} />
           </Section>
         </>
       )}
     </div>
+  );
+}
+
+/** The submissions that match but have no effective date, so are in no period: counted,
+ * and opened in the queue, never left out quietly. They match every filter but the dates
+ * (a date range cannot hold them), so the link drops the bar's dates as the count does. */
+function Undated({ bar, count }: { bar: PortfolioQuery; count: number }) {
+  if (count <= 0) return null;
+  return (
+    <p className="text-xs text-faint">
+      <CountLink bar={bar} queue={{ effective_from: "", effective_to: "", cut: "dated:none" }} count={count} label="no effective date" className="text-xs" /> more
+      match the filters but have no effective date, so are in no period.
+    </p>
   );
 }
