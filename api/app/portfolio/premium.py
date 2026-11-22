@@ -32,7 +32,7 @@ from app.enums import Line, OutcomeKind
 from app.models import Outcome, OutcomeLinePremium, Submission
 from app.portfolio import filters
 from app.portfolio.book import Entry, read
-from app.portfolio.exposure import Held, Key, combined, encode, held_all, measure_label
+from app.portfolio.exposure import Held, Key, combined, encode, held_all, measure_label, share
 from app.portfolio.schemas import Count, PerUnitOut, PremiumBookOut, PremiumRowOut
 from app.rules.values import LINE_LABELS
 
@@ -80,16 +80,16 @@ def reported(
     coverage: dict[uuid.UUID, dict[str, object] | None] = dict(
         db.execute(
             select(Submission.id, Submission.requested_coverage).where(
-                Submission.id.in_(list(by_id))
+                Submission.organisation_id == organisation_id, Submission.id.in_(list(by_id))
             )
-        )
-        .tuples()
-        .all()
+        ).all()
     )
     out: list[Reported] = []
     seen: set[uuid.UUID] = set()
-    for o in sorted(outcomes, key=lambda o: (o.occurred_on, str(o.id))):
-        if o.submission_id in seen:  # one outcome of the kind per submission: the first
+    # One outcome of the kind per submission: the latest, as a quote made again replaces
+    # the first.
+    for o in sorted(outcomes, key=lambda o: (o.occurred_on, str(o.id)), reverse=True):
+        if o.submission_id in seen:
             continue
         seen.add(o.submission_id)
         e = by_id[o.submission_id]
@@ -156,8 +156,8 @@ def per_unit_members(db: Session, organisation_id: uuid.UUID, args: list[str]) -
     if len(args) != 4:
         raise BadCut("perunit needs of, line, measure and unit")
     of, line, measure, unit = (unquote(a) for a in args)
-    if of not in _KIND:
-        raise BadCut("perunit: of is bound or quoted")
+    if of not in _KIND or line not in LINE_LABELS:
+        raise BadCut("perunit: of is bound or quoted, then a line")
     entries = read(db, organisation_id, filters.PortfolioFilters())
     helds = held_all(db, organisation_id, entries)
     return {
@@ -167,12 +167,6 @@ def per_unit_members(db: Session, organisation_id: uuid.UUID, args: list[str]) -
         and r.premium is not None
         and _measure_of(helds.get(r.submission_id), (line, measure, unit)) is not None
     }
-
-
-def _share(part: Decimal | None, whole: Decimal | None) -> Decimal | None:
-    if part is None or not whole:
-        return None
-    return (part / whole).quantize(Decimal("0.0001"))
 
 
 def premium_book(
@@ -228,8 +222,8 @@ def premium_book(
                     queue={"cut": _cut(of, line_key, by, key, "lacking")},
                 ),
                 premium=premium if given else None,
-                share_of_premium=_share(premium, total) if given else None,
-                share_of_exposure=_share(exposure_parts.get(key), exposure_whole)
+                share_of_premium=share(premium, total) if given else None,
+                share_of_exposure=share(exposure_parts.get(key), exposure_whole)
                 if measure and by != "line"
                 else None,
             )

@@ -28,6 +28,10 @@ import { queueLink } from "./filters";
 import { CountLink, Section, SyntheticNote } from "./parts";
 import { PremiumView } from "./premium";
 
+const INSURED = new Set<string>([
+  "submissions", "bound", "annual_revenue", "annual_payroll", "total_insured_value", "vehicles", "premises",
+]); // prettier-ignore
+
 const PARTS = [
   { value: "", label: "By measure" },
   { value: "premium", label: "Premium as reported" },
@@ -51,7 +55,11 @@ export function ExposuresView({
   bar: PortfolioQuery;
   url: ReturnType<typeof useUrlState>;
 }) {
-  const part = PARTS.find((p) => p.value === url.get("x"))?.value ?? "";
+  // A view saved before the exposure measures named the insured's measure `measure`, with
+  // no `measure_line`: it still opens on the insured's figures.
+  const saved = url.get("measure");
+  const older = !url.get("x") && !url.get("measure_line") && INSURED.has(saved);
+  const part = older ? "insured" : (PARTS.find((p) => p.value === url.get("x"))?.value ?? "");
   return (
     <div className="space-y-6">
       <nav aria-label="Exposures" className="inline-flex gap-1 rounded-md border p-0.5">
@@ -63,7 +71,7 @@ export function ExposuresView({
             onClick={() => url.update({ x: p.value })}
             className={
               p.value === part
-                ? "rounded-sm bg-accent px-3 py-1 text-foreground"
+                ? "rounded-sm bg-accent px-3 py-1 font-semibold text-foreground"
                 : "rounded-sm px-3 py-1 text-muted-foreground hover:text-foreground"
             }
           >
@@ -90,7 +98,9 @@ function InsuredFigures({
   url: ReturnType<typeof useUrlState>;
 }) {
   // Its own key: "measure" is the exposure measure's (exposure-book.tsx).
-  const measure = (url.get("insured_measure") || "submissions") as ExposureMeasure;
+  const measure = (url.get("insured_measure") ||
+    (INSURED.has(url.get("measure")) && !url.get("measure_line") ? url.get("measure") : "") ||
+    "submissions") as ExposureMeasure;
   const exposures = useQuery({
     queryKey: ["portfolio", "exposures", bar, measure],
     queryFn: () => api.portfolioExposures(bar, measure),

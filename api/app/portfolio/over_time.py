@@ -26,6 +26,9 @@ from app.portfolio.schemas import Count, OverTimeOut, Queue, SeriesPoint
 from app.portfolio.views import without_effective_date
 
 By = Literal["month", "quarter"]
+# Past this many periods (a date typed decades out) only the periods with submissions are
+# points: the gaps between are not drawn.
+MOST_PERIODS = 120
 _MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 
@@ -41,6 +44,8 @@ def period_of(day: date, by: By) -> tuple[str, date, date]:
         key = f"{day.year}-Q{quarter + 1}"
         months = 3
     after = first.month - 1 + months
+    if first.year + after // 12 > date.max.year:
+        return key, first, date.max
     following = date(first.year + after // 12, after % 12 + 1, 1)
     return key, first, date.fromordinal(following.toordinal() - 1)
 
@@ -57,6 +62,8 @@ def periods(start: date, end: date, by: By) -> Iterator[tuple[str, date, date]]:
     key, first, last = period_of(start, by)
     while first <= end:
         yield key, first, last
+        if last >= date.max:
+            return
         key, first, last = period_of(date.fromordinal(last.toordinal() + 1), by)
 
 
@@ -88,7 +95,14 @@ def over_time(
         days = [e.effective_date for e in dated if e.effective_date]
         start = max(f.effective_from, min(days)) if f.effective_from else min(days)
         end = min(f.effective_to, max(days)) if f.effective_to else max(days)
-        for key, first, last in periods(start, end, by):
+        spans = []
+        for span in periods(start, end, by):
+            spans.append(span)
+            if len(spans) > MOST_PERIODS:
+                # Too many to draw every one: only those with submissions.
+                spans = sorted({period_of(d, by) for d in days if start <= d <= end})
+                break
+        for key, first, last in spans:
             members = grouped.get(key, [])
             queue = within(f, first, last)
             triaged = [e for e in members if e.tier is not None]

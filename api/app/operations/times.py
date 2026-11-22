@@ -3,7 +3,7 @@
 For each submission, the first time of each milestone: received (the submission's own
 received time), extracted, cleared, triaged, in review, completed (handed off ready for
 rating), quoted, and closed (bound, lost, withdrawn, declined or blocked). From received
-to each, the working time:
+to each, the days it took:
 
 - **Weekends are shown as they fall**: days are calendar days, with no business-day
   arithmetic.
@@ -104,18 +104,22 @@ class Timing:
         return Decimal(seconds) / _DAY
 
     def days(self, start: str, end: str) -> Decimal | None:
-        """Working days from `start` to `end`, waiting taken out; None when unknown."""
+        """Calendar days from `start` to `end`, waiting on the broker taken out; None when
+        either time is unknown, or the end is recorded before the start (a time that
+        cannot be right is unknown, never nought)."""
         a, b = self.times.get(start), self.times.get(end)
-        if a is None or b is None:
+        if a is None or b is None or b < a:
             return None
         elapsed = Decimal((b - a).total_seconds()) / _DAY - self.waited(a, b)
         return max(Decimal(0), elapsed)
 
     def state(self, milestone: str) -> str:
-        """known, unknown (reached, with no time), or not reached."""
-        if milestone in self.times:
+        """known (a time from received), unknown (reached, with no usable time), or not
+        reached."""
+        if self.days("received", milestone) is not None:
             return "known"
-        return "unknown" if milestone in self.reached else "not reached"
+        reached = milestone in self.reached or milestone in self.times
+        return "unknown" if reached else "not reached"
 
 
 def timings(
@@ -319,13 +323,13 @@ def _groups(
                 queue = {"broker_id": broker, "cut": "office:none"}
             else:
                 label = f"{offices.get(office, office)} ({names.get(broker, broker)})"
-                queue = {"office_id": office}
+                queue = {"broker_id": broker, "office_id": office}
         elif by == "underwriter":
             label = "Unassigned" if key == "unassigned" else names.get(key, key)
             queue = {"unassigned": "true"} if key == "unassigned" else {"underwriter_id": key}
         else:
             if key == "unknown":
-                label, queue = "No effective date", {}
+                label, queue = "No effective date", {"cut": "dated:none"}
             else:
                 _, first, last = period_of(
                     next(e.effective_date for e in members if e.effective_date), "month"
@@ -389,7 +393,7 @@ def _in(t: Timing, args: list[str]) -> bool:
     if args == ["waited"]:
         return _waited_total(t) > 0
     if len(args) == 1:
-        return args[0] in t.times
+        return t.state(args[0]) == "known"
     if len(args) == 2 and args[1] == "unknown":
         return t.state(args[0]) == "unknown"
     start, end = args[0], args[1]

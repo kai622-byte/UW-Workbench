@@ -68,8 +68,11 @@ def parse(text: str | None) -> list[Decimal] | None:
     if not text:
         return None
     try:
-        cuts = sorted({Decimal(part) for part in text.split(",") if part.strip()})
-    except ArithmeticError as error:
+        given = [Decimal(part) for part in text.split(",") if part.strip()]
+        if any(not c.is_finite() for c in given):
+            raise BadBands("cuts are numbers, not NaN or infinity")
+        cuts = sorted(set(given))
+    except (ArithmeticError, TypeError, ValueError) as error:
         raise BadBands(f"not a number in {text!r}") from error
     if not cuts or any(not c.is_finite() or c < 0 for c in cuts) or len(cuts) > 20:
         raise BadBands("cuts are up to twenty numbers, none below zero")
@@ -117,6 +120,8 @@ def members(db: Session, organisation_id: uuid.UUID, args: list[str]) -> set[uui
         high = Decimal(high_text) if high_text else None
     except ArithmeticError as error:
         raise BadCut("band limits are numbers") from error
+    if any(v is not None and not v.is_finite() for v in (low, high)):
+        raise BadCut("band limits are finite numbers")
     return {sid for sid, h in helds.items() if _in_band(h, key, low, high)}
 
 

@@ -23,7 +23,7 @@ Filters = Annotated[PortfolioFilters, Depends()]
 
 @router.get("")
 def operations(db: DbSession, user: Reader, f: Filters, by: By = "line") -> OperationsOut:
-    """For the submissions the filters select: the working days from received to each
+    """For the submissions the filters select: the days from received to each
     milestone (median and the middle half), waiting on the broker apart, how many each
     figure rests on and how many are unknown; by `by`. Changes nothing."""
     return times.operations(db, user.organisation_id, f, by)

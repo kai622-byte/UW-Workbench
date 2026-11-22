@@ -4,10 +4,12 @@ indicated figures; every count opens exactly its submissions."""
 
 from __future__ import annotations
 
+import sys
 from collections import defaultdict
 from collections.abc import Callable
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -17,6 +19,10 @@ from app.portfolio import bands, premium
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+
+# The constructed book is test_portfolio's; under --import-mode=importlib the tests folder
+# is not on the path, so it is put there to import it by the name mypy knows it by.
+sys.path.insert(0, str(Path(__file__).parent))
 from test_portfolio import Book, _queue_total
 from test_portfolio import book as book
 
@@ -50,6 +56,7 @@ def test_no_view_adds_unlike_measures_and_every_cut_has_its_unknown(
             continue
         unit = f"{e.class_code or ''}|{e.unit_label or ''}" if e.measure == "each" else ""
         held[(str(e.line), str(e.measure), unit)] += e.amount
+    compared = 0
     for option in first["options"]:
         answer = _get(
             client, manager, "exposure",
@@ -62,6 +69,7 @@ def test_no_view_adds_unlike_measures_and_every_cut_has_its_unknown(
         if key in held:
             # The total is this measure of this line and nothing else: the rows' own sum.
             assert known == held[key], key
+            compared += 1
         for chart in m["charts"]:
             parts = chart["parts"]
             assert parts[-1]["key"] == "unknown", (key, chart["dim"])
@@ -73,7 +81,8 @@ def test_no_view_adds_unlike_measures_and_every_cut_has_its_unknown(
                 key,
                 chart["dim"],
             )
-            assert m["kind"] in ("money", "count", "area", "distance")
+        assert m["kind"] in ("money", "count", "area", "distance")
+    assert compared > 0, "no measure was checked against its rows"
 
 
 def test_every_exposure_count_opens_exactly_its_submissions(
@@ -237,3 +246,52 @@ def test_every_premium_count_opens_exactly_its_submissions(
                         assert _queue_total(client, manager, {}, count["queue"]) == count["count"]
                         checked += 1
     assert checked > 4
+
+
+def test_premium_for_a_unit_rests_on_outcomes_with_both(db: Session, book: Book) -> None:
+    both = book.add(stage=Stage.BOUND)
+    db.add(
+        Exposure(
+            organisation_id=both.organisation_id,
+            submission_id=both.id,
+            line=Line.GENERAL_LIABILITY,
+            measure="sales",
+            state="TX",
+            amount=Decimal("2000000"),
+        )
+    )
+    _outcome(db, both, OutcomeKind.QUOTED, None)
+    bound = _outcome(db, both, OutcomeKind.BOUND, None)
+    db.add(
+        OutcomeLinePremium(
+            organisation_id=both.organisation_id,
+            outcome_id=bound.id,
+            line=Line.GENERAL_LIABILITY,
+            premium=Decimal("10000"),
+            source=OutcomeSource.IMPORT,
+        )
+    )
+    no_measure = book.add(stage=Stage.BOUND)  # its premium is reported, its sales are not
+    _outcome(db, no_measure, OutcomeKind.QUOTED, None)
+    other = _outcome(db, no_measure, OutcomeKind.BOUND, None)
+    db.add(
+        OutcomeLinePremium(
+            organisation_id=both.organisation_id,
+            outcome_id=other.id,
+            line=Line.GENERAL_LIABILITY,
+            premium=Decimal("5000"),
+            source=OutcomeSource.IMPORT,
+        )
+    )
+    db.flush()
+    db.expire_all()
+    key = ("general_liability", "sales", "")
+    out = premium.premium_book(
+        db, book.org, book.filters, of="bound", by="state", line=None, measure=key
+    )
+    assert out.per_unit is not None
+    assert out.per_unit.per_unit == Decimal("0.005000")
+    assert (out.per_unit.rests_on.count, out.per_unit.left_out) == (1, 1)
+    assert out.rows[0].share_of_exposure is not None
+    members = premium.per_unit_members(db, book.org, ["bound", *key])
+    assert both.id in members and no_measure.id not in members

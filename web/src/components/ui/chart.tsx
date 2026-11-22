@@ -329,8 +329,8 @@ const PAD_B = 28;
 
 /**
  * One series over time: a line in the first series colour through points that each open
- * what they count. A point with no value breaks the line and is marked on the axis, so a
- * period with nothing to divide by is never read as zero. The grid has three lines; the
+ * what they count. A point with no value breaks the line and draws nothing, so a period
+ * with nothing to divide by is never read as zero. The grid has three lines; the
  * axis labels are in the label ink.
  */
 export function LineChart({
@@ -338,7 +338,6 @@ export function LineChart({
   points,
   max,
   format,
-  slot = 1,
 }: {
   label: string;
   points: LinePoint[];
@@ -346,7 +345,6 @@ export function LineChart({
   max?: number;
   /** How a grid value is written ("50%"). */
   format: (value: number) => string;
-  slot?: ChartSlot;
 }) {
   const top = max ?? Math.max(1, ...points.map((p) => p.value ?? 0));
   const width = LINE_W - PAD_L - PAD_R;
@@ -364,10 +362,10 @@ export function LineChart({
     } else run.push(`${run.length ? "L" : "M"}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`);
   });
   if (run.length) runs.push(run.join(" "));
-  // Label every point when few, else about eight along the axis.
+  // Label every point when few, else about six along the axis.
   const every = Math.max(1, Math.ceil(points.length / 6));
-  const stroke = { 1: "stroke-chart-series-1", 2: "stroke-chart-series-2", 3: "stroke-chart-series-3", 4: "stroke-chart-series-4" }[slot];
-  const dot = { 1: "fill-chart-series-1", 2: "fill-chart-series-2", 3: "fill-chart-series-3", 4: "fill-chart-series-4" }[slot];
+  const stroke = "stroke-chart-series-1";
+  const dot = "fill-chart-series-1";
   return (
     <figure aria-label={label} className="space-y-1">
       <svg viewBox={`0 0 ${LINE_W} ${LINE_H}`} className="h-auto w-full" role="group" aria-label={label}>
@@ -391,9 +389,9 @@ export function LineChart({
               </text>
             )}
             {p.value === null ? (
-              <text x={x(i)} y={PAD_T + height - 4} textAnchor="middle" fontSize={12} className="fill-chart-label">
-                <title>{`${p.label}: ${p.display}`}</title>–
-              </text>
+              // Nothing drawn, not even a mark on the zero line: a gap, which the table
+              // beside the chart names in words.
+              <title>{`${p.label}: ${p.display}`}</title>
             ) : p.href ? (
               <Link to={p.href} aria-label={`${p.label}: ${p.display}${p.detail ? `, ${p.detail}` : ""}. Open in the work queue`} className="outline-none [&:focus-visible>circle]:stroke-ring [&:focus-visible>circle]:stroke-2">
                 <circle cx={x(i)} cy={y(p.value)} r={4.5} className={dot}>

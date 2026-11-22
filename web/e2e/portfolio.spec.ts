@@ -7,7 +7,7 @@ import { signIn } from "./helpers";
  * bar, one count followed through to the work queue, and a target set by the CUO.
  */
 
-test("the five views, and a count followed through to the queue", async ({ page }) => {
+test("the views, and a count followed through to the queue", async ({ page }) => {
   await signIn(page, "Silas Thorvaldsen");
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Portfolio" }).click();
   await expect(page.getByRole("heading", { name: "Portfolio", level: 1 })).toBeVisible();

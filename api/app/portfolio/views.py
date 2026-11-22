@@ -733,7 +733,8 @@ def offices(
             queue: Queue = {"broker_id": str(broker_id), "cut": "office:none"}
             name = "No office known"
         else:
-            queue = {"office_id": str(office.id)}
+            # The broker as well: the row groups by both, so it opens by both.
+            queue = {"broker_id": str(broker_id), "office_id": str(office.id)}
             name = office.name
         rows.append(_producer_row(office_id, name, summary, members, queue))
     return _page(

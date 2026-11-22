@@ -4,8 +4,10 @@ exactly its submissions in the work queue."""
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable
 from datetime import date, timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -14,6 +16,10 @@ from app.portfolio import over_time, views
 from app.portfolio.book import read
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
+
+# The constructed book is test_portfolio's; under --import-mode=importlib the tests folder
+# is not on the path, so it is put there to import it by the name mypy knows it by.
+sys.path.insert(0, str(Path(__file__).parent))
 from test_portfolio import TODAY, Book, _queue_total
 from test_portfolio import book as book
 
@@ -66,6 +72,14 @@ def test_a_quarter_across_a_years_end() -> None:
     ]
     assert over_time.label_of("2027-Q1") == "Q1 2027"
     assert over_time.label_of("2026-02") == "Feb 2026"
+
+
+def test_a_date_typed_far_ahead_does_not_flood_or_break_over_time(db: Session, book: Book) -> None:
+    book.add(effective=date(2026, 3, 1))
+    book.add(effective=date(9999, 12, 15))  # a slip of the keyboard
+    out = over_time.over_time(db, book.org, book.filters, "month")
+    assert [p.key for p in out.points] == ["2026-03", "9999-12"]
+    assert sum(p.submissions.count for p in out.points) == 2
 
 
 def test_over_time_keeps_empty_months_and_counts_by_effective_date(db: Session, book: Book) -> None:
@@ -198,6 +212,13 @@ def test_a_view_by_named_underwriter_is_refused_without_the_portfolio(
 
 def test_a_bad_cut_is_refused_not_an_empty_queue(client: TestClient, sign_in: SignIn) -> None:
     headers = sign_in("constance")
-    for cut in ("nonsense", "outcomes:", "outcomes:priced", "office:somewhere"):
+    bad = (
+        "nonsense", "outcomes:", "outcomes:priced", "office:somewhere", "dated:soon",
+        "x:a:b", "x:nowhere:sales::state:TX", "x:general_liability:sales::colour:red",
+        "held:nonsense:none", "band:a:b:c:d", "band:general_liability:sales::NaN:",
+        "premium:priced:::k:all", "perunit:priced:a:b:c", "perunit:bound:nowhere:sales:",
+        "ops:nowhere", "ops:quoted:cleared:extracted", "a;b;c;d;e",
+    )  # fmt: skip
+    for cut in bad:
         response = client.get("/api/submissions", headers=headers, params={"cut": cut})
         assert response.status_code == 422, cut

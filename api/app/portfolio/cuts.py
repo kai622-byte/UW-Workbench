@@ -12,6 +12,7 @@ Families:
 - `outcomes:indicated+quoted`: it has an outcome of every kind named (quoted as the
   funnel counts it: a quoted or a bound outcome).
 - `office:none`: neither the submission nor its producer names an office.
+- `dated:none`: the submission has no effective date (it is in no month).
 - `held:<line>:none`: it requests the line and holds nothing that measures it.
 - `x:...`, `band:...`: an exposure part or a size band (`app.portfolio.exposure`,
   `app.portfolio.bands`).
@@ -20,7 +21,8 @@ Families:
 - `ops:...`: a milestone's time known or unknown (`app.operations`).
 
 Several cuts joined with `;` are all of them (a row that is itself a cut, such as the
-offices not known, narrowed again by a count of its own).
+offices not known, narrowed again by a count of its own); at most `MOST` distinct parts,
+so a crafted address cannot make one request read the book many times over.
 """
 
 from __future__ import annotations
@@ -36,6 +38,8 @@ from app.enums import OutcomeKind
 from app.models import Submission
 
 Members = Callable[[Session, uuid.UUID, list[str]], set[uuid.UUID]]
+# A view joins at most two; a little room beyond that, and no more.
+MOST = 4
 
 
 class BadCut(ValueError):
@@ -72,6 +76,12 @@ def _office(args: list[str]) -> ColumnElement[bool]:
     return office_of_submission().is_(None)
 
 
+def _dated(args: list[str]) -> ColumnElement[bool]:
+    if args != ["none"]:
+        raise BadCut("dated takes only none")
+    return Submission.effective_date.is_(None)
+
+
 def _python_families() -> dict[str, Members]:
     # Imported here: these modules import the views, which import the filters.
     from app.operations import times
@@ -91,7 +101,10 @@ def condition(db: Session, organisation_id: uuid.UUID, cut: str) -> ColumnElemen
     """The work queue's condition for `cut`. A cut that does not parse answers 422, never
     an empty queue that would look like a true count of nothing."""
     if ";" in cut:
-        return and_(*(condition(db, organisation_id, part) for part in cut.split(";")))
+        parts = list(dict.fromkeys(p for p in cut.split(";") if p))
+        if len(parts) > MOST:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"cut: at most {MOST} parts")
+        return and_(*(condition(db, organisation_id, part) for part in parts))
     family, _, rest = cut.partition(":")
     args = rest.split(":") if rest else []
     try:
@@ -99,6 +112,8 @@ def condition(db: Session, organisation_id: uuid.UUID, cut: str) -> ColumnElemen
             return _outcomes(args)
         if family == "office":
             return _office(args)
+        if family == "dated":
+            return _dated(args)
         members = _python_families().get(family)
         if members is None:
             raise BadCut(f"no such cut: {family}")

@@ -7,11 +7,8 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from app.portfolio.schemas import Count, IndicationsOut, Queue, RatioOut
+from app.portfolio.schemas import Count, IndicationsOut, RatioOut
 
-Milestone = Literal[
-    "received", "extracted", "cleared", "triaged", "in_review", "completed", "quoted", "closed"
-]  # fmt: skip
 By = Literal["line", "industry_type", "tier", "broker", "office", "underwriter", "month"]
 
 
@@ -37,7 +34,8 @@ class OperationsRow(BaseModel):
     key: str
     label: str
     submissions: Count
-    # From received to each milestone after it, in working days (waiting taken out).
+    # From received to each milestone after it, in calendar days, waiting on the broker
+    # taken out.
     times: dict[str, SpreadOut]
     waiting: WaitingOut
     quoted: Count
@@ -65,4 +63,4 @@ class OperationsOut(BaseModel):
     synthetic: int
 
 
-__all__ = ["By", "Milestone", "OperationsOut", "OperationsRow", "Queue", "SpreadOut", "StepOut"]
+__all__ = ["By", "OperationsOut", "OperationsRow", "SpreadOut", "StepOut"]

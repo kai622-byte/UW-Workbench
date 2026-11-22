@@ -91,7 +91,8 @@ DIMENSIONS: dict[str, str] = {
     "protection": "By protection class",
     "year_built": "By year built",
 }
-# The parts of a by-postcode or by-county chart shown before the rest are folded into one.
+# The parts of a by-postcode, by-county or by-class chart shown before the rest are left out
+# of the chart (and counted under it).
 _LONG = {"postcode": 15, "county": 15, "class": 20}
 
 
@@ -296,13 +297,18 @@ def held(db: Session, submission: Submission, entry: Entry) -> Held:
 
 
 def _holding() -> ColumnElement[bool]:
-    """Submissions with anything that measures exposure: exposure rows, vehicle groups or
-    premises (so the history, which holds none, is not read one by one)."""
-    sub = Submission.id
+    """Submissions with anything that measures exposure and that no person removed:
+    exposure rows, vehicle groups or premises (so the rest are not read one by one)."""
+    sub, org = Submission.id, Submission.organisation_id
     return or_(
-        exists(select(Exposure.id).where(Exposure.submission_id == sub)),
-        exists(select(VehicleGroup.id).where(VehicleGroup.submission_id == sub)),
-        exists(select(Location.id).where(Location.submission_id == sub)),
+        *(
+            exists(
+                select(t.id).where(
+                    t.organisation_id == org, t.submission_id == sub, t.removed_at.is_(None)
+                )
+            )
+            for t in (Exposure, VehicleGroup, Location)
+        )
     )
 
 
@@ -358,6 +364,10 @@ def members(db: Session, organisation_id: uuid.UUID, args: list[str]) -> set[uui
     if len(args) != 5:
         raise BadCut("x needs line, measure, unit, cut and part")
     line, measure, unit, dim, part = (unquote(a) for a in args)
+    if line not in LINE_LABELS or not (
+        dim in DIMENSIONS or dim == "all" or dim.startswith("grade:")
+    ):
+        raise BadCut("x: an unknown line or cut")
     entries = read(db, organisation_id, filters.PortfolioFilters())
     return {
         sid
@@ -394,12 +404,15 @@ def _chart(dim: str, key: Key, helds: dict[uuid.UUID, Held], whole: AmountOut) -
             label=label,
             amount=(amount := combined(amounts)),
             risks=len(sids),
-            share=_share(amount.known, whole.known),
+            share=share(amount.known, whole.known),
             cut=part_cut(key, dim, part),
         )
         for part, (label, amounts, sids) in grouped.items()
     ]
-    if dim.startswith("grade:"):
+    if dim in ("quarter", "year_built"):
+        # Time reads in its own order, oldest first.
+        parts.sort(key=lambda p: (p.key == UNKNOWN, p.key))
+    elif dim.startswith("grade:"):
         # Grades in their own order, lowest first, as the Hazard and crime grades topic.
         order = ["very_low", "low", "moderate", "high", "very_high"]
         parts.sort(key=lambda p: (p.key == UNKNOWN, order.index(p.key) if p.key in order else 9))
@@ -426,7 +439,8 @@ def _chart(dim: str, key: Key, helds: dict[uuid.UUID, Held], whole: AmountOut) -
     return ChartBookOut(dim=dim, title=title, parts=parts, folded=folded)
 
 
-def _share(part: Decimal | None, whole: Decimal | None) -> Decimal | None:
+def share(part: Decimal | None, whole: Decimal | None) -> Decimal | None:
+    """`part` of `whole`, or None when either is unknown or the whole is nought."""
     if part is None or not whole:
         return None
     return (part / whole).quantize(Decimal("0.0001"))

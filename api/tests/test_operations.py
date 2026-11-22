@@ -4,9 +4,11 @@ counted as unknown and never as zero; every figure opens its submissions."""
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 from app.enums import EventActor, EventKind, OutcomeKind, Stage
@@ -14,6 +16,10 @@ from app.models import Event, Submission
 from app.operations import times
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
+
+# The constructed book is test_portfolio's; under --import-mode=importlib the tests folder
+# is not on the path, so it is put there to import it by the name mypy knows it by.
+sys.path.insert(0, str(Path(__file__).parent))
 from test_portfolio import Book, _queue_total
 from test_portfolio import book as book
 
@@ -139,3 +145,30 @@ def test_operations_by_named_underwriter_is_for_the_portfolio_roles_only(
     params = {"by": "underwriter", "underwriter_id": someone["id"]}
     assert client.get("/api/operations", headers=manager, params=params).status_code == 200
     assert client.get("/api/operations", headers=sign_in("priya"), params=params).status_code == 403
+
+
+def test_a_wait_still_open_is_taken_out_up_to_now(db: Session, book: Book) -> None:
+    s = book.add(stage=Stage.IN_REVIEW)
+    s.received_at = T0
+    _events(db, s, [(EventKind.WAITING_STARTED, 1, {})])  # no party: the broker
+    out = times.operations(db, book.org, book.filters, "line").whole
+    assert out.waiting.waited.count == 1
+    assert out.waiting.median is not None and out.waiting.median > 0
+
+
+def test_a_time_recorded_before_received_is_unknown_not_nought(db: Session, book: Book) -> None:
+    s = book.add(stage=Stage.BOUND, outcomes=(OutcomeKind.QUOTED, OutcomeKind.BOUND))
+    s.received_at = T0
+    _events(db, s, [(EventKind.QUOTED, -3, {})])  # before it arrived: cannot be right
+    out = times.operations(db, book.org, book.filters, "line").whole.times["quoted"]
+    assert (out.known.count, out.unknown.count) == (0, 1)
+    assert times.members(db, book.org, ["quoted", "unknown"]) >= {s.id}
+
+
+def test_the_month_with_no_effective_date_opens_only_those(db: Session, book: Book) -> None:
+    book.add(effective=None)
+    book.add()
+    rows = times.operations(db, book.org, book.filters, "month").rows
+    undated = [r for r in rows if r.key == "unknown"]
+    assert len(undated) == 1 and undated[0].submissions.count == 1
+    assert undated[0].submissions.queue == {"cut": "dated:none"}

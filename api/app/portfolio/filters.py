@@ -110,7 +110,7 @@ class PortfolioFilters:
     and_state: str | None = None
     lacking: LackingFilter | None = None
     cut: Annotated[
-        str | None, Query(max_length=300, description="A set a portfolio figure opens")
+        str | None, Query(max_length=1000, description="A set a portfolio figure opens")
     ] = None
 
 

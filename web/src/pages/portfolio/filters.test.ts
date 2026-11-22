@@ -15,6 +15,12 @@ describe("queueLink", () => {
     const unassigned = new URL(queueLink({ unassigned: true }), "http://x").searchParams;
     expect(unassigned.get("underwriter")).toBe("unassigned");
   });
+
+  it("opens the office's queue under the queue's own name for it", () => {
+    const office = new URL(queueLink({ office_id: "o1" }, { cut: "x:a" }), "http://x").searchParams;
+    expect(office.get("office")).toBe("o1");
+    expect(office.get("cut")).toBe("x:a");
+  });
 });
 
 describe("periodRange", () => {
@@ -42,9 +48,4 @@ describe("periodRange", () => {
     });
   });
 
-  it("opens the office's queue under the queue's own name for it", () => {
-    const office = new URL(queueLink({ office_id: "o1" }, { cut: "x:a" }), "http://x").searchParams;
-    expect(office.get("office")).toBe("o1");
-    expect(office.get("cut")).toBe("x:a");
-  });
 });

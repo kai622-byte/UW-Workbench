@@ -237,7 +237,7 @@ export function ProducersView({ bar, url }: { bar: PortfolioQuery; url: UrlState
               onClick={() => url.update({ of: choice === "brokers" ? "" : choice, page: "", sort: "", order: "" })}
               className={
                 choice === of
-                  ? "rounded-sm bg-accent px-3 py-1 text-foreground"
+                  ? "rounded-sm bg-accent px-3 py-1 font-semibold text-foreground"
                   : "rounded-sm px-3 py-1 text-muted-foreground hover:text-foreground"
               }
             >
