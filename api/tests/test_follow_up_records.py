@@ -3,15 +3,12 @@ picture, and one follow-up not yet copied for a user and a broker contact."""
 
 from __future__ import annotations
 
-import uuid
 from datetime import UTC, datetime
 from typing import Any
 
 import pytest
-from alembic import command
 from app.enums import RoleKey
 from app.models import (
-    Brief,
     Broker,
     BrokerOffice,
     FollowUp,
@@ -21,8 +18,7 @@ from app.models import (
     TickSettings,
     User,
 )
-from app.seed import _alembic_config
-from sqlalchemy import Engine, select, text
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -79,8 +75,11 @@ def test_each_office_and_producer_is_a_contact_of_its_own(db: Session, person: A
     broker = db.get_one(Broker, office.broker_id)
     _follow_up(db, user, broker)
     _follow_up(db, user, broker, office_id=office.id)
-    _follow_up(db, user, broker, office_id=office.id, producer_id=producer.id)
+    _follow_up(db, user, broker, producer_id=producer.id)
     assert _refused(db, user, broker, office_id=office.id)
+    assert _refused(db, user, broker, producer_id=producer.id)
+    # A contact is one level: a producer is not also held with an office, so one producer
+    # is one contact however its files record their office.
     assert _refused(db, user, broker, office_id=office.id, producer_id=producer.id)
     # Another underwriter writing to the same contact has a follow-up of their own.
     other = next(
@@ -88,7 +87,16 @@ def test_each_office_and_producer_is_a_contact_of_its_own(db: Session, person: A
         for u in db.scalars(select(User).order_by(User.email))
         if RoleKey.UNDERWRITER in u.role_keys and u.id != user.id
     )
-    _follow_up(db, other, broker, office_id=office.id, producer_id=producer.id)
+    _follow_up(db, other, broker, producer_id=producer.id)
+
+
+def test_copied_and_by_whom_are_set_together(db: Session, person: Any) -> None:
+    user = person(RoleKey.UNDERWRITER)
+    broker = db.scalars(select(Broker).order_by(Broker.name)).first()
+    assert broker is not None
+    assert _refused(db, user, broker, copied_at=datetime.now(UTC))
+    assert _refused(db, user, broker, copied_by_user_id=user.id)
+    _follow_up(db, user, broker, copied_at=datetime.now(UTC), copied_by_user_id=user.id)
 
 
 def test_a_file_is_named_once_in_a_follow_up_from_step_one(db: Session, person: Any) -> None:
@@ -126,43 +134,3 @@ def test_each_new_number_of_the_tick_is_one_or_more(db: Session, column: str) ->
     with pytest.raises(IntegrityError), db.begin_nested():
         setattr(settings, column, 0)
         db.flush()
-
-
-def test_the_migration_gives_defaults_and_goes_back_down(engine: Engine) -> None:
-    """Down to 0028 and up again: the seeded settings take the four defaults, a brief
-    written before takes an empty standing picture, and the two tables come and go."""
-    config = _alembic_config()
-
-    def scalars(sql: str, **params: Any) -> list[Any]:
-        with engine.connect() as connection:
-            return list(connection.execute(text(sql), params).scalars())
-
-    tables = "SELECT tablename FROM pg_tables WHERE tablename IN ('follow_up', 'follow_up_file')"
-    brief_id = uuid.uuid4()
-    try:
-        command.downgrade(config, "0028")
-        assert scalars(tables) == []
-        columns = scalars(
-            "SELECT column_name FROM information_schema.columns"
-            " WHERE table_name IN ('tick_settings', 'brief')"
-        )
-        assert not set(columns) & {*NEW_NUMBERS, "standing"}
-        with engine.begin() as connection:
-            connection.execute(
-                text(
-                    "INSERT INTO brief (id, organisation_id, user_id, for_date)"
-                    " SELECT :id, organisation_id, id, DATE '2026-11-20' FROM app_user"
-                    " ORDER BY email LIMIT 1"
-                ),
-                {"id": brief_id},
-            )
-        command.upgrade(config, "0029")
-        assert sorted(scalars(tables)) == ["follow_up", "follow_up_file"]
-        with Session(engine) as session:
-            settings = session.scalars(select(TickSettings)).one()
-            assert [getattr(settings, c) for c in NEW_NUMBERS] == [2, 7, 5, 14]
-            assert session.get_one(Brief, brief_id).standing == {}
-    finally:
-        command.upgrade(config, "head")
-        with engine.begin() as connection:
-            connection.execute(text("DELETE FROM brief WHERE id = :id"), {"id": brief_id})

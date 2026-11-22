@@ -4,9 +4,11 @@
 still or is effective soon, each 1 or more; rows that exist take the defaults. `brief`
 gains `standing`, the picture of the person's open files, empty on every brief written
 before. `follow_up` is one text from one underwriter to one broker contact, and
-`follow_up_file` the files it covers with their step. For a user and a contact at most
-one follow-up is neither copied nor removed: a partial unique index, NULLS NOT DISTINCT
-so that an empty office or producer is read as one value.
+`follow_up_file` the files it covers with their step. A follow-up's contact is one
+level: the broker, with at most one of office and producer. For a user and a contact at
+most one follow-up is neither copied nor removed: a partial unique index, NULLS NOT
+DISTINCT so that an empty office or producer is read as one value. Copied and by whom
+are set together.
 
 Revision ID: 0029
 Revises: 0028
@@ -103,6 +105,13 @@ def upgrade() -> None:
         ),
         sa.ForeignKeyConstraint(
             ["user_id"], ["app_user.id"], name=op.f("fk_follow_up_user_id_app_user")
+        ),
+        sa.CheckConstraint(
+            "office_id IS NULL OR producer_id IS NULL", name=op.f("ck_follow_up_one_contact")
+        ),
+        sa.CheckConstraint(
+            "(copied_at IS NULL) = (copied_by_user_id IS NULL)",
+            name=op.f("ck_follow_up_copied_by_whom"),
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_follow_up")),
     )

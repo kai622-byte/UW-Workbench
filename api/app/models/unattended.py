@@ -129,8 +129,12 @@ class FollowUp(Base, IdMixin, TenantMixin, TimestampMixin):
     naming every file of theirs at that contact with items due (depth contract 15, F7 to
     F10). Rewritten until it is copied, never after. There is no sent time.
 
-    For a user and a contact at most one row is neither copied nor removed (a partial
-    unique index, with an empty office or producer read as one value)."""
+    The contact is one level (F8): the producer, else the office, else the broker alone.
+    A row holds the broker and at most one of office and producer, so one producer is
+    one contact however a file records its office. For a user and a contact at most one
+    row is neither copied nor removed (a partial unique index, with an empty office or
+    producer read as one value). A removed row still counts as a step for the files it
+    keeps."""
 
     __tablename__ = "follow_up"
     __table_args__ = (
@@ -144,11 +148,13 @@ class FollowUp(Base, IdMixin, TenantMixin, TimestampMixin):
             postgresql_where=text("copied_at IS NULL AND removed_at IS NULL"),
             postgresql_nulls_not_distinct=True,
         ),
+        CheckConstraint("office_id IS NULL OR producer_id IS NULL", name="one_contact"),
+        CheckConstraint("(copied_at IS NULL) = (copied_by_user_id IS NULL)", name="copied_by_whom"),
     )
 
     # Whose mail it is.
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("app_user.id"), index=True)
-    # The contact: the producer, else the office, else the broker alone.
+    # The contact: the broker, and the office or the producer when the contact is one.
     broker_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("broker.id"))
     office_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("broker_office.id"))
     producer_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("producer.id"))
