@@ -2,7 +2,8 @@
 
 `enter_value` fills a field that has no value yet: a SIC code the application did not
 give, a line's governing state, an added field's value. `add_record` adds a record by
-hand: a claim, a vehicle group, a policy period a loss run covers. Both write the typed
+hand: a claim, a vehicle group, a policy period a loss run covers, and every row of
+depth contract DP12 (`app.rows`, which also removes and restores them). Both write the typed
 value and its fact together, the fact naming the person; a value that already exists
 is corrected on the review screen instead (`app.intake.review`). Functions only: the
 lanes give them routes (`m2c-triage`, `m2d-risk`).
@@ -29,7 +30,7 @@ class ValueRefused(ValueError):
 
 
 # Records a person may add by hand: the schema group and the model behind it.
-_RECORDS: dict[str, tuple[fields.Group, type[Any], str]] = {
+RECORDS: dict[str, tuple[fields.Group, type[Any], str]] = {
     "claims": (fields.CLAIMS, Loss, "loss"),
     "vehicles": (fields.VEHICLES, VehicleGroup, "vehicle_group"),
     "loss_periods": (fields.LOSS_PERIODS, LossPeriod, "loss_period"),
@@ -101,10 +102,11 @@ def _existing(db: Session, submission: Submission, subject: str, subject_id: uui
     )
 
 
-def _fact(
+def person_fact(
     db: Session, submission: Submission, subject: str, subject_id: uuid.UUID, field: str,
     value: Any, user: User,
 ) -> Fact:  # fmt: skip
+    """The fact for a value a person gave: confirmed, naming them."""
     now = datetime.now(UTC)
     fact = Fact(
         organisation_id=submission.organisation_id,
@@ -166,7 +168,7 @@ def enter_value(db: Session, submission: Submission, path: str, value: Any, user
             submission.lines = sorted([*submission.lines, line], key=order.index)
     else:
         setattr(record, name, typed)
-    fact = _fact(db, submission, subject, record.id, field, typed, user)
+    fact = person_fact(db, submission, subject, record.id, field, typed, user)
     _log(db, submission, user, "fact.entered", f"Entered {parsed.spec.label.lower()}", fact)
     return fact
 
@@ -208,7 +210,7 @@ def _enter_custom(
     else:
         values[key] = fields.to_json(typed)
     submission.custom_values = values
-    fact = _fact(db, submission, "submission", submission.id, field, typed, user)
+    fact = person_fact(db, submission, "submission", submission.id, field, typed, user)
     _log(db, submission, user, "fact.entered", f"Entered {field_def.label.lower()}", fact)
     return fact
 
@@ -216,11 +218,16 @@ def _enter_custom(
 def add_record(
     db: Session, submission: Submission, group: str, values: dict[str, Any], user: User
 ) -> Any:
-    """Add a claim, a vehicle group or a covered policy period by hand, as `user`, with a
-    fact for each value given. Raises `ValueRefused` for anything it cannot take."""
-    if group not in _RECORDS:
+    """Add a claim, a vehicle group, a covered policy period or a row of DP12 by hand, as
+    `user`, with a fact for each value given. Raises `ValueRefused` for anything it cannot
+    take."""
+    if group not in RECORDS:
+        from app import rows  # rows calls back here for the kinds above
+
+        if group in rows.KINDS:
+            return rows.add(db, submission, group, values, user)
         raise ValueRefused(f"Records of that kind are not added by hand: {group}")
-    schema, model, subject = _RECORDS[group]
+    schema, model, subject = RECORDS[group]
     typed: dict[str, Any] = {}
     for name, raw in values.items():
         spec = schema.field(name)
@@ -257,7 +264,7 @@ def add_record(
     db.add(record)
     db.flush()
     for name, value in typed.items():
-        _fact(db, submission, subject, record.id, name, value, user)
+        person_fact(db, submission, subject, record.id, name, value, user)
     activity.record(
         db,
         organisation_id=submission.organisation_id,

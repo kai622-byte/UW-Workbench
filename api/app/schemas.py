@@ -288,6 +288,23 @@ class RemovalOut(Out):
     removed_reason: str | None
 
 
+class RowIn(BaseModel):
+    """A row added by hand (DP12): its values by field name, as in the field schema."""
+
+    values: dict[str, Any]
+
+
+class RowRemoveIn(BaseModel):
+    reason: str
+
+
+class RowOut(RemovalOut):
+    """The row added, removed or restored; the lane's topic reads it back in full."""
+
+    kind: str
+    id: uuid.UUID
+
+
 class ExposureOut(RemovalOut):
     """One measure of one line for the term asked for (exposure research 6.2). An amount
     not given is unknown, never zero."""

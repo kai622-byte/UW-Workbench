@@ -253,6 +253,8 @@ NOT_EVENTS: frozenset[str] = frozenset(
         "portfolio.target_removed",
         "portfolio.target_set",
         "record.added",
+        "record.removed",  # DP12: a correction of the record itself
+        "record.restored",
         "rule.added",
         "rule.decided",
         "rule.edited",
