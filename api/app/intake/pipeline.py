@@ -31,6 +31,7 @@ from app.enums import (
     Stage,
     WaitingEndedBy,
 )
+from app.extraction import fields
 from app.intake import reading, text
 from app.intake.emails import parse_eml
 from app.intake.extraction_runs import (
@@ -280,7 +281,7 @@ def _read(db: Session, email: InboundEmail, attention: list[dict[str, str]]) -> 
         attention.append(_note("model_error", f"Reading the email failed: {exc}"))
         return
 
-    email.reading = result.as_dict()
+    email.reading = fields.json_safe(result.as_dict())
     activity.record(
         db,
         organisation_id=email.organisation_id,
@@ -412,8 +413,16 @@ def _create_submission(
     entry: dict[str, Any],
 ) -> Submission:
     organisation_id = email.organisation_id
-    name = str(entry.get("insured_name") or "").strip() or "Unknown insured"
-    insured = Insured(id=uuid.uuid4(), organisation_id=organisation_id, legal_name=name[:300])
+    given = str(entry.get("insured_name") or "").strip() or "Unknown insured"
+    # The name as its column holds it (depth contract 13); the fact says if it was changed.
+    spec = fields.INSURED.field("legal_name")
+    name = str(fields.json_safe(given))[: spec.max_length if spec else 300].strip()
+    name_flags = (
+        []
+        if name == given
+        else ["The email gave a name that could not be held as given: check it against the email"]
+    )
+    insured = Insured(id=uuid.uuid4(), organisation_id=organisation_id, legal_name=name)
     db.add(insured)
     db.flush()
     valid = {line.value for line in Line}
@@ -484,7 +493,7 @@ def _create_submission(
                 provider_version=version,
                 source_user_id=None if version else read.get("user_id"),
                 confidence=round(float(read.get("confidence", 0.5)), 3) if version else 1,
-                flags=[],
+                flags=name_flags if field == "legal_name" else [],
             )
         )
     activity.record(

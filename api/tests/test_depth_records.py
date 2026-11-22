@@ -360,7 +360,7 @@ def test_a_class_code_not_in_the_table_is_a_finding_and_kept(db: Session) -> Non
         line=Line.GENERAL_LIABILITY,
         name="Test classes",
         source=ClassTableSource.OWN,
-        states=["ZZ"],
+        states=["AK"],
         filename="test",
         sha256="0" * 64,
         row_count=1,
@@ -383,10 +383,10 @@ def test_a_class_code_not_in_the_table_is_a_finding_and_kept(db: Session) -> Non
         submission,
         [
             ("exposures[0].class_code", "GL-9001"),
-            ("exposures[0].state", "ZZ"),
+            ("exposures[0].state", "AK"),
             ("exposures[0].measure", "payroll"),
             ("exposures[1].class_code", "GL-9999"),
-            ("exposures[1].state", "ZZ"),
+            ("exposures[1].state", "AK"),
             ("exposures[1].measure", "sales"),
         ],
     )

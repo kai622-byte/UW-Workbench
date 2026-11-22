@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import dataclasses
 import hashlib
 import logging
 import uuid
@@ -316,7 +317,9 @@ def _land(
         return
 
     # 2. The insured: without a name there is nothing to open a submission for.
-    name_spec = fields.INSURED.field("legal_name")
+    # Read as text, whatever its length: a name longer than the column still opens the
+    # submission (cut to fit there), and the checks say its fact could not be held.
+    name_spec = dataclasses.replace(fields.INSURED.field("legal_name"), max_length=None)  # type: ignore[type-var]
     try:
         raw_name = _value(payload, "insured.legal_name")
         name = str(fields.coerce(name_spec, raw_name)).strip() if raw_name is not None else ""  # type: ignore[arg-type]

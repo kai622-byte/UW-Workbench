@@ -106,8 +106,11 @@ def person_fact(
     db: Session, submission: Submission, subject: str, subject_id: uuid.UUID, field: str,
     value: Any, user: User,
 ) -> Fact:  # fmt: skip
-    """The fact for a value a person gave: confirmed, naming them."""
+    """The fact for a value a person gave: confirmed, naming them. A value that is allowed
+    but worth a look (a negative loss amount) is flagged, as a reader's would be."""
     now = datetime.now(UTC)
+    found = fields.spec_for_fact(subject, field)
+    flags = fields.doubts(found[1], value) if found else []
     fact = Fact(
         organisation_id=submission.organisation_id,
         submission_id=submission.id,
@@ -121,7 +124,7 @@ def person_fact(
         status=FactStatus.CONFIRMED,
         reviewed_by_user_id=user.id,
         reviewed_at=now,
-        flags=[],
+        flags=flags,
     )
     db.add(fact)
     return fact
@@ -140,7 +143,7 @@ def enter_value(db: Session, submission: Submission, path: str, value: Any, user
     if parsed.group.repeated:
         raise ValueRefused(f"{parsed.group.label} is a list: add a record instead")
     try:
-        typed = fields.coerce(parsed.spec, value)
+        typed = fields.entered(parsed.spec, value)
     except ValueError as exc:
         raise ValueRefused(f"Not a valid {parsed.spec.label.lower()}: {exc}") from exc
     group, name = parsed.group, parsed.spec.name
@@ -196,7 +199,7 @@ def _enter_custom(
         choices=tuple(field_def.choices or ()),
     )  # fmt: skip
     try:
-        typed = fields.coerce(spec, value)
+        typed = fields.entered(spec, value)
     except ValueError as exc:
         raise ValueRefused(f"Not a valid {field_def.label.lower()}: {exc}") from exc
     field = f"custom.{line.value}.{key}" if line else f"custom.{key}"
@@ -236,7 +239,7 @@ def add_record(
         if raw is None or raw == "":
             continue  # left out: missing, not zero
         try:
-            typed[name] = fields.coerce(spec, raw)
+            typed[name] = fields.entered(spec, raw)
         except ValueError as exc:
             raise ValueRefused(f"Not a valid {spec.label.lower()}: {exc}") from exc
     required = {
@@ -247,11 +250,12 @@ def add_record(
     missing = [schema.field(n).label.lower() for n in required if n not in typed]  # type: ignore[union-attr]
     if missing:
         raise ValueRefused(f"{schema.label} needs {' and '.join(missing)}")
-    if group == "vehicles":
-        if typed.get("truck_size") and typed["vehicle_type"] != "trucks_tractors_trailers":
-            raise ValueRefused("Only trucks, tractors and trailers have a truck size")
-        if typed["count"] < 1:
-            raise ValueRefused("The number of vehicles must be at least one")
+    if (
+        group == "vehicles"
+        and typed.get("truck_size")
+        and typed["vehicle_type"] != "trucks_tractors_trailers"
+    ):
+        raise ValueRefused("Only trucks, tractors and trailers have a truck size")
 
     record = model(
         id=uuid.uuid4(),

@@ -267,6 +267,16 @@ def override(
     fact.override_reason = reason.strip()
     fact.reviewed_by_user_id = user.id
     fact.reviewed_at = datetime.now(UTC)
+    # A correction is in range (`fields.entered`): a reader's out-of-range flag goes. A
+    # negative loss amount stays flagged after a correction; a corrected one is not.
+    found = fields.spec_for_fact(fact.subject_type, fact.field)
+    if found is not None:
+        kept = [
+            f
+            for f in fact.flags or []
+            if not fields.is_out_of_range_flag(f) and f != fields.negative_flag(found[1])
+        ]
+        fact.flags = kept + fields.doubts(found[1], typed)
     _set_typed_value(db, fact, submission, typed)
     activity.record(
         db,
