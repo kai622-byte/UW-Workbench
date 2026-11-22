@@ -8,6 +8,10 @@
 - **Deciding** (moving on, declining, withdrawing, dropping a line, the endorsements and
   the hand-off) is open only to the underwriter it is assigned to, or to a person who
   can assign it.
+- **After the hand-off** (the owner, 22 November 2026): recording an outcome and drafting
+  the indication follow the same rule for a person whose role decides hand-offs. A role
+  that records outcomes without deciding hand-offs (one that supports the underwriters)
+  records them on any file, as before.
 
 Both are refusals on an action (`Action.refuse`), so the screen and the endpoint read
 the same answer from `allowed_actions`. The words name no role (AGENTS.md, API).
@@ -81,3 +85,12 @@ def assigned_to_you(submission: Submission, user: User) -> str | None:
     if submission.assigned_underwriter_id is None:
         return UNASSIGNED
     return NOT_ASSIGNED
+
+
+def after_hand_off(submission: Submission, user: User) -> str | None:
+    """Why this person may not record an outcome or draft the indication, or None. A
+    person whose role decides hand-offs needs the submission to be theirs (or to be able
+    to assign it); a supporting role that records outcomes does not."""
+    if not has_permission(user.role_keys, Permission.HANDOFF_DECIDE):
+        return None
+    return assigned_to_you(submission, user)

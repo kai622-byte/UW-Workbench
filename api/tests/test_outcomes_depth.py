@@ -46,6 +46,10 @@ def _today(db: Session, submission: Submission) -> date:
 
 
 def _hand_off(db: Session, submission: Submission, underwriter: User) -> Submission:
+    """Hand it off as its underwriter, Priya, whose file it is (depth contract section 11)."""
+    priya = db.scalar(select(User).where(User.email.startswith("priya.")))
+    assert priya is not None
+    submission.assigned_underwriter_id = priya.id
     endorsements.recommend_on_review(db, submission)
     actions.hand_off(db, submission, underwriter)
     db.flush()
@@ -813,3 +817,47 @@ def test_bound_after_an_indication_still_brings_its_quote(
     assert _record(client, headers, ready, kind="bound", premium="6").status_code == 200
     kinds = [o.kind for o in outcomes.of(db, ready)]
     assert kinds == [OutcomeKind.INDICATED, OutcomeKind.QUOTED, OutcomeKind.BOUND]
+
+
+# -- whose file it is (the owner, 22 November 2026) ----------------------------------------
+
+
+def test_another_underwriters_file_takes_no_outcome_and_no_indication(
+    client: TestClient, sign_in: SignIn, db: Session, ready: Submission,
+    person: Callable[[RoleKey], User], assign_to: Callable[[Submission, str], None],
+) -> None:  # fmt: skip
+    assign_to(ready, "tobias")  # another underwriter's file
+    headers = sign_in("priya")
+    response = _record(client, headers, ready, kind="quoted")
+    assert response.status_code == 409 and "Assigned to someone else" in response.json()["detail"]
+    url = f"/api/submissions/{ready.id}/drafts"
+    listed = client.get(url, headers=headers).json()
+    assert "indication" not in [t["value"] for t in listed["templates"]]
+    body = {"template": "indication", "figure": "10"}
+    assert client.post(url, headers=headers, json=body).status_code == 422
+    detail = client.get(f"/api/submissions/{ready.id}", headers=headers).json()
+    record = next(a for a in detail["allowed_actions"] if a["name"] == "record_outcome")
+    assert not record["allowed"] and record["role_allows"]
+    # Its own underwriter, and the manager, may.
+    assert (
+        _record(client, sign_in("tobias"), ready, kind="indicated", premium="5").status_code == 200
+    )
+    assert _record(client, sign_in("constance"), ready, kind="quoted").status_code == 200
+    assert outcomes.of(db, ready)
+
+
+def test_an_unassigned_file_must_be_assigned_before_an_outcome(
+    client: TestClient, sign_in: SignIn, db: Session, ready: Submission
+) -> None:
+    ready.assigned_underwriter_id = None
+    db.flush()
+    response = _record(client, sign_in("priya"), ready, kind="quoted")
+    assert response.status_code == 409 and "Not assigned yet" in response.json()["detail"]
+
+
+def test_a_supporting_role_records_outcomes_on_any_file(
+    client: TestClient, sign_in: SignIn, db: Session, ready: Submission,
+    assign_to: Callable[[Submission, str], None],
+) -> None:  # fmt: skip
+    assign_to(ready, "tobias")
+    assert _record(client, sign_in("dexter"), ready, kind="quoted").status_code == 200

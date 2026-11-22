@@ -337,7 +337,7 @@ def ask_out(db: Session, submission: Submission) -> AskOut:
     )
 
 
-def drafts_out(db: Session, submission: Submission) -> DraftsOut:
+def drafts_out(db: Session, submission: Submission, user: User | None = None) -> DraftsOut:
     found = drafts.drafts_of(db, submission)
     names = people_names(db, (d.created_by_user_id for d in found), submission.organisation_id)
     return DraftsOut(
@@ -360,7 +360,7 @@ def drafts_out(db: Session, submission: Submission) -> DraftsOut:
         templates=[
             {"value": t.value, "label": drafts.TEMPLATE_WORDS[t]}
             for t in drafts.TEMPLATES
-            if t != DraftTemplate.INDICATION or indication.offered(db, submission)
+            if t != DraftTemplate.INDICATION or indication.offered(db, submission, user)
         ],
         model_configured=llm.status() == "configured",
     )

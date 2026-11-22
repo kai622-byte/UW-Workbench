@@ -16,7 +16,7 @@ from app.auth.permissions import Permission
 from app.enums import Line, OutcomeKind, Stage
 from app.models import EndorsementSelection, Outcome, Submission, User
 from app.workflow.core import Action
-from app.workflow.ownership import assigned_to_you
+from app.workflow.ownership import after_hand_off, assigned_to_you
 
 ADJUST_ENDORSEMENTS = Action(
     "adjust_endorsements",
@@ -45,6 +45,7 @@ RECORD_OUTCOME = Action(
     "Record indicated, quoted, bound, lost or withdrawn",
     Permission.OUTCOME_RECORD,
     needs_person=True,
+    refuse=after_hand_off,
 )
 
 

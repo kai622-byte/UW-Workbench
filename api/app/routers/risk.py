@@ -216,7 +216,7 @@ def ask_item_received(
 def get_drafts(db: DbSession, user: Reader, submission_id: uuid.UUID) -> DraftsOut:
     """The drafts written for the broker, newest first. Nothing here is ever sent."""
     submission = get_submission_or_404(db, user, submission_id)
-    return shapes.drafts_out(db, submission)
+    return shapes.drafts_out(db, submission, user)
 
 
 @router.post(f"{SUBMISSION}/drafts", status_code=status.HTTP_201_CREATED)
@@ -241,7 +241,7 @@ def write_draft(db: DbSession, user: Noter, submission_id: uuid.UUID, body: Draf
     except llm.ModelError as exc:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from None
     db.flush()
-    return shapes.drafts_out(db, submission)
+    return shapes.drafts_out(db, submission, user)
 
 
 @router.post(f"{SUBMISSION}/drafts/{{draft_id}}/copy")
@@ -255,7 +255,7 @@ def copy_draft(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Draft not found")
     drafts.copy(db, submission, draft, user)
     db.flush()
-    return shapes.drafts_out(db, submission)
+    return shapes.drafts_out(db, submission, user)
 
 
 # -- outside data ------------------------------------------------------------------------

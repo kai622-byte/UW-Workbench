@@ -23,14 +23,17 @@ from app.models import Draft, Submission, User
 WORDS = "Indication"
 
 
-def offered(db: Session, submission: Submission) -> bool:
+def offered(db: Session, submission: Submission, user: User | None = None) -> bool:
     """An indication follows the hand-off and comes before the quote (DP2): offered while
     the submission is ready for rating with neither an indication nor a quote recorded.
     Once one is recorded, the draft then record is done."""
     from app.handoff.outcomes import of
+    from app.workflow.ownership import after_hand_off
 
     if submission.stage != Stage.READY_FOR_RATING:
         return False
+    if user is not None and after_hand_off(submission, user) is not None:
+        return False  # not their file: the indication is its underwriter's to draft
     done = (OutcomeKind.QUOTED, OutcomeKind.INDICATED)
     return not any(o.kind in done for o in of(db, submission))
 
@@ -77,7 +80,10 @@ def write(db: Session, submission: Submission, user: User, figure: Decimal | Non
     """The indication draft around `figure`, as the person typed it. Raises
     `app.risk.drafts.Refused` when it cannot be written."""
     from app.risk.drafts import Refused
+    from app.workflow.ownership import after_hand_off
 
+    if (reason := after_hand_off(submission, user)) is not None:
+        raise Refused(reason)
     if not offered(db, submission):
         raise Refused(
             "An indication is drafted once the submission is ready for rating, and only until "

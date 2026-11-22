@@ -93,7 +93,16 @@ def test_the_open_book_stops_at_extracted(db: Session, dataset: Dataset) -> None
         Stage.LOST,
         Stage.WITHDRAWN,
     }
-    # Unassigned, unless triage's assignment rules assigned it (m5c-triage, DP7).
+    # Unassigned, unless triage's assignment rules assigned it (m5c-triage, DP7), or the
+    # manager assigned it to the underwriter who hands it off (m5e-handoff's seed step).
+    by_person = set(
+        db.scalars(
+            select(ActivityEvent.submission_id).where(
+                ActivityEvent.action == "submission.assigned",
+                ActivityEvent.actor_user_id.is_not(None),
+            )
+        )
+    )
     by_rule = set(
         db.scalars(
             select(ActivityEvent.submission_id).where(
@@ -103,7 +112,9 @@ def test_the_open_book_stops_at_extracted(db: Session, dataset: Dataset) -> None
         )
     )
     assert by_rule, "the assignment rules assigned some of the triaged book"
-    assert all(s.assigned_underwriter_id is None or s.id in by_rule for s in rows)
+    assert all(s.assigned_underwriter_id is None or s.id in by_rule | by_person for s in rows)
+    handed_off = [s for s in rows if s.stage in (Stage.READY_FOR_RATING, Stage.BOUND, Stage.LOST)]
+    assert handed_off and all(s.assigned_underwriter_id is not None for s in handed_off)
     for s in rows:
         assert s.received_at <= s.stage_entered_at
         if s.stage in (Stage.RECEIVED, Stage.EXTRACTED):  # later stages: when the seed ran
