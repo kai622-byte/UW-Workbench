@@ -35,13 +35,13 @@ test("an assignment rule assigned a triaged submission, and the file says which"
 test("a line is dropped with a reason, leaves the score, and is restored", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
   await page.goto(everyonesQueue("tab=to_work&score_state=scored"));
-  // A submission with two lines or more: its Lines cell shows the first and a "+N" tag.
+  // A submission with two lines or more: its Lines cell lists a code for each.
   const rows = page.getByRole("table", { name: /Work queue/ }).locator("tbody tr");
   await expect(rows.first()).toBeVisible();
   const count = await rows.count();
   let opened = false;
   for (let i = 0; i < count && !opened; i++) {
-    if ((await rows.nth(i).getByText(/^\+\d+$/).count()) > 0) {
+    if ((await rows.nth(i).getByRole("list", { name: "Lines" }).getByRole("listitem").count()) > 1) {
       await rows.nth(i).getByRole("link").first().click();
       opened = true;
     }

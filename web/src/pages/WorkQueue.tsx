@@ -23,7 +23,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { TabNav } from "@/components/ui/tab-nav";
 import { api, type QueueQuery, type QueueTab, type SubmissionListItem } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatDate, formatDuration, label, plural } from "@/lib/format";
+import { formatDate, formatDuration, label, lineCode, plural } from "@/lib/format";
 import { useUrlState } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 
@@ -150,7 +150,7 @@ const columns = helper.columns([
     id: "insured",
     header: "Insured",
     enableHiding: false,
-    // The fixed columns (score, tier, lines, dates) take only what their words need; the
+    // The fixed columns (score, tier, every line's code, dates) take only what their words need; the
     // three cut-short columns share the rest, weighted by how long their values run
     // (broker names run long), each keeping a readable floor before the table scrolls.
     meta: { className: "max-w-0 min-w-36 w-[30%]" },
@@ -189,6 +189,8 @@ const columns = helper.columns([
   helper.accessor("lines", {
     header: "Lines",
     enableSorting: false,
+    // As wide as its codes and no wider: the cut-short columns take what is left.
+    meta: { className: "w-px" },
     cell: ({ getValue }) => <Lines lines={getValue()} />,
   }),
   helper.accessor((row) => row.industry_type?.name ?? "", {
@@ -273,17 +275,19 @@ function OneLine({ value, className }: { value: string; className?: string }) {
   );
 }
 
-/** The first line, and a count of the rest, on one line; every line on hover. */
+/**
+ * Every line as its short code, on one line; every line in full on hover. The codes are
+ * short enough that the column fits them all, and the cut-short columns give way.
+ */
 function Lines({ lines }: { lines: SubmissionListItem["lines"] }) {
-  const shown = lines.slice(0, 1);
-  const more = lines.length - shown.length;
   return (
-    <div className="flex gap-1 whitespace-nowrap" title={lines.map(label).join(", ")}>
-      {shown.map((line) => (
-        <Tag key={line}>{label(line)}</Tag>
+    <ul aria-label="Lines" className="flex gap-1 whitespace-nowrap" title={lines.map(label).join(", ")}>
+      {lines.map((line) => (
+        <li key={line}>
+          <Tag aria-label={label(line)}>{lineCode(line)}</Tag>
+        </li>
       ))}
-      {more > 0 && <Tag aria-label={`and ${lines.slice(1).map(label).join(", ")}`}>+{more}</Tag>}
-    </div>
+    </ul>
   );
 }
 
