@@ -390,6 +390,48 @@ Draft for the broker     Template [Missing loss runs ▾]      missing loss runs
 
 A person on any screen can write a suggestion for the workbench in their own words. A model restates it in the workbench's own names for things and sorts it under a subject; the person confirms the wording before it is kept. Suggestions are listed for people to read, beside Feedback. Nothing acts on one.
 
+### The Brief page: where the files stand, and follow-ups (depth contract 15)
+
+Approved by the owner on 22 November 2026 (depth contract section 15). Lane `m5j-brief`. The page has one section today, the list of what is new; it gains two, and a third for a person who assigns.
+
+```
+Brief      Monday 23 November 2026   [earlier ▾]                          written 06:00
+
+New since Friday                                                                      3
+  SUB-2026-00412 · Harbor Freight Lines      Triaged
+  SUB-2026-00398 · Northgate Bakery          The broker replied
+  A follow-up to Dana Reyes at Calloway Risk is ready to copy: 3 files, 7 things asked     [Read and copy]
+
+Where your files stand                                        as of 06:00 · 14 open files
+  Needs you                                                                           5
+   ▲ SUB-2026-00377 · Pine Hollow Camps      In review, 9 working days · no wait recorded
+                                             nothing has moved for 6 working days · effective in 31 days
+   ▲ SUB-2026-00351 · Alder Street Lofts     Triaged, 3 working days · waiting on the underwriting manager
+                                             for an answer on the roof, due 2 days ago · effective in 12 days
+   ▲ SUB-2026-00340 · Kestrel Haulage        In review, 16 working days · waiting on the broker for loss runs, 22 days
+                                             two follow-ups copied, no reply: call the broker or close the file
+  Waiting on others                                                                   6
+     SUB-2026-00366 · Marlow Print Works     In review, 4 working days · waiting on the broker for loss runs, 5 days
+                                             2 things asked · first follow-up not yet due · effective in 40 days
+  Moving                                                                              3
+     SUB-2026-00401 · Tidewater Cold Store   Cleared, 1 working day · effective date unknown
+  Open these in the work queue
+
+Where the team's files stand                                  (only for a person who assigns)
+  Underwriter    Open  Needs them  On the broker  Nothing moved  Past a date  Effective soon  To copy  Unanswered
+  R. Okafor        14           5              6              1            1               2        1           1
+  M. Lindqvist      9           1              5              0            0               0        0           0
+  Triaged and assigned to nobody   4    SUB-2026-00415 · SUB-2026-00416 · and 2 more
+```
+
+- **Words.** "New since (the day of the last brief)", "Where your files stand", "Needs you", "Waiting on others", "Moving", "Where the team's files stand". A manager's title in a row is the role's own name from the API, never written into the screen.
+- **A row** is one or two lines of plain words: the reference as a link to the file, the insured, then the stage and its working days, the wait, the follow-up step and the effective date. A value not held is "unknown".
+- **Marks.** Only a row under "Needs you" carries a mark: the waiting mark with its words, one for each reason. No row is tinted, as in the work queue. The count beside "Needs you" is a `WaitingCount`; the other counts are plain.
+- **A follow-up** opens in place: the whole text, the files it covers, and Copy. Nothing is sent and no send button is drawn; a line under the text says the person copies it into their own mail. After copying, the row says "copied (the date)".
+- **The team's files** is the shared table component with no paging: numbers right-aligned and tabular, each row opening the work queue narrowed to that underwriter.
+- **An earlier day** shows what stood that day; a brief written before this was built says "not written that day" under the two new headings.
+- **On a file,** the Drafts panel shows "part of a follow-up to (the contact) covering N files" with the same text and Copy, and "a follow-up to (the contact) was last copied (the date)" above the template list.
+
 ## What the requirements document asked for that is not on any screen
 
 | Asked for | Where it stands |
