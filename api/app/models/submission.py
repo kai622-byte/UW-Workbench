@@ -507,8 +507,9 @@ class ExposurePeriod(Base, IdMixin, TenantMixin, TimestampMixin, RemovalMixin):
 
 class Vehicle(Base, IdMixin, TenantMixin, TimestampMixin, RemovalMixin):
     """One vehicle on the list a submission supplies (exposure research 6.2): its
-    identification number and model year, nothing else. Its age is worked out against the
-    effective date, never stored. A group's count stays what the submission states."""
+    identification number, model year, make and model, nothing else. Its age is worked out
+    against the effective date, never stored. A group's count stays what the submission
+    states."""
 
     __tablename__ = "vehicle"
     __table_args__ = (UniqueConstraint("submission_id", "vin"),)
@@ -521,6 +522,9 @@ class Vehicle(Base, IdMixin, TenantMixin, TimestampMixin, RemovalMixin):
     )
     vin: Mapped[str] = mapped_column(String(17))
     model_year: Mapped[int | None] = mapped_column(Integer)
+    # As the schedule prints them or a person types them (depth contract 14, V1).
+    make: Mapped[str | None] = mapped_column(String(100))
+    model: Mapped[str | None] = mapped_column(String(100))
     model_year_from: Mapped[ModelYearFrom | None] = mapped_column(
         text_enum(ModelYearFrom, "model_year_from")
     )

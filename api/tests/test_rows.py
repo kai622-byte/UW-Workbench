@@ -202,6 +202,15 @@ def test_a_vehicle_is_placed_in_the_one_group_that_fits(db: Session, underwriter
     assert isinstance(vehicle, Vehicle)
     assert vehicle.vehicle_group_id == group.id
     assert "vehicle_type" not in _facts(db, vehicle)
+    # A make and model by hand are facts naming the person (depth contract 14, V4).
+    named = rows.add(
+        db, submission, "vehicle_list",
+        {"vin": _vin("5ZXTEST4", "M"), "make": "Ford", "model": "Transit"},
+        underwriter,
+    )  # fmt: skip
+    assert (named.make, named.model) == ("Ford", "Transit")
+    assert {"make", "model"} <= set(_facts(db, named))
+    assert _facts(db, named)["make"].source_user_id == underwriter.id
 
 
 def test_named_insureds_keep_one_first_named_which_cannot_be_removed(

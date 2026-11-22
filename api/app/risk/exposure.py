@@ -510,10 +510,18 @@ def _vehicles(submission: Submission, lookup: _Lookup, effective: date | None) -
                 vin=vehicle.vin,
                 model_year=vehicle.model_year,
                 model_year_from=vehicle.model_year_from,
+                make=vehicle.make,
+                model=vehicle.model,
                 age=age,
                 group_id=vehicle.vehicle_group_id,
-                checks=lookup.flags("vehicle", vehicle.id, ("vin", "model_year")),
+                checks=lookup.flags("vehicle", vehicle.id, ("vin", "model_year", "make", "model")),
                 source=lookup.source("vehicle", vehicle.id, ("vin",)),
+                # Values a reader or a delivery gave that no person has confirmed: AI marks.
+                proposed=[
+                    name
+                    for name, fact in lookup.row("vehicle", vehicle.id).items()
+                    if str(fact.status) == "proposed"
+                ],
                 removed_at=vehicle.removed_at,
                 removed_reason=vehicle.removed_reason,
             )
@@ -542,6 +550,9 @@ def _vehicles(submission: Submission, lookup: _Lookup, effective: date | None) -
         stated=stated,
         listed=len(ages),
         without_age=sum(1 for a in ages if a is None) + max((stated or 0) - len(ages), 0),
+        # Missing is counted, never blank (depth contract 14): of the vehicles listed.
+        without_make=sum(1 for x in listed if x.removed_at is None and not x.make),
+        without_model=sum(1 for x in listed if x.removed_at is None and not x.model),
         fleet=None if units is None else units >= FLEET,
         oldest=max(known_ages) if known_ages else None,
         newest=min(known_ages) if known_ages else None,

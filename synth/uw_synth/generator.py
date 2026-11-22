@@ -62,7 +62,9 @@ from uw_synth.vocab import IndustryProfile, SubIndustry
 # loss periods; roof years; our class tables, the synthetic factor table, the outcome
 # import of the closed history and times of day on it. Every addition is drawn from a
 # generator of its own, so the book and the history of 0.5.0 are unchanged.
-GENERATOR_VERSION = "0.6.0"
+# 0.6.2 (depth contract 14): a make and model on every listed vehicle, from a stream seeded
+# by its number, so nothing else moves. (0.6.1 is the clearance plants of #81.)
+GENERATOR_VERSION = "0.6.2"
 _NAMESPACE = UUID("6f0c8a52-3d1e-4c7b-9a40-5b1d2e7f9c11")
 INBOX = "submissions@workbench.example"
 

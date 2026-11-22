@@ -797,6 +797,9 @@ def _vehicle_list(w: _Writer, values: list[CheckedValue]) -> None:
             db.flush()
         # The fact keeps the number as read; the record holds it without spaces or dashes.
         w.write(vehicle, "vehicle", None, "vin", item["vin"])
+        for name in ("make", "model"):
+            if name in item:
+                w.write(vehicle, "vehicle", name, name, item[name])
         # Next year's models are sold before their model year (the owner, 20 November 2026).
         from_vin = vin.model_year(number, effective.year + 1)
         if from_vin is None:

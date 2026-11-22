@@ -336,6 +336,8 @@ class VehicleOut(RemovalOut):
     vin: str
     model_year: int | None
     model_year_from: ModelYearFrom | None
+    make: str | None = None
+    model: str | None = None
 
 
 class UnderlyingPolicyOut(RemovalOut):

@@ -1,0 +1,435 @@
+{
+  "data": {
+    "values": [
+      {
+        "confidence": 0.97,
+        "field": "vehicle_list[0].vin",
+        "page": 1,
+        "quote": "0SW06GU40GS198818",
+        "value": "0SW06GU40GS198818"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[0].model_year",
+        "page": 1,
+        "quote": "2016",
+        "value": "2016"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[0].make",
+        "page": 1,
+        "quote": "Ford",
+        "value": "Ford"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[0].model",
+        "page": 1,
+        "quote": "Explorer",
+        "value": "Explorer"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[0].vehicle_type",
+        "page": 1,
+        "quote": "Private passenger",
+        "value": "private_passenger"
+      },
+      {
+        "confidence": 0.97,
+        "field": "vehicle_list[1].vin",
+        "page": 1,
+        "quote": "0SWBXANDXLV458149",
+        "value": "0SWBXANDXLV458149"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[1].model_year",
+        "page": 1,
+        "quote": "2020",
+        "value": "2020"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[1].make",
+        "page": 1,
+        "quote": "Honda",
+        "value": "Honda"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[1].model",
+        "page": 1,
+        "quote": "Accord",
+        "value": "Accord"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[1].vehicle_type",
+        "page": 1,
+        "quote": "Private passenger",
+        "value": "private_passenger"
+      },
+      {
+        "confidence": 0.97,
+        "field": "vehicle_list[2].vin",
+        "page": 1,
+        "quote": "0SW6KM5R9SF549578",
+        "value": "0SW6KM5R9SF549578"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[2].model_year",
+        "page": 1,
+        "quote": "2025",
+        "value": "2025"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[2].make",
+        "page": 1,
+        "quote": "Ford",
+        "value": "Ford"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[2].model",
+        "page": 1,
+        "quote": "Escape",
+        "value": "Escape"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[2].vehicle_type",
+        "page": 1,
+        "quote": "Private passenger",
+        "value": "private_passenger"
+      },
+      {
+        "confidence": 0.97,
+        "field": "vehicle_list[3].vin",
+        "page": 1,
+        "quote": "0SW2RD828SS111666",
+        "value": "0SW2RD828SS111666"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[3].model_year",
+        "page": 1,
+        "quote": "2025",
+        "value": "2025"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[3].make",
+        "page": 1,
+        "quote": "Chevrolet",
+        "value": "Chevrolet"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[3].model",
+        "page": 1,
+        "quote": "Malibu",
+        "value": "Malibu"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[3].vehicle_type",
+        "page": 1,
+        "quote": "Private passenger",
+        "value": "private_passenger"
+      },
+      {
+        "confidence": 0.97,
+        "field": "vehicle_list[4].vin",
+        "page": 1,
+        "quote": "0SWBAHE40V0763119",
+        "value": "0SWBAHE40V0763119"
+      },
+      {
+        "confidence": 0.93,
+        "field": "vehicle_list[4].model_year",
+        "page": 1,
+        "quote": "2027",
+        "value": "2027"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[4].make",
+        "page": 1,
+        "quote": "Toyota",
+        "value": "Toyota"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[4].model",
+        "page": 1,
+        "quote": "RAV4",
+        "value": "RAV4"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[4].vehicle_type",
+        "page": 1,
+        "quote": "Private passenger",
+        "value": "private_passenger"
+      },
+      {
+        "confidence": 0.97,
+        "field": "vehicle_list[5].vin",
+        "page": 1,
+        "quote": "0SWY4XMG9BY648958",
+        "value": "0SWY4XMG9BY648958"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[5].model_year",
+        "page": 1,
+        "quote": "2011",
+        "value": "2011"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[5].make",
+        "page": 1,
+        "quote": "Ford",
+        "value": "Ford"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[5].model",
+        "page": 1,
+        "quote": "Escape",
+        "value": "Escape"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[5].vehicle_type",
+        "page": 1,
+        "quote": "Private passenger",
+        "value": "private_passenger"
+      },
+      {
+        "confidence": 0.97,
+        "field": "vehicle_list[6].vin",
+        "page": 1,
+        "quote": "0SWFTGD51LX407864",
+        "value": "0SWFTGD51LX407864"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[6].model_year",
+        "page": 1,
+        "quote": "2020",
+        "value": "2020"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[6].make",
+        "page": 1,
+        "quote": "Toyota",
+        "value": "Toyota"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[6].model",
+        "page": 1,
+        "quote": "RAV4",
+        "value": "RAV4"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[6].vehicle_type",
+        "page": 1,
+        "quote": "Private passenger",
+        "value": "private_passenger"
+      },
+      {
+        "confidence": 0.97,
+        "field": "vehicle_list[7].vin",
+        "page": 1,
+        "quote": "0SW29L2S4J1370386",
+        "value": "0SW29L2S4J1370386"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[7].model_year",
+        "page": 1,
+        "quote": "2018",
+        "value": "2018"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[7].make",
+        "page": 1,
+        "quote": "Toyota",
+        "value": "Toyota"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[7].model",
+        "page": 1,
+        "quote": "Camry",
+        "value": "Camry"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[7].vehicle_type",
+        "page": 1,
+        "quote": "Private passenger",
+        "value": "private_passenger"
+      },
+      {
+        "confidence": 0.97,
+        "field": "vehicle_list[8].vin",
+        "page": 1,
+        "quote": "0SWFJCT60LE712082",
+        "value": "0SWFJCT60LE712082"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[8].model_year",
+        "page": 1,
+        "quote": "2020",
+        "value": "2020"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[8].make",
+        "page": 1,
+        "quote": "Honda",
+        "value": "Honda"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[8].model",
+        "page": 1,
+        "quote": "Accord",
+        "value": "Accord"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[8].vehicle_type",
+        "page": 1,
+        "quote": "Private passenger",
+        "value": "private_passenger"
+      },
+      {
+        "confidence": 0.97,
+        "field": "vehicle_list[9].vin",
+        "page": 1,
+        "quote": "0SWZFX2F2J1516155",
+        "value": "0SWZFX2F2J1516155"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[9].model_year",
+        "page": 1,
+        "quote": "2018",
+        "value": "2018"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[9].make",
+        "page": 1,
+        "quote": "Ford",
+        "value": "Ford"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[9].model",
+        "page": 1,
+        "quote": "Escape",
+        "value": "Escape"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[9].vehicle_type",
+        "page": 1,
+        "quote": "Private passenger",
+        "value": "private_passenger"
+      },
+      {
+        "confidence": 0.97,
+        "field": "vehicle_list[10].vin",
+        "page": 1,
+        "quote": "0SWPAXHM0G2740703",
+        "value": "0SWPAXHM0G2740703"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[10].model_year",
+        "page": 1,
+        "quote": "2016",
+        "value": "2016"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[10].make",
+        "page": 1,
+        "quote": "Toyota",
+        "value": "Toyota"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[10].model",
+        "page": 1,
+        "quote": "RAV4",
+        "value": "RAV4"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[10].vehicle_type",
+        "page": 1,
+        "quote": "Private passenger",
+        "value": "private_passenger"
+      },
+      {
+        "confidence": 0.97,
+        "field": "vehicle_list[11].vin",
+        "page": 1,
+        "quote": "0SW8VLEK6LH345212",
+        "value": "0SW8VLEK6LH345212"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[11].model_year",
+        "page": 1,
+        "quote": "2020",
+        "value": "2020"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[11].make",
+        "page": 1,
+        "quote": "Toyota",
+        "value": "Toyota"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[11].model",
+        "page": 1,
+        "quote": "RAV4",
+        "value": "RAV4"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[11].vehicle_type",
+        "page": 1,
+        "quote": "Private passenger",
+        "value": "private_passenger"
+      }
+    ]
+  },
+  "model": "claude-opus-5-5",
+  "prompt_version": "vehicles-2",
+  "task": "extract.vehicle_schedule",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 1267,
+    "input_tokens": 2089,
+    "output_tokens": 3257
+  }
+}

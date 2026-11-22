@@ -166,11 +166,15 @@ class ExposurePeriod(Model):
 
 
 class Vehicle(Model):
-    """One vehicle on a schedule of vehicles: its identification number and model year,
-    and what places it in a group (type, size, unit)."""
+    """One vehicle on a schedule of vehicles: its identification number, model year, make
+    and model, and what places it in a group (type, size, unit)."""
 
     vin: str  # 17 characters, with a valid check digit unless planted otherwise
     model_year: int
+    # Real makers' names, chosen by the generator (the owner, 22 November 2026); the
+    # identification number stays invented. A model is left blank now and then.
+    make: str | None = None
+    model: str | None = None
     vehicle_type: VehicleType
     truck_size: TruckSize | None = None
     unit: VehicleUnit | None = None

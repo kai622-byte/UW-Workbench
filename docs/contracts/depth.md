@@ -320,3 +320,15 @@ Each reader of the rows leaves a removed one out of what it shows and counts (`a
 | L6 | By hand | 422, "Not a valid <field>: <reason>", nothing written: on rows by hand, entering a value, adding a record and correcting a value. The hand-written protection class and vehicle count checks give way to the fields' ranges |
 
 No migration, permission, grant, route or response shape changes. Left as they are: a third decimal place is still rounded (spreadsheet cells carry float noise); a delivery's evidence page or cell longer than its column still fails that delivery, as bounding it would change the published shape; the database has no CHECK for these limits, which would need a migration. Added fields and rule values take the type limits only.
+
+## 14. Amendment: a vehicle's make and model (the owner, 22 November 2026)
+
+**Why.** The list of vehicles holds a number and a model year (E10, exposure research 6.2); a reader of the list cannot tell what a vehicle is.
+
+| | Decision | What it means |
+|---|---|---|
+| V1 | `vehicle.make`, `vehicle.model` (text, 100 characters, may be empty) | As the schedule prints them or a person types them. Nothing is read from the identification number; no table of makers, no vocabulary. Still no value, weight, body, equipment or driver. Amends E10 and exposure research 6.2. Migration 0028 |
+| V2 | Field schema | `vehicle_list[i].make`, `.model`: from the built-in reader (schedule of vehicles), a delivery or a person. Not critical, not in the key. Prompts `vehicles-2` and `sheet-map-3` |
+| V3 | Not rule fields | Shown on the Exposure topic's list of vehicles only: no rule or score reads them, so no rule-drafting prompt changes, and the summary leaves them out of its sources (a vehicle's make and model, cited apart, could be paired wrongly). The topic counts the listed vehicles with no make and with no model |
+| V4 | By hand | Adding a vehicle by hand takes both, each a fact naming the person (amends R1) |
+| V5 | Generator 0.6.2 | Real makers' names and models by the kind of vehicle, chosen by the generator (the owner, 22 November 2026), a model left blank now and then, drawn from a stream seeded by the vehicle's own number so no other value moves; the identification number stays invented. 0.6.1 is the clearance plants of #81, which lands first |
