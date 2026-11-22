@@ -46,14 +46,40 @@ export function Rate({ value, none = "no quotes" }: { value: string | null; none
   return <span className="tabular-nums">{percent(value)}</span>;
 }
 
-/** A ratio in words with what it rests on: "23% (31 of 140)", or why there is none. */
-export function RatioWords({ ratio, none }: { ratio: Ratio; none: string }) {
+/**
+ * A ratio in words with what it rests on: "23% (31 of 140)", or why there is none. With
+ * `opens`, its two counts open their submissions in the queue.
+ */
+export function RatioWords({
+  ratio,
+  none,
+  opens,
+}: {
+  ratio: Ratio;
+  none: string;
+  opens?: { bar: PortfolioQuery; part: QueueParams; whole: QueueParams; label: string };
+}) {
   if (ratio.value === null) return <span className="text-faint">{none}</span>;
+  const count = (n: number, queue: QueueParams | undefined, what: string) =>
+    opens && queue ? <CountLink bar={opens.bar} queue={queue} count={n} label={`${opens.label}, ${what}`} className="text-xs" /> : formatNumber(n);
   return (
     <span className="whitespace-nowrap tabular-nums">
       {percent(ratio.value)}
       <span className="ml-1 text-xs text-faint">
-        ({formatNumber(ratio.part)} of {formatNumber(ratio.whole)})
+        ({count(ratio.part, opens?.part, "the part")} of {count(ratio.whole, opens?.whole, "the whole")})
+      </span>
+    </span>
+  );
+}
+
+/** "Quoted per indication": every quote for each indication, with both counts. */
+export function PerIndication({ ratio }: { ratio: Ratio }) {
+  if (ratio.value === null) return <span className="text-faint">no indications</span>;
+  return (
+    <span className="whitespace-nowrap tabular-nums">
+      {Number(ratio.value).toFixed(2)}
+      <span className="ml-1 text-xs text-faint">
+        ({formatNumber(ratio.part)} for {formatNumber(ratio.whole)})
       </span>
     </span>
   );

@@ -34,6 +34,7 @@ from app.portfolio import filters
 from app.portfolio.book import Entry, read
 from app.portfolio.exposure import Held, Key, combined, encode, held_all, measure_label, share
 from app.portfolio.schemas import Count, PerUnitOut, PremiumBookOut, PremiumRowOut
+from app.risk.schemas import AmountOut
 from app.rules.values import LINE_LABELS
 
 Of = Literal["bound", "quoted"]
@@ -192,16 +193,19 @@ def premium_book(
         grouped[_key(r, by)].append(r)
     total = sum((r.premium for r in rows if r.premium is not None), Decimal(0))
     # The exposure of the chosen measure on the same cut (states as the rows place them).
-    exposure_parts: dict[str, Decimal] = {}
+    # A share is known only when its part and the whole are (a row lacking its amount
+    # leaves both unknown, never a share of the known part).
+    exposure_parts: dict[str, list[AmountOut]] = defaultdict(list)
     exposure_whole: Decimal | None = None
     if measure and by != "line":
         dim = "state" if by == "state" else "industry_type"
         for h in helds.values():
             for part, (_, amounts) in h.parts.get(measure, {}).get(dim, {}).items():
-                known = combined(amounts).known
-                if known is not None:
-                    exposure_parts[part] = exposure_parts.get(part, Decimal(0)) + known
-        exposure_whole = sum(exposure_parts.values(), Decimal(0)) or None
+                exposure_parts[part].extend(amounts)
+        exposure_whole = combined(a for amounts in exposure_parts.values() for a in amounts).value
+        # A cut with exposure but no reported line is still a row, so the shares add up.
+        for part in exposure_parts:
+            grouped.setdefault(part, [])
     names = _labels(db, organisation_id, by)
     out_rows = []
     for key, members in sorted(
@@ -226,8 +230,8 @@ def premium_book(
                 ),
                 premium=premium if given else None,
                 share_of_premium=share(premium, total) if given else None,
-                share_of_exposure=share(exposure_parts.get(key), exposure_whole)
-                if measure and by != "line"
+                share_of_exposure=share(combined(exposure_parts[key]).value, exposure_whole)
+                if measure and by != "line" and key in exposure_parts
                 else None,
             )
         )  # fmt: skip

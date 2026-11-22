@@ -352,3 +352,40 @@ def test_the_exposure_share_is_of_the_outcomes_risks_alone(db: Session, book: Bo
     )  # fmt: skip
     assert {r.key: r.share_of_exposure for r in out.rows} == {"TX": Decimal("1.0000")}
     assert out.synthetic == 0
+
+
+def test_shares_stay_unknown_when_an_amount_is_and_every_cut_is_a_row(
+    db: Session, book: Book
+) -> None:
+    from app.portfolio import exposure
+
+    bound = book.add(stage=Stage.BOUND, lines=(Line.GENERAL_LIABILITY, Line.EXCESS))
+    rows_given = (("1000000", "TX", "A1"), (None, "TX", "A2"), ("500000", "OK", "A1"))
+    for amount, state, code in rows_given:
+        db.add(
+            Exposure(
+                organisation_id=bound.organisation_id,
+                submission_id=bound.id,
+                line=Line.GENERAL_LIABILITY,
+                measure="sales",
+                class_code=code,
+                state=state,
+                amount=Decimal(amount) if amount else None,
+            )
+        )
+    _outcome(db, bound, OutcomeKind.QUOTED, None)
+    _outcome(db, bound, OutcomeKind.BOUND, None)
+    db.flush()
+    db.expire_all()
+    out = premium.premium_book(
+        db, book.org, book.filters, of="bound", by="state", line=None,
+        measure=("general_liability", "sales", ""),
+    )  # fmt: skip
+    rows = {r.key: r for r in out.rows}
+    # OK holds exposure but no reported line's state: it is still a row. TX lacks an
+    # amount, so neither its share nor the whole is known.
+    assert "OK" in rows and rows["OK"].lines.count == 0
+    assert rows["TX"].share_of_exposure is None and rows["OK"].share_of_exposure is None
+    # Excess has no measure of its own: it is never "holding nothing".
+    book_out, _, _ = exposure.book(db, book.org, book.filters, None)
+    assert all(line.line != Line.EXCESS for line in book_out.lines)

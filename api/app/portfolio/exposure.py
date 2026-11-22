@@ -557,6 +557,9 @@ def book(
         chosen = (widest.line.value, widest.measure, widest.unit) if widest else None
     lines: list[LineHeldOut] = []
     for line in Line:
+        if line == Line.EXCESS:
+            # Excess has no measure of its own: its exposure is the lines under it.
+            continue
         requesting = [e for e in entries if line in e.lines]
         if not requesting:
             continue

@@ -232,6 +232,7 @@ function PartBars({ chart, m, bar }: { chart: BookChart; m: MeasureBook; bar: Po
           slot: p.key === "unknown" ? null : 1,
           unknown: p.key === "unknown",
           href: p.risks > 0 ? queueLink(bar, { cut: p.cut }) : undefined,
+          linkable: p.risks > 0,
           detail: [
             `${formatNumber(p.risks)} ${p.risks === 1 ? "risk" : "risks"}`,
             ...(p.share !== null ? [`${percent(p.share)} of the known total`] : []),
@@ -261,7 +262,7 @@ function Bands({ bands, m, bar, url }: { bands: SizeBands; m: MeasureBook; bar: 
     <Section title="Risks by size band">
       <p className="text-sm text-muted-foreground">
         {bands.suggested
-          ? "Bands suggested from this view: equal shares of its risks, rounded. They move as the book does; save the view to keep them."
+          ? "Bands suggested from this view: equal shares of its risks, rounded. They move as the book does: keep these bands, then save the view, to compare periods on them."
           : "Bands as chosen, kept in this view's address."}
       </p>
       <div className="-mx-4">
@@ -311,7 +312,13 @@ function Bands({ bands, m, bar, url }: { bands: SizeBands; m: MeasureBook; bar: 
         <Button type="submit" size="sm" variant="outline">
           Move the bands
         </Button>
-        {!bands.suggested && (
+        {bands.suggested ? (
+          bands.cuts.length > 0 && (
+            <Button type="button" size="sm" variant="ghost" onClick={() => url.update({ bands: bands.cuts.join(",") })}>
+              Keep these bands
+            </Button>
+          )
+        ) : (
           <Button type="button" size="sm" variant="ghost" onClick={() => url.update({ bands: "" })}>
             Back to the suggested bands
           </Button>

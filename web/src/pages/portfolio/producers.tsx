@@ -24,7 +24,7 @@ import { api, type PortfolioQuery, type ProducerQuery, type ProducerRow } from "
 import type { useUrlState } from "@/lib/url-state";
 
 import { percent } from "./filters";
-import { CountLink, Rate, RatioWords, SyntheticNote } from "./parts";
+import { CountLink, PerIndication, Rate, RatioWords, SyntheticNote } from "./parts";
 
 type UrlState = ReturnType<typeof useUrlState>;
 const PAGE_SIZE = 25;
@@ -113,32 +113,33 @@ function columnsFor(bar: PortfolioQuery, of: Of) {
       header: "Indicated to quoted",
       enableSorting: false,
       cell: ({ row }) =>
-        row.original.indications ? <RatioWords ratio={row.original.indications.to_quoted} none="no indications" /> : null,
+        row.original.indications ? (
+          <RatioWords
+            ratio={row.original.indications.to_quoted}
+            none="no indications"
+            opens={{ bar, part: row.original.indications.indicated_quoted.queue, whole: row.original.indications.indicated.queue, label: `indicated to quoted from ${row.original.name}` }}
+          />
+        ) : null,
     }),
     helper.accessor((row) => row.indications?.to_bound.value ?? null, {
       id: "indicated_to_bound",
       header: "Indicated to bound",
       enableSorting: false,
       cell: ({ row }) =>
-        row.original.indications ? <RatioWords ratio={row.original.indications.to_bound} none="no indications" /> : null,
+        row.original.indications ? (
+          <RatioWords
+            ratio={row.original.indications.to_bound}
+            none="no indications"
+            opens={{ bar, part: row.original.indications.indicated_bound.queue, whole: row.original.indications.indicated.queue, label: `indicated to bound from ${row.original.name}` }}
+          />
+        ) : null,
     }),
     helper.accessor((row) => row.indications?.quoted_per_indication.value ?? null, {
       id: "quoted_per_indication",
       header: "Quoted per indication",
       enableSorting: false,
-      cell: ({ row }) => {
-        const r = row.original.indications?.quoted_per_indication;
-        if (!r) return null;
-        if (r.value === null) return <span className="text-faint">no indications</span>;
-        return (
-          <span className="tabular-nums">
-            {Number(r.value).toFixed(2)}
-            <span className="ml-1 text-xs text-faint">
-              ({r.part} for {r.whole})
-            </span>
-          </span>
-        );
-      },
+      cell: ({ row }) =>
+        row.original.indications ? <PerIndication ratio={row.original.indications.quoted_per_indication} /> : null,
     }),
     ...(brokers
       ? [

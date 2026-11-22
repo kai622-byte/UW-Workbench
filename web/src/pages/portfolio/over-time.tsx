@@ -17,7 +17,7 @@ import { formatNumber } from "@/lib/format";
 import type { useUrlState } from "@/lib/url-state";
 
 import { percent, queueLink } from "./filters";
-import { CountLink, RatioWords, Section, SyntheticNote } from "./parts";
+import { CountLink, PerIndication, RatioWords, Section, SyntheticNote } from "./parts";
 
 type UrlState = ReturnType<typeof useUrlState>;
 
@@ -163,6 +163,7 @@ export function OverTimeView({ bar, url }: { bar: PortfolioQuery; url: UrlState 
                     <TableHead className="text-right">Bind rate</TableHead>
                     <TableHead className="text-right">Indicated to quoted</TableHead>
                     <TableHead className="text-right">Indicated to bound</TableHead>
+                    <TableHead className="text-right">Quoted per indication</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -181,10 +182,13 @@ export function OverTimeView({ bar, url }: { bar: PortfolioQuery; url: UrlState 
                         <RatioWords ratio={p.bind_rate} none="no quotes" />
                       </TableCell>
                       <TableCell className="text-right">
-                        <RatioWords ratio={p.indications.to_quoted} none="no indications" />
+                        <RatioWords ratio={p.indications.to_quoted} none="no indications" opens={{ bar, part: p.indications.indicated_quoted.queue, whole: p.indications.indicated.queue, label: `indicated to quoted, ${p.label}` }} />
                       </TableCell>
                       <TableCell className="text-right">
-                        <RatioWords ratio={p.indications.to_bound} none="no indications" />
+                        <RatioWords ratio={p.indications.to_bound} none="no indications" opens={{ bar, part: p.indications.indicated_bound.queue, whole: p.indications.indicated.queue, label: `indicated to bound, ${p.label}` }} />
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <PerIndication ratio={p.indications.quoted_per_indication} />
                       </TableCell>
                     </TableRow>
                   ))}
