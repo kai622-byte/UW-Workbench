@@ -5,8 +5,10 @@ section 3).
    rules and submits it; the head of the profit centre approves it.
 2. Every submission in review gets its recommendations, as the stage listener would.
 3. An underwriter hands off some of them, adjusting one first with a reason, and
-   records outcomes on a few: quoted, bound with the premium as reported, lost, and
-   withdrawn. The rest stay in review for a person to work.
+   records outcomes on a few: quoted (with a premium for one of its lines, as reported),
+   bound with the premium as reported, lost, and withdrawn. The second handed off has no
+   outcome, ready for a person to draft and record its indication. The rest stay in
+   review for a person to work.
 
 Nothing is written by hand: each record comes from the code a person's action runs. The
 premiums are synthetic stand-ins for what a rating system would report.
@@ -43,11 +45,14 @@ from app.workflow import handoff as actions
 # step's summaries); so does the one waiting on the broker. Up to this many of the rest
 # are handed off, keeping the last of them in review too.
 STAY_IN_REVIEW = 2
-HAND_OFF_AT_MOST = 5
+HAND_OFF_AT_MOST = 6
+# The note on the one handed off with no outcome, which a person indicates (m5e-handoff).
+READY_TO_INDICATE = "Ready for its indication"
 # Outcomes recorded on the first handed-off submissions, in this order.
-OUTCOMES: tuple[tuple[OutcomeKind, Decimal | None], ...] = (
+# None: no outcome, the one ready for its indication.
+OUTCOMES: tuple[tuple[OutcomeKind, Decimal | None] | None, ...] = (
     (OutcomeKind.QUOTED, Decimal("18450.00")),
-    (OutcomeKind.QUOTED, None),
+    None,
     (OutcomeKind.BOUND, Decimal("42375.50")),
     (OutcomeKind.LOST, None),
     (OutcomeKind.WITHDRAWN, None),
@@ -122,11 +127,23 @@ def run(context: SeedContext) -> None:
     for index, submission in enumerate(handed):
         if index == 0:
             _adjust_one(context, submission, underwriter)
-        actions.hand_off(db, submission, underwriter)
+        note = READY_TO_INDICATE if index < len(OUTCOMES) and OUTCOMES[index] is None else None
+        actions.hand_off(db, submission, underwriter, note)
     db.flush()
 
-    # Fewer handed off (one held by a sanctions match): the outcomes keep every ending.
-    for submission, (kind, premium) in zip(handed, OUTCOMES[-len(handed) :], strict=False):
+    # Up to six handed off, one perhaps held by a sanctions match (m5a): the outcomes in
+    # order, so the quote, the one ready for its indication and every ending are there.
+    for index, (submission, chosen) in enumerate(zip(handed, OUTCOMES, strict=False)):
+        if chosen is None:
+            continue
+        kind, premium = chosen
+        # The first quote reports a premium for its first line too, so the file shows a
+        # line's premium as reported beside the lines that are unknown.
+        by_line = (
+            {Line(submission.lines[0]): Decimal("11200.00")}
+            if index == 0 and submission.lines
+            else None
+        )
         actions.record_outcome(
             db,
             submission,
@@ -134,6 +151,7 @@ def run(context: SeedContext) -> None:
             kind=kind,
             occurred_on=as_of - timedelta(days=1),
             premium=premium,
+            line_premiums=by_line,
             note="Synthetic: as the rating system reported it" if premium else None,
             today=as_of,
         )

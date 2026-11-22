@@ -185,6 +185,8 @@ class DraftIn(BaseModel):
     template: DraftTemplate
     reason: str | None = Field(default=None, max_length=2000)
     worded_by_model: bool = False
+    # The figure typed from the rating system, for an indication (m5e-handoff).
+    figure: Decimal | None = None
 
 
 class DraftOut(BaseModel):

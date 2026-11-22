@@ -3,7 +3,8 @@
  * Endorsements and hand-off topic (each requested line's endorsements, each with the
  * rule that recommended it or the person who added it; adding and removing with a
  * reason; running the recommendations again; the hand-off ready for rating) and the
- * Outcomes topic (quoted, bound, lost or withdrawn, with the premium as reported).
+ * Outcomes topic (indicated, quoted, bound, lost or withdrawn, with the premium as
+ * reported, a premium for each line and what was known at the quote; `m5e-handoff`).
  * Every rule is worded by the API from the rule itself; every action is the API's to
  * allow. The premium is shown exactly as it was entered and never worked on.
  */
@@ -19,6 +20,7 @@ import {
   api,
   type Finding,
   type Handoff,
+  type Line,
   type LineEndorsements,
   type Outcome,
   type OutcomeInput,
@@ -26,7 +28,7 @@ import {
   type SelectionView,
   type SubmissionDetail,
 } from "@/lib/api";
-import { formatAsReported, formatDate, formatDateTime, plural } from "@/lib/format";
+import { formatAsReported, formatDate, formatDateTime, label, plural } from "@/lib/format";
 
 import { refusedHere, type PanelProps, type Topic } from "./shared";
 
@@ -446,10 +448,18 @@ const ENDORSEMENTS_TOPIC: Topic = {
 // -- the Outcomes topic -------------------------------------------------------------------------
 
 const OUTCOME_WORDS: Record<Outcome["kind"], string> = {
+  indicated: "Indicated",
   quoted: "Quoted",
   bound: "Bound",
   lost: "Lost",
   withdrawn: "Withdrawn",
+};
+const WITH_LINE_PREMIUMS: Outcome["kind"][] = ["quoted", "bound"];
+const SOURCE_WORDS: Record<Outcome["source"], string> = {
+  person: "a person",
+  import: "an import",
+  synthetic_history: "the synthetic history",
+  system_of_record: "the system of record",
 };
 
 function today(): string {
@@ -458,34 +468,64 @@ function today(): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
+/** An amount as typed, without a currency sign, separators or spaces; never changed otherwise. */
+const asTyped = (text: string) => text.trim().replace(/[$,\s]/g, "");
+
+/** The lines still on the submission: a dropped line has no premium. */
+function linesOf(s: SubmissionDetail): Line[] {
+  const dropped = new Set((s.dropped_lines ?? []).map((d) => d.line));
+  return s.lines.filter((line) => !dropped.has(line));
+}
+
 function RecordOutcome({ submission: s, outcomes, onChanged }: Pick<PanelProps, "submission" | "onChanged"> & { outcomes: Outcome[] }) {
   const queryClient = useQueryClient();
   const quoted = outcomes.some((o) => o.kind === "quoted");
-  const kinds: Outcome["kind"][] = quoted ? ["bound", "lost", "withdrawn"] : ["quoted", "bound", "lost", "withdrawn"];
-  const [kind, setKind] = useState<Outcome["kind"]>(kinds[0]!);
+  const indicated = outcomes.some((o) => o.kind === "indicated");
+  const kinds: Outcome["kind"][] = [
+    ...(quoted || indicated ? [] : (["indicated"] as const)),
+    ...(quoted ? [] : (["quoted"] as const)),
+    "bound",
+    "lost",
+    "withdrawn",
+  ];
+  const [kind, setKind] = useState<Outcome["kind"]>(kinds.includes("quoted") ? "quoted" : kinds[0]!);
   const [date, setDate] = useState(today());
+  const [time, setTime] = useState("");
   const [premium, setPremium] = useState("");
+  const [byLine, setByLine] = useState<Partial<Record<Line, string>>>({});
   const [note, setNote] = useState("");
   const record = useMutation({
     mutationFn: (input: OutcomeInput) => api.recordOutcome(s.id, input),
     onSuccess: (updated) => {
       setPremium("");
+      setByLine({});
       setNote("");
       void queryClient.invalidateQueries({ queryKey: handoffKey(s.id) });
       onChanged(updated);
     },
   });
   const chosen = kinds.includes(kind) ? kind : kinds[0]!;
+  const lines = linesOf(s);
+  const withLines = WITH_LINE_PREMIUMS.includes(chosen);
   function submit(event: FormEvent) {
     event.preventDefault();
+    const linePremiums: Partial<Record<Line, string>> = {};
+    if (withLines)
+      for (const line of lines) {
+        const typed = asTyped(byLine[line] ?? "");
+        if (typed) linePremiums[line] = typed;
+      }
     record.mutate({
       kind: chosen,
       occurred_on: date,
+      occurred_at: time || null,
       // A withdrawal carries no premium, whatever was typed before switching to it.
-      premium: chosen === "withdrawn" ? null : premium.trim().replace(/[$,\s]/g, "") || null,
+      premium: chosen === "withdrawn" ? null : asTyped(premium) || null,
+      line_premiums: linePremiums,
       note: note.trim() || null,
     });
   }
+  const needsFigure = chosen === "indicated" && !asTyped(premium);
   return (
     <form onSubmit={submit} className="space-y-2 rounded-lg border p-4" aria-label="Record an outcome">
       <div className="flex flex-wrap items-end gap-2">
@@ -503,13 +543,19 @@ function RecordOutcome({ submission: s, outcomes, onChanged }: Pick<PanelProps, 
           <span className="mb-1 block text-faint">Date</span>
           <Input type="date" aria-label="Date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} className="w-40" />
         </label>
+        <label className="block text-xs">
+          <span className="mb-1 block text-faint">Time (optional)</span>
+          <Input type="time" aria-label="Time" value={time} onChange={(e) => setTime(e.target.value)} className="w-32" />
+        </label>
         {chosen !== "withdrawn" && (
           <label className="block text-xs">
-            <span className="mb-1 block text-faint">Premium as reported (optional)</span>
+            <span className="mb-1 block text-faint">
+              {chosen === "indicated" ? "Indicated figure, from the rating system" : "Premium as reported (optional)"}
+            </span>
             <Input
-              aria-label="Premium as reported"
+              aria-label={chosen === "indicated" ? "Indicated figure" : "Premium as reported"}
               inputMode="decimal"
-              placeholder="As the rating system reported it"
+              placeholder={chosen === "indicated" ? "As the rating system gave it" : "As the rating system reported it"}
               value={premium}
               onChange={(e) => setPremium(e.target.value)}
               className="w-56"
@@ -520,18 +566,41 @@ function RecordOutcome({ submission: s, outcomes, onChanged }: Pick<PanelProps, 
           <span className="mb-1 block text-faint">Note (optional)</span>
           <Input aria-label="Note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={4000} />
         </label>
-        <Button type="submit" variant="outline" disabled={record.isPending || !date}>
+      </div>
+      {withLines && lines.length > 0 && (
+        <fieldset className="flex flex-wrap items-end gap-2">
+          <legend className="mb-1 text-xs text-faint">Premium for each line, as reported (optional; a line left empty is unknown)</legend>
+          {lines.map((line) => (
+            <label key={line} className="block text-xs">
+              <span className="mb-1 block text-faint">{label(line)}</span>
+              <Input
+                aria-label={`Premium for ${label(line).toLowerCase()}`}
+                inputMode="decimal"
+                value={byLine[line] ?? ""}
+                onChange={(e) => setByLine((held) => ({ ...held, [line]: e.target.value }))}
+                className="w-40"
+              />
+            </label>
+          ))}
+        </fieldset>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="submit" variant="outline" disabled={record.isPending || !date || needsFigure}>
           Record {OUTCOME_WORDS[chosen].toLowerCase()}
         </Button>
         {record.isPending && <Working>Saving</Working>}
       </div>
       <p className="text-xs text-faint">
-        {chosen === "quoted"
-          ? "Quoted leaves the submission open."
-          : chosen === "withdrawn"
-            ? "Withdrawn ends the submission. Without a quote recorded it does not count as a quote."
-            : `${OUTCOME_WORDS[chosen]} ends the submission${quoted ? "" : ", and records the quote with it"}.`}{" "}
-        The premium is kept exactly as entered and never calculated.
+        {chosen === "indicated"
+          ? "Indicated leaves the submission open and is not a quote. Copy the indication draft into your own mail first; nothing is sent from here."
+          : chosen === "quoted"
+            ? "Quoted leaves the submission open."
+            : chosen === "withdrawn"
+              ? "Withdrawn ends the submission. Without a quote recorded it does not count as a quote."
+              : `${OUTCOME_WORDS[chosen]} ends the submission${quoted ? "" : ", and records the quote with it"}.`}{" "}
+        {chosen === "indicated"
+          ? "The figure is kept exactly as entered; no rule or score reads it."
+          : "Premiums are kept exactly as entered, and never calculated, summed or split."}
       </p>
       {record.error && (
         <Notice kind="failed" role="alert">
@@ -539,6 +608,39 @@ function RecordOutcome({ submission: s, outcomes, onChanged }: Pick<PanelProps, 
         </Notice>
       )}
     </form>
+  );
+}
+
+function LinePremiums({ outcome: o }: { outcome: Outcome }) {
+  if (!WITH_LINE_PREMIUMS.includes(o.kind) || (o.line_premiums.length === 0 && o.lines_unknown === 0)) return null;
+  return (
+    <span className="block text-xs text-muted-foreground" data-line-premiums>
+      By line, as reported:{" "}
+      {o.line_premiums.map((p, index) => (
+        <span key={p.line}>
+          {index > 0 && " · "}
+          {label(p.line)} <span className="tabular-nums">{formatAsReported(p.premium)}</span>
+          {p.source !== o.source && <span className="text-faint"> (from {SOURCE_WORDS[p.source]})</span>}
+        </span>
+      ))}
+      {o.lines_unknown > 0 && (
+        <span>
+          {o.line_premiums.length > 0 && " · "}
+          {plural(o.lines_unknown, "line")} unknown
+        </span>
+      )}
+    </span>
+  );
+}
+
+function Snapshot({ handoff }: { handoff: Handoff }) {
+  const snap = handoff.quote_snapshot;
+  if (!snap) return null;
+  return (
+    <p className="text-xs text-faint">
+      What was known at the quote was kept on {formatDateTime(snap.taken_at)}
+      {snap.reconstructed ? ", reconstructed from the import as it then stood" : ""}.
+    </p>
   );
 }
 
@@ -560,25 +662,37 @@ function OutcomesPanel({ submission: s, can, onChanged }: PanelProps) {
       ) : (
         <ul className="space-y-2">
           {list.map((o) => (
-            <li key={o.id} className="animate-enter">
+            <li key={o.id} className="animate-enter" data-outcome={o.kind}>
               <span>{OUTCOME_WORDS[o.kind]}</span>{" "}
-              <span className="text-muted-foreground">on {formatDate(o.occurred_on)}</span>
+              <span className="text-muted-foreground">
+                on {formatDate(o.occurred_on)}
+                {o.occurred_at ? ` at ${o.occurred_at.slice(0, 5)}` : ""}
+              </span>
               {o.premium !== null && (
                 <span>
                   {" "}
-                  · premium <span className="tabular-nums">{formatAsReported(o.premium)}</span>{" "}
-                  <span className="text-xs text-faint">as reported</span>
+                  · {o.kind === "indicated" ? "indicated figure" : "premium"}{" "}
+                  <span className="tabular-nums">{formatAsReported(o.premium)}</span>{" "}
+                  <span className="text-xs text-faint">{o.kind === "indicated" ? "as typed from the rating system" : "as reported"}</span>
                 </span>
               )}
               {o.source === "synthetic_history" && <Tag className="ml-2">Synthetic</Tag>}
+              <LinePremiums outcome={o} />
               <span className="block text-xs text-faint">
-                {o.recorded_by ? `Recorded by ${o.recorded_by.name}` : o.source === "import" ? "Imported" : "Synthetic history"}
+                {o.recorded_by
+                  ? `Recorded by ${o.recorded_by.name}`
+                  : o.source === "synthetic_history"
+                    ? "Synthetic history"
+                    : o.source === "system_of_record"
+                      ? "From the system of record"
+                      : "Imported"}
                 {o.note ? `: ${o.note}` : ""}
               </span>
             </li>
           ))}
         </ul>
       )}
+      <Snapshot handoff={handoff.data} />
       {can("record_outcome") && <RecordOutcome key={list.length} submission={s} outcomes={list} onChanged={onChanged} />}
     </div>
   );

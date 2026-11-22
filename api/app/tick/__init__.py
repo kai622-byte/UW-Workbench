@@ -37,6 +37,7 @@ JOBS: tuple[str, ...] = (
     "app.triage.memo:weekly_job",  # the weekly replay and calibration memo (m5c-triage)
     "app.risk.drafts:follow_up_job",  # follow-up drafts for asks past the follow-up days (m5d)
     "app.risk.summary:rewrite_stale",  # summaries a changed value made stale, written again (m5d)
+    "app.handoff.no_outcome:no_outcome_job",  # quotes with no outcome, in the brief (m5e)
 )
 
 Job = Callable[[Session, Organisation, date], dict[str, Any]]

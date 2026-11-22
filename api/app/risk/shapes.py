@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app import clock, llm
 from app.auth.permissions import Permission, has_permission
 from app.enums import DraftTemplate, FeedbackSubject, OutsideSource, WaitingParty
+from app.handoff import indication
 from app.models import ClassTable, FactorLoad, Feedback, Submission, SubmissionSummary, User
 from app.outside import sources
 from app.people import names as people_names
@@ -356,6 +357,10 @@ def drafts_out(db: Session, submission: Submission) -> DraftsOut:
             )
             for d in found
         ],
-        templates=[{"value": t.value, "label": drafts.TEMPLATE_WORDS[t]} for t in drafts.TEMPLATES],
+        templates=[
+            {"value": t.value, "label": drafts.TEMPLATE_WORDS[t]}
+            for t in drafts.TEMPLATES
+            if t != DraftTemplate.INDICATION or indication.offered(submission)
+        ],
         model_configured=llm.status() == "configured",
     )

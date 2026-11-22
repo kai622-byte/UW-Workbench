@@ -232,6 +232,7 @@ def write_draft(db: DbSession, user: Noter, submission_id: uuid.UUID, body: Draf
             user,
             reason=body.reason,
             worded_by_model=body.worded_by_model,
+            figure=body.figure,
         )
     except drafts.Refused as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None

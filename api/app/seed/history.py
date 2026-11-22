@@ -1,10 +1,15 @@
-"""Seed step: the closed history, standing in for an outcome import (contract section 8).
+"""Seed step: the closed history, its outcomes arriving through the outcome import
+(contract section 8; depth contract DP8).
 
 About 600 closed submissions over the 36 months before the as-of date, from the 8
-brokers, each ended as declined, withdrawn, lost or bound, with its outcomes: a quoted
-outcome when it was quoted, then bound, lost or withdrawn. Their outcomes' source is
-`synthetic_history`, which the screens show as synthetic. No premium is invented: an
-outcome holds one only when a person or an import reported it.
+brokers. A declined submission, or one withdrawn before a quote, is written ended, as the
+history has it: it never reached ready for rating. A quoted one is written ready for
+rating, and its outcomes (the quote, then bound, lost or withdrawn) arrive through the
+outcome import the generator writes (0.6.0, `dataset.outcome_import`), landed by
+`app.handoff.imports` exactly as a file a person loads: each row through the function a
+person's outcome uses, its quote's snapshot marked reconstructed. The outcomes' source is
+`synthetic_history`, which the screens show as synthetic. No premium is invented: the
+figures are the synthetic system's report, as the file gives them.
 
 Since generator 0.4.0 the history also carries what an import would bring beside the
 ending: each line's governing state and limits, the insured's premises (with values when
@@ -18,16 +23,17 @@ from datetime import UTC, datetime, time
 from decimal import Decimal
 from typing import Any
 
-from uw_synth import models as synth
 from uw_synth.models import anniversary
 
 from app import activity
-from app.enums import ActorType, FactSource, OutcomeKind, OutcomeSource, RoleKey, Stage
-from app.models import Building, Fact, Location, Outcome, Submission, VehicleGroup
+from app.enums import ActorType, FactSource, OutcomeSource, RoleKey, Stage
+from app.handoff import imports
+from app.models import Building, Fact, Location, Submission, VehicleGroup
 from app.seed.context import SeedContext
 
 ACTOR = "synthetic history"
 PROVIDER = "synthetic-history"
+IMPORT_FILENAME = "synthetic-history-outcomes.csv"
 
 _ENDINGS: dict[str, Stage] = {
     "declined": Stage.DECLINED,
@@ -49,7 +55,9 @@ def run(context: SeedContext) -> None:
         key=lambda u: u.name,
     )
     for closed in context.dataset.history:
-        stage = _ENDINGS[closed.ending]
+        # A quoted one waits ready for rating until its outcomes land from the import.
+        quoted = closed.quoted_on is not None
+        stage = Stage.READY_FOR_RATING if quoted else _ENDINGS[closed.ending]
         coverage = closed.requested_coverage.model_dump(mode="json", exclude_none=True)
         # Who worked it, as the import would say; the same one every time for a seed.
         underwriter = underwriters[closed.id.int % len(underwriters)] if underwriters else None
@@ -64,10 +72,11 @@ def run(context: SeedContext) -> None:
             effective_date=closed.effective_date,
             expiration_date=anniversary(closed.effective_date),
             stage=stage,
-            stage_entered_at=_at(closed.ended_on),
+            stage_entered_at=_at(closed.quoted_on if quoted else closed.ended_on),
             received_at=_at(closed.received_on),
-            # The import stands in for the ending's move (DP1): closed when it ended.
-            closed_at=_at(closed.ended_on),
+            # Unquoted, the history stands in for the ending's move (DP1): closed when it
+            # ended. Quoted, the import's ending closes it.
+            closed_at=None if quoted else _at(closed.ended_on),
             requested_coverage=coverage,
             assigned_underwriter_id=underwriter.id if underwriter else None,
         )
@@ -149,8 +158,6 @@ def run(context: SeedContext) -> None:
                     flags=[],
                 )
             )
-        for outcome in _outcomes(closed):
-            db.add(Outcome(organisation_id=org_id, submission_id=submission.id, **outcome))
         activity.record(
             db,
             organisation_id=org_id,
@@ -158,20 +165,58 @@ def run(context: SeedContext) -> None:
             subject_type="submission",
             subject_id=submission.id,
             submission_id=submission.id,
-            summary=f"Loaded from the synthetic history: {closed.ending}",
+            summary=(
+                "Loaded from the synthetic history: quoted, its outcomes from the import"
+                if quoted
+                else f"Loaded from the synthetic history: {closed.ending}"
+            ),
             actor_type=ActorType.SYSTEM,
             actor_label=ACTOR,
-            # The dates the event record takes from the import (`app.events`).
+            # The dates the event record takes from the history (`app.events`): received,
+            # and the ending of one never quoted. A quoted one's quote and ending are the
+            # import's outcomes, each its own event at its date and time.
             details={
                 "synthetic": True,
                 "ending": closed.ending,
                 "stage": stage.value,
                 "received_on": closed.received_on.isoformat(),
-                "quoted_on": closed.quoted_on.isoformat() if closed.quoted_on else None,
+                "quoted_on": None,
             },
-            occurred_at=_at(closed.ended_on),
+            occurred_at=_at(closed.received_on if quoted else closed.ended_on),
         )
     db.flush()
+    _import_outcomes(context)
+
+
+def _import_outcomes(context: SeedContext) -> None:
+    """The generator's outcome import, loaded as a file is, by the system."""
+    rows = [
+        {
+            "reference": row.reference,
+            "insured_name": row.insured_name,
+            "effective_date": row.effective_date.isoformat(),
+            "kind": row.kind,
+            "occurred_on": row.occurred_on.isoformat(),
+            "occurred_at": row.occurred_at.strftime("%H:%M") if row.occurred_at else None,
+            "premium": row.premium,
+            **{f"premium_{line}": premium for line, premium in row.line_premiums.items()},
+        }
+        for row in context.dataset.outcome_import
+    ]
+    if not rows:
+        return
+    result = imports.load(
+        context.db,
+        context.organisation.id,
+        None,
+        IMPORT_FILENAME,
+        imports.csv_of(rows),
+        context.dataset.as_of,
+        source=OutcomeSource.SYNTHETIC_HISTORY,
+    )
+    waiting = len(result.outcome_import.unmatched or [])
+    if waiting:
+        raise RuntimeError(f"{waiting} rows of the synthetic outcome import did not land")
 
 
 def _plain(value: Any) -> Any:
@@ -179,18 +224,3 @@ def _plain(value: Any) -> Any:
     if isinstance(value, Decimal):
         return str(value)
     return getattr(value, "value", value)
-
-
-def _outcomes(closed: synth.ClosedSubmission) -> list[dict[str, object]]:
-    """Quoted when it was quoted, then how it ended. A declined submission, or one
-    withdrawn before a quote, has no outcome: it never reached ready for rating."""
-    source = OutcomeSource.SYNTHETIC_HISTORY
-    found: list[dict[str, object]] = []
-    if closed.quoted_on is not None:
-        found.append(
-            {"kind": OutcomeKind.QUOTED, "occurred_on": closed.quoted_on, "source": source}
-        )
-        found.append(
-            {"kind": OutcomeKind(closed.ending), "occurred_on": closed.ended_on, "source": source}
-        )
-    return found

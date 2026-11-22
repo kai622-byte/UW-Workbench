@@ -13,6 +13,7 @@ import { FactorsPage } from "@/pages/Factors";
 import { FeedbackPage } from "@/pages/Feedback";
 import { IngestionPage } from "@/pages/Ingestion";
 import { IntakePage } from "@/pages/Intake";
+import { OutcomeImportsPage } from "@/pages/OutcomeImports";
 import { PortfolioPage } from "@/pages/portfolio";
 import { ReviewPage } from "@/pages/Review";
 import { SignInPage } from "@/pages/SignIn";
@@ -48,6 +49,7 @@ export function App() {
         <Route path="/portfolio/:view?" element={<Gate permission="portfolio:read"><PortfolioPage /></Gate>} />
         <Route path="/ingestion" element={<Gate permission="ingestion:manage"><IngestionPage /></Gate>} />
         <Route path="/factors" element={<Gate permission="submission:read"><FactorsPage /></Gate>} />
+        <Route path="/outcome-imports" element={<Gate permission="outcome:import"><OutcomeImportsPage /></Gate>} />
         <Route path="*" element={<Navigate to={home} replace />} />
       </Route>
     </Routes>

@@ -152,8 +152,14 @@ def test_the_closed_history_carries_its_outcomes(db: Session, dataset: Dataset) 
     assert {o.source for o in outcomes} == {OutcomeSource.SYNTHETIC_HISTORY}
     quoted = sum(1 for h in dataset.history if h.quoted_on)
     assert Counter(o.kind for o in outcomes)[OutcomeKind.QUOTED] == quoted
-    # No premium is invented: an outcome holds one only when it was reported.
-    assert all(o.premium is None for o in outcomes)
+    # No premium is invented: an outcome holds one only as the import reported it
+    # (m5e-handoff: the history's outcomes arrive through the outcome import).
+    reported = {
+        (row.reference, row.kind, row.occurred_on): row.premium for row in dataset.outcome_import
+    }
+    by_id = {s.id: s.reference for s in db.scalars(select(Submission))}
+    for o in outcomes:
+        assert o.premium == reported[(by_id[o.submission_id], o.kind.value, o.occurred_on)]
 
 
 def test_the_broker_of_record_letters_are_on_their_files(db: Session, dataset: Dataset) -> None:

@@ -1,5 +1,5 @@
 """Actions at the hand-off (contract section 3): add or remove an endorsement, with a
-reason; hand off ready for rating; record quoted, bound, lost or withdrawn.
+reason; hand off ready for rating; record indicated, quoted, bound, lost or withdrawn.
 
 Asking for the recommendations to run again is part of adjusting the endorsements: the
 same people, the same stage, and it keeps every change a person made.
@@ -7,7 +7,7 @@ same people, the same stage, and it keeps every change a person made.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, time
 from decimal import Decimal
 
 from sqlalchemy.orm import Session
@@ -42,7 +42,7 @@ HAND_OFF = Action(
 )
 RECORD_OUTCOME = Action(
     "record_outcome",
-    "Record quoted, bound, lost or withdrawn",
+    "Record indicated, quoted, bound, lost or withdrawn",
     Permission.OUTCOME_RECORD,
     needs_person=True,
 )
@@ -86,7 +86,9 @@ def record_outcome(
     *,
     kind: OutcomeKind,
     occurred_on: date,
+    occurred_at: time | None = None,
     premium: Decimal | None = None,
+    line_premiums: dict[Line, Decimal] | None = None,
     note: str | None = None,
     today: date | None = None,
 ) -> list[Outcome]:
@@ -98,7 +100,9 @@ def record_outcome(
         user,
         kind=kind,
         occurred_on=occurred_on,
+        occurred_at=occurred_at,
         premium=premium,
+        line_premiums=line_premiums,
         note=note,
         today=today,
     )

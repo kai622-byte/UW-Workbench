@@ -137,6 +137,7 @@ NOT_ACTIONS = {
     "triage.assistant",
     "draft.follow_up", "factors.csv",  # a model task, a default filename (m5d-risk)
     "class_table.id",  # a foreign key's target (m5d-risk)
+    "outcome_import.id",  # a foreign key's target (m5e-handoff)
 }  # fmt: skip
 
 
