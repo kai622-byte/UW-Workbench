@@ -103,7 +103,7 @@ def _typed(kind: Kind, values: dict[str, Any]) -> dict[str, Any]:
         if raw is None or raw == "":
             continue  # left out: missing, not zero
         try:
-            typed[name] = fields.coerce(spec, raw)
+            typed[name] = fields.entered(spec, raw)
         except ValueError as exc:
             raise Refused(f"Not a valid {spec.label.lower()}: {exc}") from exc
     missing = [
@@ -156,8 +156,6 @@ def _prepare(
         if not set(typed) - set(kind.placing):
             # Every value given is a fact; a building of numbers alone would have none.
             raise Refused("Give at least one of the building's values")
-        if "protection_class" in typed and not 1 <= typed["protection_class"] <= 10:
-            raise Refused("The protection class is 1 to 10")
         location = _location(db, submission, typed["location_number"])
         numbers = [b.number for b in location.buildings]
         number = typed.get("building_number") or _next_number(numbers)
@@ -273,7 +271,7 @@ def add(db: Session, submission: Submission, kind_name: str, values: dict[str, A
         if kind.name == "vehicle_list" and name in kind.placing:
             continue  # places the vehicle in its group; not held on it
         fact = facts.person_fact(db, submission, kind.subject, record.id, name, value, user)
-        fact.flags = flags.get(name, [])
+        fact.flags = [*fact.flags, *flags.get(name, [])]  # beside a negative amount's flag
     activity.record(
         db,
         organisation_id=submission.organisation_id,

@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from datetime import date, datetime
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from enum import StrEnum
 from typing import Any, Literal
 
@@ -46,6 +46,16 @@ class FieldSpec:
     # Re-checked by the judging pass: named insured, values, dates, loss totals.
     critical: bool = False
     hint: str = ""
+    # The values the workbench can hold (depth contract 13). Text longer than
+    # `max_length`, or not one of `codes`, cannot be held: `coerce` refuses it.
+    max_length: int | None = None
+    codes: tuple[str, ...] = ()
+    # A number outside these is readable but out of range: refused from a person,
+    # kept and flagged from a reader or a delivery.
+    minimum: int | None = None
+    maximum: int | None = None
+    # Below zero is allowed (recoveries net into paid) but flagged for data quality.
+    flag_negative: bool = False
 
 
 @dataclass(frozen=True)
@@ -69,16 +79,40 @@ def _text(name: str, label: str, **kw: Any) -> FieldSpec:
     return FieldSpec(name, "text", label, **kw)
 
 
+# Amounts, quantities and counts are not negative unless a field says otherwise.
 def _money(name: str, label: str, **kw: Any) -> FieldSpec:
-    return FieldSpec(name, "money", label, **kw)
+    return FieldSpec(name, "money", label, **{"minimum": 0, **kw})
 
 
 def _quantity(name: str, label: str, **kw: Any) -> FieldSpec:
-    return FieldSpec(name, "number", label, **kw)
+    return FieldSpec(name, "number", label, **{"minimum": 0, **kw})
 
 
 def _int(name: str, label: str, **kw: Any) -> FieldSpec:
-    return FieldSpec(name, "integer", label, **kw)
+    return FieldSpec(name, "integer", label, **{"minimum": 0, **kw})
+
+
+def _year(name: str, label: str, **kw: Any) -> FieldSpec:
+    return _int(name, label, **{"minimum": 1000, "maximum": 9999, **kw})
+
+
+def _number_of(name: str, label: str, **kw: Any) -> FieldSpec:
+    """A number that names a premises or a building: 1 or more."""
+    return _int(name, label, **{"minimum": 1, **kw})
+
+
+# The fifty states and the District of Columbia.
+STATES: tuple[str, ...] = (
+    "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "DC", "FL", "GA", "HI", "ID",
+    "IL", "IN", "IA", "KS", "KY", "LA", "ME", "MD", "MA", "MI", "MN", "MS", "MO",
+    "MT", "NE", "NV", "NH", "NJ", "NM", "NY", "NC", "ND", "OH", "OK", "OR", "PA",
+    "RI", "SC", "SD", "TN", "TX", "UT", "VT", "VA", "WA", "WV", "WI", "WY",
+)  # fmt: skip
+
+
+def _state(name: str, label: str, **kw: Any) -> FieldSpec:
+    """A state as its two-letter code. Still text, so prompts read it as before."""
+    return _text(name, label, **{"hint": "two-letter abbreviation", **kw}, codes=STATES)
 
 
 def _date(name: str, label: str, **kw: Any) -> FieldSpec:
@@ -90,10 +124,10 @@ def _choice(name: str, label: str, enum: type[StrEnum], **kw: Any) -> FieldSpec:
 
 
 _ADDRESS = (
-    _text("street", "Street"),
-    _text("city", "City"),
-    _text("state", "State", hint="two-letter abbreviation"),
-    _text("postal_code", "ZIP code"),
+    _text("street", "Street", max_length=200),
+    _text("city", "City", max_length=100),
+    _state("state", "State"),
+    _text("postal_code", "ZIP code", max_length=10),
 )
 
 INSURED = Group(
@@ -101,14 +135,14 @@ INSURED = Group(
     "Insured",
     False,
     (
-        _text("legal_name", "Legal name", critical=True),
-        _text("dba", "Doing business as", hint="omit when the document gives none"),
-        _text("tax_id", "Federal tax ID"),
+        _text("legal_name", "Legal name", critical=True, max_length=300),
+        _text("dba", "Doing business as", hint="omit when the document gives none", max_length=300),
+        _text("tax_id", "Federal tax ID", max_length=20),
         *_ADDRESS,
-        _text("industry_description", "Nature of business"),
-        _text("industry_code", "NAICS code"),
-        _text("sic_code", "SIC code", hint="four digits"),
-        _int("year_established", "Year established"),
+        _text("industry_description", "Nature of business", max_length=300),
+        _text("industry_code", "NAICS code", max_length=10),
+        _text("sic_code", "SIC code", hint="four digits", max_length=4),
+        _year("year_established", "Year established"),
         _money("annual_revenue", "Annual revenue"),
         _money("annual_payroll", "Annual payroll"),
         _int("employees", "Employees"),
@@ -128,10 +162,10 @@ SUBMISSION = Group(
         ),
         _date("effective_date", "Effective date", critical=True),
         _date("expiration_date", "Expiration date", critical=True),
-        _text("prior_carrier", "Current carrier"),
+        _text("prior_carrier", "Current carrier", max_length=200),
     ),
 )
-_GOVERNING_STATE = _text(
+_GOVERNING_STATE = _state(
     "governing_state",
     "Governing state",
     hint="two-letter abbreviation of the state the line is written in",
@@ -197,7 +231,7 @@ LOCATIONS = Group(
     "locations",
     "Premises",
     True,
-    (_int("number", "Location number"), *_ADDRESS),
+    (_number_of("number", "Location number"), *_ADDRESS),
     key=("number",),
 )
 # The measures of a term's exposure (exposure research 6.1); an earlier year also takes
@@ -216,12 +250,14 @@ EXPOSURES = Group(
             hint="the line the measure describes; general liability when the application "
             "gives none",
         ),
-        _text("class_code", "Class code"),
-        _text("class_description", "Description"),
-        _text("state", "State", hint="two-letter abbreviation, when the measure is by state"),
-        _int("location_number", "Location number", hint="when the measure is for one premises"),
+        _text("class_code", "Class code", max_length=20),
+        _text("class_description", "Description", max_length=300),
+        _state("state", "State", hint="two-letter abbreviation, when the measure is by state"),
+        _number_of(
+            "location_number", "Location number", hint="when the measure is for one premises"
+        ),
         FieldSpec("measure", "choice", "Measured by", choices=_TERM_MEASURES),
-        _text("unit_label", "What is counted", hint="for the measure each only"),
+        _text("unit_label", "What is counted", hint="for the measure each only", max_length=100),
         _quantity(
             "amount",
             "Amount",
@@ -251,13 +287,24 @@ UNDERLYING = Group(
     True,
     (
         _choice("line", "Line", UnderlyingLine),
-        _text("description", "Description", hint="for other, or what a lower layer sits on"),
-        _text("carrier", "Carrier"),
+        _text(
+            "description",
+            "Description",
+            hint="for other, or what a lower layer sits on",
+            max_length=300,
+        ),
+        _text("carrier", "Carrier", max_length=200),
         _date("period_start", "Policy period from"),
         _date("period_end", "Policy period to"),
         _money("limit_each", "Each occurrence or accident limit"),
         _money("limit_aggregate", "Aggregate limit"),
-        _money("premium", "Premium", hint="as the submission reports it; omit when not given"),
+        # Held exactly as the submission reports it: never checked (AGENTS.md).
+        _money(
+            "premium",
+            "Premium",
+            hint="as the submission reports it; omit when not given",
+            minimum=None,
+        ),
     ),
     key=("line", "description"),
 )
@@ -266,11 +313,11 @@ NAMED_INSUREDS = Group(
     "Named insured",
     True,
     (
-        _text("name", "Name", critical=True),
+        _text("name", "Name", critical=True, max_length=300),
         _choice("relation", "Relation to the first named insured", NamedInsuredRelation),
         _text("operations", "Operations"),
-        _text("state", "State", hint="two-letter abbreviation"),
-        _text("tax_id", "Federal tax ID"),
+        _state("state", "State"),
+        _text("tax_id", "Federal tax ID", max_length=20),
     ),
     key=("name",),
 )
@@ -298,35 +345,39 @@ BUILDINGS = Group(
     "Building",
     True,
     (
-        _int("location_number", "Location number"),
-        _int("building_number", "Building number"),
+        _number_of("location_number", "Location number"),
+        _number_of("building_number", "Building number"),
         *_ADDRESS,
-        _text("occupancy", "Occupancy"),
+        _text("occupancy", "Occupancy", max_length=200),
         _choice("construction_type", "Construction", ConstructionType),
-        _int("year_built", "Year built"),
+        _year("year_built", "Year built"),
         _int("stories", "Stories"),
         _int("square_feet", "Square feet"),
-        _int("protection_class", "Protection class", hint="1 to 10"),
+        _int("protection_class", "Protection class", hint="1 to 10", minimum=1, maximum=10),
         FieldSpec("sprinklered", "boolean", "Sprinklered"),
         _money("building_value", "Building value", critical=True),
         _money("contents_value", "Contents value", critical=True),
         _money("business_income_value", "Business income value", critical=True),
-        _int("roof_year", "Roof year", hint="the year the roof was laid or last replaced"),
+        _year("roof_year", "Roof year", hint="the year the roof was laid or last replaced"),
     ),
     key=("location_number", "building_number"),
 )
+# Loss amounts may be negative where a recovery nets into paid; a negative is flagged
+# for data quality, never refused (the owner, 22 November 2026).
+_NETTED: dict[str, Any] = {"minimum": None, "flag_negative": True}
+
 LOSS_RUN = Group(
     "loss_run",
     "Loss run",
     False,
     (
-        _text("carrier", "Carrier"),
+        _text("carrier", "Carrier", max_length=200),
         _text("insured_name", "Named insured", critical=True),
         _date("valuation_date", "Valuation date", critical=True),
         _int("claim_count", "Stated number of claims", critical=True),
-        _money("total_paid", "Stated total paid", critical=True),
-        _money("total_reserved", "Stated total reserved", critical=True),
-        _money("total_incurred", "Stated total incurred", critical=True),
+        _money("total_paid", "Stated total paid", critical=True, **_NETTED),
+        _money("total_reserved", "Stated total reserved", critical=True, **_NETTED),
+        _money("total_incurred", "Stated total incurred", critical=True, **_NETTED),
     ),
     stored=False,
 )
@@ -338,10 +389,10 @@ VEHICLES = Group(
         _choice("vehicle_type", "Type of vehicle", VehicleType),
         _choice("truck_size", "Truck size", TruckSize, hint="trucks, tractors and trailers only"),
         _choice("radius", "Radius", RadiusBand),
-        _int("count", "Number of vehicles"),
+        _int("count", "Number of vehicles", minimum=1),
         _choice("unit", "Truck, tractor or trailer", VehicleUnit),
         _choice("business_use", "Business use", BusinessUse),
-        _text("garaging_state", "Garaging state", hint="two-letter abbreviation"),
+        _state("garaging_state", "Garaging state"),
         _money("total_value", "Total value", hint="cost new or stated amount, as given"),
     ),
     # Two groups that differ by unit, use or garaging state are two groups.
@@ -353,7 +404,7 @@ VEHICLE_LIST = Group(
     True,
     (
         _text("vin", "Vehicle identification number", critical=True, hint="17 characters"),
-        _int("model_year", "Model year"),
+        _year("model_year", "Model year"),
         # These three place the vehicle in its group; they are not stored on it.
         _choice("vehicle_type", "Type of vehicle", VehicleType),
         _choice("truck_size", "Truck size", TruckSize),
@@ -369,7 +420,7 @@ LOSS_PERIODS = Group(
         _choice("line", "Line", Line),
         _date("period_start", "Policy period from"),
         _date("period_end", "Policy period to"),
-        _text("carrier", "Carrier"),
+        _text("carrier", "Carrier", max_length=200),
         _date("valuation_date", "Valued as of"),
     ),
     key=("line", "period_start"),
@@ -379,16 +430,16 @@ CLAIMS = Group(
     "Claim",
     True,
     (
-        _text("claim_number", "Claim number"),
+        _text("claim_number", "Claim number", max_length=60),
         _date("policy_period_start", "Policy period from"),
         _date("policy_period_end", "Policy period to"),
         _date("date_of_loss", "Date of loss"),
         _date("date_reported", "Date reported"),
         _choice("line", "Line", Line),
         _choice("status", "Status", LossStatus),
-        _money("paid", "Paid"),
-        _money("reserved", "Reserved", hint="outstanding reserve, not total incurred"),
-        _text("description", "Description"),
+        _money("paid", "Paid", **_NETTED),
+        _money("reserved", "Reserved", hint="outstanding reserve, not total incurred", **_NETTED),
+        _text("description", "Description", max_length=500),
     ),
     key=("claim_number",),
 )
@@ -549,24 +600,60 @@ _SYNONYMS: dict[str, dict[str, str]] = {
 }  # fmt: skip
 
 
+def shown(value: Any) -> str:
+    """A value as a refusal quotes it: never more than 60 characters of it."""
+    text = repr(value)
+    return text if len(text) <= 60 else f"{text[:57]}..."
+
+
 def _key(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", text.strip().lower()).strip("_")
 
 
+# Plain digits, a point and a short exponent: no underscores, no other scripts' digits.
+# Each digit can be matched one way only, so a long string fails at once.
+_NUMERAL = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]{1,4})?")
+# No number the workbench holds is written in more characters than this.
+_NUMERAL_LENGTH = 64
+# Money and quantities are held as Numeric(16, 2): fourteen digits before the point.
+_NUMERIC_DIGITS = 14
+# Whole numbers are held as 32-bit integers.
+_INTEGER_LIMIT = 2**31
+
+
 def _number(value: Any) -> Decimal:
+    """A finite number. Raises ValueError, never an ArithmeticError."""
     if isinstance(value, bool):
         raise ValueError("not a number")
     if isinstance(value, int | Decimal):
-        return Decimal(value)
-    if isinstance(value, float):
-        return Decimal(str(value))
-    text = str(value).strip().replace("$", "").replace(",", "").replace(" ", "")
-    if text.startswith("(") and text.endswith(")"):
-        text = "-" + text[1:-1]
-    try:
-        return Decimal(text)
-    except InvalidOperation:
-        raise ValueError(f"not a number: {value!r}") from None
+        number = Decimal(value)
+    elif isinstance(value, float):
+        number = Decimal(str(value))
+    else:
+        text = str(value).strip().replace("$", "").replace(",", "").replace(" ", "")
+        if text.startswith("(") and text.endswith(")"):
+            text = "-" + text[1:-1]
+        if len(text) > _NUMERAL_LENGTH or not _NUMERAL.fullmatch(text):
+            raise ValueError(f"not a number: {shown(value)}")
+        try:
+            number = Decimal(text)
+        except ArithmeticError:
+            raise ValueError(f"not a number: {shown(value)}") from None
+    if not number.is_finite():
+        raise ValueError(f"not a number: {shown(value)}")
+    return number
+
+
+def _held(number: Decimal, value: Any) -> Decimal:
+    """`number` to the cent, if Numeric(16, 2) can hold it once rounded."""
+    too_large = ValueError(f"too large to hold: {shown(value)}")
+    # adjusted() is the power of ten of the leading digit; it needs no arithmetic.
+    if number and number.adjusted() >= _NUMERIC_DIGITS:
+        raise too_large
+    cents = number.quantize(Decimal("0.01"))
+    if cents and cents.adjusted() >= _NUMERIC_DIGITS:  # 99999999999999.995 rounds up
+        raise too_large
+    return cents if cents else abs(cents)  # "(0)" is 0, not -0
 
 
 def coerce(spec: FieldSpec, value: Any) -> Any:
@@ -574,13 +661,31 @@ def coerce(spec: FieldSpec, value: Any) -> Any:
     if value is None or (isinstance(value, str) and not value.strip()):
         raise ValueError("empty")
     if spec.type == "text":
-        return str(value).strip()
+        text = str(value).strip()
+        if "\x00" in text:
+            raise ValueError("contains a NUL character")  # PostgreSQL holds no NUL in text
+        if not text.isascii():
+            try:
+                text.encode("utf-8")
+            except UnicodeEncodeError:
+                raise ValueError("contains a character that is not text") from None
+        if spec.codes:
+            # ASCII only: the long s (U+017F) upper-cases to S.
+            text = text.upper() if text.isascii() else text
+            if text not in spec.codes:
+                what = "a state's two-letter code" if spec.codes == STATES else "an allowed code"
+                raise ValueError(f"not {what}: {shown(value)}")
+        if spec.max_length is not None and len(text) > spec.max_length:
+            raise ValueError(f"longer than {spec.max_length} characters")
+        return text
     if spec.type in ("money", "number"):
-        return _number(value).quantize(Decimal("0.01"))
+        return _held(_number(value), value)
     if spec.type == "integer":
         number = _number(value)
+        if (number and number.adjusted() >= 10) or not -_INTEGER_LIMIT <= number < _INTEGER_LIMIT:
+            raise ValueError(f"too large to hold: {shown(value)}")
         if number != number.to_integral_value():
-            raise ValueError(f"not a whole number: {value!r}")
+            raise ValueError(f"not a whole number: {shown(value)}")
         return int(number)
     if spec.type == "date":
         if isinstance(value, datetime):
@@ -593,7 +698,7 @@ def coerce(spec: FieldSpec, value: Any) -> Any:
                 return datetime.strptime(text, pattern).date()
             except ValueError:
                 continue
-        raise ValueError(f"not a date: {value!r}")
+        raise ValueError(f"not a date: {shown(value)}")
     if spec.type == "boolean":
         if isinstance(value, bool):
             return value
@@ -602,12 +707,12 @@ def coerce(spec: FieldSpec, value: Any) -> Any:
             return True
         if key in _FALSE:
             return False
-        raise ValueError(f"not yes or no: {value!r}")
+        raise ValueError(f"not yes or no: {shown(value)}")
     if spec.type == "choice":
         key = _key(str(value))
         key = _SYNONYMS.get(spec.name, {}).get(key, key)
         if key not in spec.choices:
-            raise ValueError(f"not one of {', '.join(spec.choices)}: {value!r}")
+            raise ValueError(f"not one of {', '.join(spec.choices)}: {shown(value)}")
         return key
     if spec.type == "lines":
         items = value if isinstance(value, list) else re.split(r"[,;]| and ", str(value))
@@ -618,13 +723,77 @@ def coerce(spec: FieldSpec, value: Any) -> Any:
                 continue
             key = _SYNONYMS["line"].get(key, key)
             if key not in spec.choices:
-                raise ValueError(f"not a line of business: {item!r}")
+                raise ValueError(f"not a line of business: {shown(item)}")
             if key not in lines:
                 lines.append(key)
         if not lines:
             raise ValueError("no lines")
         return sorted(lines, key=spec.choices.index)
     raise AssertionError(spec.type)
+
+
+def out_of_range(spec: FieldSpec, value: Any) -> str | None:
+    """Why a typed value is readable but outside its field's range, or None. A person's
+    value out of range is refused; a reader's is kept and flagged (depth contract 13)."""
+    if not isinstance(value, int | Decimal) or isinstance(value, bool):
+        return None
+    if spec.minimum is not None and value < spec.minimum:
+        if spec.maximum is not None:
+            return f"{spec.label} is {spec.minimum} to {spec.maximum}"
+        return f"{spec.label} cannot be less than {spec.minimum}"
+    if spec.maximum is not None and value > spec.maximum:
+        if spec.minimum is not None:
+            return f"{spec.label} is {spec.minimum} to {spec.maximum}"
+        return f"{spec.label} cannot be more than {spec.maximum}"
+    return None
+
+
+def out_of_range_flag(path: str, value: Any, reason: str) -> str:
+    """The words of a reader's out-of-range flag; a correction in range drops it."""
+    return f"{path}: {to_json(value)} is out of range ({reason})"
+
+
+_RANGE_FLAG = re.compile(r"[a-z_.]+(?:\[\d+\])?\.[a-z_]+: \S+ is out of range \(")
+
+
+def is_out_of_range_flag(flag: str) -> bool:
+    return _RANGE_FLAG.match(flag) is not None
+
+
+def doubts(spec: FieldSpec, value: Any) -> list[str]:
+    """Flags for a value that is allowed but worth a look: a negative loss amount."""
+    if spec.flag_negative and isinstance(value, Decimal) and value < 0:
+        return [negative_flag(spec)]
+    return []
+
+
+def negative_flag(spec: FieldSpec) -> str:
+    return f"{spec.label} is negative: check it against the source"
+
+
+def entered(spec: FieldSpec, value: Any) -> Any:
+    """A value a person gave, typed: `coerce`, and refused if out of range. Raises
+    ValueError with the reason."""
+    typed = coerce(spec, value)
+    reason = out_of_range(spec, typed)
+    if reason is not None:
+        raise ValueError(reason)
+    return typed
+
+
+_UNHOLDABLE = re.compile("[\x00\ud800-\udfff]")
+
+
+def json_safe(value: Any) -> Any:
+    """`value` with every character PostgreSQL cannot hold in text or JSONB (NUL, a lone
+    surrogate) replaced by U+FFFD, so a model's raw reply is kept, not a failed run."""
+    if isinstance(value, str):
+        return _UNHOLDABLE.sub("\ufffd", value)
+    if isinstance(value, dict):
+        return {json_safe(k): json_safe(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [json_safe(v) for v in value]
+    return value
 
 
 def to_json(value: Any) -> Any:

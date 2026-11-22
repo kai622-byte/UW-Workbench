@@ -10,12 +10,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import facts as facts_module
+from app import vin
 from app.auth.deps import DbSession, require
 from app.auth.permissions import Permission
 from app.enums import FactStatus
 from app.extraction import fields
 from app.intake import review
-from app.models import Fact, Submission, User
+from app.models import Fact, Submission, User, Vehicle
 from app.routers.common import check_allowed, get_submission_or_404
 from app.schemas import ConfirmFactsRequest, FactList, OverrideRequest
 from app.workflow import intake as intake_actions
@@ -72,6 +73,29 @@ def confirm_facts(
     return review.fact_list(db, submission)
 
 
+def _vehicle_number(db: Session, fact: Fact, given: str) -> str:
+    """A corrected identification number, held as its column and the list hold one:
+    normalised, 17 characters, and not another vehicle's on the same list. The model year
+    is left as it stands (correcting it is its own fact)."""
+    number = vin.normalise(given)
+    if len(number) != 17:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            f"An identification number has 17 characters; this has {len(number)}",
+        )
+    other = db.scalar(
+        select(Vehicle.id).where(
+            Vehicle.organisation_id == fact.organisation_id,
+            Vehicle.submission_id == fact.submission_id,
+            Vehicle.vin == number,
+            Vehicle.id != fact.subject_id,
+        )
+    )
+    if other is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"Vehicle {number} is already on the list")
+    return number
+
+
 @router.post("/facts/{fact_id}/override")
 def override_fact(
     db: DbSession, user: Reviewer, fact_id: uuid.UUID, body: OverrideRequest
@@ -87,16 +111,14 @@ def override_fact(
     typed: Any = body.value
     if found is not None:
         try:
-            typed = fields.coerce(found[1], body.value)
+            typed = fields.entered(found[1], body.value)
         except ValueError as exc:
             raise HTTPException(
                 status.HTTP_422_UNPROCESSABLE_CONTENT,
                 f"Not a valid {found[1].label.lower()}: {exc}",
             ) from exc
-        if fact.field == "protection_class" and not 1 <= typed <= 10:
-            raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_CONTENT, "Protection class is 1 to 10"
-            )
+        if fact.subject_type == "vehicle" and fact.field == "vin":
+            typed = _vehicle_number(db, fact, typed)
     elif body.value is None or body.value == "":
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Give a value")
     new_value = fields.to_json(typed)

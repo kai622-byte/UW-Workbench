@@ -375,6 +375,79 @@ def test_an_unreadable_value_waits_for_a_person_with_the_reason(
     assert submission.requested_coverage == {"excess": {"governing_state": "PA"}}
 
 
+def test_values_that_cannot_be_held_wait_for_a_person_and_the_rest_lands(
+    client: TestClient, db: Session, key: str, dataset: Dataset
+) -> None:
+    """Depth contract 13: no value a delivery sends answers 500 or fails the delivery."""
+    producer = dataset.brokers[0].producers[0]
+    body = _small(
+        "limits-1",
+        producer.email,
+        [
+            {"path": "insured.legal_name", "value": "Limekiln Glassworks LLC"},
+            {"path": "insured.annual_revenue", "value": "NaN"},
+            {"path": "insured.annual_payroll", "value": "1e20"},
+            {"path": "insured.state", "value": "Colorado"},
+            {"path": "insured.employees", "value": "-5"},
+            {"path": "coverage.excess.limit", "value": float("nan")},
+            {"path": "coverage.excess.governing_state", "value": "pa"},
+        ],
+    )
+    response = _post(client, key, body)  # json.dumps writes the bare token NaN
+    assert response.status_code < 500, response.text
+    out = response.json()
+    assert out["status"] == "processed", out
+    submission = _submission(db, out)
+    waiting = {a["fields"][0] for a in submission.attention if a["code"] == "delivery_unreadable"}
+    assert waiting == {
+        "insured.annual_revenue",
+        "insured.annual_payroll",
+        "insured.state",
+        "coverage.excess.limit",
+    }
+    assert submission.insured.annual_revenue is None and submission.insured.state is None
+    assert submission.insured.employees == -5
+    assert any("out of range" in flag for flag in _fact(db, submission, "insured.employees").flags)
+    assert submission.requested_coverage == {"excess": {"governing_state": "PA"}}
+
+
+def test_a_range_its_column_cannot_hold_and_a_long_name_still_land(
+    client: TestClient, db: Session, key: str, dataset: Dataset
+) -> None:
+    producer = dataset.brokers[0].producers[0]
+    long_name = "Limekiln " + "Glassworks " * 30 + "LLC"
+    body = _small(
+        "limits-2",
+        producer.email,
+        [
+            {"path": "insured.legal_name", "value": long_name},
+            {"path": "submission.lines", "value": ["property", "commercial_auto"]},
+            {"path": "locations[0].number", "value": 1},
+            {"path": "locations[0].street", "value": "1 Kiln Row"},
+            {"path": "locations[0].city", "value": "Dayton"},
+            {"path": "locations[0].state", "value": "OH"},
+            {"path": "locations[0].postal_code", "value": "45402"},
+            {"path": "buildings[0].location_number", "value": 1},
+            {"path": "buildings[0].protection_class", "value": 11},
+            {"path": "buildings[0].building_value", "value": "900000"},
+            {"path": "vehicles[0].vehicle_type", "value": "private passenger"},
+            {"path": "vehicles[0].count", "value": 0},
+        ],
+    )
+    response = _post(client, key, body)
+    assert response.status_code < 500, response.text
+    out = response.json()
+    assert out["status"] == "processed", out
+    submission = _submission(db, out)
+    assert submission.insured.legal_name == long_name.strip()[:300]
+    waiting = {a["fields"][0] for a in submission.attention if a["code"] == "delivery_unreadable"}
+    assert {
+        "insured.legal_name",
+        "buildings[0].protection_class",
+        "vehicles[0].count",
+    } <= waiting
+
+
 def test_a_delivery_without_an_insured_is_rejected(
     client: TestClient, key: str, dataset: Dataset
 ) -> None:
