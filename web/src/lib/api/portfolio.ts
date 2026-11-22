@@ -1,12 +1,13 @@
 /**
- * The portfolio (`m2g-portfolio`): five views behind one filter bar, and the CUO's
- * targets. Every count comes with `queue`, the work-queue filters beyond the bar's that
+ * The portfolio (`m2g-portfolio`, `m5g-portfolio`): its views behind one filter bar, and
+ * the CUO's targets. Every count comes with `queue`, the work-queue filters beyond the bar's that
  * open exactly the submissions it counted.
  */
 
 import { queryString, request } from "./client";
 import type { Funnel, HitRatio, IndustryType, MixRow, PortfolioTarget } from "./contract";
 import type { UserSummary } from "./account";
+import type { AmountSum, MeasureKind } from "./risk";
 import type { Line, Stage } from "./submission";
 
 /** The filter bar, as the API reads it. Each is also a work-queue filter. */
@@ -16,6 +17,7 @@ export interface PortfolioQuery {
   underwriter_id?: string;
   unassigned?: boolean;
   broker_id?: string;
+  office_id?: string;
   producer_id?: string;
   line?: string;
   industry_type?: string;
@@ -29,6 +31,23 @@ export interface PortfolioQuery {
 }
 
 export type QueueParams = Record<string, string>;
+
+/** `part` of `whole` (null with nothing to divide by), with both counts. */
+export interface Ratio {
+  value: string | null;
+  part: number;
+  whole: number;
+}
+
+/** Indications counted on their own: never a quote (`m5g-portfolio`). */
+export interface Indications {
+  indicated: PortfolioCount;
+  indicated_quoted: PortfolioCount;
+  indicated_bound: PortfolioCount;
+  to_quoted: Ratio;
+  to_bound: Ratio;
+  quoted_per_indication: Ratio;
+}
 export interface PortfolioBroker {
   id: string;
   name: string;
@@ -70,6 +89,7 @@ export interface PortfolioOverview {
   by_tier: PortfolioCount[];
   by_score_state: PortfolioCount[];
   premiums: PremiumReported[];
+  indications: Indications;
 }
 
 export type ExposureMeasure =
@@ -109,10 +129,17 @@ export interface PortfolioMixRow extends MixRow {
   segment: string | null;
   submissions_queue: QueueParams;
   bound_queue: QueueParams;
+  /** The year's target times the share of the year gone, in counts. */
+  expected_submissions: number | null;
+  expected_bound: number | null;
 }
 
 export interface PortfolioMix {
   year: number;
+  as_of: string;
+  days_gone: number;
+  days_in_year: number;
+  year_gone: string;
   synthetic: number;
   rows: PortfolioMixRow[];
   segments: string[];
@@ -146,7 +173,8 @@ export interface TeamMonth {
 }
 
 export interface ProducerRow {
-  id: string;
+  /** null: a broker's submissions that name no office (the Offices view). */
+  id: string | null;
   name: string;
   broker: PortfolioBroker;
   submissions: number;
@@ -160,6 +188,7 @@ export interface ProducerRow {
   bound_queue: QueueParams;
   hit_ratio: HitRatio | null;
   hit_ratio_words: string | null;
+  indications: Indications | null;
 }
 
 export interface ProducerPage {
@@ -179,14 +208,162 @@ export interface ProducerQuery {
 }
 
 export interface PortfolioFilterOptions {
+  /** The organisation's today: the periods are counted from it. */
+  today: string;
   underwriters: UserSummary[];
   brokers: PortfolioBroker[];
+  offices: { id: string; name: string; broker_id: string }[];
   producers: { id: string; name: string; broker_id: string }[];
   lines: Line[];
   industry_types: IndustryType[];
   segments: string[];
   states: string[];
   stages: Stage[];
+}
+
+export interface SeriesPoint {
+  key: string;
+  label: string;
+  start: string;
+  end: string;
+  submissions: PortfolioCount;
+  triaged: PortfolioCount;
+  attractive: PortfolioCount;
+  quoted: PortfolioCount;
+  bound: PortfolioCount;
+  quote_rate: Ratio;
+  bind_rate: Ratio;
+  share_attractive: Ratio;
+  indications: Indications;
+}
+
+export interface PortfolioOverTime {
+  by: "month" | "quarter";
+  points: SeriesPoint[];
+  without_effective_date: number;
+  synthetic: number;
+}
+
+/** A sum that may be "at least", the Exposure topic's own (`AmountOut`). */
+export type Amount = AmountSum;
+
+export interface MeasureOption {
+  line: Line;
+  measure: string;
+  unit: string;
+  label: string;
+  kind: MeasureKind;
+  risks: number;
+}
+
+export interface BookPart {
+  key: string;
+  label: string;
+  amount: Amount;
+  risks: number;
+  share: string | null;
+  cut: string;
+}
+
+export interface BookChart {
+  dim: string;
+  title: string;
+  parts: BookPart[];
+  folded: number;
+}
+
+export interface SizeBand {
+  key: string;
+  low: string | null;
+  high: string | null;
+  risks: PortfolioCount;
+  amount: Amount;
+}
+
+export interface SizeBands {
+  suggested: boolean;
+  cuts: string[];
+  bands: SizeBand[];
+  unknown: SizeBand;
+}
+
+export interface RenewalChange {
+  submission_id: string;
+  reference: string;
+  earlier_reference: string | null;
+  now: Amount;
+  earlier: Amount;
+  change: string | null;
+}
+
+export interface MeasureBook {
+  line: Line;
+  measure: string;
+  unit: string;
+  label: string;
+  kind: MeasureKind;
+  total: Amount;
+  risks: PortfolioCount;
+  charts: BookChart[];
+  renewals: RenewalChange[];
+  bands: SizeBands | null;
+}
+
+export interface PortfolioExposureBook {
+  risks: number;
+  holding: number;
+  synthetic: number;
+  options: MeasureOption[];
+  lines: { line: Line; requesting: number; nothing_held: PortfolioCount }[];
+  measure: MeasureBook | null;
+}
+
+export interface ExposureChoice {
+  measure_line?: string;
+  measure?: string;
+  unit?: string;
+  bands?: string;
+}
+
+export interface PremiumRow {
+  key: string;
+  label: string;
+  lines: PortfolioCount;
+  reported: number;
+  lacking: PortfolioCount;
+  premium: string | null;
+  share_of_premium: string | null;
+  share_of_exposure: string | null;
+}
+
+export interface PortfolioPremium {
+  of: "bound" | "quoted";
+  by: "line" | "state" | "industry_type";
+  line: Line | null;
+  measure: string | null;
+  outcomes: number;
+  reported: number;
+  lacking: number;
+  premium: string | null;
+  rows: PremiumRow[];
+  per_unit: {
+    line: Line;
+    measure: string;
+    premium: string | null;
+    amount: string | null;
+    per_unit: string | null;
+    rests_on: PortfolioCount;
+    left_out: number;
+  } | null;
+  synthetic: number;
+}
+
+export interface PremiumChoice {
+  of?: string;
+  by?: string;
+  premium_line?: string;
+  measure?: string;
+  unit?: string;
 }
 
 export type PortfolioTargetInput = Omit<PortfolioTarget, "id">;
@@ -204,6 +381,14 @@ export const portfolioApi = {
     request<TeamMonth[]>(`/portfolio/team/months${queryString(f)}`),
   portfolioBrokers: (f: PortfolioQuery, q: ProducerQuery) =>
     request<ProducerPage>(`/portfolio/brokers${queryString({ ...f, ...q })}`),
+  portfolioOffices: (f: PortfolioQuery, q: ProducerQuery) =>
+    request<ProducerPage>(`/portfolio/offices${queryString({ ...f, ...q })}`),
+  portfolioOverTime: (f: PortfolioQuery, by: "month" | "quarter") =>
+    request<PortfolioOverTime>(`/portfolio/over-time${queryString({ ...f, by })}`),
+  portfolioExposureBook: (f: PortfolioQuery, choice: ExposureChoice) =>
+    request<PortfolioExposureBook>(`/portfolio/exposure${queryString({ ...f, ...choice })}`),
+  portfolioPremium: (f: PortfolioQuery, choice: PremiumChoice) =>
+    request<PortfolioPremium>(`/portfolio/premium${queryString({ ...f, ...choice })}`),
   portfolioProducers: (f: PortfolioQuery, q: ProducerQuery) =>
     request<ProducerPage>(`/portfolio/producers${queryString({ ...f, ...q })}`),
   portfolioTargets: (year?: number) =>

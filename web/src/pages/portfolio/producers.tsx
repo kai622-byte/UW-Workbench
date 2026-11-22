@@ -1,6 +1,7 @@
 /**
- * Producers: brokers, and their producers, on the shared table: submissions, quoted,
- * bound and the rates, each defined in words. A broker's hit ratio is triage's own
+ * Producers: brokers, their offices and their producers, on the shared table:
+ * submissions, quoted, bound and the rates, each defined in words, with the indications
+ * counted on their own beside the quotes (`m5g-portfolio`). A broker's hit ratio is triage's own
  * (`m2c-triage`), over its 24 months whatever the period here, with "not enough history"
  * below the minimum number of quotes.
  */
@@ -23,24 +24,32 @@ import { api, type PortfolioQuery, type ProducerQuery, type ProducerRow } from "
 import type { useUrlState } from "@/lib/url-state";
 
 import { percent } from "./filters";
-import { CountLink, Rate, SyntheticNote } from "./parts";
+import { CountLink, Rate, RatioWords, SyntheticNote } from "./parts";
 
 type UrlState = ReturnType<typeof useUrlState>;
 const PAGE_SIZE = 25;
 const NO_ROWS: ProducerRow[] = [];
+
+type Of = "brokers" | "offices" | "producers";
+const OF_WORDS: Record<Of, string> = { brokers: "Brokers", offices: "Offices", producers: "Producers" };
+const ONE_WORD: Record<Of, string> = { brokers: "Broker", offices: "Office", producers: "Producer" };
 
 const DEFINITIONS = [
   ["Quote rate", "quoted of submissions"],
   ["Bind rate", "bound of quoted, which is the hit ratio for the submissions here"],
   ["Bound of submissions", "bound of all submissions"],
   ["Hit ratio (24 months)", "triage's figure for the broker: bound of quoted over the 24 months to today, whatever the period here"],
+  ["Indicated", "submissions with a recorded indication; an indication is never a quote"],
+  ["Indicated to quoted", "of the indications, those that became a quote (indicated to bound likewise)"],
+  ["Quoted per indication", "every quote, for each indication"],
 ] as const; // prettier-ignore
 
-function columnsFor(bar: PortfolioQuery, brokers: boolean) {
+function columnsFor(bar: PortfolioQuery, of: Of) {
+  const brokers = of === "brokers";
   const helper = columnHelper<ProducerRow>();
   return helper.columns([
     helper.accessor("name", {
-      header: brokers ? "Broker" : "Producer",
+      header: ONE_WORD[of],
       enableHiding: false,
       cell: ({ getValue }) => <div className="min-w-40">{getValue()}</div>,
     }),
@@ -88,6 +97,49 @@ function columnsFor(bar: PortfolioQuery, brokers: boolean) {
       sortDescFirst: true,
       cell: ({ getValue }) => <Rate value={getValue()} none="no submissions" />,
     }),
+    helper.accessor((row) => row.indications?.indicated.count ?? 0, {
+      id: "indicated",
+      header: "Indicated",
+      enableSorting: false,
+      cell: ({ row }) => {
+        const i = row.original.indications;
+        return i ? (
+          <CountLink bar={bar} queue={i.indicated.queue} count={i.indicated.count} label={`indicated from ${row.original.name}`} />
+        ) : null;
+      },
+    }),
+    helper.accessor((row) => row.indications?.to_quoted.value ?? null, {
+      id: "indicated_to_quoted",
+      header: "Indicated to quoted",
+      enableSorting: false,
+      cell: ({ row }) =>
+        row.original.indications ? <RatioWords ratio={row.original.indications.to_quoted} none="no indications" /> : null,
+    }),
+    helper.accessor((row) => row.indications?.to_bound.value ?? null, {
+      id: "indicated_to_bound",
+      header: "Indicated to bound",
+      enableSorting: false,
+      cell: ({ row }) =>
+        row.original.indications ? <RatioWords ratio={row.original.indications.to_bound} none="no indications" /> : null,
+    }),
+    helper.accessor((row) => row.indications?.quoted_per_indication.value ?? null, {
+      id: "quoted_per_indication",
+      header: "Quoted per indication",
+      enableSorting: false,
+      cell: ({ row }) => {
+        const r = row.original.indications?.quoted_per_indication;
+        if (!r) return null;
+        if (r.value === null) return <span className="text-faint">no indications</span>;
+        return (
+          <span className="tabular-nums">
+            {Number(r.value).toFixed(2)}
+            <span className="ml-1 text-xs text-faint">
+              ({r.part} for {r.whole})
+            </span>
+          </span>
+        );
+      },
+    }),
     ...(brokers
       ? [
           helper.accessor((row) => row.hit_ratio?.ratio ?? null, {
@@ -114,7 +166,8 @@ function columnsFor(bar: PortfolioQuery, brokers: boolean) {
 }
 
 export function ProducersView({ bar, url }: { bar: PortfolioQuery; url: UrlState }) {
-  const brokers = url.get("of") !== "producers";
+  const of: Of = url.get("of") === "producers" ? "producers" : url.get("of") === "offices" ? "offices" : "brokers";
+  const brokers = of === "brokers";
   const page = Math.max(1, Number(url.get("page")) || 1);
   const q = url.get("q");
   const [search, setSearch] = useState(q);
@@ -132,14 +185,14 @@ export function ProducersView({ bar, url }: { bar: PortfolioQuery; url: UrlState
     page,
     page_size: PAGE_SIZE,
   };
-  const load = brokers ? api.portfolioBrokers : api.portfolioProducers;
+  const load = { brokers: api.portfolioBrokers, offices: api.portfolioOffices, producers: api.portfolioProducers }[of];
   const result = useQuery({
-    queryKey: ["portfolio", brokers ? "brokers" : "producers", bar, query],
+    queryKey: ["portfolio", of, bar, query],
     queryFn: () => load(bar, query),
     placeholderData: keepPreviousData,
   });
   const table = useDataTable({
-    columns: columnsFor(bar, brokers),
+    columns: columnsFor(bar, of),
     data: result.data?.items ?? NO_ROWS,
     url,
     defaultSort: "submissions",
@@ -155,13 +208,16 @@ export function ProducersView({ bar, url }: { bar: PortfolioQuery; url: UrlState
     const rate = (v: string | null) => (v === null ? "" : percent(v));
     return [
       [
-        brokers ? "Broker" : "Producer", ...(brokers ? [] : ["Broker"]), "Submissions", "Quoted",
-        "Bound", "Quote rate", "Bind rate", "Bound of submissions",
+        ONE_WORD[of], ...(brokers ? [] : ["Broker"]), "Submissions", "Quoted",
+        "Bound", "Quote rate", "Bind rate", "Bound of submissions", "Indicated",
+        "Indicated then quoted", "Indicated then bound",
         ...(brokers ? ["Hit ratio binds (24 months)", "Hit ratio quotes (24 months)", "Enough history"] : []),
       ], // prettier-ignore
       ...rows.map((r) => [
         r.name, ...(brokers ? [] : [r.broker.name]), String(r.submissions), String(r.quoted),
         String(r.bound), rate(r.quote_rate), rate(r.bind_rate), rate(r.bound_of_submissions),
+        String(r.indications?.indicated.count ?? ""), String(r.indications?.indicated_quoted.count ?? ""),
+        String(r.indications?.indicated_bound.count ?? ""),
         ...(brokers && r.hit_ratio
           ? [String(r.hit_ratio.binds), String(r.hit_ratio.quotes), r.hit_ratio.enough_history ? "yes" : "no"]
           : brokers ? ["", "", ""] : []),
@@ -172,28 +228,28 @@ export function ProducersView({ bar, url }: { bar: PortfolioQuery; url: UrlState
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <nav aria-label="Brokers or producers" className="inline-flex gap-1 rounded-md border p-0.5">
-          {(["brokers", "producers"] as const).map((of) => (
+        <nav aria-label="Brokers, offices or producers" className="inline-flex gap-1 rounded-md border p-0.5">
+          {(["brokers", "offices", "producers"] as const).map((choice) => (
             <button
-              key={of}
+              key={choice}
               type="button"
-              aria-current={(of === "brokers") === brokers ? "page" : undefined}
-              onClick={() => url.update({ of: of === "brokers" ? "" : of, page: "", sort: "", order: "" })}
+              aria-current={choice === of ? "page" : undefined}
+              onClick={() => url.update({ of: choice === "brokers" ? "" : choice, page: "", sort: "", order: "" })}
               className={
-                (of === "brokers") === brokers
+                choice === of
                   ? "rounded-sm bg-accent px-3 py-1 text-foreground"
                   : "rounded-sm px-3 py-1 text-muted-foreground hover:text-foreground"
               }
             >
-              {of === "brokers" ? "Brokers" : "Producers"}
+              {OF_WORDS[choice]}
             </button>
           ))}
         </nav>
         <div className="relative w-full sm:w-64">
           <Search aria-hidden className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
-            aria-label={brokers ? "Search brokers" : "Search producers or brokers"}
-            placeholder={brokers ? "Search brokers" : "Search producers or brokers"}
+            aria-label={brokers ? "Search brokers" : `Search ${of} or brokers`}
+            placeholder={brokers ? "Search brokers" : `Search ${of} or brokers`}
             className="pl-8"
             value={search}
             onChange={(event) => {
@@ -206,7 +262,7 @@ export function ProducersView({ bar, url }: { bar: PortfolioQuery; url: UrlState
         </div>
         <span className="ml-auto inline-flex flex-wrap items-center gap-2">
           <ColumnChooser table={table} />
-          <ExportButton filename={brokers ? "portfolio-brokers.csv" : "portfolio-producers.csv"} load={exportRows} />
+          <ExportButton filename={`portfolio-${of}.csv`} load={exportRows} />
         </span>
       </div>
       {result.data && <SyntheticNote count={result.data.synthetic} />}
@@ -220,8 +276,8 @@ export function ProducersView({ bar, url }: { bar: PortfolioQuery; url: UrlState
       </dl>
       <DataTable
         table={table}
-        label={brokers ? "Brokers" : "Producers"}
-        error={result.isError ? `Could not load the ${brokers ? "brokers" : "producers"}: ${result.error.message}` : null}
+        label={OF_WORDS[of]}
+        error={result.isError ? `Could not load the ${of}: ${result.error.message}` : null}
         empty={result.isLoading ? "Loading…" : "No submissions match these filters."}
       />
       {result.data && (

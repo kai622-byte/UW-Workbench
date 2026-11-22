@@ -17,12 +17,14 @@ from typing import Literal
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app import clock
 from app.enums import Line, OutcomeKind, ScoreState, Stage, TargetDimension, TargetMeasure, Tier
-from app.models import Broker, IndustryType, PortfolioTarget, Producer, Submission
+from app.models import Broker, BrokerOffice, IndustryType, PortfolioTarget, Producer, Submission
 from app.people import names as people_names
 from app.people import summaries as people_summaries
 from app.portfolio import filters
 from app.portfolio.book import Entry, read
+from app.portfolio.indications import indications
 from app.portfolio.schemas import (
     Count,
     ExposureRow,
@@ -157,7 +159,7 @@ def overview(db: Session, organisation_id: uuid.UUID, f: filters.PortfolioFilter
     return OverviewOut(
         total=total,
         synthetic=sum(1 for e in entries if e.synthetic),
-        without_effective_date=_without_effective_date(db, organisation_id, f),
+        without_effective_date=without_effective_date(db, organisation_id, f),
         funnel=FunnelOut(
             stages=[StageCount(stage=Stage(s.key), label=s.label, count=s.count) for s in flow[:6]],
             quoted=quoted,
@@ -176,10 +178,11 @@ def overview(db: Session, organisation_id: uuid.UUID, f: filters.PortfolioFilter
         by_tier=by_tier,
         by_score_state=by_state,
         premiums=premiums(db, organisation_id, entries),
+        indications=indications(entries, {}),
     )
 
 
-def _without_effective_date(
+def without_effective_date(
     db: Session, organisation_id: uuid.UUID, f: filters.PortfolioFilters
 ) -> int:
     if f.effective_from is None and f.effective_to is None:
@@ -322,11 +325,37 @@ def _industry_keys(entry: Entry) -> list[tuple[str, str]]:
 # -- the mix against targets -----------------------------------------------------------
 
 
+def year_gone(year: int, as_of: date) -> tuple[int, int]:
+    """The days of `year` gone on `as_of` (today counted) and the days in the year: all
+    of a past year, none of one to come."""
+    first, last = date(year, 1, 1), date(year, 12, 31)
+    days = (last - first).days + 1
+    if as_of < first:
+        return 0, days
+    if as_of > last:
+        return days, days
+    return (as_of - first).days + 1, days
+
+
+def expected(target: int | None, gone: int, days: int) -> int | None:
+    """The year's target times the share of the year gone, in counts (rounded)."""
+    if target is None:
+        return None
+    return int((Decimal(target) * gone / days).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+
+
 def targets_view(
-    db: Session, organisation_id: uuid.UUID, f: filters.PortfolioFilters, year: int
+    db: Session,
+    organisation_id: uuid.UUID,
+    f: filters.PortfolioFilters,
+    year: int,
+    as_of: date | None = None,
 ) -> TargetsViewOut:
     """Counts by line, industry type and governing state for submissions effective in
-    `year` (the other filters apply), each beside its target for that year."""
+    `year` (the other filters apply), each beside its target for that year and what the
+    target expects by `as_of` (the organisation's today unless given)."""
+    as_of = as_of or clock.today(db, organisation_id)
+    gone, days = year_gone(year, as_of)
     in_year = replace(f, effective_from=date(year, 1, 1), effective_to=date(year, 12, 31))
     entries = read(db, organisation_id, in_year)
     targets = {
@@ -341,14 +370,18 @@ def targets_view(
 
     def row(dimension: TargetDimension, key: str, label: str, members: list[Entry]) -> MixRow:
         queue = {**period, **row_queue(f, dimension.value, key)}
+        target_submissions = targets.get((dimension, key, TargetMeasure.SUBMISSIONS))
+        target_bound = targets.get((dimension, key, TargetMeasure.BOUND))
         return MixRow(
             dimension=dimension,
             key=key,
             label=label,
             submissions=len(members),
             bound=sum(1 for e in members if e.bound),
-            target_submissions=targets.get((dimension, key, TargetMeasure.SUBMISSIONS)),
-            target_bound=targets.get((dimension, key, TargetMeasure.BOUND)),
+            target_submissions=target_submissions,
+            target_bound=target_bound,
+            expected_submissions=expected(target_submissions, gone, days),
+            expected_bound=expected(target_bound, gone, days),
             segment=segment_of.get(key) if dimension == TargetDimension.INDUSTRY_TYPE else None,
             submissions_queue=queue,
             bound_queue={**queue, "outcome": "bound"},
@@ -379,6 +412,10 @@ def targets_view(
         rows.append(row(TargetDimension.STATE, key, label, by_state.get(key, [])))
     return TargetsViewOut(
         year=year,
+        as_of=as_of,
+        days_gone=gone,
+        days_in_year=days,
+        year_gone=(Decimal(gone) / days).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP),
         synthetic=sum(1 for e in entries if e.synthetic),
         rows=rows,
         segments=sorted(set(segment_of.values())),
@@ -510,7 +547,7 @@ ProducerSort = Literal[
 
 
 def _producer_row(
-    key: uuid.UUID, name: str, broker: BrokerSummary, members: list[Entry], queue: Queue
+    key: uuid.UUID | None, name: str, broker: BrokerSummary, members: list[Entry], queue: Queue
 ) -> ProducerRow:
     submissions, quoted, bound = _counts(members)
     return ProducerRow(
@@ -526,6 +563,7 @@ def _producer_row(
         queue=queue,
         quoted_queue={**queue, "outcome": "quoted"},
         bound_queue={**queue, "outcome": "bound"},
+        indications=indications(members, queue),
     )
 
 
@@ -650,6 +688,54 @@ def producers(
         )
         for producer_id, members in grouped.items()
     ]
+    return _page(
+        rows,
+        q=q,
+        sort=sort,
+        order=order,
+        page=page,
+        page_size=page_size,
+        synthetic=sum(1 for e in entries if e.synthetic),
+    )
+
+
+def offices(
+    db: Session,
+    organisation_id: uuid.UUID,
+    f: filters.PortfolioFilters,
+    *,
+    q: str | None = None,
+    sort: ProducerSort = "submissions",
+    order: Literal["asc", "desc"] = "desc",
+    page: int = 1,
+    page_size: int = 50,
+) -> ProducerPage:
+    """Each broker office with submissions in the view (the submission's office, or its
+    producer's), and under each broker the submissions that name none."""
+    entries = read(db, organisation_id, f)
+    grouped: dict[tuple[uuid.UUID, uuid.UUID | None], list[Entry]] = defaultdict(list)
+    for e in entries:
+        grouped[(e.broker_id, e.office_id)].append(e)
+    brokers_by_id = {
+        b.id: b for b in db.scalars(select(Broker).where(Broker.organisation_id == organisation_id))
+    }
+    known = {
+        o.id: o
+        for o in db.scalars(
+            select(BrokerOffice).where(BrokerOffice.organisation_id == organisation_id)
+        )
+    }
+    rows = []
+    for (broker_id, office_id), members in grouped.items():
+        summary = BrokerSummary.model_validate(brokers_by_id[broker_id])
+        office = known.get(office_id) if office_id else None
+        if office is None:
+            queue: Queue = {"broker_id": str(broker_id), "cut": "office:none"}
+            name = "No office known"
+        else:
+            queue = {"office_id": str(office.id)}
+            name = office.name
+        rows.append(_producer_row(office_id, name, summary, members, queue))
     return _page(
         rows,
         q=q,

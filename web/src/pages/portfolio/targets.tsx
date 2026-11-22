@@ -1,7 +1,8 @@
 /**
  * Targets: the mix by line, industry type and governing state for a year, in counts of
- * submissions and of bound policies, each beside the CUO's target for that year. The
- * targets are set in the CUO view.
+ * submissions and of bound policies, each beside the CUO's target for that year and what
+ * the target expects by today: the year's target times the share of the year gone,
+ * counted in days (docs/screens.md section 12). The targets are set in the CUO view.
  */
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -13,9 +14,10 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, type PortfolioMixRow, type PortfolioQuery } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatNumber } from "@/lib/format";
+import { formatDate, formatNumber } from "@/lib/format";
 import type { useUrlState } from "@/lib/url-state";
 
+import { percent } from "./filters";
 import { Bar, CountLink, Section, SyntheticNote } from "./parts";
 
 const DIMENSIONS = [
@@ -32,7 +34,8 @@ export function TargetsView({
   url: ReturnType<typeof useUrlState>;
 }) {
   const { user } = useAuth();
-  const thisYear = new Date().getUTCFullYear();
+  const options = useQuery({ queryKey: ["portfolio", "filters"], queryFn: api.portfolioFilters });
+  const thisYear = options.data ? Number(options.data.today.slice(0, 4)) : new Date().getUTCFullYear();
   const year = Number(url.get("year")) || thisYear;
   const mix = useQuery({
     queryKey: ["portfolio", "mix", bar, year],
@@ -78,6 +81,10 @@ export function TargetsView({
         <Working>Loading the mix</Working>
       ) : (
         <>
+          <p className="type-body">
+            As of {formatDate(m.as_of)}: {percent(m.year_gone)} of {m.year} gone ({formatNumber(m.days_gone)} of{" "}
+            {formatNumber(m.days_in_year)} days). "Expected by today" is each target times that share.
+          </p>
           <SyntheticNote count={m.synthetic} />
           {DIMENSIONS.map((d) => (
             <MixTable
@@ -89,12 +96,25 @@ export function TargetsView({
             />
           ))}
           <p className="text-xs text-faint">
-            A submission with several lines counts under each line, and one written in several
-            states under each state.
+            On each bar the dashed line is the target for the year and the short tick what it expects by
+            today. A submission with several lines counts under each line, and one written in several states
+            under each state.
           </p>
         </>
       )}
     </div>
+  );
+}
+
+function expectedWords(actual: number, expected: number | null) {
+  if (expected === null) return <span className="text-faint">no target</span>;
+  return (
+    <span className="tabular-nums">
+      {formatNumber(expected)}
+      <span className="ml-1 text-xs text-faint">
+        ({expected > 0 ? `${Math.round((actual / expected) * 100)}%` : "none yet"})
+      </span>
+    </span>
   );
 }
 
@@ -136,12 +156,14 @@ function MixTable({
             <TableRow className="hover:bg-transparent">
               <TableHead>{title.replace("By ", "").replace(/^./, (c) => c.toUpperCase())}</TableHead>
               <TableHead className="text-right">Submissions</TableHead>
-              <TableHead className="text-right">Target</TableHead>
-              <TableHead className="w-1/4">
-                <span className="sr-only">Submissions against the target</span>
+              <TableHead className="text-right">Target for the year</TableHead>
+              <TableHead className="text-right">Expected by today</TableHead>
+              <TableHead className="w-1/5">
+                <span className="sr-only">Submissions against the target and what it expects by today</span>
               </TableHead>
               <TableHead className="text-right">Bound</TableHead>
-              <TableHead className="text-right">Target</TableHead>
+              <TableHead className="text-right">Target for the year</TableHead>
+              <TableHead className="text-right">Expected by today</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -157,13 +179,15 @@ function MixTable({
                   <CountLink bar={bar} queue={r.submissions_queue} count={r.submissions} label={`submissions, ${r.label}`} />
                 </TableCell>
                 <TableCell className="text-right">{versus(r.submissions, r.target_submissions)}</TableCell>
+                <TableCell className="text-right">{expectedWords(r.submissions, r.expected_submissions)}</TableCell>
                 <TableCell>
-                  <Bar value={r.submissions} max={max} target={r.target_submissions} slot={slot(r)} />
+                  <Bar value={r.submissions} max={max} target={r.target_submissions} expected={r.expected_submissions} slot={slot(r)} />
                 </TableCell>
                 <TableCell className="text-right">
                   <CountLink bar={bar} queue={r.bound_queue} count={r.bound} label={`bound policies, ${r.label}`} />
                 </TableCell>
                 <TableCell className="text-right">{versus(r.bound, r.target_bound)}</TableCell>
+                <TableCell className="text-right">{expectedWords(r.bound, r.expected_bound)}</TableCell>
               </TableRow>
             ))}
           </TableBody>

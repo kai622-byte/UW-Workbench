@@ -1,5 +1,5 @@
-"""The portfolio's routes (`m2g-portfolio`): five views behind one filter bar, and the
-CUO's targets. Reading needs `portfolio:read`; setting a target needs `config:edit`."""
+"""The portfolio's routes (`m2g-portfolio`, `m5g-portfolio`): its views behind one filter
+bar, and the CUO's targets. Reading needs `portfolio:read`; setting a target needs `config:edit`."""
 
 from __future__ import annotations
 
@@ -12,16 +12,22 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app import clock
 from app.auth.deps import DbSession, require
 from app.auth.permissions import Permission
+from app.enums import Line
 from app.models import User
-from app.portfolio import shapes, views
+from app.portfolio import bands as size_bands
+from app.portfolio import exposure as exposure_views
+from app.portfolio import over_time, premium, shapes, views
 from app.portfolio import targets as target_rules
 from app.portfolio.filters import PortfolioFilters
 from app.portfolio.schemas import (
+    ExposureBookOut,
     ExposuresOut,
     Measure,
     MonthRow,
+    OverTimeOut,
     OverviewOut,
     PortfolioFilterOptions,
+    PremiumBookOut,
     ProducerPage,
     TargetsViewOut,
     TeamOut,
@@ -62,6 +68,54 @@ def exposures(
     return views.exposures(db, user.organisation_id, f, measure)
 
 
+@router.get("/exposure")
+def exposure_book(
+    db: DbSession,
+    user: Reader,
+    f: Filters,
+    # Not `line`: that is the bar's filter, which a chosen measure must not narrow.
+    measure_line: Line | None = None,
+    measure: Annotated[str | None, Query(max_length=40)] = None,
+    unit: Annotated[str, Query(max_length=120)] = "",
+    bands: Annotated[str | None, Query(max_length=400, description="Cut points: 1e6,5e6")] = None,
+) -> ExposureBookOut:
+    """Each line's own measures across the book, cut by state, class, class group, hazard
+    group, industry type and quarter, with the risks by size band; never a sum of unlike
+    measures. Every part opens its submissions."""
+    chosen = (measure_line.value, measure, unit) if measure_line and measure else None
+    try:
+        cuts = size_bands.parse(bands)
+    except size_bands.BadBands as error:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from error
+    out, helds, _ = exposure_views.book(db, user.organisation_id, f, chosen)
+    if out.measure is not None:
+        key = (out.measure.line.value, out.measure.measure, out.measure.unit)
+        # Bands the person moved belong to the measure they were moved on.
+        out.measure.bands = size_bands.bands(key, helds, cuts if chosen == key else None)
+    return out
+
+
+@router.get("/premium")
+def premium_book(
+    db: DbSession,
+    user: Reader,
+    f: Filters,
+    of: premium.Of = "bound",
+    by: premium.By = "line",
+    premium_line: Line | None = None,
+    measure: Annotated[str | None, Query(max_length=40)] = None,
+    unit: Annotated[str, Query(max_length=120)] = "",
+) -> PremiumBookOut:
+    """Premium as reported on bound or quoted outcomes, by line, state or industry type,
+    with how many lack the line's premium; the share of exposure on the same cut and the
+    premium for a unit of one measure when a measure is chosen. Indicated figures are
+    never in it."""
+    key = (premium_line.value, measure, unit) if premium_line and measure else None
+    return premium.premium_book(
+        db, user.organisation_id, f, of=of, by=by, line=premium_line, measure=key
+    )
+
+
 @router.get("/mix")
 def mix(
     db: DbSession,
@@ -70,9 +124,18 @@ def mix(
     year: Annotated[int | None, Query(ge=2000, le=2100)] = None,
 ) -> TargetsViewOut:
     """Counts by line, industry type and state for the year, beside the targets."""
-    return views.targets_view(
-        db, user.organisation_id, f, year or clock.today(db, user.organisation_id).year
-    )
+    today = clock.today(db, user.organisation_id)
+    return views.targets_view(db, user.organisation_id, f, year or today.year, today)
+
+
+@router.get("/over-time")
+def series_over_time(
+    db: DbSession, user: Reader, f: Filters, by: over_time.By = "month"
+) -> OverTimeOut:
+    """The quote rate, the bind rate, the share Attractive and the submissions by month or
+    quarter of the effective date, with the indications; narrowed to one underwriter by
+    the bar."""
+    return over_time.over_time(db, user.organisation_id, f, by)
 
 
 @router.get("/team")
@@ -113,6 +176,23 @@ def brokers(
         order=order,
         page=page,
         page_size=page_size,
+    )
+
+
+@router.get("/offices")
+def offices(
+    db: DbSession,
+    user: Reader,
+    f: Filters,
+    q: str | None = None,
+    sort: views.ProducerSort = "submissions",
+    order: SortOrder = "desc",
+    page: Page = 1,
+    page_size: PageSize = 50,
+) -> ProducerPage:
+    """Broker offices with their counts, rates and indications."""
+    return views.offices(
+        db, user.organisation_id, f, q=q, sort=sort, order=order, page=page, page_size=page_size
     )
 
 

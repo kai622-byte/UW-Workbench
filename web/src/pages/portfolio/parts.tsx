@@ -5,7 +5,7 @@ import { Link } from "react-router";
 
 import { MeterBar } from "@/components/ui/chart";
 import { Tag } from "@/components/ui/marks";
-import type { PortfolioQuery, QueueParams } from "@/lib/api";
+import type { PortfolioQuery, QueueParams, Ratio } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -44,6 +44,19 @@ export function CountLink({
 export function Rate({ value, none = "no quotes" }: { value: string | null; none?: string }) {
   if (value === null) return <span className="text-faint">{none}</span>;
   return <span className="tabular-nums">{percent(value)}</span>;
+}
+
+/** A ratio in words with what it rests on: "23% (31 of 140)", or why there is none. */
+export function RatioWords({ ratio, none }: { ratio: Ratio; none: string }) {
+  if (ratio.value === null) return <span className="text-faint">{none}</span>;
+  return (
+    <span className="whitespace-nowrap tabular-nums">
+      {percent(ratio.value)}
+      <span className="ml-1 text-xs text-faint">
+        ({formatNumber(ratio.part)} of {formatNumber(ratio.whole)})
+      </span>
+    </span>
+  );
 }
 
 /** An inline bar in a table (the shared chart's), coloured by `slot`. */

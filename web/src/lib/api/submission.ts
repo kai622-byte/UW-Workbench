@@ -337,6 +337,8 @@ export interface QueueQuery {
   and_line?: string;
   and_state?: string;
   lacking?: string;
+  /** A set a portfolio figure opens (`app.portfolio.cuts`). */
+  cut?: string;
   sort?: string;
   order?: "asc" | "desc";
   page?: number;

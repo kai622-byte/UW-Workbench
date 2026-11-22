@@ -1,6 +1,6 @@
 /**
- * The portfolio (docs/screens.md, section 10; `m2g-portfolio`): one filter bar over five
- * views. The bar and each view's own choices live in the address, so a view can be
+ * The portfolio (docs/screens.md, sections 10 and 12; `m2g-portfolio`, `m5g-portfolio`):
+ * one filter bar over its views. The bar and each view's own choices live in the address, so a view can be
  * bookmarked or saved by name. Every count opens the work queue with the same filters.
  */
 
@@ -12,7 +12,7 @@ import { Navigate, NavLink, useParams } from "react-router";
 import { SavedViews } from "@/components/DataTable";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Notice } from "@/components/ui/marks";
+import { Notice, Working } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
 import { api, type PortfolioQuery } from "@/lib/api";
 import { label } from "@/lib/format";
@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils";
 import { TIER_WORDS } from "../submission/triage";
 import { BAR_KEYS, barQuery, PERIODS } from "./filters";
 import { ExposuresView } from "./exposures";
+import { OverTimeView } from "./over-time";
 import { OverviewView } from "./overview";
 import { ProducersView } from "./producers";
 import { TargetsView } from "./targets";
@@ -41,14 +42,23 @@ const VIEWS: PortfolioView[] = [
   { key: "targets", label: "Targets", render: (p) => <TargetsView {...p} /> },
   { key: "team", label: "Team", render: (p) => <TeamView {...p} /> },
   { key: "producers", label: "Producers", render: (p) => <ProducersView {...p} /> },
+  { key: "over-time", label: "Over time", render: (p) => <OverTimeView {...p} /> },
 ];
+
+/** The filter bar as the API reads it, its periods counted from the organisation's
+ * today (`app.clock`), which the filter options carry. */
+export function useBar(url: UrlState): { bar: PortfolioQuery; ready: boolean } {
+  const options = useQuery({ queryKey: ["portfolio", "filters"], queryFn: api.portfolioFilters });
+  const today = options.data ? new Date(`${options.data.today}T12:00:00Z`) : undefined;
+  return { bar: barQuery(url, today), ready: !options.isPending };
+}
 
 export function PortfolioPage() {
   const { view } = useParams();
   const url = useUrlState();
   const current = VIEWS.find((v) => v.key === view);
+  const { bar, ready } = useBar(url);
   if (!current) return <Navigate to={`/portfolio/overview${window.location.search}`} replace />;
-  const bar = barQuery(url);
   const search = url.params.toString();
   return (
     <div className="space-y-4">
@@ -71,18 +81,21 @@ export function PortfolioPage() {
         ))}
       </nav>
       <div className="animate-enter" key={current.key}>
-        {current.render({ bar, url })}
+        {ready ? current.render({ bar, url }) : <Working>Loading the portfolio</Working>}
       </div>
     </div>
   );
 }
 
-function FilterBar({ url }: { url: UrlState }) {
+/** The portfolio's filter bar; the Operations page shares it (`screen` names whose saved
+ * views it offers, none when the screen has none). */
+export function FilterBar({ url, screen = "portfolio" }: { url: UrlState; screen?: "portfolio" | null }) {
   const { get, update } = url;
   const options = useQuery({ queryKey: ["portfolio", "filters"], queryFn: api.portfolioFilters });
   const o = options.data;
   const broker = get("broker");
   const producers = o?.producers.filter((p) => !broker || p.broker_id === broker) ?? [];
+  const offices = o?.offices.filter((p) => !broker || p.broker_id === broker) ?? [];
   const filtered = BAR_KEYS.some((key) => get(key));
   const set = (changes: Record<string, string>) => update({ ...changes, page: "" });
   return (
@@ -133,12 +146,24 @@ function FilterBar({ url }: { url: UrlState }) {
         <NativeSelect
           aria-label="Broker"
           value={broker}
-          onChange={(event) => set({ broker: event.target.value, producer: "" })}
+          onChange={(event) => set({ broker: event.target.value, producer: "", office: "" })}
         >
           <option value="">All brokers</option>
           {o?.brokers.map((b) => (
             <option key={b.id} value={b.id}>
               {b.name}
+            </option>
+          ))}
+        </NativeSelect>
+        <NativeSelect
+          aria-label="Office"
+          value={get("office")}
+          onChange={(event) => set({ office: event.target.value })}
+        >
+          <option value="">All offices</option>
+          {offices.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
             </option>
           ))}
         </NativeSelect>
@@ -242,9 +267,11 @@ function FilterBar({ url }: { url: UrlState }) {
             Reset
           </Button>
         )}
-        <span className="ml-auto">
-          <SavedViews screen="portfolio" url={url} />
-        </span>
+        {screen && (
+          <span className="ml-auto">
+            <SavedViews screen={screen} url={url} />
+          </span>
+        )}
       </div>
       {options.isError && (
         <Notice kind="failed" role="alert">

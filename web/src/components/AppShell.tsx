@@ -31,6 +31,7 @@ const NAVIGATION: {
   { to: "/intake", label: "Intake", permission: "submission:read" },
   { to: "/clearance", label: "Clearance", permission: "submission:read" },
   { to: "/portfolio", label: "Portfolio", permission: "portfolio:read" },
+  { to: "/operations", label: "Operations", permission: "operations:read" }, // m5g
   { to: "/cuo", label: <CuoNavLabel />, permission: "config:read" },
   { to: "/approvals", label: <ApprovalsNavLabel />, permission: "config:approve" },
   { to: "/ingestion", label: "Ingestion", permission: "ingestion:manage" },

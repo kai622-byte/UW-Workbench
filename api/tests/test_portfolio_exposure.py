@@ -1,0 +1,239 @@
+"""The portfolio's exposure and premium views (`m5g-portfolio`, part 2): no unlike measures
+added, "unknown" on every cut, size bands suggested and kept, premium as reported without
+indicated figures; every count opens exactly its submissions."""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from collections.abc import Callable
+from datetime import date
+from decimal import Decimal
+from typing import Any
+
+import pytest
+from app.enums import Line, OutcomeKind, OutcomeSource, Stage
+from app.models import Exposure, Outcome, OutcomeLinePremium, Submission, User
+from app.portfolio import bands, premium
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from test_portfolio import Book, _queue_total
+from test_portfolio import book as book
+
+SignIn = Callable[[str], dict[str, str]]
+
+
+def _get(client: TestClient, headers: dict[str, str], path: str, **params: Any) -> Any:
+    response = client.get(f"/api/portfolio/{path}", headers=headers, params=params)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+@pytest.fixture
+def manager(sign_in: SignIn) -> dict[str, str]:
+    return sign_in("constance")
+
+
+# -- no unlike measures; unknown on every cut ------------------------------------------------
+
+
+def test_no_view_adds_unlike_measures_and_every_cut_has_its_unknown(
+    client: TestClient, db: Session, manager: dict[str, str]
+) -> None:
+    first = _get(client, manager, "exposure")
+    assert first["options"], "the seeded book holds exposure"
+    held: dict[tuple[str, str, str], Decimal] = defaultdict(Decimal)
+    org = db.scalar(select(User.organisation_id).where(User.email.like("constance%")))
+    rows = select(Exposure).where(Exposure.organisation_id == org, Exposure.removed_at.is_(None))
+    for e in db.scalars(rows):
+        if e.amount is None:
+            continue
+        unit = f"{e.class_code or ''}|{e.unit_label or ''}" if e.measure == "each" else ""
+        held[(str(e.line), str(e.measure), unit)] += e.amount
+    for option in first["options"]:
+        answer = _get(
+            client, manager, "exposure",
+            measure_line=option["line"], measure=option["measure"], unit=option["unit"],
+        )  # fmt: skip
+        m = answer["measure"]
+        key = (m["line"], m["measure"], m["unit"])
+        assert key == (option["line"], option["measure"], option["unit"])
+        known = Decimal(m["total"]["known"] or 0)
+        if key in held:
+            # The total is this measure of this line and nothing else: the rows' own sum.
+            assert known == held[key], key
+        for chart in m["charts"]:
+            parts = chart["parts"]
+            assert parts[-1]["key"] == "unknown", (key, chart["dim"])
+            if chart["folded"] or chart["dim"].startswith("grade:"):
+                continue
+            # Each row is in exactly one part, so the parts add up to the total: no other
+            # measure's amount is in any of them.
+            assert sum(Decimal(p["amount"]["known"] or 0) for p in parts) == known, (
+                key,
+                chart["dim"],
+            )
+            assert m["kind"] in ("money", "count", "area", "distance")
+
+
+def test_every_exposure_count_opens_exactly_its_submissions(
+    client: TestClient, manager: dict[str, str]
+) -> None:
+    bar: dict[str, str] = {}
+    first = _get(client, manager, "exposure")
+    checked = 0
+
+    def check(count: int, queue: dict[str, str]) -> None:
+        nonlocal checked
+        if count:
+            assert _queue_total(client, manager, bar, queue) == count, queue
+            checked += 1
+
+    for line in first["lines"]:
+        check(line["nothing_held"]["count"], line["nothing_held"]["queue"])
+    for option in first["options"][:3]:
+        m = _get(
+            client, manager, "exposure",
+            measure_line=option["line"], measure=option["measure"], unit=option["unit"],
+        )["measure"]  # fmt: skip
+        check(m["risks"]["count"], m["risks"]["queue"])
+        for chart in m["charts"][:3]:
+            for p in chart["parts"][:2] + chart["parts"][-1:]:
+                check(p["risks"], {"cut": p["cut"]})
+        for b in [*m["bands"]["bands"], m["bands"]["unknown"]]:
+            check(b["risks"]["count"], b["risks"]["queue"])
+    assert checked > 8
+
+
+# -- size bands -----------------------------------------------------------------------------
+
+
+def test_suggested_bands_are_round_equal_shares_and_the_same_every_time() -> None:
+    values = [Decimal(v) for v in range(100_000, 3_100_000, 100_000)]  # 30 risks
+    cuts = bands.suggest(values)
+    assert len(cuts) == 4  # five bands
+    assert cuts == bands.suggest(list(reversed(values)))
+    assert all(c == bands.round_figure(c) for c in cuts)
+    counts = [sum(1 for v in values if bands.band_of(v, cuts) == i) for i in range(5)]
+    assert counts == [6, 6, 6, 6, 6]
+    # A small view has fewer bands; a very small one has none.
+    assert len(bands.suggest(values[:12])) == 1
+    assert bands.suggest(values[:4]) == []
+    assert bands.round_figure(Decimal("1234567")) == Decimal("1200000")
+    assert bands.round_figure(Decimal("0.0347")) == Decimal("0.035")
+
+
+def test_moved_bands_are_kept_and_a_saved_view_keeps_them(
+    client: TestClient, manager: dict[str, str]
+) -> None:
+    first = _get(client, manager, "exposure")
+    option = first["options"][0]
+    where = {
+        "measure_line": option["line"],
+        "measure": option["measure"],
+        "unit": option["unit"],
+    }
+    suggested = _get(client, manager, "exposure", **where)["measure"]["bands"]
+    assert suggested["suggested"] is True
+    again = _get(client, manager, "exposure", **where)["measure"]["bands"]
+    assert again["cuts"] == suggested["cuts"]
+    moved = _get(client, manager, "exposure", **where, bands="1000,50000")["measure"]["bands"]
+    assert moved["suggested"] is False
+    assert [Decimal(c) for c in moved["cuts"]] == [Decimal(1000), Decimal(50000)]
+    saved = client.post(
+        "/api/views",
+        headers=manager,
+        json={
+            "screen": "portfolio",
+            "name": "Bands kept",
+            "state": {**where, "bands": "1000,50000", "x": "measures"},
+        },
+    )
+    assert saved.status_code == 201, saved.text
+    state = saved.json()["state"]
+    reopened = _get(client, manager, "exposure", **state)["measure"]["bands"]
+    assert reopened["cuts"] == moved["cuts"]
+    bad = client.get("/api/portfolio/exposure", headers=manager, params={**where, "bands": "a,b"})
+    assert bad.status_code == 422
+
+
+# -- premium as reported --------------------------------------------------------------------
+
+
+def _outcome(db: Session, s: Submission, kind: OutcomeKind, figure: Decimal | None) -> Outcome:
+    o = Outcome(
+        organisation_id=s.organisation_id,
+        submission_id=s.id,
+        kind=kind,
+        occurred_on=date(2026, 11, 1),
+        source=OutcomeSource.IMPORT,
+        premium=figure,
+    )
+    db.add(o)
+    db.flush()
+    return o
+
+
+def test_premium_leaves_out_indicated_figures_and_counts_lines_lacking_one(
+    db: Session, book: Book
+) -> None:
+    two = book.add(
+        lines=(Line.GENERAL_LIABILITY, Line.PROPERTY),
+        stage=Stage.BOUND,
+        states={Line.GENERAL_LIABILITY: "TX", Line.PROPERTY: "OK"},
+    )
+    indicated = _outcome(db, two, OutcomeKind.INDICATED, Decimal("99999"))
+    _outcome(db, two, OutcomeKind.QUOTED, None)
+    bound = _outcome(db, two, OutcomeKind.BOUND, None)
+    # Only general liability's premium is reported; property's is not.
+    db.add(
+        OutcomeLinePremium(
+            organisation_id=two.organisation_id,
+            outcome_id=bound.id,
+            line=Line.GENERAL_LIABILITY,
+            premium=Decimal("12000"),
+            source=OutcomeSource.IMPORT,
+        )
+    )
+    # A figure on the indication, should one ever be held there, is never read.
+    db.add(
+        OutcomeLinePremium(
+            organisation_id=two.organisation_id,
+            outcome_id=indicated.id,
+            line=Line.PROPERTY,
+            premium=Decimal("88888"),
+            source=OutcomeSource.IMPORT,
+        )
+    )
+    db.flush()
+    out = premium.premium_book(
+        db, book.org, book.filters, of="bound", by="line", line=None, measure=None
+    )
+    assert out.premium == Decimal("12000")
+    rows = {r.key: r for r in out.rows}
+    assert rows["general_liability"].premium == Decimal("12000")
+    assert rows["property"].premium is None and rows["property"].lacking.count == 1
+    assert (out.reported, out.lacking) == (1, 1)
+    by_state = premium.premium_book(
+        db, book.org, book.filters, of="bound", by="state", line=None, measure=None
+    )
+    assert {r.key: r.premium for r in by_state.rows} == {"TX": Decimal("12000"), "OK": None}
+    quoted = premium.premium_book(
+        db, book.org, book.filters, of="quoted", by="line", line=None, measure=None
+    )
+    assert quoted.premium is None and quoted.lacking == 2
+
+
+def test_every_premium_count_opens_exactly_its_submissions(
+    client: TestClient, manager: dict[str, str]
+) -> None:
+    checked = 0
+    for by in ("line", "state", "industry_type"):
+        for of in ("bound", "quoted"):
+            out = _get(client, manager, "premium", by=by, of=of)
+            for r in out["rows"][:4]:
+                for count in (r["lines"], r["lacking"]):
+                    if count["count"]:
+                        assert _queue_total(client, manager, {}, count["queue"]) == count["count"]
+                        checked += 1
+    assert checked > 4

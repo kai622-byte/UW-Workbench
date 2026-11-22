@@ -15,9 +15,15 @@ What the portfolio means by each:
   activity log shows it moved there or further, or it has an outcome (only a submission
   ready for rating gets one). The closed history logs no stage changes, so an ended one
   without a quote counts only as received.
-- **Outcome:** it has an outcome of that kind. Quoted means a quoted outcome, or a bound or
-  lost one (recording either creates the quote); a withdrawal without one is not a quote
-  (contract C10).
+- **Outcome:** it has an outcome of that kind. Quoted means a quoted outcome, or a bound
+  one (recording it creates the quote); a withdrawal without one is not a quote, and
+  neither is an indication (contract C10; the owner, 22 November 2026).
+- **Office:** the submission's broker office, or its producer's when it names none.
+- **Cut:** a set the portfolio's own views define (`app.portfolio.cuts`), so a figure
+  that no plain filter can open (an exposure part, a size band, a time on the Operations
+  page) still opens exactly the submissions behind it.
+- **Removed records** (depth contract DP12) count for nothing: a premises or building a
+  person removed is no premises and has no value.
 """
 
 from __future__ import annotations
@@ -65,7 +71,7 @@ ENDINGS: tuple[Stage, ...] = (
     Stage.BLOCKED,
 )
 
-OutcomeFilter = Literal["quoted", "bound", "lost", "withdrawn"]
+OutcomeFilter = Literal["quoted", "bound", "lost", "withdrawn", "indicated"]
 LackingFilter = Literal[
     "annual_revenue", "annual_payroll", "total_insured_value", "vehicles", "premises"
 ]  # fmt: skip
@@ -80,6 +86,7 @@ class PortfolioFilters:
     underwriter_id: uuid.UUID | None = None
     unassigned: bool = False
     broker_id: uuid.UUID | None = None
+    office_id: uuid.UUID | None = None
     producer_id: uuid.UUID | None = None
     line: Line | None = None
     industry_type: Annotated[
@@ -102,6 +109,9 @@ class PortfolioFilters:
     and_line: Line | None = None
     and_state: str | None = None
     lacking: LackingFilter | None = None
+    cut: Annotated[
+        str | None, Query(max_length=300, description="A set a portfolio figure opens")
+    ] = None
 
 
 def later_than(stage: Stage) -> tuple[Stage, ...]:
@@ -275,6 +285,8 @@ def conditions(
         found.append(Submission.assigned_underwriter_id == f.underwriter_id)
     if f.broker_id:
         found.append(Submission.broker_id == f.broker_id)
+    if f.office_id:
+        found.append(office_condition(f.office_id))
     if f.line:
         found.append(_has_line(f.line))
     if f.tier:
@@ -314,7 +326,24 @@ def extra_conditions(
         found.append(state_condition(f.and_state))
     if f.lacking:
         found.append(lacking_condition(f.lacking))
+    if f.cut:
+        from app.portfolio import cuts
+
+        found.append(cuts.condition(db, organisation_id, f.cut))
     return found
+
+
+def office_of_submission() -> ColumnElement[uuid.UUID]:
+    """The submission's office, or its producer's when it names none: the work queue's
+    own rule (`app.queue.filters`), so the office filter is the same in both."""
+    from app.queue.filters import office_of_submission as of_submission
+
+    found: ColumnElement[uuid.UUID] = of_submission()
+    return found
+
+
+def office_condition(office_id: uuid.UUID) -> ColumnElement[bool]:
+    return office_of_submission() == office_id
 
 
 def lacking_condition(measure: str) -> ColumnElement[bool]:
@@ -337,6 +366,8 @@ def lacking_condition(measure: str) -> ColumnElement[bool]:
             .where(
                 location.organisation_id == Submission.organisation_id,
                 location.submission_id == Submission.id,
+                location.removed_at.is_(None),
+                building.removed_at.is_(None),
             )
         )
         incomplete = buildings.where(
@@ -356,6 +387,7 @@ def lacking_condition(measure: str) -> ColumnElement[bool]:
                     select(group.id).where(
                         group.organisation_id == Submission.organisation_id,
                         group.submission_id == Submission.id,
+                        group.removed_at.is_(None),
                     )
                 )
             ),
@@ -366,6 +398,7 @@ def lacking_condition(measure: str) -> ColumnElement[bool]:
             select(location.id).where(
                 location.organisation_id == Submission.organisation_id,
                 location.submission_id == Submission.id,
+                location.removed_at.is_(None),
             )
         )
     )
