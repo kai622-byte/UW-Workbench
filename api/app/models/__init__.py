@@ -45,7 +45,15 @@ from app.models.submission import (
     Vehicle,
     VehicleGroup,
 )
-from app.models.unattended import Brief, Suggestion, TickRun, TickSettings, WaitingOn
+from app.models.unattended import (
+    Brief,
+    FollowUp,
+    FollowUpFile,
+    Suggestion,
+    TickRun,
+    TickSettings,
+    WaitingOn,
+)
 from app.models.views import SavedView
 from app.models.workbench import (
     AskItem,
@@ -113,6 +121,8 @@ __all__ = [
     "FactorLoad",
     "FactorRow",
     "Feedback",
+    "FollowUp",
+    "FollowUpFile",
     "GuideDocument",
     "GuideNote",
     "GuidePassage",

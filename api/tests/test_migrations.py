@@ -161,3 +161,42 @@ def test_0019_makes_each_insured_its_submissions_first_named_insured(
         assert facts > 0
     finally:
         _rebuild(engine, dataset)
+
+
+def test_0029_gives_the_tick_numbers_their_defaults_and_goes_back_down(
+    engine: Engine, dataset: Dataset
+) -> None:
+    """Settings that exist take the four new numbers' defaults, a brief written before
+    takes an empty standing picture, and the follow-up tables come and go."""
+    config = _alembic_config()
+
+    def rows(sql: str, **params: object) -> list[tuple[object, ...]]:
+        with engine.connect() as connection:
+            return [tuple(row) for row in connection.execute(text(sql), params)]
+
+    numbers = "follow_up_limit, broker_contact_days, quiet_days, effective_soon_days"
+    tables = (
+        "SELECT tablename FROM pg_tables WHERE tablename IN ('follow_up', 'follow_up_file')"
+        " ORDER BY tablename"
+    )
+    try:
+        command.downgrade(config, "0028")
+        assert rows(tables) == []
+        assert not rows(
+            "SELECT column_name FROM information_schema.columns"
+            " WHERE table_name = 'brief' AND column_name = 'standing'"
+        )
+        with engine.begin() as connection:
+            brief_id = connection.execute(
+                text(
+                    "INSERT INTO brief (id, organisation_id, user_id, for_date)"
+                    " SELECT gen_random_uuid(), organisation_id, id, DATE '2026-11-20'"
+                    " FROM app_user ORDER BY email LIMIT 1 RETURNING id"
+                )
+            ).scalar_one()
+        command.upgrade(config, "0029")
+        assert rows(tables) == [("follow_up",), ("follow_up_file",)]
+        assert rows(f"SELECT {numbers} FROM tick_settings") == [(2, 7, 5, 14)]
+        assert rows("SELECT standing FROM brief WHERE id = :id", id=brief_id) == [({},)]
+    finally:
+        _rebuild(engine, dataset)
