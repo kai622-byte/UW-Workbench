@@ -45,7 +45,7 @@ from app.workflow import handoff as actions
 # step's summaries); so does the one waiting on the broker. Up to this many of the rest
 # are handed off, keeping the last of them in review too.
 STAY_IN_REVIEW = 2
-HAND_OFF_AT_MOST = 6
+HAND_OFF_AT_MOST = 5
 # The note on the one handed off with no outcome, which a person indicates (m5e-handoff).
 READY_TO_INDICATE = "Ready for its indication"
 # Outcomes recorded on the first handed-off submissions, in this order.
@@ -131,8 +131,9 @@ def run(context: SeedContext) -> None:
         actions.hand_off(db, submission, underwriter, note)
     db.flush()
 
-    # Up to six handed off, one perhaps held by a sanctions match (m5a): the outcomes in
-    # order, so the quote, the one ready for its indication and every ending are there.
+    # The outcomes in order: the quote, the one ready for its indication, bound, lost,
+    # withdrawn. With one held by a sanctions match (m5a) the last, withdrawn, is left
+    # out; more would take the playbook's planted submission out of review.
     for index, (submission, chosen) in enumerate(zip(handed, OUTCOMES, strict=False)):
         if chosen is None:
             continue
