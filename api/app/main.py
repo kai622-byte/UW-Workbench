@@ -4,6 +4,7 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -12,7 +13,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app import llm, storage
-from app.config import get_settings
+from app.config import HEALTH_CHECKS, get_settings
 from app.db import get_engine
 from app.intake import startup as intake_startup
 from app.routers import (
@@ -43,6 +44,23 @@ from app.schemas import Health
 from app.workflow import version as version_guard
 
 log = logging.getLogger(__name__)
+
+
+def database_status() -> str:
+    """Whether the database answers, for the health check."""
+    try:
+        with get_engine().connect() as connection:
+            connection.execute(text("SELECT 1"))
+        return "ok"
+    except SQLAlchemyError:
+        return "unavailable"
+
+
+# The health check reads the database one call at a time, on a connection the pool keeps
+# for it (`app.config.HEALTH_CHECKS`). Other calls wait for their turn without holding a
+# thread, so a burst of probes can neither take the threads requests need nor go past
+# the pool.
+DatabaseStatus = Annotated[str, Depends(database_status, max_concurrency=HEALTH_CHECKS)]
 
 
 def _log_to_stderr() -> None:
@@ -101,13 +119,7 @@ def create_app() -> FastAPI:
     api = APIRouter(prefix="/api")
 
     @api.get("/health", tags=["health"])
-    def health() -> Health:
-        try:
-            with get_engine().connect() as connection:
-                connection.execute(text("SELECT 1"))
-            database = "ok"
-        except SQLAlchemyError:
-            database = "unavailable"
+    def health(database: DatabaseStatus) -> Health:
         return Health(
             status="ok" if database == "ok" else "degraded",
             database=database,

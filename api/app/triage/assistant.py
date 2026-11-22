@@ -26,6 +26,7 @@ from sqlalchemy import inspect, select
 from sqlalchemy.orm import Session
 
 from app import activity, llm
+from app.background import after_response
 from app.db import get_sessionmaker
 from app.enums import (
     ConfigKind,
@@ -487,7 +488,7 @@ class Scheduler:
         self._background = background
 
     def reply(self, version_id: uuid.UUID, message_id: uuid.UUID) -> None:
-        self._background.add_task(reply_in_new_session, version_id, message_id)
+        after_response(self._background, reply_in_new_session, version_id, message_id)
 
 
 def get_scheduler(background: BackgroundTasks) -> Scheduler:
