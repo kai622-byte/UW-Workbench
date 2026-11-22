@@ -13,3 +13,13 @@ The repository rules are in `AGENTS.md` above; they apply in full. This file add
 - **Review before each Codex round:** run `/review` on the lane diff and fix what it finds first, so Codex spends its round on what a first pass misses.
 - Screenshots for the owner go under `.context/` in the workspace and are shown inline in the final report.
 - **gstack's `/verify`** runs `scripts/gstack/checks.sh` (lint and type-check, as `make check` does) and the tests gstack selects through `.gstack/pregate.json`, with `scripts/gstack/run-tests.sh`: pytest, vitest, and the browser tests against this workspace's running stack (start it with the Run button first; with no stack, the browser tests are reported as an environment problem, not a failure). `make check` stays the full gate CI runs.
+
+## Health Stack
+
+What gstack's `/health` runs, one dimension per row, from the repository root (`scripts/gstack/health.sh` says what each runs). `gbrain` is left out: it is not used here. The `/verify` line above takes precedence over this section, so it does not change what `/verify` runs. Keep this section last in the file, and write any note in it as plain text, never as a `- name: text` bullet, which gstack would read as a command.
+
+- typecheck: bash scripts/gstack/health.sh typecheck
+- lint: bash scripts/gstack/health.sh lint
+- test: bash scripts/gstack/health.sh test
+- deadcode: bash scripts/gstack/health.sh deadcode
+- shell: bash scripts/gstack/health.sh shell

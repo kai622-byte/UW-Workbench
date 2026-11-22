@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Shared by the gstack /verify scripts: run from the repository root, with pnpm on
 # PATH even where only corepack provides it (a Mac where corepack was never enabled).
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

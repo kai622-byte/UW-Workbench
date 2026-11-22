@@ -37,7 +37,7 @@ export interface CuoPanel {
   permission?: string;
 }
 
-export const CUO_PANELS: CuoPanel[] = [
+const CUO_PANELS: CuoPanel[] = [
   { key: "rules", label: "Appetite rules", render: () => <RulesPanel /> },
   { key: "guide", label: "Appetite guide", render: () => <GuidePanel /> },
   { key: "playbook", label: "Playbook", render: () => <PlaybookPanel /> },
@@ -55,7 +55,7 @@ export const CUO_PANELS: CuoPanel[] = [
   { key: "suggestions", label: "Suggestions", render: () => <SuggestionsPanel />, permission: "suggestion:read" },
 ];
 
-export function useConfigOverview() {
+function useConfigOverview() {
   return useQuery({ queryKey: ["config", "overview"], queryFn: api.configOverview });
 }
 

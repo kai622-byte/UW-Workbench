@@ -18,7 +18,7 @@ import { plural } from "@/lib/format";
 import { AddButton, AddRowForm, RowsTable, useRowsChanged } from "./risk/rows";
 import { offered, type PanelProps, type Topic } from "./shared";
 
-export const namedInsuredsQuery = (id: string) => ({
+const namedInsuredsQuery = (id: string) => ({
   queryKey: ["named-insureds", id],
   queryFn: () => api.namedInsureds(id),
 });
@@ -32,7 +32,7 @@ const RELATIONS = [
   ["other", "Other"],
 ].map(([value, label]) => ({ value: value!, label: label! }));
 
-export function NamedInsuredsTopic({ submission: s, can, onChanged }: PanelProps) {
+function NamedInsuredsTopic({ submission: s, can, onChanged }: PanelProps) {
   const query = useQuery(namedInsuredsQuery(s.id));
   const changed = useRowsChanged(s.id, () => onChanged());
   const [adding, setAdding] = useState(false);
@@ -115,7 +115,7 @@ export function NamedInsuredsTopic({ submission: s, can, onChanged }: PanelProps
 }
 NamedInsuredsTopic.queries = (id: string) => [namedInsuredsQuery(id)];
 
-export function hasNamedInsureds(s: SubmissionDetail): boolean {
+function hasNamedInsureds(s: SubmissionDetail): boolean {
   return s.named_insureds.length > 0 || offered(s, "add_row");
 }
 

@@ -14,6 +14,7 @@
 #   UW_PGDATA    data folder of the shared server (default ~/.local/uw-pgdata)
 #   UW_PGPORT    its port (default 5432)
 
+# shellcheck shell=bash disable=SC2034  # sourced: its variables are for the scripts that load it
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

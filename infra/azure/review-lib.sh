@@ -136,6 +136,7 @@ gate_unlock() {
 # reads it back.
 return_address() {
   local change="$1" callback="$2" object uris filter
+  # shellcheck disable=SC2016  # $c is a jq variable, not a shell one
   if [ "$change" = add ]; then filter='. + [$c] | unique'; else filter='map(select(. != $c))'; fi
   # Nothing to change (most removals of a test twin): no lock needed.
   uris=$(az ad app show --id "$GATE_CLIENT_ID" --query web.redirectUris -o json)

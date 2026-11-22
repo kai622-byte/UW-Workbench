@@ -28,7 +28,7 @@ const GROUPS: { value: GroupRecord["by"]; label: string }[] = [
 
 const percent = (value: string | null) => (value === null ? "unknown" : `${Math.round(Number(value) * 100)}%`);
 
-export function HitRatios() {
+function HitRatios() {
   const url = useUrlState();
   const by = (url.get("by") || "broker") as GroupRecord["by"];
   const ratios = useQuery({ queryKey: ["config", "hit-ratios", by], queryFn: () => api.hitRatios(by) });

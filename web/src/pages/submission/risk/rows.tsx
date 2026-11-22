@@ -24,7 +24,7 @@ import { numeric } from "../shared";
 // -- words and figures ----------------------------------------------------------------------
 
 /** What each measure is called on screen (exposure research 6.1, our own words). */
-export const MEASURE_WORDS: Record<string, string> = {
+const MEASURE_WORDS: Record<string, string> = {
   payroll: "Payroll",
   sales: "Sales",
   area: "Area",
@@ -83,11 +83,11 @@ export function FigureValue({ figure }: { figure: Figure }) {
 }
 
 /** A removed row's mark: struck through, with the reason. */
-export function struck(row: Removable): string | undefined {
+function struck(row: Removable): string | undefined {
   return row.removed_at ? "text-muted-foreground line-through" : undefined;
 }
 
-export function RemovedNote({ row }: { row: Removable }) {
+function RemovedNote({ row }: { row: Removable }) {
   if (!row.removed_at) return null;
   return <span className="block text-xs text-muted-foreground no-underline">Removed: {row.removed_reason}</span>;
 }

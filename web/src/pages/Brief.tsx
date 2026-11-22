@@ -17,7 +17,7 @@ import { useAuth } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
 import { useUrlState } from "@/lib/url-state";
 
-export const TODAYS_BRIEF = ["brief", "today"] as const;
+const TODAYS_BRIEF = ["brief", "today"] as const;
 
 /** Today's brief, for the page and for the menu's waiting count. */
 export function useTodaysBrief(enabled = true) {

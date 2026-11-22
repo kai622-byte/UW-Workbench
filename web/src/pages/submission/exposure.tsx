@@ -42,7 +42,7 @@ import {
 } from "./risk/rows";
 import { offered, type PanelProps, type Topic } from "./shared";
 
-export const exposureQuery = (id: string) => ({
+const exposureQuery = (id: string) => ({
   queryKey: ["exposure", id],
   queryFn: () => api.exposure(id),
 });
@@ -586,7 +586,7 @@ function GradesCard({ view }: { view: ExposureView }) {
 
 // -- the topic -------------------------------------------------------------------------------------
 
-export function ExposureTopic({ submission: s, can, onChanged }: PanelProps) {
+function ExposureTopic({ submission: s, can, onChanged }: PanelProps) {
   const query = useQuery(exposureQuery(s.id));
   const changed = useRowsChanged(s.id, () => onChanged());
   if (query.isPending) return <Loading what="the exposure" />;
@@ -670,7 +670,7 @@ export function ExposureTopic({ submission: s, can, onChanged }: PanelProps) {
 ExposureTopic.queries = (id: string) => [exposureQuery(id)];
 
 /** Whether the submission has anything for the topic: a measure, a vehicle, an excess or property, or a row may be added. */
-export function hasExposure(s: SubmissionDetail): boolean {
+function hasExposure(s: SubmissionDetail): boolean {
   return (
     s.exposures.length > 0 ||
     s.exposure_periods.length > 0 ||

@@ -21,9 +21,10 @@ import { cn } from "@/lib/utils";
  */
 export type MarkKind = "waiting" | "progress" | "held" | "failed" | "done";
 
+/** @public Part of the marks every screen draws with (AGENTS.md, Web). */
 export const MARK_KINDS: readonly MarkKind[] = ["waiting", "progress", "held", "failed", "done"];
 
-/** What each mark means, for a key or a tooltip. */
+/** What each mark means, for a key or a tooltip. @public */
 export const MARK_MEANING: Record<MarkKind, string> = {
   waiting: "Waits on you",
   progress: "In progress",
@@ -51,6 +52,7 @@ function Shape({ kind }: { kind: MarkKind }) {
   return <path d={kind === "done" ? CHECK : kind === "waiting" ? TRIANGLE : OCTAGON} />;
 }
 
+/** @public */
 export function MarkIcon({
   kind,
   className,
@@ -180,7 +182,7 @@ const WASH: Record<MarkKind, string> = {
   done: "",
 };
 
-/** The tint for a kind, with its padding, for anything that should read as a notice. */
+/** The tint for a kind, with its padding, for anything that should read as a notice. @public */
 export function washFor(kind: MarkKind): string {
   return WASH[kind] ? cn(WASH[kind], "rounded-r-md px-3 py-2 text-body") : "";
 }
@@ -250,6 +252,8 @@ export function WaitingCount({ count, className, ...props }: { count: number } &
  * A figure that a fired rule or a finding points at, as the API reports it: the triangle
  * and the figure in the out-of-guideline ink, bold and tabular. The web app adds no
  * judgement of its own: a caller passes `hot` only from what the API said.
+ *
+ * @public
  */
 export function HotNumber({
   hot = true,
