@@ -7,7 +7,8 @@ import { signIn } from "./helpers";
  * recorded and takes effect when "today" moves on five business days, which lets the new
  * broker proceed; a clearance is escalated by an underwriter and revoked by a person who
  * may revoke one; and a possible sanctions match is decided by a person. Moving today
- * needs the setting that allows it (review links and the workspace stack).
+ * needs the setting ALLOW_SET_DATE, which only a review link switches on
+ * (deploy-review.sh); elsewhere the letter test is skipped before it records anything.
  */
 
 async function api<T>(page: Page, path: string, init?: { method: string; body: unknown }): Promise<T> {
@@ -46,6 +47,8 @@ interface Row {
 
 test("a broker of record letter is recorded and takes effect when today moves on", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
+  const clock = await api<{ can_set: boolean }>(page, "/clock");
+  test.skip(!clock.can_set, "ALLOW_SET_DATE is off here: only a review link can move today forward");
   // The competing broker's file that carries a letter nobody has recorded (generator 0.6.1).
   const queue = await api<{ items: Row[] }>(page, "/clearance?tab=waiting&page_size=200");
   let id = "";

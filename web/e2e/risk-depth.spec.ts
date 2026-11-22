@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { signIn } from "./helpers";
+import { everyonesQueue, signIn } from "./helpers";
 
 /*
  * The risk stage's depth (lane m5d-risk) on the seeded book: the Exposure topic with a row
@@ -12,7 +12,7 @@ import { signIn } from "./helpers";
 /** The last submission in review, opened: other files' tests take the first, and the
  * version guard would refuse one of two changes made at once to the same file. */
 async function openInReview(page: Page, topicKey: string) {
-  await page.goto("/queue?tab=in_review");
+  await page.goto(everyonesQueue("tab=in_review"));
   const links = page.getByRole("table", { name: /Work queue/ }).getByRole("link");
   await expect(links.first()).toBeVisible();
   const href = await links.last().getAttribute("href");

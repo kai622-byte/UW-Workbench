@@ -73,10 +73,10 @@ test("a value is confirmed on the review screen", async ({ page }) => {
   const values = page.getByRole("region", { name: "Extracted values" });
   await expect(values).toBeVisible();
 
-  const proposed = values.getByRole("button", { name: /Proposed$/ }).first();
+  const proposed = values.getByRole("button", { name: /From AI, not yet confirmed by a person$/ }).first();
   await proposed.click();
   await values.getByRole("button", { name: "Confirm", exact: true }).click();
-  await expect(values.getByText("Confirmed").first()).toBeVisible();
+  await expect(values.getByRole("button", { name: /Confirmed by a person$/ }).first()).toBeVisible();
 });
 
 test("a reader without the permission sees the evidence but no review actions", async ({
@@ -94,12 +94,12 @@ test("a reader without the permission sees the evidence but no review actions", 
   for (const href of hrefs) {
     await page.goto(href);
     await page.getByRole("link", { name: "Review values against their source" }).click();
-    const reviewable = values.getByRole("button", { name: /Proposed$|Confirmed$/ }).first();
+    const reviewable = values.getByRole("button", { name: /(From AI, not yet confirmed|Confirmed) by a person$/ }).first();
     await expect(reviewable.or(values.getByText("No source given").first())).toBeVisible();
     if (await reviewable.isVisible()) break;
   }
   await values
-    .getByRole("button", { name: /Proposed$|Confirmed$/ })
+    .getByRole("button", { name: /(From AI, not yet confirmed|Confirmed) by a person$/ })
     .first()
     .click();
   await expect(values.getByText("Read by")).toBeVisible();

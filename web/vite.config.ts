@@ -13,6 +13,9 @@ export default defineConfig({
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },
+  // The PDF viewer is loaded lazily, so the dev server would find pdf.js only when a
+  // preview first opens, bundle it again and serve the page a stale copy (a 504).
+  optimizeDeps: { include: ["pdfjs-dist"] },
   server: {
     port: 5173,
     proxy: { "/api": { target: apiTarget, changeOrigin: true } },
