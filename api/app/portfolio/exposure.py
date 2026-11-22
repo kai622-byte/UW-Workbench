@@ -33,7 +33,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app import clock, measures
 from app.enums import Line
-from app.models import Exposure, Location, Submission, VehicleGroup
+from app.models import Exposure, Location, Submission, Vehicle, VehicleGroup
 from app.portfolio import filters
 from app.portfolio.book import Entry, read
 from app.portfolio.over_time import label_of, period_of
@@ -212,8 +212,8 @@ def held(db: Session, submission: Submission, entry: Entry) -> Held:
                 out.add(key, "hazard_group", hazard or UNKNOWN, hazard or "unknown", amount)
 
     groups = measures.present(submission.vehicle_groups)
+    effective = submission.effective_date or clock.today(db, submission.organisation_id)
     if groups:
-        effective = submission.effective_date or clock.today(db, submission.organisation_id)
         whole(VEHICLES, topic.amount_of(Decimal(g.count) for g in groups))
         power = measures.power_units(submission)
         whole(
@@ -228,6 +228,10 @@ def held(db: Session, submission: Submission, entry: Entry) -> Held:
         whole(VEHICLE_VALUE, topic.amount_of(g.total_value for g in groups))
         for g in groups:
             count, value = _one(g.count), _one(g.total_value)
+            # The group's power units by the measures' own rule (`power_units`): none for
+            # trailers, unknown for a truck group that does not say which.
+            trailer = measures._is_trailer(g)
+            power_count = None if trailer else (_one(g.count) if trailer is False else _one(None))
             kind = str(g.vehicle_type)
             words = kind.replace("_", " ") + (f", {g.unit}" if g.unit else "")
             for dim, part, label in (
@@ -239,17 +243,20 @@ def held(db: Session, submission: Submission, entry: Entry) -> Held:
                 ("state", g.garaging_state, g.garaging_state),
             ):  # fmt: skip
                 out.add(VEHICLES, dim, part or UNKNOWN, label or "unknown", count)
+                if power_count is not None:
+                    out.add(POWER_UNITS, dim, part or UNKNOWN, label or "unknown", power_count)
             out.add(VEHICLE_VALUE, "type", kind, kind.replace("_", " "), value)
             state = g.garaging_state
             out.add(VEHICLE_VALUE, "state", state or UNKNOWN, state or "unknown", value)
-        listed = measures.present(submission.vehicles)
-        if listed:
-            whole(VEHICLES_LISTED, _one(len(listed)))
-            for v in listed:
-                age = measures.vehicle_age(v, effective).value
-                part = UNKNOWN if age is None else str(age)
-                label = "unknown" if age is None else f"{age} year{'' if age == 1 else 's'}"
-                out.add(VEHICLES_LISTED, "age", part, label, _one(1))
+    # Vehicles listed by number, with or without a group (a schedule may come alone).
+    listed = measures.present(submission.vehicles)
+    if listed:
+        whole(VEHICLES_LISTED, _one(len(listed)))
+        for v in listed:
+            age = measures.vehicle_age(v, effective).value
+            part = UNKNOWN if age is None else str(age)
+            label = "unknown" if age is None else f"{age} year{'' if age == 1 else 's'}"
+            out.add(VEHICLES_LISTED, "age", part, label, _one(1))
 
     if Line.PROPERTY.value in submission.lines:
         placed = property_values.placed(submission)
@@ -307,7 +314,7 @@ def _holding() -> ColumnElement[bool]:
                     t.organisation_id == org, t.submission_id == sub, t.removed_at.is_(None)
                 )
             )
-            for t in (Exposure, VehicleGroup, Location)
+            for t in (Exposure, VehicleGroup, Vehicle, Location)
         )
     )
 

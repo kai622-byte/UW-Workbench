@@ -21,6 +21,7 @@ import { CountLink, RatioWords, Section, SyntheticNote } from "./parts";
 
 type UrlState = ReturnType<typeof useUrlState>;
 
+/** A rate's points, each opening the submissions the rate rests on (its denominator). */
 function ratePoints(
   bar: PortfolioQuery,
   points: SeriesPoint[],
@@ -108,7 +109,7 @@ export function OverTimeView({ bar, url }: { bar: PortfolioQuery; url: UrlState 
               <p className="text-xs text-faint">Quoted of submissions</p>
               <LineChart
                 label="Quote rate by period"
-                points={ratePoints(bar, s.points, (p) => p.quote_rate, (p) => p.quoted, "submissions")}
+                points={ratePoints(bar, s.points, (p) => p.quote_rate, (p) => p.submissions, "submissions")}
                 max={1}
                 format={pct}
               />
@@ -117,7 +118,7 @@ export function OverTimeView({ bar, url }: { bar: PortfolioQuery; url: UrlState 
               <p className="text-xs text-faint">Bound of quoted</p>
               <LineChart
                 label="Bind rate by period"
-                points={ratePoints(bar, s.points, (p) => p.bind_rate, (p) => p.bound, "quoted")}
+                points={ratePoints(bar, s.points, (p) => p.bind_rate, (p) => p.quoted, "quoted")}
                 max={1}
                 format={pct}
               />
@@ -126,7 +127,7 @@ export function OverTimeView({ bar, url }: { bar: PortfolioQuery; url: UrlState 
               <p className="text-xs text-faint">Attractive of triaged</p>
               <LineChart
                 label="Share Attractive by period"
-                points={ratePoints(bar, s.points, (p) => p.share_attractive, (p) => p.attractive, "triaged")}
+                points={ratePoints(bar, s.points, (p) => p.share_attractive, (p) => p.triaged, "triaged")}
                 max={1}
                 format={pct}
               />

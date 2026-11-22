@@ -182,7 +182,10 @@ def premium_book(
     entries = read(db, organisation_id, f)
     line = line or f.line
     rows = [r for r in reported(db, organisation_id, entries, of) if not line or r.line == line]
-    helds = held_all(db, organisation_id, entries) if measure else {}
+    # The exposure beside the premium is of the same outcomes, not of every risk in view.
+    with_outcome = {r.submission_id for r in rows}
+    shown = [e for e in entries if e.id in with_outcome]
+    helds = held_all(db, organisation_id, shown) if measure else {}
     line_key = line.value if line else ""
     grouped: dict[str, list[Reported]] = defaultdict(list)
     for r in rows:
@@ -239,7 +242,7 @@ def premium_book(
         premium=total if any(r.premium is not None for r in rows) else None,
         rows=out_rows,
         per_unit=_per_unit(of, rows, helds, measure) if measure else None,
-        synthetic=sum(1 for e in entries if e.synthetic),
+        synthetic=sum(1 for e in shown if e.synthetic),
     )
 
 
