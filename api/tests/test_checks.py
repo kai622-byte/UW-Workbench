@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable
+from datetime import date
 from decimal import Decimal
 from typing import Any
 
 from app.enums import DocumentType, Evidence
-from app.extraction import sheets
+from app.extraction import fields, sheets
 from app.extraction.interface import (
     ExtractedValue,
     ExtractionResult,
@@ -417,3 +418,46 @@ def test_a_building_without_a_value_means_the_statement_cannot_be_reconciled(
     _, findings = checks.check_result(_stored(sov), DocumentType.STATEMENT_OF_VALUES, result)
     codes = [f.code for f in findings]
     assert "cannot_reconcile" in codes and "totals_disagree" not in codes
+
+
+def test_a_quoted_number_must_equal_the_value_not_just_share_its_digits() -> None:
+    shows = checks._quote_shows
+    assert shows("money", Decimal("2000000.00"), "Limit $2,000,000") is True
+    assert shows("money", Decimal("2.00"), "Limit $2,000,000") is False
+    assert shows("integer", 25, "Paid $1,250,000") is False
+    assert shows("money", Decimal("5000.00"), "Recovery (5,000.00)") is True
+    assert shows("money", Decimal("2500000.00"), "TIV 2.5M") is True
+    assert shows("money", Decimal("2.50"), "TIV 2.5M") is False
+    assert shows("number", Decimal("0.15"), "Rate 15%") is True
+
+
+def test_a_quoted_date_must_be_the_value() -> None:
+    shows = checks._quote_shows
+    assert shows("date", date(2026, 3, 1), "Effective 3/1/2026") is True
+    assert shows("date", date(2026, 3, 1), "Effective March 1, 2026") is True
+    assert shows("date", date(2026, 3, 1), "Effective 1 Mar 2026") is True
+    assert shows("date", date(2026, 3, 1), "2026-03-01") is True
+    assert shows("date", date(2026, 11, 5), "Loss date 11-05-2026") is True
+    assert shows("date", date(2026, 11, 5), "Loss date 11-05-26") is True
+    assert shows("date", date(2023, 3, 1), "Effective 3/1/2026") is False
+    assert shows("date", date(2026, 3, 1), "Effective in the spring") is False
+    # Text, yes or no and choices are read by a person, not compared by code.
+    assert shows("boolean", True, "Yes") is None
+    assert shows("text", "Acme", "Insured: Acme") is None
+
+
+def test_a_real_quote_that_shows_another_date_is_caught(inbox: Inbox) -> None:
+    application = _kind(inbox, PDFS, "application")
+    dated = next(label for label in application.labels if fields_spec(label.field).type == "date")
+    result = _result(application, **{dated.field: {"value": "1999-01-01"}})
+    values, findings = checks.check_result(_stored(application), DocumentType.APPLICATION, result)
+    value = next(v for v in values if v.path.text == dated.field)
+    assert value.evidence == Evidence.VERIFIED  # the quote is on the page
+    assert value.flags and value.confidence <= Decimal("0.3")
+    assert "quote_value_mismatch" in {f.code for f in findings}
+
+
+def fields_spec(field: str) -> Any:
+    path = fields.parse_path(field, DocumentType.APPLICATION)
+    assert path is not None
+    return path.spec

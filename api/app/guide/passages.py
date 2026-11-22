@@ -29,6 +29,7 @@ from openpyxl import load_workbook
 from openpyxl.utils import get_column_letter
 
 from app.enums import PassageKind
+from app.extraction import sheets
 
 SEPARATOR = " \u203a "  # a single right-pointing angle quotation mark
 
@@ -119,6 +120,7 @@ def _text(value: Any) -> str:
 
 def _split_xlsx(data: bytes) -> Split:
     try:
+        sheets.check_size(data)
         workbook = load_workbook(io.BytesIO(data), data_only=True)
     except Exception:  # openpyxl raises many kinds for a file that is not a workbook
         raise Unreadable("The file is not an Excel workbook that can be read") from None

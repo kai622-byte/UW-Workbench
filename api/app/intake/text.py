@@ -6,7 +6,6 @@ import io
 import logging
 
 from pypdf import PdfReader
-from pypdf.errors import PyPdfError
 
 from app.extraction import sheets
 
@@ -29,7 +28,7 @@ def extract_pages(filename: str, content_type: str, data: bytes) -> list[str]:
             return [page.extract_text() or "" for page in PdfReader(io.BytesIO(data)).pages]
         if is_spreadsheet(filename):
             return [sheets.sheet_text(sheet) for sheet in sheets.open_workbook(data).worksheets]
-    except (PyPdfError, ValueError, KeyError, OSError) as exc:
+    except Exception as exc:  # pypdf and openpyxl raise many kinds for a damaged file
         log.warning("could not read text from %s: %s", filename, exc)
         return []
     if content_type.startswith("text/"):

@@ -8,16 +8,132 @@ as evidence for a value is the text the check finds in the cell.
 from __future__ import annotations
 
 import io
+import xml.etree.ElementTree as ET
+import zipfile
 from datetime import date, datetime, time
-from typing import Any
+from typing import IO, Any
 
 from openpyxl import load_workbook
 from openpyxl.utils import get_column_letter
+from openpyxl.utils.cell import (
+    column_index_from_string,
+    coordinate_from_string,
+    range_boundaries,
+)
+from openpyxl.utils.exceptions import CellCoordinatesException
 from openpyxl.workbook import Workbook
 from openpyxl.worksheet.worksheet import Worksheet
 
+# A workbook is a zip of XML parts, and openpyxl builds Python objects for what it
+# reads: every cell, every cell of a merged range, every row, style and shared string.
+# A crafted file can make any of these huge while staying small, so before openpyxl
+# loads anything the parts are read as a stream and their elements counted.
+MAX_UNPACKED_BYTES = 100 * 1024 * 1024
+# Elements in all the XML parts, each about one object for openpyxl, plus the cells of
+# merged ranges. A schedule of 5,000 locations by 50 columns is about 600,000.
+MAX_ELEMENTS = 1_500_000
+# Readers walk a sheet's used area, rows by columns, so one stray cell far out (XFD2000)
+# would have them walk millions of empty cells.
+MAX_CELLS = 2_000_000
+# Workbook XML nests a handful of levels; the scan holds the path to where it is.
+MAX_DEPTH = 64
+
+
+class WorkbookTooLarge(ValueError):
+    pass
+
+
+def _too_large(message: str) -> WorkbookTooLarge:
+    return WorkbookTooLarge(f"{message}, over what can be read")
+
+
+class _Count:
+    def __init__(self) -> None:
+        self.elements = 0
+
+    def add(self, n: int, name: str) -> None:
+        self.elements += n
+        if self.elements > MAX_ELEMENTS:
+            raise _too_large(f"the workbook holds more than {MAX_ELEMENTS:,} elements ({name})")
+
+
+def _scan_part(part: IO[bytes], name: str, count: _Count) -> None:
+    """Read one part as a stream, counting every element and dropping it as it ends, so
+    memory holds only the path to the current element. For a worksheet, also follow
+    where each cell lands, as openpyxl places them: a row or cell without a reference
+    comes after the one before it."""
+    events = ET.iterparse(part, events=("start", "end"))
+    try:
+        _, root = next(events)
+    except (ET.ParseError, StopIteration):
+        return  # not XML: an image or other binary part
+    count.add(1, name)
+    worksheet = root.tag.rpartition("}")[2] == "worksheet"
+    row = column = max_row = max_column = 0
+    path = [root]
+    for event, element in events:
+        tag = element.tag.rpartition("}")[2]
+        if event == "start":
+            path.append(element)
+            if len(path) > MAX_DEPTH:
+                raise _too_large(f"the part {name} nests deeper than {MAX_DEPTH} elements")
+            if worksheet and tag == "row":
+                number = element.get("r", "")
+                row = int(number) if number.isdigit() else row + 1
+                column = 0
+            continue
+        path.pop()
+        count.add(1, name)
+        if worksheet and tag == "c":
+            ref = element.get("r")
+            if ref:
+                letters, _ = coordinate_from_string(ref)
+                column = column_index_from_string(letters)
+            else:
+                column += 1
+            max_column = max(max_column, column)
+            max_row = max(max_row, row)
+        elif worksheet and tag == "mergeCell":
+            bounds = range_boundaries(element.get("ref", ""))
+            # A range with no rows ("A:C") or no columns ("1:3") runs to the sheet's edge.
+            min_col, min_row = bounds[0] or 1, bounds[1] or 1
+            max_col, max_row_merged = bounds[2] or 16_384, bounds[3] or 1_048_576
+            count.add((max_col - min_col + 1) * (max_row_merged - min_row + 1), name)
+            max_row = max(max_row, max_row_merged)
+            max_column = max(max_column, max_col)
+        # Every element is dropped once read: it is its parent's only child left, since
+        # each earlier one was dropped as it ended.
+        element.clear()
+        if path:
+            path[-1].remove(element)
+        if max_row * max_column > MAX_CELLS:
+            raise _too_large(f"the part {name} spans {max_row:,} rows by {max_column:,} columns")
+
+
+def check_size(data: bytes) -> None:
+    """Refuse a workbook too large to load. The sizes the zip declares are binding:
+    reading a part never yields more than it declares. Every part is read, whatever its
+    name, since the workbook may name its parts anything."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            parts = archive.infolist()
+            unpacked = sum(info.file_size for info in parts)
+            if unpacked > MAX_UNPACKED_BYTES:
+                raise _too_large(f"the workbook unpacks to {unpacked // (1024 * 1024)} MB")
+            count = _Count()
+            for info in parts:
+                with archive.open(info) as part:
+                    _scan_part(part, info.filename, count)
+    except WorkbookTooLarge:
+        raise
+    except zipfile.BadZipFile as exc:
+        raise ValueError(f"not a workbook: {exc}") from None
+    except (ET.ParseError, ValueError, CellCoordinatesException) as exc:
+        raise ValueError(f"not a workbook that can be read: {exc}") from None
+
 
 def open_workbook(data: bytes) -> Workbook:
+    check_size(data)
     # data_only: the values a person sees, not the formulas behind them.
     return load_workbook(io.BytesIO(data), data_only=True)
 
