@@ -31,11 +31,14 @@ test("the brief is written for the day after today moves forward", async ({ brow
   await admin.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^Brief/ }).click();
   await expect(admin.getByRole("heading", { name: "Brief", level: 1 })).toBeVisible();
   // The organisation's today, as the page reads it, and the day after.
-  const today: string = await admin.evaluate(async () => {
+  const { today, can_set } = await admin.evaluate(async () => {
     const token = localStorage.getItem("uw.session.token") ?? "";
     const response = await fetch("/api/clock", { headers: { "X-Workbench-Session": token } });
-    return ((await response.json()) as { today: string }).today;
+    return (await response.json()) as { today: string; can_set: boolean };
   });
+  // Only a review link switches ALLOW_SET_DATE on (deploy-review.sh); a local stack has
+  // no form to move today forward.
+  test.skip(!can_set, "ALLOW_SET_DATE is off here: only a review link can move today forward");
   // The next working day: briefs are written Monday to Friday.
   const next = new Date(`${today}T12:00:00Z`);
   do next.setUTCDate(next.getUTCDate() + 1);

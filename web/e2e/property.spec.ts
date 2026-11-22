@@ -189,7 +189,10 @@ test("a rule on a premises' grade fires on the premises with that grade", async 
   await form.getByLabel("Then").selectOption("flag");
   await form.getByLabel("Message").fill(`A premises graded for ${subject}, ${name}`);
   await form.getByRole("button", { name: "Add the rule" }).click();
+  // Confirm only once the added rule is in the draft, or it stays undecided.
+  await expect(page.getByText(/^91 rules · undecided 91/)).toBeVisible();
   await page.getByRole("button", { name: "Confirm all undecided" }).click();
+  await expect(page.getByText(/^91 rules · undecided 0/)).toBeVisible();
   await page.getByRole("button", { name: "Submit for approval" }).click();
   await expect(page.getByText("Waiting for approval", { exact: true })).toBeVisible();
 

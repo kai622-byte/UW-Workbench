@@ -71,3 +71,10 @@ export async function assignTo(page: Page, submissionId: string, name: string, b
 export function everyonesQueue(query: string): string {
   return `/queue?underwriter=anyone&${query}`;
 }
+
+/**
+ * The insured of the seeded submission whose claim carries the playbook's planted text
+ * (uw_synth's `_plant_claim`). A generator change that draws the book differently moves
+ * the plant to another insured: read `planted_claim` in synth/out/ground_truth.json.
+ */
+export const PLANTED_CLAIM_INSURED = "Zephyr Ridge Properties Inc.";

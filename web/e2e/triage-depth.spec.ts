@@ -22,7 +22,8 @@ test("an assignment rule assigned a triaged submission, and the file says which"
   await expect(panel.getByText(/^Rule 1: Commercial auto/)).toBeVisible();
 
   // Assigned to is hidden at first: show every column to find her rows by name.
-  await page.goto("/queue?tab=in_review&underwriter=&hide=none");
+  // The rules assign what triage scored: her rule-assigned files wait in To work.
+  await page.goto(everyonesQueue("tab=to_work&hide=none"));
   const row = page.getByRole("row").filter({ hasText: "Priya Venkataraman" }).first();
   await expect(row).toBeVisible();
   await row.getByRole("link").first().click();
