@@ -7,11 +7,11 @@
  */
 
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { BarChart, type BarDatum } from "@/components/ui/chart";
 import { SectionCard } from "@/components/ui/card";
-import { Notice, rowTint, Tag } from "@/components/ui/marks";
+import { AiMark, Notice, rowTint, Tag } from "@/components/ui/marks";
 import { Failed, Loading, Unknown } from "@/components/ui/states";
 import {
   api,
@@ -301,6 +301,16 @@ function LineCard({ line, s, can, changed }: {
 
 // -- commercial auto ----------------------------------------------------------------------------
 
+/** A vehicle's value, with the AI mark when no person has confirmed it. */
+function withMark(x: VehicleRow, field: string, value: ReactNode) {
+  return (
+    <span className="inline-flex items-baseline gap-1">
+      {value}
+      {x.proposed.includes(field) && !x.removed_at && <AiMark />}
+    </span>
+  );
+}
+
 function VehiclesCard({ v, s, can, changed }: {
   v: VehiclesView;
   s: SubmissionDetail;
@@ -344,6 +354,8 @@ function VehiclesCard({ v, s, can, changed }: {
         <span className="type-value">
           {v.without_age === 0 ? "Every vehicle has an age" : `${plural(v.without_age, "vehicle")} with no age`}
         </span>
+        {v.without_make > 0 && <span className="type-value">{plural(v.without_make, "vehicle")} with no make</span>}
+        {v.without_model > 0 && <span className="type-value">{plural(v.without_model, "vehicle")} with no model</span>}
       </p>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,280px),1fr))] gap-4">
         {chart("Vehicles by type and size", v.by_type)}
@@ -369,11 +381,13 @@ function VehiclesCard({ v, s, can, changed }: {
           ))
         }
         columns={[
-          { header: "Identification number", className: "font-mono text-xs", cell: (x) => x.vin },
+          { header: "Identification number", className: "font-mono text-xs", cell: (x) => withMark(x, "vin", x.vin) },
+          { header: "Make", cell: (x) => withMark(x, "make", x.make ?? <Unknown />) },
+          { header: "Model", cell: (x) => withMark(x, "model", x.model ?? <Unknown />) },
           { header: "Model year", numeric: true,
             cell: (x) => (
               <>
-                {x.model_year ?? <Unknown />}
+                {withMark(x, "model_year", x.model_year ?? <Unknown />)}
                 {x.model_year_from === "vin" && <span className="block font-sans text-xs text-faint">from the number</span>}
               </>
             ) },
@@ -394,6 +408,8 @@ function VehiclesCard({ v, s, can, changed }: {
           fields={[
             { name: "vin", label: "Identification number", required: true, hint: "17 characters" },
             { name: "model_year", label: "Model year", type: "number" },
+            { name: "make", label: "Make" },
+            { name: "model", label: "Model" },
             { name: "vehicle_type", label: "Type of vehicle", type: "choice",
               choices: ["trucks_tractors_trailers", "private_passenger", "public", "special", "dealers_garages"].map((value) => ({ value, label: label(value) })) }, // prettier-ignore
             { name: "truck_size", label: "Truck size", type: "choice",

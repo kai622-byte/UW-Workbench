@@ -295,10 +295,12 @@ def apply(
                 "postal_code",
             ):
                 continue
-            if name == "protection_class" and not 1 <= checked.value <= 10:
+            # The column holds only the field's range (a CHECK): out of it, not stored.
+            reason = fields.out_of_range(checked.path.spec, checked.value)
+            if name == "protection_class" and reason:
                 w.skip(
                     "protection_class_out_of_range",
-                    f"Protection class {checked.value} for building {index + 1} is not 1 to 10",
+                    f"Building {index + 1}: {reason} (given {checked.value})",
                     [checked.path.text],
                 )
                 continue
@@ -383,7 +385,7 @@ def apply(
                 [item["truck_size"].path.text],
             )
             continue
-        if item["count"].value < 1:
+        if fields.out_of_range(item["count"].path.spec, item["count"].value):
             w.skip(
                 "vehicle_count_not_positive",
                 f"Vehicle group {index + 1} has a count of {item['count'].value}",
@@ -795,6 +797,9 @@ def _vehicle_list(w: _Writer, values: list[CheckedValue]) -> None:
             db.flush()
         # The fact keeps the number as read; the record holds it without spaces or dashes.
         w.write(vehicle, "vehicle", None, "vin", item["vin"])
+        for name in ("make", "model"):
+            if name in item:
+                w.write(vehicle, "vehicle", name, name, item[name])
         # Next year's models are sold before their model year (the owner, 20 November 2026).
         from_vin = vin.model_year(number, effective.year + 1)
         if from_vin is None:

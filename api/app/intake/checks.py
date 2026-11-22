@@ -207,11 +207,29 @@ def check_result(
                 Finding(
                     "invalid_value",
                     "error",
-                    f"{path.text}: {raw.value!r} is not a valid {path.spec.label.lower()} ({exc})",
+                    f"{path.text}: {fields.shown(raw.value)} is not a valid "
+                    f"{path.spec.label.lower()} ({exc})",
                     [path.text],
                 )
             )
             continue
+        # Readable, but outside the field's range or worth a look: kept, and flagged
+        # (depth contract 13). A person may still confirm it.
+        reason = fields.out_of_range(path.spec, value)
+        if reason is not None:
+            findings.append(
+                Finding(
+                    "out_of_range",
+                    "warning",
+                    fields.out_of_range_flag(path.text, value, reason),
+                    [path.text],
+                )
+            )
+        doubts = fields.doubts(path.spec, value)
+        for doubt in doubts:
+            findings.append(
+                Finding("negative_value", "warning", f"{path.text}: {doubt}", [path.text])
+            )
 
         found = evidence.verify(raw)
         confidence = (
@@ -220,7 +238,7 @@ def check_result(
             else DEFAULT_CONFIDENCE
         )
         confidence = min(max(confidence, Decimal(0)), Decimal(1))
-        flags: list[str] = []
+        flags: list[str] = list(doubts)  # the same words as on a person's value
         if found == Evidence.NOT_FOUND:
             where = raw.cell or f"page {raw.page}"
             flags.append(f"The quoted text was not found at {where}")
@@ -285,7 +303,12 @@ def check_result(
     # A finding about particular fields is also a flag on each of them.
     by_path = {v.path.text: v for v in values}
     for finding in findings:
-        if finding.code in ("evidence_not_found", "unevidenced", "quote_value_mismatch"):
+        if finding.code in (
+            "evidence_not_found",
+            "unevidenced",
+            "quote_value_mismatch",
+            "negative_value",
+        ):
             continue  # already flagged value by value above
         for name in finding.fields:
             if name in by_path and finding.message not in by_path[name].flags:

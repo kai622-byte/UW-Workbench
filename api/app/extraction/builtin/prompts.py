@@ -20,9 +20,9 @@ PDF_PROMPT_VERSIONS: dict[DocumentType, str] = {
     DocumentType.STATEMENT_OF_VALUES: "sov-3",  # roof year
     DocumentType.LOSS_RUN: "loss-run-3",  # valuation date per period, a year's exposure
     DocumentType.NAMED_INSURED_SCHEDULE: "named-insureds-1",
-    DocumentType.VEHICLE_SCHEDULE: "vehicles-1",
+    DocumentType.VEHICLE_SCHEDULE: "vehicles-2",  # make and model
 }
-SHEET_PROMPT_VERSION = "sheet-map-2"  # roof year; the two schedules
+SHEET_PROMPT_VERSION = "sheet-map-3"  # make and model on the vehicle schedule
 
 DOCUMENT_NAMES = {
     DocumentType.APPLICATION: "commercial insurance application",

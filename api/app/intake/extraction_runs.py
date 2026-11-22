@@ -89,8 +89,9 @@ def run_extraction(
     findings: list[Finding] = []
     written = None
     if result is not None:
-        # Kept exactly as received, before any check touches it.
-        run.raw_output = result.model_dump(mode="json")
+        # Kept as received, before any check touches it; only characters the database
+        # cannot hold (NUL, a lone surrogate) are replaced, so the run is not lost.
+        run.raw_output = fields.json_safe(result.model_dump(mode="json"))
         run.provider_version = result.version
         run.status = RunStatus.SUCCEEDED
         values, findings = checks.check_result(stored, document.type, result)

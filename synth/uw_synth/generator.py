@@ -70,7 +70,9 @@ from uw_synth.vocab import IndustryProfile, SubIndustry
 # received 12 days ago on the first and yesterday on the second. A third letter, received a
 # day after the competing broker's submission, goes on it. Drawn from generators of their
 # own, so 0.6.0's book is unchanged.
-GENERATOR_VERSION = "0.6.1"
+# 0.6.2 (depth contract 14): a make and model on every listed vehicle, from a stream seeded
+# by its number, so nothing else moves. (0.6.1 is the clearance plants of #81.)
+GENERATOR_VERSION = "0.6.2"
 _NAMESPACE = UUID("6f0c8a52-3d1e-4c7b-9a40-5b1d2e7f9c11")
 INBOX = "submissions@workbench.example"
 

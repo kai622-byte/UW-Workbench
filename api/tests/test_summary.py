@@ -513,3 +513,17 @@ def test_a_negative_amount_keeps_its_sign_and_an_identifier_alone_is_empty() -> 
     assert kept("It was paid -$1,234.")
     assert not kept("It was paid $1,234.")
     assert summary.why_dropped({"text": "[C1]", "cites": [debit.id]}, sources) == "empty"
+
+
+def test_a_vehicle_named_in_a_sentence_must_be_the_one_it_cites() -> None:
+    sources = summary.Sources()
+    a = sources.add("F", "fact", "Vehicle 1FTFW1E50NFA00001: model year", "2015 (proposed)")
+    b = sources.add("F", "fact", "Vehicle 3C6UR5CL2KG000002: model year", "2020 (proposed)")
+
+    def kept(text: str, cites: list[str]) -> bool:
+        return summary.why_dropped({"text": text, "cites": cites}, sources) is None
+
+    assert kept("Vehicle 1FTFW1E50NFA00001 is a 2015 model.", [a.id])
+    assert not kept("Vehicle 3C6UR5CL2KG000002 is a 2015 model.", [a.id])  # the other one
+    assert not kept("Vehicle 9ZZZZ9ZZZZZ999999 is a 2015 model.", [a.id])  # no such vehicle
+    assert kept("Vehicle 3C6UR5CL2KG000002 is a 2020 model.", [b.id])

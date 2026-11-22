@@ -739,16 +739,53 @@ def _vehicles(submission: Submission, rng: random.Random) -> list[Vehicle]:
             while vin in seen:
                 vin = make_vin(rng, wmi, year)
             seen.add(vin)
+            make, model = _make_and_model(vin, group.vehicle_type, group.unit)
             vehicles.append(
                 Vehicle(
                     vin=vin,
                     model_year=year,
+                    make=make,
+                    model=model,
                     vehicle_type=group.vehicle_type,
                     truck_size=group.truck_size,
                     unit=group.unit,
                 )
             )
     return vehicles
+
+
+# Makes and models by the kind of vehicle: real makers' names (the owner, 22 November
+# 2026), nothing read from or written into the invented identification number.
+_MAKES: dict[str, tuple[tuple[str, str], ...]] = {
+    "private_passenger": (
+        ("Ford", "Explorer"), ("Toyota", "Camry"), ("Honda", "Accord"),
+        ("Chevrolet", "Malibu"), ("Toyota", "RAV4"), ("Ford", "Escape"),
+    ),
+    "truck": (
+        ("Ford", "F-750"), ("Isuzu", "NPR"), ("Freightliner", "M2 106"),
+        ("International", "MV"), ("Hino", "268"),
+    ),
+    "tractor": (
+        ("Freightliner", "Cascadia"), ("Kenworth", "T680"), ("Peterbilt", "579"),
+        ("Volvo", "VNL"), ("Mack", "Anthem"),
+    ),
+    "trailer": (
+        ("Great Dane", "Champion"), ("Utility", "4000D-X"), ("Wabash", "DuraPlate"),
+        ("Hyundai Translead", "HT"),
+    ),
+    "public": (("Ford", "Transit"), ("Blue Bird", "Vision"), ("Toyota", "Sienna")),
+    "special": (("Ford", "F-350"), ("Ram", "3500"), ("Chevrolet", "Silverado 3500HD")),
+    "dealers_garages": (("Ford", "F-150"), ("Chevrolet", "Silverado 1500"), ("Toyota", "Tacoma")),
+}  # fmt: skip
+
+
+def _make_and_model(vin: str, vehicle_type: str, unit: str | None) -> tuple[str, str | None]:
+    """A make and model for one vehicle, from a stream of its own (seeded by its number),
+    so adding them moves no other generated value."""
+    rng = random.Random(f"make-and-model:{vin}")
+    kind = (unit or "truck") if vehicle_type == "trucks_tractors_trailers" else vehicle_type
+    make, model = rng.choice(_MAKES.get(kind, _MAKES["private_passenger"]))
+    return make, (model if rng.random() >= 0.08 else None)
 
 
 def plant_bad_vin(submissions: list[Submission], among: range) -> list[Submission]:

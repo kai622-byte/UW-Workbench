@@ -324,6 +324,8 @@ def test_a_vehicles_model_year_is_read_from_its_number(db: Session) -> None:
             ("vehicle_list[0].vehicle_type", "trucks_tractors_trailers"),
             ("vehicle_list[0].truck_size", "heavy"),
             ("vehicle_list[0].unit", "tractor"),
+            ("vehicle_list[0].make", "Kenworth"),
+            ("vehicle_list[0].model", "T680"),
             ("vehicle_list[1].vin", bad),
             ("vehicle_list[1].model_year", "2011"),
         ],
@@ -334,6 +336,20 @@ def test_a_vehicles_model_year_is_read_from_its_number(db: Session) -> None:
     assert by_vin[bad].model_year == 2011  # kept, and taken as the document gives it
     assert [f.code for f in written.findings] == ["vin_not_well_formed"]
     assert measures.vehicle_age(by_vin[good], EFFECTIVE).value == 12
+    # The make and model as printed, each a fact (depth contract 14); none for the second.
+    assert (by_vin[good].make, by_vin[good].model) == ("Kenworth", "T680")
+    assert (by_vin[bad].make, by_vin[bad].model) == (None, None)
+    held = {
+        f.field: f.value for f in db.scalars(select(Fact).where(Fact.subject_id == by_vin[good].id))
+    }
+    assert held["make"] == "Kenworth" and held["model"] == "T680"
+    # Read, not yet confirmed: the Exposure topic marks them as from AI.
+    from app.risk import exposure
+
+    listed = exposure.view(db, submission).vehicles
+    assert listed is not None
+    row = next(v for v in listed.vehicles if v.vin == good)
+    assert {"vin", "make", "model"} <= set(row.proposed)
 
 
 def test_the_office_and_retailer_are_matched_or_left_for_a_person(db: Session) -> None:
@@ -360,7 +376,7 @@ def test_a_class_code_not_in_the_table_is_a_finding_and_kept(db: Session) -> Non
         line=Line.GENERAL_LIABILITY,
         name="Test classes",
         source=ClassTableSource.OWN,
-        states=["ZZ"],
+        states=["AK"],
         filename="test",
         sha256="0" * 64,
         row_count=1,
@@ -383,10 +399,10 @@ def test_a_class_code_not_in_the_table_is_a_finding_and_kept(db: Session) -> Non
         submission,
         [
             ("exposures[0].class_code", "GL-9001"),
-            ("exposures[0].state", "ZZ"),
+            ("exposures[0].state", "AK"),
             ("exposures[0].measure", "payroll"),
             ("exposures[1].class_code", "GL-9999"),
-            ("exposures[1].state", "ZZ"),
+            ("exposures[1].state", "AK"),
             ("exposures[1].measure", "sales"),
         ],
     )

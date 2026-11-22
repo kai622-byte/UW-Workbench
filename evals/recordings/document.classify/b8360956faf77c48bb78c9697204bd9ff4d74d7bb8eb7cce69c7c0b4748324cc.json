@@ -1,0 +1,16 @@
+{
+  "data": {
+    "confidence": 0.97,
+    "reason": "The sheet lists units by VIN with model year, make, model and vehicle class, which is a vehicle schedule.",
+    "type": "vehicle_schedule"
+  },
+  "model": "claude-opus-5-5",
+  "prompt_version": "document-classify-2",
+  "task": "document.classify",
+  "usage": {
+    "cache_creation_input_tokens": 629,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 538,
+    "output_tokens": 66
+  }
+}

@@ -168,7 +168,11 @@ def test_overrides_reach_every_kind_of_record(
     assert submission.effective_date is not None
     assert submission.effective_date.isoformat() == "2027-03-01"
 
-    coverage = next(f for f in body["facts"] if f["field"].startswith("requested_coverage."))
+    coverage = next(
+        f
+        for f in body["facts"]
+        if f["field"].startswith("requested_coverage.") and not f["field"].endswith("_state")
+    )
     assert coverage["subject_label"] == "Coverage requested"
     _, line, name = coverage["field"].split(".")
     response = client.post(
