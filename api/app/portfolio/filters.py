@@ -148,9 +148,11 @@ def reached(stage_now: Stage, logged_to: set[str], has_outcome: bool) -> set[Sta
     return found
 
 
-# Recording bound or lost creates the quoted outcome if none exists (contract C10), so
-# either one means the submission was quoted; a withdrawal alone does not.
-QUOTED_KINDS = (OutcomeKind.QUOTED, OutcomeKind.BOUND, OutcomeKind.LOST)
+# Recording bound creates the quoted outcome if none exists (contract C10), so it means the
+# submission was quoted. Lost does not: lost after an indication with no quote is not a
+# quote (m5e-handoff; the owner, 22 November 2026), and a lost that was quoted has its
+# quoted outcome. A withdrawal alone is not a quote either.
+QUOTED_KINDS = (OutcomeKind.QUOTED, OutcomeKind.BOUND)
 
 
 def outcome_condition(kind: OutcomeKind) -> ColumnElement[bool]:

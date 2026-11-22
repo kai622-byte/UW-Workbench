@@ -782,3 +782,34 @@ def test_an_old_import_with_rows_waiting_stays_listed(
         )  # fmt: skip
     listed = imports.imports_of(db, ready.organisation_id, limit=1)
     assert waiting.id in [i.id for i in listed]
+
+
+# -- the owner's answers, 22 November 2026 -------------------------------------------------
+
+
+def test_lost_after_an_indication_with_no_quote_is_not_a_quote(
+    client: TestClient, sign_in: SignIn, db: Session, ready: Submission
+) -> None:
+    headers = sign_in("priya")
+    assert _record(client, headers, ready, kind="indicated", premium="5").status_code == 200
+    response = _record(client, headers, ready, kind="lost", note="Went elsewhere")
+    assert response.status_code == 200, response.text
+    assert response.json()["stage"] == "lost"
+    assert [o.kind for o in outcomes.of(db, ready)] == [OutcomeKind.INDICATED, OutcomeKind.LOST]
+    assert snapshot.of(db, ready) is None
+    quoted = db.scalar(
+        select(func.count())
+        .select_from(Submission)
+        .where(Submission.id == ready.id, filters.outcome_condition(OutcomeKind.QUOTED))
+    )
+    assert quoted == 0
+
+
+def test_bound_after_an_indication_still_brings_its_quote(
+    client: TestClient, sign_in: SignIn, db: Session, ready: Submission
+) -> None:
+    headers = sign_in("priya")
+    assert _record(client, headers, ready, kind="indicated", premium="5").status_code == 200
+    assert _record(client, headers, ready, kind="bound", premium="6").status_code == 200
+    kinds = [o.kind for o in outcomes.of(db, ready)]
+    assert kinds == [OutcomeKind.INDICATED, OutcomeKind.QUOTED, OutcomeKind.BOUND]

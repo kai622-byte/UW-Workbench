@@ -597,7 +597,9 @@ function RecordOutcome({ submission: s, outcomes, onChanged }: Pick<PanelProps, 
             ? "Quoted leaves the submission open."
             : chosen === "withdrawn"
               ? "Withdrawn ends the submission. Without a quote recorded it does not count as a quote."
-              : `${OUTCOME_WORDS[chosen]} ends the submission${quoted ? "" : ", and records the quote with it"}.`}{" "}
+              : chosen === "lost" && indicated && !quoted
+                ? "Lost ends the submission. After an indication with no quote, it is not a quote."
+                : `${OUTCOME_WORDS[chosen]} ends the submission${quoted ? "" : ", and records the quote with it"}.`}{" "}
         {chosen === "indicated"
           ? "The figure is kept exactly as entered; no rule or score reads it."
           : "Premiums are kept exactly as entered, and never calculated, summed or split."}
