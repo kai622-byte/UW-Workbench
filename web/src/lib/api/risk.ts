@@ -304,7 +304,11 @@ export interface VehicleRow extends Removable {
   vin: string;
   model_year: number | null;
   model_year_from: string | null;
+  make: string | null;
+  model: string | null;
   age: number | null;
+  /** Fields a reader or a delivery gave that no person has confirmed. */
+  proposed: string[];
   group_id: string | null;
   checks: string[];
   source: RowSource;
@@ -316,6 +320,8 @@ export interface VehiclesView {
   stated: number | null;
   listed: number;
   without_age: number;
+  without_make: number;
+  without_model: number;
   fleet: boolean | null;
   oldest: number | null;
   newest: number | null;

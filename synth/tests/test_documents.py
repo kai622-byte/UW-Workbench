@@ -337,6 +337,8 @@ def test_the_schedules_come_with_the_submissions_that_have_them(layout: str) -> 
                 assert by_field[f"vehicle_list[{index}].vin"] == v.vin
                 assert by_field[f"vehicle_list[{index}].model_year"] == v.model_year
                 assert by_field[f"vehicle_list[{index}].vehicle_type"] == v.vehicle_type
+                assert by_field[f"vehicle_list[{index}].make"] == v.make
+                assert by_field.get(f"vehicle_list[{index}].model") == v.model
     assert named and vehicles
 
 

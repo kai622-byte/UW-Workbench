@@ -637,3 +637,17 @@ def test_no_retailer_shares_its_wholesalers_name() -> None:
     for s in BOOK.submissions:
         if s.retail_broker_id is not None:
             assert names[s.retail_broker_id].split(" ")[0] != names[s.broker_id].split(" ")[0]
+
+
+def test_every_listed_vehicle_has_a_make_and_its_number_stays_invented() -> None:
+    vehicles = [v for s in BOOK.submissions for v in s.vehicles]
+    assert all(v.make for v in vehicles)
+    assert any(v.model is None for v in vehicles) and any(v.model for v in vehicles)
+    trailers = {v.make for v in vehicles if v.unit == "trailer"}
+    tractors = {v.make for v in vehicles if v.unit == "tractor"}
+    assert not trailers & tractors  # drawn by the kind of vehicle
+    assert all(v.vin[:1] == "0" for v in vehicles)  # our own manufacturer codes, as before
+    again = generate(as_of=AS_OF, count=50)  # as BOOK
+    assert [(v.vin, v.make, v.model) for s in again.submissions for v in s.vehicles] == [
+        (v.vin, v.make, v.model) for v in vehicles
+    ]

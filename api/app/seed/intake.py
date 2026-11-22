@@ -418,6 +418,8 @@ class _Loader:
                 vin=vehicle.vin,
                 model_year=vehicle.model_year,
                 model_year_from=ModelYearFrom.DOCUMENT,
+                make=vehicle.make,
+                model=vehicle.model,
             )
             self.db.add(listed)
             self.db.flush()
@@ -425,7 +427,11 @@ class _Loader:
                 submission.id,
                 "vehicle",
                 listed.id,
-                {"vin": vehicle.vin, "model_year": vehicle.model_year},
+                {
+                    "vin": vehicle.vin,
+                    "model_year": vehicle.model_year,
+                    **{k: v for k, v in (("make", vehicle.make), ("model", vehicle.model)) if v},
+                },
                 reviewed_at,
             )
         for period in source.loss_periods:

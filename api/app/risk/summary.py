@@ -157,6 +157,10 @@ def _subject_labels(submission: Submission) -> dict[uuid.UUID, str]:
         labels[exposure.id] = f"{kind} class {exposure.class_code or i}"
     for i, group in enumerate(submission.vehicle_groups, start=1):
         labels[group.id] = f"Vehicle group {i}"
+    # By its number, so each vehicle's values are cited as its own and sort the same way
+    # on every run (depth contract 14).
+    for vehicle in submission.vehicles:
+        labels[vehicle.id] = f"Vehicle {vehicle.vin}"
     for named in submission.named_insureds:  # m5d-risk
         labels[named.id] = f"Named insured {named.name}"
     return labels
@@ -269,6 +273,8 @@ def gather(db: Session, submission: Submission) -> Sources:
             Fact.submission_id == submission.id,
             Fact.subject_type.not_in(("loss", "loss_period")),
             Fact.field != "lines",
+            # A vehicle's make and model are shown, never summarised (depth contract 14, V3).
+            ~((Fact.subject_type == "vehicle") & Fact.field.in_(("make", "model"))),
         )
         .order_by(Fact.subject_type, Fact.field)
     ).all()
@@ -571,8 +577,14 @@ def _dates(text: str) -> tuple[set[date], str]:
     return found, text
 
 
+# A code of letters and digits together, six or more: a vehicle's identification number
+# (depth contract 14), which a sentence may name only as a source it cites names it.
+_CODE = re.compile(r"(?<![\w-])(?=[A-Za-z0-9]*[A-Za-z])(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{6,}(?![\w-])")
+
+
 def _references(text: str) -> tuple[set[str], str]:
-    """The references written in `text` (hyphenated, with a digit), and the rest."""
+    """The references written in `text` (hyphenated with a digit, or a code of letters and
+    digits), and the rest."""
     found: set[str] = set()
 
     def take(match: re.Match[str]) -> str:
@@ -581,7 +593,7 @@ def _references(text: str) -> tuple[set[str], str]:
         found.add(match.group(0).lower())
         return " "
 
-    return found, _REFERENCE.sub(take, text)
+    return found, _CODE.sub(take, _REFERENCE.sub(take, text))
 
 
 @dataclass

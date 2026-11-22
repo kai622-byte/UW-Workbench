@@ -379,7 +379,10 @@ class VehicleRowOut(BaseModel):
     vin: str
     model_year: int | None
     model_year_from: str | None
+    make: str | None
+    model: str | None
     age: int | None
+    proposed: list[str] = Field(default_factory=list)
     group_id: uuid.UUID | None
     checks: list[str]
     source: RowSourceOut
@@ -394,6 +397,8 @@ class VehiclesOut(BaseModel):
     stated: int | None
     listed: int
     without_age: int
+    without_make: int
+    without_model: int
     fleet: bool | None
     oldest: int | None
     newest: int | None

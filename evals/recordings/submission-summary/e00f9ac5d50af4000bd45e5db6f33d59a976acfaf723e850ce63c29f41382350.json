@@ -1,0 +1,357 @@
+{
+  "data": {
+    "lines": [
+      {
+        "claims": [
+          {
+            "cites": [
+              "L6"
+            ],
+            "text": "The five policy years before 1 January 2027 show 2 claims, paid $22,200, reserved $81,600, incurred $103,800."
+          },
+          {
+            "cites": [
+              "C1"
+            ],
+            "text": "Claim STO-26-53027, dated 14 March 2026, is open with paid $17,500, reserved $81,600 and incurred $99,100: Guest slipped in bathtub."
+          },
+          {
+            "cites": [
+              "C2"
+            ],
+            "text": "Claim STO-24-69404, dated 24 November 2024, is closed with paid $4,700 and incurred $4,700: Guest property stolen from room."
+          }
+        ],
+        "exposure": [
+          {
+            "cites": [
+              "E1",
+              "F84",
+              "F86"
+            ],
+            "text": "Sales for the term asked for are $8,603,000 under class GL-6110."
+          },
+          {
+            "cites": [
+              "E2",
+              "F82"
+            ],
+            "text": "The term asked for shows 36 holes."
+          },
+          {
+            "cites": [
+              "F12"
+            ],
+            "text": "The governing state is OR."
+          }
+        ],
+        "financials": [
+          {
+            "cites": [
+              "F10",
+              "F11",
+              "F13"
+            ],
+            "text": "The requested limits are $1,000,000 each occurrence, $2,000,000 general aggregate and $2,000,000 products and completed operations aggregate."
+          },
+          {
+            "cites": [
+              "F9"
+            ],
+            "text": "The requested deductible is $0."
+          },
+          {
+            "cites": [
+              "S3"
+            ],
+            "text": "Profitability is tier 1."
+          }
+        ],
+        "flags": [
+          {
+            "cites": [
+              "R2"
+            ],
+            "text": "The appetite rule for this line found Note: N/A for this class."
+          },
+          {
+            "cites": [
+              "R1"
+            ],
+            "text": "The appetite rule commentary reads Note: Synthetic example: limited scope."
+          }
+        ],
+        "line": "General liability"
+      },
+      {
+        "claims": [
+          {
+            "cites": [
+              "L12"
+            ],
+            "text": "The five policy years before 1 January 2027 show 3 claims, paid $34,400, reserved $0, incurred $34,400."
+          },
+          {
+            "cites": [
+              "C4"
+            ],
+            "text": "Claim STO-24-91682, dated 2 February 2024, is closed at $8,500 incurred: Side-swiped on the highway while changing lanes."
+          },
+          {
+            "cites": [
+              "C5"
+            ],
+            "text": "Claim STO-23-33700, dated 19 May 2023, is closed at $15,800 incurred: Side-swiped on the highway while changing lanes."
+          },
+          {
+            "cites": [
+              "C6"
+            ],
+            "text": "Claim STO-22-85432, dated 1 September 2022, is closed at $10,100 incurred: Delivery van struck a fence post."
+          }
+        ],
+        "exposure": [
+          {
+            "cites": [
+              "E3"
+            ],
+            "text": "The term asked for shows 16 drivers."
+          },
+          {
+            "cites": [
+              "F171",
+              "F172",
+              "F173",
+              "F174",
+              "F175"
+            ],
+            "text": "Vehicle group 1 has 10 private passenger vehicles, local radius, garaged in OR, total value $366,000."
+          },
+          {
+            "cites": [
+              "F176",
+              "F177",
+              "F178",
+              "F179",
+              "F180"
+            ],
+            "text": "Vehicle group 2 has 5 private passenger vehicles, long distance radius, garaged in OR, total value $242,000."
+          },
+          {
+            "cites": [
+              "F7"
+            ],
+            "text": "The governing state is OR."
+          }
+        ],
+        "financials": [
+          {
+            "cites": [
+              "F8"
+            ],
+            "text": "The requested liability limit is $2,000,000."
+          },
+          {
+            "cites": [
+              "S4"
+            ],
+            "text": "Profitability is tier 1."
+          }
+        ],
+        "flags": [
+          {
+            "cites": [
+              "R3"
+            ],
+            "text": "The appetite rule for this line found Note: Considered."
+          }
+        ],
+        "line": "Commercial auto"
+      },
+      {
+        "claims": [
+          {
+            "cites": [
+              "L18"
+            ],
+            "text": "The five policy years before 1 January 2027 show 2 claims, paid $25,000, reserved $0, incurred $25,000."
+          },
+          {
+            "cites": [
+              "C3"
+            ],
+            "text": "Claim STO-24-98593, dated 9 November 2024, is closed at $2,100 incurred: Employee cut hand on equipment."
+          },
+          {
+            "cites": [
+              "C7"
+            ],
+            "text": "Claim STO-22-61330, dated 19 March 2022, is closed at $22,900 incurred: Employee cut hand on equipment."
+          }
+        ],
+        "exposure": [
+          {
+            "cites": [
+              "E4"
+            ],
+            "text": "Payroll for the term asked for is $2,187,500."
+          },
+          {
+            "cites": [
+              "E5"
+            ],
+            "text": "Employees for the term asked for are at least 26, with 2 amounts unknown."
+          },
+          {
+            "cites": [
+              "F182",
+              "F181",
+              "F183",
+              "F187",
+              "F188",
+              "F189"
+            ],
+            "text": "Class WC-0110 shows payroll 469600 and 7 employees in OR."
+          },
+          {
+            "cites": [
+              "F191",
+              "F192",
+              "F196",
+              "F198"
+            ],
+            "text": "Class WC-0120 shows payroll 437200 in OR."
+          },
+          {
+            "cites": [
+              "F200",
+              "F201",
+              "F202",
+              "F206",
+              "F207",
+              "F208"
+            ],
+            "text": "Class WC-0310 shows payroll 223900 and 5 employees in OR."
+          },
+          {
+            "cites": [
+              "F210",
+              "F211",
+              "F212",
+              "F216",
+              "F217",
+              "F218"
+            ],
+            "text": "Class WC-0320 shows payroll 388100 and 14 employees in OR."
+          },
+          {
+            "cites": [
+              "F220",
+              "F221",
+              "F225",
+              "F227"
+            ],
+            "text": "Class WC-0710 shows payroll 668700 in OR."
+          }
+        ],
+        "financials": [
+          {
+            "cites": [
+              "F14"
+            ],
+            "text": "The requested employers liability limit is $1,000,000."
+          },
+          {
+            "cites": [
+              "S5"
+            ],
+            "text": "Profitability is tier 1."
+          }
+        ],
+        "flags": [
+          {
+            "cites": [
+              "R4"
+            ],
+            "text": "The appetite rule for this line found Attractive: Preferred."
+          },
+          {
+            "cites": [
+              "O1"
+            ],
+            "text": "A planned workplace safety inspection on 16 October 2026 matched to ZEPHYR RIDGE LINKS LLC found no violations and is open."
+          },
+          {
+            "cites": [
+              "O2"
+            ],
+            "text": "A planned inspection on 1 July 2025 found 2 other than serious violations with penalties of $1,800, but it matched ZEPHYR RIDGE LINKS OF THE SOUTH LLC, a similar name."
+          }
+        ],
+        "line": "Workers compensation"
+      }
+    ],
+    "missing": [
+      {
+        "cites": [
+          "M1",
+          "F4"
+        ],
+        "text": "The SIC code is proposed and not confirmed."
+      },
+      {
+        "cites": [
+          "M2"
+        ],
+        "text": "The application has not been received for any line asked for."
+      },
+      {
+        "cites": [
+          "E5",
+          "F197",
+          "F226"
+        ],
+        "text": "2 workers compensation employee amounts are unknown, including those for classes WC-0120 and WC-0710."
+      }
+    ],
+    "opening": [
+      {
+        "cites": [
+          "F113",
+          "F114",
+          "F115",
+          "F116"
+        ],
+        "text": "Zephyr Ridge Links LLC is the first named insured, operates golf courses and country clubs, and is in state OR."
+      },
+      {
+        "cites": [
+          "F1",
+          "F10",
+          "F11",
+          "F8",
+          "F14",
+          "F6"
+        ],
+        "text": "It requests general liability at $1,000,000 each occurrence and $2,000,000 general aggregate, commercial auto at a $2,000,000 liability limit, and workers compensation at a $1,000,000 employers liability limit, effective 1 January 2027."
+      },
+      {
+        "cites": [
+          "S1",
+          "R4",
+          "R2"
+        ],
+        "text": "Triage scored the submission 71 in the attractive tier, and the appetite rules found workers compensation Attractive: Preferred, while general liability carries the Note N/A for this class."
+      }
+    ]
+  },
+  "model": "claude-opus-5-5",
+  "prompt_version": "summary-3",
+  "task": "submission-summary",
+  "usage": {
+    "cache_creation_input_tokens": 1849,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 8938,
+    "output_tokens": 4142
+  }
+}

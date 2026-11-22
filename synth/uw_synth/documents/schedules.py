@@ -25,6 +25,8 @@ _NAMED_COLUMNS: list[tuple[str, str, str]] = [
 ]
 _VEHICLE_COLUMNS: list[tuple[str, str, str]] = [
     ("model_year", "Year", "Model Year"),
+    ("make", "Make", "Make"),
+    ("model", "Model", "Model"),
     ("vin", "Vehicle identification number", "VIN"),
     ("vehicle_type", "Type", "Vehicle Type"),
     ("truck_size", "Size", "Size Class"),
@@ -153,12 +155,12 @@ def render_vehicle_schedule(
     labels = Labels()
     vehicles = submission.vehicles
     if layout == "pdf":
-        pdf = PdfWriter("Schedule of Vehicles")
+        pdf = PdfWriter("Schedule of Vehicles", wide=True)
         pdf.line("Schedule of Vehicles", size=14, bold=True)
         pdf.line(f"Named insured: {insured.legal_name}", size=9)
         pdf.line(f"Prepared {f.date_long(as_of)}", size=8)
         pdf.down(6)
-        x = [0.0, 28.0, 60.0, 190.0, 330.0, 400.0]
+        x = [0.0, 28.0, 62.0, 150.0, 250.0, 370.0, 510.0, 580.0]
 
         def header() -> None:
             pdf.put(MARGIN, "No.", size=8, bold=True)

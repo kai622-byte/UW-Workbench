@@ -405,6 +405,9 @@ VEHICLE_LIST = Group(
     (
         _text("vin", "Vehicle identification number", critical=True, hint="17 characters"),
         _year("model_year", "Model year"),
+        # As the schedule prints them (depth contract 14): shown, never read by a rule.
+        _text("make", "Make", hint="as the schedule prints it", max_length=100),
+        _text("model", "Model", hint="as the schedule prints it", max_length=100),
         # These three place the vehicle in its group; they are not stored on it.
         _choice("vehicle_type", "Type of vehicle", VehicleType),
         _choice("truck_size", "Truck size", TruckSize),

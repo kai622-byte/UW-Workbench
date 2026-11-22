@@ -1,0 +1,589 @@
+{
+  "data": {
+    "values": [
+      {
+        "confidence": 0.97,
+        "field": "vehicle_list[0].vin",
+        "page": 1,
+        "quote": "0SWZ2C199VG813006",
+        "value": "0SWZ2C199VG813006"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[0].model_year",
+        "page": 1,
+        "quote": "2027",
+        "value": "2027"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[0].make",
+        "page": 1,
+        "quote": "Ram",
+        "value": "Ram"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[0].model",
+        "page": 1,
+        "quote": "3500",
+        "value": "3500"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[0].vehicle_type",
+        "page": 1,
+        "quote": "Special",
+        "value": "special"
+      },
+      {
+        "confidence": 0.97,
+        "field": "vehicle_list[1].vin",
+        "page": 1,
+        "quote": "0SWGK11E8M1531126",
+        "value": "0SWGK11E8M1531126"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[1].model_year",
+        "page": 1,
+        "quote": "2021",
+        "value": "2021"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[1].make",
+        "page": 1,
+        "quote": "Chevrolet",
+        "value": "Chevrolet"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[1].model",
+        "page": 1,
+        "quote": "Silverado 3500HD",
+        "value": "Silverado 3500HD"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[1].vehicle_type",
+        "page": 1,
+        "quote": "Special",
+        "value": "special"
+      },
+      {
+        "confidence": 0.97,
+        "field": "vehicle_list[2].vin",
+        "page": 1,
+        "quote": "0SWL27Y38SW144789",
+        "value": "0SWL27Y38SW144789"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[2].model_year",
+        "page": 1,
+        "quote": "2025",
+        "value": "2025"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[2].make",
+        "page": 1,
+        "quote": "Ram",
+        "value": "Ram"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[2].model",
+        "page": 1,
+        "quote": "3500",
+        "value": "3500"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[2].vehicle_type",
+        "page": 1,
+        "quote": "Special",
+        "value": "special"
+      },
+      {
+        "confidence": 0.97,
+        "field": "vehicle_list[3].vin",
+        "page": 1,
+        "quote": "0SWMDRWU19B756159",
+        "value": "0SWMDRWU19B756159"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[3].model_year",
+        "page": 1,
+        "quote": "2009",
+        "value": "2009"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[3].make",
+        "page": 1,
+        "quote": "Ford",
+        "value": "Ford"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[3].model",
+        "page": 1,
+        "quote": "F-350",
+        "value": "F-350"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[3].vehicle_type",
+        "page": 1,
+        "quote": "Special",
+        "value": "special"
+      },
+      {
+        "confidence": 0.97,
+        "field": "vehicle_list[4].vin",
+        "page": 1,
+        "quote": "0SWTUDSK5TT883386",
+        "value": "0SWTUDSK5TT883386"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[4].model_year",
+        "page": 1,
+        "quote": "2026",
+        "value": "2026"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[4].make",
+        "page": 1,
+        "quote": "Chevrolet",
+        "value": "Chevrolet"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[4].model",
+        "page": 1,
+        "quote": "Silverado 3500HD",
+        "value": "Silverado 3500HD"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[4].vehicle_type",
+        "page": 1,
+        "quote": "Special",
+        "value": "special"
+      },
+      {
+        "confidence": 0.97,
+        "field": "vehicle_list[5].vin",
+        "page": 1,
+        "quote": "0SWFN52Y1VE476886",
+        "value": "0SWFN52Y1VE476886"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[5].model_year",
+        "page": 1,
+        "quote": "2027",
+        "value": "2027"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[5].make",
+        "page": 1,
+        "quote": "Chevrolet",
+        "value": "Chevrolet"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[5].model",
+        "page": 1,
+        "quote": "Silverado 3500HD",
+        "value": "Silverado 3500HD"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[5].vehicle_type",
+        "page": 1,
+        "quote": "Special",
+        "value": "special"
+      },
+      {
+        "confidence": 0.97,
+        "field": "vehicle_list[6].vin",
+        "page": 1,
+        "quote": "0SWB4P1V9MH829425",
+        "value": "0SWB4P1V9MH829425"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[6].model_year",
+        "page": 1,
+        "quote": "2021",
+        "value": "2021"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[6].make",
+        "page": 1,
+        "quote": "Chevrolet",
+        "value": "Chevrolet"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[6].model",
+        "page": 1,
+        "quote": "Silverado 3500HD",
+        "value": "Silverado 3500HD"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[6].vehicle_type",
+        "page": 1,
+        "quote": "Special",
+        "value": "special"
+      },
+      {
+        "confidence": 0.97,
+        "field": "vehicle_list[7].vin",
+        "page": 1,
+        "quote": "0SWVMEXS4RW618599",
+        "value": "0SWVMEXS4RW618599"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[7].model_year",
+        "page": 1,
+        "quote": "2024",
+        "value": "2024"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[7].make",
+        "page": 1,
+        "quote": "Chevrolet",
+        "value": "Chevrolet"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[7].model",
+        "page": 1,
+        "quote": "Silverado 3500HD",
+        "value": "Silverado 3500HD"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[7].vehicle_type",
+        "page": 1,
+        "quote": "Special",
+        "value": "special"
+      },
+      {
+        "confidence": 0.97,
+        "field": "vehicle_list[8].vin",
+        "page": 1,
+        "quote": "0SY4CHVAXNC639809",
+        "value": "0SY4CHVAXNC639809"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[8].model_year",
+        "page": 1,
+        "quote": "2022",
+        "value": "2022"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[8].make",
+        "page": 1,
+        "quote": "Ford",
+        "value": "Ford"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[8].model",
+        "page": 1,
+        "quote": "F-750",
+        "value": "F-750"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[8].vehicle_type",
+        "page": 1,
+        "quote": "Trucks, tractors and trailers",
+        "value": "trucks_tractors_trailers"
+      },
+      {
+        "confidence": 0.94,
+        "field": "vehicle_list[8].truck_size",
+        "page": 1,
+        "quote": "Light",
+        "value": "light"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[8].unit",
+        "page": 1,
+        "quote": "Truck",
+        "value": "truck"
+      },
+      {
+        "confidence": 0.97,
+        "field": "vehicle_list[9].vin",
+        "page": 1,
+        "quote": "0SYWJ6TZ2NR265835",
+        "value": "0SYWJ6TZ2NR265835"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[9].model_year",
+        "page": 1,
+        "quote": "2022",
+        "value": "2022"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[9].make",
+        "page": 1,
+        "quote": "International",
+        "value": "International"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[9].model",
+        "page": 1,
+        "quote": "MV",
+        "value": "MV"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[9].vehicle_type",
+        "page": 1,
+        "quote": "Trucks, tractors and trailers",
+        "value": "trucks_tractors_trailers"
+      },
+      {
+        "confidence": 0.94,
+        "field": "vehicle_list[9].truck_size",
+        "page": 1,
+        "quote": "Light",
+        "value": "light"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[9].unit",
+        "page": 1,
+        "quote": "Truck",
+        "value": "truck"
+      },
+      {
+        "confidence": 0.97,
+        "field": "vehicle_list[10].vin",
+        "page": 1,
+        "quote": "0SYCLBX17KA264846",
+        "value": "0SYCLBX17KA264846"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[10].model_year",
+        "page": 1,
+        "quote": "2019",
+        "value": "2019"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[10].make",
+        "page": 1,
+        "quote": "Isuzu",
+        "value": "Isuzu"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[10].model",
+        "page": 1,
+        "quote": "NPR",
+        "value": "NPR"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[10].vehicle_type",
+        "page": 1,
+        "quote": "Trucks, tractors and trailers",
+        "value": "trucks_tractors_trailers"
+      },
+      {
+        "confidence": 0.94,
+        "field": "vehicle_list[10].truck_size",
+        "page": 1,
+        "quote": "Light",
+        "value": "light"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[10].unit",
+        "page": 1,
+        "quote": "Truck",
+        "value": "truck"
+      },
+      {
+        "confidence": 0.97,
+        "field": "vehicle_list[11].vin",
+        "page": 1,
+        "quote": "0SYUXP547M1488348",
+        "value": "0SYUXP547M1488348"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[11].model_year",
+        "page": 1,
+        "quote": "2021",
+        "value": "2021"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[11].make",
+        "page": 1,
+        "quote": "Freightliner",
+        "value": "Freightliner"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[11].model",
+        "page": 1,
+        "quote": "M2 106",
+        "value": "M2 106"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[11].vehicle_type",
+        "page": 1,
+        "quote": "Trucks, tractors and trailers",
+        "value": "trucks_tractors_trailers"
+      },
+      {
+        "confidence": 0.94,
+        "field": "vehicle_list[11].truck_size",
+        "page": 1,
+        "quote": "Medium",
+        "value": "medium"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[11].unit",
+        "page": 1,
+        "quote": "Truck",
+        "value": "truck"
+      },
+      {
+        "confidence": 0.97,
+        "field": "vehicle_list[12].vin",
+        "page": 1,
+        "quote": "0SYLMW0979S695907",
+        "value": "0SYLMW0979S695907"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[12].model_year",
+        "page": 1,
+        "quote": "2009",
+        "value": "2009"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[12].make",
+        "page": 1,
+        "quote": "Ford",
+        "value": "Ford"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[12].model",
+        "page": 1,
+        "quote": "F-750",
+        "value": "F-750"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[12].vehicle_type",
+        "page": 1,
+        "quote": "Trucks, tractors and trailers",
+        "value": "trucks_tractors_trailers"
+      },
+      {
+        "confidence": 0.94,
+        "field": "vehicle_list[12].truck_size",
+        "page": 1,
+        "quote": "Medium",
+        "value": "medium"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[12].unit",
+        "page": 1,
+        "quote": "Truck",
+        "value": "truck"
+      },
+      {
+        "confidence": 0.97,
+        "field": "vehicle_list[13].vin",
+        "page": 1,
+        "quote": "0SY463441K5549387",
+        "value": "0SY463441K5549387"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[13].model_year",
+        "page": 1,
+        "quote": "2019",
+        "value": "2019"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[13].make",
+        "page": 1,
+        "quote": "International",
+        "value": "International"
+      },
+      {
+        "confidence": 0.96,
+        "field": "vehicle_list[13].model",
+        "page": 1,
+        "quote": "MV",
+        "value": "MV"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[13].vehicle_type",
+        "page": 1,
+        "quote": "Trucks, tractors and trailers",
+        "value": "trucks_tractors_trailers"
+      },
+      {
+        "confidence": 0.94,
+        "field": "vehicle_list[13].truck_size",
+        "page": 1,
+        "quote": "Medium",
+        "value": "medium"
+      },
+      {
+        "confidence": 0.95,
+        "field": "vehicle_list[13].unit",
+        "page": 1,
+        "quote": "Truck",
+        "value": "truck"
+      }
+    ]
+  },
+  "model": "claude-opus-5-5",
+  "prompt_version": "vehicles-2",
+  "task": "extract.vehicle_schedule",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 1267,
+    "input_tokens": 2229,
+    "output_tokens": 4641
+  }
+}

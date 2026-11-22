@@ -152,6 +152,8 @@ export interface Vehicle extends Removable {
   vin: string;
   model_year: number | null;
   model_year_from: "vin" | "document" | null;
+  make: string | null;
+  model: string | null;
 }
 /** A policy under the excess; its premium exactly as reported, never calculated with. */
 export interface UnderlyingPolicy extends Removable {

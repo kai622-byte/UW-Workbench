@@ -33,7 +33,7 @@ Field paths (the contract with the workbench's extraction schema):
             date_of_loss | date_reported | line | status | paid | reserved |
             description
     loss_periods[i].line | period_start | period_end | valuation_date
-    vehicle_list[i].vin | model_year | vehicle_type | truck_size | unit
+    vehicle_list[i].vin | model_year | make | model | vehicle_type | truck_size | unit
 
 A value the ground truth does not have (an amount left blank) is printed blank and has no
 label. Values are JSON: money and other numbers as plain decimal strings or integers,

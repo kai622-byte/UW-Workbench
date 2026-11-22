@@ -10,7 +10,7 @@ from decimal import Decimal
 import pytest
 from app import rows, vin
 from app.enums import ClassTableSource, Line, RoleKey, Stage
-from app.models import Broker, ClassTable, Insured, Submission, User
+from app.models import Broker, ClassTable, Insured, Submission, User, Vehicle
 from app.risk import class_tables, exposure, factors, named_insureds
 from app.risk import findings as risk_findings
 from app.risk import summary as summaries
@@ -164,7 +164,7 @@ def _vin(prefix: str, year_code: str) -> str:
 def test_vehicle_ages_from_numbers_and_how_many_have_none(db: Session, underwriter: User) -> None:
     s = _submission(db, ["commercial_auto"])
     _add(db, s, underwriter, "vehicles", vehicle_type="private_passenger", count=3)
-    _add(db, s, underwriter, "vehicle_list", vin=_vin("1ZXTEST1", "L"))  # 2020
+    _add(db, s, underwriter, "vehicle_list", vin=_vin("1ZXTEST1", "L"), make="Toyota")  # 2020
     bad = _vin("1ZXTEST2", "L")
     bad = bad[:8] + ("0" if bad[8] != "0" else "1") + bad[9:]
     _add(db, s, underwriter, "vehicle_list", vin=bad)
@@ -176,6 +176,23 @@ def test_vehicle_ages_from_numbers_and_how_many_have_none(db: Session, underwrit
     ages = {v.vin: v.age for v in vehicles.vehicles}
     assert ages[_vin("1ZXTEST1", "L")] == 7
     assert next(v for v in vehicles.vehicles if v.vin == bad).checks  # the finding, kept
+    # The make as given, the model unknown (depth contract 14).
+    first = next(v for v in vehicles.vehicles if v.vin == _vin("1ZXTEST1", "L"))
+    assert (first.make, first.model) == ("Toyota", None)
+    # Missing is counted: of the two listed, one has no make, neither a model.
+    assert (vehicles.without_make, vehicles.without_model) == (1, 2)
+    # Shown, never summarised (V3): no make or model among the summary's sources.
+    from app.risk import summary
+
+    cited = list(summary.gather(db, s).items.values())
+    assert not [c for c in cited if c.ref.get("field") in ("make", "model")]
+    # The number is still a source, named for its vehicle.
+    vin_sources = [c for c in cited if c.ref.get("field") == "vin"]
+    assert len(vin_sources) == 2 and all(c.label.startswith("Vehicle ") for c in vin_sources)
+    # A removed vehicle leaves the counts.
+    rows.remove(db, s, "vehicle_list", db.get_one(Vehicle, first.id), underwriter, "Sold")
+    after = exposure.view(db, s).vehicles
+    assert after is not None and (after.without_make, after.without_model) == (1, 1)
     assert vehicles.power_units.value == Decimal(3) and vehicles.fleet is False
 
 
