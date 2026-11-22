@@ -163,6 +163,11 @@ def test_moved_bands_are_kept_and_a_saved_view_keeps_them(
     reopened = _get(client, manager, "exposure", **state)["measure"]["bands"]
     assert reopened["cuts"] == moved["cuts"]
     bad = client.get("/api/portfolio/exposure", headers=manager, params={**where, "bands": "a,b"})
+    for cuts in ("1e999999999", "NaN", "-5", "1e-999999999"):
+        huge = client.get(
+            "/api/portfolio/exposure", headers=manager, params={**where, "bands": cuts}
+        )
+        assert huge.status_code == 422, cuts
     assert bad.status_code == 422
 
 
