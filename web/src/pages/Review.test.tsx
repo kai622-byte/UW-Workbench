@@ -185,6 +185,7 @@ const ACTIONS: AllowedAction[] = [
 ]; // prettier-ignore
 
 let facts: Fact[];
+let listed: DocumentInfo[];
 let actions: AllowedAction[];
 let posts: { path: string; body: unknown }[];
 // The review page records the file opening (the operations record), apart from actions.
@@ -209,6 +210,7 @@ function factList(): FactList {
 
 beforeEach(() => {
   facts = initialFacts.map((f) => ({ ...f }));
+  listed = documents;
   actions = ACTIONS;
   posts = [];
   opened = [];
@@ -265,7 +267,7 @@ beforeEach(() => {
           allowed_actions: actions,
         } as Partial<SubmissionDetail>);
       }
-      if (path === "/submissions/s1/documents") return json(documents);
+      if (path === "/submissions/s1/documents") return json(listed);
       if (path === "/submissions/s1/facts") return json(factList());
       if (path === "/documents/d-loss/sheets") return json(sheets);
       if (path === "/documents/d-app/content") return new Response(new ArrayBuffer(8));
@@ -274,11 +276,11 @@ beforeEach(() => {
   );
 });
 
-function renderReview() {
+function renderReview(address = "/submissions/s1/review") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={["/submissions/s1/review"]}>
+      <MemoryRouter initialEntries={[address]}>
         <Routes>
           <Route path="/submissions/:id/review" element={<ReviewPage />} />
         </Routes>
@@ -396,6 +398,31 @@ describe("ReviewPage", () => {
     await user.click(await screen.findByRole("button", { name: "Needs attention (1)" }));
     expect(within(values()).getAllByRole("button", { expanded: false })).toHaveLength(1);
     expect(row(/Federal tax ID/)).toBeInTheDocument();
+  });
+
+  it("gives the values the whole width when there are no documents", async () => {
+    listed = [];
+    renderReview();
+    expect(await screen.findByText("Federal tax ID")).toBeInTheDocument();
+    expect(
+      screen.getByText("This submission has no documents. Its values were not read from files."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Document" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "This document" })).not.toBeInTheDocument();
+  });
+
+  it("opens at the records a link came for and marks them", async () => {
+    const scrolled = vi.fn();
+    Element.prototype.scrollTo = scrolled;
+    renderReview("/submissions/s1/review?subjects=l1,unknown");
+    expect(await screen.findByText("Federal tax ID")).toBeInTheDocument();
+    const headings = within(values()).getAllByRole("heading", { level: 2 });
+    expect(headings.map((h) => h.getAttribute("aria-current"))).toEqual([null, "true"]);
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    // The values list scrolls, not the page.
+    expect(scrolled.mock.contexts[0]).toBe(headings[1]?.parentElement?.parentElement);
+    // jsdom has no scrollTo on an element of its own.
+    delete (Element.prototype as Partial<Element>).scrollTo;
   });
 
   it("offers no review or document actions unless the API allows them", async () => {

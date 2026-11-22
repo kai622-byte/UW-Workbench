@@ -221,7 +221,11 @@ export function PremisesBuildings({
         <p className="text-xs text-faint">
           A correction is made through the review of extracted values and keeps the value that was read
           beside it.{" "}
-          <Link to={`/submissions/${submissionId}/review`} className="link">
+          {/* The review screen opens at this premises' values and marks them. */}
+          <Link
+            to={`/submissions/${submissionId}/review?subjects=${[p.location_id, ...p.buildings.map((b) => b.id)].join(",")}`}
+            className="link"
+          >
             Open the review screen
           </Link>
         </p>

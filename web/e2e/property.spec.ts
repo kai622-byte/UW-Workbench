@@ -79,6 +79,23 @@ test("the four property topics on a seeded property submission in review", async
   await expect(grades.getByText(/fetched \d+ times/)).toBeVisible();
 });
 
+test("a premises' link to the review screen opens at its buildings' values", async ({ page }) => {
+  await signIn(page, "Priya Venkataraman");
+  await openInReview(page, true);
+  await topic(page, "Premises").click();
+  const premises = page.getByRole("region", { name: "Premises" });
+  const rows = premises.getByRole("table", { name: "Premises" }).locator("tbody tr");
+  await rows.first().getByRole("button").first().click();
+  await premises.getByRole("link", { name: "Open the review screen" }).first().click();
+  await expect(page).toHaveURL(/\/review\?subjects=/);
+  // The premises' groups are marked, and the list has opened at the first of them.
+  const marked = page
+    .getByRole("region", { name: "Extracted values" })
+    .locator('h2[aria-current="true"]');
+  await expect(marked.first()).toHaveText(/building 1$/);
+  await expect(marked.first()).toBeInViewport();
+});
+
 test("a submission with no property line shows the property topics greyed", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
   await openInReview(page, false);
