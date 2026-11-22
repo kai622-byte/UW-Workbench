@@ -1,5 +1,7 @@
 /** Words, sums and query factories shared by property's topics. */
 
+import type { QueryClient } from "@tanstack/react-query";
+
 import { Unknown } from "@/components/ui/states";
 import {
   api,
@@ -34,9 +36,12 @@ export const SUBJECT_WORD: Record<string, string> = {
   tornado: "Tornado",
   storm_surge: "Storm surge",
   earthquake: "Earthquake",
+  wildfire: "Wildfire",
   burglary: "Burglary",
   theft: "Theft",
   vandalism: "Vandalism",
+  robbery: "Robbery",
+  assault: "Assault",
 };
 export const SPRINKLERED_WORD: Record<Sprinklered, string> = {
   yes: "Yes",
@@ -86,3 +91,39 @@ export const gradesQuery = (id: string) => ({
   queryKey: ["property", id, "grades"],
   queryFn: () => api.grades(id),
 });
+
+/**
+ * After an address is entered or corrected, the API fetches the grades again in the
+ * background (when they were fetched before, in review), runs the rules again, and may
+ * clear the premises' map position. Look for that fetch for a short while; when it lands,
+ * show the new grades, score, reasons, summary and file. If none is seen in that time
+ * (the grades were never fetched, or the fetch landed before the first look), the score,
+ * summary and file are fetched again once anyway. Nothing is guessed.
+ */
+export async function followRegrade(queryClient: QueryClient, id: string, tries = 8, pause = 1500): Promise<void> {
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: ["property", id] });
+    void queryClient.invalidateQueries({ queryKey: ["triage", id] });
+    void queryClient.invalidateQueries({ queryKey: ["summary", id] });
+    void queryClient.invalidateQueries({ queryKey: ["submission", id] });
+    void queryClient.invalidateQueries({ queryKey: ["activity", id] });
+  };
+  const cached = queryClient.getQueryData<{ fetched_at: string | null }>(["property", id, "grades"]);
+  const before = cached ? cached.fetched_at : ((await api.grades(id).catch(() => null))?.fetched_at ?? null);
+  if (before === null) {
+    // Never fetched: no grade is fetched by itself, but the rules ran again.
+    await new Promise((resolve) => setTimeout(resolve, pause));
+    refresh();
+    return;
+  }
+  for (let i = 0; i < tries; i++) {
+    await new Promise((resolve) => setTimeout(resolve, pause));
+    const now = await api.grades(id).catch(() => null);
+    if (now && now.fetched_at !== before) {
+      queryClient.setQueryData(["property", id, "grades"], now);
+      refresh();
+      return;
+    }
+  }
+  refresh();
+}

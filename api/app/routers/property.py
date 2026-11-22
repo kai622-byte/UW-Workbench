@@ -1,5 +1,7 @@
-"""Property (contract section 3, `m2i-property`): insured values, construction and
-protection, the premises schedule, and the hazard and crime grades."""
+"""Property (contract section 3, `m2i-property`, `m5i-property`): insured values,
+construction and protection, the premises schedule, and the hazard and crime grades.
+Premises and buildings are added, removed and restored through the shared rows
+(`app.routers.rows`, depth contract DP12)."""
 
 from __future__ import annotations
 
@@ -31,6 +33,7 @@ router = APIRouter(tags=["property"])
 
 Reader = Annotated[User, Depends(require(Permission.SUBMISSION_READ))]
 Requester = Annotated[User, Depends(require(Permission.OUTSIDE_DATA_REQUEST))]
+Reviewer = Annotated[User, Depends(require(Permission.FACT_REVIEW))]
 
 PROPERTY = "/submissions/{submission_id}/property"
 
@@ -73,7 +76,7 @@ def premises(
         value_min=value_min,
         value_max=value_max,
     )
-    return premises_list(submission, filters, sort, order == "desc", page, page_size)
+    return premises_list(db, submission, filters, sort, order == "desc", page, page_size)
 
 
 @router.get(f"{PROPERTY}/grades")

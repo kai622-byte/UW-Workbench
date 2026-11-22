@@ -7,17 +7,19 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { MeterBar } from "@/components/ui/chart";
 import { Marked, Notice, Tag, Working } from "@/components/ui/marks";
 import { Failed, Loading, Unknown } from "@/components/ui/states";
-import { api, type GradeCard, type Grades } from "@/lib/api";
+import { api, type GradeCard, type GradeRule, type Grades } from "@/lib/api";
 import { formatDateTime, label, plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { numeric, type PanelProps } from "../shared";
-import { GRADE_LEVELS, GRADE_WORD, SUBJECT_WORD, gradesQuery } from "./common";
+import { GRADE_LEVELS, GRADE_WORD, SUBJECT_WORD, gradesQuery, shortSum, sumText } from "./common";
 
 // -- hazard and crime grades -------------------------------------------------------------------
 
 function GradeCardView({ card, grades }: { card: GradeCard; grades: Grades }) {
   const where = grades.by_premises.filter((p) => card.at_highest_premises.includes(p.number));
+  const valueAt = (grade: GradeCard["highest"]) => card.by_grade.find((v) => v.grade === grade) ?? null;
+  const highest = card.highest ? valueAt(card.highest) : null;
   return (
     <Card>
       <CardHeader className="flex flex-row items-baseline justify-between gap-2">
@@ -27,23 +29,86 @@ function GradeCardView({ card, grades }: { card: GradeCard; grades: Grades }) {
       <CardContent className="space-y-2">
         <ul className="space-y-1" aria-label={`${SUBJECT_WORD[card.subject]}: premises by grade`}>
           {GRADE_LEVELS.map((g) => (
-            <li key={g} className="grid grid-cols-[5.5rem_1fr_1.5rem] items-center gap-2 text-xs">
+            <li key={g} className="grid grid-cols-[5.5rem_1fr_1.5rem_4.5rem] items-center gap-2 text-xs">
               <span className={card.spread[g] ? "text-muted-foreground" : "text-faint"}>{GRADE_WORD[g]}</span>
               <MeterBar value={card.spread[g]} max={grades.premises} />
               <span className={cn(numeric, card.spread[g] ? "text-foreground" : "text-faint")}>{card.spread[g]}</span>
+              <span className={cn(numeric, "text-muted-foreground")}>{valueAt(g) ? shortSum(valueAt(g)!.value) : ""}</span>
             </li>
           ))}
           {card.not_graded > 0 && (
-            <li className="grid grid-cols-[5.5rem_1fr_1.5rem] items-center gap-2 text-xs">
+            <li className="grid grid-cols-[5.5rem_1fr_1.5rem_4.5rem] items-center gap-2 text-xs">
               <span className="text-faint">Not graded</span>
               <MeterBar value={card.not_graded} max={grades.premises} slot={null} />
               <span className={cn(numeric, "text-faint")}>{card.not_graded}</span>
+              <span className={cn(numeric, "text-faint")}>{valueAt(null) ? shortSum(valueAt(null)!.value) : ""}</span>
             </li>
           )}
         </ul>
-        {card.highest && grades.premises > 1 && (
+        {card.highest && highest && (
           <p className="text-xs text-muted-foreground">
-            {GRADE_WORD[card.highest]} at {where.map((p) => `${p.number}. ${p.address}`).join("; ")}
+            {GRADE_WORD[card.highest]} at {plural(highest.premises, "premises", "premises")}, insured value {sumText(highest.value)}
+            {grades.premises > 1 ? `: ${where.map((p) => `${p.number}. ${p.address}`).join("; ")}` : ""}
+          </p>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+const RESULT_WORD: Record<GradeRule["result"], string> = {
+  fired: "Fired",
+  did_not_fire: "Did not fire",
+  could_not_evaluate: "Could not be evaluated",
+  not_applicable: "Not applicable",
+};
+
+/** The rules that test a premises' grade: what each said, on which premises, at which grade. */
+function GradeRules({ rules: every }: { rules: GradeRule[] }) {
+  // What a person acts on: the rules that fired, and those that could not read a grade.
+  const rules = every.filter((r) => r.result === "fired" || r.result === "could_not_evaluate");
+  const quiet = every.length - rules.length;
+  const grade = (g: string | null) => (g ? GRADE_WORD[g as keyof typeof GRADE_WORD].toLowerCase() : "not graded");
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Rules on these grades</CardTitle>
+      </CardHeader>
+      <CardContent>
+        {rules.length === 0 && <p className="text-muted-foreground">No rule on a grade fired here.</p>}
+        <ul className="space-y-3" aria-label="Rules on these grades">
+          {rules.map((r) => (
+            <li key={r.rule_id} className="space-y-0.5">
+              <p className="flex flex-wrap items-baseline gap-2">
+                <span className="type-subheading">{r.name}</span>
+                <span className="text-xs text-muted-foreground">
+                  {r.rule_set}
+                  {r.version_number !== null ? ` v${r.version_number}` : ""}
+                </span>
+                {r.result === "could_not_evaluate" ? (
+                  <Marked kind="waiting">{RESULT_WORD[r.result]}</Marked>
+                ) : (
+                  <span className={r.result === "fired" ? "text-foreground" : "text-muted-foreground"}>{RESULT_WORD[r.result]}</span>
+                )}
+              </p>
+              <p className="text-xs text-muted-foreground">{r.words}</p>
+              {r.premises.length > 0 && (
+                <p className="text-xs">
+                  {r.result === "fired" ? "On " : "No grade for "}
+                  {r.premises
+                    .map(
+                      (p) =>
+                        `premises ${p.number} (${p.address})${r.result === "fired" ? `: ${r.subjects.map((sub) => `${(SUBJECT_WORD[sub] ?? label(sub)).toLowerCase()} ${grade(p.grades[sub] ?? null)}`).join(", ")}` : ""}`,
+                    )
+                    .join("; ")}
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+        {quiet > 0 && (
+          <p className="mt-2 text-xs text-faint">
+            {plural(quiet, "other rule")} on a grade did not fire or did not apply to this submission.
           </p>
         )}
       </CardContent>
@@ -59,6 +124,9 @@ export function GradesPanel({ submission: s, can }: PanelProps) {
     onSuccess: (next) => {
       queryClient.setQueryData(["property", s.id, "grades"], next);
       void queryClient.invalidateQueries({ queryKey: ["activity", s.id] });
+      // Fetching runs the rules again: the score, the reasons and the summary may move.
+      void queryClient.invalidateQueries({ queryKey: ["triage", s.id] });
+      void queryClient.invalidateQueries({ queryKey: ["summary", s.id] });
     },
   });
   if (found.isError) return <Failed what="the hazard and crime grades" error={found.error} />;
@@ -105,7 +173,8 @@ export function GradesPanel({ submission: s, can }: PanelProps) {
           {g.synthetic && (
             <p className="text-xs text-faint">
               Synthetic: a stand-in for an outside source, grading each premises from its place in the
-              invented world. Grades inform; no rule reads them.
+              invented world. A rule can test a premises' grade; with no grade fetched, the rule could not be
+              evaluated. Fetching the grades again runs the rules again.
             </p>
           )}
           {!g.fetched_at ? (
@@ -116,7 +185,7 @@ export function GradesPanel({ submission: s, can }: PanelProps) {
           ) : (
             <p className="text-muted-foreground">
               Each card gives the highest grade and how the {plural(g.premises, "premises", "premises")} spread
-              across the grades.
+              across the grades, with the insured value at each (≥: at least, a value was not given).
             </p>
           )}
           {g.fetched_at && ungraded.length > 0 && (
@@ -141,6 +210,7 @@ export function GradesPanel({ submission: s, can }: PanelProps) {
           )}
         </CardContent>
       </Card>
+      {g.rules.length > 0 && <GradeRules rules={g.rules} />}
       {g.fetched_at && (
         <>
           <section aria-label="Hazards" className="space-y-2">

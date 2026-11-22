@@ -43,6 +43,11 @@ Uses, does not change: `app/events.py` and the `event` table (read only), `app/r
 
 `event` and its kinds, `submission.completed_at`, `closed_at`, `office_id`, `broker_office`, `exposure` and its neighbours (read), `outcome`, `outcome_line_premium`, `portfolio_target`, `saved_view`; `portfolio:read`, `operations:read`, `config:edit`.
 
+## Found by `m5i-property` (21 November 2026)
+
+- `app/portfolio/book.py` and `app/portfolio/filters.py` still count a premises or building a person removed (DP12) in the premises count, the total insured value and the missing-value test. Read them through `app.property.values.placed` (or `app.measures.present`), as the Property topic and the queue do.
+- The insured value at each hazard and crime grade is `app.property.grades.insured_value_by_grade`; the portfolio's exposure views call it, and the map is `web/src/components/ui/map.tsx` (`UsMap`).
+
 ## Tests it adds
 
 - Its access rows; a view by named underwriter is refused to roles without the portfolio.

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Check, Pencil, RefreshCw } from "lucide-react";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Link, useParams } from "react-router";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Link, useParams, useSearchParams } from "react-router";
 
 import { DocumentView } from "@/components/DocumentView";
 import { StageBadge } from "@/components/StageBadge";
@@ -45,6 +45,15 @@ const isClean = (fact: Fact) =>
 export function ReviewPage() {
   const { id = "" } = useParams();
   const queryClient = useQueryClient();
+  // `?subjects=<id>,<id>`: the records a link came for (a premises and its buildings). Their
+  // values are marked, and the list opens at the first of them.
+  const [params] = useSearchParams();
+  const focus = useMemo(
+    () => new Set((params.get("subjects") ?? "").split(",").filter(Boolean)),
+    [params],
+  );
+  const listRef = useRef<HTMLDivElement>(null);
+  const scrolledTo = useRef<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [documentId, setDocumentId] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
@@ -114,6 +123,20 @@ export function ReviewPage() {
     }
     return grouped;
   }, [shown]);
+  const focused = (group: { facts: Fact[] }) => group.facts.some((f) => focus.has(f.subject_id));
+  const firstFocused = groups.findIndex(focused);
+  useEffect(() => {
+    // Once per address: a person who then scrolls is not pulled back.
+    const key = params.get("subjects");
+    if (!key || firstFocused < 0 || scrolledTo.current === key) return;
+    // The list is not drawn until the submission, documents and values have all loaded.
+    const list = listRef.current;
+    const target = list?.querySelector<HTMLElement>(`[data-group="${firstFocused}"]`);
+    if (!list || !target) return;
+    scrolledTo.current = key;
+    // Only the list scrolls; the page and its header stay where they are.
+    list.scrollTo({ top: target.offsetTop });
+  });
 
   // The other values of the selected record help find a repeated quote on the page.
   const anchors = useMemo(
@@ -200,65 +223,67 @@ export function ReviewPage() {
         </div>
       </header>
 
-      <div className="grid gap-3 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
-        <section
-          aria-label="Document"
-          className={cn(
-            "flex min-h-0 flex-col rounded-lg border bg-muted lg:h-auto",
-            documents.data.length > 0 && "h-[75vh]",
-          )}
-        >
-          {documents.data.length === 0 ? (
-            <p className="p-4 text-muted-foreground">
-              This submission has no documents. Its values were not read from files.
-            </p>
-          ) : (
-            <>
-              <div role="tablist" aria-label="Documents" className="flex flex-wrap gap-1 p-2">
-                {documents.data.map((document) => (
-                  <button
-                    key={document.id}
-                    role="tab"
-                    type="button"
-                    aria-selected={document.id === active?.id}
-                    onClick={() => setDocumentId(document.id)}
-                    className={cn(
-                      "rounded-md px-2.5 py-1.5 text-left text-xs",
-                      document.id === active?.id ? "bg-accent" : "hover:bg-accent/60",
-                    )}
-                  >
-                    <span className="block">{label(document.type)}</span>
-                    <span className="block max-w-56 truncate text-muted-foreground">
-                      {document.filename}
-                    </span>
-                  </button>
-                ))}
-              </div>
+      {documents.data.length === 0 && (
+        // Nothing to show beside the values: they take the whole width.
+        <p className="text-muted-foreground">
+          This submission has no documents. Its values were not read from files.
+        </p>
+      )}
+      <div
+        className={cn(
+          "grid gap-3 lg:min-h-0 lg:flex-1",
+          documents.data.length > 0 && "lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]",
+        )}
+      >
+        {documents.data.length > 0 && (
+          <section
+            aria-label="Document"
+            className="flex h-[75vh] min-h-0 flex-col rounded-lg border bg-muted lg:h-auto"
+          >
+            <div role="tablist" aria-label="Documents" className="flex flex-wrap gap-1 p-2">
+              {documents.data.map((document) => (
+                <button
+                  key={document.id}
+                  role="tab"
+                  type="button"
+                  aria-selected={document.id === active?.id}
+                  onClick={() => setDocumentId(document.id)}
+                  className={cn(
+                    "rounded-md px-2.5 py-1.5 text-left text-xs",
+                    document.id === active?.id ? "bg-accent" : "hover:bg-accent/60",
+                  )}
+                >
+                  <span className="block">{label(document.type)}</span>
+                  <span className="block max-w-56 truncate text-muted-foreground">
+                    {document.filename}
+                  </span>
+                </button>
+              ))}
+            </div>
+            {active && (
+              <DocumentBar
+                key={active.id}
+                document={active}
+                canManage={can("manage_documents")}
+                busy={reading && waitingFor?.document === active.id}
+                onChanged={(run) => {
+                  setWaitingFor({ document: active.id, run });
+                  void queryClient.invalidateQueries({ queryKey: ["documents", id] });
+                }}
+              />
+            )}
+            <div className="min-h-0 flex-1 overflow-auto border-t">
               {active && (
-                <DocumentBar
+                <DocumentView
                   key={active.id}
                   document={active}
-                  canManage={can("manage_documents")}
-                  busy={reading && waitingFor?.document === active.id}
-                  onChanged={(run) => {
-                    setWaitingFor({ document: active.id, run });
-                    void queryClient.invalidateQueries({ queryKey: ["documents", id] });
-                  }}
+                  place={pointsAtActive}
+                  anchors={anchors}
                 />
               )}
-              <div className="min-h-0 flex-1 overflow-auto border-t">
-                {active && (
-                  <DocumentView
-                    key={active.id}
-                    document={active}
-                    place={pointsAtActive}
-                    anchors={anchors}
-                  />
-                )}
-              </div>
-            </>
-          )}
-        </section>
+            </div>
+          </section>
+        )}
 
         <section
           aria-label="Extracted values"
@@ -272,7 +297,10 @@ export function ReviewPage() {
                   ["attention", `Needs attention (${facts.data.needs_attention})`],
                   ["document", "This document"],
                 ] as const
-              ).map(([value, text]) => (
+              )
+                // With no documents there is no "this document" to show.
+                .filter(([value]) => value !== "document" || documents.data.length > 0)
+                .map(([value, text]) => (
                 <button
                   key={value}
                   type="button"
@@ -307,7 +335,7 @@ export function ReviewPage() {
               {confirmAll.error.message}
             </Notice>
           )}
-          <div className="min-h-0 flex-1 overflow-auto">
+          <div ref={listRef} className="relative min-h-0 flex-1 overflow-auto">
             {s.attention.length > 0 && <Findings title="Across documents" items={s.attention} />}
             {groups.length === 0 && (
               <p className="p-4 text-muted-foreground">
@@ -315,8 +343,14 @@ export function ReviewPage() {
               </p>
             )}
             {groups.map((group, index) => (
-              <div key={`${group.name}-${index}`}>
-                <h2 className="sticky top-0 z-10 border-b bg-muted px-3 py-1.5 text-xs font-semibold text-foreground">
+              <div key={`${group.name}-${index}`} data-group={index}>
+                <h2
+                  aria-current={focused(group) ? "true" : undefined}
+                  className={cn(
+                    "sticky top-0 z-10 border-b px-3 py-1.5 text-xs font-semibold text-foreground",
+                    focused(group) ? "bg-accent" : "bg-muted",
+                  )}
+                >
                   {group.name}
                 </h2>
                 <ul>

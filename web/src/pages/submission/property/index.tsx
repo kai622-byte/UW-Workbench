@@ -14,6 +14,8 @@ import { InsuredValuesCard, InsuredValuesPanel } from "./values";
 // -- registration ----------------------------------------------------------------------------
 
 const hasProperty = (s: PanelProps["submission"]) => s.lines.includes("property");
+// A rule on a premises may be about property or general liability (depth contract 4.4).
+const gradable = (s: PanelProps["submission"]) => hasProperty(s) || s.lines.includes("general_liability");
 
 /** Property's topics, added in `index.tsx` with one line. */
 export const PROPERTY_TOPICS: Topic[] = [
@@ -21,7 +23,8 @@ export const PROPERTY_TOPICS: Topic[] = [
     key: "premises",
     label: "Premises",
     content: PremisesPanel,
-    hasData: (s) => s.locations.length > 0,
+    // With property or general liability requested, a person can add the first premises here.
+    hasData: (s) => s.locations.length > 0 || gradable(s),
   },
   { key: "insured_values", label: "Insured values", content: InsuredValuesPanel, hasData: hasProperty },
   { key: "construction", label: "Construction and protection", content: ConstructionPanel, hasData: hasProperty },
@@ -29,7 +32,7 @@ export const PROPERTY_TOPICS: Topic[] = [
     key: "grades",
     label: "Hazard and crime grades",
     content: GradesPanel,
-    hasData: (s) => hasProperty(s) && s.locations.length > 0,
+    hasData: (s) => gradable(s) && s.locations.length > 0,
   },
 ];
 

@@ -1,8 +1,13 @@
-/** The Premises topic: the premises table, its filters and the value range. */
+/**
+ * The Premises topic: the premises table, its filters and the value range, the map, and
+ * premises added, removed (with a reason) and restored by a person (depth contract DP12).
+ * A removed premises stays in the table, struck through, after the others; it counts in
+ * no total, chart or count.
+ */
 
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 
 import {
   ColumnChooser,
@@ -16,6 +21,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { UsMap } from "@/components/ui/map";
 import { Failed, Loading, Unknown } from "@/components/ui/states";
 import {
   api,
@@ -31,6 +38,7 @@ import { useUrlState } from "@/lib/url-state";
 import { type PanelProps } from "../shared";
 import { PremisesBuildings } from "./buildings";
 import { SPRINKLERED_WORD, Sum } from "./common";
+import { AddPremises, RemoveRow, RestoreButton, removalText } from "./rows";
 
 // -- premises --------------------------------------------------------------------------------
 
@@ -53,7 +61,14 @@ function yearText(row: PremisesRow): ReactNode {
   );
 }
 
-function premisesColumns(open: string, onOpen: (id: string) => void) {
+interface RowActions {
+  canRemove: boolean;
+  canRestore: boolean;
+  onRemove: (row: PremisesRow) => void;
+  restore: (row: PremisesRow) => ReactNode;
+}
+
+function premisesColumns(open: string, onOpen: (id: string) => void, acts: RowActions) {
   const money = (key: "total" | "building_value" | "contents_value" | "business_income_value", header: string) =>
     premisesHelper.accessor(key, {
       header,
@@ -80,7 +95,7 @@ function premisesColumns(open: string, onOpen: (id: string) => void) {
           >
             <Icon aria-hidden className="size-3.5" />
             <span className="tabular-nums">{p.number}</span>
-            <span className="text-muted-foreground">· {plural(p.buildings.length, "building")}</span>
+            <span className="text-muted-foreground">· {plural(p.buildings.filter((b) => !b.removal).length, "building")}</span>
           </button>
         );
       },
@@ -163,11 +178,35 @@ function premisesColumns(open: string, onOpen: (id: string) => void) {
       cell: ({ getValue }) =>
         getValue() === "unknown" ? <Unknown /> : <span>{SPRINKLERED_WORD[getValue()]}</span>,
     }),
+    premisesHelper.display({
+      id: "actions",
+      header: "",
+      enableHiding: false,
+      cell: ({ row }) => {
+        const p = row.original;
+        if (p.removal)
+          return (
+            // An inline block: the row's strike-through stops at its edge, so the reason
+            // and Restore read plainly.
+            <span className="inline-block min-w-48 text-xs">
+              <span className="block text-muted-foreground">{removalText(p.removal)}</span>
+              {acts.canRestore && acts.restore(p)}
+            </span>
+          );
+        return acts.canRemove ? (
+          <Button variant="link" size="sm" className="h-auto px-0 text-xs" onClick={() => acts.onRemove(p)} aria-label={`Remove premises ${p.number}`}>
+            Remove…
+          </Button>
+        ) : null;
+      },
+    }),
   ]);
 }
 
 export function PremisesPanel({ submission: s, can, onChanged }: PanelProps) {
   const url = useUrlState();
+  const [adding, setAdding] = useState(false);
+  const [removing, setRemoving] = useState<PremisesRow | null>(null);
   const { get, update } = url;
   const sortAsked = get("sort") as PremisesSort;
   // Largest insured value first; the shared table reads a missing order as descending.
@@ -192,8 +231,36 @@ export function PremisesPanel({ submission: s, can, onChanged }: PanelProps) {
     placeholderData: (previous) => previous,
   });
   const open = get("premises");
+  // The premises that count, for the map: kept while the file is unchanged, so the map
+  // does not redraw on every click.
+  const places = useMemo(
+    () =>
+      s.locations
+        .filter((loc) => !loc.removed_at)
+        .map((loc) => ({
+          id: loc.id,
+          mark: String(loc.number),
+          label: `Premises ${loc.number}: ${loc.street}, ${loc.city} ${loc.state}`,
+          latitude: loc.latitude,
+          longitude: loc.longitude,
+        })),
+    [s.locations],
+  );
+  const acts: RowActions = {
+    canRemove: can("remove_row"),
+    canRestore: can("restore_row"),
+    onRemove: (row) => setRemoving(row),
+    restore: (row) => (
+      <RestoreButton
+        submissionId={s.id}
+        what={`premises ${row.number}`}
+        restore={() => api.restoreRow(s.id, "locations", row.location_id)}
+        onChanged={onChanged}
+      />
+    ),
+  };
   const table = useDataTable({
-    columns: premisesColumns(open, (id) => update({ premises: id })),
+    columns: premisesColumns(open, (id) => update({ premises: id }), acts),
     data: list.data?.rows ?? NO_ROWS,
     url,
     defaultSort: "total",
@@ -212,7 +279,7 @@ export function PremisesPanel({ submission: s, can, onChanged }: PanelProps) {
     return [
       ["Premises", "Street", "City", "State", "Postal code", "Insured value", "Building", "Contents",
         "Business income", "Area (sq ft)", "Year built", "Stories", "Construction", "Sprinklered",
-        "Buildings"], // prettier-ignore
+        "Buildings", "Removed"], // prettier-ignore
       ...rows.map((r) => [
         String(r.number),
         r.street,
@@ -228,7 +295,8 @@ export function PremisesPanel({ submission: s, can, onChanged }: PanelProps) {
         r.stories.high === null ? "unknown" : `${r.stories.high}${r.stories.unknown ? ` (${r.stories.unknown} unknown)` : ""}`,
         r.construction.join("; ") || "unknown",
         r.sprinklered,
-        String(r.buildings.length),
+        String(r.buildings.filter((b) => !b.removal).length),
+        r.removal ? removalText(r.removal) : "",
       ]),
     ];
   }
@@ -297,30 +365,63 @@ export function PremisesPanel({ submission: s, can, onChanged }: PanelProps) {
           </Button>
         )}
         <span className="ml-auto inline-flex flex-wrap items-center gap-2">
+          {can("add_row") && !adding && (
+            <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
+              Add a premises
+            </Button>
+          )}
           <SavedViews screen="premises" url={url} />
           <ColumnChooser table={table} />
           <ExportButton filename={`${s.reference}-premises.csv`} load={exportRows} />
         </span>
       </div>
 
+      {adding && <AddPremises submissionId={s.id} onChanged={onChanged} onClose={() => setAdding(false)} />}
+      {removing && (
+        <RemoveRow
+          key={removing.location_id}
+          submissionId={s.id}
+          what={`premises ${removing.number} (${removing.address})`}
+          consequence={`It stays on the file, struck through, and leaves every total, chart, count and rule${
+            removing.buildings.some((b) => !b.removal) ? `, with its ${plural(removing.buildings.filter((b) => !b.removal).length, "building")}` : ""
+          }.`}
+          remove={(reason) => api.removeRow(s.id, "locations", removing.location_id, reason)}
+          onChanged={onChanged}
+          onClose={() => setRemoving(null)}
+        />
+      )}
+
       <DataTable
         table={table}
         label="Premises"
-        empty={data.total === 0 ? "No premises on this submission." : "No premises match these filters."}
+        empty={data.total + data.removed === 0 ? "No premises on this submission." : "No premises match these filters."}
+        rowClassName={(row) => (row.removal ? "text-muted-foreground line-through" : undefined)}
       />
       <Pager page={page} pageSize={PAGE_SIZE} total={data.matched} onPage={(p) => update({ page: p > 1 ? String(p) : "" })} />
       <p className="text-xs text-faint">
-        {data.matched === data.total
-          ? plural(data.total, "premises", "premises")
-          : `${data.matched} of ${data.total} premises`}
+        {filtered ? `${data.matched} of ${data.total + data.removed} premises` : plural(data.total, "premises", "premises")}
+        {data.removed > 0 ? ` · ${data.removed} removed, struck through, counted in no total` : ""}
         {data.unknown_value_left_out > 0
           ? `. ${plural(data.unknown_value_left_out, "premises", "premises")} with an unknown insured value left out by the value range`
           : ""}
         . Open a premises to see its buildings.
       </p>
 
-      {chosen && (
-        <PremisesBuildings key={chosen.location_id} premises={chosen} submissionId={s.id} canCorrect={can("review_facts")} onChanged={onChanged} />
+      {chosen && <PremisesBuildings key={chosen.location_id} premises={chosen} submissionId={s.id} can={can} onChanged={onChanged} />}
+
+      {places.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Where the premises are</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <UsMap
+              className="max-w-3xl"
+              label={`Map of the premises of ${s.reference}`}
+              places={places}
+            />
+          </CardContent>
+        </Card>
       )}
     </div>
   );

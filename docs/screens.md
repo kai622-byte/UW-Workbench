@@ -146,7 +146,7 @@ Hazard and crime grades      Synthetic · fetched 12 Nov 09:20   [Refresh]
  Burglary  Moderate     Theft  Low     Vandalism  Low                                 the spread is across the 4 premises
 ```
 
-Later (section 12): a person adds, corrects or removes a premises here; crime grades for violent crime; insured value by hazard grade; a map.
+Built in the depth pass (`m5i-property`): a person adds, corrects or removes a premises and its buildings here; wildfire and the violent crime grades; the insured value at each grade; the roof's year and age; the rules on a grade and the premises each fired on; a map.
 
 ## 7. Clearance queue and topic (m2a)
 

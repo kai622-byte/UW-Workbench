@@ -4,9 +4,9 @@ section 4.2, decision P28).
 At home the source is a deterministic stand-in. It grades each location from its place:
 a lean by state (storm surge on the Gulf and southern Atlantic coast, hail and tornado on
 the plains, earthquake in the west and along the New Madrid zone, lightning in the
-south-east), moved up or down a step by a hash of the address. The same address always
-gets the same grades; nothing is read from the clock or from global random state. Every
-result it stores is marked synthetic and shown that way.
+south-east, wildfire in the west), moved up or down a step by a hash of the address. The
+same address always gets the same grades; nothing is read from the clock or from global
+random state. Every result it stores is marked synthetic and shown that way.
 
 A real source replaces `_grade_location` and keeps the rest: the answer as received is
 stored unchanged in `payload`, and each grade becomes a `location_grade` row.
@@ -37,11 +37,30 @@ HAZARDS: tuple[GradeSubject, ...] = (
     GradeSubject.TORNADO,
     GradeSubject.STORM_SURGE,
     GradeSubject.EARTHQUAKE,
+    GradeSubject.WILDFIRE,
 )
 CRIMES: tuple[GradeSubject, ...] = (
     GradeSubject.BURGLARY,
     GradeSubject.THEFT,
     GradeSubject.VANDALISM,
+    GradeSubject.ROBBERY,
+    GradeSubject.ASSAULT,
+)
+# The order the stand-in reads the address's hash in. The subjects added by the depth
+# contract (DP11, E13) come last, so an address keeps the grades it had before them.
+_HASH_ORDER: tuple[GradeSubject, ...] = (
+    GradeSubject.FLOOD,
+    GradeSubject.HAIL,
+    GradeSubject.LIGHTNING,
+    GradeSubject.TORNADO,
+    GradeSubject.STORM_SURGE,
+    GradeSubject.EARTHQUAKE,
+    GradeSubject.BURGLARY,
+    GradeSubject.THEFT,
+    GradeSubject.VANDALISM,
+    GradeSubject.WILDFIRE,
+    GradeSubject.ROBBERY,
+    GradeSubject.ASSAULT,
 )
 
 
@@ -62,6 +81,9 @@ _QUAKE_MIDWEST = {"MO", "TN", "AR", "KY", "SC"}
 _LIGHTNING_HIGH = {"FL"}
 _LIGHTNING = {"LA", "MS", "AL", "GA", "SC", "NC", "TX", "OK", "TN"}
 _LIGHTNING_LOW = {"CA", "OR", "WA"}
+_WILDFIRE_HIGH = {"CA"}
+_WILDFIRE = {"OR", "WA", "NV", "AZ", "NM", "CO", "UT", "ID", "MT", "WY"}
+_WILDFIRE_SOME = {"TX", "OK", "SD", "NE", "FL", "AK", "HI"}
 
 
 def _lean(subject: GradeSubject, state: str) -> int:
@@ -80,6 +102,12 @@ def _lean(subject: GradeSubject, state: str) -> int:
         )
     if subject == GradeSubject.FLOOD:
         return 3 if s in {"LA", "FL"} else 2 if s in _GULF | _SOUTH_ATLANTIC else 1
+    if subject == GradeSubject.WILDFIRE:
+        return (
+            4 if s in _WILDFIRE_HIGH else 3 if s in _WILDFIRE else 1 if s in _WILDFIRE_SOME else 0
+        )
+    if subject in (GradeSubject.ROBBERY, GradeSubject.ASSAULT):
+        return 1  # violent crime: low, moved by the address
     return 2  # crime: moderate, moved by the address
 
 
@@ -101,7 +129,7 @@ def _grade_location(street: str, city: str, state: str, postal_code: str) -> dic
     digest = hashlib.sha256(key.encode()).digest()
     return {
         str(subject): str(GRADES[_step(digest, i, subject, _lean(subject, state))])
-        for i, subject in enumerate((*HAZARDS, *CRIMES))
+        for i, subject in enumerate(_HASH_ORDER)
     }
 
 
@@ -130,11 +158,16 @@ class LocationGrades:
     def __init__(self) -> None:
         self.key: OutsideSource = OutsideSource.LOCATION_GRADES
         self.name = "location-grades-stand-in"
-        self.version = "1"
+        # 2: wildfire, robbery and assault (depth contract DP11); the others as before.
+        self.version = "2"
         self.synthetic = True
 
     def fetch(self, db: Session, submission: Submission, user: User | None) -> OutsideDataResult:
-        locations = sorted(submission.locations, key=lambda loc: loc.number)
+        # A premises a person removed (depth contract DP12) is not asked about.
+        locations = sorted(
+            (loc for loc in submission.locations if loc.removed_at is None),
+            key=lambda loc: loc.number,
+        )
         answered = [
             {
                 **_address(loc),

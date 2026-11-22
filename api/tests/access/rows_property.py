@@ -1,5 +1,6 @@
 """Who may do what: property, its insured values, construction, premises and the hazard
-and crime grades (`m2i-property`)."""
+and crime grades (`m2i-property`). Premises and buildings added, removed and restored
+by hand are the shared rows' (`rows_records.py`)."""
 
 from app.auth.permissions import Permission as P
 from app.enums import RoleKey as R

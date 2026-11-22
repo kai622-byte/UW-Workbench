@@ -1,6 +1,8 @@
 /**
- * Property's calls (`m2i-property`): insured values and their parts, how the buildings
- * spread, the premises schedule, and the hazard and crime grades. Shapes only these
+ * Property's calls (`m2i-property`, `m5i-property`): insured values and their parts, how
+ * the buildings spread, the premises schedule, the hazard and crime grades with the
+ * insured value at each grade. Premises and buildings are added, removed and restored
+ * through the shared rows (`./rows.ts`, depth contract DP12); the forms' shapes are here. Shapes only these
  * routes return live here; the shared ones (`Building`, `LocationGrade`) are in
  * `./submission.ts` and `./contract.ts`.
  */
@@ -56,6 +58,9 @@ export interface InsuredValues {
   buildings: number;
   measures: Record<Measure, MeasureValues>;
   unknown: UnknownValue[];
+  /** Removed by a person and left out of every figure; a removed premises' buildings count here. */
+  removed_premises: number;
+  removed_buildings: number;
 }
 
 export interface Bucket {
@@ -71,6 +76,18 @@ export interface Range {
   unknown: number;
 }
 
+export type RoofBandKey = "under_5" | "5_to_9" | "10_to_14" | "15_to_19" | "20_or_more" | "unknown";
+
+/** Buildings whose roof is of an age band at the effective date. */
+export interface RoofBand {
+  key: RoofBandKey;
+  count: number;
+  value: ValueSum;
+  /** Fractions, as decimal strings; the share of value is null when a value is unknown. */
+  share_of_buildings: string | null;
+  share_of_value: string | null;
+}
+
 export interface Construction {
   has_property: boolean;
   buildings: number;
@@ -84,6 +101,25 @@ export interface Construction {
   average_area: string | null;
   area_averaged: number;
   area_left_out: number;
+  roof_year: Range;
+  /** In whole years at the effective date, worked out and never stored. */
+  roof_age: Range;
+  roof_bands: RoofBand[];
+  effective_date: string | null;
+  removed_buildings: number;
+}
+
+/** A removal mark (DP12) with who made it. */
+export interface Removal {
+  removed_at: string;
+  removed_by: string | null;
+  reason: string | null;
+}
+
+/** A building under a premises, with its roof's age and its removal mark. */
+export interface PremisesBuilding extends Building {
+  roof_age: number | null;
+  removal: Removal | null;
 }
 
 export interface PremisesRow {
@@ -104,12 +140,22 @@ export interface PremisesRow {
   stories: Range;
   construction: string[];
   sprinklered: Sprinklered;
-  buildings: Building[];
+  /** Removed ones included, marked. */
+  buildings: PremisesBuilding[];
+  latitude: number | null;
+  longitude: number | null;
+  /** Set when a person removed the premises: its figures are its own and count in no total. */
+  removal: Removal | null;
 }
 
 export interface PremisesList {
+  /** Those that count first, in the order asked; then the removed ones, by number. */
   rows: PremisesRow[];
+  /** Premises that count (not removed), before the filters. */
   total: number;
+  /** Premises removed, before the filters. */
+  removed: number;
+  /** Premises the filters let through, removed ones included, before paging. */
   matched: number;
   /** Left out by the value range because their total is unknown. */
   unknown_value_left_out: number;
@@ -133,6 +179,14 @@ export interface PremisesQuery {
   page_size?: number;
 }
 
+/** The premises at one grade of one subject, and their insured value; null: not graded. */
+export interface GradeValue {
+  grade: GradeLevel | null;
+  premises: number;
+  buildings: number;
+  value: ValueSum;
+}
+
 export interface GradeCard {
   kind: LocationGrade["kind"];
   subject: string;
@@ -142,6 +196,8 @@ export interface GradeCard {
   not_graded: number;
   /** The premises at the highest grade, by number. */
   at_highest_premises: number[];
+  /** The insured value at each grade, highest first, then the premises not graded. */
+  by_grade: GradeValue[];
 }
 
 /** A peril graded high or very high somewhere, as the API works it out. */
@@ -162,8 +218,33 @@ export interface PremisesGrades {
   not_graded_reason: string | null;
 }
 
+/** A premises a rule on a grade fired on, or could not read; null: not graded. */
+export interface GradedPremises {
+  location_id: string;
+  number: number;
+  address: string;
+  grades: Record<string, GradeLevel | null>;
+}
+
+/** A rule that tests a premises' grade, and what it said on the current run. */
+export interface GradeRule {
+  rule_id: string;
+  rule_set: string;
+  /** The version the result was evaluated under. */
+  version_number: number | null;
+  name: string;
+  /** The rule in plain words, worked out by code from the rule. */
+  words: string;
+  result: "fired" | "did_not_fire" | "could_not_evaluate" | "not_applicable";
+  subjects: string[];
+  /** Fired: where it fired. Could not be evaluated: the premises with no grade it needed. */
+  premises: GradedPremises[];
+}
+
 export interface Grades {
   has_property: boolean;
+  /** Property or general liability: a rule on a premises may be about either. */
+  gradable: boolean;
   source_name: string;
   synthetic: boolean;
   premises: number;
@@ -174,6 +255,30 @@ export interface Grades {
   cards: GradeCard[];
   high_perils: HighPeril[];
   by_premises: PremisesGrades[];
+  rules: GradeRule[];
+}
+
+/** A new premises' address: every part needed. */
+export interface PremisesIn {
+  street: string;
+  city: string;
+  state: string;
+  postal_code: string;
+}
+
+/** A new building's values; one left out is unknown, never zero. */
+export interface BuildingIn {
+  occupancy?: string;
+  construction_type?: string;
+  year_built?: number;
+  stories?: number;
+  square_feet?: number;
+  protection_class?: number;
+  sprinklered?: boolean;
+  building_value?: string;
+  contents_value?: string;
+  business_income_value?: string;
+  roof_year?: number;
 }
 
 const base = (id: string) => `/submissions/${id}/property`;
