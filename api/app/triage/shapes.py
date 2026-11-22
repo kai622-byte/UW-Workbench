@@ -23,7 +23,6 @@ from app.enums import (
 )
 from app.extraction import fields as schema_fields
 from app.models import (
-    Approval,
     ConfigVersion,
     CustomField,
     Feedback,
@@ -42,10 +41,10 @@ from app.rules.catalogue import BY_KEY as CATALOGUE
 from app.rules.catalogue import LIMIT_REQUESTED
 from app.rules.industry import current_appetite_version
 from app.rules.loader import current_version
+from app.rules.shapes import version_out
 from app.rules.values import LINE_LABELS
 from app.rules.vocabulary import ADDED_PREFIX
 from app.schemas import (
-    ApprovalOut,
     HitRatioOut,
     IndustryOut,
     ProfitabilityRowOut,
@@ -53,7 +52,6 @@ from app.schemas import (
     ScoreFactorOut,
     ScoreOut,
     ScoreSettingsOut,
-    VersionOut,
 )
 from app.triage import assignment, assistant, profitability, run
 from app.triage import bind_model as models
@@ -409,41 +407,6 @@ def hit_ratio_out(db: Session, user: User, broker_id: uuid.UUID, as_of: date | N
 # -- the score settings ------------------------------------------------------------------
 
 
-def _version_out(db: Session, version: ConfigVersion) -> VersionOut:
-    """A version with its approval rounds and the people named in them."""
-    org = version.organisation_id
-    rounds = db.scalars(
-        select(Approval)
-        .where(Approval.version_id == version.id, Approval.organisation_id == org)
-        .order_by(Approval.round)
-    ).all()
-    return VersionOut(
-        id=version.id,
-        kind=version.kind,
-        number=version.number,
-        status=version.status,
-        origin=version.origin,
-        based_on_version_id=version.based_on_version_id,
-        created_by=user_summary(db, version.created_by_user_id, org),
-        created_at=version.created_at,
-        approved_at=version.approved_at,
-        approvals=[
-            ApprovalOut(
-                id=a.id,
-                round=a.round,
-                submitted_by=user_summary(db, a.submitted_by_user_id, org),
-                submitted_at=a.submitted_at,
-                submitter_note=a.submitter_note,
-                decision=a.decision,
-                decided_by=user_summary(db, a.decided_by_user_id, org),
-                decided_at=a.decided_at,
-                comment=a.comment,
-            )
-            for a in rounds
-        ],
-    )
-
-
 def _settings_version(db: Session, version: ConfigVersion) -> SettingsVersionOut | None:
     """A settings version with its numbers, in words, and what keeps a draft back."""
     settings = score_settings.settings_of(db, version)
@@ -455,7 +418,7 @@ def _settings_version(db: Session, version: ConfigVersion) -> SettingsVersionOut
         else []
     )
     return SettingsVersionOut(
-        version=_version_out(db, version),
+        version=version_out(db, version),
         settings=ScoreSettingsOut(
             version_id=version.id,
             weight_appetite=settings.weight_appetite,
@@ -489,7 +452,7 @@ def settings_overview(db: Session, user: User) -> SettingsOverviewOut:
     return SettingsOverviewOut(
         current=_settings_version(db, current) if current else None,
         waiting=_settings_version(db, waiting) if waiting else None,
-        earlier=[_version_out(db, v) for v in earlier],
+        earlier=[version_out(db, v) for v in earlier],
         can_edit=has_permission(user.role_keys, Permission.CONFIG_EDIT),
     )
 
@@ -797,7 +760,7 @@ def model_version_out(db: Session, version: ConfigVersion) -> ModelVersionOut | 
         return None
     data = model.coefficients or {}
     return ModelVersionOut(
-        version=_version_out(db, version),
+        version=version_out(db, version),
         name=str(data.get("name", "")),
         description=str(data.get("description", "")),
         fitted_on=model.fitted_on,
@@ -838,7 +801,7 @@ def likelihood_models_out(db: Session, user: User) -> LikelihoodModelsOut:
     return LikelihoodModelsOut(
         current=model_version_out(db, current) if current else None,
         waiting=model_version_out(db, waiting) if waiting else None,
-        earlier=[_version_out(db, v) for v in earlier],
+        earlier=[version_out(db, v) for v in earlier],
         can_edit=has_permission(user.role_keys, Permission.CONFIG_EDIT),
     )
 
@@ -1018,7 +981,7 @@ def assistant_out(db: Session, user: User) -> AssistantOut:
         1 for n in notes.values() if n.decision == Decision.UNDECIDED
     )
     return AssistantOut(
-        version=_version_out(db, version),
+        version=version_out(db, version),
         state=now.state,
         failure=now.failure,
         messages=out,

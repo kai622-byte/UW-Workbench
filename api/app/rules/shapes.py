@@ -109,7 +109,12 @@ class MappingOut(BaseModel):
 def version_out(db: Session, version: ConfigVersion) -> VersionOut:
     """A version with who made it and each round of its approval."""
     rounds = db.scalars(
-        select(Approval).where(Approval.version_id == version.id).order_by(Approval.round)
+        select(Approval)
+        .where(
+            Approval.version_id == version.id,
+            Approval.organisation_id == version.organisation_id,
+        )
+        .order_by(Approval.round)
     ).all()
     return VersionOut(
         id=version.id,

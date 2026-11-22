@@ -17,11 +17,11 @@ from dataclasses import dataclass, replace
 from decimal import Decimal
 from typing import Any, Literal
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import measures
-from app.models import Building, Location, Submission, User
+from app.models import Building, Location, Submission
+from app.people import names as people_names
 from app.property.schemas import (
     PremisesBuilding,
     PremisesOut,
@@ -90,15 +90,7 @@ def remover_names(db: Session, submission: Submission) -> dict[uuid.UUID, str]:
     """The names of the people who removed a premises or building on the submission."""
     marked: list[Location | Building] = [*submission.locations]
     marked += [b for loc in submission.locations for b in loc.buildings]
-    ids = {r.removed_by_user_id for r in marked if r.removed_by_user_id is not None}
-    if not ids:
-        return {}
-    return {
-        u.id: u.name
-        for u in db.scalars(
-            select(User).where(User.organisation_id == submission.organisation_id, User.id.in_(ids))
-        )
-    }
+    return people_names(db, (r.removed_by_user_id for r in marked), submission.organisation_id)
 
 
 def row(

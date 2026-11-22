@@ -32,6 +32,7 @@ from app.models import (
     Vehicle,
     VehicleGroup,
 )
+from app.people import names as people_names
 from app.rules.values import LINE_LABELS as _LINE_WORDS
 from app.rules.values import exposure_label
 from app.schemas import FactCounts, FactList, FactOut, SlotConfidence
@@ -162,11 +163,7 @@ def fact_list(db: Session, submission: Submission) -> FactList:
     """Every fact on the submission, sorted and labelled for the review screen, with counts."""
     facts = list(db.scalars(select(Fact).where(Fact.submission_id == submission.id)))
     labels = _Labels(db, submission)
-    reviewer_ids = {f.reviewed_by_user_id for f in facts if f.reviewed_by_user_id}
-    reviewers: dict[uuid.UUID, str] = {}
-    if reviewer_ids:
-        rows = db.execute(select(User.id, User.name).where(User.id.in_(reviewer_ids))).all()
-        reviewers = {row.id: row.name for row in rows}
+    reviewers = people_names(db, (f.reviewed_by_user_id for f in facts), submission.organisation_id)
     facts.sort(key=labels.sort_key)
     counts = FactCounts()
     for fact in facts:

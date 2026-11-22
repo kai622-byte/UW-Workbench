@@ -35,8 +35,8 @@ from app.models import (
     GuidePassage,
     Rule,
     SicMapping,
-    User,
 )
+from app.people import summaries
 from app.rules.vocabulary import Vocabulary, added_key, vocabulary
 from app.rules.wording import word_rule
 from app.schemas import (
@@ -267,22 +267,10 @@ def build(db: Session, version: ConfigVersion) -> GuideOut:
         )
         .order_by(GuideNote.created_at)
     ).all()
-    users = {
-        u.id: UserSummary.model_validate(u)
-        for u in db.scalars(
-            select(User).where(
-                User.organisation_id == version.organisation_id,
-                User.id.in_(
-                    {r.decided_by_user_id for r in rules if r.decided_by_user_id}
-                    | (
-                        {document.uploaded_by_user_id}
-                        if document and document.uploaded_by_user_id
-                        else set()
-                    )
-                ),
-            )
-        )
-    }
+    uploader = document.uploaded_by_user_id if document else None
+    users = summaries(
+        db, [*(r.decided_by_user_id for r in rules), uploader], version.organisation_id
+    )
     was_ids = {
         uuid.UUID(r.drafting.get("was_rule_id") or r.drafting["replaces"])
         for r in rules

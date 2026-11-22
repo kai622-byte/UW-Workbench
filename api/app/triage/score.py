@@ -52,6 +52,7 @@ from app.models import (
     Score,
     Submission,
 )
+from app.people import names as people_names
 from app.rules.industry import MISSING_WORDS, Industry, Missing, industry_of
 from app.rules.values import LINE_LABELS, Reader, Subject
 from app.rules.vocabulary import Vocabulary, vocabulary
@@ -930,7 +931,7 @@ def _playbook_flags(
     """Each playbook passage with a fired flag rule or a recorded or confirmed spotted
     flag, taking the flag's points once (D4). A dismissed flag, or one whose quote was not
     found, moves nothing and is listed as such. Each says whether a person confirmed it."""
-    from app.models import SpottedFlag, User
+    from app.models import SpottedFlag
 
     if playbook is None:
         return []
@@ -990,12 +991,7 @@ def _playbook_flags(
         )
         .order_by(SpottedFlag.created_at, SpottedFlag.id)
     ).all()
-    deciders = {f.decided_by_user_id for f in flags if f.decided_by_user_id}
-    names: dict[uuid.UUID, str] = (
-        {u.id: u.name for u in db.scalars(select(User).where(User.id.in_(deciders)))}
-        if deciders
-        else {}
-    )
+    names = people_names(db, (f.decided_by_user_id for f in flags), org)
     for flag in flags:
         counts = flag.status != SpottedFlagStatus.DISMISSED and flag.evidence != Evidence.NOT_FOUND
         entry = entry_for(flag.passage_id, str(flag.id))

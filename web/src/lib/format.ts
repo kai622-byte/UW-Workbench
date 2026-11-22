@@ -52,6 +52,13 @@ export function formatMoney(value: string | number | null | undefined): string {
   return money.format(Number(value));
 }
 
+/** A premium as reported: the digits as entered, grouped in thousands, never rounded. */
+export function formatAsReported(amount: string): string {
+  const [whole = "", cents] = amount.split(".");
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return `$${grouped}${cents !== undefined ? `.${cents}` : ""}`;
+}
+
 export function formatNumber(value: string | number | null | undefined): string {
   if (value === null || value === undefined || value === "") return "-";
   return new Intl.NumberFormat("en-US").format(Number(value));

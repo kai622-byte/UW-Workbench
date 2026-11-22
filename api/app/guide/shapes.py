@@ -14,9 +14,10 @@ from sqlalchemy.orm import Session
 from app.enums import ConfigKind, VersionStatus
 from app.guide import chat, upload, walkthrough
 from app.models import ConfigVersion, GuideDocument, Rule, User
+from app.people import summaries
 from app.rules.vocabulary import vocabulary
 from app.rules.wording import word_rule
-from app.schemas import MessageOut, RuleOut, UserSummary
+from app.schemas import MessageOut, RuleOut
 
 
 class GuideVersionOut(BaseModel):
@@ -66,15 +67,7 @@ def chat_out(db: Session, version: ConfigVersion) -> walkthrough.ChatOut:
     """The conversation on a draft, and whether the assistant is asking or replying."""
     now = chat.state(db, version, drafted=upload.state(db, version).state == "drafted")
     said = chat.messages(db, version)
-    people = {
-        u.id: UserSummary.model_validate(u)
-        for u in db.scalars(
-            select(User).where(
-                User.organisation_id == version.organisation_id,
-                User.id.in_({m.user_id for m in said if m.user_id}),
-            )
-        )
-    }
+    people = summaries(db, (m.user_id for m in said), version.organisation_id)
     return walkthrough.ChatOut(
         state=now.state,
         failure=now.failure,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatDate, formatDuration, formatMoney, label, lineCode, plural } from "@/lib/format";
+import { formatAsReported, formatDate, formatDuration, formatMoney, label, lineCode, plural } from "@/lib/format";
 
 describe("formatDuration", () => {
   const now = new Date("2026-11-16T12:00:00Z");
@@ -39,6 +39,15 @@ describe("formatMoney and label", () => {
     expect(lineCode("property")).toBe("Prop");
     expect(lineCode("workers_compensation")).toBe("WC");
     expect(lineCode("employers_liability")).toBe("employers liability");
+  });
+});
+
+describe("formatAsReported", () => {
+  it("keeps the digits as entered, grouped in thousands, never rounded", () => {
+    expect(formatAsReported("12345.67")).toBe("$12,345.67");
+    expect(formatAsReported("12000.00")).toBe("$12,000.00");
+    expect(formatAsReported("950")).toBe("$950");
+    expect(formatAsReported("1234567.5")).toBe("$1,234,567.5");
   });
 });
 

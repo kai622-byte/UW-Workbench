@@ -23,6 +23,7 @@ from app import activity, facts
 from app.enums import FactSource, FactStatus, Stage
 from app.extraction import fields
 from app.models import Document, Fact, Loss, Submission, User
+from app.people import names as people_names
 
 # The claim's values, in the order they say most about where a claim sits on the page.
 _ANCHOR_FIELDS = ("claim_number", "date_of_loss", "date_reported", "paid", "reserved")
@@ -97,8 +98,6 @@ class ClaimRow:
 
 def rows(db: Session, submission: Submission) -> list[ClaimRow]:
     """Every claim on the submission, excluded ones included, each with its source."""
-    from app.models import User as UserModel
-
     claims = list(submission.losses)
     if not claims:
         return []
@@ -125,15 +124,7 @@ def rows(db: Session, submission: Submission) -> list[ClaimRow]:
     user_ids = {f.source_user_id for f in found if f.source_user_id} | {
         c.excluded_by_user_id for c in claims if c.excluded_by_user_id
     }
-    people = {
-        u.id: u.name
-        for u in db.scalars(
-            select(UserModel).where(
-                UserModel.organisation_id == submission.organisation_id,
-                UserModel.id.in_(user_ids),
-            )
-        )
-    }
+    people = people_names(db, user_ids, submission.organisation_id)
     result = []
     for claim in claims:
         claim_facts = [f for f in by_claim.get(claim.id, []) if f.field != "excluded"]
