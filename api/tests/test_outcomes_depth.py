@@ -552,3 +552,135 @@ def test_the_hand_off_leaves_out_a_dropped_lines_endorsements(
         )
     )
     assert logged is not None and dropped not in logged.details["endorsements"]
+
+
+# -- review follow-ups ---------------------------------------------------------------------
+
+
+def test_a_settlement_the_rules_refuse_changes_nothing(
+    client: TestClient, sign_in: SignIn, db: Session, ready: Submission
+) -> None:
+    headers = sign_in("constance")
+    content = _csv(
+        {"reference": "SUB-NOPE", "kind": "quoted", "occurred_on": _today(db, ready).isoformat()}
+    )
+    loaded = _load(client, headers, content).json()["outcome_import"]
+    url = f"/api/outcome-imports/{loaded['id']}/rows"
+    target = _in_review(db)  # not ready for rating: the outcome rules refuse it
+    refused = client.post(f"{url}/2/settle", headers=headers, json={"reference": target.reference})
+    assert refused.status_code == 422 and outcomes.of(db, target) == []
+    again = client.get(f"/api/outcome-imports/{loaded['id']}", headers=headers).json()
+    assert again["rows"][0]["state"] == "waiting"
+    assert (
+        client.post(
+            f"{url}/99/settle", headers=headers, json={"reference": ready.reference}
+        ).status_code
+        == 404
+    )
+    assert (
+        client.post(f"{url}/2/settle", headers=headers, json={"reference": "SUB-NONE"}).status_code
+        == 404
+    )
+    landed = client.post(f"{url}/2/settle", headers=headers, json={"reference": ready.reference})
+    assert landed.status_code == 200 and [o.kind for o in outcomes.of(db, ready)] == [
+        OutcomeKind.QUOTED
+    ]
+    assert (
+        client.post(
+            f"{url}/2/settle", headers=headers, json={"reference": ready.reference}
+        ).status_code
+        == 422
+    )
+
+
+@pytest.mark.parametrize(
+    ("content", "says"),
+    [
+        (b"", "empty"),
+        (b"kind,occurred_on,colour\nquoted,2026-01-01,red\n", "not in the layout"),
+        (b"reference,kind\nSUB-1,quoted\n", "columns missing"),
+        (b"kind,kind,occurred_on\nquoted,quoted,2026-01-01\n", "more than once"),
+        (b"reference,kind,occurred_on\n", "no rows"),
+        ("reference,kind,occurred_on\nSUB-1,quoted,2026-01-01\n".encode("utf-16"), "UTF-8"),
+        (b"reference,kind,occurred_on\nSUB-1,quoted,2026-01-01,extra\n", "more cells"),
+        (b"reference,kind,occurred_on\nSUB-1,quoted,20260101\n", "YYYY-MM-DD"),
+        (b"reference,kind,occurred_on,occurred_at\nSUB-1,quoted,2026-01-01,14:30:05\n", "HH:MM"),
+        (b"reference,kind,occurred_on\nSUB-1,indicated,2026-01-01\n", "figure"),
+        (
+            b'reference,kind,occurred_on,note\nSUB-1,quoted,2026-01-01,"' + b"x" * 200_000 + b'"\n',
+            "CSV",
+        ),
+    ],
+)
+def test_a_file_that_cannot_be_read_is_refused_whole(content: bytes, says: str) -> None:
+    with pytest.raises(imports.Refused) as refused:
+        imports.read(content)
+    assert says in str(refused.value) + str(refused.value.errors)
+
+
+def test_an_unreadable_row_is_named_by_its_line_in_the_file() -> None:
+    content = b"reference,kind,occurred_on\nSUB-1,quoted,2026-01-01\n\nSUB-2,maybe,2026-01-01\n"
+    with pytest.raises(imports.Refused) as refused:
+        imports.read(content)
+    assert [e["line"] for e in refused.value.errors] == [4]
+
+
+def test_the_same_outcomes_in_another_file_are_held_and_land_nothing(
+    db: Session, ready: Submission, person: Callable[[RoleKey], User]
+) -> None:
+    day = _today(db, ready).isoformat()
+    manager = person(RoleKey.UNDERWRITING_MANAGER)
+    row = {"reference": ready.reference, "kind": "quoted", "occurred_on": day}
+    first = imports.load(db, ready.organisation_id, manager, "a.csv", _csv(row), _today(db, ready))
+    assert first.landed == 1
+    # Other bytes, the same outcome, an import's line premium: held, nothing added.
+    later = _csv({**row, "note": "again", f"premium_{ready.lines[0]}": "10"})
+    second = imports.load(db, ready.organisation_id, manager, "b.csv", later, _today(db, ready))
+    assert (second.landed, second.held, second.replaced) == (0, 1, 0)
+    (quoted,) = outcomes.of(db, ready)
+    assert (
+        db.scalars(
+            select(OutcomeLinePremium).where(OutcomeLinePremium.outcome_id == quoted.id)
+        ).all()
+        == []
+    )
+
+
+def test_an_unassigned_quote_is_listed_in_no_brief(
+    db: Session, ready: Submission, underwriter: User
+) -> None:
+    ready.assigned_underwriter_id = None
+    as_of = _today(db, ready)
+    outcomes.record(
+        db,
+        ready,
+        underwriter,
+        kind=OutcomeKind.QUOTED,
+        occurred_on=as_of - timedelta(days=200),
+        today=as_of,
+    )
+    org = db.get_one(Organisation, ready.organisation_id)
+    assert any(s.id == ready.id for s, _ in no_outcome.overdue(db, org, as_of))
+    no_outcome.no_outcome_job(db, org, as_of)
+    assert not db.scalar(
+        select(func.count())
+        .select_from(Brief)
+        .where(Brief.items.contains([{"kind": no_outcome.KIND, "submission_id": str(ready.id)}]))
+    )
+
+
+def test_an_indicated_figure_is_not_a_premium_in_the_portfolio(
+    db: Session, ready: Submission, underwriter: User
+) -> None:
+    from app.portfolio import views
+
+    outcomes.record(
+        db, ready, underwriter, kind=OutcomeKind.INDICATED, occurred_on=_today(db, ready),
+        premium=Decimal("777.00"),
+    )  # fmt: skip
+
+    class Entry:
+        id, reference = ready.id, ready.reference
+        outcomes = outcomes.of(db, ready)
+
+    assert views.premiums(db, ready.organisation_id, [Entry()]) == []  # type: ignore[list-item]

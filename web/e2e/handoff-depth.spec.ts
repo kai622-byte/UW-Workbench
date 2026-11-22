@@ -7,7 +7,8 @@ import { everyonesQueue, signIn, topic } from "./helpers";
  * with no outcome and the note "Ready for its indication": an underwriter drafts the
  * indication around the figure they got from the rating system, copies it, and records
  * it as indicated; nothing is sent and the submission stays open. A manager loads an
- * outcome file whose one row matches no submission, and dismisses it with a reason.
+ * outcome file whose rows match no submission: one is settled on a closed history
+ * submission whose quote it repeats (held, so nothing changes), the other dismissed.
  */
 
 const SEED_NOTE = "Ready for its indication";
@@ -25,20 +26,25 @@ async function openReadyToIndicate(page: Page) {
     trs.map((tr) => tr.querySelector("a[href^='/submissions/']")?.getAttribute("href") ?? null),
   );
   const headers = { "X-Workbench-Session": await token(page) };
+  // The seeded one first; on a stack already used (a retry), any with no outcome that no
+  // other test hands off itself.
+  let fallback: string | null = null;
   for (const href of hrefs) {
     if (!href) continue;
     const id = href.split("/")[2]!;
     const handoff = (await (await page.request.get(`/api/submissions/${id}/handoff`, { headers })).json()) as {
-      outcomes: unknown[];
+      outcomes: { kind: string }[];
       handed_off: { note: string | null } | null;
     };
     if (handoff.outcomes.length === 0 && handoff.handed_off?.note === SEED_NOTE) {
-      await page.goto(href);
-      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-      return;
+      fallback = href;
+      break;
     }
+    if (!fallback && handoff.handed_off?.note === SEED_NOTE) fallback = href;
   }
-  throw new Error("the seeded submission ready for its indication was not found");
+  expect(fallback, "the seeded submission ready for its indication").toBeTruthy();
+  await page.goto(fallback!);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 }
 
 test("an indication is drafted, copied and recorded; it stays open and nothing is sent", async ({
@@ -48,6 +54,11 @@ test("an indication is drafted, copied and recorded; it stays open and nothing i
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await signIn(page, "Priya Venkataraman");
   await openReadyToIndicate(page);
+  const id = page.url().split("/")[4]!.split("?")[0]!;
+  const held = (await (
+    await page.request.get(`/api/submissions/${id}/handoff`, { headers: { "X-Workbench-Session": await token(page) } })
+  ).json()) as { outcomes: unknown[] };
+  test.skip(held.outcomes.length > 0, "already indicated on this stack (a retry): reseed to run it again");
 
   await topic(page, "Drafts for the broker").click();
   const drafts = page.getByRole("region", { name: "Drafts for the broker" });
@@ -81,26 +92,61 @@ test("an indication is drafted, copied and recorded; it stays open and nothing i
   await expect(record.getByRole("combobox", { name: "Outcome" }).locator("option[value='quoted']")).toHaveCount(1);
 });
 
-test("an outcome file with a row that matches nothing waits, and is dismissed with a reason", async ({ page }) => {
+/** A closed submission of the synthetic history and its quote, through the API: a row for it is held. */
+async function historyQuote(page: Page): Promise<{ reference: string; quotedOn: string }> {
+  await page.goto(everyonesQueue("tab=bound"));
+  const rows = page.getByRole("table", { name: /Work queue/ }).locator("tbody tr");
+  await expect(rows.first()).toBeVisible();
+  const hrefs = await rows.evaluateAll((trs) =>
+    trs.map((tr) => tr.querySelector("a[href^='/submissions/']")?.getAttribute("href") ?? null),
+  );
+  const headers = { "X-Workbench-Session": await token(page) };
+  for (const href of hrefs) {
+    if (!href) continue;
+    const id = href.split("/")[2]!;
+    const handoff = (await (await page.request.get(`/api/submissions/${id}/handoff`, { headers })).json()) as {
+      outcomes: { kind: string; occurred_on: string; source: string }[];
+    };
+    const quote = handoff.outcomes.find((o) => o.kind === "quoted" && o.source === "synthetic_history");
+    if (!quote) continue;
+    const file = (await (await page.request.get(`/api/submissions/${id}`, { headers })).json()) as { reference: string };
+    return { reference: file.reference, quotedOn: quote.occurred_on };
+  }
+  throw new Error("no bound submission of the synthetic history");
+}
+
+test("an outcome file's rows wait for a person: one settled, one dismissed with a reason", async ({ page }) => {
   await signIn(page, "Constance Achterberg");
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Outcome imports" }).click();
   await expect(page.getByRole("heading", { name: "Outcome imports", level: 1 })).toBeVisible();
   // The seed's synthetic history came in through the import.
   await expect(page.getByText("synthetic-history-outcomes.csv")).toBeVisible();
 
-  // A reference of its own each run, so the file is new each time.
+  // The quote of a closed history submission, under a reference the workbench does not
+  // know: settled on the right submission it is held there, and changes nothing.
+  const held = await historyQuote(page);
+  await page.goto("/outcome-imports");
+  // References of their own each run, so the file is new each time.
   const reference = `SUB-E2E-${Date.now()}`;
-  const csv = `reference,kind,occurred_on,premium\n${reference},quoted,2026-01-15,1000\n`;
+  const other = `${reference}-B`;
+  const csv = `reference,kind,occurred_on,premium\n${reference},quoted,2026-01-15,1000\n${other},quoted,${held.quotedOn},\n`;
   await page.getByLabel("Outcome file").setInputFiles({
     name: `outcomes-${reference}.csv`,
     mimeType: "text/csv",
     buffer: Buffer.from(csv),
   });
   await expect(page.getByRole("status")).toContainText("0 rows landed");
-  await expect(page.getByRole("status")).toContainText("1 row waiting for a person");
+  await expect(page.getByRole("status")).toContainText("2 rows waiting for a person");
   const row = page.locator("[data-import-row='2']").filter({ hasText: reference });
   await expect(row).toContainText("Matches no submission");
   await row.getByRole("textbox", { name: "Reason" }).fill("Not a submission of ours");
   await row.getByRole("button", { name: "Dismiss" }).click();
-  await expect(page.getByText(/Line 2: dismissed by Constance Achterberg: Not a submission of ours/)).toBeVisible();
+  // This file's own card: earlier runs' imports are listed too.
+  const card = page.locator("[data-import]").filter({ hasText: `outcomes-${reference}.csv` });
+  await expect(card.getByText(/Line 2: dismissed by Constance Achterberg: Not a submission of ours/)).toBeVisible();
+
+  const second = page.locator("[data-import-row='3']").filter({ hasText: other });
+  await second.getByRole("textbox", { name: "Reference" }).fill(held.reference);
+  await second.getByRole("button", { name: "Land it there" }).click();
+  await expect(card.getByText(new RegExp(`Line 3: landed on ${held.reference} by Constance Achterberg`))).toBeVisible();
 });

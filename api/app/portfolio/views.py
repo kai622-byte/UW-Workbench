@@ -17,7 +17,7 @@ from typing import Literal
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.enums import Line, ScoreState, Stage, TargetDimension, TargetMeasure, Tier
+from app.enums import Line, OutcomeKind, ScoreState, Stage, TargetDimension, TargetMeasure, Tier
 from app.models import Broker, IndustryType, PortfolioTarget, Producer, Submission
 from app.people import names as people_names
 from app.people import summaries as people_summaries
@@ -200,7 +200,13 @@ def _without_effective_date(
 
 def premiums(db: Session, organisation_id: uuid.UUID, entries: Iterable[Entry]) -> list[PremiumOut]:
     """Each premium an outcome recorded, as it was reported. Nothing is added up."""
-    found = [(e, o) for e in entries for o in e.outcomes if o.premium is not None]
+    # An indicated figure is not a reported premium (DP2; m5e-handoff): left out.
+    found = [
+        (e, o)
+        for e in entries
+        for o in e.outcomes
+        if o.premium is not None and o.kind != OutcomeKind.INDICATED
+    ]
     people = people_names(db, (o.recorded_by_user_id for _, o in found), organisation_id)
     return [
         PremiumOut(

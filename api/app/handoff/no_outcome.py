@@ -64,6 +64,7 @@ def no_outcome_job(db: Session, organisation: Organisation, as_of: date) -> dict
         told = db.scalar(
             select(Brief.id)
             .where(
+                Brief.organisation_id == organisation.id,
                 Brief.user_id == user_id,
                 Brief.items.contains([{"kind": KIND, "outcome_id": str(quote.id)}]),
             )
@@ -71,7 +72,13 @@ def no_outcome_job(db: Session, organisation: Organisation, as_of: date) -> dict
         )
         if told is not None:
             continue
-        brief = db.scalar(select(Brief).where(Brief.user_id == user_id, Brief.for_date == as_of))
+        brief = db.scalar(
+            select(Brief).where(
+                Brief.organisation_id == organisation.id,
+                Brief.user_id == user_id,
+                Brief.for_date == as_of,
+            )
+        )
         if brief is None:
             continue
         age = (as_of - quote.occurred_on).days

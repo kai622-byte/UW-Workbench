@@ -43,6 +43,8 @@ Decider = Annotated[User, Depends(require(Permission.HANDOFF_DECIDE))]
 Recorder = Annotated[User, Depends(require(Permission.OUTCOME_RECORD))]
 ConfigReader = Annotated[User, Depends(require(Permission.CONFIG_READ))]
 Importer = Annotated[User, Depends(require(Permission.OUTCOME_IMPORT))]
+# How many unreadable rows a refusal names; the rest are counted.
+SHOWN_ERRORS = 20
 
 
 @router.get("/submissions/{submission_id}/handoff")
@@ -168,12 +170,13 @@ def list_imports(db: DbSession, user: Importer) -> OutcomeImportsOut:
 
 
 @router.post("/outcome-imports", status_code=status.HTTP_201_CREATED)
-async def load_import(
+def load_import(
     db: DbSession, user: Importer, file: Annotated[UploadFile, File()]
 ) -> ImportLoadedOut:
     """Load an outcome file in the published layout. A file with a row that cannot be read
-    changes nothing; the same file twice lands nothing twice."""
-    raw = await file.read(imports.MAX_BYTES + 1)
+    changes nothing; the same file twice lands nothing twice. A plain function, so the
+    landing (one row at a time) runs in the threadpool and never holds the event loop."""
+    raw = file.file.read(imports.MAX_BYTES + 1)
     try:
         result = imports.load(
             db,
@@ -186,8 +189,8 @@ async def load_import(
     except imports.Refused as exc:
         detail = str(exc)
         if exc.errors:
-            shown = "; ".join(f"line {e['line']}: {e['error']}" for e in exc.errors[:20])
-            more = len(exc.errors) - 20
+            shown = "; ".join(f"line {e['line']}: {e['error']}" for e in exc.errors[:SHOWN_ERRORS])
+            more = len(exc.errors) - SHOWN_ERRORS
             detail += f". {shown}" + (f"; and {more} more" if more > 0 else "")
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail) from None
     db.flush()

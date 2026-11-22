@@ -54,8 +54,10 @@ REQUIRED = ("kind", "occurred_on")
 SOURCES = {"import": OutcomeSource.IMPORT, "system_of_record": OutcomeSource.SYSTEM_OF_RECORD}
 MAX_BYTES = 5 * 1024 * 1024
 MAX_ROWS = 20_000
-_AMOUNT = re.compile(r"^\d+(\.\d{1,2})?$")
-_TIME = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)(:([0-5]\d))?$")
+# ASCII digits only, as the layout writes them.
+_AMOUNT = re.compile(r"^[0-9]+(\.[0-9]{1,2})?$")
+_TIME = re.compile(r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
+_DATE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 # The order rows land in, within one submission: the indication, the quote, the ending.
 _ORDER = {OutcomeKind.INDICATED: 0, OutcomeKind.QUOTED: 1}
 
@@ -103,6 +105,8 @@ class Result:
 
 def _date(text: str, name: str) -> date:
     try:
+        if not _DATE.match(text):
+            raise ValueError
         return date.fromisoformat(text)
     except ValueError:
         raise ValueError(f"{name} is not a date written as YYYY-MM-DD: {text!r}") from None
@@ -143,6 +147,8 @@ def _row(line: int, values: dict[str, str]) -> Row:
     effective = get.get("effective_date") or ""
     if not reference and not (insured and effective):
         raise ValueError("a row needs the reference, or the insured's name with the effective date")
+    if kind == OutcomeKind.INDICATED and not get.get("premium"):
+        raise ValueError("an indicated row needs its figure in premium")
     return Row(
         line=line,
         values={k: v for k, v in get.items() if v},
@@ -167,17 +173,27 @@ def read(content: bytes) -> list[Row]:
     """Every row of the file, or `Refused` listing each row that cannot be read by its
     line (the header is line 1)."""
     if len(content) > MAX_BYTES:
-        raise Refused("The file is larger than 5 MB; split it")
+        raise Refused(f"The file is larger than {MAX_BYTES // (1024 * 1024)} MB; split it")
     try:
         text = content.decode("utf-8-sig")
     except UnicodeDecodeError:
         raise Refused("The file is not text in UTF-8; save it as a UTF-8 CSV") from None
     reader = csv.DictReader(io.StringIO(text, newline=""))
+    try:
+        return _read_rows(reader)
+    except csv.Error as exc:  # a malformed record, or a cell beyond the CSV module's limit
+        raise Refused(f"Line {reader.line_num} cannot be read as CSV: {exc}") from None
+
+
+def _read_rows(reader: csv.DictReader[str]) -> list[Row]:
     headers = [h.strip() for h in reader.fieldnames or []]
     if not headers:
         raise Refused("The file is empty")
     unknown = [h for h in headers if h not in COLUMNS]
     missing = [h for h in REQUIRED if h not in headers]
+    repeated = sorted({h for h in headers if headers.count(h) > 1})
+    if repeated:
+        raise Refused("The header names a column more than once: " + ", ".join(repeated))
     if unknown or missing:
         parts = []
         if unknown:
@@ -188,8 +204,10 @@ def read(content: bytes) -> list[Row]:
     reader.fieldnames = headers
     rows: list[Row] = []
     errors: list[dict[str, Any]] = []
-    for index, values in enumerate(reader):
-        line = index + 2
+    for values in reader:
+        # The file's own line, where the record ends (a quoted cell may span lines, and a
+        # blank line is skipped): what the person finds in their file and settles by.
+        line = reader.line_num
         if len(rows) + len(errors) >= MAX_ROWS:
             raise Refused(f"The file has more than {MAX_ROWS} rows; split it")
         if None in values:
@@ -253,8 +271,8 @@ def _candidate_words(submissions: list[Submission]) -> list[dict[str, Any]]:
 
 
 def _held(db: Session, submission: Submission, row: Row) -> Outcome | None:
-    """The outcome a row reports, if it is already recorded: same kind (any ending for an
-    ending) on the same date."""
+    """The outcome a row reports, if it is already recorded: the same kind on the same
+    date. A different ending is refused, with the reason, for a person to look at."""
     for outcome in outcomes.of(db, submission):
         if outcome.occurred_on != row.occurred_on:
             continue
@@ -269,11 +287,17 @@ def land_row(
     """Land one row on `submission`: `landed`, `held` (already recorded) or `replaced`
     (held, and the system of record's line premiums took a line's place). Raises
     `outcomes.Refused` with the reason, changing nothing."""
+    from app.handoff.endorsements import lock
+
     origin = outcomes.Origin(row.source, outcome_import=outcome_import)
+    lock(db, submission)  # one writer per submission, as a person's outcome takes
     held = _held(db, submission, row)
     if held is not None:
         changed = 0
-        for line, premium in outcomes.check_lines(submission, held.kind, row.line_premiums).items():
+        # Only the system of record speaks again on a held outcome (D2): its figures take
+        # a line's place; a repeated import row lands nothing.
+        again = row.line_premiums if row.source == OutcomeSource.SYSTEM_OF_RECORD else {}
+        for line, premium in outcomes.check_lines(submission, held.kind, again).items():
             done = outcomes.report_line_premium(
                 db, submission, held, line, premium, origin, row.occurred_on
             )
@@ -325,6 +349,12 @@ def load(
     `source` marks every row's outcomes with that source instead of the file's own (the
     seed's synthetic history). Raises `Refused` when the file cannot be read."""
     digest = hashlib.sha256(content).hexdigest()
+    # Two loads of the same file at once: the second waits, then finds the first.
+    db.execute(
+        select(
+            func.pg_advisory_xact_lock(func.hashtext(f"outcome-import:{organisation_id}:{digest}"))
+        )
+    )
     held = db.scalar(
         select(OutcomeImport).where(
             OutcomeImport.organisation_id == organisation_id,

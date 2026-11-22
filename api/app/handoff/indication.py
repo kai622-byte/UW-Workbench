@@ -43,7 +43,7 @@ def _lines(submission: Submission) -> str:
 
 def figure_words(figure: Decimal) -> str:
     """The figure as typed, with its thousands marked: never rounded or changed."""
-    return f"{figure:,}"
+    return f"{figure:,f}"
 
 
 def body(submission: Submission, figure: Decimal, user: User | None) -> str:

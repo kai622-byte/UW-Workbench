@@ -22,7 +22,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.enums import ActorType, EventActor, EventKind, Stage
+from app.enums import ActorType, EventActor, EventKind, OutcomeSource, Stage
 from app.models import ActivityEvent, Event
 
 
@@ -106,7 +106,7 @@ def _outcome(entry: ActivityEvent) -> list[Spec]:
     when = _noon(entry.details.get("occurred_on"))
     if entry.details.get("occurred_moment"):  # its time, where given (DP3; m5e-handoff)
         when = datetime.fromisoformat(entry.details["occurred_moment"])
-    imported = entry.details.get("source") not in (None, "person")  # m5e-handoff
+    imported = entry.details.get("source") not in (None, OutcomeSource.PERSON.value)  # m5e
     return [
         Spec(
             kind,

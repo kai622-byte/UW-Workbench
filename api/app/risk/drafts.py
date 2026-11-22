@@ -272,9 +272,11 @@ def write(
     template = DraftTemplate(template)
     if template not in TEMPLATES:
         raise Refused("That template is not written here")
-    if template == DraftTemplate.INDICATION and user is not None:  # m5e-handoff's
+    if template == DraftTemplate.INDICATION:  # m5e-handoff's: a person's, with the figure
         from app.handoff import indication
 
+        if user is None:
+            raise Refused("An indication is drafted by a person")
         return indication.write(db, submission, user, figure)
     # One writer at a time per submission, so two drafts at once ask for nothing twice.
     db.execute(select(Submission.id).where(Submission.id == submission.id).with_for_update())

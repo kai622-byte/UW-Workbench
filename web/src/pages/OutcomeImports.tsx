@@ -196,8 +196,10 @@ function SettledRow({ row }: { row: ImportRow }) {
 function ImportCard({ outcomeImport: i }: { outcomeImport: OutcomeImport }) {
   const waiting = i.rows.filter((r) => r.state === "waiting");
   const settled = i.rows.filter((r) => r.state !== "waiting");
-  const synthetic = i.filename.startsWith("synthetic-");
+  // Loaded by no person: the seed's synthetic history, standing in for an outcome import.
+  const synthetic = i.loaded_by === null;
   return (
+    <div data-import={i.id}>
     <SectionCard
       level={3}
       title={i.filename}
@@ -233,6 +235,7 @@ function ImportCard({ outcomeImport: i }: { outcomeImport: OutcomeImport }) {
         </div>
       )}
     </SectionCard>
+    </div>
   );
 }
 

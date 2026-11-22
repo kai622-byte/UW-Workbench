@@ -102,7 +102,7 @@ def line_premiums_of(
     order = {line: i for i, line in enumerate(Line)}
     rows = db.scalars(
         select(OutcomeLinePremium).where(OutcomeLinePremium.outcome_id.in_(outcome_ids))
-    ).all()
+    ).all()  # the outcomes' ids were read within one organisation
     for row in sorted(rows, key=lambda r: order[Line(r.line)]):
         found.setdefault(row.outcome_id, []).append(row)
     return found
