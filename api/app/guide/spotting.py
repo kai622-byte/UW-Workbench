@@ -29,7 +29,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import activity, decisions, llm
-from app.enums import ActorType, Evidence, SpottedFlagStatus, Stage
+from app.enums import ActorType, Evidence, OutsideSource, SpottedFlagStatus, Stage
 from app.extraction.interface import ExtractedValue
 from app.guide import playbook, prompts
 from app.intake import checks
@@ -115,6 +115,7 @@ def findings(db: Session, submission: Submission) -> list[OutsideFinding]:
                 OutsideFinding.organisation_id == submission.organisation_id,
                 OutsideDataResult.submission_id == submission.id,
                 OutsideFinding.hidden.is_(False),
+                OutsideDataResult.source != OutsideSource.SANCTIONS,  # m5a: for clearance only
             )
             .order_by(OutsideFinding.id)
         )

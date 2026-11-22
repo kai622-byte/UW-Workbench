@@ -54,6 +54,7 @@ DocumentKind = Literal[
     "loss_run",
     "named_insured_schedule",
     "vehicle_schedule",
+    "broker_of_record_letter",  # generator 0.6.1: recorded by a person, never read
     "other",
 ]
 ApplicationStyle = Literal["plain", "boxed"]

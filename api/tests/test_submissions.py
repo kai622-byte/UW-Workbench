@@ -14,10 +14,10 @@ from uw_synth import Dataset
 
 SignIn = Callable[[str], dict[str, str]]
 
-# The open book: the 52 seeded submissions (50, and the two wholesale cases generator 0.6.0
-# plants after them) and the 5 the seed delivered (`m2f-ingestion`, one in each line,
-# "SUB-2026-00053" to "-00057").
-OPEN_BOOK = 57
+# The open book: the 56 seeded submissions (50, the two wholesale cases generator 0.6.0
+# plants after them and the four clearance cases of 0.6.1) and the 5 the seed delivered
+# (`m2f-ingestion`, one in each line, numbered after them).
+OPEN_BOOK = 61
 
 
 def _queue(client: TestClient, headers: dict[str, str], **params: Any) -> dict[str, Any]:
@@ -146,11 +146,12 @@ def test_filters(client: TestClient, sign_in: SignIn, dataset: Dataset, db: Sess
 
 def test_paging(client: TestClient, sign_in: SignIn) -> None:
     headers = sign_in("priya")
+    pages = -(-OPEN_BOOK // 20)
     first = _queue(client, headers, sort="reference", order="asc", page_size=20)
-    third = _queue(client, headers, sort="reference", order="asc", page_size=20, page=3)
-    assert [len(first["items"]), len(third["items"])] == [20, OPEN_BOOK - 40]
+    last = _queue(client, headers, sort="reference", order="asc", page_size=20, page=pages)
+    assert [len(first["items"]), len(last["items"])] == [20, OPEN_BOOK - 20 * (pages - 1)]
     assert first["items"][0]["reference"].endswith("00001")
-    assert third["items"][-1]["reference"].endswith(f"{OPEN_BOOK:05d}")
+    assert last["items"][-1]["reference"].endswith(f"{OPEN_BOOK:05d}")
 
 
 def test_detail_matches_the_ground_truth(

@@ -27,7 +27,12 @@ log = logging.getLogger(__name__)
 
 JOBS: tuple[str, ...] = (
     "app.guide.spotting:read_changed",  # read again for the playbook where documents changed
+    "app.clearance.window:open_windows",  # clear what was too early, from its day (m5a)
+    "app.clearance.window:lapse_clearances",  # lapse clearances past cleared_until (m5a)
+    "app.clearance.letters:make_effective",  # letters past their rescission days (m5a)
+    "app.clearance.sanctions:screen_unscreened",  # names not yet screened (m5a)
     "app.tick.brief:write_briefs",  # each person's brief for the day
+    "app.clearance.brief:add_to_briefs",  # clearance's items in today's briefs (m5a)
     "app.triage.memo:refresh_stale",  # scores whose values changed, under their versions
     "app.triage.memo:weekly_job",  # the weekly replay and calibration memo (m5c-triage)
     "app.risk.drafts:follow_up_job",  # follow-up drafts for asks past the follow-up days (m5d)

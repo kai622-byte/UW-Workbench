@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test } from "@playwright/test";
 
-import { signIn } from "./helpers";
+import { everyonesQueue, signIn } from "./helpers";
 
 /*
  * Runs against a freshly deployed app with the seeded synthetic book and no language
@@ -84,11 +84,20 @@ test("a reader without the permission sees the evidence but no review actions", 
 }) => {
   await signIn(page, "Ignatius Bello");
   await page.getByRole("link", { name: "Work queue" }).click();
-  await page.getByRole("row").nth(1).getByRole("link").first().click();
-  await page
-    .getByRole("link", { name: "Review values against their source" })
-    .click();
+  // A seeded file whose values were read from its documents (one delivered by another
+  // test has none to review), whatever order the queue shows them in.
+  await page.goto(everyonesQueue("tab=all&q=SUB-"));
+  const links = page.getByRole("table", { name: /Work queue/ }).locator("tbody a[href^='/submissions/']");
+  await expect(links.first()).toBeVisible();
+  const hrefs = await links.evaluateAll((all) => all.map((a) => a.getAttribute("href") ?? ""));
   const values = page.getByRole("region", { name: "Extracted values" });
+  for (const href of hrefs) {
+    await page.goto(href);
+    await page.getByRole("link", { name: "Review values against their source" }).click();
+    const reviewable = values.getByRole("button", { name: /Proposed$|Confirmed$/ }).first();
+    await expect(reviewable.or(values.getByText("No source given").first())).toBeVisible();
+    if (await reviewable.isVisible()) break;
+  }
   await values
     .getByRole("button", { name: /Proposed$|Confirmed$/ })
     .first()

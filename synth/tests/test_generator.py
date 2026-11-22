@@ -31,13 +31,14 @@ def test_round_trips_through_json() -> None:
 
 def test_dataset_is_internally_consistent() -> None:
     dataset = generate(as_of=AS_OF, count=50)
-    # The book, then the two planted wholesale cases (generator 0.6.0).
-    assert len(dataset.submissions) == 52
+    # The book, then the two planted wholesale cases (generator 0.6.0) and the four
+    # clearance cases (0.6.1).
+    assert len(dataset.submissions) == 56
     insured_ids = {i.id for i in dataset.insureds}
     producers = {p.id: b.id for b in dataset.brokers for p in b.producers}
-    assert len({s.reference for s in dataset.submissions}) == 52
-    assert len({s.id for s in dataset.submissions}) == 52
-    assert len({s.email.message_id for s in dataset.submissions}) == 52
+    assert len({s.reference for s in dataset.submissions}) == 56
+    assert len({s.id for s in dataset.submissions}) == 56
+    assert len({s.email.message_id for s in dataset.submissions}) == 56
     # Every insured has its own name: clearance finds only the repeats planted on purpose.
     assert len({i.legal_name for i in dataset.insureds}) == len(dataset.insureds)
 
@@ -98,11 +99,12 @@ def test_clearance_cases_are_planted(seed: int) -> None:
     history = {h.id: h for h in dataset.history}
     planted = [s for s in dataset.submissions if s.planted]
     assert sorted(str(s.planted) for s in planted) == [
+        "broker_of_record_letter", "broker_of_record_letter", "clearance_lapse",
         "competing_broker", "duplicate", "other_retailer", "renewal", "renewal",
-        "sanctions_near_match", "second_wholesaler",
+        "sanctions_near_match", "second_wholesaler", "too_early",
     ]  # fmt: skip
     for s in planted:
-        if s.planted == "sanctions_near_match":
+        if s.planted in ("sanctions_near_match", "too_early", "clearance_lapse"):
             assert s.planted_with is None
         elif s.planted == "renewal":
             assert s.planted_with is not None

@@ -40,9 +40,9 @@ const item: ClearanceItem = {
   other: brief("s2", "SUB-2", "Fathom & Lyle"),
   other_insured: null,
   choices: [
-    { resolution: "this_one_proceeds", label: "This one proceeds", ends: "other" },
-    { resolution: "the_other_proceeds", label: "The other proceeds", ends: "this" },
-    { resolution: "carry_on", label: "Carry on", ends: null },
+    { resolution: "this_one_proceeds", label: "This one proceeds", ends: "other", allowed: true, waits_for: null },
+    { resolution: "the_other_proceeds", label: "The other proceeds", ends: "this", allowed: true, waits_for: null },
+    { resolution: "carry_on", label: "Carry on", ends: null, allowed: true, waits_for: null },
   ],
   resolution_label: null,
   can_resolve: true,
@@ -85,5 +85,33 @@ describe("resolving a clearance flag", () => {
         body: { resolution: "this_one_proceeds", reason: "Broker of record letter" },
       },
     ]);
+  });
+
+  it("leaves a choice that waits for a broker of record letter disabled, saying why", async () => {
+    const user = userEvent.setup();
+    const waiting: ClearanceItem = {
+      ...item,
+      choices: item.choices.map((c) =>
+        c.resolution === "this_one_proceeds"
+          ? {
+              ...c,
+              label: "The new broker proceeds",
+              allowed: false,
+              waits_for: "A broker of record letter for Birchline is pending: it takes effect on Nov 26, 2026",
+            }
+          : c,
+      ),
+    };
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <ResolveForm item={waiting} onResolved={vi.fn()} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await user.type(screen.getByPlaceholderText("Why, for the log"), "The insured asked");
+    expect(screen.getByRole("button", { name: "The new broker proceeds" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Carry on" })).toBeEnabled();
+    expect(screen.getByText(/takes effect on Nov 26, 2026/)).toBeInTheDocument();
   });
 });

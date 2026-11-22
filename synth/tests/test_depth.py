@@ -4,13 +4,15 @@ the world it adds to has not moved."""
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 from collections import Counter
-from datetime import date
+from datetime import date, timedelta
 from difflib import SequenceMatcher
 from typing import Any
 
 import pytest
+from pypdf import PdfReader
 from uw_synth import Dataset, generate
 from uw_synth.depth import (
     MONEY_MEASURES,
@@ -21,6 +23,7 @@ from uw_synth.depth import (
     vin_is_valid,
     year_code,
 )
+from uw_synth.documents import render_broker_of_record_letter
 from uw_synth.models import LINE_ORDER, Submission
 
 AS_OF = date(2026, 11, 16)
@@ -88,6 +91,9 @@ def _as_before(dataset: Dataset, count: int) -> dict[str, str]:
         }
         for b in (x.model_dump(mode="json") for x in dataset.brokers[:8])
     ]
+    planted_insureds = {
+        s.insured_id for s in dataset.submissions if s.planted in ("too_early", "clearance_lapse")
+    }
     history = []
     for x in dataset.history:
         d = x.model_dump(mode="json")
@@ -105,7 +111,10 @@ def _as_before(dataset: Dataset, count: int) -> dict[str, str]:
     return {
         "submissions": h(submissions),
         "gl": h(liability),
-        "insureds": h([i.model_dump(mode="json") for i in dataset.insureds]),
+        # The new insureds of generator 0.6.1's clearance cases are added after the rest.
+        "insureds": h(
+            [i.model_dump(mode="json") for i in dataset.insureds if i.id not in planted_insureds]
+        ),
         "brokers": h(brokers),
         "history": h(history),
     }
@@ -205,7 +214,7 @@ def test_the_wholesale_cases_are_planted(seed: int) -> None:
     dataset = generate(seed=seed, as_of=AS_OF, count=50)
     kinds = {b.id: b.kind for b in dataset.brokers}
     by_id = {s.id: s for s in dataset.submissions}
-    planted = {s.planted: s for s in dataset.submissions[50:]}
+    planted = {s.planted: s for s in dataset.submissions[50:52]}
     assert set(planted) == {"second_wholesaler", "other_retailer"}
     second = planted["second_wholesaler"]
     first = by_id[second.planted_with]  # type: ignore[index]
@@ -224,16 +233,100 @@ def test_the_wholesale_cases_are_planted(seed: int) -> None:
     # Only the planted repeats share an insured with another open submission.
     repeats = Counter(s.insured_id for s in dataset.submissions)
     shared = {s.planted for s in dataset.submissions if repeats[s.insured_id] > 1}
-    assert shared <= {None, "duplicate", "competing_broker", "second_wholesaler", "other_retailer"}
+    assert shared <= {
+        None, "duplicate", "competing_broker", "second_wholesaler", "other_retailer",
+        "renewal", "broker_of_record_letter",
+    }  # fmt: skip
 
 
 def test_a_short_book_has_no_wholesale_plants() -> None:
-    """The evaluation's 24 submissions carry none of the 0.6.0 plants."""
+    """The evaluation's 24 submissions carry none of the 0.6.0 or 0.6.1 plants."""
     short = generate(as_of=AS_OF, count=24)
     assert len(short.submissions) == 24
     assert {s.planted for s in short.submissions} <= {
         None, "renewal", "duplicate", "competing_broker"
     }  # fmt: skip
+    assert not any(s.letter for s in short.submissions)
+
+
+# -- the clearance cases (generator 0.6.1) ---------------------------------------------------
+
+
+def _business_days_after(day: date, count: int) -> date:
+    while count:
+        day += timedelta(days=1)
+        if day.weekday() < 5:
+            count -= 1
+    return day
+
+
+@pytest.mark.parametrize("seed", [20261114, 3, 9, 18])
+def test_the_clearance_cases_are_planted(seed: int) -> None:
+    dataset = generate(seed=seed, as_of=AS_OF, count=50)
+    by_id = {s.id: s for s in dataset.submissions}
+    kinds = {b.id: b.kind for b in dataset.brokers}
+    insureds = {i.id: i for i in dataset.insureds}
+    tail = dataset.submissions[52:]
+    assert [s.planted for s in tail] == [
+        "too_early", "clearance_lapse", "broker_of_record_letter", "broker_of_record_letter"
+    ]  # fmt: skip
+    too_early, lapse, *lettered = tail
+    for s in tail:
+        assert kinds[s.broker_id] == "retailer" and s.retail_broker_id is None
+        assert s.insured_id in insureds
+    # More than the 90-day window before its effective date.
+    assert (too_early.effective_date - too_early.email.received_at.date()).days > 90
+    # Inside the window when it came, 70 days ago: a clearance then has run out (60 days).
+    received = lapse.email.received_at.date()
+    assert (AS_OF - received).days == 70
+    assert (lapse.effective_date - received).days <= 90
+    # Another broker's submission against each planted renewal, with a letter appointing
+    # it in the incumbent's place for the renewal's lines.
+    for s, days in zip(lettered, (12, 1), strict=True):
+        renewal = by_id[s.planted_with]  # type: ignore[index]
+        assert renewal.planted == "renewal"
+        assert s.insured_id == renewal.insured_id and s.broker_id != renewal.broker_id
+        assert s.lines == renewal.lines and s.effective_date == renewal.effective_date
+        letter = s.letter
+        assert letter is not None
+        assert (letter.from_broker_id, letter.to_broker_id) == (renewal.broker_id, s.broker_id)
+        assert letter.lines == s.lines
+        assert letter.received_at == s.email.received_at
+        assert (AS_OF - letter.received_at.date()).days == days
+        assert letter.letter_date < letter.received_at.date()
+        assert letter.signed_by and letter.signer_title
+    # The first is past five business days of rescission; the second is inside them.
+    first, second = (s.letter for s in lettered)
+    assert first and _business_days_after(first.received_at.date(), 5) <= AS_OF
+    assert second and _business_days_after(second.received_at.date(), 5) > AS_OF
+    # The third letter: on the planted competing broker's submission, the day after it.
+    competing = next(s for s in dataset.submissions if s.planted == "competing_broker")
+    other = by_id[competing.planted_with]  # type: ignore[index]
+    assert competing.letter is not None
+    assert competing.letter.from_broker_id == other.broker_id
+    assert competing.letter.to_broker_id == competing.broker_id
+    assert competing.letter.received_at == competing.email.received_at + timedelta(days=1)
+    assert [s for s in dataset.submissions if s.letter] == [competing, *lettered]
+
+
+def test_a_letter_renders_on_letterhead_and_signed() -> None:
+    dataset = generate(as_of=AS_OF, count=50)
+    s = next(s for s in dataset.submissions if s.planted == "broker_of_record_letter")
+    assert s.letter is not None
+    rendered = render_broker_of_record_letter(dataset, s)
+    assert rendered.kind == "broker_of_record_letter" and rendered.labels == []
+    text = PdfReader(io.BytesIO(rendered.data)).pages[0].extract_text()
+    insured = next(i for i in dataset.insureds if i.id == s.insured_id)
+    brokers = {b.id: b.name for b in dataset.brokers}
+    assert text.startswith(insured.legal_name)
+    for words in (
+        brokers[s.letter.to_broker_id],
+        brokers[s.letter.from_broker_id],
+        s.letter.signed_by,
+        s.letter.signer_title,
+        f"{s.letter.letter_date:%B %-d, %Y}",
+    ):
+        assert words in text
 
 
 # -- exposures ------------------------------------------------------------------------------

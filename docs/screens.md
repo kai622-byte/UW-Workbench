@@ -157,6 +157,28 @@ Clearance      [Waiting on a person 6]  [Cleared today 14]
                                               [This one proceeds] [The other proceeds] [Carry on]      reason: [            ]
 ```
 
+Depth (m5a): the tabs "Too early", "Escalated" and "Sanctions" beside the others, each with its count; a choice that displaces the incumbent or the cleared broker is drawn disabled and says what letter it waits for.
+
+```
+Clearance  [Waiting on a person 8] [Not qualifying 0] [Too early 1] [Escalated 0] [Sanctions 1] [Resolved] [Cleared today]
+
+Clearance topic
+ Cleared until Jan 13, 2027: any reply from the broker moves the date on.          ▸ Escalate: kept alive without substance
+ ⚠ Clearance lapsed: no reply from the broker since it was cleared until Nov 11, 2026. It no longer holds the insured; a reply clears it again.
+ ⚠ Incumbent protected: Lodestar holds the expiring policy … needs a broker of record letter
+   [Incumbent keeps the account] [The new broker proceeds (disabled)] [Carry on]     reason: [        ]
+   ⚠ The new broker proceeds: a broker of record letter for Birchline is pending: it takes effect on Nov 27, 2026 unless rescinded
+
+Sanctions screening                                                                                 [Synthetic]
+ ⊗ Possible match, hand-off held: Karvella Shipping Holding LLC reads 98% alike with Karvella Shipping Holdings Ltd.
+   [Not a match] [Confirmed match]   reason: [        ]
+
+Broker of record letters                                    the only way to displace the incumbent or the cleared broker
+ Birchline for general liability in place of Lodestar   ⚠ Pending: takes effect on Nov 27, 2026 unless rescinded
+ ▸ Record a rescinding letter   ▸ Reject the letter
+ Record: Letter [file ▾] Received on [ ] Dated [ ] In place of [broker ▾]  Lines ☑ …  ☐ On the insured's letterhead ☐ Signed  [Record the letter]
+```
+
 ## 8. The configuration owner's view
 
 Headed with that role's title. Panels down the side; lanes add theirs.

@@ -26,6 +26,7 @@ import {
 import { formatDate, formatDateTime, formatNumber, formatValue, label, plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
+import { ClearanceStatus, LettersCard, SanctionsCard } from "./clearance-depth";
 import { InsuredTopic } from "./file";
 import { offered, type OverviewCard, type PanelProps, type Topic } from "./shared";
 
@@ -99,15 +100,22 @@ export function ResolveForm({
             type="button"
             variant="outline"
             size="sm"
-            disabled={!ready || resolve.isPending}
+            disabled={!ready || !choice.allowed || resolve.isPending}
             onClick={() => resolve.mutate(choice)}
-            title={consequence(choice, item) ?? undefined}
+            title={choice.waits_for ?? consequence(choice, item) ?? undefined}
           >
             {choice.label}
           </Button>
         ))}
         {resolve.isPending && <Working>Saving</Working>}
       </div>
+      {item.choices
+        .filter((c) => !c.allowed && c.waits_for)
+        .map((c) => (
+          <Notice key={c.resolution} kind="waiting" plain className="text-xs">
+            {c.label}: {c.waits_for}
+          </Notice>
+        ))}
       {item.choices.some((c) => c.ends) && (
         <p className="text-xs text-faint">
           {item.choices
@@ -245,7 +253,9 @@ function Flag({ item, canResolve, onResolved, clearedAt }: {
         </p>
       )}
       {open ? (
-        canResolve ? (
+        item.finding.kind === "too_early" ? (
+          <p className="text-xs text-faint">Cleared by the daily run on that day, if nothing else is open.</p>
+        ) : canResolve ? (
           <ResolveForm item={item} onResolved={onResolved} />
         ) : (
           <p className="text-xs text-faint">{notResolvableWords(item.submission.stage)}</p>
@@ -279,6 +289,7 @@ function ClearanceTopic({ submission: s, can, onChanged }: PanelProps) {
           )}
         </CardHeader>
         <CardContent className="space-y-4">
+          <ClearanceStatus submission={s} clearance={c} can={can} onDone={refresh} />
           {notQualifying && (
             <div className="space-y-3 border-b pb-4">
               <Notice kind="waiting">{notQualifying.message}. It is cleared once these arrive.</Notice>
@@ -320,6 +331,8 @@ function ClearanceTopic({ submission: s, can, onChanged }: PanelProps) {
           )}
         </CardContent>
       </Card>
+      <SanctionsCard submission={s} clearance={c} can={can} onDone={refresh} />
+      <LettersCard submission={s} clearance={c} can={can} onDone={refresh} />
       <EarlierCard earlier={c.earlier.map((e) => e.earlier)} />
     </div>
   );
@@ -576,11 +589,15 @@ export const CLEARANCE_TOPICS: Topic[] = [
     label: "Clearance",
     content: ClearanceTopic,
     attention: (s) =>
-      offered(s, "resolve_clearance")
-        ? "Flag to resolve"
-        : offered(s, "clear_without_minimum")
-          ? "Not qualifying"
-          : null,
+      offered(s, "resolve_sanctions_match")
+        ? "Possible sanctions match"
+        : offered(s, "resolve_clearance")
+          ? "Flag to resolve"
+          : offered(s, "clear_without_minimum")
+            ? "Not qualifying"
+            : offered(s, "revoke_clearance")
+              ? "Clearance escalated"
+              : null,
   },
   {
     key: "renewal",

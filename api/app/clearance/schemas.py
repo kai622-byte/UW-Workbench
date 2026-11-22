@@ -8,7 +8,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from app.enums import ClearanceResolution, Line, Stage
+from app.enums import ClearanceResolution, LetterStatus, Line, SanctionsResolution, Stage
 from app.schemas import ClearanceFindingOut, RenewalComparisonOut, SubmissionLinkOut
 
 
@@ -40,6 +40,9 @@ class ChoiceOut(BaseModel):
     resolution: ClearanceResolution
     label: str
     ends: Literal["this", "other"] | None
+    # Whether it may be made now; when not, what it waits for (a broker of record letter).
+    allowed: bool = True
+    waits_for: str | None = None
 
 
 class FindingItemOut(BaseModel):
@@ -61,17 +64,119 @@ class EarlierSubmissionOut(SubmissionLinkOut):
     earlier: SubmissionBrief
 
 
+class ClearanceStatusOut(BaseModel):
+    """How long the clearance holds, and whether it lapsed, was escalated or revoked
+    (whole-path 10.3, B2)."""
+
+    cleared_until: date | None
+    # "cleared", "clearance lapsed", "clearance revoked", or None before clearance.
+    status: str | None
+    lapsed: bool
+    revoked: bool
+    # The day the window opens, while the submission is held as too early.
+    opens_on: date | None
+    escalated_at: datetime | None
+    escalated_by: str | None
+    escalation_reason: str | None
+    revoked_at: datetime | None
+    revoked_by: str | None
+    revocation_reason: str | None
+
+
+class LetterOut(BaseModel):
+    """A broker of record letter on the insured (B1)."""
+
+    id: uuid.UUID
+    submission_id: uuid.UUID | None
+    submission_reference: str | None
+    on_this_file: bool
+    from_broker: str | None
+    to_broker: str
+    lines: list[Line]
+    document_id: uuid.UUID | None
+    document_name: str | None
+    on_letterhead: bool
+    signed_by: str | None
+    signer_title: str | None
+    letter_date: date | None
+    received_at: datetime
+    effective_on: date
+    status: LetterStatus
+    status_reason: str | None
+    rescinding_document_name: str | None
+    recorded_by: str | None
+
+
+class DocumentChoiceOut(BaseModel):
+    id: uuid.UUID
+    filename: str
+    received_at: datetime
+
+
+class BrokerChoiceOut(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
+class SanctionsMatchOut(BaseModel):
+    """A possible match from sanctions screening (depth contract DP6), on a synthetic list."""
+
+    id: uuid.UUID
+    screened_name: str
+    matched_name: str
+    country: str | None
+    program: str | None
+    listed_on: date | None
+    closeness: float
+    summary: str
+    synthetic: bool
+    screened_at: datetime
+    resolution: SanctionsResolution | None
+    resolution_label: str | None
+    reason: str | None
+    resolved_by: str | None
+    resolved_at: datetime | None
+
+
+class ScreeningOut(BaseModel):
+    """The last sanctions screening of the file, if any."""
+
+    screened_at: datetime
+    names: list[str]
+    synthetic: bool
+    connector: str
+
+
 class ClearanceOut(BaseModel):
     """A submission's clearance: its flags, the same insured's earlier submissions, and
-    when and by whom it was cleared."""
+    when and by whom it was cleared; how long it holds; its broker of record letters;
+    and its sanctions screening."""
 
     findings: list[FindingItemOut]
     earlier: list[EarlierSubmissionOut]
     cleared_at: datetime | None
     cleared_by: str | None
+    status: ClearanceStatusOut
+    letters: list[LetterOut]
+    # Documents a letter may be recorded from, and every document on the file (for a
+    # rescinding letter).
+    letter_documents: list[DocumentChoiceOut]
+    file_documents: list[DocumentChoiceOut]
+    # The brokers a letter may replace: those of the submissions this one clashes with.
+    brokers: list[BrokerChoiceOut]
+    screening: ScreeningOut | None
+    sanctions: list[SanctionsMatchOut]
 
 
-ClearanceTab = Literal["waiting", "not_qualifying", "resolved", "cleared_today"]
+ClearanceTab = Literal[
+    "waiting",
+    "not_qualifying",
+    "too_early",
+    "escalated",
+    "sanctions",
+    "resolved",
+    "cleared_today",
+]
 ClearanceSort = Literal["waiting", "insured", "received"]
 
 
@@ -88,6 +193,12 @@ class ClearanceRowOut(BaseModel):
     # asking may clear it anyway.
     missing: list[str] = []
     can_clear: bool = False
+    # For an escalated clearance: how it stands, and whether the person may revoke it.
+    status: ClearanceStatusOut | None = None
+    can_revoke: bool = False
+    # For a possible sanctions match: the match, and whether the person may decide it.
+    match: SanctionsMatchOut | None = None
+    can_decide: bool = False
 
 
 class ClearanceTabOut(BaseModel):
@@ -124,4 +235,54 @@ class RenewalIn(BaseModel):
 
 
 class ReasonIn(BaseModel):
+    reason: str = Field(min_length=1, max_length=4000)
+
+
+class SettingOut(BaseModel):
+    key: str
+    label: str
+    value: int
+    default: int
+    minimum: int
+    maximum: int
+
+
+class ClearanceSettingsOut(BaseModel):
+    settings: list[SettingOut]
+    changed_by: str | None
+    changed_at: datetime | None
+    can_edit: bool
+
+
+class ClearanceSettingsIn(BaseModel):
+    window_days: int | None = None
+    rescission_business_days: int | None = None
+    renewal_days: int | None = None
+    duplicate_days: int | None = None
+    expiry_days: int | None = None
+
+
+class LetterIn(BaseModel):
+    """A broker of record letter as the person confirms it from a document on the file."""
+
+    document_id: uuid.UUID
+    on_letterhead: bool
+    signed: bool
+    signed_by: str | None = Field(default=None, max_length=200)
+    signer_title: str | None = Field(default=None, max_length=200)
+    letter_date: date | None = None
+    # When it was received; the document's arrival when omitted.
+    received_on: date | None = None
+    lines: list[Line] = Field(min_length=1)
+    # The broker it replaces, if it names one.
+    from_broker_id: uuid.UUID | None = None
+
+
+class RescissionIn(BaseModel):
+    document_id: uuid.UUID
+    received_on: date
+
+
+class SanctionsDecisionIn(BaseModel):
+    resolution: SanctionsResolution
     reason: str = Field(min_length=1, max_length=4000)

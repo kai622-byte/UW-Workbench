@@ -1,6 +1,8 @@
 /**
  * The clearance queue: flags waiting on a person, each beside the submission it clashes
- * with and resolved in place with a reason; flags already resolved; and submissions
+ * with and resolved in place with a reason; submissions held as too early, until their
+ * window opens; escalated clearances, revoked or left by a person who may revoke them;
+ * possible sanctions matches, decided in place; flags already resolved; and submissions
  * cleared today. Sorting, searching and paging are the API's; the state is in the address.
  */
 
@@ -22,7 +24,7 @@ import { Marked } from "@/components/ui/marks";
 import { Unknown } from "@/components/ui/states";
 import { TabNav } from "@/components/ui/tab-nav";
 import { api, type ClearanceQuery, type ClearanceRow, type ClearanceTab } from "@/lib/api";
-import { formatDateTime, formatDuration, label, plural } from "@/lib/format";
+import { formatDate, formatDateTime, formatDuration, label, plural } from "@/lib/format";
 import { useUrlState } from "@/lib/url-state";
 import {
   Brief,
@@ -30,6 +32,7 @@ import {
   notResolvableWords,
   ResolveForm,
 } from "@/pages/submission/clearance";
+import { ReasonAction, SanctionsMatchView } from "@/pages/submission/clearance-depth";
 
 const helper = columnHelper<ClearanceRow>();
 const NO_ROWS: ClearanceRow[] = [];
@@ -101,6 +104,51 @@ function NotQualifyingWhy({ row }: { row: ClearanceRow }) {
   );
 }
 
+function useRefreshQueues() {
+  const queryClient = useQueryClient();
+  return () => {
+    void queryClient.invalidateQueries({ queryKey: ["clearance"] });
+    void queryClient.invalidateQueries({ queryKey: ["submission"] });
+    void queryClient.invalidateQueries({ queryKey: ["submissions"] });
+  };
+}
+
+function RevokeHere({ row }: { row: ClearanceRow }) {
+  const refresh = useRefreshQueues();
+  const st = row.status;
+  return (
+    <div className="max-w-md space-y-2">
+      <Marked kind="waiting">
+        Escalated by {st?.escalated_by ?? "unknown"}: {row.how}
+      </Marked>
+      {st?.cleared_until && (
+        <p className="text-xs text-muted-foreground">Cleared until {formatDate(st.cleared_until)}</p>
+      )}
+      {row.can_revoke ? (
+        <ReasonAction
+          name="Revoke the clearance"
+          button="Revoke the clearance"
+          placeholder="Why the clearance no longer holds"
+          act={(reason) => api.revokeClearance(row.submission.id, reason)}
+          onDone={refresh}
+        />
+      ) : (
+        <p className="text-xs text-faint">Waiting on a person who may revoke a clearance, or leave it.</p>
+      )}
+    </div>
+  );
+}
+
+function MatchHere({ row }: { row: ClearanceRow }) {
+  const refresh = useRefreshQueues();
+  if (!row.match) return <Unknown />;
+  return (
+    <div className="max-w-md">
+      <SanctionsMatchView submissionId={row.submission.id} match={row.match} canDecide={row.can_decide} onDone={refresh} />
+    </div>
+  );
+}
+
 const COLUMNS = {
   waiting: helper.columns([
     thisSubmission,
@@ -130,6 +178,61 @@ const COLUMNS = {
     helper.accessor((row) => row.submission.received_at, {
       id: "waiting",
       header: "Since received",
+      sortDescFirst: true,
+      cell: ({ getValue }) => (
+        <span className="whitespace-nowrap tabular-nums">{formatDuration(getValue())}</span>
+      ),
+    }),
+    received,
+  ]),
+  too_early: helper.columns([
+    thisSubmission,
+    helper.display({
+      id: "why",
+      header: "Held until",
+      cell: ({ row }) => (
+        <div className="max-w-md space-y-1">
+          <Marked kind="waiting">{row.original.item?.why}</Marked>
+        </div>
+      ),
+    }),
+    helper.accessor((row) => row.item?.raised_at ?? "", {
+      id: "waiting",
+      header: "Held",
+      sortDescFirst: true,
+      cell: ({ getValue }) => (
+        <span className="whitespace-nowrap tabular-nums">{formatDuration(getValue())}</span>
+      ),
+    }),
+    received,
+  ]),
+  escalated: helper.columns([
+    thisSubmission,
+    helper.display({
+      id: "why",
+      header: "Escalation",
+      cell: ({ row }) => <RevokeHere row={row.original} />,
+    }),
+    helper.accessor((row) => row.status?.escalated_at ?? "", {
+      id: "waiting",
+      header: "Escalated",
+      sortDescFirst: true,
+      cell: ({ getValue }) => (
+        <span className="whitespace-nowrap tabular-nums">{formatDuration(getValue())}</span>
+      ),
+    }),
+    received,
+  ]),
+  sanctions: helper.columns([
+    thisSubmission,
+    helper.display({
+      id: "why",
+      header: "Possible match",
+      cell: ({ row }) => <MatchHere row={row.original} />,
+    }),
+    helper.accessor((row) => row.match?.screened_at ?? "", {
+      id: "waiting",
+      header: "Screened",
       sortDescFirst: true,
       cell: ({ getValue }) => (
         <span className="whitespace-nowrap tabular-nums">{formatDuration(getValue())}</span>
@@ -188,11 +291,22 @@ const COLUMNS = {
 /** The header's count, in the tab's own words. */
 function countWords(tab: ClearanceTab, total: number): string {
   if (tab === "cleared_today") return `${total} cleared`;
-  const noun = tab === "not_qualifying" ? "submission" : "flag";
+  if (tab === "sanctions") return plural(total, "possible match", "possible matches");
+  const noun = tab === "not_qualifying" || tab === "too_early" || tab === "escalated" ? "submission" : "flag";
   return plural(total, noun);
 }
 
-const TABS: ClearanceTab[] = ["waiting", "not_qualifying", "resolved", "cleared_today"];
+const TABS: ClearanceTab[] = [
+  "waiting",
+  "not_qualifying",
+  "too_early",
+  "escalated",
+  "sanctions",
+  "resolved",
+  "cleared_today",
+];
+// Tabs whose count waits on a person.
+const WAITS = new Set<ClearanceTab>(["waiting", "escalated", "sanctions"]);
 
 export function ClearancePage() {
   const url = useUrlState();
@@ -277,7 +391,7 @@ export function ClearancePage() {
         className="mt-4"
         current={tab}
         onSelect={(key) => update({ tab: key === "waiting" ? "" : key, page: "" })}
-        items={(queue.data?.tabs ?? []).map((t) => ({ ...t, waiting: t.key === "waiting" }))}
+        items={(queue.data?.tabs ?? []).map((t) => ({ ...t, waiting: WAITS.has(t.key) }))}
       />
 
       <div className="mt-4 flex flex-wrap items-center gap-2">

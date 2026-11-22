@@ -3,11 +3,13 @@ from __future__ import annotations
 from collections import Counter
 from typing import Any
 
-from app.enums import OutcomeKind, OutcomeSource, Stage
+from app.enums import DocumentType, OutcomeKind, OutcomeSource, Stage
 from app.models import (
     ActivityEvent,
     Broker,
     Building,
+    Document,
+    DocumentPage,
     Fact,
     IngestionDelivery,
     Insured,
@@ -152,3 +154,37 @@ def test_the_closed_history_carries_its_outcomes(db: Session, dataset: Dataset) 
     assert Counter(o.kind for o in outcomes)[OutcomeKind.QUOTED] == quoted
     # No premium is invented: an outcome holds one only when it was reported.
     assert all(o.premium is None for o in outcomes)
+
+
+def test_the_broker_of_record_letters_are_on_their_files(db: Session, dataset: Dataset) -> None:
+    """Generator 0.6.1: each letter is stored on its submission as it was received, with
+    its words on the page, and none is recorded: that is a person's step."""
+    lettered = [s for s in dataset.submissions if s.letter]
+    assert len(lettered) == 3
+    for source in lettered:
+        assert source.letter is not None
+        documents = db.scalars(
+            select(Document).where(
+                Document.submission_id == source.id,
+                Document.type == DocumentType.BROKER_OF_RECORD_LETTER,
+            )
+        ).all()
+        assert len(documents) == 1
+        document = documents[0]
+        assert document.created_at == source.letter.received_at
+        assert document.classification == {
+            "by": "seed",
+            "reason": "a seeded broker of record letter",
+        }
+        page = db.scalars(
+            select(DocumentPage.text).where(DocumentPage.document_id == document.id)
+        ).one()
+        assert source.letter.signed_by in page
+        # Read, so clearance has run on it.
+        assert db.get_one(Submission, source.id).stage != Stage.RECEIVED
+    for source in dataset.submissions:
+        if source.planted in (
+            "second_wholesaler", "other_retailer", "sanctions_near_match",
+            "too_early", "clearance_lapse",
+        ):  # fmt: skip
+            assert db.get_one(Submission, source.id).stage != Stage.RECEIVED
