@@ -161,7 +161,7 @@ export function PremiumView({ bar, url }: { bar: PortfolioQuery; url: UrlState }
             <Section title={`Premium for a unit of ${p.per_unit.measure.toLowerCase()}`}>
               <p className="type-body">
                 {p.per_unit.per_unit === null ? (
-                  <span className="text-faint">Not known: no {words(p.per_unit.line).toLowerCase()} outcome has both its premium and the measure.</span>
+                  <span className="text-faint">Not known: no {words(p.per_unit.line).toLowerCase()} outcome has both its premium and the measure</span>
                 ) : (
                   <>
                     <span className="type-value tabular-nums">{perUnitWords(p.per_unit.per_unit)}</span> of premium as

@@ -172,7 +172,7 @@ export function OverTimeView({ bar, url }: { bar: PortfolioQuery; url: UrlState 
                 <TableBody>
                   {s.points.map((p) => (
                     <TableRow key={p.key}>
-                      <TableCell>{p.label}</TableCell>
+                      <TableCell className="whitespace-nowrap">{p.label}</TableCell>
                       {[p.submissions, p.triaged, p.attractive, p.indications.indicated, p.quoted, p.bound].map((c) => (
                         <TableCell key={c.key} className="text-right">
                           <CountLink bar={bar} queue={c.queue} count={c.count} label={`${c.label.toLowerCase()}, ${p.label}`} />
