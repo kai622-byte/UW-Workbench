@@ -206,6 +206,14 @@ describe("WorkQueuePage", () => {
     expect(first.queryByText("Priya Venkataraman")).not.toBeInTheDocument();
   });
 
+  it("shows a short code for every line, each named in full on hover", async () => {
+    renderQueue();
+    const name = await screen.findByText("Insured 2 LLC");
+    const lines = within(name.closest("tr")!).getByRole("list", { name: "Lines" });
+    expect(within(lines).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Prop", "GL"]);
+    expect(lines).toHaveAttribute("title", "Property, General liability");
+  });
+
   it("shows a hidden column again from the column chooser", async () => {
     const user = userEvent.setup();
     renderQueue();

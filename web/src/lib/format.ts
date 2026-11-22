@@ -119,6 +119,19 @@ export function label(value: string | null | undefined): string {
   return LABELS[value] ?? value.replaceAll("_", " ");
 }
 
+const LINE_CODES: Record<string, string> = {
+  general_liability: "GL",
+  commercial_auto: "CA",
+  excess: "XS",
+  property: "Prop",
+  workers_compensation: "WC",
+};
+
+/** A line of business as its short code ("GL"), for tight columns; the full label otherwise. */
+export function lineCode(line: string): string {
+  return LINE_CODES[line] ?? label(line);
+}
+
 /** A fact's value for display, by the type the API says it has. */
 export function formatValue(
   value: string | number | boolean | string[] | null,

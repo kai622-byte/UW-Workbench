@@ -320,7 +320,10 @@ export interface Summary {
 }
 
 export interface LossGridCell {
+  /** Claims reported. */
   count: number | null;
+  /** Of them, open or reopened; null when a claim's status is not stated. */
+  open: number | null;
   paid: string | null;
   reserved: string | null;
   incurred: string | null;

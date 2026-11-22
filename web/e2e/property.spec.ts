@@ -15,7 +15,7 @@ async function openInReview(page: Page, property: boolean) {
   await page.goto(everyonesQueue("tab=in_review"));
   const rows = page.getByRole("table", { name: /Work queue/ }).locator("tbody tr");
   await expect(rows.first()).toBeVisible();
-  // The Lines cell shows the first line and a count; its hover text names every line.
+  // The Lines cell shows each line's code; its hover text names every line in full.
   const lines = page.locator('[title*="Property"]');
   const wanted = property ? rows.filter({ has: lines }) : rows.filter({ hasNot: lines });
   await expect(wanted.first()).toBeVisible();

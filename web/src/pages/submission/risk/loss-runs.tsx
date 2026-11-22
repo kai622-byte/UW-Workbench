@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Search } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 
 import { ColumnChooser, DataTable, ExportButton, Pager, SavedViews, useDataTable } from "@/components/DataTable";
@@ -14,6 +14,7 @@ import { Failed, Loading } from "@/components/ui/states";
 import { api, type Claim, type ClaimSort, type LossGridCell, type Losses } from "@/lib/api";
 import { formatDate, formatMoney, label, plural } from "@/lib/format";
 import { useUrlState } from "@/lib/url-state";
+import { cn } from "@/lib/utils";
 
 import type { PanelProps } from "../shared";
 import { AddClaimForm, ClaimSourcePanel, CLAIMS_PAGE, claimColumns, NO_CLAIMS, SORTS } from "./claims";
@@ -21,29 +22,51 @@ import { Amount, ReasonForm } from "./pieces";
 
 // -- the loss grid ---------------------------------------------------------------------------
 
-/** One cell: "0", "2 · $48,000", "1 · unknown" or "no loss run". */
+/** Reported and open: "2 claims, 1 open"; the open count is "unknown" when a status is not stated. */
+function claimCounts(count: number, open: number | null): string {
+  return `${plural(count, "claim")}, ${open === null ? "open unknown" : `${open} open`}`;
+}
+
+/** Every cell has two lines: the incurred amount (or why there is none) over the claims. */
+function Stacked({ top, bottom, title, className }: {
+  top: ReactNode;
+  bottom: string;
+  title?: string;
+  className?: string;
+}) {
+  return (
+    <span className={cn("tabular-nums", className)} title={title}>
+      {top}
+      <span className="block type-meta whitespace-nowrap">{bottom}</span>
+    </span>
+  );
+}
+
+/**
+ * One cell: "$48,000" over "2 claims, 1 open"; "$0" over "0 claims, 0 open"; "unknown"
+ * over the claims when an amount is missing; "no loss run" over the claims listed.
+ */
 function GridCell({ cell }: { cell: LossGridCell | undefined }) {
   if (!cell) return <span className="text-faint">-</span>;
   if (cell.state === "no_loss_run") {
     return (
-      <span className="text-muted-foreground">
-        no loss run
-        {cell.count ? (
-          <span className="block text-xs text-faint">
-            {plural(cell.count, "claim")} listed
-          </span>
-        ) : null}
-      </span>
+      <Stacked
+        className="text-muted-foreground"
+        top="no loss run"
+        bottom={cell.count ? `${plural(cell.count, "claim")} listed` : "claims unknown"}
+      />
     );
   }
   if (cell.count === null) {
     return (
-      <span className="text-faint" title="A claim with no date of loss or no line may fall here">
-        unknown
-      </span>
+      <Stacked
+        className="text-faint"
+        title="A claim with no date of loss or no line may fall here"
+        top="unknown"
+        bottom="claims unknown"
+      />
     );
   }
-  if (cell.count === 0) return <span className="tabular-nums">0</span>;
   const title =
     cell.state === "unknown"
       ? `Paid ${cell.paid === null ? "unknown" : formatMoney(cell.paid)}, reserved ${
@@ -51,9 +74,11 @@ function GridCell({ cell }: { cell: LossGridCell | undefined }) {
         }: a claim has no amount`
       : `Paid ${formatMoney(cell.paid)}, reserved ${formatMoney(cell.reserved)}`;
   return (
-    <span className="tabular-nums" title={title}>
-      {cell.count} · <Amount value={cell.incurred} />
-    </span>
+    <Stacked
+      title={title}
+      top={<Amount value={cell.incurred} />}
+      bottom={claimCounts(cell.count, cell.open)}
+    />
   );
 }
 
@@ -71,7 +96,7 @@ function LossGridCard({ losses }: { losses: Losses }) {
       <CardHeader>
         <CardTitle>Loss history by line</CardTitle>
         <p className="type-meta">
-          5 policy years before {formatDate(losses.effective_date)} · claims and incurred · undeveloped, untrended
+          5 policy years before {formatDate(losses.effective_date)} · incurred, claims reported and open · undeveloped, untrended
         </p>
       </CardHeader>
       <div className="overflow-x-auto">

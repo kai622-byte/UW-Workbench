@@ -152,6 +152,29 @@ def test_the_loss_grid_says_zero_no_loss_run_and_unknown(db: Session) -> None:
     assert grid.totals["general_liability"].state == "no_loss_run"
 
 
+def test_the_loss_grid_counts_open_claims_and_an_unstated_status_is_unknown(
+    db: Session,
+) -> None:
+    submission = _in_review(db)
+    claims = _history(db, submission)
+    claims["B"].status = LossStatus.OPEN
+    claims["C"].status = LossStatus.REOPENED
+    db.flush()
+    grid = loss_grid(submission)
+    assert grid is not None
+    cells = grid.out.cells["general_liability"]
+    assert (cells["2023"].count, cells["2023"].open) == (1, 0)
+    assert (cells["2024"].count, cells["2024"].open) == (0, 0)
+    assert (cells["2025"].count, cells["2025"].open) == (2, 2)  # reopened counts as open
+    # A claim with no status: the open count is unknown, never zero.
+    claims["A"].status = None
+    db.flush()
+    grid = loss_grid(submission)
+    assert grid is not None
+    assert (grid.out.cells["general_liability"]["2023"].count,
+            grid.out.cells["general_liability"]["2023"].open) == (1, None)  # fmt: skip
+
+
 def test_an_excluded_claim_leaves_the_totals_and_the_calculated_values_and_stays_listed(
     client: TestClient, sign_in: SignIn, db: Session, person: Callable[[RoleKey], User]
 ) -> None:

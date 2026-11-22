@@ -38,6 +38,9 @@ test("the Loss runs topic shows the grid and the claims, and a claim is excluded
   await expect(region.getByText(/5 policy years before/)).toBeVisible();
   await expect(region.getByText(/undeveloped, untrended/)).toBeVisible();
   await expect(region.getByRole("columnheader", { name: "5 years" })).toBeVisible();
+  // Each year a claim fell in shows the claims reported and how many are open.
+  const grid = region.getByRole("table", { name: "Losses by line and policy year" });
+  await expect(grid.getByText(/\d+ claims?, (\d+ open|open unknown)/).first()).toBeVisible();
 
   const row = region
     .getByRole("table", { name: "Claims" })

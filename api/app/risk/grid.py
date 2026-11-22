@@ -15,7 +15,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Literal
 
-from app.enums import Line
+from app.enums import Line, LossStatus
 from app.models import Loss, Submission
 from app.rules.values import periods_cover  # the one test of coverage the rules use
 from app.schemas import LossGridCell, LossGridOut
@@ -68,17 +68,27 @@ def _sum(values: list[Decimal | None]) -> Decimal | None:
     return sum((v for v in values if v is not None), Decimal(0)).quantize(CENT)
 
 
+def open_count(claims: list[Loss]) -> int | None:
+    """The claims open or reopened; None when any claim's status is not stated."""
+    if any(c.status is None for c in claims):
+        return None
+    return sum(1 for c in claims if c.status in (LossStatus.OPEN, LossStatus.REOPENED))
+
+
 def cell(covered: bool, claims: list[Loss], uncertain: bool = False) -> LossGridCell:
     """One line in one policy year. `claims` are the counted claims that fall in it;
     `uncertain` when a claim with no date of loss or no line may fall in it too, so
     neither the count nor the amounts are known."""
     if covered and uncertain:
-        return LossGridCell(count=None, paid=None, reserved=None, incurred=None, state="unknown")
+        return LossGridCell(
+            count=None, open=None, paid=None, reserved=None, incurred=None, state="unknown"
+        )
     if not covered:
         # Claims may be listed for a year no loss run covers (a claim added by hand, a
         # loss run that does not state its periods): they are counted, never totalled.
         return LossGridCell(
             count=len(claims) or None,
+            open=open_count(claims) if claims else None,
             paid=None,
             reserved=None,
             incurred=None,
@@ -91,7 +101,12 @@ def cell(covered: bool, claims: list[Loss], uncertain: bool = False) -> LossGrid
         "known" if paid is not None and reserved is not None else "unknown"
     )
     return LossGridCell(
-        count=len(claims), paid=paid, reserved=reserved, incurred=incurred, state=state
+        count=len(claims),
+        open=open_count(claims),
+        paid=paid,
+        reserved=reserved,
+        incurred=incurred,
+        state=state,
     )
 
 

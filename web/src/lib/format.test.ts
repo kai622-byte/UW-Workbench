@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatDate, formatDuration, formatMoney, label, plural } from "@/lib/format";
+import { formatDate, formatDuration, formatMoney, label, lineCode, plural } from "@/lib/format";
 
 describe("formatDuration", () => {
   const now = new Date("2026-11-16T12:00:00Z");
@@ -33,6 +33,12 @@ describe("formatMoney and label", () => {
   it("labels known and unknown values", () => {
     expect(label("general_liability")).toBe("General liability");
     expect(label("something_new")).toBe("something new");
+    expect(lineCode("general_liability")).toBe("GL");
+    expect(lineCode("commercial_auto")).toBe("CA");
+    expect(lineCode("excess")).toBe("XS");
+    expect(lineCode("property")).toBe("Prop");
+    expect(lineCode("workers_compensation")).toBe("WC");
+    expect(lineCode("employers_liability")).toBe("employers liability");
   });
 });
 
