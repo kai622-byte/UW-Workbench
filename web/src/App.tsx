@@ -9,6 +9,7 @@ import { ApprovalsPage } from "@/pages/Approvals";
 import { BriefPage } from "@/pages/Brief";
 import { CuoPage } from "@/pages/cuo";
 import { EmailPage } from "@/pages/Email";
+import { FactorsPage } from "@/pages/Factors";
 import { FeedbackPage } from "@/pages/Feedback";
 import { IngestionPage } from "@/pages/Ingestion";
 import { IntakePage } from "@/pages/Intake";
@@ -46,6 +47,7 @@ export function App() {
         <Route path="/approvals" element={<Gate permission="config:approve"><ApprovalsPage /></Gate>} />
         <Route path="/portfolio/:view?" element={<Gate permission="portfolio:read"><PortfolioPage /></Gate>} />
         <Route path="/ingestion" element={<Gate permission="ingestion:manage"><IngestionPage /></Gate>} />
+        <Route path="/factors" element={<Gate permission="submission:read"><FactorsPage /></Gate>} />
         <Route path="*" element={<Navigate to={home} replace />} />
       </Route>
     </Routes>

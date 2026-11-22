@@ -99,7 +99,15 @@ beforeEach(() => {
           ? submission
           : url.pathname.endsWith("/clearance")
             ? { findings: [], earlier: [], cleared_at: null, cleared_by: null }
-            : url.pathname.endsWith("/renewal")
+            : url.pathname.endsWith("/waiting-on")
+              ? {
+                  current: {
+                    party: "broker", party_words: "the broker", thing: "Asked for loss runs",
+                    due_on: null, since: "2026-11-12T09:00:00Z", set_by: null, overdue: false,
+                  },
+                  parties: [],
+                } // prettier-ignore
+              : url.pathname.endsWith("/renewal")
               ? { is_renewal: true, renewal_of: null, comparison: null, largest: [], candidates: [] }
               : [];
       return new Response(JSON.stringify(body), { status: 200 });
@@ -124,7 +132,9 @@ describe("the submission file", () => {
   it("opens on the overview with the header and its cards", async () => {
     renderFile();
     expect(await screen.findByRole("heading", { name: "Larchmere Kitchen LLC" })).toBeInTheDocument();
-    expect(screen.getByText(/Waiting on the broker since/)).toHaveTextContent("Asked for loss runs");
+    // The header's line, and the overview's waiting card.
+    const waits = await screen.findAllByText(/Waiting on the broker for/);
+    expect(waits[0]).toHaveTextContent("Asked for loss runs");
     expect(screen.getByRole("region", { name: "Overview" })).toBeInTheDocument();
     expect(screen.getByText("1 thing to check across the documents")).toBeInTheDocument();
     // Property is not requested, so there is no insured-values card.

@@ -54,6 +54,10 @@ function sourceLink(submissionId: string, source: SummarySource): string {
       return `${file}?topic=workplace_safety`;
     case "missing":
       return `${file}?topic=findings`;
+    case "exposure": // m5d-risk
+      return `${file}?topic=liability_classes`;
+    case "flag": // m5d-risk: a flag a model spotted for the playbook
+      return `${file}?topic=triage`;
   }
 }
 
@@ -224,6 +228,12 @@ function SummaryCard({ submission: s, can }: PanelProps) {
                 A value it cites has changed since it was written ({formatDateTime(summary.stale_since)}).
                 {canWrite ? " Write it again to bring it up to date." : ""}
               </Notice>
+            )}
+            {sections.rewritten && (
+              // m5d-risk: written again by the scheduled work after a cited value changed; never silently.
+              <p className="text-xs text-faint">
+                Written again by the scheduled work: a value it cited changed ({formatDateTime(sections.rewritten.after)}).
+              </p>
             )}
             <WrittenByAI model={summary.model} writtenAt={summary.written_at}>
               <div className="measure">

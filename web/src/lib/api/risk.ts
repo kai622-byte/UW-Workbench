@@ -158,7 +158,7 @@ export interface SummarySentence {
 export type SummarySection = "exposure" | "financials" | "claims" | "flags";
 
 export interface SummarySource {
-  kind: "fact" | "score" | "rule" | "note" | "grid" | "claim" | "finding" | "missing";
+  kind: "fact" | "score" | "rule" | "note" | "grid" | "claim" | "finding" | "missing" | "exposure" | "flag";
   label: string;
   text: string;
   ref: Record<string, string | number | null>;
@@ -172,6 +172,8 @@ export interface SummarySections {
   sources: Record<string, SummarySource>;
   dropped: number;
   dropped_reasons: string[];
+  /** Set when the scheduled work wrote it again after a cited value changed (m5d-risk). */
+  rewritten?: { after: string; by: string };
 }
 
 export interface SummaryView {
@@ -180,6 +182,361 @@ export interface SummaryView {
   requested_by: string | null;
   my_feedback: Verdict | null;
   earlier: number;
+}
+
+// -- the Exposure and Named insureds topics, class tables, factors (m5d-risk) ----------------
+
+/** A sum that may be "at least": `value` only when every row has its amount. */
+export interface AmountSum {
+  value: string | null;
+  known: string | null;
+  unknown: number;
+  rows: number;
+}
+
+export interface Part {
+  key: string;
+  label: string;
+  amount: AmountSum;
+}
+
+/** A worked-out figure; `unit` is money, share (0 to 1), ratio or count. */
+export interface Figure {
+  key: string;
+  label: string;
+  value: string | null;
+  unit: "money" | "share" | "ratio" | "count";
+  why: string | null;
+}
+
+export interface RowSource {
+  kind: "document" | "delivery" | "person" | "provider" | "unknown";
+  label: string;
+  document_id: string | null;
+  page: number | null;
+  quote: string | null;
+}
+
+export type MeasureKind = "money" | "area" | "count" | "distance";
+
+export interface ClassInfo {
+  table: string | null;
+  in_table: boolean;
+  description: string | null;
+  measure: string | null;
+  unit_label: string | null;
+  group: string | null;
+  hazard_group: string | null;
+}
+
+export interface MeasureTotal {
+  measure: string;
+  kind: MeasureKind;
+  unit_label: string | null;
+  class_code: string | null;
+  total: AmountSum;
+  by_class: Part[];
+  by_state: Part[];
+  by_premises: Part[];
+  largest_class: Figure | null;
+}
+
+export interface Removable {
+  removed_at: string | null;
+  removed_reason: string | null;
+}
+
+export interface ExposureLineRow extends Removable {
+  id: string;
+  line: string;
+  class_code: string | null;
+  class_description: string | null;
+  state: string | null;
+  location_id: string | null;
+  premises: string | null;
+  measure: string;
+  kind: MeasureKind;
+  unit_label: string | null;
+  amount: string | null;
+  class_info: ClassInfo | null;
+  checks: string[];
+  source: RowSource;
+}
+
+export interface YearRow extends Removable {
+  id: string;
+  measure: string;
+  kind: MeasureKind;
+  period_start: string;
+  period_end: string;
+  amount: string;
+  stated_as: "estimated" | "audited" | "not_stated";
+  change: string | null;
+  source: RowSource;
+}
+
+export interface LineExposure {
+  line: string;
+  requested: boolean;
+  totals: MeasureTotal[];
+  figures: Figure[];
+  rows: ExposureLineRow[];
+  years: YearRow[];
+  classes: number;
+  classes_unknown: number;
+}
+
+export interface VehicleGroupRow extends Removable {
+  id: string;
+  label: string;
+  vehicle_type: string;
+  unit: string | null;
+  radius: string | null;
+  business_use: string | null;
+  garaging_state: string | null;
+  count: number;
+  total_value: string | null;
+  source: RowSource;
+}
+
+export interface VehicleRow extends Removable {
+  id: string;
+  vin: string;
+  model_year: number | null;
+  model_year_from: string | null;
+  age: number | null;
+  group_id: string | null;
+  checks: string[];
+  source: RowSource;
+}
+
+export interface VehiclesView {
+  power_units: AmountSum;
+  trailers: AmountSum;
+  stated: number | null;
+  listed: number;
+  without_age: number;
+  fleet: boolean | null;
+  oldest: number | null;
+  newest: number | null;
+  by_type: Part[];
+  by_radius: Part[];
+  by_use: Part[];
+  garaged: Part[];
+  by_age: Part[];
+  groups: VehicleGroupRow[];
+  vehicles: VehicleRow[];
+}
+
+export interface UnderlyingRow extends Removable {
+  id: string;
+  line: string;
+  description: string | null;
+  carrier: string | null;
+  period_start: string | null;
+  period_end: string | null;
+  limit_each: string | null;
+  limit_aggregate: string | null;
+  premium: string | null;
+  premium_source: RowSource | null;
+  source: RowSource;
+}
+
+export interface Tower {
+  limit: string | null;
+  attachment_point: string | null;
+  underlying: UnderlyingRow[];
+}
+
+export interface PropertyExposure {
+  premises: number;
+  insured_value: AmountSum;
+  by_premises: Part[];
+  largest_premises: Figure | null;
+  value_per_square_foot: Figure;
+}
+
+export interface GradeRow {
+  kind: "hazard" | "crime";
+  subject: string;
+  grades: { grade: string; premises: number; insured_value: AmountSum }[];
+}
+
+export interface ExposureView {
+  effective_date: string | null;
+  lines: LineExposure[];
+  vehicles: VehiclesView | null;
+  tower: Tower | null;
+  property: PropertyExposure | null;
+  property_years: YearRow[];
+  grades: GradeRow[];
+  grades_synthetic: boolean;
+  grades_fetched_at: string | null;
+  insured_totals: Record<string, string | number | null>;
+}
+
+export interface NamedInsuredNode extends Removable {
+  id: string;
+  name: string;
+  relation: string;
+  relation_words: string;
+  relation_note: string | null;
+  operations: string | null;
+  state: string | null;
+  tax_id: string | null;
+  under: string | null;
+  depth: number;
+  source: RowSource;
+  proposed: string[];
+}
+
+export interface NamedInsureds {
+  supplied: boolean;
+  schedule_arrived: boolean;
+  count: number;
+  first_named: string | null;
+  nodes: NamedInsuredNode[];
+}
+
+export interface ClassTableInfo {
+  id: string;
+  line: string;
+  name: string;
+  source: "own" | "licensed";
+  states: string[];
+  filename: string;
+  row_count: number;
+  is_current: boolean;
+  loaded_by: string | null;
+  loaded_at: string;
+}
+
+export interface ClassTables {
+  tables: ClassTableInfo[];
+  can_load: boolean;
+}
+
+export interface ClassTableDetail {
+  table: ClassTableInfo;
+  rows: { code: string; description: string; measure: string | null; unit_label: string | null; group: string | null; hazard_group: string | null }[];
+}
+
+export interface FactorLoadInfo {
+  id: string;
+  number: number;
+  filename: string;
+  note: string | null;
+  row_count: number;
+  is_current: boolean;
+  synthetic: boolean;
+  loaded_by: string | null;
+  loaded_at: string;
+}
+
+export interface FactorRowInfo {
+  line: string;
+  kind: "development" | "loss_trend" | "exposure_trend";
+  maturity_months: number | null;
+  measure: string | null;
+  factor: string | null;
+  annual_rate: string | null;
+}
+
+export interface Factors {
+  current: FactorLoadInfo | null;
+  rows: FactorRowInfo[];
+  loads: FactorLoadInfo[];
+  can_load: boolean;
+}
+
+export interface WaitingView {
+  current: {
+    party: string;
+    party_words: string;
+    thing: string | null;
+    due_on: string | null;
+    since: string;
+    set_by: string | null;
+    overdue: boolean;
+  } | null;
+  parties: { value: string; label: string }[];
+}
+
+export interface AskItemInfo {
+  id: string;
+  kind: string;
+  label: string;
+  field: string | null;
+  line: string | null;
+  asked_on: string | null;
+  received_on: string | null;
+  received_by: "email" | "delivery" | "person" | null;
+}
+
+export interface Ask {
+  missing: { kind: string; label: string; field: string | null; line: string | null; asked_on: string | null }[];
+  items: AskItemInfo[];
+}
+
+/** Text for a person to copy into their own mail. There is no sent time: nothing is sent. */
+export interface DraftInfo {
+  id: string;
+  template: string;
+  template_words: string;
+  body: string;
+  items: string[];
+  written_by: "code" | "model";
+  model: string | null;
+  prompt_version: string | null;
+  created_by: string | null;
+  created_at: string;
+  copied_at: string | null;
+}
+
+export interface Drafts {
+  drafts: DraftInfo[];
+  templates: { value: string; label: string }[];
+  model_configured: boolean;
+}
+
+export interface DevelopedCell {
+  year: number;
+  count: number | null;
+  incurred: string | null;
+  period_start: string | null;
+  period_end: string | null;
+  valuation_date: string | null;
+  age_months: number | null;
+  development_factor: string | null;
+  factor_months: number | null;
+  trend_rate: string | null;
+  trend_years: string | null;
+  trend_factor: string | null;
+  developed_trended: string | null;
+  exposure: {
+    measure: string;
+    kind: MeasureKind;
+    period_start: string;
+    period_end: string;
+    amount: string;
+    stated_as: string;
+    trend_rate: string | null;
+    trend_years: string | null;
+    trended: string;
+    as_reported: boolean;
+  } | null;
+  per_unit: string | null;
+  missing: string[];
+}
+
+export interface Developed {
+  load_number: number | null;
+  load_synthetic: boolean;
+  load_filename: string | null;
+  load_id: string | null;
+  effective_date: string | null;
+  years: number[];
+  lines: { line: string; measure: string | null; measures: string[]; scale: string | null; cells: DevelopedCell[] }[];
 }
 
 const base = (id: string) => `/submissions/${id}`;
@@ -191,10 +548,17 @@ export const riskApi = {
     post<Losses>(`${base(id)}/claims/${lossId}/exclude`, { excluded, reason }),
   addClaim: (id: string, claim: ClaimInput) => post<Losses>(`${base(id)}/claims`, claim),
   findings: (id: string) => request<Findings>(`${base(id)}/findings`),
-  markWaiting: (id: string, reason: string) =>
-    post<SubmissionDetail>(`${base(id)}/waiting`, { reason }),
-  markReplied: (id: string, note?: string) =>
-    post<SubmissionDetail>(`${base(id)}/replied`, { note: note || null }),
+  waitingOn: (id: string) => request<WaitingView>(`${base(id)}/waiting-on`),
+  setWaitingOn: (id: string, party: string, thing: string, dueOn: string | null) =>
+    post<SubmissionDetail>(`${base(id)}/waiting-on`, { party, thing, due_on: dueOn || null }),
+  clearWaitingOn: (id: string, note?: string) =>
+    post<SubmissionDetail>(`${base(id)}/waiting-on/clear`, { note: note || null }),
+  ask: (id: string) => request<Ask>(`${base(id)}/ask`),
+  askReceived: (id: string, itemId: string) => post<Ask>(`${base(id)}/ask/${itemId}/received`),
+  drafts: (id: string) => request<Drafts>(`${base(id)}/drafts`),
+  writeDraft: (id: string, template: string, options: { reason?: string; worded_by_model?: boolean } = {}) =>
+    post<Drafts>(`${base(id)}/drafts`, { template, ...options }),
+  copyDraft: (id: string, draftId: string) => post<Drafts>(`${base(id)}/drafts/${draftId}/copy`),
   workplaceSafety: (id: string) =>
     request<WorkplaceSafety>(`${base(id)}/outside/workplace-safety`),
   requestWorkplaceSafety: (id: string) =>
@@ -203,4 +567,28 @@ export const riskApi = {
     post<WorkplaceSafety>(`${base(id)}/outside/findings/${findingId}/hide`, { hidden, reason }),
   summary: (id: string) => request<SummaryView>(`${base(id)}/summary`),
   writeSummary: (id: string) => post<SummaryView>(`${base(id)}/summary`),
+  exposure: (id: string) => request<ExposureView>(`${base(id)}/exposure`),
+  developed: (id: string, measures: Record<string, string> = {}) =>
+    request<Developed>(
+      `${base(id)}/losses/developed${queryString({ measures: Object.entries(measures).map(([l, m]) => `${l}:${m}`).join(",") })}`,
+    ),
+  namedInsureds: (id: string) => request<NamedInsureds>(`${base(id)}/named-insureds`),
+  classTables: () => request<ClassTables>("/risk/class-tables"),
+  classTable: (tableId: string) => request<ClassTableDetail>(`/risk/class-tables/${tableId}`),
+  loadClassTable: (file: File, line: string, name: string, states: string, source: "own" | "licensed") => {
+    const body = new FormData();
+    body.append("file", file);
+    body.append("line", line);
+    body.append("name", name);
+    body.append("states", states);
+    body.append("source", source);
+    return request<ClassTableDetail>("/risk/class-tables", { method: "POST", body });
+  },
+  factors: () => request<Factors>("/risk/factors"),
+  loadFactors: (file: File, note: string) => {
+    const body = new FormData();
+    body.append("file", file);
+    body.append("note", note);
+    return request<Factors>("/risk/factors", { method: "POST", body });
+  },
 };

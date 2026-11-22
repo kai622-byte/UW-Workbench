@@ -30,6 +30,8 @@ JOBS: tuple[str, ...] = (
     "app.tick.brief:write_briefs",  # each person's brief for the day
     "app.triage.memo:refresh_stale",  # scores whose values changed, under their versions
     "app.triage.memo:weekly_job",  # the weekly replay and calibration memo (m5c-triage)
+    "app.risk.drafts:follow_up_job",  # follow-up drafts for asks past the follow-up days (m5d)
+    "app.risk.summary:rewrite_stale",  # summaries a changed value made stale, written again (m5d)
 )
 
 Job = Callable[[Session, Organisation, date], dict[str, Any]]

@@ -7,7 +7,7 @@ import { columnHelper } from "@/components/DataTable";
 import { DocumentView } from "@/components/DocumentView";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Notice, Working } from "@/components/ui/marks";
+import { AiMark, Notice, Working } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Loading, Unknown } from "@/components/ui/states";
 import { api, type Claim, type ClaimInput, type ClaimSort, type Losses, type SubmissionDetail } from "@/lib/api";
@@ -40,9 +40,9 @@ export function claimColumns(selected: string, onSelect: (id: string) => void, c
               </span>
             ) : (
               c.proposed.length > 0 && (
-                // Routine: every value read from a loss run starts proposed. Plain words, so
-                // the refer signal stays for what needs a person (Step 3b).
-                <span className="block text-xs whitespace-nowrap text-faint">{c.proposed.length} unconfirmed</span>
+                // What a reader read stands as the default, with the small AI mark (the
+                // owner, 21 November 2026).
+                <AiMark className="ml-1" title={`${c.proposed.length} of its values from AI, not yet confirmed by a person`} />
               )
             )}
             {canExclude && (

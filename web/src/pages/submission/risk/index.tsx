@@ -18,6 +18,7 @@ import { WorkplaceSafetyPanel } from "./workplace-safety";
 export const WAITING_CARD: OverviewCard = {
   key: "waiting",
   card: WaitingCard,
+  // Shown while the file waits on the broker; a wait on anyone shows in the header line.
   shows: (s) => s.waiting_on_broker_since !== null,
 };
 

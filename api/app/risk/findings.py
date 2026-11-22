@@ -182,6 +182,17 @@ def _missing_documents(db: Session, submission: Submission) -> list[MissingItemO
                     field=kind.value,
                 )
             )
+    # The list of named insureds, when none was supplied (m5d-risk; screens.md section 12).
+    from app.risk import named_insureds
+
+    if lines and not named_insureds.supplied(db, submission):
+        found.append(
+            MissingItemOut(
+                kind="document",
+                label="Schedule of named insureds, or the broker's list of them",
+                field=DocumentType.NAMED_INSURED_SCHEDULE.value,
+            )
+        )
     return found
 
 

@@ -1,20 +1,18 @@
 /** The Findings topic (what the rules found, notes, what is missing, documents not received) and waiting on the broker, with its overview card. */
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Marked, Notice, NoticeList, rowTint } from "@/components/ui/marks";
+import { Marked, NoticeList, rowTint } from "@/components/ui/marks";
 import { Failed, Loading } from "@/components/ui/states";
-import { api, type FiredRule, type SubmissionDetail } from "@/lib/api";
-import { formatDate } from "@/lib/format";
+import { type FiredRule } from "@/lib/api";
 import { TIER_MARK } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
 import type { PanelProps } from "../shared";
-import { loadFindings, ReasonForm } from "./pieces";
+import { loadFindings } from "./pieces";
+import { WaitingControl } from "./waiting";
 
 // -- findings --------------------------------------------------------------------------------
 
@@ -42,69 +40,6 @@ function RuleItem({ rule }: { rule: FiredRule }) {
   );
 }
 
-function WaitingControl({ submission: s, can, onChanged }: PanelProps) {
-  const [open, setOpen] = useState(false);
-  const queryClient = useQueryClient();
-  const done = (updated: SubmissionDetail) => {
-    setOpen(false);
-    void queryClient.invalidateQueries({ queryKey: ["findings", s.id] });
-    onChanged(updated);
-  };
-  const wait = useMutation({ mutationFn: (reason: string) => api.markWaiting(s.id, reason), onSuccess: done });
-  const replied = useMutation({ mutationFn: () => api.markReplied(s.id), onSuccess: done });
-  const error = wait.error ?? replied.error;
-  if (s.waiting_on_broker_since) {
-    return (
-      <div className="space-y-2">
-        <p className="flex flex-wrap items-center gap-3">
-          <Marked kind="waiting">
-            Asked the broker on {formatDate(s.waiting_on_broker_since)}
-            {s.waiting_reason ? `: ${s.waiting_reason}` : ""}
-          </Marked>
-          {can("mark_replied") && (
-            <Button variant="outline" size="sm" onClick={() => replied.mutate()} disabled={replied.isPending}>
-              Mark replied
-            </Button>
-          )}
-        </p>
-        <p className="text-xs text-faint">A follow-up email from the broker also clears this.</p>
-        {error && (
-          <Notice kind="failed" role="alert">
-            {error.message}
-          </Notice>
-        )}
-      </div>
-    );
-  }
-  if (!can("mark_waiting")) return null;
-  return (
-    <div className="space-y-2">
-      {open ? (
-        <ReasonForm
-          label="What was asked of the broker"
-          confirm="Mark as waiting"
-          placeholder="For example: loss runs for 2026"
-          pending={wait.isPending}
-          onSubmit={(reason) => wait.mutate(reason)}
-          onCancel={() => setOpen(false)}
-        />
-      ) : (
-        <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
-          Mark as waiting on the broker
-        </Button>
-      )}
-      <p className="text-xs text-faint">
-        Ask the broker in your own mail; the workbench sends nothing.
-      </p>
-      {error && (
-        <Notice kind="failed" role="alert">
-          {error.message}
-        </Notice>
-      )}
-    </div>
-  );
-}
-
 export function FindingsPanel(props: PanelProps) {
   const s = props.submission;
   const findings = useQuery({ queryKey: ["findings", s.id], queryFn: () => loadFindings(s.id) });
@@ -119,13 +54,10 @@ export function FindingsPanel(props: PanelProps) {
     <div className="space-y-4">
       <Card>
         <CardHeader>
-          <CardTitle>Waiting on the broker</CardTitle>
+          <CardTitle>Waiting on</CardTitle>
         </CardHeader>
         <CardContent>
           <WaitingControl {...props} />
-          {!props.can("mark_waiting") && !s.waiting_on_broker_since && (
-            <p className="text-muted-foreground">Not waiting on the broker.</p>
-          )}
         </CardContent>
       </Card>
       {/* The other cards packed into balanced columns: no holes under a short one. */}
@@ -261,7 +193,7 @@ export function WaitingCard(props: PanelProps) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Waiting on the broker</CardTitle>
+        <CardTitle>Waiting on</CardTitle>
       </CardHeader>
       <CardContent>
         <WaitingControl {...props} />

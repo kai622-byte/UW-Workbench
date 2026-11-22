@@ -180,6 +180,8 @@ MAPPED: dict[str, Mapping] = {
     "submission.waiting_on": _waiting(EventKind.WAITING_STARTED),
     "submission.waiting_ended": _waiting(EventKind.WAITING_ENDED),
     "summary.written": EventKind.SUMMARY_WRITTEN,
+    "draft.copied": EventKind.DRAFT_COPIED,  # m5d-risk
+    "ask.item_received": EventKind.ASK_ITEM_RECEIVED,  # m5d-risk
     "flag.spotted": EventKind.FLAG_SPOTTED,
     "flag.decided": EventKind.FLAG_DECIDED,
     "fact.confirmed": EventKind.VALUE_CONFIRMED,
@@ -193,6 +195,12 @@ MAPPED: dict[str, Mapping] = {
     "config.loaded": lambda entry: [Spec(EventKind.TABLE_LOADED, measures={"table": "rules"})],
     "profitability.loaded": lambda entry: [
         Spec(EventKind.TABLE_LOADED, measures={"table": "profitability"})
+    ],
+    "class_table.loaded": lambda entry: [  # m5d-risk
+        Spec(EventKind.TABLE_LOADED, measures={"table": "class"})
+    ],
+    "factors.loaded": lambda entry: [  # m5d-risk
+        Spec(EventKind.TABLE_LOADED, measures={"table": "factors"})
     ],
 }
 
@@ -252,6 +260,8 @@ NOT_EVENTS: frozenset[str] = frozenset(
         "playbook.read_failed",
         "portfolio.target_removed",
         "portfolio.target_set",
+        "draft.written",  # m5d-risk: a draft is text to copy; copying it is the event
+        "ask.item_not_needed",  # m5d-risk: no longer missing, with nothing received
         "record.added",
         "record.removed",  # DP12: a correction of the record itself
         "record.restored",

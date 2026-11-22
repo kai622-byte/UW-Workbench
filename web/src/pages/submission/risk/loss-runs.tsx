@@ -9,6 +9,7 @@ import { ColumnChooser, DataTable, ExportButton, Pager, SavedViews, useDataTable
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { TabNav } from "@/components/ui/tab-nav";
 import { Notice } from "@/components/ui/marks";
 import { Failed, Loading } from "@/components/ui/states";
 import { api, type Claim, type ClaimSort, type LossGridCell, type Losses } from "@/lib/api";
@@ -18,6 +19,7 @@ import { cn } from "@/lib/utils";
 
 import type { PanelProps } from "../shared";
 import { AddClaimForm, ClaimSourcePanel, CLAIMS_PAGE, claimColumns, NO_CLAIMS, SORTS } from "./claims";
+import { DevelopedCard } from "./developed";
 import { Amount, ReasonForm } from "./pieces";
 
 // -- the loss grid ---------------------------------------------------------------------------
@@ -180,6 +182,14 @@ export function LossRunsPanel({ submission: s, can, onChanged }: PanelProps) {
     timer.current = setTimeout(() => update({ q: value.trim(), page: "" }), 250);
   }
 
+  // The second view (m5d-risk): developed and trended, against the measures chosen.
+  const view = get("view") === "developed" ? "developed" : "reported";
+  const measures = Object.fromEntries(
+    get("against")
+      .split(",")
+      .filter((part) => part.includes(":"))
+      .map((part) => part.split(":", 2) as [string, string]),
+  );
   const selected = get("claim");
   const [excluding, setExcluding] = useState<Claim | null>(null);
   const [adding, setAdding] = useState(false);
@@ -248,7 +258,26 @@ export function LossRunsPanel({ submission: s, can, onChanged }: PanelProps) {
 
   return (
     <div className="space-y-4">
-      <LossGridCard losses={data} />
+      <TabNav
+        label="Loss runs view"
+        items={[
+          { key: "reported", label: "As reported: undeveloped, untrended" },
+          { key: "developed", label: "Developed and trended" },
+        ]}
+        current={view}
+        onSelect={(key) => update({ view: key === "reported" ? "" : key })}
+      />
+      {view === "developed" ? (
+        <DevelopedCard
+          submissionId={s.id}
+          measures={measures}
+          onMeasure={(line, measure) =>
+            update({ against: Object.entries({ ...measures, [line]: measure }).map(([l, m]) => `${l}:${m}`).join(",") })
+          }
+        />
+      ) : (
+        <LossGridCard losses={data} />
+      )}
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative w-full sm:w-64">

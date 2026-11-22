@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { Link, useParams } from "react-router";
 
 import { StageBadge } from "@/components/StageBadge";
-import { Marked, Notice, Tag, Working } from "@/components/ui/marks";
+import { Notice, Tag, Working } from "@/components/ui/marks";
 import { api, type SubmissionDetail } from "@/lib/api";
 import { formatDate, formatDuration, label, plural } from "@/lib/format";
 import { useOpenFile } from "@/lib/open-file";
@@ -19,6 +19,10 @@ import { FileTabs, TopicList, TopicSection, useFileTabs, useHeight, useLongPage,
 import { BackLink, byKey, type OverviewCard, type PanelProps, type Topic } from "./shared";
 import { PROPERTY_CARD, PROPERTY_TOPICS } from "./property";
 import { RISK_TOPICS, WAITING_CARD } from "./risk";
+import { WaitingLine } from "./risk/waiting";
+import { DRAFTS_TOPIC } from "./drafts";
+import { EXPOSURE_TOPIC } from "./exposure";
+import { NAMED_INSUREDS_TOPIC } from "./named-insureds";
 import { MetricRow } from "./metrics";
 import { ActivityPanel } from "./submission";
 import { SUMMARY_CARD } from "./summary";
@@ -58,6 +62,7 @@ Overview.queries = (id: string) => OVERVIEW_CARDS.flatMap((c) => c.card.queries?
 const TOPICS: Topic[] = byKey([
   { key: "overview", label: "Overview", content: Overview },
   { key: "insured", label: "Insured", content: InsuredTopic },
+  NAMED_INSUREDS_TOPIC, // m5d: every organisation under the first named insured
   { key: "coverages", label: "Coverages", content: CoveragesTopic },
   ...CLEARANCE_TOPICS, // m2a: insured with its other submissions, clearance, renewal
   TRIAGE_TOPIC, // m2c: the score explained, the decisions at triage
@@ -75,6 +80,8 @@ const TOPICS: Topic[] = byKey([
   },
   ...PROPERTY_TOPICS, // m2i: premises, insured values, construction, grades
   ...RISK_TOPICS, // m2d: loss runs, findings, workplace safety
+  EXPOSURE_TOPIC, // m5d: the Exposure topic, in the place of the display-only one above
+  DRAFTS_TOPIC, // m5d: what is missing, the prepared ask and drafts to copy
   ...HANDOFF_TOPICS, // m2e: endorsements and the hand-off, outcomes
   {
     key: "files",
@@ -218,12 +225,7 @@ export function SubmissionPage() {
             {assignment.controls(s, can)}
           </div>
         </div>
-        {s.waiting_on_broker_since && (
-          <Marked kind="waiting" className="text-muted-foreground">
-            Waiting on the broker since {formatDate(s.waiting_on_broker_since)}
-            {s.waiting_reason ? `: ${s.waiting_reason}` : ""}
-          </Marked>
-        )}
+        <WaitingLine submission={s} /> {/* m5d: who the file waits on, for what, by when */}
         {actionError && (
           <Notice kind="failed" role="alert">
             {actionError.message}

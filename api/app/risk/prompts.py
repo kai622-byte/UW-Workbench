@@ -6,15 +6,17 @@ from __future__ import annotations
 from typing import Any
 
 TASK = "submission-summary"
-PROMPT_VERSION = "summary-2"
+PROMPT_VERSION = "summary-3"
 
 SYSTEM = """\
 You write the opening summary of a commercial insurance submission for an underwriter.
 
 You are given the submission's sources, each with an identifier in square brackets:
-values read from the documents or given by a person, the results of the carrier's
-appetite rules, the loss history by line and policy year, the claims, findings from
-outside data, and a list of what is missing.
+values read from the documents or given by a person (among them each named insured and
+each exposure row), each line's total of each measure for the term asked for, the results
+of the carrier's appetite rules, flags a model spotted for the playbook (each saying
+whether a person has confirmed it), the loss history by line and policy year, the claims,
+findings from outside data, and a list of what is missing.
 
 Write:
 - "opening": two or three sentences. Who the insured is, what is requested (lines,
@@ -35,7 +37,9 @@ Rules you must follow:
   figure, and write no percentage the sources do not give. A count of claims may be the
   number of claims the sentence cites.
 - Claim numbers, class codes and other references are written exactly as in the source.
-- An amount marked unknown is unknown: never write it as zero.
+- An amount marked unknown is unknown: never write it as zero. Never add measures of
+  different kinds or lines together; each total stands on its own.
+- A spotted flag that is not yet confirmed is reported as not yet confirmed.
 - Do not recommend, decide, rate, price or suggest what the underwriter should do. The
   appetite rules' own words (Attractive, Caution, Adverse, Note, decline suggested) may
   be reported as what the rules found.

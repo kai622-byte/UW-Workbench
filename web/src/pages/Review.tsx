@@ -7,7 +7,7 @@ import { DocumentView } from "@/components/DocumentView";
 import { StageBadge } from "@/components/StageBadge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Marked, Notice, NoticeList, rowTint, Tag, Working } from "@/components/ui/marks";
+import { AiMark, Marked, MarkIcon, Notice, NoticeList, rowTint, Tag, Working } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
   api,
@@ -180,8 +180,8 @@ export function ReviewPage() {
         </div>
         <div className="text-xs text-muted-foreground lg:text-right">
           <p aria-label="Review progress">
-            {facts.data.counts.confirmed + facts.data.counts.overridden} of {all.length} values
-            reviewed · {facts.data.needs_attention} need attention
+            {all.length} values · {facts.data.needs_attention} need attention ·{" "}
+            {facts.data.counts.confirmed + facts.data.counts.overridden} confirmed by a person
           </p>
           {facts.data.confidence.length > 0 && (
             <ul aria-label="Extraction confidence" title={CONFIDENCE_HELP} className="mt-0.5">
@@ -454,14 +454,26 @@ function DocumentBar(props: {
   );
 }
 
+/**
+ * A value's state beside it. What a reader read stands as the default with the small AI
+ * mark (the owner, 21 November 2026), not a chip to confirm; only an exception takes a
+ * chip: a source not found, no source, a check. A person's word takes a small check.
+ */
 function StatusBadge({ fact }: { fact: Fact }) {
-  if (fact.status === "confirmed") return <Tag kind="done">Confirmed</Tag>;
-  if (fact.status === "overridden") return <Tag kind="done">Corrected</Tag>;
+  if (fact.status === "confirmed" || fact.status === "overridden") {
+    const words = fact.status === "confirmed" ? "Confirmed by a person" : "Corrected by a person";
+    return (
+      <span title={words} className="inline-flex shrink-0">
+        <MarkIcon kind="done" />
+        <span className="sr-only">{words}</span>
+      </span>
+    );
+  }
   if (fact.evidence === "not_found") return <Tag kind="failed">Source not found</Tag>;
   // An unevidenced value always carries the checks' flag saying so: name what it lacks.
   if (fact.evidence === "unevidenced") return <Tag kind="waiting">No source given</Tag>;
   if (fact.flags.length > 0) return <Tag kind="waiting">Check</Tag>;
-  return <Tag>Proposed</Tag>;
+  return <AiMark />;
 }
 
 function FactRow(props: {

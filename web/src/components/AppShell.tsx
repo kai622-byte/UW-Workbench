@@ -34,6 +34,7 @@ const NAVIGATION: {
   { to: "/cuo", label: <CuoNavLabel />, permission: "config:read" },
   { to: "/approvals", label: <ApprovalsNavLabel />, permission: "config:approve" },
   { to: "/ingestion", label: "Ingestion", permission: "ingestion:manage" },
+  { to: "/factors", label: "Factors", permission: "factors:load" }, // m5d: the pricing actuary's
   { to: "/feedback", label: "Feedback", permission: "feedback:read", unless: "config:read" },
   { to: "/suggestions", label: "Suggestions", permission: "suggestion:read", unless: "config:read" },
 ];
