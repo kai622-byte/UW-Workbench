@@ -35,6 +35,7 @@ const NAVIGATION: {
   { to: "/approvals", label: <ApprovalsNavLabel />, permission: "config:approve" },
   { to: "/ingestion", label: "Ingestion", permission: "ingestion:manage" },
   { to: "/factors", label: "Factors", permission: "factors:load" }, // m5d: the pricing actuary's
+  { to: "/outcome-imports", label: "Outcome imports", permission: "outcome:import" }, // m5e
   { to: "/feedback", label: "Feedback", permission: "feedback:read", unless: "config:read" },
   { to: "/suggestions", label: "Suggestions", permission: "suggestion:read", unless: "config:read" },
 ];

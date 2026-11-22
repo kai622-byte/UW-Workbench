@@ -52,7 +52,7 @@ export interface PremiumReported {
   kind: "quoted" | "bound" | "lost" | "withdrawn";
   premium: string;
   occurred_on: string;
-  source: "person" | "import" | "synthetic_history";
+  source: "person" | "import" | "synthetic_history" | "system_of_record";
   recorded_by: string | null;
 }
 

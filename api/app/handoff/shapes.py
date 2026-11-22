@@ -19,7 +19,11 @@ from app.handoff.schemas import (
     GridRow,
     HandedOff,
     HandoffOut,
+    ImportRowOut,
     LineEndorsements,
+    OutcomeImportOut,
+    OutcomeImportsOut,
+    QuoteSnapshotOut,
     RecommendedBy,
     SelectionView,
 )
@@ -29,10 +33,12 @@ from app.models import (
     Endorsement,
     EndorsementSelection,
     IndustryType,
+    OutcomeImport,
     Rule,
     RuleResult,
     Submission,
 )
+from app.people import names as people_names
 from app.people import user_summary
 from app.rules.catalogue import BY_KEY as CATALOGUE
 from app.rules.evaluate import current_evaluation
@@ -41,7 +47,7 @@ from app.rules.loader import current_version
 from app.rules.values import LINE_LABELS
 from app.rules.vocabulary import vocabulary
 from app.rules.wording import word_rule
-from app.schemas import EndorsementOut, EndorsementSelectionOut, OutcomeOut
+from app.schemas import EndorsementOut, EndorsementSelectionOut, LinePremiumOut, OutcomeOut
 
 LINES = list(Line)
 
@@ -68,11 +74,26 @@ def _missing_label(key: str) -> str:
     return found.label if found else key.replace("_", " ").capitalize()
 
 
-def _outcome_out(db: Session, outcome: Any, org: uuid.UUID) -> OutcomeOut:
-    """An outcome, naming the person who recorded it."""
+def _outcome_out(
+    db: Session, submission: Submission, outcome: Any, by_line: dict[Any, list[Any]]
+) -> OutcomeOut:
+    """An outcome, naming the person who recorded it, with its premiums by line as
+    reported and the count of lines that have none (unknown, never zero)."""
     out = OutcomeOut.model_validate(outcome)
-    out.recorded_by = user_summary(db, outcome.recorded_by_user_id, org)
+    out.recorded_by = user_summary(db, outcome.recorded_by_user_id, submission.organisation_id)
+    rows = by_line.get(outcome.id, [])
+    out.line_premiums = [LinePremiumOut.model_validate(r) for r in rows]
+    if outcome.kind in outcomes.WITH_LINE_PREMIUMS:
+        dropped = submission.dropped
+        lines = [line for line in submission.lines or [] if line not in dropped]
+        out.lines_unknown = len(set(lines) - {str(r.line) for r in rows})
     return out
+
+
+def outcomes_out(db: Session, submission: Submission) -> list[OutcomeOut]:
+    found = outcomes.of(db, submission)
+    by_line = outcomes.line_premiums_of(db, [o.id for o in found])
+    return [_outcome_out(db, submission, o, by_line) for o in found]
 
 
 def handoff_out(db: Session, submission: Submission) -> HandoffOut:
@@ -208,7 +229,90 @@ def handoff_out(db: Session, submission: Submission) -> HandoffOut:
         lines=lines,
         catalogue=[EndorsementOut.model_validate(e) for e in catalogue],
         handed_off=handed_off,
-        outcomes=[_outcome_out(db, o, org) for o in outcomes.of(db, submission)],
+        outcomes=outcomes_out(db, submission),
+        quote_snapshot=_snapshot_out(db, submission),
+    )
+
+
+def _snapshot_out(db: Session, submission: Submission) -> QuoteSnapshotOut | None:
+    from app.handoff import snapshot
+
+    found = snapshot.of(db, submission)
+    if found is None:
+        return None
+    return QuoteSnapshotOut(
+        taken_at=found.taken_at, reconstructed=found.reconstructed, known=found.known or {}
+    )
+
+
+# -- the outcome import ---------------------------------------------------------------------
+
+# The rows that wait, a page at a time; the latest settled rows; the latest imports.
+IMPORT_PAGE = 50
+SETTLED_SHOWN = 20
+IMPORTS_SHOWN = 20
+
+
+def import_out(db: Session, outcome_import: OutcomeImport, offset: int = 0) -> OutcomeImportOut:
+    """An outcome import, with one page of the rows that wait for a person (from
+    `offset`) and the latest rows a person settled: never every row of a large file."""
+    from app.handoff import imports
+
+    org = outcome_import.organisation_id
+    entries = list(outcome_import.unmatched or [])
+    waiting = [e for e in entries if e["state"] == imports.WAITING]
+    settled = [e for e in entries if e["state"] != imports.WAITING]
+    offset = max(0, min(offset, max(len(waiting) - 1, 0)))
+    shown = waiting[offset : offset + IMPORT_PAGE] + settled[-SETTLED_SHOWN:]
+    people = people_names(
+        db,
+        [
+            outcome_import.loaded_by_user_id,
+            *(uuid.UUID(e["settled_by_user_id"]) for e in shown if e.get("settled_by_user_id")),
+        ],
+        org,
+    )
+    return OutcomeImportOut(
+        id=outcome_import.id,
+        filename=outcome_import.filename,
+        loaded_by=people.get(outcome_import.loaded_by_user_id)
+        if outcome_import.loaded_by_user_id
+        else None,
+        loaded_at=outcome_import.created_at,
+        status=str(outcome_import.status),
+        row_count=outcome_import.row_count,
+        matched=outcome_import.matched or 0,
+        waiting=len(waiting),
+        settled=len(settled),
+        offset=offset,
+        page_size=IMPORT_PAGE,
+        rows=[
+            ImportRowOut(
+                line=e["line"],
+                row=e.get("row", {}),
+                problem=e["problem"],
+                reason=e.get("reason", ""),
+                candidates=e.get("candidates", []),
+                state=e["state"],
+                reference=e.get("reference"),
+                dismiss_reason=e.get("dismiss_reason"),
+                settled_by=people.get(uuid.UUID(e["settled_by_user_id"]))
+                if e.get("settled_by_user_id")
+                else None,
+                settled_at=e.get("settled_at"),
+            )
+            for e in shown
+        ],
+    )
+
+
+def imports_out(db: Session, organisation_id: uuid.UUID) -> OutcomeImportsOut:
+    """The latest imports, newest first, each with its first page of waiting rows."""
+    from app.handoff import imports
+
+    return OutcomeImportsOut(
+        imports=[import_out(db, i) for i in imports.imports_of(db, organisation_id, IMPORTS_SHOWN)],
+        columns=list(imports.COLUMNS),
     )
 
 

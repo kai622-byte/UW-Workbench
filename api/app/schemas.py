@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Any, Literal
 
@@ -1078,19 +1078,36 @@ class EndorsementChangeIn(BaseModel):
 class OutcomeIn(BaseModel):
     kind: OutcomeKind
     occurred_on: date
-    # Exactly as the existing system reported it, if the person has it.
+    # The time of day, if the person has it (DP3).
+    occurred_at: time | None = None
+    # Exactly as the existing system reported it, if the person has it; for "indicated",
+    # the figure typed from the rating system (DP2).
     premium: Decimal | None = Field(default=None, ge=0)
+    # A premium for each line, as reported, with a quoted or bound outcome (D2).
+    line_premiums: dict[Line, Decimal] = Field(default_factory=dict)
     note: str | None = Field(default=None, max_length=4000)
+
+
+class LinePremiumOut(Out):
+    line: Line
+    premium: Decimal
+    source: OutcomeSource
+    reported_on: date | None
 
 
 class OutcomeOut(Out):
     id: uuid.UUID
     kind: OutcomeKind
     occurred_on: date
+    occurred_at: time | None = None
     premium: Decimal | None
     source: OutcomeSource
     recorded_by: UserSummary | None = None
     note: str | None
+    import_id: uuid.UUID | None = None
+    # As reported, never summed or split; the lines with none are counted, not zero.
+    line_premiums: list[LinePremiumOut] = []
+    lines_unknown: int = 0
 
 
 # outside data and the summary

@@ -22,7 +22,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.enums import ActorType, EventActor, EventKind, Stage
+from app.enums import ActorType, EventActor, EventKind, OutcomeSource, Stage
 from app.models import ActivityEvent, Event
 
 
@@ -89,6 +89,7 @@ def _stage_changed(entry: ActivityEvent) -> list[Spec]:
 
 
 _OUTCOME_KINDS = {
+    "indicated": EventKind.INDICATED,  # m5e-handoff: it leaves the submission open
     "quoted": EventKind.QUOTED,
     "bound": EventKind.BOUND,
     "lost": EventKind.LOST,
@@ -102,12 +103,17 @@ def _outcome(entry: ActivityEvent) -> list[Spec]:
     if kind is None:
         return []
     ending = Stage(kind.value) if kind in ENDING_KINDS else None
+    when = _noon(entry.details.get("occurred_on"))
+    if entry.details.get("occurred_moment"):  # its time, where given (DP3; m5e-handoff)
+        when = datetime.fromisoformat(entry.details["occurred_moment"])
+    imported = entry.details.get("source") not in (None, OutcomeSource.PERSON.value)  # m5e
     return [
         Spec(
             kind,
-            occurred_at=_noon(entry.details.get("occurred_on")),
+            occurred_at=when,
             stage_from=Stage.READY_FOR_RATING if ending else None,
             stage_to=ending,
+            actor=EventActor.IMPORT if imported else None,
         )
     ]
 
@@ -258,6 +264,11 @@ NOT_EVENTS: frozenset[str] = frozenset(
         "handoff.endorsement_added",
         "handoff.endorsement_removed",
         "handoff.handed_off",  # the stage change to ready for rating is `completed`
+        "outcome.line_premium_reported",  # m5e-handoff: a figure, not a milestone
+        "outcome.line_premium_replaced",  # m5e-handoff
+        "outcome_import.loaded",  # m5e-handoff: each outcome it lands is its own event
+        "outcome_import.row_settled",  # m5e-handoff
+        "outcome_import.row_dismissed",  # m5e-handoff
         "handoff.recommended",
         "handoff.waiting",
         "ingestion.key_issued",

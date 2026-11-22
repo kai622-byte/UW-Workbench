@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -48,6 +49,12 @@ class HandedOff(BaseModel):
     endorsements: dict[str, list[str]]
 
 
+class QuoteSnapshotOut(BaseModel):
+    taken_at: datetime
+    reconstructed: bool
+    known: dict[str, Any]
+
+
 class HandoffOut(BaseModel):
     """The Endorsements and hand-off topic and the Outcomes topic of one submission."""
 
@@ -62,6 +69,8 @@ class HandoffOut(BaseModel):
     catalogue: list[EndorsementOut]
     handed_off: HandedOff | None
     outcomes: list[OutcomeOut]
+    # What was known when the quote was recorded (DP14), if one is.
+    quote_snapshot: QuoteSnapshotOut | None = None
 
 
 class ChangeWords(BaseModel):
@@ -110,3 +119,58 @@ class EndorsementGridOut(BaseModel):
     # counted so nothing is hidden.
     other_rules: int
     catalogue: list[EndorsementOut]
+
+
+# -- the outcome import (DP8) ---------------------------------------------------------------
+
+
+class ImportRowOut(BaseModel):
+    """A row of an outcome import that waited for a person, and what became of it."""
+
+    line: int
+    row: dict[str, str]
+    problem: str  # unmatched, ambiguous, refused
+    reason: str
+    candidates: list[dict[str, Any]]
+    state: str  # waiting, landed, dismissed
+    reference: str | None = None
+    dismiss_reason: str | None = None
+    settled_by: str | None = None
+    settled_at: datetime | None = None
+
+
+class OutcomeImportOut(BaseModel):
+    id: uuid.UUID
+    filename: str
+    loaded_by: str | None
+    loaded_at: datetime
+    status: str
+    row_count: int
+    matched: int
+    waiting: int
+    settled: int
+    # One page of the rows that wait (from `offset`), then the latest settled ones.
+    offset: int
+    page_size: int
+    rows: list[ImportRowOut]
+
+
+class OutcomeImportsOut(BaseModel):
+    imports: list[OutcomeImportOut]
+    columns: list[str]
+
+
+class ImportLoadedOut(BaseModel):
+    outcome_import: OutcomeImportOut
+    already_loaded: bool
+    landed: int
+    held: int
+    replaced: int
+
+
+class SettleIn(BaseModel):
+    reference: str = Field(min_length=1, max_length=60)
+
+
+class DismissIn(BaseModel):
+    reason: str = Field(min_length=1, max_length=2000)

@@ -268,13 +268,21 @@ export interface EndorsementSelection {
 
 export interface Outcome {
   id: string;
-  kind: "quoted" | "bound" | "lost" | "withdrawn";
+  /** "indicated" holds the figure typed from the rating system (depth contract DP2). */
+  kind: "indicated" | "quoted" | "bound" | "lost" | "withdrawn";
   occurred_on: string;
+  /** The time of day, where the source gave one (DP3). */
+  occurred_at: string | null;
   /** Exactly as the existing system reported it, if the person had it. */
   premium: string | null;
-  source: "person" | "import" | "synthetic_history";
+  source: "person" | "import" | "synthetic_history" | "system_of_record";
   recorded_by: UserSummary | null;
   note: string | null;
+  import_id: string | null;
+  /** Each line's premium as reported (D2): never summed into `premium`, nor split from it. */
+  line_premiums: { line: string; premium: string; source: Outcome["source"]; reported_on: string | null }[];
+  /** Lines of a quoted or bound outcome with no premium reported: unknown, not zero. */
+  lines_unknown: number;
 }
 
 export interface OutsideFinding {

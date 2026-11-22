@@ -1,5 +1,6 @@
 """Who may do what: the hand-off, its endorsements and outcomes, the endorsement
-catalogue and the endorsement rules grid (`m2e-handoff`)."""
+catalogue and the endorsement rules grid (`m2e-handoff`), and the outcome import
+(`m5e-handoff`)."""
 
 from app.auth.permissions import Permission as P
 from app.enums import RoleKey as R
@@ -15,7 +16,9 @@ CONFIG_READERS = {
     R.CONFIGURATION_OWNER,
     R.CONFIGURATION_APPROVER,
 }
+IMPORTERS = {R.UNDERWRITING_MANAGER, R.CONFIGURATION_OWNER}
 SUBMISSION = "/api/submissions/{submission_id}"
+IMPORT = "/api/outcome-imports/{import_id}"
 
 # method, path, permission (or "public", "signed in"), roles, (action, needs a person)
 ROWS = [
@@ -32,4 +35,9 @@ ROWS = [
     ("POST", f"{SUBMISSION}/outcomes", P.OUTCOME_RECORD, RECORD, ("record_outcome", True)),
     ("GET", "/api/handoff/endorsements", READ, EVERYONE),
     ("GET", "/api/handoff/endorsement-rules", P.CONFIG_READ, CONFIG_READERS),
+    ("GET", "/api/outcome-imports", P.OUTCOME_IMPORT, IMPORTERS),
+    ("POST", "/api/outcome-imports", P.OUTCOME_IMPORT, IMPORTERS),
+    ("GET", IMPORT, P.OUTCOME_IMPORT, IMPORTERS),
+    ("POST", f"{IMPORT}/rows/{{line}}/settle", P.OUTCOME_IMPORT, IMPORTERS),
+    ("POST", f"{IMPORT}/rows/{{line}}/dismiss", P.OUTCOME_IMPORT, IMPORTERS),
 ]

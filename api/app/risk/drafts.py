@@ -22,6 +22,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import select
@@ -42,6 +43,7 @@ TEMPLATES = (
     DraftTemplate.MISSING_NAMED_INSUREDS,
     DraftTemplate.FOLLOW_UP,
     DraftTemplate.DECLINE,
+    DraftTemplate.INDICATION,  # m5e-handoff: written by `app.handoff.indication`
 )
 TEMPLATE_WORDS = {
     DraftTemplate.MISSING_INFORMATION: "Missing information",
@@ -49,6 +51,7 @@ TEMPLATE_WORDS = {
     DraftTemplate.MISSING_NAMED_INSUREDS: "Missing list of named insureds",
     DraftTemplate.FOLLOW_UP: "Follow-up",
     DraftTemplate.DECLINE: "Decline",
+    DraftTemplate.INDICATION: "Indication",
 }
 _LOSS_RUN_KINDS = (AskItemKind.LOSS_RUN_YEAR, AskItemKind.LOSS_RUN_BY_LINE)
 OPEN_STAGES = (
@@ -261,6 +264,7 @@ def write(
     reason: str | None = None,
     worded_by_model: bool = False,
     client: llm.ModelClient | None = None,
+    figure: Decimal | None = None,
 ) -> Draft:
     """Write a draft from a template, writing the ask items it names. Raises `Refused`
     when there is nothing to ask, or a decline has no reason; `llm.ModelUnavailable` or
@@ -268,6 +272,12 @@ def write(
     template = DraftTemplate(template)
     if template not in TEMPLATES:
         raise Refused("That template is not written here")
+    if template == DraftTemplate.INDICATION:  # m5e-handoff's: a person's, with the figure
+        from app.handoff import indication
+
+        if user is None:
+            raise Refused("An indication is drafted by a person")
+        return indication.write(db, submission, user, figure)
     # One writer at a time per submission, so two drafts at once ask for nothing twice.
     db.execute(select(Submission.id).where(Submission.id == submission.id).with_for_update())
     # What arrived since without a changed value (a document that repeats what is held)

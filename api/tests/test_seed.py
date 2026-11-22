@@ -93,7 +93,16 @@ def test_the_open_book_stops_at_extracted(db: Session, dataset: Dataset) -> None
         Stage.LOST,
         Stage.WITHDRAWN,
     }
-    # Unassigned, unless triage's assignment rules assigned it (m5c-triage, DP7).
+    # Unassigned, unless triage's assignment rules assigned it (m5c-triage, DP7), or the
+    # manager assigned it to the underwriter who hands it off (m5e-handoff's seed step).
+    by_person = set(
+        db.scalars(
+            select(ActivityEvent.submission_id).where(
+                ActivityEvent.action == "submission.assigned",
+                ActivityEvent.actor_user_id.is_not(None),
+            )
+        )
+    )
     by_rule = set(
         db.scalars(
             select(ActivityEvent.submission_id).where(
@@ -103,7 +112,9 @@ def test_the_open_book_stops_at_extracted(db: Session, dataset: Dataset) -> None
         )
     )
     assert by_rule, "the assignment rules assigned some of the triaged book"
-    assert all(s.assigned_underwriter_id is None or s.id in by_rule for s in rows)
+    assert all(s.assigned_underwriter_id is None or s.id in by_rule | by_person for s in rows)
+    handed_off = [s for s in rows if s.stage in (Stage.READY_FOR_RATING, Stage.BOUND, Stage.LOST)]
+    assert handed_off and all(s.assigned_underwriter_id is not None for s in handed_off)
     for s in rows:
         assert s.received_at <= s.stage_entered_at
         if s.stage in (Stage.RECEIVED, Stage.EXTRACTED):  # later stages: when the seed ran
@@ -152,8 +163,14 @@ def test_the_closed_history_carries_its_outcomes(db: Session, dataset: Dataset) 
     assert {o.source for o in outcomes} == {OutcomeSource.SYNTHETIC_HISTORY}
     quoted = sum(1 for h in dataset.history if h.quoted_on)
     assert Counter(o.kind for o in outcomes)[OutcomeKind.QUOTED] == quoted
-    # No premium is invented: an outcome holds one only when it was reported.
-    assert all(o.premium is None for o in outcomes)
+    # No premium is invented: an outcome holds one only as the import reported it
+    # (m5e-handoff: the history's outcomes arrive through the outcome import).
+    reported = {
+        (row.reference, row.kind, row.occurred_on): row.premium for row in dataset.outcome_import
+    }
+    by_id = {s.id: s.reference for s in db.scalars(select(Submission))}
+    for o in outcomes:
+        assert o.premium == reported[(by_id[o.submission_id], o.kind.value, o.occurred_on)]
 
 
 def test_the_broker_of_record_letters_are_on_their_files(db: Session, dataset: Dataset) -> None:

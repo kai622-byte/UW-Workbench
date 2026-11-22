@@ -20,6 +20,7 @@ The portfolio's period takes last month and last quarter. Targets shows each tar
 - **Periods and time** (`docs/screens.md` section 12): last month, last quarter; views by month and by quarter; every date through `app.clock`.
 - **Targets against the year gone**: "expected by today" for each target, in counts.
 - **Over time**: the four series by effective date, narrowed to one underwriter by the roles that read the portfolio; the same filters as every other view.
+- **Indications, a metric of their own** (the owner, 22 November 2026): the count of submissions indicated (a recorded outcome of the kind `indicated`, `m5e-handoff`) beside the quotes, and the ratios between them: indicated to quoted (the share of indications that became a quote), indicated to bound, and quoted per indication. In "Over time", in the Producers view by broker, office and producer, and on the Operations page beside the quote and bind ratios, each opening its submissions in the queue. An indication is never counted as a quote: the quote rate, the bind rate and the hit ratio stay on quoted outcomes, and a submission lost after an indication with no quote is not a quote. These are reporting figures only: no rule, score, weight or likelihood reads them, and the indicated figure itself appears in none of them.
 - **Offices**: the Producers view by broker, office and producer; the office as a filter and a queue filter (the queue's column is `m5c-triage`'s).
 - **Exposure views** (research 6.10's table): by state per line; general liability by measure; class and industry mix by exposure and the classes that carry most of it; fleet make-up; insured value by state, county and postcode, by construction, occupancy, protection, year built and hazard grade; payroll by class and hazard group; exposure over time; the change in each measure on renewals. All from the totals function of `m5d-risk` and the grades function of `m5i-property`; this lane works out no exposure figure of its own. Money measures and counts are charted apart.
 - **Size bands** (E14): cut points suggested by code from the spread of the measure in the view (equal shares of the risks, rounded, five bands unless the view is small), movable by the person, kept in the view's address, and a view on suggested bands says so.
@@ -52,6 +53,7 @@ Uses, does not change: `app/events.py` and the `event` table (read only), `app/r
 
 - Its access rows; a view by named underwriter is refused to roles without the portfolio.
 - "Expected by today" on a known date; a period of last quarter across a year's end.
+- Indications: a submission indicated then quoted then bound counts once in each of indicated, quoted and bound; one lost after an indication with no quote counts as indicated and not as quoted; the ratios say how many submissions they rest on.
 - Every count on every view equals the number of submissions it opens.
 - No view adds unlike measures (a test over each exposure route's answer); every cut carries its "unknown".
 - Suggested bands are the same for the same view, and a saved view keeps its bands.

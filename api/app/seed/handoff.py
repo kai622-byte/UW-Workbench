@@ -4,11 +4,16 @@ section 3).
 1. The CUO loads the endorsement rules file derived from the owner's grid, confirms its
    rules and submits it; the head of the profit centre approves it.
 2. Every submission in review gets its recommendations, as the stage listener would.
-3. An underwriter hands off some of them, adjusting one first with a reason, and
-   records outcomes on a few: quoted, bound with the premium as reported, lost, and
-   withdrawn. The rest stay in review for a person to work.
+3. The manager assigns some of them to an underwriter, who hands them off (a file is
+   decided on only by its underwriter: depth contract section 11), adjusting one first
+   with a reason, and
+   records outcomes on a few: quoted (with a premium for one of its lines, as reported),
+   bound with the premium as reported, lost, and withdrawn. The second handed off has no
+   outcome, ready for a person to draft and record its indication. The rest stay in
+   review for a person to work.
 
-Nothing is written by hand: each record comes from the code a person's action runs. The
+Nothing is written by hand: each record comes from the code a person's action runs, after
+the same check of what the person may do on that file. The
 premiums are synthetic stand-ins for what a rating system would report.
 """
 
@@ -20,7 +25,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from uw_synth.inputs import ENDORSEMENT_RULES
 
-from app import approval
+from app import approval, workflow
 from app.clearance.holds import hand_off_held
 from app.enums import (
     ConfigKind,
@@ -34,24 +39,37 @@ from app.enums import (
 )
 from app.handoff import endorsements
 from app.models import Submission, User
+from app.routers.submissions import assign as assign_route
 from app.rules import versions
 from app.rules.loader import load_rules_file
+from app.schemas import AssignRequest
 from app.seed.context import SeedContext
 from app.workflow import handoff as actions
+from app.workflow.core import Action
 
 # The first submissions in review stay there for a person to work (and for the risk
-# step's summaries); so does the one waiting on the broker. Up to this many of the rest
-# are handed off, keeping the last of them in review too.
+# step's summaries); so do the one waiting on the broker and the one whose loss run holds
+# the playbook's planted claim (m5h-playbook). One of the rest is handed off for each
+# outcome below, keeping the last of them in review too.
 STAY_IN_REVIEW = 2
-HAND_OFF_AT_MOST = 5
+# The note on the one handed off with no outcome, which a person indicates (m5e-handoff).
+READY_TO_INDICATE = "Ready for its indication"
 # Outcomes recorded on the first handed-off submissions, in this order.
-OUTCOMES: tuple[tuple[OutcomeKind, Decimal | None], ...] = (
+# None: no outcome, the one ready for its indication.
+OUTCOMES: tuple[tuple[OutcomeKind, Decimal | None] | None, ...] = (
     (OutcomeKind.QUOTED, Decimal("18450.00")),
-    (OutcomeKind.QUOTED, None),
+    None,
     (OutcomeKind.BOUND, Decimal("42375.50")),
     (OutcomeKind.LOST, None),
     (OutcomeKind.WITHDRAWN, None),
 )
+
+
+def _allowed(submission: Submission, user: User, action: Action) -> None:
+    """The check a person's click goes through: the seed may not do what they could not."""
+    reason = workflow.ensure_allowed(submission, user, action)
+    if reason is not None:
+        raise RuntimeError(f"{submission.reference}: {action.name} refused: {reason}")
 
 
 def _adjust_one(context: SeedContext, submission: Submission, underwriter: User) -> None:
@@ -116,24 +134,57 @@ def run(context: SeedContext) -> None:
         endorsements.recommend(db, submission, trigger=EvaluationTrigger.REVIEW_STARTED)
     db.flush()
 
-    candidates = [s for s in in_review[STAY_IN_REVIEW:] if s.waiting_on_broker_since is None]
-    # m5a: a sanctions match (or a lapse) holds the hand-off; the rest are picked as before.
-    handed = [s for s in candidates[:-1][:HAND_OFF_AT_MOST] if not hand_off_held(s)]
+    planted = {s.id for s in context.dataset.submissions if s.planted_claim is not None}
+    candidates = [
+        s
+        for s in in_review[STAY_IN_REVIEW:]
+        if s.waiting_on_broker_since is None and s.id not in planted
+    ]
+    # m5a: a sanctions match (or a lapse) holds the hand-off, so the held are passed over
+    # before counting, and every outcome below finds a submission.
+    handed = [s for s in candidates[:-1] if not hand_off_held(s)][: len(OUTCOMES)]
+    manager = context.holder(RoleKey.UNDERWRITING_MANAGER)
+    # The first is another underwriter's file, so each underwriter sees one they may not
+    # decide on; the rest are the first underwriter's (the one ready for its indication too).
+    others = [u for u in context.users.values() if RoleKey.UNDERWRITER in u.role_keys]
+    colleague = next((u for u in others if u.id != underwriter.id), underwriter)
+    owners: list[User] = []
     for index, submission in enumerate(handed):
+        whose = colleague if index == 0 else underwriter
+        owners.append(whose)
+        # The manager assigns it to its underwriter, as a person would, through the route.
+        assign_route(db, manager, submission.id, AssignRequest(underwriter_id=whose.id))
+        _allowed(submission, whose, actions.HAND_OFF)
         if index == 0:
-            _adjust_one(context, submission, underwriter)
-        actions.hand_off(db, submission, underwriter)
+            _adjust_one(context, submission, whose)
+        note = READY_TO_INDICATE if index < len(OUTCOMES) and OUTCOMES[index] is None else None
+        actions.hand_off(db, submission, whose, note)
     db.flush()
 
-    # Fewer handed off (one held by a sanctions match): the outcomes keep every ending.
-    for submission, (kind, premium) in zip(handed, OUTCOMES[-len(handed) :], strict=False):
+    # The outcomes in order: the quote, the one ready for its indication, bound, lost,
+    # withdrawn.
+    for index, (submission, chosen, whose) in enumerate(
+        zip(handed, OUTCOMES, owners, strict=False)
+    ):
+        if chosen is None:
+            continue
+        kind, premium = chosen
+        # The first quote reports a premium for its first line too, so the file shows a
+        # line's premium as reported beside the lines that are unknown.
+        by_line = (
+            {Line(submission.lines[0]): Decimal("11200.00")}
+            if index == 0 and submission.lines
+            else None
+        )
+        _allowed(submission, whose, actions.RECORD_OUTCOME)
         actions.record_outcome(
             db,
             submission,
-            underwriter,
+            whose,
             kind=kind,
             occurred_on=as_of - timedelta(days=1),
             premium=premium,
+            line_premiums=by_line,
             note="Synthetic: as the rating system reported it" if premium else None,
             today=as_of,
         )

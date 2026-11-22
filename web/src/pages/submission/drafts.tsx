@@ -191,11 +191,13 @@ function DraftsTopic({ submission: s, can }: PanelProps) {
   const [template, setTemplate] = useState("missing_information");
   const [reason, setReason] = useState("");
   const [byModel, setByModel] = useState(false);
+  const [figure, setFigure] = useState(""); // an indication's, as typed (m5e-handoff)
   const write = useMutation({
     mutationFn: () =>
       api.writeDraft(s.id, template, {
         reason: template === "decline" ? reason.trim() : undefined,
         worded_by_model: template === "follow_up" && byModel,
+        figure: template === "indication" ? figure.trim().replace(/[$,\s]/g, "") : undefined,
       }),
     onSuccess: (data) => {
       queryClient.setQueryData(["drafts", s.id], data);
@@ -207,7 +209,7 @@ function DraftsTopic({ submission: s, can }: PanelProps) {
   if (drafts.isError) return <Failed what="the drafts" error={drafts.error} />;
   if (ask.isError) return <Failed what="what is missing" error={ask.error} />;
   const d = drafts.data;
-  const needsReason = template === "decline" && !reason.trim();
+  const needsReason = (template === "decline" && !reason.trim()) || (template === "indication" && !figure.trim());
   return (
     <div className="space-y-4">
       <AskCard ask={ask.data} s={s} can={can} />
@@ -239,6 +241,12 @@ function DraftsTopic({ submission: s, can }: PanelProps) {
               <label className="block min-w-72 flex-1 text-xs">
                 <span className="mb-1 block text-faint">The reason, as the draft will state it (required)</span>
                 <Input value={reason} onChange={(event) => setReason(event.target.value)} maxLength={2000} />
+              </label>
+            )}
+            {template === "indication" && (
+              <label className="block text-xs">
+                <span className="mb-1 block text-faint">The figure you got from the rating system (required)</span>
+                <Input aria-label="Indicated figure" inputMode="decimal" value={figure} onChange={(event) => setFigure(event.target.value)} className="w-56" />
               </label>
             )}
             {template === "follow_up" && d.model_configured && (

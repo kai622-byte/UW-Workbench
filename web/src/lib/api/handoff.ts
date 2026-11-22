@@ -1,7 +1,8 @@
 /**
- * The hand-off's calls (`m2e-handoff`): a submission's endorsements and outcomes,
- * adjusting the endorsements, running the recommendations again, the hand-off ready for
- * rating, recording an outcome, the endorsement catalogue and the endorsement rules grid.
+ * The hand-off's calls (`m2e-handoff`, `m5e-handoff`): a submission's endorsements and
+ * outcomes, adjusting the endorsements, running the recommendations again, the hand-off
+ * ready for rating, recording an outcome, the endorsement catalogue, the endorsement rules
+ * grid, and the outcome import.
  * The shared shapes (`Endorsement`, `EndorsementSelection`, `Outcome`) are in
  * `./contract.ts`. Loading, submitting and approving an endorsement rules version use the
  * configuration calls in `./config.ts` with the kind `endorsement_rules`.
@@ -57,6 +58,8 @@ export interface Handoff {
   catalogue: Endorsement[];
   handed_off: HandedOff | null;
   outcomes: Outcome[];
+  /** What was known when the quote was recorded (DP14); reconstructed for an import. */
+  quote_snapshot: { taken_at: string; reconstructed: boolean; known: Record<string, unknown> } | null;
 }
 
 export interface ChangeWords {
@@ -83,9 +86,57 @@ export interface EndorsementChange {
 export interface OutcomeInput {
   kind: Outcome["kind"];
   occurred_on: string;
-  /** As the rating system reported it; sent as typed, never computed. */
+  /** "HH:MM", if the person has it. */
+  occurred_at?: string | null;
+  /** As the rating system reported it (for "indicated", the figure it gave); sent as typed, never computed. */
   premium: string | null;
+  /** A premium for each line, as reported, with a quoted or bound outcome. */
+  line_premiums?: Partial<Record<Line, string>>;
   note: string | null;
+}
+
+/** A row of an outcome import that waited for a person, and what became of it. */
+export interface ImportRow {
+  line: number;
+  row: Record<string, string>;
+  problem: "unmatched" | "ambiguous" | "refused";
+  reason: string;
+  candidates: { submission_id: string; reference: string; insured: string; effective_date: string | null; stage: string }[];
+  state: "waiting" | "landed" | "dismissed";
+  reference: string | null;
+  dismiss_reason: string | null;
+  settled_by: string | null;
+  settled_at: string | null;
+}
+
+export interface OutcomeImport {
+  id: string;
+  filename: string;
+  loaded_by: string | null;
+  loaded_at: string;
+  status: "loaded" | "unsettled" | "failed";
+  row_count: number;
+  matched: number;
+  waiting: number;
+  settled: number;
+  /** One page of the waiting rows, from `offset`, then the latest settled rows. */
+  offset: number;
+  page_size: number;
+  rows: ImportRow[];
+}
+
+export interface OutcomeImports {
+  imports: OutcomeImport[];
+  /** The published layout's columns (docs/contracts/outcome-import.md). */
+  columns: string[];
+}
+
+export interface ImportLoaded {
+  outcome_import: OutcomeImport;
+  already_loaded: boolean;
+  landed: number;
+  held: number;
+  replaced: number;
 }
 
 export interface EndorsementGrid {
@@ -118,4 +169,16 @@ export const handoffApi = {
   endorsementCatalogue: () => request<Endorsement[]>("/handoff/endorsements"),
   endorsementGrid: (versionId?: string) =>
     request<EndorsementGrid>(`/handoff/endorsement-rules${queryString({ version_id: versionId })}`),
+  outcomeImports: () => request<OutcomeImports>("/outcome-imports"),
+  outcomeImport: (importId: string, offset: number) =>
+    request<OutcomeImport>(`/outcome-imports/${encodeURIComponent(importId)}${queryString({ offset })}`),
+  loadOutcomeImport: (file: File) => {
+    const body = new FormData();
+    body.append("file", file);
+    return request<ImportLoaded>("/outcome-imports", { method: "POST", body });
+  },
+  settleImportRow: (importId: string, line: number, reference: string) =>
+    post<OutcomeImport>(`/outcome-imports/${encodeURIComponent(importId)}/rows/${line}/settle`, { reference }),
+  dismissImportRow: (importId: string, line: number, reason: string) =>
+    post<OutcomeImport>(`/outcome-imports/${encodeURIComponent(importId)}/rows/${line}/dismiss`, { reason }),
 };

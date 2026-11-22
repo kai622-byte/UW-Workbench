@@ -556,7 +556,7 @@ export const riskApi = {
   ask: (id: string) => request<Ask>(`${base(id)}/ask`),
   askReceived: (id: string, itemId: string) => post<Ask>(`${base(id)}/ask/${itemId}/received`),
   drafts: (id: string) => request<Drafts>(`${base(id)}/drafts`),
-  writeDraft: (id: string, template: string, options: { reason?: string; worded_by_model?: boolean } = {}) =>
+  writeDraft: (id: string, template: string, options: { reason?: string; worded_by_model?: boolean; figure?: string } = {}) =>
     post<Drafts>(`${base(id)}/drafts`, { template, ...options }),
   copyDraft: (id: string, draftId: string) => post<Drafts>(`${base(id)}/drafts/${draftId}/copy`),
   workplaceSafety: (id: string) =>

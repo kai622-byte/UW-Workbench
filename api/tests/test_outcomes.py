@@ -45,6 +45,10 @@ def ready(db: Session, person: Callable[[RoleKey], User]) -> Submission:
         .order_by(Submission.reference)
         .limit(1)
     ).one()
+    # Priya's file, who records its outcomes (depth contract section 11).
+    priya = db.scalar(select(User).where(User.email.startswith("priya.")))
+    assert priya is not None
+    submission.assigned_underwriter_id = priya.id
     endorsements.recommend_on_review(db, submission)
     actions.hand_off(db, submission, person(RoleKey.UNDERWRITER))
     db.flush()
