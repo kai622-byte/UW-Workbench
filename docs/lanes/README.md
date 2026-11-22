@@ -6,4 +6,6 @@ The depth pass (plan Step 5) has the same shape: `m5-contract.md` for the depth 
 
 `m5f-ingestion.md` is a small lane on the built-in reader, not a stage's: a spreadsheet loss run's policy periods and earlier years. It may run beside the depth lanes as one of the three open. Deferred by the owner on 21 November 2026 (most loss runs are PDF files); not started.
 
+`m5j-brief.md` is a small lane on time and the brief, not a stage's: where the files stand, and paced follow-ups (depth contract section 15, approved by the owner on 22 November 2026). Its first part is contract code with one migration, merged before the lane starts.
+
 A work order is changed only on `main`, by the owner or a contract step. A lane that finds its work order wrong or the contract missing something says so in its report and does not work around it.
