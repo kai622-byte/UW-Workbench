@@ -41,7 +41,7 @@ export function slotOf(index: number): ChartSlot | null {
 }
 
 /** The name a category goes by in a chart: past the fourth, "Other". */
-export const OTHER_LABEL = "Other";
+const OTHER_LABEL = "Other";
 
 /** A small square of a category's colour, beside its name in a table. */
 export function Swatch({ slot, className }: { slot: ChartSlot | null; className?: string }) {

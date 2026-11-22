@@ -21,7 +21,7 @@ import { chosenVersion, STATUS_WORDS, VERSIONS_KEY, versionName } from "./words"
 
 export { RuleForm } from "./form";
 export { DecisionButtons, DecisionTag } from "./version";
-export { outcomeWords, versionName } from "./words";
+export { versionName } from "./words";
 
 export function RulesPanel() {
   const { user } = useAuth();

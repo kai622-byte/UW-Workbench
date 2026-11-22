@@ -17,7 +17,7 @@ import { formatDate } from "@/lib/format";
 
 import type { PanelProps } from "../shared";
 
-export const waitingQuery = (id: string) => ({ queryKey: ["waiting", id], queryFn: () => api.waitingOn(id) });
+const waitingQuery = (id: string) => ({ queryKey: ["waiting", id], queryFn: () => api.waitingOn(id) });
 
 /** The file's header line: who it waits on, for what and by when. Nothing when it waits on nobody. */
 export function WaitingLine({ submission: s }: { submission: SubmissionDetail }) {

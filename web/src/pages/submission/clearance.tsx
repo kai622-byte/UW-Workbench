@@ -257,7 +257,7 @@ function Flag({ item, canResolve, onResolved, clearedAt }: {
   );
 }
 
-export function ClearanceTopic({ submission: s, can, onChanged }: PanelProps) {
+function ClearanceTopic({ submission: s, can, onChanged }: PanelProps) {
   const clearance = useQuery(clearanceQuery(s.id));
   const refresh = useRefresh(s.id, onChanged);
   if (clearance.isPending) return <Working>Loading clearance…</Working>;
@@ -351,7 +351,7 @@ function EarlierCard({ earlier }: { earlier: SubmissionBrief[] }) {
 }
 
 /** The Insured topic, followed by the same insured's other submissions. */
-export function InsuredWithOthersTopic(props: PanelProps) {
+function InsuredWithOthersTopic(props: PanelProps) {
   const clearance = useQuery(clearanceQuery(props.submission.id));
   return (
     <div className="space-y-4">
@@ -470,7 +470,7 @@ function RenewalMark({ submission: s, candidates, renewalOf, onDone }: {
   );
 }
 
-export function RenewalTopic({ submission: s, can, onChanged }: PanelProps) {
+function RenewalTopic({ submission: s, can, onChanged }: PanelProps) {
   const renewal = useQuery(renewalQuery(s.id));
   const refresh = useRefresh(s.id, onChanged);
   if (renewal.isPending) return <Working>Loading the renewal…</Working>;

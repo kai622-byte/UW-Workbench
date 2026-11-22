@@ -7,7 +7,7 @@
  * The session token travels in the workbench's own header, not `Authorization`, which
  * belongs to Azure's sign-in layer in front of the review links (plan, Step 1).
  */
-export const SESSION_HEADER = "X-Workbench-Session";
+const SESSION_HEADER = "X-Workbench-Session";
 
 export class ApiError extends Error {
   constructor(

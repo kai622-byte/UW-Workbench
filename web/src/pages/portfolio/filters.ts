@@ -29,7 +29,7 @@ function iso(day: Date): string {
 }
 
 /** The effective-date range a period means, as of `today`. */
-export function periodRange(
+function periodRange(
   period: string,
   from: string,
   to: string,

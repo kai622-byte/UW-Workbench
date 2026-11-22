@@ -6,7 +6,7 @@
 # development and test databases, writes .env with this workspace's ports and
 # databases, and seeds the development database.
 source "$(dirname "$0")/common.sh"
-cd "$ROOT"
+cd "$ROOT" || exit
 
 say "Checking the tools"
 missing=()

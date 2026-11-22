@@ -50,7 +50,7 @@ export interface DataColumnMeta {
   className?: string;
 }
 
-export const dataTableFeatures = tableFeatures({
+const dataTableFeatures = tableFeatures({
   rowSortingFeature,
   columnVisibilityFeature,
   columnMeta: {} as DataColumnMeta,

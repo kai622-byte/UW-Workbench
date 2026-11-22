@@ -21,8 +21,8 @@ import { formatDate, formatDateTime, plural } from "@/lib/format";
 
 import { offered, type PanelProps, type Topic } from "./shared";
 
-export const draftsQuery = (id: string) => ({ queryKey: ["drafts", id], queryFn: () => api.drafts(id) });
-export const askQuery = (id: string) => ({ queryKey: ["ask", id], queryFn: () => api.ask(id) });
+const draftsQuery = (id: string) => ({ queryKey: ["drafts", id], queryFn: () => api.drafts(id) });
+const askQuery = (id: string) => ({ queryKey: ["ask", id], queryFn: () => api.ask(id) });
 
 const RECEIVED_WORDS = { email: "by email", delivery: "by a delivery", person: "by a person" } as const;
 
@@ -184,7 +184,7 @@ function DraftView({ draft, s, can }: { draft: DraftInfo; s: SubmissionDetail; c
   );
 }
 
-export function DraftsTopic({ submission: s, can }: PanelProps) {
+function DraftsTopic({ submission: s, can }: PanelProps) {
   const queryClient = useQueryClient();
   const drafts = useQuery(draftsQuery(s.id));
   const ask = useQuery(askQuery(s.id));

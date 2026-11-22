@@ -42,7 +42,7 @@ function Section({ title, children, id }: { title: ReactNode; children: ReactNod
 }
 
 /** A premium as reported: the digits as entered, grouped in thousands, never rounded. */
-export function premiumWords(premium: string): string {
+function premiumWords(premium: string): string {
   const [whole = "", cents] = premium.split(".");
   const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   return `$${grouped}${cents !== undefined ? `.${cents}` : ""}`;
@@ -432,7 +432,7 @@ const REVIEWED: SubmissionDetail["stage"][] = ["in_review", "ready_for_rating", 
 
 type Flagged = Finding & { decision?: string };
 
-export const ENDORSEMENTS_TOPIC: Topic = {
+const ENDORSEMENTS_TOPIC: Topic = {
   key: "endorsements",
   label: "Endorsements, hand-off",
   content: EndorsementsPanel,
@@ -592,7 +592,7 @@ function OutcomesPanel({ submission: s, can, onChanged }: PanelProps) {
 }
 OutcomesPanel.queries = (id: string) => [{ queryKey: handoffKey(id), queryFn: () => api.handoff(id) }];
 
-export const OUTCOMES_TOPIC: Topic = {
+const OUTCOMES_TOPIC: Topic = {
   key: "outcomes",
   label: "Outcomes",
   content: OutcomesPanel,
