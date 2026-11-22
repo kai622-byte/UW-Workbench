@@ -5,17 +5,26 @@ in a fixed order before an action."""
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, time
+from datetime import date, datetime, time
 from typing import Any
 
 from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from app import clock
-from app.clearance import engine
+from app.clearance import engine, window
 from app.clearance.schemas import ClearanceTab
-from app.enums import FindingStatus, Stage
-from app.models import ActivityEvent, ClearanceFinding, Insured, Submission, User
+from app.enums import ClearanceKind, FindingStatus, OutsideSource, Stage
+from app.models import (
+    ActivityEvent,
+    ClearanceFinding,
+    Insured,
+    OutsideDataResult,
+    OutsideFinding,
+    Submission,
+    User,
+)
+from app.outside.sanctions import KIND as SANCTIONS_KIND
 from app.workflow.core import OPEN_STAGES
 
 OTHER = aliased(Submission)
@@ -47,7 +56,7 @@ def search(q: str | None) -> list[ColumnElement[bool]]:
 
 
 def findings_query(organisation_id: uuid.UUID, tab: ClearanceTab, q: str | None) -> Any:
-    """The flags waiting on a person, or those resolved."""
+    """The flags waiting on a person, those held as too early, or those resolved."""
     query = (
         select(ClearanceFinding)
         .join(Submission, Submission.id == ClearanceFinding.submission_id)
@@ -57,10 +66,64 @@ def findings_query(organisation_id: uuid.UUID, tab: ClearanceTab, q: str | None)
         .where(ClearanceFinding.organisation_id == organisation_id, *search(q))
     )
     if tab == "waiting":
+        # A submission held as too early waits on the day, not on a person.
         return query.where(
-            ClearanceFinding.status == FindingStatus.OPEN, Submission.stage.in_(OPEN_STAGES)
+            ClearanceFinding.status == FindingStatus.OPEN,
+            Submission.stage.in_(OPEN_STAGES),
+            ClearanceFinding.kind != ClearanceKind.TOO_EARLY,
+        )
+    if tab == "too_early":
+        return query.where(
+            ClearanceFinding.status == FindingStatus.OPEN,
+            Submission.stage == Stage.EXTRACTED,
+            ClearanceFinding.kind == ClearanceKind.TOO_EARLY,
         )
     return query.where(ClearanceFinding.status == FindingStatus.RESOLVED)
+
+
+def _searched(query: Any, q: str | None) -> Any:
+    if q and q.strip():
+        pattern = f"%{q.strip()}%"
+        query = query.where(
+            or_(Insured.legal_name.ilike(pattern), Submission.reference.ilike(pattern))
+        )
+    return query
+
+
+def escalated_query(organisation_id: uuid.UUID, q: str | None, today: date) -> Any:
+    """Escalated clearances still holding (not lapsed, not revoked) on `today`: for the
+    roles that may revoke them (B2)."""
+    query = (
+        select(Submission)
+        .join(Insured, Insured.id == Submission.insured_id)
+        .where(
+            Submission.organisation_id == organisation_id,
+            Submission.stage.in_(window.HOLDING),
+            Submission.clearance_escalated_at.is_not(None),
+            Submission.clearance_revoked_at.is_(None),
+            Submission.cleared_until >= today,
+        )
+    )
+    return _searched(query, q)
+
+
+def sanctions_query(organisation_id: uuid.UUID, q: str | None) -> Any:
+    """Possible sanctions matches waiting on a person, on open submissions (DP6)."""
+    query = (
+        select(OutsideFinding)
+        .join(OutsideDataResult, OutsideDataResult.id == OutsideFinding.result_id)
+        .join(Submission, Submission.id == OutsideDataResult.submission_id)
+        .join(Insured, Insured.id == Submission.insured_id)
+        .where(
+            OutsideFinding.organisation_id == organisation_id,
+            OutsideDataResult.source == OutsideSource.SANCTIONS,
+            OutsideFinding.kind == SANCTIONS_KIND,
+            or_(OutsideFinding.hidden.is_(False), OutsideFinding.hidden_by_user_id.is_not(None)),
+            OutsideFinding.resolution.is_(None),
+            Submission.stage.in_(OPEN_STAGES),
+        )
+    )
+    return _searched(query, q)
 
 
 def today(db: Session, organisation_id: uuid.UUID) -> datetime:

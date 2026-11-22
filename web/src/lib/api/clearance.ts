@@ -1,4 +1,8 @@
-/** Clearance: the queue of flags, a submission's flags and earlier submissions, the renewal. */
+/**
+ * Clearance: the queue of flags, a submission's flags and earlier submissions, the renewal;
+ * broker of record letters, escalation and revocation, sanctions matches and the clearance
+ * settings (m5a-clearance).
+ */
 
 import { post, queryString, request } from "./client";
 import type { ClearanceFinding, RenewalComparison } from "./contract";
@@ -27,6 +31,104 @@ export interface ClearanceChoice {
   resolution: ClearanceResolution;
   label: string;
   ends: "this" | "other" | null;
+  /** Whether it may be made now; when not, what it waits for (a broker of record letter). */
+  allowed: boolean;
+  waits_for: string | null;
+}
+
+/** How long the clearance holds, and whether it lapsed, was escalated or revoked. */
+export interface ClearanceStatus {
+  cleared_until: string | null;
+  status: "cleared" | "clearance lapsed" | "clearance revoked" | null;
+  lapsed: boolean;
+  revoked: boolean;
+  /** The day the window opens, while the submission is held as too early. */
+  opens_on: string | null;
+  escalated_at: string | null;
+  escalated_by: string | null;
+  escalation_reason: string | null;
+  revoked_at: string | null;
+  revoked_by: string | null;
+  revocation_reason: string | null;
+}
+
+export type LetterStatus = "pending" | "effective" | "rescinded" | "rejected";
+
+export interface BrokerOfRecordLetter {
+  id: string;
+  submission_id: string | null;
+  submission_reference: string | null;
+  on_this_file: boolean;
+  from_broker: string | null;
+  to_broker: string;
+  lines: Line[];
+  document_id: string | null;
+  document_name: string | null;
+  on_letterhead: boolean;
+  signed_by: string | null;
+  signer_title: string | null;
+  letter_date: string | null;
+  received_at: string;
+  effective_on: string;
+  status: LetterStatus;
+  status_reason: string | null;
+  rescinding_document_name: string | null;
+  recorded_by: string | null;
+}
+
+export interface DocumentChoice {
+  id: string;
+  filename: string;
+  received_at: string;
+}
+
+export type SanctionsResolution = "not_a_match" | "confirmed_match";
+
+/** A possible match from sanctions screening, on a synthetic list at home. */
+export interface SanctionsMatch {
+  id: string;
+  screened_name: string;
+  matched_name: string;
+  country: string | null;
+  program: string | null;
+  listed_on: string | null;
+  closeness: number;
+  summary: string;
+  synthetic: boolean;
+  screened_at: string;
+  resolution: SanctionsResolution | null;
+  resolution_label: string | null;
+  reason: string | null;
+  resolved_by: string | null;
+  resolved_at: string | null;
+}
+
+export interface LetterInput {
+  document_id: string;
+  on_letterhead: boolean;
+  signed: boolean;
+  signed_by?: string;
+  signer_title?: string;
+  letter_date?: string;
+  received_on?: string;
+  lines: Line[];
+  from_broker_id?: string;
+}
+
+export interface ClearanceSetting {
+  key: string;
+  label: string;
+  value: number;
+  default: number;
+  minimum: number;
+  maximum: number;
+}
+
+export interface ClearanceSettings {
+  settings: ClearanceSetting[];
+  changed_by: string | null;
+  changed_at: string | null;
+  can_edit: boolean;
 }
 
 export interface ClearanceItem {
@@ -49,9 +151,20 @@ export interface SubmissionClearance {
   earlier: { earlier_submission_id: string; relation: "same_insured"; earlier: SubmissionBrief }[];
   cleared_at: string | null;
   cleared_by: string | null;
+  status: ClearanceStatus;
+  letters: BrokerOfRecordLetter[];
+  /** Documents a letter may be recorded from, and every document on the file. */
+  letter_documents: DocumentChoice[];
+  file_documents: DocumentChoice[];
+  /** The brokers a letter may replace: those of the submissions this one clashes with. */
+  brokers: { id: string; name: string }[];
+  screening: { screened_at: string; names: string[]; synthetic: boolean; connector: string } | null;
+  sanctions: SanctionsMatch[];
 }
 
-export type ClearanceTab = "waiting" | "not_qualifying" | "resolved" | "cleared_today";
+export type ClearanceTab =
+  | "waiting" | "not_qualifying" | "too_early" | "escalated" | "sanctions"
+  | "resolved" | "cleared_today"; // prettier-ignore
 
 export interface ClearanceRow {
   key: string;
@@ -63,6 +176,12 @@ export interface ClearanceRow {
   /** For a submission that does not qualify: what it lacks, and whether you may clear it anyway. */
   missing: string[];
   can_clear: boolean;
+  /** For an escalated clearance: how it stands, and whether you may revoke it. */
+  status: ClearanceStatus | null;
+  can_revoke: boolean;
+  /** For a possible sanctions match: the match, and whether you may decide it. */
+  match: SanctionsMatch | null;
+  can_decide: boolean;
 }
 
 export interface ClearancePage {
@@ -103,6 +222,24 @@ export const clearanceApi = {
   clearWithoutMinimum: (id: string, reason: string) =>
     post<SubmissionDetail>(`/submissions/${id}/clearance/clear-without-minimum`, { reason }),
   renewal: (id: string) => request<Renewal>(`/submissions/${id}/renewal`),
+  recordLetter: (id: string, body: LetterInput) =>
+    post<SubmissionDetail>(`/submissions/${id}/clearance/letters`, body),
+  rejectLetter: (id: string, letterId: string, reason: string) =>
+    post<SubmissionDetail>(`/submissions/${id}/clearance/letters/${letterId}/reject`, { reason }),
+  recordRescission: (id: string, letterId: string, body: { document_id: string; received_on: string }) =>
+    post<SubmissionDetail>(`/submissions/${id}/clearance/letters/${letterId}/rescind`, body),
+  escalateClearance: (id: string, reason: string) =>
+    post<SubmissionDetail>(`/submissions/${id}/clearance/escalate`, { reason }),
+  revokeClearance: (id: string, reason: string) =>
+    post<SubmissionDetail>(`/submissions/${id}/clearance/revoke`, { reason }),
+  resolveSanctions: (id: string, findingId: string, resolution: SanctionsResolution, reason: string) =>
+    post<SubmissionDetail>(`/submissions/${id}/clearance/sanctions/${findingId}/resolve`, {
+      resolution,
+      reason,
+    }),
+  clearanceSettings: () => request<ClearanceSettings>(`/clearance/settings`),
+  setClearanceSettings: (body: Partial<Record<string, number>>) =>
+    request<ClearanceSettings>(`/clearance/settings`, { method: "PUT", body: JSON.stringify(body) }),
   setRenewal: (
     id: string,
     body: { is_renewal: boolean; renewal_of_submission_id?: string | null; reason?: string },

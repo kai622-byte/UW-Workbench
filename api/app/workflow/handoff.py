@@ -25,12 +25,20 @@ ADJUST_ENDORSEMENTS = Action(
     needs_person=True,
     refuse=assigned_to_you,
 )
+
+
+def _held_or_not_yours(submission: Submission, user: User) -> str | None:
+    from app.clearance.holds import refuse  # m5a: a sanctions match or a lapse holds it
+
+    return refuse(submission, user)
+
+
 HAND_OFF = Action(
     "hand_off",
     "Hand off ready for rating",
     Permission.HANDOFF_DECIDE,
     needs_person=True,
-    refuse=assigned_to_you,
+    refuse=_held_or_not_yours,
 )
 RECORD_OUTCOME = Action(
     "record_outcome",

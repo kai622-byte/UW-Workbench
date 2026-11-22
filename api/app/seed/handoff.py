@@ -21,6 +21,7 @@ from sqlalchemy import select
 from uw_synth.inputs import ENDORSEMENT_RULES
 
 from app import approval
+from app.clearance.holds import hand_off_held
 from app.enums import (
     ConfigKind,
     Decision,
@@ -116,14 +117,16 @@ def run(context: SeedContext) -> None:
     db.flush()
 
     candidates = [s for s in in_review[STAY_IN_REVIEW:] if s.waiting_on_broker_since is None]
-    handed = candidates[:-1][:HAND_OFF_AT_MOST]
+    # m5a: a sanctions match (or a lapse) holds the hand-off; the rest are picked as before.
+    handed = [s for s in candidates[:-1][:HAND_OFF_AT_MOST] if not hand_off_held(s)]
     for index, submission in enumerate(handed):
         if index == 0:
             _adjust_one(context, submission, underwriter)
         actions.hand_off(db, submission, underwriter)
     db.flush()
 
-    for submission, (kind, premium) in zip(handed, OUTCOMES, strict=False):
+    # Fewer handed off (one held by a sanctions match): the outcomes keep every ending.
+    for submission, (kind, premium) in zip(handed, OUTCOMES[-len(handed) :], strict=False):
         actions.record_outcome(
             db,
             submission,

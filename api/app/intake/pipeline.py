@@ -18,6 +18,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, object_session
 
 from app import activity, llm, storage, waiting, workflow
+from app.clearance import window as clearance_window
 from app.enums import (
     ActorType,
     DocumentType,
@@ -380,6 +381,8 @@ def _link(db: Session, email: InboundEmail, submission: Submission, role: EmailL
     )
     email.links.append(link)
     db.add(link)
+    if role == EmailLinkRole.FOLLOW_UP:
+        clearance_window.on_reply(db, submission)  # any reply keeps the clearance (m5a)
     if role == EmailLinkRole.FOLLOW_UP and submission.waiting_on_broker_since is not None:
         # The broker has answered: the submission goes back to its stage's tab.
         waiting.end_waiting(

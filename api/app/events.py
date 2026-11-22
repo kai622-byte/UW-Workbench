@@ -168,6 +168,9 @@ MAPPED: dict[str, Mapping] = {
     # Clearance
     "clearance.flag_raised": _measured(EventKind.CLEARANCE_FLAG_OPENED, finding_kind="kind"),
     "clearance.flag_resolved": EventKind.CLEARANCE_FLAG_RESOLVED,
+    "clearance.lapsed": EventKind.CLEARANCE_LAPSED,  # m5a-clearance
+    "clearance.revoked": EventKind.CLEARANCE_REVOKED,  # m5a-clearance
+    "sanctions.screened": EventKind.SANCTIONS_SCREENED,  # m5a-clearance
     # Triage
     "triage.scored": _measured(EventKind.SCORED, state="state", value="value", tier="tier"),
     "submission.assigned": _measured(EventKind.ASSIGNED, to_user_id="to_user_id"),
@@ -211,6 +214,15 @@ NOT_EVENTS: frozenset[str] = frozenset(
         "claim.excluded",
         "claim.included",
         "clearance.cleared_without_minimum",  # the stage change to cleared is the event
+        "clearance.escalated",  # m5a-clearance: listed for revoking; the revocation counts
+        "clearance.extended",  # m5a-clearance: a reply moved cleared_until
+        "clearance.letter_effective",  # m5a-clearance: letters, a record of their own
+        "clearance.letter_recorded",
+        "clearance.letter_rejected",
+        "clearance.letter_rescinded",
+        "clearance.reply_after_lapse",  # m5a: a reply that could not take the insured back
+        "clearance.settings_changed",  # m5a-clearance: configuration, logged
+        "sanctions.resolved",  # m5a-clearance: a person's decision on an outside finding
         "clearance.flag_withdrawn",
         "clearance.same_insured_confirmed",
         "clearance.same_insured_matched",

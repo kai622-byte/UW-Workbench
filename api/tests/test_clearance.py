@@ -543,12 +543,12 @@ def test_a_received_submission_is_not_cleared(db: Session, book: Book) -> None:
 
 
 def test_the_seed_finds_what_the_generator_planted(db: Session, dataset: Dataset) -> None:
-    # Until the clearance lane reads wholesale chains (whole-path B4), the two wholesale
-    # cases generator 0.6.0 plants are flagged as competing brokers.
+    # Wholesale chains (whole-path B4, m5a-clearance): the same retailer through a second
+    # wholesaler is flagged as such; a different retailer is a competing broker.
     expected = {
         "duplicate": "duplicate",
         "competing_broker": "competing_broker",
-        "second_wholesaler": "competing_broker",
+        "second_wholesaler": "second_wholesaler",
         "other_retailer": "competing_broker",
     }
     planted = {s.id: s for s in dataset.submissions if s.planted in expected}
@@ -569,8 +569,12 @@ def test_the_seed_finds_what_the_generator_planted(db: Session, dataset: Dataset
         renewal = by_id[source.planted_with]
         assert found[frozenset((source.id, renewal.id))] == "competing_broker"
         assert found[frozenset((source.id, renewal.planted_with))] == "competing_broker"
+    # The submission received too early is held (generator 0.6.1, m5a-clearance).
+    too_early = [s for s in dataset.submissions if s.planted == "too_early"]
+    assert len(too_early) == 1
+    assert found[frozenset((too_early[0].id, None))] == "too_early"
     # Nothing else in the seeded book is flagged.
-    assert len(flags) == len(planted) + 2 * len(lettered)
+    assert len(flags) == len(planted) + 2 * len(lettered) + len(too_early)
 
 
 def test_the_clearance_queue_shows_each_flag_beside_its_other_submission(
@@ -579,8 +583,10 @@ def test_the_clearance_queue_shows_each_flag_beside_its_other_submission(
     body = client.get("/api/clearance", headers=sign_in("ignatius")).json()
     tabs = {t["key"]: t["count"] for t in body["tabs"]}
     # The duplicate, the competing broker and the two wholesale cases (generator 0.6.0),
-    # and two flags on each of the two submissions against a planted renewal (0.6.1).
+    # and two flags on each of the two submissions against a planted renewal (0.6.1); the
+    # one held as too early waits on its day, in a tab of its own.
     assert tabs["waiting"] == body["total"] == len(body["items"]) == 8
+    assert tabs["too_early"] == 1
     assert tabs["cleared_today"] > 0
     kinds = set()
     for row in body["items"]:
@@ -588,7 +594,7 @@ def test_the_clearance_queue_shows_each_flag_beside_its_other_submission(
         assert item["other"]["reference"] != row["submission"]["reference"]
         assert item["choices"] and item["why"]
         kinds.add(item["finding"]["kind"])
-    assert kinds == {"duplicate", "competing_broker"}
+    assert kinds == {"duplicate", "competing_broker", "second_wholesaler"}
     cleared = client.get(
         "/api/clearance", headers=sign_in("ignatius"), params={"tab": "cleared_today"}
     ).json()
@@ -870,8 +876,9 @@ def test_the_incumbent_is_protected_although_it_submitted_second(
 def test_a_policy_expiring_far_from_the_new_term_has_no_incumbent(db: Session, book: Book) -> None:
     insured, _ = _expiring(book, broker=0)
     later = book.submission(insured, broker=1, effective=date(2027, 6, 1))
-    engine.run(db, later)
-    assert _findings(db, later) == []
+    engine.run(db, later, today=DAY)
+    # More than 90 days away it is also held as too early (whole-path B2); no clash.
+    assert [f.kind for f in _findings(db, later)] == [ClearanceKind.TOO_EARLY]
 
 
 # -- amendment 1: the qualifying submission -----------------------------------------------
@@ -1025,3 +1032,884 @@ def test_a_flag_cannot_be_resolved_once_ready_for_rating(
     db.flush()
     assert "resolve_clearance" not in {a.name for s in workflow.STAGES for a in s(later)}
     assert _resolve(client, sign_in("priya"), later, "carry_on").status_code == 409
+
+
+# == the depth lane (m5a-clearance): whole-path 10.3, Part B, and sanctions screening =====
+
+DAY = date(2026, 11, 19)  # a Thursday
+
+
+@pytest.fixture
+def on_day(monkeypatch: pytest.MonkeyPatch) -> Callable[[date], None]:
+    """Fix the organisation's today, as `app.clock` gives it, for the code under test."""
+    from app import clock
+
+    def set_day(day: date) -> None:
+        monkeypatch.setattr(clock, "today", lambda db, organisation: day)
+
+    set_day(DAY)
+    return set_day
+
+
+def _letter_document(book: Book, submission: Submission, received: datetime) -> Any:
+    from app.enums import DocumentType
+    from app.models import Document
+
+    document = Document(
+        organisation_id=book.org.id,
+        submission_id=submission.id,
+        type=DocumentType.BROKER_OF_RECORD_LETTER,
+        filename=f"letter-{uuid.uuid4().hex[:6]}.pdf",
+        content_type="application/pdf",
+        storage_key=f"test/{uuid.uuid4()}",
+        size_bytes=1,
+        sha256="0" * 64,
+    )
+    book.db.add(document)
+    book.db.flush()
+    document.created_at = received
+    book.db.flush()
+    return document
+
+
+def _record(client: TestClient, headers: dict[str, str], submission: Submission,
+            document: Any, **more: Any) -> Any:  # fmt: skip
+    body = {
+        "document_id": str(document.id),
+        "on_letterhead": True,
+        "signed": True,
+        "signed_by": "Ada Quillfeather",
+        "signer_title": "President",
+        "lines": list(submission.lines),
+        **more,
+    }
+    return client.post(
+        f"/api/submissions/{submission.id}/clearance/letters", headers=headers, json=body
+    )
+
+
+def _choices(client: TestClient, headers: dict[str, str], submission: Submission) -> list[Any]:
+    found = client.get(f"/api/submissions/{submission.id}/clearance", headers=headers).json()
+    open_ = [f for f in found["findings"] if f["finding"]["status"] == "open"]
+    choices: list[Any] = open_[-1]["choices"]
+    return choices
+
+
+def test_business_days_skip_the_weekend() -> None:
+    from app.clearance import business_days
+
+    assert business_days.add(date(2026, 11, 19), 5) == date(2026, 11, 26)  # Thursday
+    assert business_days.add(date(2026, 11, 21), 5) == date(2026, 11, 27)  # Saturday
+    assert business_days.add(date(2026, 11, 20), 1) == date(2026, 11, 23)  # Friday
+    assert business_days.add(date(2026, 11, 20), 0) == date(2026, 11, 20)
+
+
+def test_the_settings_are_changed_by_the_configuration_owner_and_read_by_clearance(
+    client: TestClient, sign_in: SignIn, db: Session, book: Book, on_day: Any
+) -> None:
+    owner = sign_in("margarethe")
+    body = client.get("/api/clearance/settings", headers=owner).json()
+    assert {s["key"]: s["value"] for s in body["settings"]}["window_days"] == 90
+    assert body["can_edit"] is True
+    refused = client.put("/api/clearance/settings", headers=owner, json={"window_days": 0})
+    assert refused.status_code == 422
+    changed = client.put("/api/clearance/settings", headers=owner, json={"window_days": 30})
+    assert changed.status_code == 200, changed.text
+    assert {s["key"]: s["value"] for s in changed.json()["settings"]}["window_days"] == 30
+    assert (
+        db.scalars(
+            select(ActivityEvent.summary).where(
+                ActivityEvent.action == "clearance.settings_changed"
+            )
+        )
+        .one()
+        .startswith("Clearance settings changed: days before the effective date")
+    )
+    # 45 days away is now more than the window.
+    submission = book.submission(
+        book.insured(_unique("Quarrystone Bakeries")), effective=DAY + timedelta(days=45)
+    )
+    engine.run(db, submission)
+    assert [f.kind for f in _open(db, submission)] == [ClearanceKind.TOO_EARLY]
+
+
+def test_too_early_is_held_until_its_window_opens_and_cleared_then(db: Session, book: Book) -> None:
+    from app.clearance import window
+
+    submission = book.submission(
+        book.insured(_unique("Fennick Ropeworks")), effective=DAY + timedelta(days=120)
+    )
+    engine.run(db, submission, today=DAY)
+    [held] = _open(db, submission)
+    opens = DAY + timedelta(days=30)
+    assert held.kind == ClearanceKind.TOO_EARLY
+    assert held.basis["opens_on"] == opens.isoformat()
+    assert submission.stage == Stage.EXTRACTED
+    assert "The window opens on Dec 19, 2026" in shapes_why(held)
+    window.open_windows(db, book.org, opens - timedelta(days=1))
+    assert [f.kind for f in _open(db, submission)] == [ClearanceKind.TOO_EARLY]
+    window.open_windows(db, book.org, opens)
+    assert submission.stage == Stage.CLEARED  # type: ignore[comparison-overlap]
+    assert submission.cleared_until == opens + timedelta(days=60)
+    assert _open(db, submission) == []
+    # Safe to run again: nothing is left to open.
+    assert window.open_windows(db, book.org, opens) == {"opened": 0, "cleared": 0}
+
+
+def shapes_why(finding: ClearanceFinding) -> str:
+    from app.clearance import wording
+
+    return wording.why(ClearanceKind(finding.kind), finding.basis)
+
+
+def test_a_clearance_lasts_sixty_days_and_any_reply_moves_it(db: Session, book: Book) -> None:
+    from app.clearance import window
+
+    submission = book.submission(book.insured(_unique("Ollerton Glassworks")))
+    engine.run(db, submission, today=DAY)
+    assert submission.stage == Stage.CLEARED
+    assert submission.cleared_until == DAY + timedelta(days=60)
+    window.on_reply(db, submission, DAY + timedelta(days=10))
+    assert submission.cleared_until == DAY + timedelta(days=70)
+    window.on_reply(db, submission, DAY + timedelta(days=5))  # an older reply moves nothing
+    assert submission.cleared_until == DAY + timedelta(days=70)
+    assert (
+        "cleared until Jan 28, 2027"
+        in db.scalars(
+            select(ActivityEvent.summary).where(
+                ActivityEvent.submission_id == submission.id,
+                ActivityEvent.action == "clearance.extended",
+            )
+        ).one()
+    )
+
+
+def test_a_follow_up_email_is_a_reply_that_keeps_the_clearance(
+    db: Session, book: Book, on_day: Any
+) -> None:
+    from app.enums import EmailLinkRole, EmailSource
+    from app.intake import pipeline
+    from app.models import InboundEmail
+
+    submission = book.submission(book.insured(_unique("Brackwater Tanneries")))
+    engine.run(db, submission, today=DAY - timedelta(days=30))
+    assert submission.cleared_until == DAY + timedelta(days=30)
+    email = InboundEmail(
+        organisation_id=book.org.id,
+        message_id=f"<{uuid.uuid4()}@broker.example>",
+        sender="producer@broker.example",
+        recipient="submissions@workbench.example",
+        subject="Re: the account",
+        body="Here is the answer.",
+        received_at=NOW,
+        storage_key=f"test/{uuid.uuid4()}",
+        size_bytes=1,
+        sha256="0" * 64,
+        source=EmailSource.UPLOAD,
+    )
+    db.add(email)
+    db.flush()
+    pipeline._link(db, email, submission, EmailLinkRole.FOLLOW_UP)
+    assert submission.cleared_until == DAY + timedelta(days=60)
+
+
+def test_a_lapsed_clearance_stops_the_clash_and_ends_nothing(
+    db: Session, book: Book, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app import clock
+    from app.clearance import window
+    from app.enums import EventKind
+    from app.models import Event
+    from app.workflow import clearance as clearance_actions
+
+    insured = book.insured(_unique("Harrowgate Kilns"), "00-7712345")
+    first = book.submission(insured, broker=0, received=NOW - timedelta(days=40))
+    engine.run(db, first, today=DAY - timedelta(days=40))
+    assert first.cleared_until == DAY + timedelta(days=20)
+    later = book.submission(insured, broker=1)
+    engine.run(db, later, today=DAY)
+    [flag] = _open(db, later)
+    assert flag.kind == ClearanceKind.COMPETING_BROKER
+    lapse_day = DAY + timedelta(days=21)
+    result = window.lapse_clearances(db, book.org, lapse_day)
+    assert result["lapsed"] == 1 and result["cleared_by_it"] == 1
+    assert window.lapse_clearances(db, book.org, lapse_day)["lapsed"] == 0  # safe again
+    assert first.stage == Stage.CLEARED  # stays open, says so
+    assert window.status(first, lapse_day) == "clearance lapsed"
+    assert _open(db, later) == [] and later.stage == Stage.CLEARED
+    # A lapsed clearance is not escalated: there is nothing left to revoke.
+    monkeypatch.setattr(clock, "today", lambda db, organisation: lapse_day)
+    assert "escalate_clearance" not in {a.name for a in clearance_actions.actions(first)}
+    assert db.scalars(
+        select(Event.kind).where(
+            Event.submission_id == first.id, Event.kind == EventKind.CLEARANCE_LAPSED
+        )
+    ).all() == [EventKind.CLEARANCE_LAPSED]
+    # The other broker's clearance holds the insured now: a reply does not take it back.
+    window.on_reply(db, first, lapse_day)
+    assert window.status(first, lapse_day) == "clearance lapsed"
+
+
+def test_a_reply_clears_a_lapsed_clearance_again_when_nobody_else_holds_the_insured(
+    db: Session, book: Book
+) -> None:
+    from app.clearance import window
+
+    submission = book.submission(
+        book.insured(_unique("Fernleigh Joinery")), effective=DAY + timedelta(days=10)
+    )
+    engine.run(db, submission, today=DAY - timedelta(days=70))
+    assert submission.cleared_until == DAY - timedelta(days=10)
+    window.lapse_clearances(db, book.org, DAY)
+    assert window.status(submission, DAY) == "clearance lapsed"
+    window.on_reply(db, submission, DAY)
+    assert submission.cleared_until == DAY + timedelta(days=60)
+    assert window.status(submission, DAY) == "cleared"
+
+
+def test_an_escalated_clearance_is_revoked_only_by_the_configuration_roles(
+    client: TestClient, sign_in: SignIn, db: Session, book: Book, on_day: Any
+) -> None:
+    insured = book.insured(_unique("Calloway Saddlery"), "00-7712399")
+    first = book.submission(insured, broker=0)
+    engine.run(db, first, today=DAY)
+    later = book.submission(insured, broker=1, received=NOW + timedelta(hours=1))
+    engine.run(db, later, today=DAY)
+    assert [f.kind for f in _open(db, later)] == [ClearanceKind.COMPETING_BROKER]
+    path = f"/api/submissions/{first.id}/clearance"
+    underwriter = sign_in("priya")
+    assert (
+        client.post(f"{path}/revoke", headers=underwriter, json={"reason": "x"}).status_code == 403
+    )
+    assert (
+        client.post(f"{path}/escalate", headers=underwriter, json={"reason": ""}).status_code == 422
+    )
+    escalated = client.post(
+        f"{path}/escalate", headers=underwriter, json={"reason": "Two replies, nothing in them"}
+    )
+    assert escalated.status_code == 200, escalated.text
+    assert "escalate_clearance" not in {
+        a["name"] for a in escalated.json()["allowed_actions"] if a["allowed"]
+    }
+    queue = client.get("/api/clearance", headers=sign_in("silas"), params={"tab": "escalated"})
+    rows = [r for r in queue.json()["items"] if r["submission"]["id"] == str(first.id)]
+    assert rows and rows[0]["can_revoke"] is True
+    assert rows[0]["how"] == "Two replies, nothing in them"
+    revoked = client.post(
+        f"{path}/revoke", headers=sign_in("margarethe"), json={"reason": "No substance in 60 days"}
+    )
+    assert revoked.status_code == 200, revoked.text
+    db.refresh(first)
+    db.refresh(later)
+    assert first.stage == Stage.CLEARED  # stays open; a person may end it
+    assert first.clearance_revocation_reason == "No substance in 60 days"
+    # It no longer holds the insured: the other broker's flag is withdrawn and it clears.
+    assert _open(db, later) == [] and later.stage == Stage.CLEARED
+    status = client.get(path, headers=underwriter).json()["status"]
+    assert status["status"] == "clearance revoked" and status["revoked_by"]
+
+
+def _incumbent_case(book: Book) -> tuple[Submission, Submission]:
+    """A new broker's submission against the incumbent's policy expiring on 1 Jan 2027."""
+    insured, policy = _expiring(book, broker=0)
+    later = book.submission(insured, broker=1, lines=("general_liability",))
+    book.db.flush()
+    return policy, later
+
+
+def test_a_letter_missing_letterhead_or_signature_is_rejected(
+    client: TestClient, sign_in: SignIn, db: Session, book: Book, on_day: Any
+) -> None:
+    _, later = _incumbent_case(book)
+    engine.run(db, later, today=DAY)
+    document = _letter_document(book, later, datetime(2026, 11, 19, 15, 0, tzinfo=UTC))
+    answer = _record(client, sign_in("priya"), later, document, on_letterhead=False)
+    assert answer.status_code == 200, answer.text
+    [letter] = client.get(
+        f"/api/submissions/{later.id}/clearance", headers=sign_in("priya")
+    ).json()["letters"]
+    assert letter["status"] == "rejected"
+    assert letter["status_reason"] == "Rejected: not on letterhead"
+    headers = sign_in("priya")
+    unsigned = _letter_document(book, later, datetime(2026, 11, 19, 15, 0, tzinfo=UTC))
+    assert _record(client, headers, later, unsigned, signed=False).status_code == 200
+    reasons = {
+        x["status_reason"]
+        for x in client.get(f"/api/submissions/{later.id}/clearance", headers=headers).json()[
+            "letters"
+        ]
+    }
+    assert "Rejected: not signed" in reasons
+    nameless = _letter_document(book, later, datetime(2026, 11, 19, 16, 0, tzinfo=UTC))
+    assert _record(client, headers, later, nameless, signed_by="").status_code == 422
+    # Received before its document arrived: no skipping the rescission window.
+    backdated = _letter_document(book, later, datetime(2026, 11, 19, 17, 0, tzinfo=UTC))
+    early = _record(client, headers, later, backdated, received_on="2026-11-02")
+    assert early.status_code == 422
+
+
+def test_the_new_broker_proceeds_only_with_an_effective_letter(
+    client: TestClient, sign_in: SignIn, db: Session, book: Book, on_day: Callable[[date], None]
+) -> None:
+    from app.clearance import letters
+
+    policy, later = _incumbent_case(book)
+    engine.run(db, later, today=DAY)
+    headers = sign_in("priya")
+    new_broker = next(
+        c for c in _choices(client, headers, later) if c["label"] == "The new broker proceeds"
+    )
+    assert new_broker["allowed"] is False
+    assert "needs an effective broker of record letter" in new_broker["waits_for"]
+    refused = _resolve(client, headers, later, "this_one_proceeds")
+    assert refused.status_code == 422
+    assert "needs an effective broker of record letter" in refused.json()["detail"]
+
+    # Received on a Thursday: effective the next Thursday.
+    document = _letter_document(book, later, datetime(2026, 11, 19, 15, 0, tzinfo=UTC))
+    recorded = _record(client, headers, later, document, from_broker_id=str(book.brokers[0].id))
+    assert recorded.status_code == 200, recorded.text
+    letter = letters.letters_for(db, later)[0]
+    assert letter.status == "pending" and letter.effective_on == date(2026, 11, 26)
+    pending = next(
+        c for c in _choices(client, headers, later) if c["label"] == "The new broker proceeds"
+    )
+    assert pending["allowed"] is False and "takes effect on Nov 26, 2026" in pending["waits_for"]
+
+    letters.make_effective(db, book.org, date(2026, 11, 25))
+    assert letter.status == "pending"
+    letters.make_effective(db, book.org, date(2026, 11, 26))
+    assert letter.status == "effective"
+    assert letters.make_effective(db, book.org, date(2026, 11, 26)) == {"effective": 0}
+    on_day(date(2026, 11, 26))
+    allowed = next(
+        c for c in _choices(client, headers, later) if c["label"] == "The new broker proceeds"
+    )
+    assert allowed["allowed"] is True and allowed["waits_for"] is None
+    done = _resolve(client, headers, later, "this_one_proceeds", "The insured's letter took effect")
+    assert done.status_code == 200, done.text
+    db.refresh(later)
+    db.refresh(policy)
+    assert later.stage == Stage.CLEARED
+    assert policy.stage == Stage.BOUND  # the bound policy itself is never changed
+
+
+def test_a_rescinding_letter_inside_the_window_rescinds_and_after_it_is_too_late(
+    client: TestClient, sign_in: SignIn, db: Session, book: Book, on_day: Callable[[date], None]
+) -> None:
+    _, later = _incumbent_case(book)
+    engine.run(db, later, today=DAY)
+    headers = sign_in("priya")
+    document = _letter_document(book, later, datetime(2026, 11, 16, 15, 0, tzinfo=UTC))
+    assert _record(client, headers, later, document).status_code == 200
+    [letter] = client.get(f"/api/submissions/{later.id}/clearance", headers=headers).json()[
+        "letters"
+    ]
+    assert letter["effective_on"] == "2026-11-23"
+    rescinding = _letter_document(book, later, datetime(2026, 11, 18, 9, 0, tzinfo=UTC))
+    path = f"/api/submissions/{later.id}/clearance/letters/{letter['id']}/rescind"
+    body = {"document_id": str(rescinding.id)}
+    early = client.post(path, headers=headers, json={**body, "received_on": "2026-11-15"})
+    assert early.status_code == 422  # before the letter itself arrived
+    on_day(date(2026, 11, 23))
+    late = client.post(path, headers=headers, json={**body, "received_on": "2026-11-23"})
+    assert late.status_code == 422
+    assert late.json()["detail"].startswith("Too late: the letter took effect on Nov 23, 2026")
+    done = client.post(path, headers=headers, json={**body, "received_on": "2026-11-18"})
+    assert done.status_code == 200, done.text
+    [letter] = client.get(f"/api/submissions/{later.id}/clearance", headers=headers).json()[
+        "letters"
+    ]
+    assert letter["status"] == "rescinded"
+
+
+def test_a_rescinding_letter_may_come_on_the_incumbents_own_file(
+    client: TestClient, sign_in: SignIn, db: Session, book: Book, on_day: Any
+) -> None:
+    insured = book.insured(_unique("Thornbury Glass"), "00-7715001")
+    first = book.submission(insured, broker=0)
+    engine.run(db, first, today=DAY)
+    later = book.submission(insured, broker=1, received=NOW + timedelta(hours=1))
+    engine.run(db, later, today=DAY)
+    headers = sign_in("priya")
+    document = _letter_document(book, later, datetime(2026, 11, 16, 15, 0, tzinfo=UTC))
+    assert _record(client, headers, later, document).status_code == 200
+    [letter] = client.get(f"/api/submissions/{later.id}/clearance", headers=headers).json()[
+        "letters"
+    ]
+    on_first = _letter_document(book, first, datetime(2026, 11, 18, 9, 0, tzinfo=UTC))
+    done = client.post(
+        f"/api/submissions/{later.id}/clearance/letters/{letter['id']}/rescind",
+        headers=headers,
+        json={"document_id": str(on_first.id), "received_on": "2026-11-18"},
+    )
+    assert done.status_code == 200, done.text
+
+
+def test_a_letter_displaces_only_the_lines_it_names(
+    client: TestClient, sign_in: SignIn, db: Session, book: Book, on_day: Any
+) -> None:
+    from app.clearance import letters
+
+    insured, _ = _expiring(book, broker=0)
+    policy = db.scalars(select(Submission).where(Submission.insured_id == insured.id)).one()
+    policy.lines = ["general_liability", "property"]
+    later = book.submission(insured, broker=1, lines=("general_liability", "property"))
+    engine.run(db, later, today=DAY)
+    headers = sign_in("priya")
+    document = _letter_document(book, later, datetime(2026, 11, 2, 15, 0, tzinfo=UTC))
+    assert _record(client, headers, later, document, lines=["general_liability"]).status_code == 200
+    letters.make_effective(db, book.org, DAY)
+    choice = next(
+        c for c in _choices(client, headers, later) if c["label"] == "The new broker proceeds"
+    )
+    assert choice["allowed"] is False
+    assert choice["waits_for"] == (
+        f"The letter for {book.brokers[1].name} covers general liability only; the flag is"
+        " about general liability and property"
+    )
+
+
+def test_the_cleared_broker_is_displaced_only_with_a_letter(
+    client: TestClient, sign_in: SignIn, db: Session, book: Book, on_day: Any
+) -> None:
+    insured = book.insured(_unique("Penhallow Mills"), "00-7713001")
+    first = book.submission(insured, broker=0)
+    engine.run(db, first, today=DAY)
+    assert first.stage == Stage.CLEARED
+    later = book.submission(insured, broker=1, received=NOW + timedelta(hours=1))
+    engine.run(db, later, today=DAY)
+    choices = {c["resolution"]: c for c in _choices(client, sign_in("priya"), later)}
+    assert choices["this_one_proceeds"]["allowed"] is False
+    assert "the cleared broker" in choices["this_one_proceeds"]["waits_for"]
+    assert choices["the_other_proceeds"]["allowed"] is True
+    assert choices["carry_on"]["allowed"] is True
+
+
+def _wholesale(book: Book) -> tuple[Broker, Broker, Broker, Broker]:
+    from app.enums import BrokerKind
+
+    first, second, retail, other_retail = (book.brokers[i] for i in (5, 6, 0, 1))
+    first.kind = second.kind = BrokerKind.WHOLESALER
+    book.db.flush()
+    return first, second, retail, other_retail
+
+
+def test_the_same_retailer_through_a_second_wholesaler_is_flagged(
+    client: TestClient, sign_in: SignIn, db: Session, book: Book, on_day: Any
+) -> None:
+    _, _, retail, _ = _wholesale(book)
+    insured = book.insured(_unique("Tolland Ironworks"), "00-7714001")
+    first = book.submission(insured, broker=5)
+    first.retail_broker_id = retail.id
+    later = book.submission(insured, broker=6, received=NOW + timedelta(hours=1))
+    later.retail_broker_id = retail.id
+    db.flush()
+    engine.run(db, first, today=DAY)
+    engine.run(db, later, today=DAY)
+    [flag] = _open(db, later)
+    assert flag.kind == ClearanceKind.SECOND_WHOLESALER
+    item = client.get(f"/api/submissions/{later.id}/clearance", headers=sign_in("priya")).json()[
+        "findings"
+    ][0]
+    assert item["why"].startswith(f"Same retailer through a second wholesaler: {retail.name}")
+    assert item["choices"][0]["label"] == "Block this one (suggested)"
+    assert _resolve(client, sign_in("priya"), later, "blocked_as_duplicate").status_code == 200
+    db.refresh(later)
+    assert later.stage == Stage.BLOCKED
+
+
+def test_a_different_retailer_is_a_competing_broker_and_the_same_one_a_duplicate(
+    db: Session, book: Book
+) -> None:
+    _, _, retail, other_retail = _wholesale(book)
+    insured = book.insured(_unique("Ashcombe Looms"), "00-7714002")
+    first = book.submission(insured, broker=5)
+    first.retail_broker_id = retail.id
+    competing = book.submission(insured, broker=5, received=NOW + timedelta(hours=1))
+    competing.retail_broker_id = other_retail.id
+    db.flush()
+    engine.run(db, first, today=DAY)
+    engine.run(db, competing, today=DAY)
+    assert [f.kind for f in _open(db, competing)] == [ClearanceKind.COMPETING_BROKER]
+    repeat = book.submission(insured, broker=5, received=NOW + timedelta(hours=2))
+    repeat.retail_broker_id = retail.id
+    db.flush()
+    engine.run(db, repeat, today=DAY)
+    kinds = {(f.kind, f.other_submission_id) for f in _open(db, repeat)}
+    assert (ClearanceKind.DUPLICATE, first.id) in kinds
+
+
+def test_a_competing_broker_is_per_term(db: Session, book: Book) -> None:
+    insured = book.insured(_unique("Wexcombe Forges"), "00-7714003")
+    first = book.submission(insured, broker=0, effective=date(2026, 12, 1))
+    engine.run(db, first, today=DAY)
+    other_term = book.submission(
+        insured, broker=1, effective=date(2027, 2, 5), received=NOW + timedelta(hours=1)
+    )
+    engine.run(db, other_term, today=DAY)
+    assert _open(db, other_term) == []  # 66 days apart: another term (A-P8)
+    same_term = book.submission(
+        insured, broker=2, effective=date(2027, 1, 20), received=NOW + timedelta(hours=2)
+    )
+    engine.run(db, same_term, today=DAY)
+    assert {(f.kind, f.other_submission_id) for f in _open(db, same_term)} >= {
+        (ClearanceKind.COMPETING_BROKER, first.id)
+    }
+
+
+def _near_match(book: Book) -> Submission:
+    """A submission whose insured reads close to a name on the synthetic sanctions list."""
+    insured = book.insured(f"Karvella Shipping Holding {uuid.uuid4().hex[:2].upper()} LLC")
+    insured.legal_name = "Karvella Shipping Holding LLC"
+    book.db.flush()
+    return book.submission(insured)
+
+
+def test_a_possible_sanctions_match_holds_the_hand_off_until_a_person_decides(
+    client: TestClient, sign_in: SignIn, db: Session, book: Book, on_day: Any
+) -> None:
+    from app.enums import EventKind
+    from app.models import Event
+
+    submission = _near_match(book)
+    engine.run(db, submission, today=DAY)
+    assert submission.stage == Stage.CLEARED  # a match holds the hand-off, not clearance
+    assert any(a["code"] == "sanctions_match" for a in submission.attention)
+    assert db.scalars(
+        select(Event.kind).where(
+            Event.submission_id == submission.id, Event.kind == EventKind.SANCTIONS_SCREENED
+        )
+    ).all()
+    submission.stage = Stage.IN_REVIEW
+    db.flush()
+    headers = sign_in("priya")
+
+    def actions() -> dict[str, Any]:
+        detail = client.get(f"/api/submissions/{submission.id}", headers=headers).json()
+        return {a["name"]: a for a in detail["allowed_actions"]}
+
+    from app.clearance import holds
+
+    # The hand-off is refused, saying why (not left out, which would read as the role's).
+    assert actions()["hand_off"]["reason"] == holds.SANCTIONS
+    assert "resolve_sanctions_match" in actions()
+    body = client.get(f"/api/submissions/{submission.id}/clearance", headers=headers).json()
+    [match] = body["sanctions"]
+    assert match["matched_name"] == "Karvella Shipping Holdings Ltd."
+    assert match["synthetic"] is True and match["closeness"] > 0.9
+    assert body["screening"]["synthetic"] is True
+    queue = client.get("/api/clearance", headers=headers, params={"tab": "sanctions"}).json()
+    assert str(submission.id) in {r["submission"]["id"] for r in queue["items"]}
+    path = f"/api/submissions/{submission.id}/clearance/sanctions/{match['id']}/resolve"
+    assert (
+        client.post(
+            path, headers=headers, json={"resolution": "not_a_match", "reason": ""}
+        ).status_code
+        == 422
+    )
+    done = client.post(
+        path,
+        headers=headers,
+        json={"resolution": "not_a_match", "reason": "Other country, other trade"},
+    )
+    assert done.status_code == 200, done.text
+    assert actions()["hand_off"]["reason"] != holds.SANCTIONS
+    db.refresh(submission)
+    assert submission.stage == Stage.IN_REVIEW  # nothing is ended by the system
+    assert not any(a["code"] == "sanctions_match" for a in submission.attention)
+
+
+def test_a_confirmed_match_stays_on_the_file_and_ends_nothing(
+    client: TestClient, sign_in: SignIn, db: Session, book: Book, on_day: Any
+) -> None:
+    from app.clearance import sanctions
+
+    submission = _near_match(book)
+    engine.run(db, submission, today=DAY)
+    [match] = sanctions.matches(db, submission)
+    answer = client.post(
+        f"/api/submissions/{submission.id}/clearance/sanctions/{match.id}/resolve",
+        headers=sign_in("priya"),
+        json={"resolution": "confirmed_match", "reason": "Same address as the listed entity"},
+    )
+    assert answer.status_code == 200, answer.text
+    db.refresh(submission)
+    assert submission.stage == Stage.CLEARED
+    [note] = [a for a in submission.attention if a["code"] == "sanctions_match"]
+    assert note["message"].startswith("Confirmed sanctions match: Karvella Shipping Holding LLC")
+
+
+def test_a_changed_or_added_name_is_screened_again_and_only_then(db: Session, book: Book) -> None:
+    from app.clearance import sanctions
+    from app.enums import NamedInsuredRelation
+    from app.models import NamedInsured, OutsideDataResult
+
+    submission = book.submission(book.insured(_unique("Lindqvist Freight")))
+    engine.run(db, submission, today=DAY)
+
+    def screenings() -> int:
+        return len(
+            db.scalars(
+                select(OutsideDataResult.id).where(
+                    OutsideDataResult.submission_id == submission.id,
+                    OutsideDataResult.source == "sanctions",
+                )
+            ).all()
+        )
+
+    assert screenings() == 1 and sanctions.matches(db, submission) == []
+    assert sanctions.screen(db, submission) is False  # the same names: not again
+    db.add(
+        NamedInsured(
+            organisation_id=book.org.id,
+            submission_id=submission.id,
+            name="Karvella Shipping Holding LLC",
+            relation=NamedInsuredRelation.AFFILIATE,
+        )
+    )
+    db.flush()
+    assert sanctions.screen(db, submission) is True
+    assert screenings() == 2
+    [match] = sanctions.matches(db, submission)
+    assert match.named_insured_id is not None and match.resolution is None
+
+
+def test_the_seed_shows_the_planted_clearance_cases(db: Session, dataset: Dataset) -> None:
+    from app.clearance import letters, sanctions, window
+    from app.enums import LetterStatus
+
+    by_kind: dict[str, list[Any]] = {}
+    for s in dataset.submissions:
+        if s.planted:
+            by_kind.setdefault(s.planted, []).append(db.get_one(Submission, s.id))
+    [too_early] = by_kind["too_early"]
+    assert [f.kind for f in _open(db, too_early)] == [ClearanceKind.TOO_EARLY]
+    [lapsed] = by_kind["clearance_lapse"]
+    assert lapsed.cleared_until is not None and lapsed.cleared_until < dataset.as_of
+    assert window.status(lapsed, dataset.as_of) == "clearance lapsed"
+    assert db.scalars(
+        select(ActivityEvent.id).where(
+            ActivityEvent.submission_id == lapsed.id, ActivityEvent.action == "clearance.lapsed"
+        )
+    ).one()
+    statuses = sorted(
+        str(letter.status)
+        for s in by_kind["broker_of_record_letter"]
+        for letter in letters.letters_for(db, s)
+        if letter.submission_id == s.id
+    )
+    assert statuses == [LetterStatus.EFFECTIVE, LetterStatus.PENDING]
+    # The third letter waits on the competing broker's file for a person to record.
+    [competing] = by_kind["competing_broker"]
+    assert len(letters.documents(db, competing)) == 1
+    [near] = by_kind["sanctions_near_match"]
+    assert sanctions.match_open(near) and near.stage != Stage.READY_FOR_RATING
+
+
+def test_clearance_writes_its_items_in_the_brief(
+    db: Session, book: Book, person: Callable[[Any], Any]
+) -> None:
+    from app.clearance import brief, window
+    from app.enums import RoleKey
+    from app.tick import brief as briefs
+
+    underwriter, owner = person(RoleKey.UNDERWRITER), person(RoleKey.CONFIGURATION_OWNER)
+    lapsing = book.submission(
+        book.insured(_unique("Marchbank Cooperage")), effective=DAY + timedelta(days=5)
+    )
+    engine.run(db, lapsing, today=DAY - timedelta(days=70))
+    assert lapsing.stage == Stage.CLEARED
+    lapsing.assigned_underwriter_id = underwriter.id
+    escalated = book.submission(book.insured(_unique("Pellow Saddlery")))
+    engine.run(db, escalated, today=DAY)
+    for s in (lapsing, escalated):  # an escalation that lapses is no longer listed
+        s.clearance_escalated_at = NOW
+        s.clearance_escalated_by_user_id = underwriter.id
+        s.clearance_escalation_reason = "Nothing in the replies"
+    db.flush()
+    as_of = date(2026, 11, 23)  # a Monday
+    window.lapse_clearances(db, book.org, as_of)
+    for _ in range(2):  # safe to run again
+        briefs.write_briefs(db, book.org, as_of)
+        brief.add_to_briefs(db, book.org, as_of)
+    mine = briefs.latest_for(db, underwriter.id, as_of)
+    assert mine is not None
+    kinds = [i["kind"] for i in mine.items if i.get("source") == "clearance"]
+    assert kinds.count("clearance_lapsed") == 1
+    theirs = briefs.latest_for(db, owner.id, as_of)
+    assert theirs is not None
+    listed = [i["reference"] for i in theirs.items if i["kind"] == "clearance_escalated"]
+    assert listed.count(escalated.reference) == 1
+    assert lapsing.reference not in listed
+
+
+# -- review fixes (m5a-clearance) -------------------------------------------------------
+
+
+def test_hiding_a_sanctions_match_elsewhere_does_not_lift_the_hold(
+    client: TestClient, sign_in: SignIn, db: Session, book: Book, on_day: Any
+) -> None:
+    from app.clearance import holds, sanctions
+
+    submission = _near_match(book)
+    engine.run(db, submission, today=DAY)
+    submission.stage = Stage.IN_REVIEW
+    db.flush()
+    [match] = sanctions.matches(db, submission)
+    hidden = client.post(
+        f"/api/submissions/{submission.id}/outside/findings/{match.id}/hide",
+        headers=sign_in("priya"),
+        json={"hidden": True, "reason": "Not ours"},
+    )
+    assert hidden.status_code in (200, 409), hidden.text
+    db.expire_all()
+    assert holds.hand_off_held(db.get_one(Submission, submission.id))
+
+
+def test_the_first_named_insureds_own_name_is_screened(db: Session, book: Book) -> None:
+    from app.clearance import sanctions
+    from app.enums import NamedInsuredRelation
+    from app.models import NamedInsured
+
+    submission = book.submission(book.insured(_unique("Lindale Shipping")))
+    db.add(
+        NamedInsured(
+            organisation_id=book.org.id,
+            submission_id=submission.id,
+            name="Karvella Shipping Holding LLC",
+            relation=NamedInsuredRelation.FIRST_NAMED,
+        )
+    )
+    db.flush()
+    assert "Karvella Shipping Holding LLC" in [n for n, _ in sanctions.names(db, submission)]
+
+
+def test_an_unscreened_file_holds_the_hand_off_until_the_daily_run_screens_it(
+    db: Session, book: Book, on_day: Any
+) -> None:
+    from app.clearance import holds, sanctions
+
+    submission = book.submission(book.insured(_unique("Quenby Tiles")), stage=Stage.IN_REVIEW)
+    submission.cleared_until = DAY + timedelta(days=30)
+    db.flush()
+    assert holds.hand_off_held(submission)  # not screened is not "no match"
+    sanctions.screen_unscreened(db, book.org, DAY)
+    assert not holds.hand_off_held(submission)
+
+
+def test_a_lapsed_or_revoked_clearance_holds_the_hand_off(
+    db: Session, book: Book, on_day: Callable[[date], None]
+) -> None:
+    from app.clearance import holds, sanctions
+
+    submission = book.submission(book.insured(_unique("Ravelston Mills")), stage=Stage.IN_REVIEW)
+    submission.cleared_until = DAY + timedelta(days=10)
+    db.flush()
+    sanctions.screen(db, submission)
+    assert not holds.hand_off_held(submission)
+    on_day(DAY + timedelta(days=11))
+    assert holds.hand_off_held(submission)
+
+
+def test_a_reply_does_not_take_the_insured_back_from_another_brokers_clearance(
+    db: Session, book: Book
+) -> None:
+    from app.clearance import window
+
+    insured = book.insured(_unique("Ashworth Pottery"), "00-7716001")
+    first = book.submission(
+        insured, broker=0, received=NOW - timedelta(days=70), effective=DAY + timedelta(days=10)
+    )
+    engine.run(db, first, today=DAY - timedelta(days=70))
+    lapse_day = DAY - timedelta(days=5)
+    window.lapse_clearances(db, book.org, lapse_day)
+    later = book.submission(insured, broker=1, effective=DAY + timedelta(days=10))
+    engine.run(db, later, today=DAY)
+    assert later.stage == Stage.CLEARED  # the lapsed one no longer holds the insured
+    before = first.cleared_until
+    window.on_reply(db, first, DAY)
+    assert first.cleared_until == before
+    assert window.status(first, DAY) == "clearance lapsed"
+
+
+def test_an_unknown_retailer_is_never_the_same_retailer(db: Session, book: Book) -> None:
+    _, _, retail, _ = _wholesale(book)
+    insured = book.insured(_unique("Gorsedale Kilns"), "00-7716002")
+    first = book.submission(insured, broker=5)
+    first.retail_broker_id = retail.id
+    unknown = book.submission(insured, broker=5, received=NOW + timedelta(hours=1))
+    db.flush()
+    engine.run(db, first, today=DAY)
+    engine.run(db, unknown, today=DAY)
+    [flag] = _open(db, unknown)
+    assert flag.kind == ClearanceKind.COMPETING_BROKER  # not a duplicate: a person looks
+    assert flag.basis["this_retailer"] == "an unknown retailer"
+
+
+def test_sanctions_findings_are_not_read_for_the_playbook(db: Session, book: Book) -> None:
+    from app.guide import spotting
+
+    submission = _near_match(book)
+    engine.run(db, submission, today=DAY)
+    assert spotting.findings(db, submission) == []
+
+
+# -- Codex round 1 (m5a-clearance) ------------------------------------------------------
+
+
+def test_deciding_a_match_is_offered_only_when_there_is_one(db: Session, book: Book) -> None:
+    from app.clearance import holds, sanctions
+    from app.workflow import clearance as clearance_actions
+
+    submission = book.submission(book.insured(_unique("Hollins Weaving")), stage=Stage.IN_REVIEW)
+    submission.cleared_until = DAY + timedelta(days=30)
+    db.flush()
+    assert holds.hand_off_held(submission)  # not screened yet
+    names = {a.name for a in clearance_actions.actions(submission)}
+    assert "resolve_sanctions_match" not in names
+    sanctions.screen(db, submission)
+    assert "resolve_sanctions_match" not in {a.name for a in clearance_actions.actions(submission)}
+
+
+def test_a_rescinding_letter_cannot_be_backdated_before_its_document(
+    client: TestClient, sign_in: SignIn, db: Session, book: Book, on_day: Callable[[date], None]
+) -> None:
+    _, later = _incumbent_case(book)
+    engine.run(db, later, today=DAY)
+    headers = sign_in("priya")
+    document = _letter_document(book, later, datetime(2026, 11, 16, 15, 0, tzinfo=UTC))
+    assert _record(client, headers, later, document).status_code == 200
+    [letter] = client.get(f"/api/submissions/{later.id}/clearance", headers=headers).json()[
+        "letters"
+    ]
+    on_day(date(2026, 11, 24))
+    arrived_late = _letter_document(book, later, datetime(2026, 11, 24, 9, 0, tzinfo=UTC))
+    answer = client.post(
+        f"/api/submissions/{later.id}/clearance/letters/{letter['id']}/rescind",
+        headers=headers,
+        json={"document_id": str(arrived_late.id), "received_on": "2026-11-18"},
+    )
+    assert answer.status_code == 422
+    assert "before its document arrived" in answer.json()["detail"]
+
+
+def test_a_match_hidden_elsewhere_is_retired_when_the_name_is_corrected(
+    db: Session, book: Book, on_day: Any
+) -> None:
+    from app.clearance import holds, sanctions
+
+    submission = _near_match(book)
+    engine.run(db, submission, today=DAY)
+    [match] = sanctions.matches(db, submission)
+    match.hidden, match.hidden_reason = True, "Not ours"
+    from app.models import User
+
+    match.hidden_by_user_id = db.scalars(select(User.id)).first()
+    db.flush()
+    assert sanctions.matches(db, submission)  # still counts: hidden elsewhere
+    submission.insured.legal_name = "Lindqvist Freight Partners LLC"
+    db.flush()
+    assert sanctions.screen(db, submission)
+    assert sanctions.matches(db, submission) == []
+    assert not holds.hand_off_held(submission)

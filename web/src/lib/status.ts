@@ -31,7 +31,7 @@ export const DELIVERY_STATUS_MARK: Record<Delivery["status"], MarkKind | null> =
 };
 
 // Things that stop work until something changes, rather than wait on a decision.
-const HELD = new Set(["model_unavailable", "extraction_unavailable", "uncertain_reading"]);
+const HELD = new Set(["model_unavailable", "extraction_unavailable", "uncertain_reading", "sanctions_match"]);
 const FAILED = new Set([
   "model_error",
   "extraction_failed",
