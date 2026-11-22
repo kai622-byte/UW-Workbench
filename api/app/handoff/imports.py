@@ -546,15 +546,19 @@ def dismiss(db: Session, outcome_import: OutcomeImport, line: int, reason: str, 
 
 
 def imports_of(db: Session, organisation_id: uuid.UUID, limit: int = 20) -> list[OutcomeImport]:
-    """The latest imports, newest first."""
-    return list(
+    """Every import with rows still waiting for a person, however old, and the latest
+    others up to `limit`; newest first."""
+    query = select(OutcomeImport).where(OutcomeImport.organisation_id == organisation_id)
+    waiting = list(
         db.scalars(
-            select(OutcomeImport)
-            .where(OutcomeImport.organisation_id == organisation_id)
-            .order_by(OutcomeImport.created_at.desc())
-            .limit(limit)
+            query.where(OutcomeImport.status == ImportStatus.UNSETTLED).order_by(
+                OutcomeImport.created_at.desc()
+            )
         )
     )
+    latest = list(db.scalars(query.order_by(OutcomeImport.created_at.desc()).limit(limit)))
+    found = {i.id: i for i in [*waiting, *latest]}
+    return sorted(found.values(), key=lambda i: i.created_at, reverse=True)
 
 
 def import_of(

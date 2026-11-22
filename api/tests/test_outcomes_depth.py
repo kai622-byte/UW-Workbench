@@ -737,3 +737,48 @@ def test_the_waiting_rows_come_a_page_at_a_time(
     url = f"/api/outcome-imports/{loaded['id']}"
     last = client.get(url, headers=headers, params={"offset": 100}).json()
     assert last["offset"] == 100 and [r["line"] for r in last["rows"]] == list(range(102, 122))
+
+
+# -- Codex round 2 -------------------------------------------------------------------------
+
+
+def test_the_indication_draft_is_done_once_an_indication_is_recorded(
+    client: TestClient, sign_in: SignIn, db: Session, ready: Submission
+) -> None:
+    headers = sign_in("priya")
+    assert _record(client, headers, ready, kind="indicated", premium="5").status_code == 200
+    listed = client.get(f"/api/submissions/{ready.id}/drafts", headers=headers).json()
+    assert "indication" not in [t["value"] for t in listed["templates"]]
+
+
+def test_a_quote_exactly_the_days_old_is_not_yet_listed(
+    db: Session, ready: Submission, underwriter: User
+) -> None:
+    as_of = _today(db, ready)
+    days = no_outcome.DEFAULT_DAYS
+    outcomes.record(
+        db, ready, underwriter, kind=OutcomeKind.QUOTED, occurred_on=as_of - timedelta(days=days),
+        today=as_of,
+    )  # fmt: skip
+    org = db.get_one(Organisation, ready.organisation_id)
+    assert all(s.id != ready.id for s, _ in no_outcome.overdue(db, org, as_of))
+    assert any(s.id == ready.id for s, _ in no_outcome.overdue(db, org, as_of + timedelta(days=1)))
+
+
+def test_an_old_import_with_rows_waiting_stays_listed(
+    db: Session, ready: Submission, person: Callable[[RoleKey], User]
+) -> None:
+    manager = person(RoleKey.UNDERWRITING_MANAGER)
+    day = _today(db, ready)
+    waiting = imports.load(
+        db, ready.organisation_id, manager, "old.csv",
+        _csv({"reference": "SUB-NONE", "kind": "quoted", "occurred_on": day.isoformat()}), day,
+    ).outcome_import  # fmt: skip
+    for n in range(3):
+        imports.load(
+            db, ready.organisation_id, manager, f"n{n}.csv",
+            _csv({"reference": ready.reference, "kind": "quoted", "occurred_on": day.isoformat(),
+                  "note": str(n)}), day,
+        )  # fmt: skip
+    listed = imports.imports_of(db, ready.organisation_id, limit=1)
+    assert waiting.id in [i.id for i in listed]

@@ -30,8 +30,8 @@ def _days(db: Session, organisation: Organisation) -> int:
 def overdue(
     db: Session, organisation: Organisation, as_of: date
 ) -> list[tuple[Submission, Outcome]]:
-    """Quoted submissions still ready for rating whose quote is older than the days set,
-    oldest quote first."""
+    """Quoted submissions still ready for rating whose quote is more than the days set
+    old, oldest quote first."""
     since = as_of - timedelta(days=_days(db, organisation))
     return [
         (s, o)
@@ -43,7 +43,7 @@ def overdue(
                 Outcome.organisation_id == organisation.id,
                 Submission.stage == Stage.READY_FOR_RATING,
                 Outcome.kind == OutcomeKind.QUOTED,
-                Outcome.occurred_on <= since,
+                Outcome.occurred_on < since,  # after the days set, not on the day
             )
             .order_by(Outcome.occurred_on, Submission.reference)
         ).all()

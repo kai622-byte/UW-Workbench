@@ -25,12 +25,14 @@ WORDS = "Indication"
 
 def offered(db: Session, submission: Submission) -> bool:
     """An indication follows the hand-off and comes before the quote (DP2): offered while
-    the submission is ready for rating with no quote recorded."""
+    the submission is ready for rating with neither an indication nor a quote recorded.
+    Once one is recorded, the draft then record is done."""
     from app.handoff.outcomes import of
 
     if submission.stage != Stage.READY_FOR_RATING:
         return False
-    return not any(o.kind == OutcomeKind.QUOTED for o in of(db, submission))
+    done = (OutcomeKind.QUOTED, OutcomeKind.INDICATED)
+    return not any(o.kind in done for o in of(db, submission))
 
 
 def _lines(submission: Submission) -> str:
@@ -78,7 +80,8 @@ def write(db: Session, submission: Submission, user: User, figure: Decimal | Non
 
     if not offered(db, submission):
         raise Refused(
-            "An indication is drafted once the submission is ready for rating, before its quote"
+            "An indication is drafted once the submission is ready for rating, and only until "
+            "an indication or a quote is recorded"
         )
     try:
         value = check_premium(figure)
