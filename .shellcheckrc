@@ -1,2 +1,4 @@
-# Follow `source "$(dirname "$0")/common.sh"` to the file beside the script.
+# Follow `source "$(dirname "$0")/common.sh"` to the file beside the script, also when
+# one script is checked by itself (external-sources is shellcheck's -x).
 source-path=SCRIPTDIR
+external-sources=true
