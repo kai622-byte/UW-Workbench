@@ -21,18 +21,6 @@ import { cn } from "@/lib/utils";
  */
 export type MarkKind = "waiting" | "progress" | "held" | "failed" | "done";
 
-/** @public Part of the marks every screen draws with (AGENTS.md, Web). */
-export const MARK_KINDS: readonly MarkKind[] = ["waiting", "progress", "held", "failed", "done"];
-
-/** What each mark means, for a key or a tooltip. @public */
-export const MARK_MEANING: Record<MarkKind, string> = {
-  waiting: "Waits on you",
-  progress: "In progress",
-  held: "Held",
-  failed: "Failed",
-  done: "Done",
-};
-
 const CHECK = "M3 8.5l3 3 7-7";
 const TRIANGLE = "M8 2.5L14 13H2z M8 6.5v3 M8 11.2v.3";
 const OCTAGON = "M5.5 1.5h5l4 4v5l-4 4h-5l-4-4v-5z M5.5 5.5l5 5 M10.5 5.5l-5 5";
@@ -52,7 +40,6 @@ function Shape({ kind }: { kind: MarkKind }) {
   return <path d={kind === "done" ? CHECK : kind === "waiting" ? TRIANGLE : OCTAGON} />;
 }
 
-/** @public */
 export function MarkIcon({
   kind,
   className,
@@ -182,8 +169,8 @@ const WASH: Record<MarkKind, string> = {
   done: "",
 };
 
-/** The tint for a kind, with its padding, for anything that should read as a notice. @public */
-export function washFor(kind: MarkKind): string {
+/** The tint for a kind, with its padding, for anything that should read as a notice. */
+function washFor(kind: MarkKind): string {
   return WASH[kind] ? cn(WASH[kind], "rounded-r-md px-3 py-2 text-body") : "";
 }
 

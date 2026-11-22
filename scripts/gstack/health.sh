@@ -8,8 +8,9 @@
 #   deadcode   knip for the web app, vulture for the Python packages
 #   shell      shellcheck on every tracked script (.shellcheckrc follows `source`)
 #
-# knip, vulture and shellcheck are not dependencies of the project: they are fetched by
-# pnpm dlx and uvx at the pinned versions below, so the first run needs the network.
+# knip, vulture and shellcheck are pinned development dependencies (web/package.json and
+# the dev group of pyproject.toml), installed from the lockfiles by `make install`; nothing
+# is fetched at run time.
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
 
@@ -19,11 +20,11 @@ case "${1:-}" in
   test) make test ;;
   deadcode)
     status=0
-    (cd web && pnpm dlx knip@5.88.1 --no-progress) || status=$?
-    uvx vulture==2.16 api/app synth/uw_synth evals/uw_evals --min-confidence 80 || status=$?
+    (cd web && pnpm exec knip --no-progress) || status=$?
+    uv run vulture api/app synth/uw_synth evals/uw_evals --min-confidence 80 || status=$?
     exit "$status"
     ;;
-  shell) git ls-files -z '*.sh' | xargs -0 uvx --from shellcheck-py==0.11.0.1 shellcheck ;;
+  shell) git ls-files -z '*.sh' | xargs -0 uv run shellcheck ;;
   *)
     echo "usage: $0 typecheck|lint|test|deadcode|shell" >&2
     exit 2
