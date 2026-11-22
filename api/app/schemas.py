@@ -1122,9 +1122,13 @@ class SummaryOut(Out):
 
 
 class LossGridCell(BaseModel):
-    """A value, or why there is none: "unknown" (an amount missing) or "no_loss_run"."""
+    """A value, or why there is none: "unknown" (an amount missing) or "no_loss_run".
+
+    `count` is the claims reported; `open` those of them open or reopened, None when a
+    claim's status is not stated (missing is not zero)."""
 
     count: int | None
+    open: int | None = None
     paid: Decimal | None
     reserved: Decimal | None
     incurred: Decimal | None
