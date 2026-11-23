@@ -8,7 +8,7 @@ WEB_PORT ?= $(or $(call dotenv,WEB_PORT),5173)
 # The model's route, as the API reads it; a Foundry route's report has a folder of its own.
 MODEL_ROUTE ?= $(or $(call dotenv,MODEL_ROUTE),anthropic)
 EVAL_OUT = evals/out$(if $(filter anthropic,$(MODEL_ROUTE)),,/$(MODEL_ROUTE))
-.PHONY: help up down reset install services api web seed reseed inbox real-inbox deliver poll tick hazards-check eval eval-record lint typecheck test check fmt
+.PHONY: help up down reset install services api web seed reseed inbox real-inbox agent-cases deliver poll tick hazards-check eval eval-record lint typecheck test check fmt
 
 help: ## List the commands
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
@@ -50,6 +50,9 @@ inbox: ## Render sample broker emails to synth/out/inbox, ready to upload
 
 real-inbox: ## Render the demonstration cases that name real businesses (marked simulated) to synth/out/real-businesses
 	uv run python -m uw_synth.cases --out synth/out/real-businesses
+
+agent-cases: ## Render the four casualty cases for the underwriter agent (marked simulated) to synth/out/agent-cases
+	uv run python -m uw_synth.cases --agent-cases --out synth/out/agent-cases
 
 deliver: ## Post synthetic deliveries, one per line: make deliver KEY=wbk_... [URL=https://...] [BATCH=2]
 	uv run python -m uw_synth.deliver --key "$(KEY)" --url "$(or $(URL),http://localhost:$(API_PORT))" --batch $(or $(BATCH),1)
