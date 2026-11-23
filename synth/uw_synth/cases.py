@@ -65,7 +65,7 @@ CASE_VARIANTS: tuple[Variant, ...] = (
 # line for a claim's description is wide enough for the cases' descriptions (the table's is
 # not): each claim says where it happened and, on workers compensation, its type.
 AGENT_CASE_VARIANTS: tuple[Variant, ...] = tuple(
-    CASE_VARIANTS[index % 2].model_copy(update={"loss_run": "pdf_detail"}) for index in range(4)
+    variant.model_copy(update={"loss_run": "pdf_detail"}) for variant in CASE_VARIANTS
 )
 
 
@@ -145,13 +145,15 @@ class Side(BaseModel):
 
     label: str
     document: DocumentKind | None = None
-    public_record: str | None = None
-    words: str
+    public_record: str | None = Field(default=None, min_length=1)
+    words: str = Field(min_length=1)
 
     @model_validator(mode="after")
     def _one_source(self) -> Side:
         if (self.document is None) == (self.public_record is None):
             raise ValueError("a side names a document or a public record, not both or neither")
+        if not self.words.strip():
+            raise ValueError("a side's words are blank: they would be found on any page")
         return self
 
 
@@ -171,9 +173,15 @@ class Expected(_Entry):
 
     @model_validator(mode="after")
     def _group_matches_sides(self) -> Expected:
-        public = any(side.public_record for side in self.sides)
+        public = any(side.public_record is not None for side in self.sides)
         if public != (self.group == "public_record"):
             raise ValueError(f"{self.case}: group {self.group} does not match its sides")
+        # An outside finding is set against the submission only as an outside
+        # discrepancy (depth contract A14).
+        if public and self.kind != "outside_discrepancy":
+            raise ValueError(
+                f"{self.case}: a finding from the public record is an outside_discrepancy"
+            )
         return self
 
 
@@ -286,6 +294,10 @@ def main() -> None:
     if args.agent_cases:
         out = args.out or Path("synth/out/agent-cases")
         out.mkdir(parents=True, exist_ok=True)
+        # A case edited since the last render would otherwise leave its old email beside the
+        # new one, for a person to upload by mistake.
+        for stale in out.glob("*.eml"):
+            stale.unlink()
         rendered = render_agent_cases()
         for email in rendered:
             (out / email.filename).write_bytes(email.data)

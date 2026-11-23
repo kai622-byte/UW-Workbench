@@ -269,7 +269,7 @@
       "tax_id": "00-8240613",
       "industry_code": "531120",
       "industry_description": "Owner and lessor of industrial, distribution and flex buildings",
-      "sic_code": null,
+      "sic_code": "5421",
       "year_established": 2008,
       "mailing_address": {
         "street": "200 Foundry Commerce Dr",
@@ -12423,8 +12423,8 @@
       "exposures": [
         {
           "line": "general_liability",
-          "class_code": null,
-          "class_description": "Hotels with restaurants and bars",
+          "class_code": "GL-4511",
+          "class_description": "Hotels and motels, with pool",
           "state": null,
           "location_number": null,
           "measure": "sales",
@@ -17020,19 +17020,6 @@
         {
           "number": 1,
           "address": {
-            "street": "200 Foundry Commerce Dr",
-            "city": "Charlotte",
-            "state": "NC",
-            "postal_code": "28206",
-            "county": "Mecklenburg"
-          },
-          "latitude": 35.24,
-          "longitude": -80.83,
-          "buildings": []
-        },
-        {
-          "number": 2,
-          "address": {
             "street": "1110 Foundry Commerce Dr",
             "city": "Charlotte",
             "state": "NC",
@@ -17044,7 +17031,7 @@
           "buildings": []
         },
         {
-          "number": 3,
+          "number": 2,
           "address": {
             "street": "1220 Foundry Commerce Dr",
             "city": "Charlotte",
@@ -17057,7 +17044,7 @@
           "buildings": []
         },
         {
-          "number": 4,
+          "number": 3,
           "address": {
             "street": "1330 Foundry Commerce Dr",
             "city": "Charlotte",
@@ -17070,7 +17057,7 @@
           "buildings": []
         },
         {
-          "number": 5,
+          "number": 4,
           "address": {
             "street": "1440 Granary Industrial Way",
             "city": "Concord",
@@ -17083,7 +17070,7 @@
           "buildings": []
         },
         {
-          "number": 6,
+          "number": 5,
           "address": {
             "street": "1550 Granary Industrial Way",
             "city": "Concord",
@@ -17096,7 +17083,7 @@
           "buildings": []
         },
         {
-          "number": 7,
+          "number": 6,
           "address": {
             "street": "1660 Kiln Park Rd",
             "city": "Gastonia",
@@ -17109,7 +17096,7 @@
           "buildings": []
         },
         {
-          "number": 8,
+          "number": 7,
           "address": {
             "street": "1770 Depot Trade Ct",
             "city": "Greenville",
@@ -17122,7 +17109,7 @@
           "buildings": []
         },
         {
-          "number": 9,
+          "number": 8,
           "address": {
             "street": "1880 Depot Trade Ct",
             "city": "Greenville",
@@ -17135,7 +17122,7 @@
           "buildings": []
         },
         {
-          "number": 10,
+          "number": 9,
           "address": {
             "street": "1990 Railroad Logistics Pkwy",
             "city": "Spartanburg",
@@ -17148,7 +17135,7 @@
           "buildings": []
         },
         {
-          "number": 11,
+          "number": 10,
           "address": {
             "street": "2100 Railroad Logistics Pkwy",
             "city": "Spartanburg",
@@ -17161,7 +17148,7 @@
           "buildings": []
         },
         {
-          "number": 12,
+          "number": 11,
           "address": {
             "street": "2210 Tannery Business Blvd",
             "city": "Knoxville",
@@ -17174,7 +17161,7 @@
           "buildings": []
         },
         {
-          "number": 13,
+          "number": 12,
           "address": {
             "street": "2320 Tannery Business Blvd",
             "city": "Knoxville",
@@ -17187,7 +17174,7 @@
           "buildings": []
         },
         {
-          "number": 14,
+          "number": 13,
           "address": {
             "street": "2430 Tannery Business Blvd",
             "city": "Knoxville",
@@ -17200,7 +17187,7 @@
           "buildings": []
         },
         {
-          "number": 15,
+          "number": 14,
           "address": {
             "street": "2540 Foundry Commerce Dr",
             "city": "Charlotte",
@@ -18109,7 +18096,7 @@
         6
       ],
       "group": "public_record",
-      "kind": "left_out",
+      "kind": "outside_discrepancy",
       "line": "workers_compensation",
       "field": null,
       "sides": [
@@ -18137,7 +18124,7 @@
         7
       ],
       "group": "public_record",
-      "kind": "left_out",
+      "kind": "outside_discrepancy",
       "line": "workers_compensation",
       "field": null,
       "sides": [
@@ -18323,7 +18310,7 @@
         3
       ],
       "group": "public_record",
-      "kind": "left_out",
+      "kind": "outside_discrepancy",
       "line": "commercial_auto",
       "field": null,
       "sides": [
@@ -18622,7 +18609,7 @@
         4
       ],
       "group": "public_record",
-      "kind": "left_out",
+      "kind": "outside_discrepancy",
       "line": "general_liability",
       "field": null,
       "sides": [

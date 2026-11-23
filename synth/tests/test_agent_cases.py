@@ -9,12 +9,15 @@ from __future__ import annotations
 import io
 import json
 import re
+import sys
 from collections import defaultdict
 from email import message_from_bytes, policy
 from email.message import EmailMessage
+from pathlib import Path
 from urllib.parse import urlsplit
 
 import pytest
+from pydantic import ValidationError
 from pypdf import PdfReader
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from uw_synth import depth, generate, vocab
@@ -22,8 +25,11 @@ from uw_synth.cases import (
     AGENT_CASE_VARIANTS,
     AGENT_CASES_FILE,
     AGENT_NOTICE,
+    Expected,
+    Side,
     load_agent_cases,
     load_cases,
+    main,
     render_agent_cases,
 )
 from uw_synth.depth import vin_is_valid, year_code
@@ -43,7 +49,8 @@ SEED_COUNT = 50
 
 
 def _squash(text: str) -> str:
-    return re.sub(r"\s+", " ", text).strip().lower()
+    """Whitespace collapsed, case kept: a quote is checked against its page as written."""
+    return re.sub(r"\s+", " ", text).strip()
 
 
 def _pages(document: RenderedDocument) -> list[str]:
@@ -64,12 +71,12 @@ def _body(data: bytes) -> str:
 
 def _rendered_pages() -> dict[tuple[str, str], list[str]]:
     """Per case and document kind, the text of each page; the broker's email is one page."""
-    pages: dict[tuple[str, str], list[str]] = {}
+    pages: dict[tuple[str, str], list[str]] = defaultdict(list)
     for reference, email in zip(REFERENCES, EMAILS, strict=True):
-        pages[(reference, "email")] = [_body(email.data)]
+        pages[(reference, "email")].append(_body(email.data))
         for document in email.documents:
-            pages[(reference, document.kind)] = _pages(document)
-    return pages
+            pages[(reference, document.kind)] += _pages(document)
+    return dict(pages)
 
 
 PAGES = _rendered_pages()
@@ -146,7 +153,8 @@ def test_tax_ids_phones_domains_and_addresses_are_invented() -> None:
 
 def test_carriers_and_class_codes_are_the_synthetic_worlds() -> None:
     carriers = set(vocab.PRIOR_CARRIERS)
-    classes = {(r.line, r.code): r.description for r in depth.class_rows()}
+    classes = _class_tables()
+    unclassed = set()
     for s in CASES.submissions:
         assert s.prior_carrier in carriers
         assert {u.carrier for u in s.underlying} <= carriers
@@ -155,8 +163,47 @@ def test_carriers_and_class_codes_are_the_synthetic_worlds() -> None:
         for e in s.exposures:
             if e.class_code is not None:
                 assert classes.get((e.line, e.class_code)) == e.class_description, e
+            elif e.class_description is not None:
+                unclassed.add(e.class_description)
             # No bureau's code: a class with no code in our tables is described in our words.
             assert not re.search(r"\b\d{4}\b", e.class_description or ""), e
+    # Only these have no class in the synthetic world's tables (listed in the report).
+    assert unclassed == UNCLASSED
+
+
+def _class_tables() -> dict[tuple[str, str], str]:
+    """Our own general liability classes (every profile's) and workers compensation classes."""
+    gl = {
+        ("general_liability", c.code): c.description
+        for profile in [*vocab.PROFILES, *(s.profile for s in vocab.SUB_INDUSTRIES)]
+        for c in profile.gl_classes
+    }
+    return gl | {(r.line, r.code): r.description for r in depth.class_rows()}
+
+
+UNCLASSED = {
+    "Injection-molded plastic components",
+    "Plastics molding plant staff",
+    "Wholesale food and restaurant supply distribution",
+    "Warehouse and distribution staff",
+    "Hotel staff, all other",
+    "Property managers and leasing staff",
+}
+
+
+def test_an_industry_the_synthetic_world_knows_carries_one_of_its_sic_codes() -> None:
+    subs = {s.profile.naics: s for s in vocab.SUB_INDUSTRIES}
+    for insured in CASES.insureds:
+        sub = subs.get(insured.industry_code)
+        if sub is None:
+            assert insured.sic_code is None, insured.legal_name
+        else:
+            assert insured.sic_code in sub.sic_codes, insured.legal_name
+
+
+def test_references_are_in_the_synthetic_form_and_apart_from_the_book() -> None:
+    for reference in REFERENCES:
+        assert re.fullmatch(r"SUB-2026-091\d\d", reference), reference
 
 
 def test_every_vin_is_invented_with_a_valid_check_digit_and_year() -> None:
@@ -183,7 +230,9 @@ def test_nothing_of_a_rating_worksheet_is_carried() -> None:
     for email in EMAILS:
         for document in email.documents:
             for page in _pages(document):
-                assert "premium" not in page or document.kind == "application", document.filename
+                assert "premium" not in page.lower() or document.kind == "application", (
+                    document.filename
+                )
 
 
 # -- rendered ---------------------------------------------------------------------------------
@@ -316,6 +365,61 @@ def test_the_public_record_is_rendered_into_no_document() -> None:
             for (case, _kind), pages in PAGES.items():
                 if case == expected.case:
                     assert not any(_squash(side.words) in page for page in pages), side
+
+
+def test_no_expected_finding_carries_a_verdict() -> None:
+    """Price, rate, credit, appetite, grade, referral, a recommendation and a survey are
+    always struck (plan section 14, point 25; depth contract A13)."""
+    verdict = re.compile(
+        r"premium|\brate\b|credit|debit|experience mod|appetite|\brefer|declin|\bquot|"
+        r"\btier\b|grade|survey|attachment|recommend|adequa|should",
+        re.IGNORECASE,
+    )
+    for expected in CASES.expected:
+        assert not verdict.search(expected.statement), (expected.case, expected.items)
+
+
+def test_a_finding_from_the_public_record_is_an_outside_discrepancy() -> None:
+    for expected in CASES.expected:
+        if expected.group == "public_record":
+            assert expected.kind == "outside_discrepancy", expected
+
+
+def test_the_models_refuse_a_side_or_finding_that_would_check_anything() -> None:
+    public = {"label": "a", "public_record": "https://x.example/a", "words": "w"}
+    document = {"label": "b", "document": "email", "words": "v"}
+    for side in (
+        {"label": "a", "words": "w"},  # no source
+        {**public, "document": "email"},  # two sources
+        {**document, "words": "   "},  # blank words are on every page
+        {**document, "words": ""},
+        {"label": "a", "public_record": "", "words": "w"},
+    ):
+        with pytest.raises(ValidationError):
+            Side.model_validate(side)
+    finding = {
+        "case": "SUB-2026-09101", "items": [1], "line": None, "field": None,
+        "statement": "s", "sides": [public, document],
+    }  # fmt: skip
+    for wrong in (
+        {"group": "documents", "kind": "outside_discrepancy"},  # a public side in "documents"
+        {"group": "public_record", "kind": "left_out"},  # A14: only an outside discrepancy
+        {"group": "public_record", "kind": "outside_discrepancy", "sides": [document]},
+    ):
+        with pytest.raises(ValidationError):
+            Expected.model_validate({**finding, **wrong})
+    Expected.model_validate({**finding, "group": "public_record", "kind": "outside_discrepancy"})
+
+
+def test_make_agent_cases_writes_the_four_emails_and_clears_old_ones(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "sub-2026-09199.eml").write_bytes(b"an old render")
+    monkeypatch.setattr(sys, "argv", ["uw-synth-real", "--agent-cases", "--out", str(tmp_path)])
+    main()
+    written = sorted(p.name for p in tmp_path.iterdir())
+    assert written == sorted(e.filename for e in EMAILS)
+    assert [(tmp_path / e.filename).read_bytes() for e in EMAILS] == [e.data for e in EMAILS]
 
 
 def test_kept_and_struck_together_are_the_answer_keys_items() -> None:
