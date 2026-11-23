@@ -107,7 +107,7 @@ Both are steps inside the two jobs `ci.yml` already has. A job is billed by the 
 - **A penetration test.** It needs the workbench deployed in the company's tenant and a tester independent of the people who built it.
 - **A data protection impact assessment.** It turns on the company's real data, its processors and its legal basis, none of which exist at home, where every record is synthetic. The data-flow page is written to be its starting point.
 - **The provider's own handling of data, and approval to use a model on insured and claimant data.** The company's agreement and IT's decision (plan section 13 and open question 6).
-- **Watching the bill of materials against published vulnerabilities.** Not asked for. GitHub's Dependabot alerts would do it at no cost in Actions minutes, as a repository setting only the owner can switch on; the pack says whether it is on.
+- **Watching the bill of materials against published vulnerabilities.** Not built by this lane. GitHub's Dependabot alerts do it at no cost in Actions minutes, as a repository setting: the owner had them switched on on 23 November 2026, and the pack says so.
 - **Static analysis of the code** (GitHub's needs a paid product for a private repository), **a bill of materials of the built images**, **a licence review**, **pinning Actions and base images by digest** (it touches workflows and files this lane does not own; listed among the open items), and **a hook that scans before a commit**.
 
 ## Files

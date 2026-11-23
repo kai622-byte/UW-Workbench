@@ -1,0 +1,37 @@
+graph LR
+  subgraph outside["Outside the workbench"]
+    person["Person in a browser"]
+    broker["Broker's email"]
+    product["Outside ingestion product"]
+  end
+  subgraph link["One review link: a container app on Azure"]
+    gate["Azure sign-in layer: the gate"]
+    web["Web container: nginx and the built app"]
+    api["API container: FastAPI"]
+    jobs["Scheduled jobs, same image: mailbox check, the tick"]
+  end
+  subgraph data["Azure data services"]
+    pg[("PostgreSQL")]
+    blob[("Blob Storage: originals")]
+  end
+  subgraph m365["Microsoft 365"]
+    mailbox["Shared mailbox, read through Graph"]
+  end
+  subgraph models["Model routes"]
+    anthropic["Anthropic API: built"]
+    foundry["Microsoft Foundry: in progress"]
+  end
+  entra["Entra ID sign-in inside the app: not built"]
+
+  person -->|"1 HTTPS, a Microsoft account"| gate
+  product -->|"2 delivery, sender key"| gate
+  gate -->|"3 every path, gate session"| web
+  web -->|"4 /api, session header"| api
+  api -->|"5 records, facts, activity log"| pg
+  api -->|"6 originals, written once"| blob
+  broker -->|"7 email"| mailbox
+  jobs -->|"8 reads and moves mail"| mailbox
+  jobs -->|"9 as the API: 5, 6 and 10"| pg
+  api -->|"10 emails, documents, facts"| anthropic
+  api -.->|"11 not built yet"| foundry
+  person -.->|"12 not built yet"| entra
