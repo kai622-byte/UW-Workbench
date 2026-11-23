@@ -67,6 +67,9 @@ test("the configuration owner switches file status and follow-ups off and on: th
   const before = await api<BriefNow>(priya, "/brief");
   // A file of hers with something asked of the broker, to follow up herself.
   const file = before.standing.files?.find((f) => f.open_asks > 0);
+  // Said in the report, never passed over in silence: a day with no brief, or no file to follow up.
+  if (!before.written) test.info().annotations.push({ type: "skipped", description: "today's brief is not written: its checks are left out" });
+  if (!file) test.info().annotations.push({ type: "skipped", description: "no file of hers has something asked: the Drafts checks are left out" });
 
   // The top bar: a switch for the configuration owner, on.
   await owner.goto("/brief");

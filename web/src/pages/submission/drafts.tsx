@@ -203,7 +203,7 @@ function ContactFollowUp({ s }: { s: SubmissionDetail }) {
   const found = useQuery({ queryKey: ["file-follow-up", s.id], queryFn: () => api.fileFollowUp(s.id) });
   // Neither line while file status and follow-ups are switched off (depth contract 18).
   const switched = useStandingSwitch();
-  if (!switched.data?.on) return null;
+  if (switched.data?.on === false) return null;
   if (!found.data || !found.data.contact) return null;
   const { contact, follow_up: followUp, last_copied_at: lastCopied } = found.data;
   return (

@@ -55,7 +55,8 @@ export const STANDING_SWITCH = ["standing-switch"] as const;
  * organisation, for the top bar's switch and a file's Drafts panel.
  */
 export function useStandingSwitch(enabled = true) {
-  return useQuery({ queryKey: STANDING_SWITCH, queryFn: api.standingSwitch, enabled, staleTime: 30_000 });
+  // Polled as the brief is, so a change someone else makes reaches every screen.
+  return useQuery({ queryKey: STANDING_SWITCH, queryFn: api.standingSwitch, enabled, refetchInterval: 60_000 });
 }
 
 /** Whether today's brief is written and not yet opened: the menu carries a waiting count. */
@@ -387,7 +388,7 @@ function FollowUpInPlace({ id }: { id: string }) {
           </Marked>
         )}
         {gone ? (
-          <span className="text-muted-foreground">No longer ready: what it named has arrived or changed.</span>
+          <span className="text-muted-foreground">No longer ready to copy.</span>
         ) : (
           (!copied || open) && (
             <Button variant="outline" size="sm" aria-expanded={open} onClick={() => setOpen(!open)}>

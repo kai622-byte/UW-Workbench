@@ -208,6 +208,12 @@ SAID_ONCE = (
 )
 
 
+def without_said_once(items: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+    """A brief's items less the said-once ones: what stays while file status and
+    follow-ups are switched off (depth contract 18, S4), the other jobs' items included."""
+    return [i for i in items or [] if i.get("kind") not in SAID_ONCE]
+
+
 def _said_before(db: Session, user: User, as_of: date) -> set[tuple[str, str]]:
     """The (kind, key) of every said-once item in the person's earlier briefs."""
     rows = db.execute(
@@ -250,7 +256,7 @@ def say_once(
     many were added. Run again for the same day, it gives the same items. While file
     status and follow-ups are switched off it says none of them (depth contract 18, S3)."""
     if not switch.is_on(db, organisation.id):
-        brief.items = [i for i in brief.items or [] if i.get("kind") not in SAID_ONCE]
+        brief.items = without_said_once(brief.items)
         return 0
     said = _said_before(db, user, brief.for_date)
     found: list[dict[str, Any]] = []
