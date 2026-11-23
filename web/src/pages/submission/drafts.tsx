@@ -17,7 +17,9 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Failed, Loading } from "@/components/ui/states";
 import { WrittenByAI } from "@/components/ui/written-by-ai";
 import { api, type Ask, type DraftInfo, type SubmissionDetail } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { formatDate, formatDateTime, plural } from "@/lib/format";
+import { FollowUpText } from "@/pages/Brief";
 
 import { offered, type PanelProps, type Topic } from "./shared";
 
@@ -184,7 +186,49 @@ function DraftView({ draft, s, can }: { draft: DraftInfo; s: SubmissionDetail; c
   );
 }
 
+/**
+ * The prepared follow-up that names this file (m5j-brief; depth contract 15): one text to
+ * the file's broker contact covering every file of yours there with things due, and when
+ * the last follow-up to that contact was copied. It refuses nothing: a person may still
+ * write a follow-up of their own below at any time.
+ */
+function ContactFollowUp({ s }: { s: SubmissionDetail }) {
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState(false);
+  // Read again once closed: copied, it no longer stands here, and the last copy moves.
+  const close = () => {
+    setOpen(false);
+    void queryClient.invalidateQueries({ queryKey: ["file-follow-up", s.id] });
+  };
+  const found = useQuery({ queryKey: ["file-follow-up", s.id], queryFn: () => api.fileFollowUp(s.id) });
+  if (!found.data || !found.data.contact) return null;
+  const { contact, follow_up: followUp, last_copied_at: lastCopied } = found.data;
+  return (
+    <div className="space-y-2" aria-label="Follow-up to the contact" role="group">
+      {followUp && (
+        <div className="space-y-2">
+          <p className="flex flex-wrap items-baseline gap-x-3">
+            <span>
+              Part of a follow-up to {followUp.contact} covering {plural(followUp.files.length, "file")}
+            </span>
+            <Button variant="link" size="sm" className="h-auto px-0" aria-expanded={open} onClick={() => (open ? close() : setOpen(true))}>
+              {open ? "Close" : "Read and copy"}
+            </Button>
+          </p>
+          {open && <FollowUpText followUp={followUp} onDone={close} />}
+        </div>
+      )}
+      <p className="type-meta">
+        {lastCopied
+          ? `A follow-up to ${contact} was last copied ${formatDateTime(lastCopied)}`
+          : `No follow-up to ${contact} has been copied yet`}
+      </p>
+    </div>
+  );
+}
+
 function DraftsTopic({ submission: s, can }: PanelProps) {
+  const { user } = useAuth();
   const queryClient = useQueryClient();
   const drafts = useQuery(draftsQuery(s.id));
   const ask = useQuery(askQuery(s.id));
@@ -218,6 +262,7 @@ function DraftsTopic({ submission: s, can }: PanelProps) {
         title="Drafts for the broker"
         meta="to copy into your own mail · the workbench sends nothing"
       >
+        {user?.permissions.includes("submission:note") && <ContactFollowUp s={s} />}
         {can("copy_draft") && (
           <form
             aria-label="Write a draft"

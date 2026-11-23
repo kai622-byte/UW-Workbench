@@ -3,7 +3,9 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { session, type Brief, type Clock } from "@/lib/api";
+import { userEvent } from "@testing-library/user-event";
+
+import { session, type Brief, type Clock, type FollowUp, type StandingFile } from "@/lib/api";
 import { AuthProvider } from "@/lib/auth";
 import { BriefPage } from "@/pages/Brief";
 
@@ -15,6 +17,8 @@ const clock: Clock = {
 };
 let brief: Brief;
 let openedCalls: string[];
+let copiedCalls: string[];
+let permissions: string[] = ["submission:read"];
 
 const me = {
   id: "u1",
@@ -24,11 +28,54 @@ const me = {
   roles: [{ key: "underwriter", name: "Underwriter" }],
   authority_limits: [],
   organisation: { id: "o1", name: "Quillfeather Insurance Company" },
-  permissions: ["submission:read"],
+  get permissions() {
+    return permissions;
+  },
 };
+
+const followUp: FollowUp = {
+  id: "f1",
+  contact: "Dana Reyes at Calloway Risk",
+  written_for: "Priya Raman",
+  body: "Subject: Following up: Northgate Bakery (SUB-2026-00398)\n\nHello Dana,",
+  written_at: "2026-11-20T11:00:00Z",
+  copied_at: null,
+  copied_by: null,
+  removed: false,
+  step: 1,
+  files: [
+    { submission_id: "s1", reference: "SUB-2026-00398", insured: "Northgate Bakery", step: 1, step_words: "first", items: [] },
+    { submission_id: "s2", reference: "SUB-2026-00412", insured: "Harbor Freight Lines", step: 1, step_words: "first", items: [] },
+  ],
+};
+
+function file(over: Partial<StandingFile>): StandingFile {
+  return {
+    submission_id: "s9",
+    reference: "SUB-2026-00377",
+    insured: "Pine Hollow Camps",
+    stage: "in_review",
+    stage_label: "In review",
+    stage_days: 9,
+    wait: null,
+    effective_date: "2026-12-21",
+    days_to_effective: 31,
+    open_asks: 0,
+    follow_up: { state: "none", step: null, copied_on: null, follow_up_id: null, text: null },
+    attention: 0,
+    marks: [],
+    group: "moving",
+    line: "In review, 9 working days · no wait recorded",
+    detail: "effective in 31 days",
+    unknown: [],
+    ...over,
+  };
+}
 
 beforeEach(() => {
   openedCalls = [];
+  copiedCalls = [];
+  permissions = ["submission:read"];
   session.set("test-token");
   vi.stubGlobal(
     "fetch",
@@ -37,6 +84,11 @@ beforeEach(() => {
       if (path === "/api/me") return new Response(JSON.stringify(me));
       if (path === "/api/clock") return new Response(JSON.stringify(clock));
       if (path === "/api/brief") return new Response(JSON.stringify(brief));
+      if (path === "/api/follow-ups/f1/copied" && init?.method === "POST") {
+        copiedCalls.push(path);
+        return new Response(JSON.stringify({ ...followUp, copied_at: "2026-11-20T12:00:00Z" }));
+      }
+      if (path === "/api/follow-ups/f1") return new Response(JSON.stringify(followUp));
       if (path.endsWith("/opened") && init?.method === "POST") {
         openedCalls.push(path);
         return new Response(JSON.stringify({ ...brief, opened_at: "2026-11-20T12:00:00Z" }));
@@ -71,6 +123,7 @@ const base: Brief = {
   written_at: "2026-11-20T11:00:00Z",
   opened_at: null,
   earlier: [],
+  standing: {},
 };
 
 describe("the brief", () => {
@@ -79,9 +132,9 @@ describe("the brief", () => {
       ...base,
       items: [
         {
-          kind: "attention",
-          text: "SUB-2026-00007 has 2 items needing attention",
-          source: "attention",
+          kind: "stage",
+          text: "SUB-2026-00007 was triaged",
+          source: "event",
           submission_id: "s7",
           reference: "SUB-2026-00007",
           insured: "Larchmere Kitchen LLC",
@@ -101,7 +154,7 @@ describe("the brief", () => {
       ],
     };
     renderBrief();
-    expect(await screen.findByText("SUB-2026-00007 has 2 items needing attention")).toBeInTheDocument();
+    expect(await screen.findByText("SUB-2026-00007 was triaged")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "SUB-2026-00007" })).toHaveAttribute("href", "/submissions/s7");
     expect(screen.getByText(/Larchmere Kitchen LLC/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Approvals" })).toHaveAttribute("href", "/approvals");
@@ -138,5 +191,117 @@ describe("the brief", () => {
     expect(screen.getByLabelText("New today")).toHaveValue("2026-11-21");
     expect(screen.getByText(/A review-link control/)).toBeInTheDocument();
     Object.assign(clock, { can_set: false });
+  });
+
+  it("heads what is new with the day of the last brief", async () => {
+    brief = { ...base, earlier: ["2026-11-19"] };
+    renderBrief();
+    expect(await screen.findByText("New since Thursday, Nov 19, 2026")).toBeInTheDocument();
+  });
+
+  it("shows where the files stand in three groups, marks only under Needs you", async () => {
+    brief = {
+      ...base,
+      standing: {
+        written_at: "2026-11-20T11:00:00Z",
+        files: [
+          file({
+            group: "needs_you",
+            marks: [{ kind: "nothing_moved", text: "nothing has moved for 6 working days" }],
+          }),
+          file({
+            submission_id: "s10",
+            reference: "SUB-2026-00366",
+            insured: "Marlow Print Works",
+            group: "waiting",
+            line: "In review, 4 working days · waiting on the broker for loss runs, 5 days",
+            detail: "2 things asked · first follow-up not yet due · effective in 40 days",
+            marks: [{ kind: "effective_soon", text: "should not show" }],
+          }),
+          file({ submission_id: "s11", reference: "SUB-2026-00401", group: "moving", detail: "effective date unknown" }),
+        ],
+        counts: { needs_you: 1, waiting: 1, moving: 1 },
+        unknown: { effective_date: 1 },
+      },
+    };
+    renderBrief();
+    const needs = await screen.findByRole("group", { name: "Needs you" });
+    expect(needs).toHaveTextContent("nothing has moved for 6 working days");
+    expect(needs).toHaveTextContent("1");
+    const waits = screen.getByRole("group", { name: "Waiting on others" });
+    expect(waits).toHaveTextContent("waiting on the broker for loss runs, 5 days");
+    expect(waits).toHaveTextContent("first follow-up not yet due");
+    expect(waits).not.toHaveTextContent("should not show");
+    expect(screen.getByRole("group", { name: "Moving" })).toHaveTextContent("effective date unknown");
+    expect(screen.getByText(/3 open files · 1 with the effective date unknown/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open these in the work queue" })).toHaveAttribute("href", "/queue");
+    expect(screen.queryByText("Where the team's files stand")).not.toBeInTheDocument();
+  });
+
+  it("says not written that day for a brief written before the picture was kept", async () => {
+    permissions = ["submission:read", "submission:assign"];
+    brief = { ...base, items: [] };
+    renderBrief();
+    expect(await screen.findByText("Where your files stand")).toBeInTheDocument();
+    expect(screen.getByText("Where the team's files stand")).toBeInTheDocument();
+    expect(screen.getAllByText("Not written that day.")).toHaveLength(2);
+  });
+
+  it("gives a person who assigns the team's files, each opening the queue", async () => {
+    permissions = ["submission:read", "submission:assign"];
+    brief = {
+      ...base,
+      standing: {
+        written_at: "2026-11-20T11:00:00Z",
+        files: [],
+        counts: { needs_you: 0, waiting: 0, moving: 0 },
+        team: {
+          underwriters: [
+            { user_id: "u7", name: "R. Okafor", open: 14, needs_them: 5, on_the_broker: 6, nothing_moved: 1,
+              past_a_date: 1, effective_soon: 2, to_copy: 1, unanswered: 1 },
+          ],
+          unassigned: [{ submission_id: "s15", reference: "SUB-2026-00415", insured: null }],
+          unassigned_count: 3,
+        },
+      },
+    };
+    renderBrief();
+    const table = await screen.findByRole("table", { name: "The team's files" });
+    expect(table).toHaveTextContent("Nothing moved");
+    expect(screen.getByRole("link", { name: "R. Okafor" })).toHaveAttribute("href", "/queue?underwriter=u7");
+    expect(screen.getByRole("link", { name: "SUB-2026-00415" })).toBeInTheDocument();
+    expect(screen.getByText(/and 2 more/)).toBeInTheDocument();
+  });
+
+  it("opens a follow-up in place, with its text and the files it covers, and copies it", async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    brief = {
+      ...base,
+      items: [
+        {
+          kind: "follow_up_ready",
+          text: "A follow-up to Dana Reyes at Calloway Risk is ready to copy: 2 files, 3 things asked",
+          source: "follow-ups",
+          submission_id: null,
+          reference: null,
+          insured: null,
+          version_id: null,
+          at: null,
+          follow_up_id: "f1",
+          step: 1,
+        },
+      ],
+    };
+    renderBrief();
+    await userEvent.click(await screen.findByRole("button", { name: "Read and copy" }));
+    expect(screen.getByText(/Hello Dana/)).toBeInTheDocument();
+    expect(screen.getByText(/covers 2 files/)).toBeInTheDocument();
+    expect(screen.getByText(/the workbench sends nothing/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /send/i })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Copy" }));
+    await waitFor(() => expect(copiedCalls).toEqual(["/api/follow-ups/f1/copied"]));
+    expect(writeText).toHaveBeenCalledWith(followUp.body);
+    expect(await screen.findByText(/^Copied /)).toBeInTheDocument();
   });
 });

@@ -24,6 +24,80 @@ export interface BriefItem {
   insured: string | null;
   version_id: string | null;
   at: string | null;
+  /** A follow-up ready to copy (depth contract 15): which, and its step. */
+  follow_up_id?: string | null;
+  step?: number | null;
+}
+
+/** One mark on a file's row: why it needs you, in words. */
+export interface StandingMark {
+  kind: string;
+  text: string;
+}
+
+/** One open file of the person's, as it stood when the brief was written. */
+export interface StandingFile {
+  submission_id: string;
+  reference: string;
+  insured: string | null;
+  stage: string;
+  stage_label: string;
+  stage_days: number;
+  wait: {
+    party: string;
+    party_words: string;
+    thing: string | null;
+    since: string;
+    days: number;
+    due_on: string | null;
+    late_days: number | null;
+  } | null;
+  effective_date: string | null;
+  days_to_effective: number | null;
+  open_asks: number;
+  follow_up: {
+    state: string;
+    step: number | null;
+    copied_on: string | null;
+    follow_up_id: string | null;
+    text: string | null;
+  };
+  attention: number;
+  /** The day a follow-up naming it was last copied. */
+  last_copy?: string | null;
+  marks: StandingMark[];
+  group: "needs_you" | "waiting" | "moving";
+  /** Worded by code: the stage and its working days, then the wait. */
+  line: string;
+  /** Worded by code: what was asked, the follow-up step, the effective date. */
+  detail: string;
+  unknown: string[];
+}
+
+export interface TeamFilesRow {
+  user_id: string;
+  name: string;
+  open: number;
+  needs_them: number;
+  on_the_broker: number;
+  nothing_moved: number;
+  past_a_date: number;
+  effective_soon: number;
+  to_copy: number;
+  unanswered: number;
+}
+
+export interface Standing {
+  written_at?: string;
+  files?: StandingFile[];
+  counts?: Record<"needs_you" | "waiting" | "moving", number>;
+  unknown?: { effective_date: number };
+  /** For a person who assigns work. */
+  team?: {
+    underwriters: TeamFilesRow[];
+    unassigned: { submission_id: string; reference: string; insured: string | null }[];
+    unassigned_count: number;
+  };
 }
 
 export interface Brief {
@@ -37,6 +111,8 @@ export interface Brief {
   opened_at: string | null;
   /** The person's earlier briefs, newest first. */
   earlier: string[];
+  /** Where the person's files stood that day; empty on a brief written before it was kept. */
+  standing: Standing;
 }
 
 export const unattendedApi = {

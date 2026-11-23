@@ -1,0 +1,87 @@
+/**
+ * Follow-ups to a broker's contact and the tick's numbers (lane m5j-brief; depth
+ * contract 15). A follow-up is read and copied only by the person it was written for.
+ * Nothing is sent: copying is all the workbench knows of one.
+ */
+
+import { post, request } from "./client";
+
+export interface FollowUpItem {
+  id: string;
+  label: string;
+  asked_on: string | null;
+}
+
+export interface FollowUpFile {
+  submission_id: string;
+  reference: string | null;
+  insured: string | null;
+  step: number;
+  step_words: string;
+  items: FollowUpItem[];
+}
+
+export interface FollowUp {
+  id: string;
+  /** The contact in words: the producer at the broker, an office, or the broker. */
+  contact: string;
+  written_for: string | null;
+  /** Written by code. Empty once a deleted email took one of its files (`removed`). */
+  body: string;
+  written_at: string;
+  copied_at: string | null;
+  copied_by: string | null;
+  removed: boolean;
+  /** 1 for a first follow-up; the highest step among its files. */
+  step: number;
+  files: FollowUpFile[];
+}
+
+export interface FollowUps {
+  ready: FollowUp[];
+  copied: FollowUp[];
+}
+
+/** For a file's Drafts panel. */
+export interface FileFollowUp {
+  contact: string | null;
+  follow_up: FollowUp | null;
+  last_copied_at: string | null;
+}
+
+/** The answer to a copy refused because the follow-up changed since it was written. */
+export const FOLLOW_UP_CHANGED = "follow_up_changed";
+
+export interface TickSetting {
+  key: string;
+  label: string;
+  /** What it does, in one line of plain words. */
+  help: string;
+  unit: string;
+  value: number;
+  default: number;
+  minimum: number;
+  maximum: number;
+}
+
+export interface TickSettings {
+  settings: TickSetting[];
+  changed_by: string | null;
+  changed_at: string | null;
+  can_edit: boolean;
+}
+
+export const followupsApi = {
+  followUps: () => request<FollowUps>("/follow-ups"),
+  followUp: (id: string) => request<FollowUp>(`/follow-ups/${id}`),
+  /**
+   * Mark copied, naming when the text on screen was written. Refused (409
+   * `follow_up_changed`) when it changed since: read it again.
+   */
+  copyFollowUp: (id: string, writtenAt: string) =>
+    post<FollowUp>(`/follow-ups/${id}/copied`, { written_at: writtenAt }),
+  fileFollowUp: (submissionId: string) => request<FileFollowUp>(`/submissions/${submissionId}/follow-up`),
+  tickSettings: () => request<TickSettings>("/tick/settings"),
+  setTickSettings: (changes: Record<string, number>) =>
+    request<TickSettings>("/tick/settings", { method: "PUT", body: JSON.stringify(changes) }),
+};
