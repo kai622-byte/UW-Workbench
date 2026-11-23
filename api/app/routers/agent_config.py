@@ -36,7 +36,8 @@ Reader = Annotated[User, Depends(require(Permission.CONFIG_READ))]
 Editor = Annotated[User, Depends(require(Permission.CONFIG_EDIT))]
 
 # A zip of Markdown is small; this is the most a request may carry.
-MAX_UPLOAD_BYTES = skills.ZIP_MAX_BYTES + 1024 * 1024
+MAX_UPLOAD_MB = skills.ZIP_MAX_MB + 1
+MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
 
 
 # -- shapes ------------------------------------------------------------------------------
@@ -73,10 +74,10 @@ class FigureLineOut(BaseModel):
 class SkillVersionSummary(shapes.VersionDetail):
     skills: int
     files: int
-    figure_lines: int
 
 
 class SkillVersionOut(SkillVersionSummary):
+    figure_lines: int
     agents: list[AgentSkillsOut]
     figures: list[FigureLineOut]
 
@@ -115,16 +116,6 @@ def _skill_version(db: Session, user: User, version_id: uuid.UUID) -> ConfigVers
     if found is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No such version of the skill files")
     return found
-
-
-def _summary(db: Session, version: ConfigVersion) -> SkillVersionSummary:
-    files = skills.files_of(db, version)
-    return SkillVersionSummary(
-        **shapes.version_detail(db, version).model_dump(),
-        skills=len({(f.agent, f.skill) for f in files}),
-        files=len(files),
-        figure_lines=len(skills.figure_lines(files)),
-    )
 
 
 def _version_out(db: Session, version: ConfigVersion) -> SkillVersionOut:
@@ -213,18 +204,29 @@ def list_skill_versions(db: DbSession, user: Reader) -> list[SkillVersionSummary
         )
         .order_by(ConfigVersion.number.desc())
     ).all()
-    return [_summary(db, version) for version in found]
+    held = skills.counts(db, list(found))
+    return [
+        SkillVersionSummary(
+            **shapes.version_detail(db, version).model_dump(),
+            skills=held.get(version.id, (0, 0))[0],
+            files=held.get(version.id, (0, 0))[1],
+        )
+        for version in found
+    ]
 
 
 @router.post("/skill-files", status_code=status.HTTP_201_CREATED)
-async def upload_skill_files(
+def upload_skill_files(
     db: DbSession, user: Editor, file: Annotated[UploadFile, File()]
 ) -> SkillVersionOut:
     """Upload one zip of the two agents' folders as a new draft. Every problem is named
-    with its file, and then nothing is loaded."""
-    raw = await file.read(MAX_UPLOAD_BYTES + 1)
+    with its file, and then nothing is loaded. Not `async`: opening and checking the zip
+    runs in the thread pool, never on the event loop."""
+    raw = file.file.read(MAX_UPLOAD_BYTES + 1)
     if len(raw) > MAX_UPLOAD_BYTES:
-        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "The file is larger than 6 MB")
+        raise HTTPException(
+            status.HTTP_413_CONTENT_TOO_LARGE, f"The file is larger than {MAX_UPLOAD_MB} MB"
+        )
     try:
         version = skills.load_zip(db, user, raw, file.filename or "skill-files.zip")
     except skills.SkillsRefused as refused:

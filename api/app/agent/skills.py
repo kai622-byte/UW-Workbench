@@ -33,9 +33,8 @@ from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from typing import Protocol
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import activity
@@ -50,7 +49,10 @@ README = "README.md"
 # Point 6 of section 17's amendments: one zip, at most this many files and this many bytes
 # unpacked.
 ZIP_MAX_FILES = 500
-ZIP_MAX_BYTES = 5 * 1024 * 1024
+ZIP_MAX_MB = 5
+ZIP_MAX_BYTES = ZIP_MAX_MB * 1024 * 1024
+# Stored or deflated, as every common tool writes a zip; other methods are refused in words.
+ZIP_METHODS = (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
 # The columns' limits (`skill_file.skill`, `skill_file.path`).
 SKILL_NAME_MAX = 100
 PATH_MAX = 200
@@ -84,17 +86,6 @@ class TreeFile:
     content: str
 
 
-class _HasFile(Protocol):
-    @property
-    def agent(self) -> str: ...
-    @property
-    def skill(self) -> str: ...
-    @property
-    def path(self) -> str: ...
-    @property
-    def content(self) -> str: ...
-
-
 # -- reading a tree --------------------------------------------------------------------
 
 
@@ -107,7 +98,7 @@ def _noise(name: str) -> bool:
 def front_matter(content: str) -> dict[str, str]:
     """The keys of a `SKILL.md`'s opening block (`---` lines), each on its own line. A value
     that runs on to later lines (`>` or `|`) is not one line, so it is not taken."""
-    lines = content.lstrip("﻿").splitlines()
+    lines = content.lstrip("\ufeff").splitlines()
     if not lines or lines[0].strip() != "---":
         return {}
     found: dict[str, str] = {}
@@ -161,14 +152,19 @@ def read_tree(files: Mapping[str, bytes]) -> list[TreeFile]:
     found, each naming its file; then nothing is loaded."""
     problems: list[str] = []
     tree: list[TreeFile] = []
+    landed: dict[tuple[AgentKind, str, str], str] = {}
     for name in sorted(files):
         if name == README or _noise(name):
             continue
         placed = _placed(name, problems)
         if placed is None:
             continue
+        if placed in landed:
+            problems.append(f"{name}: the same file as {landed[placed]}")
+            continue
+        landed[placed] = name
         try:
-            content = files[name].decode("utf-8").lstrip("﻿")
+            content = files[name].decode("utf-8").lstrip("\ufeff")
         except UnicodeDecodeError:
             problems.append(f"{name}: not text in UTF-8")
             continue
@@ -232,7 +228,11 @@ def files_from_zip(raw: bytes) -> dict[str, bytes]:
     """The files of one zip, opened with the standard library. Refused for a path that
     leaves the archive, more than 500 files, or more than 5 MB unpacked. Where every file
     sits under one folder that is not an agent's (a folder zipped whole), that folder is
-    taken as the top."""
+    taken as the top.
+
+    The unpacked size is the sum the archive declares: the standard library reads no
+    more of an entry than its declared size, and an entry whose bytes do not match is
+    refused as damaged."""
     try:
         archive = zipfile.ZipFile(io.BytesIO(raw))
     except (zipfile.BadZipFile, zipfile.LargeZipFile, ValueError):
@@ -249,9 +249,13 @@ def files_from_zip(raw: bytes) -> dict[str, bytes]:
         if leaving:
             raise SkillsRefused(leaving)
         if sum(info.file_size for info in entries) > ZIP_MAX_BYTES:
-            raise SkillsRefused(["Unpacked, the archive is larger than 5 MB"])
-        kept = [(info, info.filename.replace("\\", "/")) for info in entries]
-        kept = [(info, name) for info, name in kept if not _noise(name)]
+            raise SkillsRefused([f"Unpacked, the archive is larger than {ZIP_MAX_MB} MB"])
+        # A name as its parts give it, so `./x`, `x//y` and `x/./y` land where they point.
+        kept = [
+            (info, "/".join(PurePosixPath(info.filename.replace("\\", "/")).parts))
+            for info in entries
+        ]
+        kept = [(info, name) for info, name in kept if name and not _noise(name)]
         tops = {PurePosixPath(name).parts[0] for _, name in kept}
         if len(tops) == 1 and all(len(PurePosixPath(n).parts) > 1 for _, n in kept):
             (top,) = tops
@@ -260,22 +264,21 @@ def files_from_zip(raw: bytes) -> dict[str, bytes]:
 
         files: dict[str, bytes] = {}
         problems: list[str] = []
-        budget = ZIP_MAX_BYTES
         for info, name in kept:
             if name in files:
                 problems.append(f"{name}: in the archive twice")
                 continue
+            if info.compress_type not in ZIP_METHODS:
+                problems.append(
+                    f"{name}: packed by a method that is not read here. Zip it stored or"
+                    " deflated, as the usual tools do"
+                )
+                continue
             try:
                 with archive.open(info) as handle:
-                    # Read no more than the budget allows, whatever the entry declares.
-                    data = handle.read(budget + 1)
+                    files[name] = handle.read()
             except (RuntimeError, NotImplementedError, zipfile.BadZipFile, zlib.error, EOFError):
                 problems.append(f"{name}: could not be unpacked (encrypted or damaged)")
-                continue
-            budget -= len(data)
-            if budget < 0:
-                raise SkillsRefused(["Unpacked, the archive is larger than 5 MB"])
-            files[name] = data
         if problems:
             raise SkillsRefused(problems)
         return files
@@ -283,7 +286,8 @@ def files_from_zip(raw: bytes) -> dict[str, bytes]:
 
 # -- the figure lines ------------------------------------------------------------------
 
-_NUMBER = r"\d[\d,]*(?:\.\d+)?"
+_NUMBER = r"\d+(?:,\d{3})*(?:\.\d+)?"
+_START = r"(?<![\w.,])"
 _SCALE = r"(?:\s?(?:k|m|bn|thousand|million|billion))?"
 _WORD = (
     r"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty"
@@ -291,12 +295,12 @@ _WORD = (
 )
 FIGURES: dict[str, re.Pattern[str]] = {
     "currency": re.compile(
-        rf"[$£€]\s?{_NUMBER}|(?<![\w.]){_NUMBER}{_SCALE}\s?(?:dollars?|usd)\b", re.IGNORECASE
+        rf"[$£€]\s?{_NUMBER}|{_START}{_NUMBER}{_SCALE}\s?(?:dollars?|usd)\b", re.IGNORECASE
     ),
     "percentage": re.compile(
-        rf"(?:(?<![\w.]){_NUMBER}|\b{_WORD})\s?(?:%|per\s?cent\b|percent\b)", re.IGNORECASE
+        rf"(?:{_START}{_NUMBER}|\b{_WORD})\s?(?:%|per\s?cent\b|percent\b)", re.IGNORECASE
     ),
-    "points": re.compile(rf"(?<![\w.]){_NUMBER}\s?(?:points?|pts?)\b", re.IGNORECASE),
+    "points": re.compile(rf"{_START}{_NUMBER}\s?(?:points?|pts?)\b", re.IGNORECASE),
 }
 FIGURE_WORDS = {"currency": "a currency amount", "percentage": "a percentage", "points": "points"}
 
@@ -321,7 +325,7 @@ class FigureLine:
         )
 
 
-def figure_lines(files: Iterable[_HasFile]) -> list[FigureLine]:
+def figure_lines(files: Iterable[TreeFile | SkillFile]) -> list[FigureLine]:
     """Every line of `files` that holds a currency amount, a percentage or points, in the
     order of agent, skill, path and line."""
     found: list[FigureLine] = []
@@ -414,6 +418,23 @@ def load_zip(db: Session, user: User, raw: bytes, filename: str) -> ConfigVersio
 # -- what a version holds --------------------------------------------------------------
 
 
+def counts(db: Session, versions: list[ConfigVersion]) -> dict[object, tuple[int, int]]:
+    """For each version, how many skills and files it holds, counted without reading the
+    files."""
+    if not versions:
+        return {}
+    rows = db.execute(
+        select(
+            SkillFile.version_id,
+            func.count(func.distinct(func.concat(SkillFile.agent, "/", SkillFile.skill))),
+            func.count(),
+        )
+        .where(SkillFile.version_id.in_([v.id for v in versions]))
+        .group_by(SkillFile.version_id)
+    ).all()
+    return {version_id: (skills, files) for version_id, skills, files in rows}
+
+
 def files_of(db: Session, version: ConfigVersion) -> list[SkillFile]:
     """The version's files, by agent, skill and path, `SKILL.md` first in each skill."""
     rows = db.scalars(
@@ -446,9 +467,18 @@ class SkillPage:
     text: str
 
 
+# What an agent may read: the approved version, or one superseded while a run that
+# started under it still reads it (A9). A draft, a version waiting or one discarded never.
+SERVED = (VersionStatus.APPROVED, VersionStatus.SUPERSEDED)
+
+
 def _of_skill_files(version: ConfigVersion) -> None:
     if version.kind != ConfigKind.SKILL_FILES:
         raise SkillNotFound(f"Version {version.number} is not a version of the skill files")
+    if version.status not in SERVED:
+        raise SkillNotFound(
+            f"Skill files version {version.number} was never approved, so no agent reads it"
+        )
 
 
 def list_skills(db: Session, version: ConfigVersion, agent: AgentKind) -> list[SkillSummary]:

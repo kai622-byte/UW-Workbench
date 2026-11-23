@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { signIn } from "./helpers";
 
@@ -89,6 +89,17 @@ function zip(files: Record<string, Buffer>): Buffer {
   return Buffer.concat([...locals, directory, end]);
 }
 
+/** Save the cap and wait for the API to hold it. */
+async function saveCap(page: Page, settings: Locator, cap: string) {
+  const saved = page.waitForResponse(
+    (r) => r.url().endsWith("/api/agent/settings") && r.request().method() === "PUT",
+  );
+  await settings.getByRole("button", { name: "Save the cap" }).click();
+  const answer = await saved;
+  expect(answer.status()).toBe(200);
+  expect(((await answer.json()) as { run_cap: string }).run_cap).toBe(cap);
+}
+
 async function openSkillFiles(page: Page) {
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: / view$/ }).click();
   await page.getByRole("navigation", { name: "Panels" }).getByRole("link", { name: "Skill files" }).click();
@@ -153,10 +164,11 @@ test("the skill files: read, upload, a refusal, submit, approve; the agent's set
   const settings = page.getByRole("region", { name: "The agent's settings" });
   const cap = settings.getByRole("textbox", { name: "The cap on a run" });
   const before = await cap.inputValue();
+  const other = before === "4.25" ? "4.50" : "4.25";
   await cap.fill("30");
   await expect(settings.getByText(/An amount in dollars and cents from \$0\.10 to \$25\.00/)).toBeVisible();
-  await cap.fill("4.25");
-  await settings.getByRole("button", { name: "Save the cap" }).click();
+  await cap.fill(other);
+  await saveCap(page, settings, other);
   await expect(settings.getByText(/^Last changed by Margarethe Oyelaran/)).toBeVisible();
   const web = settings.getByRole("switch", { name: "The web search" });
   const webBefore = await web.getAttribute("aria-checked");
@@ -165,8 +177,7 @@ test("the skill files: read, upload, a refusal, submit, approve; the agent's set
   await web.click();
   await expect(web).toHaveAttribute("aria-checked", webBefore ?? "true");
   await cap.fill(before);
-  await settings.getByRole("button", { name: "Save the cap" }).click();
-  await expect(cap).toHaveValue(before);
+  await saveCap(page, settings, before);
 
   // The approver opens it from Approvals and approves it.
   await signIn(page, "Silas Thorvaldsen", { signOutFirst: true });

@@ -224,14 +224,14 @@ function Summary({ version, canEdit }: { version: SkillVersion; canEdit: boolean
           />
           {draft ? (
             <>
-              <Button variant="outline" disabled={act.isPending} onClick={() => act.mutate("discard")}>
-                Discard
-              </Button>
               <Button
                 disabled={act.isPending || version.blockers.length > 0}
                 onClick={() => act.mutate("submit")}
               >
                 Submit for approval
+              </Button>
+              <Button variant="ghost" disabled={act.isPending} onClick={() => act.mutate("discard")}>
+                Discard draft
               </Button>
             </>
           ) : (
@@ -320,8 +320,8 @@ function Skills({ version }: { version: SkillVersion }) {
                             aria-current={selected ? "true" : undefined}
                             onClick={() => url.update({ file: id })}
                             className={cn(
-                              "w-full rounded-md px-2 py-0.5 text-left text-link underline-offset-2 hover:underline",
-                              selected && "bg-accent font-semibold text-foreground no-underline",
+                              "w-full rounded-md px-2 py-0.5 text-left text-body hover:text-foreground",
+                              selected && "bg-accent font-semibold text-foreground",
                             )}
                           >
                             {f.path}
@@ -346,7 +346,7 @@ function Skills({ version }: { version: SkillVersion }) {
         <p className="type-meta">
           {open.file.characters.toLocaleString()} characters · sha256 {open.file.sha256.slice(0, 12)}
         </p>
-        <pre className="measure overflow-x-auto font-sans text-sm whitespace-pre-wrap">{open.file.content}</pre>
+        <pre className="measure overflow-x-auto font-sans text-sm whitespace-pre-wrap text-body">{open.file.content}</pre>
       </section>
     </div>
   );

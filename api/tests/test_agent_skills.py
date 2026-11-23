@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import time
 import zipfile
 from collections.abc import Callable
 
@@ -20,13 +21,16 @@ from app.models import (
     AgentFinding,
     AgentRun,
     AgentSettings,
+    Approval,
     ConfigVersion,
+    Organisation,
     SkillFile,
     User,
 )
+from app.rules import versions
 from app.seed.agent import SKILLS
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 Person = Callable[[RoleKey], User]
@@ -185,14 +189,44 @@ def test_a_zip_of_too_many_files_or_too_much_unpacked_is_refused() -> None:
         skills.files_from_zip(_zip({**_tree(), **big}))
 
 
-def test_a_zip_that_lies_about_its_size_is_stopped_at_the_limit() -> None:
-    """The limit is on what is read, not only on what the archive declares."""
+def test_a_zip_that_lies_about_its_size_is_refused_as_damaged() -> None:
+    """The standard library reads no more of an entry than it declares, so an entry whose
+    bytes are more than that fails its check and is refused, never read whole."""
     raw = bytearray(_zip({**_tree(), "casualty/reading/references/big.md": b"a" * (6 << 20)}))
-    declared = (6 << 20).to_bytes(4, "little")
     # Make every header declare a single byte for the large entry.
-    raw = raw.replace(declared, (1).to_bytes(4, "little"))
-    with pytest.raises(skills.SkillsRefused):
+    raw = raw.replace((6 << 20).to_bytes(4, "little"), (1).to_bytes(4, "little"))
+    with pytest.raises(skills.SkillsRefused) as refused:
         skills.files_from_zip(bytes(raw))
+    assert refused.value.problems == [
+        "casualty/reading/references/big.md: could not be unpacked (encrypted or damaged)"
+    ]
+
+
+def test_one_file_spelt_two_ways_is_refused_in_words() -> None:
+    files = {**_tree(), "casualty/./reading/SKILL.md": _main("reading")}
+    with pytest.raises(skills.SkillsRefused) as refused:
+        skills.files_from_zip(_zip(files))
+    assert refused.value.problems == ["casualty/reading/SKILL.md: in the archive twice"]
+    # And a tree given by name: the second spelling names the first.
+    assert _refused({**_tree(), "casualty//reading/SKILL.md": _main("reading")}) == [
+        "casualty/reading/SKILL.md: the same file as casualty//reading/SKILL.md"
+    ]
+
+
+def test_a_folder_zipped_as_dot_slash_lands_where_it_points() -> None:
+    files = skills.files_from_zip(_zip({f"./skills/{k}": v for k, v in _tree().items()}))
+    assert set(files) == set(_tree())
+
+
+def test_a_zip_packed_by_another_method_is_refused_in_words() -> None:
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_BZIP2) as archive:
+        for name, data in _tree().items():
+            archive.writestr(name, data)
+    with pytest.raises(skills.SkillsRefused) as refused:
+        skills.files_from_zip(out.getvalue())
+    assert all("not read here" in p for p in refused.value.problems)
+    assert len(refused.value.problems) == len(_tree())
 
 
 def test_a_file_that_is_not_a_zip_is_refused() -> None:
@@ -230,6 +264,18 @@ def test_the_figure_lines_are_listed_with_their_line() -> None:
         "The casualty agent, skill reading, references/x.md, line 3 holds a currency amount:"
         " A claim over $250,000 is large."
     )
+
+
+def test_a_long_line_of_figures_is_read_in_time() -> None:
+    """The patterns are linear: a file of one 100,000-character line of digits and commas
+    is read in well under a second, where a backtracking pattern took minutes."""
+    line = "1," * 49_990 + " 7 points"
+    tree = [skills.TreeFile(AgentKind.CASUALTY, "reading", "SKILL.md", line)]
+    started = time.monotonic()
+    found = skills.figure_lines(tree)
+    # gstack-timing-ok: the bound is a hundred times what the linear patterns take.
+    assert time.monotonic() - started < 5
+    assert [f.kinds for f in found] == [("points",)]
 
 
 def test_the_repository_s_skill_files_hold_no_figure_line(db: Session, person: Person) -> None:
@@ -281,6 +327,19 @@ def test_list_skills_and_read_skill_read_the_version_they_are_given(
         origin=VersionOrigin.UPLOAD,
         source="second",
     )
+    # Nothing reaches an agent before it is approved (A9).
+    with pytest.raises(skills.SkillNotFound, match="never approved"):
+        skills.list_skills(db, first, AgentKind.CASUALTY)
+    with pytest.raises(skills.SkillNotFound, match="never approved"):
+        skills.read_skill(db, first, AgentKind.CASUALTY, "reading", "SKILL.md")
+    approver = person(RoleKey.CONFIGURATION_APPROVER)
+    for version in (first, second):
+        approval.submit(db, owner, version)
+        approval.approve(db, approver, version)
+    db.flush()
+    db.refresh(first)
+    # The first is superseded and still read, for a run that started under it.
+    assert first.status == VersionStatus.SUPERSEDED
 
     listed = skills.list_skills(db, first, AgentKind.CASUALTY)
     assert [(s.name, s.description) for s in listed] == [
@@ -307,6 +366,14 @@ def test_list_skills_and_read_skill_read_the_version_they_are_given(
         skills.read_skill(db, first, AgentKind.PROPERTY, "reading", "SKILL.md")
     with pytest.raises(skills.SkillNotFound):  # and not by a path of its own
         skills.read_skill(db, first, AgentKind.CASUALTY, "occupancy", "SKILL.md")
+
+
+def test_a_discarded_version_is_never_read(db: Session, person: Person) -> None:
+    owner = person(RoleKey.CONFIGURATION_OWNER)
+    version = skills.load(db, owner, _tree(), origin=VersionOrigin.UPLOAD, source="t")
+    versions.discard(db, owner, version)
+    with pytest.raises(skills.SkillNotFound, match="never approved"):
+        skills.list_skills(db, version, AgentKind.PROPERTY)
 
 
 def test_list_skills_reads_only_a_version_of_the_skill_files(db: Session) -> None:
@@ -337,6 +404,23 @@ def test_the_seed_leaves_one_approved_version_and_no_run(db: Session) -> None:
     ]
     for model in (AgentRun, AgentDefinition, AgentSettings, AgentFinding):
         assert db.scalar(select(func.count()).select_from(model)) == 0, model.__name__
+
+
+def test_a_database_seeded_before_the_step_gets_the_skill_files_once(db: Session) -> None:
+    from app.seed.agent import add_if_missing
+
+    assert add_if_missing(db) == []  # the seed loaded them
+    held = select(ConfigVersion.id).where(ConfigVersion.kind == ConfigKind.SKILL_FILES)
+    ids = list(db.scalars(held))
+    db.execute(delete(Approval).where(Approval.version_id.in_(ids)))
+    db.execute(delete(ConfigVersion).where(ConfigVersion.id.in_(ids)))
+    db.flush()
+
+    assert add_if_missing(db) == [db.scalars(select(Organisation)).one().name]
+    approved = _approved(db)
+    assert approved is not None and approved.origin == VersionOrigin.SEED
+    assert add_if_missing(db) == []
+    assert len(list(db.scalars(held))) == 1
 
 
 # -- the routes ------------------------------------------------------------------------
@@ -401,6 +485,22 @@ def test_an_upload_holding_a_script_is_refused_and_says_why(
         "The skill files were not loaded. 1 problem:\n"
         "casualty/reading/references/count.py: not Markdown. A skill holds only .md files"
     )
+
+
+def test_an_upload_over_the_limit_is_refused_and_nothing_is_written(
+    client: TestClient, sign_in: SignIn, db: Session
+) -> None:
+    from app.routers.agent_config import MAX_UPLOAD_BYTES
+
+    before = db.scalar(select(func.count()).select_from(ConfigVersion))
+    response = client.post(
+        "/api/agent/skill-files",
+        headers=sign_in("margarethe"),
+        files={"file": ("big.zip", b"0" * (MAX_UPLOAD_BYTES + 1), "application/zip")},
+    )
+    assert response.status_code == 413
+    assert response.json()["detail"] == "The file is larger than 6 MB"
+    assert db.scalar(select(func.count()).select_from(ConfigVersion)) == before
 
 
 def test_a_version_of_another_kind_is_not_found_here(

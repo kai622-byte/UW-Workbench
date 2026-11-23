@@ -14,8 +14,6 @@ export type AgentKind = "casualty" | "property";
 export interface SkillVersionSummary extends VersionDetail {
   skills: number;
   files: number;
-  /** Lines that hold a figure with a unit: a currency amount, a percentage, points. */
-  figure_lines: number;
 }
 
 export interface SkillFile {
@@ -43,6 +41,8 @@ export interface FigureLine {
 }
 
 export interface SkillVersion extends SkillVersionSummary {
+  /** Lines that hold a figure with a unit: a currency amount, a percentage, points. */
+  figure_lines: number;
   agents: { agent: AgentKind; skills: Skill[] }[];
   figures: FigureLine[];
 }
