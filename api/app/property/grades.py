@@ -175,6 +175,8 @@ def ask(db: Session, submission: Submission, user: User) -> ActivityEvent | None
     if sources().get(SOURCE) is None:
         raise Refused("The hazard and crime grades source is not connected")
     _check(submission)
+    # One request at a time per submission: a second waits here, then sees the first.
+    _lock(db, submission.id)
     if working(db, submission) is not None:
         return None
     asked = present_locations(submission)
@@ -189,6 +191,10 @@ def ask(db: Session, submission: Submission, user: User) -> ActivityEvent | None
         user=user,
         details={"source": str(SOURCE), "connector": public_hazards.NAME},
     )
+
+
+def _lock(db: Session, submission_id: uuid.UUID) -> None:
+    db.execute(select(Submission.id).where(Submission.id == submission_id).with_for_update())
 
 
 def working(db: Session, submission: Submission) -> ActivityEvent | None:
@@ -251,26 +257,44 @@ def fetch_in_new_session(
     transport: public_hazards.Transport = None,
 ) -> None:
     """Ask the public sources and store the answer. No session is held while a service
-    is awaited (the capacity rule of 22 November 2026)."""
-    with get_sessionmaker()() as db:
-        submission = db.get(Submission, submission_id)
-        if submission is None:
-            return
-        premises = location_grades.premises_to_ask(submission)
+    is awaited (the capacity rule of 22 November 2026). Whatever goes wrong, the request
+    is settled: stored as a failed try, named, so the topic never waits on it."""
     asked_at = datetime.now(UTC)
     try:
+        with get_sessionmaker()() as db:
+            submission = db.get(Submission, submission_id)
+            if submission is None:
+                return
+            premises = location_grades.premises_to_ask(submission)
         answer = public_hazards.ask(premises, transport)
-    except Exception as exc:  # never left `Working`: the try is stored as failed
+    except Exception as exc:
         log.exception("asking the public hazard sources for %s failed", submission_id)
         answer = _asked_failed(f"stopped unexpectedly ({type(exc).__name__})")
-    with get_sessionmaker()() as db:
+    try:
+        _store_in_new_session(submission_id, user_id, answer, asked_id, asked_at)
+    except Exception as exc:
+        log.exception("storing the public hazard grades for %s failed", submission_id)
         try:
-            submission = db.get_one(Submission, submission_id)
-            store(db, submission, db.get(User, user_id), answer, asked_id, asked_at)
-            db.commit()
+            failed = _asked_failed(f"could not be stored ({type(exc).__name__})")
+            _store_in_new_session(submission_id, user_id, failed, asked_id, asked_at)
         except Exception:
-            log.exception("storing the public hazard grades for %s failed", submission_id)
-            db.rollback()
+            log.exception("storing the failed try for %s failed too", submission_id)
+
+
+def _store_in_new_session(
+    submission_id: uuid.UUID,
+    user_id: uuid.UUID,
+    answer: dict[str, Any],
+    asked_id: uuid.UUID,
+    asked_at: datetime,
+) -> None:
+    with get_sessionmaker()() as db:
+        # Attention items and the rules are written here: wait for any change to the
+        # submission in flight, then read it as it now stands.
+        _lock(db, submission_id)
+        submission = db.get_one(Submission, submission_id, populate_existing=True)
+        store(db, submission, db.get(User, user_id), answer, asked_id, asked_at)
+        db.commit()
 
 
 class Scheduler:
@@ -421,13 +445,14 @@ def on_facts(db: Session, submission: Submission, changes: list[FactChange]) -> 
             )
     if not address_changes or submission.stage != Stage.IN_REVIEW or not gradable(submission):
         return
-    if location_grades.live():
-        # The public sources are asked only in the background, never inside a change of
-        # value: the topic says the address changed, and a person refreshes.
-        return
     result = latest(db, submission)
     if result is None or not present_locations(submission):
         return  # never fetched: a person asks for them
+    if location_grades.live() and result.connector == public_hazards.NAME:
+        # The public sources are asked only in the background, never inside a change of
+        # value: the topic says the address changed, and a person refreshes. Grades the
+        # stand-in gave are graded again at once, as with the setting off.
+        return
     asked = {int(e["number"]): e for e in (result.payload or {}).get("locations", [])}
     if not any(
         loc.number not in asked or _moved(loc, asked[loc.number])
@@ -514,12 +539,14 @@ def _findings(db: Session, result: OutsideDataResult) -> dict[int, list[HazardFi
 
 
 def _fetches(db: Session, submission: Submission) -> int:
+    """The answers that returned; a failed try is named on its own (`last_failed`)."""
     return len(
         db.scalars(
             select(OutsideDataResult.id).where(
                 OutsideDataResult.organisation_id == submission.organisation_id,
                 OutsideDataResult.submission_id == submission.id,
                 OutsideDataResult.source == SOURCE,
+                OutsideDataResult.status != OutsideStatus.FAILED,
             )
         ).all()
     )

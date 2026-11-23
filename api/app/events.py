@@ -284,6 +284,7 @@ NOT_EVENTS: frozenset[str] = frozenset(
         "ingestion.key_revoked",
         "ingestion.sender_created",
         "outside_data.requested",
+        "outside_data.asked",  # m5k-hazards: a request to the public sources; its answer is logged
         "outside_finding.hidden",
         "outside_finding.shown",
         "passage.decided",

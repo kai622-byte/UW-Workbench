@@ -80,6 +80,27 @@ def _no_listeners() -> Iterator[None]:
         yield
 
 
+@pytest.fixture(autouse=True)
+def _no_public_service() -> Iterator[None]:
+    """No test asks a public hazard service (depth contract 16, H14): a request that is
+    not given a recorded answer reaches this transport, and the test fails."""
+    import httpx
+    from app.outside import public_hazards
+
+    reached: list[str] = []
+
+    class Refuse(httpx.BaseTransport):
+        def handle_request(self, request: httpx.Request) -> httpx.Response:
+            reached.append(str(request.url.host))
+            raise httpx.ConnectError("no test asks a public service", request=request)
+
+    kept = public_hazards.TRANSPORT
+    public_hazards.TRANSPORT = Refuse()
+    yield
+    public_hazards.TRANSPORT = kept
+    assert not reached, f"a test asked a public hazard service: {sorted(set(reached))}"
+
+
 @pytest.fixture(scope="session")
 def engine(dataset: Dataset) -> Iterator[Engine]:
     config = _alembic_config()

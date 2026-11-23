@@ -243,7 +243,8 @@ class PublicHazards:
 
 PUBLIC = PublicHazards()
 NO_ADDRESS_FOUND = (
-    "No premises' address was found by the Census Bureau's geocoder: the stand-in answered"
+    "No premises was found by the public sources (no complete address the Census"
+    " Bureau's geocoder matched to one place): the stand-in answered"
 )
 
 

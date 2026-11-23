@@ -8,11 +8,12 @@ anything opens a connection to one of the services' hosts.
 from __future__ import annotations
 
 import json
+import threading
 import uuid
 from collections import Counter
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -185,6 +186,7 @@ class Replay(httpx.BaseTransport):
         self.ratings = ratings or {}
         self.unmapped = unmapped
         self.asked: Counter[str] = Counter()
+        self._lock = threading.Lock()
 
     def _landmark_at(self, request: httpx.Request) -> str:
         params = request.url.params
@@ -203,7 +205,8 @@ class Replay(httpx.BaseTransport):
     def handle_request(self, request: httpx.Request) -> httpx.Response:
         service = public_hazards._service_of(request.url)
         assert service is not None, f"not one of the public services: {request.url}"
-        self.asked[service] += 1
+        with self._lock:
+            self.asked[service] += 1
         # What leaves the workbench (H13): a fixed client, no contact detail.
         assert request.headers["user-agent"] == public_hazards.USER_AGENT
         if service in self.fail:
@@ -412,6 +415,8 @@ def test_with_no_premises_found_the_stand_in_answers_labelled_synthetic(
     )
     topic = grades.grades(book.db, book.submission)
     assert topic.synthetic and not topic.public and topic.note == location_grades.NO_ADDRESS_FOUND
+    # The request is settled: it names the answer, and the topic waits no more.
+    assert result.payload["asked"] and not topic.working
 
 
 def test_with_the_setting_off_no_request_is_built(
@@ -670,3 +675,226 @@ def test_an_address_corrected_with_the_setting_on_waits_for_a_person_to_refresh(
     assert after == fetches  # no service asked inside a change of value
     one = grades.grades(landmarks.db, landmarks.submission).by_premises[0]
     assert one.address_changed
+
+
+# -- what goes wrong, and is named (H11, H12, H13) ---------------------------------------------
+
+
+class _Bad(httpx.BaseTransport):
+    """The geocoder answers as for the White House; the Index answers `bad` every time."""
+
+    def __init__(self, bad: Callable[[httpx.Request], httpx.Response]) -> None:
+        self.bad = bad
+        self.index = 0
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        if public_hazards._service_of(request.url) == "geocoder":
+            return httpx.Response(200, json=_recorded("white_house", "geocoder"))
+        self.index += 1
+        return self.bad(request)
+
+
+def _raise(request: httpx.Request) -> httpx.Response:
+    raise httpx.ReadTimeout("slow", request=request)
+
+
+@pytest.mark.parametrize(
+    ("bad", "reason"),
+    [
+        (lambda r: httpx.Response(200, json={"error": {"message": "Invalid query"}}), "error"),
+        (lambda r: httpx.Response(200, content=b"<html>busy</html>"), "other than JSON"),
+        (lambda r: httpx.Response(200, json=[1, 2]), "other than an object"),
+        (lambda r: httpx.Response(502), "status 502"),
+        (_raise, "did not answer"),
+    ],
+)
+def test_a_bad_answer_from_the_index_is_asked_again_then_fails_the_answer(
+    bad: Callable[[httpx.Request], httpx.Response], reason: str
+) -> None:
+    transport = _Bad(bad)
+    answer = public_hazards.ask([public_hazards.Premises(1, *WHITE_HOUSE)], transport)
+    assert transport.index == 2  # once more, then failed
+    assert len(answer["failed"]) == 1
+    assert answer["failed"][0]["service"] == "index" and reason in answer["failed"][0]["reason"]
+    assert answer["locations"][0]["grades"] == {}
+
+
+def test_a_redirect_to_another_host_is_refused() -> None:
+    """Only the five services are asked (H13), a redirect included."""
+
+    class Away(Replay):
+        def handle_request(self, request: httpx.Request) -> httpx.Response:
+            if request.url.host == httpx.URL(public_hazards.ELEVATION).host:
+                return httpx.Response(301, headers={"Location": "https://elsewhere.example/x"})
+            if request.url.host == "elsewhere.example":
+                raise AssertionError("the redirect was followed")
+            return super().handle_request(request)
+
+    entry = public_hazards.ask([public_hazards.Premises(1, *WHITE_HOUSE)], Away())["locations"][0]
+    assert entry["grades"]
+    assert [f["service"] for f in entry["findings_failed"]] == ["elevation"]
+    assert "elevation" not in entry["findings"]
+
+
+def test_nothing_is_asked_past_the_time_limit() -> None:
+    replay = Replay()
+    answer = public_hazards.ask(
+        [public_hazards.Premises(1, *WHITE_HOUSE)], replay, deadline_seconds=-1
+    )
+    assert replay.asked == Counter()
+    assert answer["failed"] == [
+        {"premises": 1, "service": "geocoder", "reason": public_hazards.TIME_LIMIT}
+    ]
+
+
+@pytest.mark.parametrize(
+    ("kind", "values", "words"),
+    [
+        ("flood_zone", {"mapped": False}, "No flood zone mapped here"),
+        (
+            "flood_zone",
+            {"mapped": True, "FLD_ZONE": "AE", "SFHA_TF": "T", "STATIC_BFE": 12.0},
+            "Flood zone AE, a special flood hazard area, base flood elevation 12 ft",
+        ),
+        (
+            "flood_zone",
+            {"mapped": True, "FLD_ZONE": "X", "SFHA_TF": "F", "STATIC_BFE": -9999.0},
+            "Flood zone X, not a special flood hazard area",
+        ),
+        (
+            "flood_zone",
+            {"mapped": True, "FLD_ZONE": "AREA NOT INCLUDED"},
+            "Flood map: area not included",
+        ),
+        ("elevation", {"value": -1000000}, "No ground elevation at this point"),
+        ("elevation", {"value": -3.04}, "Ground elevation -3.0 ft"),
+        ("elevation", {"value": None}, "No ground elevation at this point"),
+        (
+            "seismic_design",
+            {"sds": None, "sd1": 0.1},
+            "Seismic design values SDS unknown, SD1 0.1 (risk category II, default site class)",
+        ),
+    ],
+)
+def test_each_finding_is_worded_from_its_values(
+    kind: str, values: dict[str, Any], words: str
+) -> None:
+    assert public_hazards.finding_words(kind, values) == words
+
+
+class _Shared:
+    """`get_sessionmaker()()` as the background work opens it, on the test's session; a
+    failure inside the block is rolled back, as closing a real session would."""
+
+    def __init__(self, db: Session) -> None:
+        self.db = db
+
+    def __call__(self) -> _Shared:
+        return self
+
+    def __enter__(self) -> Session:
+        return self.db
+
+    def __exit__(self, kind: object, *_: object) -> None:
+        if kind is not None:
+            self.db.rollback()
+
+
+def _asked_and_committed(book: Book, user: User) -> uuid.UUID:
+    asked = grades.ask(book.db, book.submission, user)
+    assert asked is not None
+    book.db.commit()  # as the endpoint does before it schedules
+    return asked.id
+
+
+def test_the_background_fetch_stores_the_answer_and_settles_the_request(
+    landmarks: Book, person: Person, live: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    user = person(RoleKey.UNDERWRITER)
+    monkeypatch.setattr(grades, "get_sessionmaker", lambda: _Shared(landmarks.db))
+    asked = _asked_and_committed(landmarks, user)
+    assert grades.working(landmarks.db, landmarks.submission) is not None
+    grades.fetch_in_new_session(landmarks.submission.id, user.id, asked, Replay())
+    topic = grades.grades(landmarks.db, landmarks.submission)
+    assert topic.public and not topic.working and topic.last_failed is None
+
+
+def test_a_fetch_that_stops_unexpectedly_is_stored_as_failed_and_named(
+    landmarks: Book, person: Person, live: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    user = person(RoleKey.UNDERWRITER)
+    stand_in = grades.request(landmarks.db, landmarks.submission, user)
+    monkeypatch.setattr(grades, "get_sessionmaker", lambda: _Shared(landmarks.db))
+    asked = _asked_and_committed(landmarks, user)
+
+    def broken(*_: object, **__: object) -> dict[str, Any]:
+        raise RuntimeError("a bug")
+
+    monkeypatch.setattr(public_hazards, "ask", broken)
+    grades.fetch_in_new_session(landmarks.submission.id, user.id, asked)
+    topic = grades.grades(landmarks.db, landmarks.submission)
+    assert not topic.working
+    assert topic.last_failed is not None and topic.last_failed.services == ["the public sources"]
+    assert grades.latest(landmarks.db, landmarks.submission) == stand_in
+
+
+def test_an_answer_that_cannot_be_stored_is_stored_as_failed_and_named(
+    landmarks: Book, person: Person, live: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    user = person(RoleKey.UNDERWRITER)
+    monkeypatch.setattr(grades, "get_sessionmaker", lambda: _Shared(landmarks.db))
+    asked = _asked_and_committed(landmarks, user)
+    real = grades.store
+    calls: list[str] = []
+
+    def store_once_broken(*args: Any, **kwargs: Any) -> OutsideDataResult:
+        calls.append("store")
+        if len(calls) == 1:
+            real(*args, **kwargs)  # written, then the work fails before the commit
+            raise RuntimeError("the rules could not run")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(grades, "store", store_once_broken)
+    grades.fetch_in_new_session(landmarks.submission.id, user.id, asked, Replay())
+    topic = grades.grades(landmarks.db, landmarks.submission)
+    assert not topic.working and topic.last_failed is not None
+    # Nothing of the answer that could not be stored was kept: no grade, no finding.
+    assert topic.fetched_at is None and topic.cards == []
+    assert not landmarks.db.scalars(
+        select(OutsideFinding)
+        .join(OutsideDataResult, OutsideDataResult.id == OutsideFinding.result_id)
+        .where(
+            OutsideDataResult.submission_id == landmarks.submission.id,
+            OutsideDataResult.source == OutsideSource.LOCATION_GRADES,
+        )
+    ).all()
+
+
+def test_a_request_no_answer_settled_stops_working_after_the_window(
+    landmarks: Book, person: Person, live: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    user = person(RoleKey.UNDERWRITER)
+    first = grades.ask(landmarks.db, landmarks.submission, user)
+    assert first is not None and grades.ask(landmarks.db, landmarks.submission, user) is None
+    # A restart lost the work: past the window the topic stops waiting and asks again.
+    monkeypatch.setattr(grades, "WORKING_FOR", timedelta(0))
+    assert grades.working(landmarks.db, landmarks.submission) is None
+    again = grades.ask(landmarks.db, landmarks.submission, user)
+    assert again is not None and again.id != first.id
+
+
+def test_an_address_corrected_under_the_stand_in_is_graded_again_with_the_setting_on(
+    landmarks: Book, person: Person, live: None
+) -> None:
+    from app.decisions import FactChange
+
+    first = grades.request(landmarks.db, landmarks.submission, person(RoleKey.UNDERWRITER))
+    loc = _location(landmarks, 3)
+    old, loc.street = loc.street, "9 Palm Ave"
+    grades.on_facts(
+        landmarks.db,
+        landmarks.submission,
+        [FactChange("location", loc.id, "street", old, loc.street, "confirmed", True)],
+    )
+    again = grades.latest(landmarks.db, landmarks.submission)
+    assert again is not None and again.id != first.id and again.synthetic

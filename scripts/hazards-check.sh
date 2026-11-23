@@ -17,6 +17,9 @@ if [[ $# -gt 0 ]]; then
   args+=(--address "$1")
 fi
 if [[ -n "${RECORD:-}" ]]; then
-  args+=(--record "../${RECORD}")
+  case "$RECORD" in
+    /*) args+=(--record "$RECORD") ;;
+    *) args+=(--record "../${RECORD}") ;;
+  esac
 fi
 exec uv run python -m app.outside.public_hazards "${args[@]+"${args[@]}"}"

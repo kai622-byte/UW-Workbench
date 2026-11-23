@@ -198,6 +198,8 @@ export function GradesPanel({ submission: s, can }: PanelProps) {
   const working = found.data?.working ?? false;
   useEffect(() => {
     if (wasWorking.current && !working) {
+      // The answer moved the file's version and may have moved its actions.
+      void queryClient.invalidateQueries({ queryKey: ["submission", s.id] });
       void queryClient.invalidateQueries({ queryKey: ["property", s.id] });
       void queryClient.invalidateQueries({ queryKey: ["activity", s.id] });
       void queryClient.invalidateQueries({ queryKey: ["triage", s.id] });
@@ -209,6 +211,8 @@ export function GradesPanel({ submission: s, can }: PanelProps) {
     mutationFn: () => api.requestGrades(s.id),
     onSuccess: (next) => {
       queryClient.setQueryData(["property", s.id, "grades"], next);
+      // A fetch, or a request logged for the public sources, moves the file's version.
+      void queryClient.invalidateQueries({ queryKey: ["submission", s.id] });
       void queryClient.invalidateQueries({ queryKey: ["activity", s.id] });
       // Fetching runs the rules again: the score, the reasons and the summary may move.
       void queryClient.invalidateQueries({ queryKey: ["triage", s.id] });
@@ -231,19 +235,12 @@ export function GradesPanel({ submission: s, can }: PanelProps) {
             <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               {g.synthetic && <Tag>Synthetic</Tag>}
               {g.fetched_at ? (
-                g.public ? (
-                  <span>
-                    {SOURCES} · fetched {formatDateTime(g.fetched_at)}
-                    {g.requested_by ? ` by ${g.requested_by}` : ""}
-                    {g.fetches > 1 ? ` · fetched ${g.fetches} times` : ""}
-                  </span>
-                ) : (
-                  <span>
-                    Fetched {formatDateTime(g.fetched_at)}
-                    {g.requested_by ? ` by ${g.requested_by}` : ""} from {g.source_name}
-                    {g.fetches > 1 ? ` · fetched ${g.fetches} times` : ""}
-                  </span>
-                )
+                <span>
+                  {g.public ? `${SOURCES} · fetched` : "Fetched"} {formatDateTime(g.fetched_at)}
+                  {g.requested_by ? ` by ${g.requested_by}` : ""}
+                  {g.public ? "" : ` from ${g.source_name}`}
+                  {g.fetches > 1 ? ` · fetched ${g.fetches} times` : ""}
+                </span>
               ) : (
                 <span>Not fetched yet</span>
               )}
@@ -277,7 +274,7 @@ export function GradesPanel({ submission: s, can }: PanelProps) {
           )}
           {g.note && <p className="text-xs text-muted-foreground">{g.note}.</p>}
           {g.public && (
-            <p className="text-xs text-faint">
+            <p className="measure text-xs text-faint">
               A grade from FEMA's National Risk Index describes the census tract a premises lies in, not the
               building: the Index's expected annual loss rating for the hazard. A hazard the Index gives no rating
               for is unknown, and a rule that needs it could not be evaluated. The flood zone, elevation and seismic
@@ -325,7 +322,6 @@ export function GradesPanel({ submission: s, can }: PanelProps) {
         </CardContent>
       </Card>
       {g.rules.length > 0 && <GradeRules rules={g.rules} />}
-      {g.public && <PublicPremises grades={g} />}
       {g.fetched_at && (
         <>
           <section aria-label="Hazards" className="space-y-2">
@@ -363,6 +359,7 @@ export function GradesPanel({ submission: s, can }: PanelProps) {
           </section>
         </>
       )}
+      {g.public && <PublicPremises grades={g} />}
     </div>
   );
 }

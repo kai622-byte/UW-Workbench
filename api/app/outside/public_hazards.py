@@ -30,6 +30,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
@@ -47,6 +48,10 @@ USER_AGENT = "uw-workbench-public-hazards/1"
 TIMEOUT_SECONDS = 10.0  # each call (H14)
 TRIES = 2  # one more try after a failure (H11)
 PARALLEL_PREMISES = 4  # premises asked about at once
+# The whole answer stops here, well inside the topic's `Working` (`app.property.grades`):
+# a premises not reached by then fails the answer, named, and nothing is made up.
+DEADLINE_SECONDS = 300.0
+REASON_LENGTH = 200  # a service's own error message is cut to this in the answer
 
 GEOCODER = "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress"
 INDEX = (
@@ -68,8 +73,6 @@ SERVICES: dict[str, str] = {
     "seismic_design": "the US Geological Survey's seismic design values",
     "public_sources": "the public sources",  # asking stopped before any answered
 }
-# The services whose failure fails the whole answer (H11); the others are findings.
-GRADING_SERVICES = ("geocoder", "index")
 FINDING_KINDS = ("flood_zone", "elevation", "seismic_design")
 
 # Which of the Index's hazards feeds which grade (H6). Flood is inland flooding: the
@@ -143,11 +146,23 @@ Transport = httpx.BaseTransport | None
 TRANSPORT: Transport = None
 
 
+class Refused(httpx.RequestError):
+    """A request to a host that is not one of the five services, or not over https."""
+
+
+def _only_the_services(request: httpx.Request) -> None:
+    """What leaves the workbench goes to the five services and nowhere else (H13), a
+    redirect included: the seismic service already answers through one."""
+    if request.url.scheme != "https" or request.url.host not in HOSTS:
+        raise Refused(f"not one of the public services: {request.url.host}", request=request)
+
+
 def _client(transport: Transport) -> httpx.Client:
     return httpx.Client(
         timeout=TIMEOUT_SECONDS,
         headers={"User-Agent": USER_AGENT, "Accept": "application/json"},
         follow_redirects=True,
+        event_hooks={"request": [_only_the_services]},
         transport=transport if transport is not None else TRANSPORT,
     )
 
@@ -178,7 +193,7 @@ def _get(client: httpx.Client, service: str, url: str, params: dict[str, str]) -
             continue
         if "error" in body:
             message = body["error"].get("message") if isinstance(body["error"], dict) else None
-            reason = f"answered with an error ({message or 'no message'})"
+            reason = f"answered with an error ({str(message or 'no message')[:REASON_LENGTH]})"
             continue
         return body
     raise ServiceFailed(service, reason)
@@ -223,7 +238,11 @@ def _features(body: dict[str, Any], service: str) -> list[dict[str, Any]]:
     features = body.get("features")
     if not isinstance(features, list):
         raise ServiceFailed(service, "answered with no list of features")
-    return [f.get("attributes") or {} for f in features if isinstance(f, dict)]
+    return [
+        f["attributes"]
+        for f in features
+        if isinstance(f, dict) and isinstance(f.get("attributes"), dict)
+    ]
 
 
 def _index(client: httpx.Client, latitude: float, longitude: float) -> dict[str, Any] | None:
@@ -337,32 +356,60 @@ def _grade(entry: dict[str, Any], ratings: dict[str, dict[str, Any]]) -> None:
     entry["does_not_apply"] = does_not_apply
 
 
-def ask_one(client: httpx.Client, premises: Premises) -> dict[str, Any]:
-    """What the services answered for one premises."""
+TIME_LIMIT = "stopped at the time limit before it was asked"
+
+
+def _late(deadline: float) -> bool:
+    return time.monotonic() > deadline
+
+
+def ask_one(client: httpx.Client, premises: Premises, deadline: float) -> dict[str, Any]:
+    """What the services answered for one premises. Anything that goes wrong is in the
+    answer, named: an answer in a shape not expected fails the premises, never the rest."""
     entry: dict[str, Any] = {**asdict(premises), "grades": {}}
+    try:
+        _ask_one(client, premises, deadline, entry)
+    except Exception as exc:
+        entry["grades"] = {}
+        entry["failed"] = {
+            "service": "public_sources",
+            "reason": f"answered in a shape not expected ({type(exc).__name__})",
+        }
+    return entry
+
+
+def _ask_one(
+    client: httpx.Client, premises: Premises, deadline: float, entry: dict[str, Any]
+) -> None:
     if not premises.complete():
         entry["not_graded"] = "address incomplete"
-        return entry
+        return
+    if _late(deadline):
+        entry["failed"] = {"service": "geocoder", "reason": TIME_LIMIT}
+        return
     try:
         matches = _geocode(client, premises)
     except ServiceFailed as exc:
         entry["failed"] = {"service": exc.service, "reason": exc.reason}
-        return entry
+        return
     if not matches:
         entry["not_graded"] = "address not found"
-        return entry
+        return
     if len(matches) > 1:
         entry["not_graded"] = "address matched more than one place"
         entry["matches"] = [m["address"] for m in matches]
-        return entry
+        return
     matched = matches[0]
     entry["matched"] = matched
     lat, lon = matched["latitude"], matched["longitude"]
+    if _late(deadline):
+        entry["failed"] = {"service": "index", "reason": TIME_LIMIT}
+        return
     try:
         tract = _index(client, lat, lon)
     except ServiceFailed as exc:
         entry["failed"] = {"service": exc.service, "reason": exc.reason}
-        return entry
+        return
     if tract is None:
         entry["not_graded"] = "no census tract in the National Risk Index at the matched point"
     else:
@@ -378,6 +425,9 @@ def ask_one(client: httpx.Client, premises: Premises) -> dict[str, Any]:
     findings: dict[str, Any] = {}
     failed: list[dict[str, str]] = []
     for kind, asker in _FINDING_ASKERS.items():
+        if _late(deadline):
+            failed.append({"service": kind, "reason": TIME_LIMIT})
+            continue
         try:
             findings[kind] = asker(client, lat, lon)
         except ServiceFailed as exc:
@@ -385,17 +435,22 @@ def ask_one(client: httpx.Client, premises: Premises) -> dict[str, Any]:
     entry["findings"] = findings
     if failed:
         entry["findings_failed"] = failed
-    return entry
 
 
 # -- the whole submission ----------------------------------------------------------------------
 
 
-def ask(premises: list[Premises], transport: Transport = None) -> dict[str, Any]:
+def ask(
+    premises: list[Premises],
+    transport: Transport = None,
+    deadline_seconds: float = DEADLINE_SECONDS,
+) -> dict[str, Any]:
     """Ask the services about every premises. Never raises for a service: a failure is in
-    the answer. `failed` lists the geocoder or Index failures that fail the whole answer."""
+    the answer. `failed` lists the failures that fail the whole answer: the geocoder's or
+    the Index's, or a premises not reached by the time limit."""
+    deadline = time.monotonic() + deadline_seconds
     with _client(transport) as client, ThreadPoolExecutor(PARALLEL_PREMISES) as pool:
-        entries = list(pool.map(lambda p: ask_one(client, p), premises))
+        entries = list(pool.map(lambda p: ask_one(client, p, deadline), premises))
     entries.sort(key=lambda e: e["number"])
     return {
         "connector": NAME,
@@ -414,9 +469,9 @@ def found(entry: dict[str, Any]) -> bool:
 # -- the findings, worded by code (H10) -------------------------------------------------------
 
 
-def _number(value: object) -> float | None:
+def _number(value: Any) -> float | None:
     try:
-        return float(value)  # type: ignore[arg-type]
+        return float(value)
     except (TypeError, ValueError):
         return None
 
@@ -513,7 +568,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     premises = LANDMARK
     if args.address:
-        street, city, rest = (p.strip() for p in args.address.rsplit(",", 2))
+        parts = [p.strip() for p in args.address.rsplit(",", 2)]
+        if len(parts) != 3:
+            parser.error('the address is "street, city, STATE ZIP"')
+        street, city, rest = parts
         state, _, postal = rest.partition(" ")
         premises = Premises(1, street, city, state, postal.strip())
     transport: Transport = None
