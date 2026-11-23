@@ -12,6 +12,9 @@ and `event`; no model is asked. A value the file does not hold is "unknown" and 
 Written with the brief and kept with it, so an earlier brief shows what stood that day;
 the work queue stays the live view. Then the brief says once what is new about them
 (`app.tick.brief.say_once`). Safe to run again for the same day.
+
+While file status and follow-ups are switched off (depth contract 18, S3 and S8) it
+writes an empty picture, marked switched off, and the brief says none of it.
 """
 
 from __future__ import annotations
@@ -31,7 +34,7 @@ from app.auth.permissions import Permission, has_permission
 from app.clearance import business_days
 from app.enums import EventActor, EventKind, RoleKey, Stage, WaitingParty
 from app.followups import contact as contacts
-from app.followups import numbers, steps
+from app.followups import numbers, records, steps, switch
 from app.followups.job import STAGES, blocked_until, ordinal
 from app.models import (
     Brief,
@@ -401,11 +404,18 @@ def standing_job(db: Session, organisation: Organisation, as_of: date) -> dict[s
     then what is new about it, said once."""
     if as_of.weekday() >= 5:
         return {"pictures": 0, "not_a_working_day": 1}
+    # Under the follow-up lock, so a change of the switch is never half seen (S5, S6).
+    records.lock(db, organisation.id)
     written = db.scalars(
         select(Brief).where(Brief.organisation_id == organisation.id, Brief.for_date == as_of)
     ).all()
     if not written:
         return {"pictures": 0}
+    if not switch.is_on(db, organisation.id):
+        for brief in written:
+            switch.leave_out(brief)
+        db.flush()
+        return {"pictures": 0, "switched_off": 1}
     context = Context(
         organisation, as_of, numbers.current(db, organisation.id), clock.zone(db, organisation)
     )

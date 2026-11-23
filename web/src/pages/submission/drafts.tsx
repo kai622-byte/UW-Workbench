@@ -19,7 +19,7 @@ import { WrittenByAI } from "@/components/ui/written-by-ai";
 import { api, type Ask, type DraftInfo, type SubmissionDetail } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatDate, formatDateTime, plural } from "@/lib/format";
-import { FollowUpText } from "@/pages/Brief";
+import { FollowUpText, useStandingSwitch } from "@/pages/Brief";
 
 import { offered, type PanelProps, type Topic } from "./shared";
 
@@ -190,7 +190,7 @@ function DraftView({ draft, s, can }: { draft: DraftInfo; s: SubmissionDetail; c
  * The prepared follow-up that names this file (m5j-brief; depth contract 15): one text to
  * the file's broker contact covering every file of yours there with things due, and when
  * the last follow-up to that contact was copied. It refuses nothing: a person may still
- * write a follow-up of their own below at any time.
+ * write a follow-up of their own below at any time, the switch off or on.
  */
 function ContactFollowUp({ s }: { s: SubmissionDetail }) {
   const queryClient = useQueryClient();
@@ -201,6 +201,9 @@ function ContactFollowUp({ s }: { s: SubmissionDetail }) {
     void queryClient.invalidateQueries({ queryKey: ["file-follow-up", s.id] });
   };
   const found = useQuery({ queryKey: ["file-follow-up", s.id], queryFn: () => api.fileFollowUp(s.id) });
+  // Neither line while file status and follow-ups are switched off (depth contract 18).
+  const switched = useStandingSwitch();
+  if (!switched.data?.on) return null;
   if (!found.data || !found.data.contact) return null;
   const { contact, follow_up: followUp, last_copied_at: lastCopied } = found.data;
   return (

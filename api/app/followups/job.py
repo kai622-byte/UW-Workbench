@@ -9,6 +9,10 @@ written again when its text would differ, and withdrawn when nothing is due any 
 Every uncopied follow-up is visited as well as every underwriter and contact with items
 due, so one whose files moved to another underwriter or were answered is written again
 or withdrawn the same day. Safe to run again for the same day.
+
+While file status and follow-ups are switched off (depth contract 18, S3 and S8) it
+prepares none and withdraws every follow-up not yet copied; what arrived is still ticked
+off, and the copies still count (S7).
 """
 
 from __future__ import annotations
@@ -23,7 +27,7 @@ from sqlalchemy.orm import Session
 from app import activity, clock
 from app.enums import ActorType, Stage
 from app.followups import contact as contacts
-from app.followups import numbers, records, steps
+from app.followups import numbers, records, steps, switch
 from app.followups.contact import Contact
 from app.followups.records import Planned
 from app.models import AskItem, FollowUp, Organisation, Submission, TickSettings, User
@@ -215,7 +219,8 @@ def prepare(
 
 def follow_up_job(db: Session, organisation: Organisation, as_of: date) -> dict[str, int]:
     """Tick job (`JOBS`): what arrived is ticked off first, then each underwriter's
-    follow-up to each contact is brought up to date."""
+    follow-up to each contact is brought up to date; while switched off, every one not
+    yet copied is withdrawn and none is prepared."""
     records.lock(db, organisation.id)
     settings = numbers.current(db, organisation.id)
     zone = clock.zone(db, organisation)
@@ -234,6 +239,10 @@ def follow_up_job(db: Session, organisation: Organisation, as_of: date) -> dict[
         found = contacts.of(submission)
         if submission.assigned_underwriter_id is not None and found is not None:
             keys.add((submission.assigned_underwriter_id, found))
+    if not switch.is_on(db, organisation.id):
+        withdrawn = switch.withdraw_all(db, organisation.id)
+        db.flush()
+        return {"written": 0, "rewritten": 0, "withdrawn": withdrawn, "switched_off": 1}
     for follow_up in db.scalars(
         select(FollowUp).where(
             FollowUp.organisation_id == organisation.id,

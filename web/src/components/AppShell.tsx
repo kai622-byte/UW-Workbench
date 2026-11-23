@@ -1,11 +1,13 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Lightbulb, LogOut } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { NavLink, Outlet } from "react-router";
 
 import { SuggestPanel } from "@/components/SuggestPanel";
-import { Marked, Notice, WaitingCount } from "@/components/ui/marks";
+import { Button } from "@/components/ui/button";
+import { Marked, Notice, WaitingCount, Working } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
+import { Switch } from "@/components/ui/switch";
 import { api, type ThemeChoice } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { THEME_CHOICES, useTheme } from "@/lib/theme";
@@ -13,7 +15,7 @@ import { FILE_CHANGED_MESSAGE } from "@/lib/api";
 import { useFileChanged } from "@/lib/open-file";
 import { cn } from "@/lib/utils";
 import { ApprovalsNavLabel } from "@/pages/Approvals";
-import { briefWaits, useTodaysBrief } from "@/pages/Brief";
+import { briefWaits, STANDING_SWITCH, useStandingSwitch, useTodaysBrief } from "@/pages/Brief";
 import { CuoNavLabel } from "@/pages/cuo";
 
 // Screens are added here as their lanes land (clearance, portfolio…), one line each. An
@@ -102,6 +104,7 @@ export function AppShell() {
               ))}
             </NativeSelect>
           </label>
+          <StandingSwitchControl />
           {canSuggest && (
             <button
               type="button"
@@ -160,6 +163,84 @@ export function AppShell() {
           <Outlet />
         </main>
       </div>
+    </div>
+  );
+}
+
+/**
+ * "File status and follow-ups" beside Theme (docs/screens.md, "The shell"): a switch for
+ * a person who may change it, for the whole organisation, and the plain words "on" or
+ * "off" for everyone else. Switching off asks once, in place, since it is for everyone;
+ * switching on does not ask. Either acts at once, so the brief, the follow-ups and the
+ * tick's numbers are read again.
+ */
+function StandingSwitchControl() {
+  const queryClient = useQueryClient();
+  const found = useStandingSwitch();
+  const [asking, setAsking] = useState(false);
+  const change = useMutation({
+    mutationFn: (on: boolean) => api.setStandingSwitch(on),
+    onSuccess: (next) => {
+      setAsking(false);
+      queryClient.setQueryData(STANDING_SWITCH, next);
+      for (const key of [["brief"], ["follow-ups"], ["follow-up"], ["file-follow-up"], ["tick", "settings"]]) {
+        void queryClient.invalidateQueries({ queryKey: key });
+      }
+    },
+  });
+  if (!found.data) return null;
+  const { label, on, can_change: canChange, organisation } = found.data;
+  if (!canChange) {
+    return (
+      <p className="text-xs text-chrome-muted" data-standing-switch={on ? "on" : "off"}>
+        {label}: <span className="font-medium text-chrome-foreground">{on ? "on" : "off"}</span>
+      </p>
+    );
+  }
+  return (
+    <div className="relative">
+      <div className="inline-flex items-center gap-2 text-xs text-chrome-muted">
+        <span id="standing-switch-label">{label}</span>
+        <Switch
+          tone="chrome"
+          aria-labelledby="standing-switch-label"
+          checked={on}
+          disabled={change.isPending}
+          onCheckedChange={(next) => (next ? change.mutate(true) : setAsking(true))}
+        />
+        <span aria-hidden className="w-5 text-chrome-foreground">
+          {on ? "on" : "off"}
+        </span>
+      </div>
+      {(asking || change.isError) && (
+        <div
+          role="group"
+          aria-label="Switch off file status and follow-ups"
+          className="absolute top-full right-0 z-20 mt-2 w-80 space-y-3 rounded-lg border bg-card p-4 text-sm text-foreground animate-enter"
+        >
+          {asking && (
+            <>
+              <p>
+                Switch off for everyone at {organisation}? Follow-ups prepared and not yet copied are withdrawn, and
+                the brief stops saying where files stand.
+              </p>
+              <div className="flex gap-2">
+                <Button size="sm" variant="outline" onClick={() => change.mutate(false)} disabled={change.isPending}>
+                  {change.isPending ? <Working>Switching off</Working> : "Switch off"}
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setAsking(false)} disabled={change.isPending}>
+                  Keep it on
+                </Button>
+              </div>
+            </>
+          )}
+          {change.isError && (
+            <Notice kind="failed" role="alert">
+              Not changed: {change.error.message}
+            </Notice>
+          )}
+        </div>
+      )}
     </div>
   );
 }

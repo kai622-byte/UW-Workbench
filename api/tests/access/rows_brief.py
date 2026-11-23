@@ -1,6 +1,8 @@
 """Who may do what: follow-ups to a broker's contact and the tick's numbers (lane
-`m5j-brief`; depth contract 15). A follow-up is read and copied only by the person it
-was written for (`test_followups.py` checks that; the permission here is the gate)."""
+`m5j-brief`; depth contract 15), and the switch for file status and follow-ups (depth
+contract 18): read by every signed-in person, changed under `config:edit`. A follow-up
+is read and copied only by the person it was written for (`test_followups.py` checks
+that; the permission here is the gate)."""
 
 from app.auth.permissions import Permission as P
 from app.enums import RoleKey as R
@@ -27,4 +29,6 @@ ROWS = [
     ("GET", "/api/submissions/{submission_id}/follow-up", P.SUBMISSION_NOTE, NOTERS),
     ("GET", "/api/tick/settings", P.CONFIG_READ, READERS),
     ("PUT", "/api/tick/settings", P.CONFIG_EDIT, EDITORS),
+    ("GET", "/api/tick/switch", "signed in"),
+    ("PUT", "/api/tick/switch", P.CONFIG_EDIT, EDITORS),
 ]

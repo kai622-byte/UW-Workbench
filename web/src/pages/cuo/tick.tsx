@@ -3,7 +3,8 @@
  * contract 4.2 and 15): when a follow-up to a broker's contact is prepared and how often,
  * how many, when a file says nothing has moved or that it is effective soon, when a quote
  * with no outcome is listed, and the brief's hour. A change is logged and needs no
- * approval; the next brief follows it.
+ * approval; the next brief follows it. While file status and follow-ups are switched off
+ * (depth contract 18) it says which five have no effect.
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -35,6 +36,7 @@ export function TickSettingsPanel() {
         <NumbersForm
           key={settings.data.changed_at ?? "defaults"}
           rows={settings.data.settings}
+          switchedOff={!settings.data.standing_and_follow_ups}
           canEdit={settings.data.can_edit}
           changed={
             settings.data.changed_by
@@ -50,11 +52,13 @@ export function TickSettingsPanel() {
 
 function NumbersForm({
   rows,
+  switchedOff,
   canEdit,
   changed,
   onSaved,
 }: {
   rows: TickSetting[];
+  switchedOff: boolean;
   canEdit: boolean;
   changed: string;
   onSaved: (next: Awaited<ReturnType<typeof api.tickSettings>>) => void;
@@ -76,6 +80,12 @@ function NumbersForm({
   }
   return (
     <form onSubmit={submit} aria-label="The tick's numbers" className="space-y-3">
+      {switchedOff && (
+        <p className="measure text-muted-foreground" data-standing="switched-off">
+          File status and follow-ups are switched off: the {rows.filter((r) => r.switched).length} numbers marked
+          below have no effect until they are on again. They can still be changed.
+        </p>
+      )}
       <div className="overflow-x-auto rounded-lg border bg-card">
         <table className="text-sm">
           <thead>
@@ -95,6 +105,9 @@ function NumbersForm({
                   <p id={`tick-${r.key}-help`} className="measure text-muted-foreground">
                     {r.help}
                   </p>
+                  {switchedOff && r.switched && (
+                    <p className="type-meta">No effect while file status and follow-ups are switched off</p>
+                  )}
                 </td>
                 <td className="px-4 py-2.5 text-right whitespace-nowrap">
                   {canEdit ? (

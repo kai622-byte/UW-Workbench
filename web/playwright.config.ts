@@ -24,7 +24,7 @@ export default defineConfig({
     {
       name: "chromium",
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
-      testIgnore: /(clearance-depth|brief)\.spec\.ts/,
+      testIgnore: /(clearance-depth|brief|standing-switch)\.spec\.ts/,
     },
     // The brief's follow-ups (m5j-brief) move today three weeks on, and read what the
     // brief says on the day a follow-up is first ready: after the rest, before clearance's.
@@ -34,13 +34,21 @@ export default defineConfig({
       testMatch: /brief\.spec\.ts/,
       dependencies: ["chromium"],
     },
+    // The switch for file status and follow-ups (depth contract 18) is the organisation's:
+    // after the specs that read the Brief page, and it puts the switch back on.
+    {
+      name: "the switch",
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
+      testMatch: /standing-switch\.spec\.ts/,
+      dependencies: ["follow-ups"],
+    },
     // Tests that move "today" several days on (m5a-clearance) run after the rest, so the
     // others never see the date jump under them.
     {
       name: "after the rest",
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
       testMatch: /clearance-depth\.spec\.ts/,
-      dependencies: ["follow-ups"],
+      dependencies: ["the switch"],
     },
   ],
 });

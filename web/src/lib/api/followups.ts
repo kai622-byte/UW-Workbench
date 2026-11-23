@@ -1,7 +1,8 @@
 /**
  * Follow-ups to a broker's contact and the tick's numbers (lane m5j-brief; depth
- * contract 15). A follow-up is read and copied only by the person it was written for.
- * Nothing is sent: copying is all the workbench knows of one.
+ * contract 15), and the switch for file status and follow-ups (depth contract 18). A
+ * follow-up is read and copied only by the person it was written for. Nothing is sent:
+ * copying is all the workbench knows of one.
  */
 
 import { post, request } from "./client";
@@ -62,6 +63,8 @@ export interface TickSetting {
   default: number;
   minimum: number;
   maximum: number;
+  /** One of the five with no effect while file status and follow-ups are switched off. */
+  switched: boolean;
 }
 
 export interface TickSettings {
@@ -69,6 +72,17 @@ export interface TickSettings {
   changed_by: string | null;
   changed_at: string | null;
   can_edit: boolean;
+  /** Whether file status and follow-ups are on. */
+  standing_and_follow_ups: boolean;
+}
+
+/** File status and follow-ups: one switch for the organisation (depth contract 18). */
+export interface StandingSwitch {
+  label: string;
+  on: boolean;
+  /** Whether this person may change it (`config:edit`). */
+  can_change: boolean;
+  organisation: string;
 }
 
 export const followupsApi = {
@@ -84,4 +98,8 @@ export const followupsApi = {
   tickSettings: () => request<TickSettings>("/tick/settings"),
   setTickSettings: (changes: Record<string, number>) =>
     request<TickSettings>("/tick/settings", { method: "PUT", body: JSON.stringify(changes) }),
+  standingSwitch: () => request<StandingSwitch>("/tick/switch"),
+  /** Acts at once, for everyone in the organisation. */
+  setStandingSwitch: (on: boolean) =>
+    request<StandingSwitch>("/tick/switch", { method: "PUT", body: JSON.stringify({ on }) }),
 };
