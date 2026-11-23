@@ -32,7 +32,7 @@ SHA="${2:?usage: deploy-review.sh <link> <commit SHA>}"
 : "${AZURE_POSTGRES_SERVER:?}" "${AZURE_KEY_VAULT:?}" "${AZURE_APPS_IDENTITY:?}"
 : "${AZURE_STORAGE_ACCOUNT:?}"
 
-if ! [[ "$LINK" =~ ^(main|m[0-9]+[a-z]?|bg[a-z0-9]+)(-verify)?$ ]]; then
+if ! [[ "$LINK" =~ ^(main|m[0-9]+[a-z]?|bg[a-z0-9]{1,8})(-verify)?$ ]]; then
   echo "A link is main, a lane code (m2a, m10b) or a background lane's (bgfoundry), optionally with -verify; not '$LINK'." >&2
   exit 1
 fi
@@ -52,6 +52,31 @@ fail() {
   echo "$*" >&2
   exit 1
 }
+
+# A link named in REVIEW_FOUNDRY_LINKS (empty unless set) reaches the model through
+# Microsoft Foundry (docs/lanes/bg-foundry-route.md D11): its route, deployment, address
+# and the Foundry key (read below), and no Anthropic key. Never a test twin. A link asked
+# to run on Foundry with something missing is not built, so it is never published on
+# another route; the settings are checked here, before anything is built or created.
+FOUNDRY=false
+MODEL_ROUTE=""
+MODEL_NAME=""
+FOUNDRY_URL_NAME=""
+FOUNDRY_URL=""
+if [ "$TWIN" = false ] && [[ " ${REVIEW_FOUNDRY_LINKS:-} " == *" $LINK "* ]]; then
+  FOUNDRY=true
+  [[ " ${REVIEW_MODEL_KEY_LINKS:-main} " == *" $LINK "* ]] ||
+    fail "$LINK is in REVIEW_FOUNDRY_LINKS but not in REVIEW_MODEL_KEY_LINKS; add it there, or take it out of REVIEW_FOUNDRY_LINKS."
+  MODEL_ROUTE="${REVIEW_FOUNDRY_ROUTE:-}"
+  case "$MODEL_ROUTE" in
+    foundry-gpt) FOUNDRY_URL_NAME=FOUNDRY_OPENAI_BASE_URL FOUNDRY_URL="${FOUNDRY_OPENAI_BASE_URL:-}" ;;
+    foundry-claude) FOUNDRY_URL_NAME=FOUNDRY_ANTHROPIC_BASE_URL FOUNDRY_URL="${FOUNDRY_ANTHROPIC_BASE_URL:-}" ;;
+    *) fail "REVIEW_FOUNDRY_ROUTE is foundry-gpt or foundry-claude for $LINK, not '$MODEL_ROUTE'." ;;
+  esac
+  [ -n "$FOUNDRY_URL" ] || fail "The repository variable $FOUNDRY_URL_NAME is not set; $LINK is not built."
+  MODEL_NAME="${REVIEW_FOUNDRY_MODEL:-}"
+  [ -n "$MODEL_NAME" ] || fail "REVIEW_FOUNDRY_MODEL (the deployment's name) is not set; $LINK is not built."
+fi
 
 az extension add --name containerapp --upgrade --only-show-errors >/dev/null
 
@@ -102,42 +127,23 @@ fi
 # The model key goes only to the links named in REVIEW_MODEL_KEY_LINKS (main unless set
 # otherwise; a lane's work order says whether its link needs it), never to a test twin:
 # automated browser tests must not call (or pay for) a real model.
+# A link on a Foundry route gets the Foundry key instead (one route, one key).
 ANTHROPIC_API_KEY=""
-if [ "$TWIN" = false ] && [[ " ${REVIEW_MODEL_KEY_LINKS:-main} " == *" $LINK "* ]]; then
+FOUNDRY_API_KEY=""
+if [ "$TWIN" = false ] && [ "$FOUNDRY" = false ] &&
+  [[ " ${REVIEW_MODEL_KEY_LINKS:-main} " == *" $LINK "* ]]; then
   ANTHROPIC_API_KEY=$(kv_secret anthropic-api-key)
 fi
-# A link named in REVIEW_FOUNDRY_LINKS (empty unless set) reaches the model through
-# Microsoft Foundry instead (docs/lanes/bg-foundry-route.md D11): its route, deployment,
-# address and the Foundry key, and no Anthropic key (one route, one key). Never a test
-# twin. A link asked to run on Foundry with something missing is not built, so it is
-# never published on another route. With the variable empty, nothing here changes.
-MODEL_ROUTE=""
-MODEL_NAME=""
-FOUNDRY_URL_NAME=""
-FOUNDRY_URL=""
-FOUNDRY_API_KEY=""
-if [ "$TWIN" = false ] && [[ " ${REVIEW_FOUNDRY_LINKS:-} " == *" $LINK "* ]]; then
-  [[ " ${REVIEW_MODEL_KEY_LINKS:-main} " == *" $LINK "* ]] ||
-    fail "$LINK is in REVIEW_FOUNDRY_LINKS but not in REVIEW_MODEL_KEY_LINKS; add it there, or take it out of REVIEW_FOUNDRY_LINKS."
-  MODEL_ROUTE="${REVIEW_FOUNDRY_ROUTE:-}"
-  case "$MODEL_ROUTE" in
-    foundry-gpt) FOUNDRY_URL_NAME=FOUNDRY_OPENAI_BASE_URL FOUNDRY_URL="${FOUNDRY_OPENAI_BASE_URL:-}" ;;
-    foundry-claude) FOUNDRY_URL_NAME=FOUNDRY_ANTHROPIC_BASE_URL FOUNDRY_URL="${FOUNDRY_ANTHROPIC_BASE_URL:-}" ;;
-    *) fail "REVIEW_FOUNDRY_ROUTE is foundry-gpt or foundry-claude for $LINK, not '$MODEL_ROUTE'." ;;
-  esac
-  [ -n "$FOUNDRY_URL" ] || fail "The repository variable $FOUNDRY_URL_NAME is not set; $LINK is not built."
-  MODEL_NAME="${REVIEW_FOUNDRY_MODEL:-}"
-  [ -n "$MODEL_NAME" ] || fail "REVIEW_FOUNDRY_MODEL (the deployment's name) is not set; $LINK is not built."
+if [ "$FOUNDRY" = true ]; then
   FOUNDRY_API_KEY=$(kv_secret foundry-api-key)
   [ -n "$FOUNDRY_API_KEY" ] || fail "Key Vault has no foundry-api-key; $LINK is not built."
   echo "::add-mask::$FOUNDRY_API_KEY"
-  ANTHROPIC_API_KEY=""
 fi
 if [ -n "$ANTHROPIC_API_KEY" ]; then echo "::add-mask::$ANTHROPIC_API_KEY"; fi
 # Only main takes in the sample broker emails, on its first start, and only with the
 # model key, so they are read rather than left waiting.
 SAMPLE_INBOX=false
-if [ "$LINK" = main ] && [ -n "$ANTHROPIC_API_KEY" ]; then SAMPLE_INBOX=true; fi
+if [ "$LINK" = main ] && [ -n "$ANTHROPIC_API_KEY$FOUNDRY_API_KEY" ]; then SAMPLE_INBOX=true; fi
 # The central mailbox (setup-mailbox.sh) is watched by one link only, so two links never
 # take the same email. Never by a test twin.
 MAILBOX=""

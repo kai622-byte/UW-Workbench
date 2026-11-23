@@ -62,14 +62,15 @@ jobs:
           BRANCH: ${{ github.event_name == 'delete' && github.event.ref || github.ref_name }}
         run: |
           # main -> main; m2a-clearance or kai622-byte/m2a-clearance -> m2a; a background
-          # lane's bg-foundry-route or kai622-byte/bg-foundry-route -> bgfoundry. Other
+          # lane's bg-foundry-route or kai622-byte/bg-foundry-route -> bgfoundry (a word of
+          # at most 8 letters and digits, so every Azure name stays within its limit). Other
           # branches have no link.
           if [ "$BRANCH" = main ]; then
             link=main
           else
             link=$(printf '%s' "$BRANCH" | sed -nE \
               -e 's#^([^/]+/)?(m[0-9]+[a-z]?)(-.*)?$#\2#p' \
-              -e 's#^([^/]+/)?bg-([a-z0-9]+)(-.*)?$#bg\2#p')
+              -e 's#^([^/]+/)?bg-([a-z0-9]{1,8})(-.*)?$#bg\2#p')
           fi
           echo "Branch $BRANCH: link '${link:-none}'."
           echo "link=$link" >>"$GITHUB_OUTPUT"

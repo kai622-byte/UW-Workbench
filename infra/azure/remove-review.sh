@@ -11,7 +11,7 @@ set -euo pipefail
 LINK="${1:?usage: remove-review.sh <lane code, e.g. m2a or bgfoundry, or m2a-verify>}"
 : "${AZURE_RESOURCE_GROUP:?}" "${AZURE_POSTGRES_SERVER:?}" "${AZURE_STORAGE_ACCOUNT:?}"
 : "${AZURE_CONTAINERAPPS_ENV_ID:?}"
-if ! [[ "$LINK" =~ ^(m[0-9]+[a-z]?|bg[a-z0-9]+)(-verify)?$|^main-verify$ ]]; then
+if ! [[ "$LINK" =~ ^(m[0-9]+[a-z]?|bg[a-z0-9]{1,8})(-verify)?$|^main-verify$ ]]; then
   echo "Only a lane's link (m2a, bgfoundry) or a test twin (m2a-verify, main-verify) is removed, not '$LINK'." >&2
   exit 1
 fi
