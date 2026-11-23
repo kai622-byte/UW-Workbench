@@ -60,7 +60,7 @@ Everything that reads or writes the new records: the tools, the run, `app/agent/
 
 Changes, as contract code: `api/app/enums.py`; `api/app/auth/permissions.py`; `api/app/models/__init__.py` (one line) and `api/app/models/submission.py` (one column); `api/app/approval.py` (two entries); `api/app/events.py` (the lines of `NOT_EVENTS`); `api/app/schemas.py` and the queue's shapes (`simulated`); `api/app/risk/outside.py` and the route that requests a source, only for the refusal; `api/app/intake/emails.py` and `api/app/intake/pipeline.py`, only for the header; `synth/uw_synth/cases.py` and the email renderer under `synth/uw_synth/documents/`, only for the header; `web/src/lib/api/contract.ts`, the type of a submission in `web/src/lib/api/`, the submission file's header (under `web/src/pages/submission/`), the queue's row (`web/src/pages/WorkQueue.tsx`) and `web/src/pages/Approvals.tsx`; the tests beside each.
 
-Not touched, because another change holds them: `api/app/llm.py` (#101, `bg-foundry-route`), `api/app/intake/reading.py` (#104), `api/app/outside/` and `api/app/property/` (`m5k-hazards`).
+Not touched, because another change holds them: `api/app/llm.py` (#101, `bg-foundry-route`), `api/app/outside/` and `api/app/property/` (`m5k-hazards`). The review pack's tests (`api/tests/test_review_pack.py`) stay green: this part adds no model call, so the model inventory does not change.
 
 ### Tests it adds
 
