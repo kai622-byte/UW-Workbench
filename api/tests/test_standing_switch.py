@@ -521,11 +521,11 @@ def test_a_removed_follow_up_is_never_changed_and_one_prepared_while_off_is_with
     assert (made.body, made.removed_at, made.copied_at, len(records.files_of(db, made))) == kept
 
 
-def test_a_failing_job_does_not_undo_switching_on(
+def test_a_failing_job_fails_switching_on_and_it_stays_off(
     db: Session, owner: User, today_is: Callable[[date], None], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """S6 runs the two jobs in the same action; one that fails, as a job may fail in the
-    tick, is logged and leaves the switch on for the next tick to bring today in line."""
+    """S6 runs the two jobs in the same action: one that fails fails the change, which
+    the person sees refused; the switch stays off and no change is logged."""
     today_is(MONDAY)
     org = organisation_of(db)
     assert switch.change(db, owner, False)
@@ -534,11 +534,39 @@ def test_a_failing_job_does_not_undo_switching_on(
         raise RuntimeError("a file the job cannot read")
 
     monkeypatch.setattr(standing, "standing_job", broken)
-    assert switch.change(db, owner, True)
-    assert switch.is_on(db, org.id) is True
-    entry = logged(db, "tick.switch_changed")[-1]
-    assert entry.details["after"] is True
-    assert "a file the job cannot read" in entry.details["today"]["error"]
+    with pytest.raises(RuntimeError, match="cannot read"), db.begin_nested():
+        switch.change(db, owner, True)
+    assert switch.is_on(db, org.id) is False
+    assert [e.details["after"] for e in logged(db, "tick.switch_changed")] == [False]
+
+
+def test_the_picture_is_gathered_again_when_the_switch_changed_meanwhile(
+    db: Session, uw: User, owner: User, where: Place, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An off and an on while the standing job gathers: what it gathered before is not
+    written; it gathers again under the lock."""
+    org = organisation_of(db)
+    due_file(db, uw, where, MONDAY)
+    tick.run(db, org, MONDAY)
+    gathered = 0
+    real = standing._gather
+
+    def counting(*args: Any) -> Any:
+        nonlocal gathered
+        gathered += 1
+        if gathered == 1:  # a change lands while the first gathering runs
+            db.execute(
+                update(TickSettings)
+                .where(TickSettings.organisation_id == org.id)
+                .values(updated_at=func.clock_timestamp())
+                .execution_options(synchronize_session=False)
+            )
+        return real(*args)
+
+    monkeypatch.setattr(standing, "_gather", counting)
+    standing.standing_job(db, org, MONDAY)
+    assert gathered == 2
+    assert brief_of(db, uw, MONDAY).standing["files"]
 
 
 def test_switching_does_not_move_when_the_numbers_last_changed(

@@ -462,6 +462,16 @@ def _gather(
     return by_user, ready_counts
 
 
+def _switch_stamp(db: Session, organisation_id: uuid.UUID) -> tuple[Any, ...] | None:
+    """When the tick's settings row last changed, and the switch: read as columns."""
+    row = db.execute(
+        select(TickSettings.updated_at, TickSettings.standing_and_follow_ups).where(
+            TickSettings.organisation_id == organisation_id
+        )
+    ).one_or_none()
+    return tuple(row) if row is not None else None
+
+
 def standing_job(db: Session, organisation: Organisation, as_of: date) -> dict[str, int]:
     """Tick job (`JOBS`, the last): the standing picture in each brief written today,
     then what is new about it, said once. The picture is gathered first; it is written
@@ -478,8 +488,13 @@ def standing_job(db: Session, organisation: Organisation, as_of: date) -> dict[s
         is None
     ):
         return {"pictures": 0}
+    # The switch's row as it stood before gathering: if it changed by the time the lock is
+    # held (an off and an on meanwhile), the picture is gathered again under the lock.
+    stamp = _switch_stamp(db, organisation.id)
     gathered = _gather(db, organisation, as_of) if switch.is_on(db, organisation.id) else None
     records.lock(db, organisation.id)
+    if _switch_stamp(db, organisation.id) != stamp:
+        gathered = None
     written = switch.todays_briefs(db, organisation.id, as_of)
     if not written:
         return {"pictures": 0}

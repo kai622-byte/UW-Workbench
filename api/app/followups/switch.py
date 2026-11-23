@@ -17,7 +17,6 @@ switch said when they were made.
 
 from __future__ import annotations
 
-import logging
 import uuid
 from typing import Any
 
@@ -30,8 +29,6 @@ from app.enums import ActorType
 from app.followups import contact as contacts
 from app.followups import numbers, records
 from app.models import Brief, FollowUp, Organisation, TickSettings, User
-
-log = logging.getLogger(__name__)
 
 LABEL = "File status and follow-ups"
 # The tick's numbers that pace follow-ups and mark files: no effect while it is off.
@@ -128,17 +125,11 @@ def _switched_on(db: Session, organisation: Organisation) -> dict[str, Any]:
     from app.tick.standing import standing_job
 
     today = clock.today(db, organisation)
-    # In a savepoint: a job that fails here, as one may fail in the tick, does not undo
-    # the switch. It is logged, and the next tick brings today in line.
-    try:
-        with db.begin_nested():
-            return {
-                "follow_ups": follow_up_job(db, organisation, today),
-                "standing": standing_job(db, organisation, today),
-            }
-    except Exception as exc:  # recorded, as the tick records a failed job
-        log.exception("switching on: today's jobs failed for %s", organisation.slug)
-        return {"error": f"{type(exc).__name__}: {exc}"[:500]}
+    # In the same action (S6): a job that fails fails the change, and the switch stays off.
+    return {
+        "follow_ups": follow_up_job(db, organisation, today),
+        "standing": standing_job(db, organisation, today),
+    }
 
 
 def change(db: Session, user: User, on: bool) -> bool:
