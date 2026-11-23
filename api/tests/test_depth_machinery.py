@@ -140,6 +140,7 @@ NOT_ACTIONS = {
     "class_table.id",  # a foreign key's target (m5d-risk)
     "outcome_import.id",  # a foreign key's target (m5e-handoff)
     "follow_up.id",  # a foreign key's target (m5j-brief)
+    "agent.custom_tool_use", "agent.tool_use", "agent.tool_result",  # the platform's events (m5l)
 }  # fmt: skip
 
 
