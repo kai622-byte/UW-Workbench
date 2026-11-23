@@ -29,7 +29,7 @@ from sqlalchemy.orm import Session
 
 from app import activity, clock, llm
 from app.enums import ActorType, AskItemKind, DraftTemplate, Stage, WrittenBy
-from app.models import AskItem, Draft, Submission, User
+from app.models import ActivityEvent, AskItem, Draft, Submission, User
 from app.risk import ask
 
 TASK = "draft.follow_up"
@@ -340,8 +340,22 @@ def write(
 def copy(db: Session, submission: Submission, draft: Draft, user: User) -> Draft:
     """Mark the draft copied. The person sends it from their own mail; nothing is sent.
     `copied_at` is in the organisation's time, as a prepared follow-up's is (F10): a
-    copied follow-up draft is a step, and every step counts from its copy."""
-    draft.copied_at = clock.now(db, submission.organisation_id)
+    copied follow-up draft is a step, and every step counts from its copy. A draft is
+    copied once: copying it again keeps the first `copied_at`, so the step and the
+    contact's week do not move. Each person's first copy is logged; a person copying
+    it again logs nothing."""
+    locked = db.scalar(
+        select(Draft)
+        .where(Draft.id == draft.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if locked is None:
+        return draft
+    if draft.copied_at is None:
+        draft.copied_at = clock.now(db, submission.organisation_id)
+    elif _copied_by(db, submission, draft, user):
+        return draft  # copied already: once is all there is to know
     activity.record(
         db,
         organisation_id=submission.organisation_id,
@@ -354,6 +368,23 @@ def copy(db: Session, submission: Submission, draft: Draft, user: User) -> Draft
         details={"template": str(draft.template)},
     )
     return draft
+
+
+def _copied_by(db: Session, submission: Submission, draft: Draft, user: User) -> bool:
+    """Whether this person's copy of the draft is already logged."""
+    return (
+        db.scalar(
+            select(ActivityEvent.id)
+            .where(
+                ActivityEvent.organisation_id == submission.organisation_id,
+                ActivityEvent.subject_id == draft.id,
+                ActivityEvent.action == "draft.copied",
+                ActivityEvent.actor_user_id == user.id,
+            )
+            .limit(1)
+        )
+        is not None
+    )
 
 
 def drafts_of(db: Session, submission: Submission) -> list[Draft]:

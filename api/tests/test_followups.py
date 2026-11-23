@@ -327,6 +327,53 @@ def test_a_persons_own_follow_up_draft_counts_from_the_organisations_moved_day(
     assert steps.last_copy_to(db, org.id, uw.id, contact, clock.zone(db, org)) == moved
 
 
+def test_copying_a_draft_again_keeps_the_first_copy(
+    db: Session, uw: User, where: Place, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A draft is copied once (F10): copying it again, days later, moves neither the step
+    nor the contact's week. Each person's first copy is logged, and only that."""
+    monkeypatch.setattr(get_settings(), "allow_set_date", True)
+    org = organisation_of(db)
+    first = clock.real_today(db, org) + timedelta(days=40)
+    org.today_override = first
+    db.flush()
+    s = file_at(db, where, uw)
+    asked(db, s, uw, first - timedelta(days=10))
+    own = drafts.write(db, s, DraftTemplate.FOLLOW_UP, uw)
+    drafts.copy(db, s, own, uw)
+    db.flush()
+    copied_at = own.copied_at
+    org.today_override = first + timedelta(days=5)
+    db.flush()
+    drafts.copy(db, s, own, uw)
+    db.flush()
+    assert own.copied_at == copied_at
+    days = timedelta(days=settings_of(db).follow_up_days)
+    assert _steps(db, s, first + days).step == 2  # still counted from the first copy
+    contact = contacts.of(s)
+    assert contact is not None
+    assert steps.last_copy_to(db, org.id, uw.id, contact, clock.zone(db, org)) == first
+
+    def logged() -> list[ActivityEvent]:
+        return list(
+            db.scalars(
+                select(ActivityEvent).where(
+                    ActivityEvent.subject_id == own.id, ActivityEvent.action == "draft.copied"
+                )
+            )
+        )
+
+    assert len(logged()) == 1
+    # Another person's copy keeps the first copy too, and is logged once as theirs.
+    other = next(u for u in underwriters(db) if u.id != uw.id)
+    drafts.copy(db, s, own, other)
+    drafts.copy(db, s, own, other)
+    db.flush()
+    assert own.copied_at == copied_at
+    assert [e.actor_user_id for e in logged()].count(other.id) == 1
+    assert steps.last_copy_to(db, org.id, other.id, contact, clock.zone(db, org)) == first
+
+
 # -- the contact -------------------------------------------------------------------------
 
 
