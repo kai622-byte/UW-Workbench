@@ -13,10 +13,12 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app import llm, storage
+from app.agent import work as agent_work
 from app.config import HEALTH_CHECKS, get_settings
 from app.db import get_engine
 from app.intake import startup as intake_startup
 from app.routers import (
+    agent,
     agent_config,  # m5l-agent
     auth,
     clearance,
@@ -90,6 +92,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             log.warning("object storage not ready (attempt %d): %s", attempt + 1, exc)
             await asyncio.sleep(1)
     intake_startup.start_in_background()
+    await asyncio.to_thread(agent_work.reap_in_new_session)  # runs a stop left working (A11)
     yield
 
 
@@ -156,6 +159,7 @@ def create_app() -> FastAPI:
     api.include_router(suggestions.router)
     api.include_router(agent_config.router)  # m5l-agent: the skill files, the agent's settings
     api.include_router(key_figures.router)  # m5m-key-figures: the overview's key figures
+    api.include_router(agent.router)  # m5l-agent: the run
     app.include_router(api)
     return app
 

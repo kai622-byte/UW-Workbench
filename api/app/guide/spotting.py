@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app import activity, decisions, llm
@@ -121,6 +121,19 @@ def findings(db: Session, submission: Submission) -> list[OutsideFinding]:
             OutsideDataResult.id == grades.id,
         )
     )
+    # The web's (depth contract 17, A15): only those of a run that is still current, and
+    # only those whose words were found on the page read; a source not found counts for
+    # nothing. Never an agent's own findings.
+    from app.outside import web  # the agent lane's
+
+    current_web = web.current_result_ids(db, submission.id)
+    webs = or_(
+        OutsideDataResult.source != OutsideSource.WEB,
+        and_(
+            OutsideDataResult.id.in_(current_web),
+            OutsideFinding.details["evidence"].astext == Evidence.VERIFIED.value,
+        ),
+    )
     return list(
         db.scalars(
             select(OutsideFinding)
@@ -131,6 +144,7 @@ def findings(db: Session, submission: Submission) -> list[OutsideFinding]:
                 OutsideFinding.hidden.is_(False),
                 OutsideDataResult.source != OutsideSource.SANCTIONS,  # m5a: for clearance only
                 hazards,
+                webs,
             )
             .order_by(OutsideFinding.id)
         )

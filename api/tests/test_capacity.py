@@ -148,9 +148,10 @@ def test_work_after_the_response_has_threads_of_its_own(monkeypatch: pytest.Monk
 @pytest.mark.parametrize(
     ("values", "refused_by"),
     [
-        ({}, None),  # 7 + 2 + 2, plus 4 for listeners, start-up and health = 15 of 5 + 10
+        ({}, None),  # 7 + 2 + 2 + 4, plus 4 for listeners, start-up and health = 19 of 5 + 14
         ({"max_concurrent_requests": 8}, SettingsError),
-        ({"max_concurrent_requests": 20, "db_pool_size": 10, "db_max_overflow": 18}, None),
+        ({"max_concurrent_requests": 20, "db_pool_size": 10, "db_max_overflow": 22}, None),
+        ({"agent_threads": 0}, ValidationError),
         ({"intake_threads": 0}, ValidationError),
         ({"background_threads": 0}, ValidationError),
         ({"db_pool_size": 0}, ValidationError),
@@ -183,7 +184,7 @@ def test_a_refused_setting_carries_no_secret(monkeypatch: pytest.MonkeyPatch) ->
     with pytest.raises(SettingsError) as refused:
         check_connections(Settings(_env_file=None))
     everything = " ".join([str(refused.value), repr(refused.value), repr(refused.value.args)])
-    assert "is more than DB_POOL_SIZE + DB_MAX_OVERFLOW (15)" in everything
+    assert "is more than DB_POOL_SIZE + DB_MAX_OVERFLOW (19)" in everything
     assert not [name for name, value in secrets.items() if value in everything]
 
 

@@ -8,6 +8,8 @@ waits: the request's session is closed before the work starts (`app.auth.deps.Db
 
 Reading emails has its threads (`intake_threads`), everything else shares the others
 (`background_threads`), so queued emails cannot hold up a draft or an assistant reply.
+Runs of the underwriter agents have theirs (`agent_threads`), so two agents working on
+one file hold up neither.
 """
 
 from __future__ import annotations
@@ -23,7 +25,7 @@ from fastapi import BackgroundTasks
 
 from app.config import get_settings
 
-Kind = Literal["intake", "other"]
+Kind = Literal["intake", "other", "agent"]
 
 # The limiters, kept with the event loop (each test client runs a loop of its own).
 _limiters: RunVar[dict[Kind, CapacityLimiter]] = RunVar("workbench_background_limiters")
@@ -36,6 +38,7 @@ def _limiter(kind: Kind) -> CapacityLimiter:
         limiters = {
             "intake": CapacityLimiter(settings.intake_threads),
             "other": CapacityLimiter(settings.background_threads),
+            "agent": CapacityLimiter(settings.agent_threads),
         }
         _limiters.set(limiters)
     return limiters[kind]

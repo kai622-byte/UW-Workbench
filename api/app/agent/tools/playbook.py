@@ -1,0 +1,66 @@
+"""`start_playbook_reading`: the reading a person's request starts, unchanged (A15).
+
+The code behind `POST …/flags/read`, with its own refusals, under the current approved
+playbook. One reading at a time for a submission: where the file was read under that
+playbook and nothing the reading reads has changed since (another agent's run has just
+had it read, say), the flags held are returned and no reading is started. The reading's
+model call is the workbench's, outside the run's cap.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from app import llm
+from app.agent.tools.base import Refused, Tool, ToolContext, schema, text
+from app.agent.tools.reading import flag_items
+from app.auth.permissions import Permission
+from app.guide import flags, playbook, spotting
+
+
+def start_playbook_reading(ctx: ToolContext, args: dict[str, Any]) -> str:
+    user = ctx.user(Permission.FACT_REVIEW)
+    submission = ctx.submission(user)
+    current = playbook.current(ctx.db, submission.organisation_id)
+    if current is None:
+        raise Refused("There is no approved playbook yet")
+    if submission.stage not in spotting.READ_STAGES:
+        raise Refused("Only a submission triaged or in review is read")
+    last = spotting.last_reading(ctx.db, submission)
+    already = (
+        last is not None
+        and (last.details or {}).get("version_id") == str(current.id)
+        and spotting.version_to_read_again(ctx.db, submission) is None
+    )
+    started = False
+    if not already:
+        try:
+            reading = spotting.read(ctx.db, submission, current, user=user)
+        except llm.ModelUnavailable as exc:
+            raise Refused(f"The playbook reading could not run: {exc}") from None
+        if reading is not None and reading.changed:
+            spotting.rescore(ctx.db, submission, user)
+        started = True
+        ctx.ledger.flags_spotted += reading.kept if reading is not None else 0
+    shown = flags.flags_out(ctx.db, user, submission)
+    return text(
+        {
+            "reading": "started"
+            if started
+            else "not started: the file was read under this "
+            "playbook and nothing it reads has changed since",
+            "flags": flag_items(ctx, shown),
+        }
+    )
+
+
+TOOLS = (
+    Tool(
+        "start_playbook_reading",
+        "Hand the file to the playbook reading, under the current approved playbook, and get "
+        "the flags it spotted. Call it once, after everything of step 2 is recorded.",
+        schema({}),
+        4,
+        start_playbook_reading,
+    ),
+)

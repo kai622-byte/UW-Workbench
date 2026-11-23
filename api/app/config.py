@@ -33,7 +33,7 @@ class Settings(BaseSettings):
     # (overflow). Several review links share one database server, so these stay small.
     db_pool_size: Annotated[int, Field(ge=1)] = 5
     # Never negative: SQLAlchemy reads a negative overflow as no limit at all.
-    db_max_overflow: Annotated[int, Field(ge=0)] = 10
+    db_max_overflow: Annotated[int, Field(ge=0)] = 14
     # How many requests one API process lets hold a database session at once; the rest
     # wait for one without holding a thread (`app.auth.deps.DbSession` says why).
     max_concurrent_requests: Annotated[int, Field(ge=1)] = 7
@@ -44,6 +44,10 @@ class Settings(BaseSettings):
     # cannot hold up a draft, an assistant reply or a replay.
     intake_threads: Annotated[int, Field(ge=1)] = 2
     background_threads: Annotated[int, Field(ge=1)] = 2
+    # Runs of the underwriter agents have threads of their own, so two agents on one file
+    # do not hold up the other background work (depth contract 17, A11). A run holds no
+    # connection while the platform is awaited, but each tool call takes one.
+    agent_threads: Annotated[int, Field(ge=1)] = 4
 
     # "dev" enables the development login. M8 adds "oidc" (Microsoft Entra ID).
     auth_mode: Literal["dev"] = "dev"
@@ -128,12 +132,13 @@ def check_connections(settings: Settings) -> None:
         settings.max_concurrent_requests
         + settings.intake_threads
         + settings.background_threads
+        + settings.agent_threads
         + OTHER_CONNECTIONS
     )
     available = settings.db_pool_size + settings.db_max_overflow
     if needed > available:
         raise SettingsError(
-            "MAX_CONCURRENT_REQUESTS + INTAKE_THREADS + BACKGROUND_THREADS, plus "
+            "MAX_CONCURRENT_REQUESTS + INTAKE_THREADS + BACKGROUND_THREADS + AGENT_THREADS, plus "
             f"{OTHER_CONNECTIONS} for listeners, start-up and the health check ({needed}), "
             f"is more than DB_POOL_SIZE + DB_MAX_OVERFLOW ({available}): "
             "raise the pool or lower them"

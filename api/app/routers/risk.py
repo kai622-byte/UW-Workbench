@@ -11,8 +11,9 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Upload
 from app import llm
 from app.auth.deps import DbSession, require
 from app.auth.permissions import Permission
-from app.enums import ClassTableSource, Line, OutsideSource
+from app.enums import ClassTableSource, Line, OutsideSource, Stage
 from app.models import ClassTable, User
+from app.outside import web
 from app.risk import (
     ask,
     class_tables,
@@ -292,6 +293,11 @@ def hide_finding(
     finding = outside.finding_of(db, submission, finding_id)
     if finding is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Finding not found")
+    if submission.stage == Stage.TRIAGED and not web.is_web_finding(db, finding):
+        # Depth contract 17, section 3: while triaged, only a web finding is hidden.
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "While the submission is triaged only a web finding is hidden"
+        )
     try:
         outside.set_hidden(db, submission, finding, user, body.hidden, body.reason)
     except outside.Refused as exc:

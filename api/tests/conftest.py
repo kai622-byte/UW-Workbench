@@ -13,6 +13,7 @@ import uuid
 from collections.abc import Callable, Iterator
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 from dotenv import dotenv_values
 
@@ -248,3 +249,22 @@ def upload(client: TestClient, sign_in: Callable[[str], dict[str, str]]) -> Call
         return fresh.json()  # type: ignore[no-any-return]
 
     return _upload
+
+
+# -- the underwriter agents ------------------------------------------------------------
+
+
+@pytest.fixture
+def agent_replay(monkeypatch: pytest.MonkeyPatch) -> Callable[..., Any]:
+    """Install the replay stand-in as the agents' platform (depth contract 17, A18): it
+    replays a file of `evals/recordings/agent/`, answering each recorded tool call with
+    the real tools. No test reaches the platform."""
+    from app.agent import work
+    from uw_evals.agent_replay import ReplayRunner
+
+    def install(recording: str, **options: Any) -> ReplayRunner:
+        runner = ReplayRunner(recording, **options)
+        monkeypatch.setattr(work, "get_runner", lambda: runner)
+        return runner
+
+    return install

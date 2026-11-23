@@ -30,6 +30,7 @@ STAGE_FILES = (
     "handoff",  # adjust endorsements, hand off ready for rating, record an outcome
     "property",  # hazard and crime grades for the premises
     "playbook",  # confirm or dismiss a flag the model spotted for the playbook
+    "agent",  # run an underwriter agent, hide or show one of its findings
 )
 
 # Work a lane does when a submission changes stage, as "module:function"; each is

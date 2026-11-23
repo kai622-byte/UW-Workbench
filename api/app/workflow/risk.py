@@ -66,6 +66,10 @@ def actions(submission: Submission) -> list[Action]:
         if submission.losses:
             found.append(EXCLUDE_CLAIM)
         found.append(ADD_CLAIM)
+    if submission.stage == Stage.TRIAGED:
+        # While triaged only a web finding can be hidden (depth contract 17, section 3):
+        # the route refuses any other.
+        found.append(HIDE_FINDING)
     if submission.stage == Stage.IN_REVIEW:
         found += [REQUEST_OUTSIDE_DATA, HIDE_FINDING, WRITE_SUMMARY]
     return found

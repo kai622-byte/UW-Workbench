@@ -1,0 +1,615 @@
+"""A run is background work (depth contract 17, A2, A11).
+
+The endpoint starts each agent the lines call for that is not already working, or the
+one agent named, and refuses in words when no version of the skill files is approved,
+when no model is configured, when that agent is already working, or when the submission
+has no line of that agent's kind. It commits the run (`working`, tied to the approved
+skill files' version and stamped with the cap) and then schedules the work, on threads
+of the kind `agent`. The work holds no database session while the platform is awaited:
+each tool call opens one, runs, commits and closes.
+
+Every raw event is kept and written once through `app.storage` when the run ends,
+however it ends. A run has five minutes (amendment point 4); a `working` run started
+more than five minutes ago was left by a stopped workbench and is marked failed, at
+start-up and whenever a run is asked for. It is not resumed; nothing retries by itself.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import time
+import uuid
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, contextmanager
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from typing import Annotated, Any
+
+from fastapi import BackgroundTasks, Depends
+from sqlalchemy import func, select, update
+from sqlalchemy.orm import Session
+
+from app import activity, llm
+from app.agent import findings, kinds, steps, tools
+from app.agent import settings as agent_settings
+from app.agent.definition import Definition, definition_for
+from app.agent.ledger import Ledger
+from app.agent.managed import ManagedRunner
+from app.agent.runner import (
+    Cost,
+    Ending,
+    Event,
+    PageRead,
+    Raw,
+    Remote,
+    Runner,
+    RunnerError,
+    Search,
+    SessionOpened,
+    ToolAnswer,
+    ToolCall,
+)
+from app.agent.tools.base import ToolContext
+from app.background import after_response
+from app.db import get_sessionmaker
+from app.enums import (
+    ActorType,
+    AgentDefinitionStatus,
+    AgentKind,
+    AgentRunStatus,
+    ConfigKind,
+    Evidence,
+    VersionStatus,
+)
+from app.models import (
+    AgentDefinition,
+    AgentFinding,
+    AgentRun,
+    ConfigVersion,
+    OutsideFinding,
+    Submission,
+    User,
+)
+from app.outside import web
+from app.storage import get_store
+
+log = logging.getLogger(__name__)
+
+# Amendment point 4: a constant in code, not a setting.
+RUN_LIMIT = timedelta(minutes=5)
+LEFT_WORKING = "The workbench stopped while this run was working. Run it again."
+NO_SKILLS = "No version of the skill files is approved yet"
+ALREADY = "{agent} is already working on this submission"
+NO_LINE = "The submission has no line {agent} works on"
+SYSTEM = "workbench"
+
+Sessions = Callable[[], AbstractContextManager[Session]]
+
+
+@contextmanager
+def new_session() -> Iterator[Session]:
+    with get_sessionmaker()() as db:
+        yield db
+
+
+def get_runner() -> Runner:
+    """The live implementation, or `ModelUnavailable` saying why there is none. Tests
+    install the replay stand-in in its place; nothing else does."""
+    return ManagedRunner(llm.agent_platform())
+
+
+# -- starting ----------------------------------------------------------------------------------
+
+
+@dataclass
+class Started:
+    runs: list[AgentRun] = field(default_factory=list)
+    refused: list[tuple[AgentKind, str]] = field(default_factory=list)
+
+
+def approved_skills(db: Session, organisation_id: uuid.UUID) -> ConfigVersion | None:
+    found: ConfigVersion | None = db.scalar(
+        select(ConfigVersion).where(
+            ConfigVersion.organisation_id == organisation_id,
+            ConfigVersion.kind == ConfigKind.SKILL_FILES,
+            ConfigVersion.status == VersionStatus.APPROVED,
+        )
+    )
+    return found
+
+
+def start(
+    db: Session, submission: Submission, user: User, agent: AgentKind | None = None
+) -> Started:
+    """Start each agent the lines call for that is not working (or the one named). Whole
+    refusals raise `Refused`; where some can start, the rest are listed with why."""
+    reap(db, submission.organisation_id)
+    version = approved_skills(db, submission.organisation_id)
+    if version is None:
+        raise Refused(NO_SKILLS)
+    try:
+        get_runner()
+    except llm.ModelUnavailable as exc:
+        raise Refused(f"No model is configured for the agents: {exc}") from None
+    wanted = [agent] if agent is not None else kinds.agents_for(submission.lines)
+    if not wanted:
+        raise Refused("The submission has no line an agent works on")
+    cap = agent_settings.read(db, submission.organisation_id).run_cap
+    started = Started()
+    for kind in wanted:
+        words = kinds.WORDS[kind].capitalize()
+        if not kinds.lines_for(kind, submission.lines):
+            started.refused.append((kind, NO_LINE.format(agent=kinds.WORDS[kind])))
+            continue
+        if working(db, submission.id, kind) is not None:
+            started.refused.append((kind, ALREADY.format(agent=words)))
+            continue
+        run = AgentRun(
+            organisation_id=submission.organisation_id,
+            submission_id=submission.id,
+            agent=kind,
+            skill_version_id=version.id,
+            requested_by_user_id=user.id,
+            status=AgentRunStatus.WORKING,
+            run_cap=cap,
+            steps=steps.steps([], working=True, finished=False),
+        )
+        db.add(run)
+        db.flush()
+        activity.record(
+            db,
+            organisation_id=submission.organisation_id,
+            action="agent.run_started",
+            subject_type="agent_run",
+            subject_id=run.id,
+            submission_id=submission.id,
+            summary=f"Started {kinds.WORDS[kind]} (cap ${cap})",
+            user=user,
+            details={"run_id": str(run.id), "agent": str(kind), "skill_version": version.number},
+        )
+        started.runs.append(run)
+    if not started.runs:
+        raise Refused("; ".join(words for _, words in started.refused))
+    return started
+
+
+class Refused(ValueError):
+    """A run that cannot start, in words."""
+
+
+def working(db: Session, submission_id: uuid.UUID, agent: AgentKind) -> AgentRun | None:
+    found: AgentRun | None = db.scalar(
+        select(AgentRun).where(
+            AgentRun.submission_id == submission_id,
+            AgentRun.agent == agent,
+            AgentRun.status == AgentRunStatus.WORKING,
+        )
+    )
+    return found
+
+
+def reap(db: Session, organisation_id: uuid.UUID | None = None) -> int:
+    """Mark failed every `working` run started more than five minutes ago: no run may
+    work longer, so it was left by a workbench that stopped. Not resumed."""
+    cutoff = datetime.now(UTC) - RUN_LIMIT
+    query = select(AgentRun).where(
+        AgentRun.status == AgentRunStatus.WORKING, AgentRun.requested_at < cutoff
+    )
+    if organisation_id is not None:
+        query = query.where(AgentRun.organisation_id == organisation_id)
+    left = list(db.scalars(query.with_for_update(skip_locked=True)))
+    for run in left:
+        run.status = AgentRunStatus.FAILED
+        run.failure = LEFT_WORKING
+        run.finished_at = datetime.now(UTC)
+        _log_end(db, run, "agent.run_failed", LEFT_WORKING, SYSTEM, ActorType.SYSTEM)
+    return len(left)
+
+
+def reap_in_new_session() -> None:
+    """At start-up: runs a stopped workbench left working are failed."""
+    try:
+        with get_sessionmaker()() as db:
+            if reap(db):
+                db.commit()
+    except Exception:
+        log.exception("failing the runs left working did not finish")
+
+
+# -- the work ------------------------------------------------------------------------------------
+
+
+def first_message(submission: Submission, agent: AgentKind) -> str:
+    """The submission's reference and the lines this agent works on, and nothing else."""
+    lines = ", ".join(str(line) for line in kinds.lines_for(agent, submission.lines))
+    return f"Submission {submission.reference}. Your lines: {lines}. Begin with list_skills."
+
+
+@dataclass
+class _Run:
+    """What the work keeps of a run between sessions."""
+
+    id: uuid.UUID
+    organisation_id: uuid.UUID
+    submission_id: uuid.UUID
+    user_id: uuid.UUID
+    agent: AgentKind
+    skill_version_id: uuid.UUID
+    web_enabled: bool
+    model: str
+    ledger: Ledger = field(default_factory=Ledger)
+    raw: list[dict[str, Any]] = field(default_factory=list)
+    answers: dict[str, dict[str, Any]] = field(default_factory=dict)
+    cost: Decimal | None = None
+
+
+def run_in_new_session(run_id: uuid.UUID) -> None:
+    """The background entry point: the live runner, sessions of its own."""
+    try:
+        runner = get_runner()
+    except llm.ModelUnavailable as exc:
+        with get_sessionmaker()() as db:
+            run = db.get(AgentRun, run_id)
+            if run is not None and run.status == AgentRunStatus.WORKING:
+                _end(
+                    db, run, Ending("failed", f"No model is configured for the agents: {exc}"), None
+                )
+                db.commit()
+        return
+    execute(run_id, runner)
+
+
+def execute(run_id: uuid.UUID, runner: Runner, sessions: Sessions = new_session) -> None:
+    """Run one agent on one submission to its end. Whatever goes wrong, the run ends with
+    words for a person, and what it wrote before stays."""
+    state: _Run | None = None
+    try:
+        state, definition, current, remote, title, message, deadline = _prepare(run_id, sessions)
+        if state is None:
+            return
+        if remote is None:
+            known = (
+                Remote(
+                    current.remote_agent_id,
+                    current.remote_agent_version,
+                    current.remote_environment_id,
+                )
+                if current is not None and current.status == AgentDefinitionStatus.CURRENT
+                else None
+            )
+            try:
+                remote = runner.define(definition, known)  # no session open
+            except RunnerError as exc:
+                _defined(sessions, state, definition, None, str(exc))
+                return
+            _defined(sessions, state, definition, remote, None)
+        ending = runner.run(
+            remote=remote,
+            title=title,
+            first_message=message,
+            cap=_cap(sessions, state.id),
+            answer=lambda call: _answer(sessions, state, call),
+            take=lambda event: _take(sessions, state, event),
+            deadline=deadline,
+        )
+    except Exception as exc:
+        log.exception("the agent run %s failed", run_id)
+        ending = Ending("failed", f"The run stopped unexpectedly ({type(exc).__name__})")
+    with sessions() as db:
+        run = db.get(AgentRun, run_id)
+        if run is not None:
+            _end(db, run, ending, state)
+            db.commit()
+
+
+def _prepare(run_id: uuid.UUID, sessions: Sessions) -> tuple[Any, ...]:
+    with sessions() as db:
+        run = db.get(AgentRun, run_id)
+        if run is None or run.status != AgentRunStatus.WORKING:
+            return (None,) * 7
+        submission = db.get_one(Submission, run.submission_id)
+        web_enabled = agent_settings.read(db, run.organisation_id).web_enabled
+        definition = definition_for(run.agent, web_enabled)
+        current: AgentDefinition | None = db.scalar(
+            select(AgentDefinition).where(
+                AgentDefinition.organisation_id == run.organisation_id,
+                AgentDefinition.agent == run.agent,
+                AgentDefinition.status == AgentDefinitionStatus.CURRENT,
+            )
+        )
+        remote = None
+        if definition.same_as(current):
+            assert current is not None
+            remote = Remote(
+                current.remote_agent_id or "",
+                current.remote_agent_version or 0,
+                current.remote_environment_id or "",
+            )
+            run.definition_id = current.id
+            db.commit()
+        left = RUN_LIMIT - (datetime.now(UTC) - run.requested_at)
+        state = _Run(
+            id=run.id,
+            organisation_id=run.organisation_id,
+            submission_id=run.submission_id,
+            user_id=run.requested_by_user_id,
+            agent=run.agent,
+            skill_version_id=run.skill_version_id,
+            web_enabled=web_enabled,
+            model=definition.model,
+        )
+        return (
+            state,
+            definition,
+            current,
+            remote,
+            f"{submission.reference}: {run.agent} agent",
+            first_message(submission, run.agent),
+            time.monotonic() + max(left.total_seconds(), 0),
+        )
+
+
+def _cap(sessions: Sessions, run_id: uuid.UUID) -> Decimal:
+    with sessions() as db:
+        return db.get_one(AgentRun, run_id).run_cap
+
+
+def _defined(
+    sessions: Sessions,
+    state: _Run,
+    definition: Definition,
+    remote: Remote | None,
+    failure: str | None,
+) -> None:
+    """A10: one row for each definition the platform was given; the last one current."""
+    with sessions() as db:
+        run = db.get_one(AgentRun, state.id)
+        if remote is None:
+            row = AgentDefinition(
+                organisation_id=state.organisation_id,
+                agent=state.agent,
+                definition_version=definition.version,
+                model=definition.model,
+                effort=definition.effort,
+                web_enabled=definition.web_enabled,
+                status=AgentDefinitionStatus.FAILED,
+                failure=failure,
+            )
+            db.add(row)
+            _end(db, run, Ending("failed", failure), state)
+            db.commit()
+            return
+        db.execute(
+            update(AgentDefinition)
+            .where(
+                AgentDefinition.organisation_id == state.organisation_id,
+                AgentDefinition.agent == state.agent,
+                AgentDefinition.status == AgentDefinitionStatus.CURRENT,
+            )
+            .values(status=AgentDefinitionStatus.SUPERSEDED)
+        )
+        row = AgentDefinition(
+            organisation_id=state.organisation_id,
+            agent=state.agent,
+            definition_version=definition.version,
+            model=definition.model,
+            effort=definition.effort,
+            web_enabled=definition.web_enabled,
+            remote_agent_id=remote.agent_id,
+            remote_agent_version=remote.agent_version,
+            remote_environment_id=remote.environment_id,
+            status=AgentDefinitionStatus.CURRENT,
+        )
+        db.add(row)
+        db.flush()
+        run.definition_id = row.id
+        activity.record(
+            db,
+            organisation_id=state.organisation_id,
+            action="agent.defined",
+            subject_type="agent_definition",
+            subject_id=row.id,
+            summary=f"The platform holds the {state.agent} agent as {definition.version} "
+            f"(version {remote.agent_version}, web {'on' if definition.web_enabled else 'off'})",
+            actor_type=ActorType.SYSTEM,
+            actor_label=SYSTEM,
+            details={"run_id": str(state.id), "started_by": str(state.user_id)},
+        )
+        db.commit()
+
+
+def _context(db: Session, state: _Run) -> ToolContext:
+    return ToolContext(
+        db=db,
+        run_id=state.id,
+        organisation_id=state.organisation_id,
+        submission_id=state.submission_id,
+        user_id=state.user_id,
+        agent=state.agent,
+        skill_version_id=state.skill_version_id,
+        web_enabled=state.web_enabled,
+        ledger=state.ledger,
+        model=state.model,
+    )
+
+
+def _answer(sessions: Sessions, state: _Run, call: ToolCall) -> ToolAnswer:
+    """One tool call in a session of its own, committed; the run's steps follow it."""
+    try:
+        with sessions() as db:
+            answer = tools.call(_context(db, state), call.name, call.input)
+            run = db.get_one(AgentRun, state.id)
+            run.steps = steps.steps(
+                state.ledger.calls,
+                working=True,
+                finished=False,
+                counts=_counts(db, run, state.ledger),
+            )
+            db.commit()
+    except Exception as exc:
+        log.exception("the tool %s failed in run %s", call.name, state.id)
+        state.ledger.called(
+            call.name, tools.REGISTRY[call.name].step if call.name in tools.REGISTRY else None
+        )
+        answer = tools.Answer(f"The tool failed ({type(exc).__name__}); nothing was written", True)
+    state.answers[call.id] = {"name": call.name, "text": answer.text, "is_error": answer.is_error}
+    return ToolAnswer(answer.text, answer.is_error)
+
+
+def _take(sessions: Sessions, state: _Run, event: Event) -> None:
+    if isinstance(event, Raw):
+        state.raw.append(event.event)
+    elif isinstance(event, SessionOpened):
+        with sessions() as db:
+            db.get_one(AgentRun, state.id).remote_session_id = event.session_id
+            db.commit()
+    elif isinstance(event, Search):
+        state.ledger.searched(event.id, event.query, event.results, event.at, event.error)
+    elif isinstance(event, PageRead):
+        state.ledger.read(event.id, event.url, event.text, event.error, event.at)
+    elif isinstance(event, Cost):
+        state.cost = event.amount
+
+
+def _counts(db: Session, run: AgentRun, ledger: Ledger) -> dict[str, int]:
+    rows = db.execute(
+        select(AgentFinding.evidence, func.count())
+        .where(AgentFinding.run_id == run.id)
+        .group_by(AgentFinding.evidence)
+    ).all()
+    found = {str(evidence): count for evidence, count in rows}
+    web_rows: list[dict[str, Any]] = []
+    if run.web_result_id is not None:
+        web_rows = [
+            f.details
+            for f in db.scalars(
+                select(OutsideFinding).where(OutsideFinding.result_id == run.web_result_id)
+            )
+        ]
+    return {
+        "findings": sum(found.values()),
+        "web": len(web_rows),
+        "source_not_found": sum(c for e, c in found.items() if e != Evidence.VERIFIED)
+        + sum(1 for d in web_rows if d.get("evidence") != Evidence.VERIFIED),
+        "flags_spotted": ledger.flags_spotted,
+    }
+
+
+ENDED = {
+    "finished": (AgentRunStatus.FINISHED, "agent.run_finished"),
+    "failed": (AgentRunStatus.FAILED, "agent.run_failed"),
+    "stopped_at_cap": (AgentRunStatus.STOPPED_AT_CAP, "agent.run_stopped_at_cap"),
+}
+
+
+def _end(db: Session, run: AgentRun, ending: Ending, state: _Run | None) -> None:
+    """Close the run: its status, cost, steps and stored record; a finished run retires
+    the same agent's earlier findings (kept)."""
+    status, action = ENDED[ending.status]
+    ended_here = run.status == AgentRunStatus.WORKING
+    if ended_here:
+        run.status = status
+        run.finished_at = datetime.now(UTC)
+        run.failure = ending.failure if status != AgentRunStatus.FINISHED else None
+        if status == AgentRunStatus.FAILED and not run.failure:
+            run.failure = "The run failed"
+    cost = ending.cost if ending.cost is not None else (state.cost if state else None)
+    if cost is not None:
+        run.list_cost = cost
+    if ending.session_id and not run.remote_session_id:
+        run.remote_session_id = ending.session_id
+    if state is not None:
+        if state.ledger.searches or state.ledger.reads:
+            web.ensure_result(db, run, state.ledger)
+        run.steps = steps.steps(
+            state.ledger.calls,
+            working=False,
+            finished=run.status == AgentRunStatus.FINISHED,
+            counts=_counts(db, run, state.ledger),
+        )
+        run.record_key = _store(run, state, ending)
+    else:
+        run.steps = steps.steps([], working=False, finished=False)
+    if not ended_here:
+        return  # failed already, as left working; its record is kept all the same
+    findings.retire_earlier(db, run)
+    _log_end(
+        db,
+        run,
+        action,
+        run.failure,
+        state.model if state else SYSTEM,
+        ActorType.MODEL if state else ActorType.SYSTEM,
+    )
+
+
+def _store(run: AgentRun, state: _Run, ending: Ending) -> str | None:
+    """Every raw event and what each tool returned, written once (A19)."""
+    key = f"{run.organisation_id}/agent-runs/{run.id}/events.json"
+    record = {
+        "run_id": str(run.id),
+        "agent": str(run.agent),
+        "status": ending.status,
+        "events": state.raw,
+        "answers": state.answers,
+        "pages_served": [
+            {"document": ref, "page": page, "text": text}
+            for (ref, page), text in state.ledger.pages.items()
+        ],
+        "web": {"searches": state.ledger.searches, "reads": state.ledger.reads},
+    }
+    try:
+        get_store().put(key, json.dumps(record, default=str).encode(), "application/json")
+    except Exception:
+        log.exception("storing the record of run %s failed", run.id)
+        return None
+    return key
+
+
+def _log_end(
+    db: Session, run: AgentRun, action: str, failure: str | None, actor: str, actor_type: ActorType
+) -> None:
+    words = {
+        "agent.run_finished": "finished",
+        "agent.run_failed": "failed",
+        "agent.run_stopped_at_cap": "stopped at its cap",
+    }[action]
+    activity.record(
+        db,
+        organisation_id=run.organisation_id,
+        action=action,
+        subject_type="agent_run",
+        subject_id=run.id,
+        submission_id=run.submission_id,
+        summary=f"The {run.agent} agent's run {words}"
+        + (f": {failure}" if failure and action != "agent.run_finished" else ""),
+        actor_type=actor_type,
+        actor_label=actor[:100],
+        details={
+            "run_id": str(run.id),
+            "started_by": str(run.requested_by_user_id),
+            "list_cost": None if run.list_cost is None else str(run.list_cost),
+        },
+    )
+
+
+# -- scheduling --------------------------------------------------------------------------------
+
+
+class Scheduler:
+    """Runs an agent after the response, on a thread of the kind `agent`. Tests replace it."""
+
+    def __init__(self, background: BackgroundTasks) -> None:
+        self._background = background
+
+    def run(self, run_id: uuid.UUID) -> None:
+        after_response(self._background, run_in_new_session, run_id, kind="agent")
+
+
+def get_scheduler(background: BackgroundTasks) -> Scheduler:
+    return Scheduler(background)
+
+
+AgentScheduler = Annotated[Scheduler, Depends(get_scheduler)]

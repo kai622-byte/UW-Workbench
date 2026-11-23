@@ -1,0 +1,1172 @@
+{
+  "mark": "scripted",
+  "about": "A whole run on the test's two-page submission (an application that says 14 power units, a schedule that lists 19): every tool once, three and four calls at once, a search with its results and a page read, a web finding, nothing found, a finding that checks, one whose quote is not on its page and one against the web finding. Written by hand in the shapes the SDK's types give; the trial's recordings were not kept. The registry page is invented.",
+  "platform": {
+    "agent_id": "agent_Dw77zp37iA00qZZhSEiHsHJJ",
+    "environment_id": "env_Dw77zp37iA00qZZhSEiHsHJJ",
+    "session_id": "sesn_Dw77zp37iA00qZZhSEiHsHJJ"
+  },
+  "events": [
+    {
+      "id": "sevt_SM1JX5EBcGRW3vA9yPozHzMy",
+      "processed_at": "2026-11-23T15:10:01.037Z",
+      "type": "user.message",
+      "content": [
+        {
+          "type": "text",
+          "text": "Submission T-REPLAY. Your lines: general_liability, commercial_auto. Begin with list_skills."
+        }
+      ]
+    },
+    {
+      "id": "sevt_yZ2Qg22vBo0bBy61jyDbAJkf",
+      "processed_at": "2026-11-23T15:10:02.074Z",
+      "type": "session.status_running"
+    },
+    {
+      "id": "sevt_eZXKiBA2HnSZAkbQzjgpx20g",
+      "processed_at": "2026-11-23T15:10:03.111Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "sevt_4rJS8Zrja9q6WgzDZYQTfew0",
+      "processed_at": "2026-11-23T15:10:04.148Z",
+      "type": "agent.thinking"
+    },
+    {
+      "id": "sevt_Af5pt16dYG8c8i7AoYHdkJXu",
+      "processed_at": "2026-11-23T15:10:05.185Z",
+      "type": "span.model_request_end",
+      "is_error": false,
+      "model_request_start_id": "sevt_eZXKiBA2HnSZAkbQzjgpx20g",
+      "model_usage": {
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 6100,
+        "input_tokens": 2300,
+        "output_tokens": 420
+      }
+    },
+    {
+      "id": "sevt_xVhDrASzeEG28EhhpsAhWGRd",
+      "processed_at": "2026-11-23T15:10:06.222Z",
+      "type": "agent.custom_tool_use",
+      "name": "list_skills",
+      "input": {},
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_uWw2FjPC0Ekc31HsYVyKk4r8",
+      "processed_at": "2026-11-23T15:10:07.259Z",
+      "type": "session.status_idle",
+      "stop_reason": {
+        "type": "requires_action",
+        "event_ids": [
+          "sevt_xVhDrASzeEG28EhhpsAhWGRd"
+        ]
+      },
+      "stop_details": null
+    },
+    {
+      "id": "sevt_mVJeQvyx3TkviHsZvTGRK24t",
+      "processed_at": "2026-11-23T15:10:08.296Z",
+      "type": "user.custom_tool_result",
+      "custom_tool_use_id": "sevt_xVhDrASzeEG28EhhpsAhWGRd",
+      "content": [
+        {
+          "type": "text",
+          "text": "(the workbench's answer; replayed from the real tools)"
+        }
+      ],
+      "is_error": false
+    },
+    {
+      "id": "sevt_zKVsMWKKFpWqm53jesErGAZJ",
+      "processed_at": "2026-11-23T15:10:09.333Z",
+      "type": "session.status_running"
+    },
+    {
+      "id": "sevt_Ty24y0w4hY2qNSo8Mfv770hG",
+      "processed_at": "2026-11-23T15:10:10.370Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "sevt_3rTj7GGA9odASisVP1fRoWAi",
+      "processed_at": "2026-11-23T15:10:11.407Z",
+      "type": "agent.thinking"
+    },
+    {
+      "id": "sevt_Az4nD7huh7zoG10QFPuNC9V8",
+      "processed_at": "2026-11-23T15:10:12.444Z",
+      "type": "span.model_request_end",
+      "is_error": false,
+      "model_request_start_id": "sevt_Ty24y0w4hY2qNSo8Mfv770hG",
+      "model_usage": {
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 6100,
+        "input_tokens": 2300,
+        "output_tokens": 420
+      }
+    },
+    {
+      "id": "sevt_o4VaoVH3MBtmF0PYhnZt9DcZ",
+      "processed_at": "2026-11-23T15:10:13.481Z",
+      "type": "agent.custom_tool_use",
+      "name": "read_skill",
+      "input": {
+        "skill": "recording-findings",
+        "path": "SKILL.md"
+      },
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_bPWb6ZkB3jT4r24oAD6vpV0X",
+      "processed_at": "2026-11-23T15:10:14.518Z",
+      "type": "session.status_idle",
+      "stop_reason": {
+        "type": "requires_action",
+        "event_ids": [
+          "sevt_o4VaoVH3MBtmF0PYhnZt9DcZ"
+        ]
+      },
+      "stop_details": null
+    },
+    {
+      "id": "sevt_N82mMcDg7jVCQYtbDjgJKTCq",
+      "processed_at": "2026-11-23T15:10:15.555Z",
+      "type": "user.custom_tool_result",
+      "custom_tool_use_id": "sevt_o4VaoVH3MBtmF0PYhnZt9DcZ",
+      "content": [
+        {
+          "type": "text",
+          "text": "(the workbench's answer; replayed from the real tools)"
+        }
+      ],
+      "is_error": false
+    },
+    {
+      "id": "sevt_VdiN47ZGvDjT6xbTcbCEikQC",
+      "processed_at": "2026-11-23T15:10:16.592Z",
+      "type": "session.status_running"
+    },
+    {
+      "id": "sevt_KMsuiQ761K7YoAxNkGtEMAmV",
+      "processed_at": "2026-11-23T15:10:17.629Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "sevt_FZEvuBD7kh63GptTTyRV3nFQ",
+      "processed_at": "2026-11-23T15:10:18.666Z",
+      "type": "agent.thinking"
+    },
+    {
+      "id": "sevt_PHzyqW3qiPDGMbPtge5FGkVk",
+      "processed_at": "2026-11-23T15:10:19.703Z",
+      "type": "span.model_request_end",
+      "is_error": false,
+      "model_request_start_id": "sevt_KMsuiQ761K7YoAxNkGtEMAmV",
+      "model_usage": {
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 6100,
+        "input_tokens": 2300,
+        "output_tokens": 420
+      }
+    },
+    {
+      "id": "sevt_qJf87bAKAktCwMEdPu1eaSVg",
+      "processed_at": "2026-11-23T15:10:20.740Z",
+      "type": "agent.custom_tool_use",
+      "name": "get_standing",
+      "input": {},
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_qZEQNpqCnv45im93gorCJGSH",
+      "processed_at": "2026-11-23T15:10:21.777Z",
+      "type": "session.status_idle",
+      "stop_reason": {
+        "type": "requires_action",
+        "event_ids": [
+          "sevt_qJf87bAKAktCwMEdPu1eaSVg"
+        ]
+      },
+      "stop_details": null
+    },
+    {
+      "id": "sevt_ZfBqWDuBFGs9JqPRNWsQR9C8",
+      "processed_at": "2026-11-23T15:10:22.814Z",
+      "type": "user.custom_tool_result",
+      "custom_tool_use_id": "sevt_qJf87bAKAktCwMEdPu1eaSVg",
+      "content": [
+        {
+          "type": "text",
+          "text": "(the workbench's answer; replayed from the real tools)"
+        }
+      ],
+      "is_error": false
+    },
+    {
+      "id": "sevt_RTiNWqv3dGHtHiHG9PKW0wvT",
+      "processed_at": "2026-11-23T15:10:23.851Z",
+      "type": "session.status_running"
+    },
+    {
+      "id": "sevt_0mVTGXtJ0G6YWgWuZKVDBfCD",
+      "processed_at": "2026-11-23T15:10:24.888Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "sevt_rD0Gx0QBK0KrXWe5oRKK8jC3",
+      "processed_at": "2026-11-23T15:10:25.925Z",
+      "type": "agent.thinking"
+    },
+    {
+      "id": "sevt_k9f8H6hP8ufsq76hFY70MRqD",
+      "processed_at": "2026-11-23T15:10:26.962Z",
+      "type": "span.model_request_end",
+      "is_error": false,
+      "model_request_start_id": "sevt_0mVTGXtJ0G6YWgWuZKVDBfCD",
+      "model_usage": {
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 6100,
+        "input_tokens": 2300,
+        "output_tokens": 420
+      }
+    },
+    {
+      "id": "sevt_zVhKhf94rzyhu4uWyQoGdKtg",
+      "processed_at": "2026-11-23T15:10:27.999Z",
+      "type": "agent.custom_tool_use",
+      "name": "list_documents",
+      "input": {},
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_7NJTz59M1rjdS58mtQT55M1f",
+      "processed_at": "2026-11-23T15:10:28.036Z",
+      "type": "session.status_idle",
+      "stop_reason": {
+        "type": "requires_action",
+        "event_ids": [
+          "sevt_zVhKhf94rzyhu4uWyQoGdKtg"
+        ]
+      },
+      "stop_details": null
+    },
+    {
+      "id": "sevt_7k0XeQDB7CzKFeivuwZ8t9AH",
+      "processed_at": "2026-11-23T15:10:29.073Z",
+      "type": "user.custom_tool_result",
+      "custom_tool_use_id": "sevt_zVhKhf94rzyhu4uWyQoGdKtg",
+      "content": [
+        {
+          "type": "text",
+          "text": "(the workbench's answer; replayed from the real tools)"
+        }
+      ],
+      "is_error": false
+    },
+    {
+      "id": "sevt_03ZgX645AGQSytcYu0k7wBJe",
+      "processed_at": "2026-11-23T15:10:30.110Z",
+      "type": "session.status_running"
+    },
+    {
+      "id": "sevt_NB1rCvgqrrs7kA0SKxAKRdK9",
+      "processed_at": "2026-11-23T15:10:31.147Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "sevt_oMTQDfVecdv6z17PsKzecT1k",
+      "processed_at": "2026-11-23T15:10:32.184Z",
+      "type": "agent.thinking"
+    },
+    {
+      "id": "sevt_V2c6K7YY6kfaCjFi8CbSAEAe",
+      "processed_at": "2026-11-23T15:10:33.221Z",
+      "type": "span.model_request_end",
+      "is_error": false,
+      "model_request_start_id": "sevt_NB1rCvgqrrs7kA0SKxAKRdK9",
+      "model_usage": {
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 6100,
+        "input_tokens": 2300,
+        "output_tokens": 420
+      }
+    },
+    {
+      "id": "sevt_y6ZPRdFgfCT1ZWgJbFxFiF0d",
+      "processed_at": "2026-11-23T15:10:34.258Z",
+      "type": "agent.custom_tool_use",
+      "name": "read_page",
+      "input": {
+        "document": "D1",
+        "page": 1
+      },
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_TtiR8wKGfJPMF6ZAitbG3uei",
+      "processed_at": "2026-11-23T15:10:35.295Z",
+      "type": "agent.custom_tool_use",
+      "name": "read_page",
+      "input": {
+        "document": "D2",
+        "page": 1
+      },
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_C2TVNA4yFyEAr7sPaXM4YZsN",
+      "processed_at": "2026-11-23T15:10:36.332Z",
+      "type": "agent.custom_tool_use",
+      "name": "get_facts",
+      "input": {
+        "topic": "vehicles"
+      },
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_S35qwAJ15K77MftSVr1qMc67",
+      "processed_at": "2026-11-23T15:10:37.369Z",
+      "type": "session.status_idle",
+      "stop_reason": {
+        "type": "requires_action",
+        "event_ids": [
+          "sevt_y6ZPRdFgfCT1ZWgJbFxFiF0d",
+          "sevt_TtiR8wKGfJPMF6ZAitbG3uei",
+          "sevt_C2TVNA4yFyEAr7sPaXM4YZsN"
+        ]
+      },
+      "stop_details": null
+    },
+    {
+      "id": "sevt_ErxXbdb8eGDt536KQG3D1KXc",
+      "processed_at": "2026-11-23T15:10:38.406Z",
+      "type": "user.custom_tool_result",
+      "custom_tool_use_id": "sevt_y6ZPRdFgfCT1ZWgJbFxFiF0d",
+      "content": [
+        {
+          "type": "text",
+          "text": "(the workbench's answer; replayed from the real tools)"
+        }
+      ],
+      "is_error": false
+    },
+    {
+      "id": "sevt_JYsJEb9RpFRGsHFDsJFW6d36",
+      "processed_at": "2026-11-23T15:10:39.443Z",
+      "type": "user.custom_tool_result",
+      "custom_tool_use_id": "sevt_TtiR8wKGfJPMF6ZAitbG3uei",
+      "content": [
+        {
+          "type": "text",
+          "text": "(the workbench's answer; replayed from the real tools)"
+        }
+      ],
+      "is_error": false
+    },
+    {
+      "id": "sevt_oqf4V92WyfEN7zAC6g3Hx7oa",
+      "processed_at": "2026-11-23T15:10:40.480Z",
+      "type": "user.custom_tool_result",
+      "custom_tool_use_id": "sevt_C2TVNA4yFyEAr7sPaXM4YZsN",
+      "content": [
+        {
+          "type": "text",
+          "text": "(the workbench's answer; replayed from the real tools)"
+        }
+      ],
+      "is_error": false
+    },
+    {
+      "id": "sevt_Aai0f6bm6yadWAJhjzMKkZEm",
+      "processed_at": "2026-11-23T15:10:41.517Z",
+      "type": "session.status_running"
+    },
+    {
+      "id": "sevt_3WC1RACGGQnzv0kXMy62vbTC",
+      "processed_at": "2026-11-23T15:10:42.554Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "sevt_T5QkmHKsgzRVxaps82Wp443h",
+      "processed_at": "2026-11-23T15:10:43.591Z",
+      "type": "agent.thinking"
+    },
+    {
+      "id": "sevt_CmvfbXAzom6heTAS0rKVfpdp",
+      "processed_at": "2026-11-23T15:10:44.628Z",
+      "type": "span.model_request_end",
+      "is_error": false,
+      "model_request_start_id": "sevt_3WC1RACGGQnzv0kXMy62vbTC",
+      "model_usage": {
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 6100,
+        "input_tokens": 2300,
+        "output_tokens": 420
+      }
+    },
+    {
+      "id": "sevt_YyCA9XzfJFEWas7r84fJcmzB",
+      "processed_at": "2026-11-23T15:10:45.665Z",
+      "type": "agent.custom_tool_use",
+      "name": "get_conflicts",
+      "input": {},
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_EZnG7fS9nH7qq6pBdht6iW9i",
+      "processed_at": "2026-11-23T15:10:46.702Z",
+      "type": "agent.custom_tool_use",
+      "name": "get_losses",
+      "input": {},
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_0W3VdhAmN4KxvsR4pP8HZ8H1",
+      "processed_at": "2026-11-23T15:10:47.739Z",
+      "type": "agent.custom_tool_use",
+      "name": "get_earlier_submissions",
+      "input": {},
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_hpmbNysBjaD4cSiBcX8bXG1N",
+      "processed_at": "2026-11-23T15:10:48.776Z",
+      "type": "agent.custom_tool_use",
+      "name": "get_outside_findings",
+      "input": {},
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_urmiRk7V1kdVR9b4KQHi7wDC",
+      "processed_at": "2026-11-23T15:10:49.813Z",
+      "type": "session.status_idle",
+      "stop_reason": {
+        "type": "requires_action",
+        "event_ids": [
+          "sevt_YyCA9XzfJFEWas7r84fJcmzB",
+          "sevt_EZnG7fS9nH7qq6pBdht6iW9i",
+          "sevt_0W3VdhAmN4KxvsR4pP8HZ8H1",
+          "sevt_hpmbNysBjaD4cSiBcX8bXG1N"
+        ]
+      },
+      "stop_details": null
+    },
+    {
+      "id": "sevt_q6KXyxNB3QFr5KBFpvtSQFT8",
+      "processed_at": "2026-11-23T15:10:50.850Z",
+      "type": "user.custom_tool_result",
+      "custom_tool_use_id": "sevt_YyCA9XzfJFEWas7r84fJcmzB",
+      "content": [
+        {
+          "type": "text",
+          "text": "(the workbench's answer; replayed from the real tools)"
+        }
+      ],
+      "is_error": false
+    },
+    {
+      "id": "sevt_QEwr2KmcCRQkR4DTFbQWZkzs",
+      "processed_at": "2026-11-23T15:10:51.887Z",
+      "type": "user.custom_tool_result",
+      "custom_tool_use_id": "sevt_EZnG7fS9nH7qq6pBdht6iW9i",
+      "content": [
+        {
+          "type": "text",
+          "text": "(the workbench's answer; replayed from the real tools)"
+        }
+      ],
+      "is_error": false
+    },
+    {
+      "id": "sevt_kAMJH9XWGM9eYwPPjkkfRFT2",
+      "processed_at": "2026-11-23T15:10:52.924Z",
+      "type": "user.custom_tool_result",
+      "custom_tool_use_id": "sevt_0W3VdhAmN4KxvsR4pP8HZ8H1",
+      "content": [
+        {
+          "type": "text",
+          "text": "(the workbench's answer; replayed from the real tools)"
+        }
+      ],
+      "is_error": false
+    },
+    {
+      "id": "sevt_VYDPCkRt8JdSKc4nhADr14Cg",
+      "processed_at": "2026-11-23T15:10:53.961Z",
+      "type": "user.custom_tool_result",
+      "custom_tool_use_id": "sevt_hpmbNysBjaD4cSiBcX8bXG1N",
+      "content": [
+        {
+          "type": "text",
+          "text": "(the workbench's answer; replayed from the real tools)"
+        }
+      ],
+      "is_error": false
+    },
+    {
+      "id": "sevt_C88qYcWrC8YJkQbMdJ6wdudc",
+      "processed_at": "2026-11-23T15:10:54.998Z",
+      "type": "session.status_running"
+    },
+    {
+      "id": "sevt_QM5BGkXugdToHnCC5b8oH6bm",
+      "processed_at": "2026-11-23T15:10:55.035Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "sevt_125EC6PP28kBeTsWoqyjSCyj",
+      "processed_at": "2026-11-23T15:10:56.072Z",
+      "type": "agent.thinking"
+    },
+    {
+      "id": "sevt_6f7D7NJ8XuHzHq5dCvMDAq1D",
+      "processed_at": "2026-11-23T15:10:57.109Z",
+      "type": "span.model_request_end",
+      "is_error": false,
+      "model_request_start_id": "sevt_QM5BGkXugdToHnCC5b8oH6bm",
+      "model_usage": {
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 6100,
+        "input_tokens": 2300,
+        "output_tokens": 420
+      }
+    },
+    {
+      "id": "sevt_DKVCuPJ8GQ2DaCriFE2JsvES",
+      "processed_at": "2026-11-23T15:10:58.146Z",
+      "type": "agent.tool_use",
+      "name": "web_search",
+      "input": {
+        "query": "Harbor Line Freight LLC Galveston motor carrier registry"
+      },
+      "evaluated_permission": "allow",
+      "evaluation": {
+        "type": "always_allow"
+      },
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_RsTSpWwBPF5bFkkfEJMTk9sh",
+      "processed_at": "2026-11-23T15:10:59.183Z",
+      "type": "agent.tool_result",
+      "tool_use_id": "sevt_DKVCuPJ8GQ2DaCriFE2JsvES",
+      "content": [
+        {
+          "type": "search_result",
+          "source": "https://carrier-registry.example/carriers/harbor-line-freight",
+          "title": "Harbor Line Freight LLC - Carrier registry",
+          "content": [
+            {
+              "type": "text",
+              "text": "Harbor Line Freight LLC, Galveston TX. Power units: 19."
+            }
+          ],
+          "citations": {
+            "enabled": false
+          }
+        },
+        {
+          "type": "search_result",
+          "source": "https://carrier-registry.example/carriers/harbour-lines-freight-inc",
+          "title": "Harbour Lines Freight Inc - Carrier registry",
+          "content": [
+            {
+              "type": "text",
+              "text": "Harbour Lines Freight Inc, Mobile AL."
+            }
+          ],
+          "citations": {
+            "enabled": false
+          }
+        }
+      ],
+      "is_error": false
+    },
+    {
+      "id": "sevt_ZMpFPCmwtHB0K7R0DjDbMp9J",
+      "processed_at": "2026-11-23T15:11:00.220Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "sevt_tweyZNPF0DyubehKNAzaBN9Z",
+      "processed_at": "2026-11-23T15:11:01.257Z",
+      "type": "agent.thinking"
+    },
+    {
+      "id": "sevt_uZ8tD5MMHBzCW1J2V3MZF9iV",
+      "processed_at": "2026-11-23T15:11:02.294Z",
+      "type": "span.model_request_end",
+      "is_error": false,
+      "model_request_start_id": "sevt_ZMpFPCmwtHB0K7R0DjDbMp9J",
+      "model_usage": {
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 6100,
+        "input_tokens": 2300,
+        "output_tokens": 420
+      }
+    },
+    {
+      "id": "sevt_5dadBZh9jKYkQ7cSxv30f7KN",
+      "processed_at": "2026-11-23T15:11:03.331Z",
+      "type": "agent.tool_use",
+      "name": "web_fetch",
+      "input": {
+        "url": "https://carrier-registry.example/carriers/harbor-line-freight"
+      },
+      "evaluated_permission": "allow",
+      "evaluation": {
+        "type": "always_allow"
+      },
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_ggziBVGhVzHiHddXCNipFdVg",
+      "processed_at": "2026-11-23T15:11:04.368Z",
+      "type": "agent.tool_result",
+      "tool_use_id": "sevt_5dadBZh9jKYkQ7cSxv30f7KN",
+      "content": [
+        {
+          "type": "document",
+          "source": {
+            "type": "text",
+            "media_type": "text/plain",
+            "data": "Carrier registry (invented, for tests)\nHarbor Line Freight LLC\nOperating status: Authorized for hire\nAddress: 400 Pier Road, Galveston, TX\nPower units: 19\nDrivers: 22\nRecord updated 2026-09-30"
+          },
+          "title": null,
+          "context": null
+        }
+      ],
+      "is_error": false
+    },
+    {
+      "id": "sevt_HiVj8iwJCutyZqEDYyir8ZRx",
+      "processed_at": "2026-11-23T15:11:05.405Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "sevt_ghi43MQBdyPPy0D6T0Y46jGh",
+      "processed_at": "2026-11-23T15:11:06.442Z",
+      "type": "agent.thinking"
+    },
+    {
+      "id": "sevt_N4NzGHM3N5WuSZ3FcfqzXjv0",
+      "processed_at": "2026-11-23T15:11:07.479Z",
+      "type": "span.model_request_end",
+      "is_error": false,
+      "model_request_start_id": "sevt_HiVj8iwJCutyZqEDYyir8ZRx",
+      "model_usage": {
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 6100,
+        "input_tokens": 2300,
+        "output_tokens": 420
+      }
+    },
+    {
+      "id": "sevt_di6acDxuNbdK2W4GM91tkEJy",
+      "processed_at": "2026-11-23T15:11:08.516Z",
+      "type": "agent.custom_tool_use",
+      "name": "record_web_finding",
+      "input": {
+        "outcome": "found",
+        "question": "How many power units does the insured register?",
+        "url": "https://carrier-registry.example/carriers/harbor-line-freight",
+        "title": "Harbor Line Freight LLC - Carrier registry",
+        "quote": "Power units: 19",
+        "about": "Harbor Line Freight LLC",
+        "is_insured": true,
+        "statement": "The carrier registry lists 19 power units for the insured, updated 30 September 2026."
+      },
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_WWmAEyP74rn5N9zxm83s0nhH",
+      "processed_at": "2026-11-23T15:11:09.553Z",
+      "type": "agent.custom_tool_use",
+      "name": "record_web_finding",
+      "input": {
+        "outcome": "nothing_found",
+        "question": "Are inspections on record for the insured?",
+        "statement": "No inspection under the insured's name in the registry's search."
+      },
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_JTatQy73yacrRVcQ5hZGbGto",
+      "processed_at": "2026-11-23T15:11:10.590Z",
+      "type": "session.status_idle",
+      "stop_reason": {
+        "type": "requires_action",
+        "event_ids": [
+          "sevt_di6acDxuNbdK2W4GM91tkEJy",
+          "sevt_WWmAEyP74rn5N9zxm83s0nhH"
+        ]
+      },
+      "stop_details": null
+    },
+    {
+      "id": "sevt_QMdNjgjpD01VHo3rgm5Yv99Q",
+      "processed_at": "2026-11-23T15:11:11.627Z",
+      "type": "user.custom_tool_result",
+      "custom_tool_use_id": "sevt_di6acDxuNbdK2W4GM91tkEJy",
+      "content": [
+        {
+          "type": "text",
+          "text": "(the workbench's answer; replayed from the real tools)"
+        }
+      ],
+      "is_error": false
+    },
+    {
+      "id": "sevt_cFt0CVe0kmG0ozsxkcH9CpMm",
+      "processed_at": "2026-11-23T15:11:12.664Z",
+      "type": "user.custom_tool_result",
+      "custom_tool_use_id": "sevt_WWmAEyP74rn5N9zxm83s0nhH",
+      "content": [
+        {
+          "type": "text",
+          "text": "(the workbench's answer; replayed from the real tools)"
+        }
+      ],
+      "is_error": false
+    },
+    {
+      "id": "sevt_ejayzsuk9GDTHpuSvts5WYsh",
+      "processed_at": "2026-11-23T15:11:13.701Z",
+      "type": "session.status_running"
+    },
+    {
+      "id": "sevt_0SogQxJCRjnvnnDBdPRcmyQA",
+      "processed_at": "2026-11-23T15:11:14.738Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "sevt_zYGmNKJ3tyAJHP1QjBoXJrib",
+      "processed_at": "2026-11-23T15:11:15.775Z",
+      "type": "agent.thinking"
+    },
+    {
+      "id": "sevt_0humxM1rGowA1Wq46tQfkuJc",
+      "processed_at": "2026-11-23T15:11:16.812Z",
+      "type": "span.model_request_end",
+      "is_error": false,
+      "model_request_start_id": "sevt_0SogQxJCRjnvnnDBdPRcmyQA",
+      "model_usage": {
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 6100,
+        "input_tokens": 2300,
+        "output_tokens": 420
+      }
+    },
+    {
+      "id": "sevt_owohrAvSoEteTz1DoFomwzP6",
+      "processed_at": "2026-11-23T15:11:17.849Z",
+      "type": "agent.custom_tool_use",
+      "name": "record_finding",
+      "input": {
+        "kind": "disagreement",
+        "line": "commercial_auto",
+        "field": "vehicles.count",
+        "sides": [
+          {
+            "label": "Application",
+            "value": 14,
+            "document": "D1",
+            "page": 1,
+            "quote": "Number of power units: 14"
+          },
+          {
+            "label": "Vehicle schedule",
+            "value": 19,
+            "document": "D2",
+            "page": 1,
+            "quote": "Total vehicles scheduled: 19"
+          }
+        ],
+        "statement": "The application states 14 power units; the vehicle schedule lists 19."
+      },
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_0vxjsTVjr15koPSfMtbnSeWV",
+      "processed_at": "2026-11-23T15:11:18.886Z",
+      "type": "session.status_idle",
+      "stop_reason": {
+        "type": "requires_action",
+        "event_ids": [
+          "sevt_owohrAvSoEteTz1DoFomwzP6"
+        ]
+      },
+      "stop_details": null
+    },
+    {
+      "id": "sevt_F2aT1cZTrCgsxi3gGMvow4tq",
+      "processed_at": "2026-11-23T15:11:19.923Z",
+      "type": "user.custom_tool_result",
+      "custom_tool_use_id": "sevt_owohrAvSoEteTz1DoFomwzP6",
+      "content": [
+        {
+          "type": "text",
+          "text": "(the workbench's answer; replayed from the real tools)"
+        }
+      ],
+      "is_error": false
+    },
+    {
+      "id": "sevt_M5pEtkuHPn6Q4jBNKHtScbg3",
+      "processed_at": "2026-11-23T15:11:20.960Z",
+      "type": "session.status_running"
+    },
+    {
+      "id": "sevt_BzSqn0vxbPsbVxkmSyCcDWKZ",
+      "processed_at": "2026-11-23T15:11:21.997Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "sevt_582kwsppAWQ2cz5j9SFH8Gdd",
+      "processed_at": "2026-11-23T15:11:22.034Z",
+      "type": "agent.thinking"
+    },
+    {
+      "id": "sevt_rqVdEw54N2FggPTNNCHFkgTf",
+      "processed_at": "2026-11-23T15:11:23.071Z",
+      "type": "span.model_request_end",
+      "is_error": false,
+      "model_request_start_id": "sevt_BzSqn0vxbPsbVxkmSyCcDWKZ",
+      "model_usage": {
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 6100,
+        "input_tokens": 2300,
+        "output_tokens": 420
+      }
+    },
+    {
+      "id": "sevt_XkFh4QAGbs1JNcpCub8gynmJ",
+      "processed_at": "2026-11-23T15:11:24.108Z",
+      "type": "agent.custom_tool_use",
+      "name": "record_finding",
+      "input": {
+        "kind": "disagreement",
+        "line": "commercial_auto",
+        "sides": [
+          {
+            "label": "Application",
+            "value": 14,
+            "document": "D1",
+            "page": 1,
+            "quote": "Number of power units: 14"
+          },
+          {
+            "label": "Vehicle schedule",
+            "value": 21,
+            "document": "D2",
+            "page": 1,
+            "quote": "Total vehicles scheduled: 21"
+          }
+        ],
+        "statement": "The application states 14 power units; the schedule lists 21."
+      },
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_iCd58VCoMtRnW9TPoFB0puuW",
+      "processed_at": "2026-11-23T15:11:25.145Z",
+      "type": "session.status_idle",
+      "stop_reason": {
+        "type": "requires_action",
+        "event_ids": [
+          "sevt_XkFh4QAGbs1JNcpCub8gynmJ"
+        ]
+      },
+      "stop_details": null
+    },
+    {
+      "id": "sevt_61VYwwP7vEZZoiRYZPfN0g2H",
+      "processed_at": "2026-11-23T15:11:26.182Z",
+      "type": "user.custom_tool_result",
+      "custom_tool_use_id": "sevt_XkFh4QAGbs1JNcpCub8gynmJ",
+      "content": [
+        {
+          "type": "text",
+          "text": "(the workbench's answer; replayed from the real tools)"
+        }
+      ],
+      "is_error": false
+    },
+    {
+      "id": "sevt_4Dxkb08CJvWCoXnjEAGdfdP0",
+      "processed_at": "2026-11-23T15:11:27.219Z",
+      "type": "session.status_running"
+    },
+    {
+      "id": "sevt_DsNMA83Xv6K4efvPAWJ2xJnD",
+      "processed_at": "2026-11-23T15:11:28.256Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "sevt_psujstqzTT56Hk9bxDkmN7hN",
+      "processed_at": "2026-11-23T15:11:29.293Z",
+      "type": "agent.thinking"
+    },
+    {
+      "id": "sevt_Pnedp4krKZPNBMe1fYQY0Vuy",
+      "processed_at": "2026-11-23T15:11:30.330Z",
+      "type": "span.model_request_end",
+      "is_error": false,
+      "model_request_start_id": "sevt_DsNMA83Xv6K4efvPAWJ2xJnD",
+      "model_usage": {
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 6100,
+        "input_tokens": 2300,
+        "output_tokens": 420
+      }
+    },
+    {
+      "id": "sevt_s4DyXH5yjC3xEGs5NjHJjEXh",
+      "processed_at": "2026-11-23T15:11:31.367Z",
+      "type": "agent.custom_tool_use",
+      "name": "record_finding",
+      "input": {
+        "kind": "outside_discrepancy",
+        "line": "commercial_auto",
+        "sides": [
+          {
+            "label": "Carrier registry",
+            "reference": "W1"
+          },
+          {
+            "label": "Application",
+            "value": 14,
+            "document": "D1",
+            "page": 1,
+            "quote": "Number of power units: 14"
+          }
+        ],
+        "statement": "The registry lists 19 power units; the application states 14."
+      },
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_NKy2h1B15ZNChXWKs2dBP70h",
+      "processed_at": "2026-11-23T15:11:32.404Z",
+      "type": "session.status_idle",
+      "stop_reason": {
+        "type": "requires_action",
+        "event_ids": [
+          "sevt_s4DyXH5yjC3xEGs5NjHJjEXh"
+        ]
+      },
+      "stop_details": null
+    },
+    {
+      "id": "sevt_QzDCCVhCTiXn7DgNhc0GrNVJ",
+      "processed_at": "2026-11-23T15:11:33.441Z",
+      "type": "user.custom_tool_result",
+      "custom_tool_use_id": "sevt_s4DyXH5yjC3xEGs5NjHJjEXh",
+      "content": [
+        {
+          "type": "text",
+          "text": "(the workbench's answer; replayed from the real tools)"
+        }
+      ],
+      "is_error": false
+    },
+    {
+      "id": "sevt_6bMfZnB1cftVvgb7jSFrMatJ",
+      "processed_at": "2026-11-23T15:11:34.478Z",
+      "type": "session.status_running"
+    },
+    {
+      "id": "sevt_5SFy5i9N23AuWcj8xQpEdPpK",
+      "processed_at": "2026-11-23T15:11:35.515Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "sevt_0A9HX52ystoQ0eox4QmctzAy",
+      "processed_at": "2026-11-23T15:11:36.552Z",
+      "type": "agent.thinking"
+    },
+    {
+      "id": "sevt_P0jqcKuzc647h7j3ARVWi4rT",
+      "processed_at": "2026-11-23T15:11:37.589Z",
+      "type": "span.model_request_end",
+      "is_error": false,
+      "model_request_start_id": "sevt_5SFy5i9N23AuWcj8xQpEdPpK",
+      "model_usage": {
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 6100,
+        "input_tokens": 2300,
+        "output_tokens": 420
+      }
+    },
+    {
+      "id": "sevt_AnYPWgpiWjmsF91DsNxPEMHd",
+      "processed_at": "2026-11-23T15:11:38.626Z",
+      "type": "agent.custom_tool_use",
+      "name": "get_playbook_flags",
+      "input": {},
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_MmA5WkGHQKaByYVVG5kgxrE7",
+      "processed_at": "2026-11-23T15:11:39.663Z",
+      "type": "session.status_idle",
+      "stop_reason": {
+        "type": "requires_action",
+        "event_ids": [
+          "sevt_AnYPWgpiWjmsF91DsNxPEMHd"
+        ]
+      },
+      "stop_details": null
+    },
+    {
+      "id": "sevt_1H748NTo8Gi0jCF2JdEBPAQX",
+      "processed_at": "2026-11-23T15:11:40.700Z",
+      "type": "user.custom_tool_result",
+      "custom_tool_use_id": "sevt_AnYPWgpiWjmsF91DsNxPEMHd",
+      "content": [
+        {
+          "type": "text",
+          "text": "(the workbench's answer; replayed from the real tools)"
+        }
+      ],
+      "is_error": false
+    },
+    {
+      "id": "sevt_GNyPRMqY78eEGDN1QSaTRd63",
+      "processed_at": "2026-11-23T15:11:41.737Z",
+      "type": "session.status_running"
+    },
+    {
+      "id": "sevt_pNQF4KTzX3iXKQrFoJEJ6Nmn",
+      "processed_at": "2026-11-23T15:11:42.774Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "sevt_YWm2i34yb5kKuFYwyrudisem",
+      "processed_at": "2026-11-23T15:11:43.811Z",
+      "type": "agent.thinking"
+    },
+    {
+      "id": "sevt_VhVDxPqSRBdY9N2e09V0VBA7",
+      "processed_at": "2026-11-23T15:11:44.848Z",
+      "type": "span.model_request_end",
+      "is_error": false,
+      "model_request_start_id": "sevt_pNQF4KTzX3iXKQrFoJEJ6Nmn",
+      "model_usage": {
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 6100,
+        "input_tokens": 2300,
+        "output_tokens": 420
+      }
+    },
+    {
+      "id": "sevt_R8zhBBVKQ9VSTy3BVRuw4kTH",
+      "processed_at": "2026-11-23T15:11:45.885Z",
+      "type": "agent.custom_tool_use",
+      "name": "start_playbook_reading",
+      "input": {},
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_gnzx2f7zPk87gGKmda8eNjHr",
+      "processed_at": "2026-11-23T15:11:46.922Z",
+      "type": "session.status_idle",
+      "stop_reason": {
+        "type": "requires_action",
+        "event_ids": [
+          "sevt_R8zhBBVKQ9VSTy3BVRuw4kTH"
+        ]
+      },
+      "stop_details": null
+    },
+    {
+      "id": "sevt_Nz9gthEnWiemqga8msvgGERA",
+      "processed_at": "2026-11-23T15:11:47.959Z",
+      "type": "user.custom_tool_result",
+      "custom_tool_use_id": "sevt_R8zhBBVKQ9VSTy3BVRuw4kTH",
+      "content": [
+        {
+          "type": "text",
+          "text": "(the workbench's answer; replayed from the real tools)"
+        }
+      ],
+      "is_error": false
+    },
+    {
+      "id": "sevt_GqrN44AKevcxBNZ8sC8M03W8",
+      "processed_at": "2026-11-23T15:11:48.996Z",
+      "type": "session.status_running"
+    },
+    {
+      "id": "sevt_AS75Bmn3rNWkMWmBE4b1smmM",
+      "processed_at": "2026-11-23T15:11:49.033Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "sevt_pR888dfy4h9MmZZaNB6f7JQe",
+      "processed_at": "2026-11-23T15:11:50.070Z",
+      "type": "agent.thinking"
+    },
+    {
+      "id": "sevt_Air53zBrVGREJ2E1qBKVXDtG",
+      "processed_at": "2026-11-23T15:11:51.107Z",
+      "type": "span.model_request_end",
+      "is_error": false,
+      "model_request_start_id": "sevt_AS75Bmn3rNWkMWmBE4b1smmM",
+      "model_usage": {
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 6100,
+        "input_tokens": 2300,
+        "output_tokens": 60
+      }
+    },
+    {
+      "id": "sevt_PdgHMSx4buaSu6a0VQZMnjtG",
+      "processed_at": "2026-11-23T15:11:52.144Z",
+      "type": "agent.message",
+      "content": [
+        {
+          "type": "text",
+          "text": "I have finished."
+        }
+      ]
+    },
+    {
+      "id": "sevt_cbJGr5veoC2X0rxTy605Syk3",
+      "processed_at": "2026-11-23T15:11:53.181Z",
+      "type": "session.usage",
+      "usage": {
+        "active_seconds": 96.4,
+        "input_tokens": 41200,
+        "output_tokens": 6900,
+        "cache_read_input_tokens": 183000,
+        "list_cost": {
+          "amount": "14",
+          "currency": "USD"
+        },
+        "server_tool_use": {
+          "web_search_requests": 1,
+          "web_fetch_requests": 0
+        }
+      },
+      "budget": {
+        "type": "limit",
+        "max_list_cost": {
+          "amount": "300",
+          "currency": "USD"
+        }
+      }
+    },
+    {
+      "id": "sevt_3uiW8GTq6DZPRDKN9Ch66iVH",
+      "processed_at": "2026-11-23T15:11:54.218Z",
+      "type": "session.status_idle",
+      "stop_reason": {
+        "type": "end_turn"
+      },
+      "stop_details": null
+    }
+  ]
+}
