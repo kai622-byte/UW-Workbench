@@ -169,3 +169,18 @@ The local address and what to click (the administrator, the Intake page, one upl
 2. **One live run on the GPT route**: say-so given. It covers the recording run on synthetic documents, then the stack left running on that route for the owner to click. The key is read from Key Vault into that process only.
 3. **The triage assistant's schema** (D5): fixed in this lane.
 4. **A link on the GPT route** after Part 3: yes, one, to try D11 for real.
+
+## Notes from the build (23 November 2026)
+
+Where the code departs from the decisions above, or adds to them, and why. The decisions themselves are unchanged.
+
+- **D8, usage.** The installed `openai` package (3.57.0) and the live answer both report `input_tokens_details.cache_write_tokens`. It is kept as `cache_creation_input_tokens` instead of 0, and `input_tokens` leaves out both what was read from and what was written to the cache, as on the Anthropic route.
+- **D8, effort.** `MODEL_EFFORT` also takes `minimal`, which gpt-5-mini accepts (found by Codex, round 1). It is passed as it is; a value a route refuses is the API's error.
+- **D7, the stream.** The GPT answer is read from the raw event stream (`responses.create(stream=True)`), not through the SDK's stream helper, whose own checks turned an error sent before the answer started into "could not be read" and lost the server's code and message. When the finished response leaves out its output, the items the stream already sent stand in.
+- **D7, errors.** As D7 says, a rate limit or a server error is a `ModelError` (the document is marked failed), not `ModelUnavailable`; the SDK's own retries come first. The adversarial review suggested treating them as unavailable so work waits; that is the owner's call.
+- **D9.** On `foundry-claude`, a deployment that does not exist (404) is `ModelUnavailable`, as on the GPT route, so a wrong setting does not mark documents failed. The Anthropic route's errors are as before.
+- **D1, `MODEL_NAME` on foundry-gpt.** Besides being set outright, it must not be the Anthropic route's default model (`claude-opus-5-5`), which a line copied from `.env.example` or `compose.yaml` would set. The `.env.example` line is now a comment.
+- **D5, the triage assistant.** Besides a tier given twice or one the settings do not hold, a list that leaves out a tier the settings hold is refused: the list replaces the tiers, so a tier left out would lose its points.
+- **D10, the report.** Besides the first line, the report lists the answers the model gave that could not be used (refused, cut off, failed) per extraction task and per intake step, and an intake step's failed answer no longer stops the run.
+- **D11.** A link named in `REVIEW_FOUNDRY_LINKS` but not in `REVIEW_MODEL_KEY_LINKS` is not built, so it is never published on another route. Until this lane merges, deleting the branch does not remove the `bgfoundry` link: the delete event runs `review-link.yml` from `main`, which does not yet know the `bg` pattern. Remove it with `infra/azure/remove-review.sh bgfoundry` if the branch is deleted unmerged.
+- **Files outside the table.** `api/tests/test_auth.py` gains `model_route` in the health answer it asserts (D3). `web/e2e/model-route.spec.ts` is the browser test of the Intake line. `api/tests/fixtures/foundry_gpt_answer.sse` is the raw answer kept from the live run.
