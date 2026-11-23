@@ -141,3 +141,24 @@ def test_an_unexpected_failure_interrupts_the_session() -> None:
     with pytest.raises(RuntimeError):
         run(platform, answer=broken)
     assert platform.interrupted == 1
+
+
+def test_the_event_reader_reads_the_live_runs_events() -> None:
+    """The first live run's events, as the platform gave them (edited only to replace
+    four search results and the platform's ids): read to the same ending and cost."""
+    from app.agent.managed import Follower
+    from app.agent.runner import Cost, PageRead, Search
+    from uw_evals.agent_replay import load
+
+    taken: list[Any] = []
+    follower = Follower(taken.append)
+    follower.feed(load("live-case-4.json")["events"])
+    ending = follower.ended()
+    assert ending is not None and ending.status == "finished"
+    costs = [e.amount for e in taken if isinstance(e, Cost)]
+    assert costs[-1] == Decimal("1.43")
+    assert len(follower.calls) == 64
+    searches = [e for e in taken if isinstance(e, Search)]
+    assert len(searches) == 4 and sum(len(s.results) for s in searches) == 4
+    [read] = [e for e in taken if isinstance(e, PageRead)]
+    assert read.text is None and "url_not_in_prior_context" in (read.error or "")

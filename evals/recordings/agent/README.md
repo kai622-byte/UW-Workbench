@@ -18,6 +18,7 @@ Every file carries one mark (a test fails otherwise):
 | `cap.json` | scripted | A run stopped at a cap of 10 cents, at 11 cents, after one finding was written |
 | `limited.json` | scripted | A search the platform refused and a page reading that failed: "nothing found" is refused, "not reached" is kept |
 | `error.json` | scripted | A run that failed: the model was overloaded and the platform's retries ran out |
+| `live-case-4.json` | edited | The first live run (23 November 2026): the casualty agent on case 4, SUB-2026-09104, finished in 199 seconds at $1.43 of its $3.00 cap. Edited only to replace four search results that named real, unrelated businesses, and the platform's ids; every other event is as the platform gave it |
 | `case.json` | scripted | A run on casualty case SUB-2026-09102 (`synth/uw_synth/inputs/agent-cases.json`): the search returns the case's own invented public-record entries, as the stand-in plays them in tests (depth contract 17, amendment point 8), and a web finding and a finding set against the broker's email are checked on that material. On a live run the expected result for this insured is "nothing found for this insured" |
 
 The trial's own recordings (23 November 2026) were not kept, so the first fixtures are
@@ -26,5 +27,5 @@ scripted rather than edited from them. Every web page in them is invented, on a
 environment, session) are invented in the platform's shapes; the events' own ids join a
 request to its answer.
 
-The first live run on a casualty case is stored here as `recorded`. A recording of a
+The first live run on a casualty case is `live-case-4.json`, marked `edited` because four of its search results named real businesses and were replaced. A recording of a
 real-business case is never committed: it holds whole pages of third parties.

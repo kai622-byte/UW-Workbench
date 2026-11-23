@@ -237,7 +237,9 @@ def _web_out(finding: OutsideFinding) -> WebFindingOut:
 
 def _answer_words(answer: dict[str, Any]) -> str:
     if answer.get("outcome") == web.NOTHING_FOUND:
-        searched = ", ".join(f"“{q}”" for q in answer.get("searched", []))
+        searched = ", ".join(
+            q if q.startswith(('"', "“")) else f"“{q}”" for q in answer.get("searched", [])
+        )
         return f"Nothing found for this insured ({answer.get('question')}); searched {searched}"
     return (
         f"Not reached: {answer.get('url') or 'the source'} ({answer.get('error') or 'no answer'})"
