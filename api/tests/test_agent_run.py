@@ -884,7 +884,7 @@ def test_a_record_storage_cannot_keep_is_said_on_the_run(
             raise OSError("storage is down")
 
     monkeypatch.setattr(work, "get_store", lambda: Broken())
-    monkeypatch.setattr(work.time, "sleep", lambda _: None)
+    monkeypatch.setattr("app.agent.work.time.sleep", lambda _: None)
     skill_files(db)
     agent_replay("cap.json")
     submission = replay_submission(db, lines=("commercial_auto",))
