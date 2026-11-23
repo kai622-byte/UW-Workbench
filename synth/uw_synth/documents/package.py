@@ -157,6 +157,11 @@ def render_documents(
     return documents
 
 
+# Written into every email of the demonstration cases that name real businesses (depth
+# contract A20), and into no other; intake opens a submission from it marked simulated.
+SIMULATED_HEADER = "X-Workbench-Simulated"
+
+
 def _eml(
     *,
     sender: tuple[str, str],
@@ -166,6 +171,7 @@ def _eml(
     sent: object,
     documents: list[RenderedDocument],
     in_reply_to: str | None = None,
+    simulated: bool = False,
 ) -> bytes:
     message = EmailMessage()
     message["From"] = f"{sender[0]} <{sender[1]}>"
@@ -173,6 +179,8 @@ def _eml(
     message["Subject"] = subject
     message["Date"] = format_datetime(sent)  # type: ignore[arg-type]
     message["Message-ID"] = message_id
+    if simulated:
+        message[SIMULATED_HEADER] = "yes"
     if in_reply_to:
         message["In-Reply-To"] = in_reply_to
         message["References"] = in_reply_to
@@ -193,9 +201,10 @@ def render_email(
     variant: Variant | None = None,
     *,
     notice: str | None = None,
+    simulated: bool = False,
 ) -> RenderedEmail:
     """The broker's email for a new submission, complete package attached; `notice` as in
-    `render_documents`."""
+    `render_documents`. `simulated` writes `SIMULATED_HEADER` (the real-business cases)."""
     _, _, producer = _parties(dataset, submission)
     documents = render_documents(dataset, submission, variant, notice=notice)
     email = submission.email
@@ -208,6 +217,7 @@ def render_email(
             message_id=email.message_id,
             sent=email.received_at,
             documents=documents,
+            simulated=simulated,
         ),
         message_id=email.message_id,
         expected="new_submission",

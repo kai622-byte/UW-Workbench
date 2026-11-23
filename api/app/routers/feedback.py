@@ -15,7 +15,15 @@ from app import activity
 from app.auth.deps import DbSession, require, require_any
 from app.auth.permissions import Permission
 from app.enums import FeedbackSubject
-from app.models import Feedback, OutsideDataResult, OutsideFinding, Score, SubmissionSummary, User
+from app.models import (
+    AgentFinding,
+    Feedback,
+    OutsideDataResult,
+    OutsideFinding,
+    Score,
+    SubmissionSummary,
+    User,
+)
 from app.schemas import FeedbackIn, FeedbackOut, UserSummary
 
 router = APIRouter(prefix="/feedback", tags=["feedback"])
@@ -38,6 +46,13 @@ def _subject_submission(db: DbSession, user: User, body: FeedbackIn) -> object |
             select(SubmissionSummary.submission_id).where(
                 SubmissionSummary.id == body.subject_id,
                 SubmissionSummary.organisation_id == user.organisation_id,
+            )
+        )
+    if body.subject_type == FeedbackSubject.AGENT_FINDING:  # depth contract A17
+        return db.scalar(
+            select(AgentFinding.submission_id).where(
+                AgentFinding.id == body.subject_id,
+                AgentFinding.organisation_id == user.organisation_id,
             )
         )
     return db.scalar(

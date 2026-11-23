@@ -21,10 +21,11 @@ export type ConfigKind =
   | "endorsement_rules"
   | "score_settings"
   | "playbook" // depth contract D4
-  | "bind_model"; // depth contract D6
+  | "bind_model" // depth contract D6
+  | "skill_files"; // depth contract A7
 export type VersionStatus = "draft" | "submitted" | "approved" | "superseded" | "discarded";
 export type RuleResultKind = "fired" | "did_not_fire" | "could_not_evaluate" | "not_applicable";
-export type FeedbackSubject = "score" | "summary" | "finding";
+export type FeedbackSubject = "score" | "summary" | "finding" | "agent_finding";
 export type Verdict = "up" | "down";
 
 export interface IndustryType {

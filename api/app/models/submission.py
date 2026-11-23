@@ -146,6 +146,10 @@ class Submission(Base, IdMixin, TenantMixin, TimestampMixin):
     dropped_lines: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, default=list, server_default="[]"
     )
+    # A demonstration case that names a real business (depth contract A20): set by intake
+    # from the header the real-business cases' renderer writes, when it opens the
+    # submission from that email, and by nothing else. No route takes it.
+    simulated: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
 
     insured: Mapped[Insured] = relationship(lazy="joined")
     broker: Mapped[Broker] = relationship(lazy="joined", foreign_keys=[broker_id])

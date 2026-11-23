@@ -408,6 +408,11 @@ def _assign(
     return assigned
 
 
+def _is_simulated(email: InboundEmail) -> bool:
+    """Whether the original email carries the header of the real-business cases."""
+    return parse_eml(storage.get_store().get(email.storage_key)).simulated
+
+
 def _create_submission(
     db: Session,
     email: InboundEmail,
@@ -447,6 +452,8 @@ def _create_submission(
         stage=Stage.RECEIVED,
         stage_entered_at=datetime.now(UTC),
         received_at=email.received_at,
+        # Read from the original email, here and nowhere else (depth contract A20).
+        simulated=_is_simulated(email),
         originating_email={
             "message_id": email.message_id,
             "sender": email.sender,

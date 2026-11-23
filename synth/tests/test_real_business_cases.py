@@ -298,3 +298,21 @@ def test_the_answer_key_carries_what_was_planted_and_the_sources() -> None:
         assert len(entry["sources"]) == len([s for s in CASES.sources if s.case == reference])
         assert entry["documents"] and all(d["labels"] for d in entry["documents"])
     json.dumps(key)
+
+
+# -- the header that marks a submission simulated (depth contract A20) ------------------------
+
+
+def test_every_case_email_carries_the_simulated_header_and_no_sample_inbox_email_does() -> None:
+    from email import message_from_bytes, policy
+
+    from uw_synth.cli import sample_inbox
+    from uw_synth.documents.package import SIMULATED_HEADER
+
+    def header(data: bytes) -> str | None:
+        found = message_from_bytes(data, policy=policy.default).get(SIMULATED_HEADER)
+        return None if found is None else str(found)
+
+    assert [header(email.data) for email in EMAILS] == ["yes"] * len(EMAILS)
+    inbox = sample_inbox(generate(count=58), 50)
+    assert inbox and all(header(email.data) is None for email in inbox)

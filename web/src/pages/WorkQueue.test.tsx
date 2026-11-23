@@ -44,6 +44,7 @@ function row(n: number, overrides: Partial<SubmissionListItem> = {}): Submission
     waiting_on_broker_since: null,
     waiting_reason: null,
     is_renewal: false,
+    simulated: false,
     sic_code: null,
     office: null,
     industry_type: null,
@@ -82,6 +83,7 @@ const rows = [
     ],
   }),
   row(2, {
+    simulated: true,
     lines: ["property", "general_liability"],
     score_state: "needs_information",
     tier: "none",
@@ -204,6 +206,18 @@ describe("WorkQueuePage", () => {
     expect(first.getByText("Dec 1, 2026")).toBeInTheDocument();
     expect(first.getByText("Triaged")).toBeInTheDocument();
     expect(first.queryByText("Priya Venkataraman")).not.toBeInTheDocument();
+  });
+
+  it("says Simulated in plain words on a demonstration case's row, and nothing on any other", async () => {
+    renderQueue();
+    await screen.findByText("Insured 1 LLC");
+    const [, first, second] = screen.getAllByRole("row");
+    expect(within(first!).queryByText("Simulated")).not.toBeInTheDocument();
+    const mark = within(second!).getByText("Simulated");
+    // A routine state, not a signal: no chip, no tint, no icon.
+    expect(mark).toHaveClass("text-muted-foreground");
+    expect(mark.closest("[data-mark]")).toBeNull();
+    expect(mark.querySelector("svg")).toBeNull();
   });
 
   it("shows a short code for every line, each named in full on hover", async () => {

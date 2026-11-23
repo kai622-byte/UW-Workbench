@@ -66,7 +66,7 @@ export function outcomeWords(rule: Pick<RuleRow, "outcome" | "applies_to">): str
 export function versionName(version: Pick<VersionDetail, "kind" | "number">): string {
   const kind = { appetite_rules: "Appetite rules", endorsement_rules: "Endorsement rules",
     score_settings: "Score settings", playbook: "Playbook",
-    bind_model: "Likelihood model" }[version.kind]; // prettier-ignore
+    bind_model: "Likelihood model", skill_files: "Skill files" }[version.kind]; // prettier-ignore
   return `${kind} v${version.number}`;
 }
 

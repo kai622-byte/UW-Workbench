@@ -222,6 +222,7 @@ def _to_list_item(
         waiting_on_broker_since=submission.waiting_on_broker_since,
         waiting_reason=submission.waiting_reason,
         is_renewal=submission.is_renewal,
+        simulated=submission.simulated,
         sic_code=code,
         office=submission.office or (submission.producer.office if submission.producer else None),
         industry_type=industry,

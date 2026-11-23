@@ -308,6 +308,7 @@ class ConfigKind(StrEnum):
     SCORE_SETTINGS = "score_settings"
     PLAYBOOK = "playbook"  # depth contract D4
     BIND_MODEL = "bind_model"  # depth contract D6
+    SKILL_FILES = "skill_files"  # depth contract A7: both agents' skills, in one version
 
 
 class VersionStatus(StrEnum):
@@ -502,6 +503,8 @@ class OutsideSource(StrEnum):
     WORKPLACE_SAFETY = "workplace_safety"
     LOCATION_GRADES = "location_grades"
     SANCTIONS = "sanctions"  # depth contract DP6
+    # Written by an underwriter agent's run (depth contract A14), never asked for by a person.
+    WEB = "web"
 
 
 class SanctionsResolution(StrEnum):
@@ -566,6 +569,7 @@ class FeedbackSubject(StrEnum):
     SCORE = "score"
     SUMMARY = "summary"
     FINDING = "finding"
+    AGENT_FINDING = "agent_finding"  # depth contract A17
 
 
 class Verdict(StrEnum):
@@ -754,3 +758,34 @@ class ReplayStatus(StrEnum):
     RUNNING = "running"
     DONE = "done"
     FAILED = "failed"
+
+
+# -- the underwriter agents (depth contract section 17) -----------------------------------
+
+
+class AgentKind(StrEnum):
+    CASUALTY = "casualty"
+    PROPERTY = "property"
+
+
+class AgentDefinitionStatus(StrEnum):
+    """What the platform holds for an agent (A10, amendment point 1). One row a definition."""
+
+    CURRENT = "current"  # at most one for an organisation and an agent
+    SUPERSEDED = "superseded"  # a later definition replaced it; earlier runs still name it
+    FAILED = "failed"  # the platform refused it; it holds no remote agent
+
+
+class AgentRunStatus(StrEnum):
+    WORKING = "working"  # at most one for a submission and an agent
+    FINISHED = "finished"
+    FAILED = "failed"
+    STOPPED_AT_CAP = "stopped_at_cap"
+
+
+class AgentFindingKind(StrEnum):
+    DISAGREEMENT = "disagreement"  # two sources in the submission
+    TERM_CHANGE = "term_change"  # against an earlier submission of the same insured
+    LEFT_OUT = "left_out"  # a source shows what the application does not state
+    OUTSIDE_DISCREPANCY = "outside_discrepancy"  # an outside finding against the submission
+    OTHER = "other"

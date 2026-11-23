@@ -170,6 +170,8 @@ const columns = helper.columns([
         </Link>
         <span className="sr-only">{row.original.reference}</span>
         {row.original.is_renewal && <Tag className="shrink-0">Renewal</Tag>}
+        {/* A demonstration case naming a real business (A20): a routine state, plain words. */}
+        {row.original.simulated && <span className="shrink-0 text-muted-foreground">Simulated</span>}
       </div>
     ),
   }),

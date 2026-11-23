@@ -112,11 +112,18 @@ def load_cases(path: Path = CASES_FILE) -> RealBusinessCases:
 
 
 def render_cases(cases: RealBusinessCases | None = None) -> list[RenderedEmail]:
-    """Each case's email, its documents inside, every page carrying `NOTICE`."""
+    """Each case's email, its documents inside, every page carrying `NOTICE`, and the
+    header that marks the submission it opens as simulated (depth contract A20)."""
     cases = cases or load_cases()
     dataset = cases.dataset()
     return [
-        render_email(dataset, submission, CASE_VARIANTS[index % len(CASE_VARIANTS)], notice=NOTICE)
+        render_email(
+            dataset,
+            submission,
+            CASE_VARIANTS[index % len(CASE_VARIANTS)],
+            notice=NOTICE,
+            simulated=True,
+        )
         for index, submission in enumerate(cases.submissions)
     ]
 

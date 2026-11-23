@@ -226,6 +226,8 @@ class SubmissionListItem(Out):
     waiting_on_broker_since: datetime | None
     waiting_reason: str | None
     is_renewal: bool = False
+    # A demonstration case that names a real business (depth contract A20). Read only.
+    simulated: bool = False
     # The insured's SIC code and the broker's office (m5c-triage: the queue's columns).
     sic_code: str | None = None
     office: BrokerOfficeOut | None = None

@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from app import activity
 from app.enums import ApprovalDecision, ConfigKind, VersionStatus
 from app.guide import chat as guide_chat
-from app.models import Approval, BindModel, ConfigVersion, ScoreSettings, User
+from app.models import Approval, BindModel, ConfigVersion, ScoreSettings, SkillFile, User
 from app.rules import versions
 
 KIND_WORDS = {
@@ -30,6 +30,7 @@ KIND_WORDS = {
     ConfigKind.SCORE_SETTINGS: "score settings",
     ConfigKind.PLAYBOOK: "playbook",
     ConfigKind.BIND_MODEL: "likelihood model",
+    ConfigKind.SKILL_FILES: "skill files",
 }
 
 
@@ -51,6 +52,23 @@ def _bind_model_blockers(db: Session, version: ConfigVersion) -> list[str]:
     return [] if found else ["it has no fitted model"]
 
 
+def _skill_files_blockers(db: Session, version: ConfigVersion) -> list[str]:
+    """A version of the skill files holds at least one skill, and every skill its
+    `SKILL.md` (depth contract A8). Reads `skill_file` rows only."""
+    rows = db.execute(
+        select(SkillFile.agent, SkillFile.skill, SkillFile.path).where(
+            SkillFile.version_id == version.id
+        )
+    ).all()
+    if not rows:
+        return ["it holds no skill"]
+    skills = {(agent, skill) for agent, skill, _ in rows}
+    with_main = {(agent, skill) for agent, skill, path in rows if path == "SKILL.md"}
+    return [
+        f"the {agent} skill {skill} has no SKILL.md" for agent, skill in sorted(skills - with_main)
+    ]
+
+
 # What must hold before a version of each kind can be submitted.
 READY: dict[ConfigKind, Callable[[Session, ConfigVersion], list[str]]] = {
     # An uploaded guide's draft also waits while the assistant is at work on it (m2h).
@@ -60,6 +78,7 @@ READY: dict[ConfigKind, Callable[[Session, ConfigVersion], list[str]]] = {
     # A playbook is decided passage by passage, as an appetite guide is (D4).
     ConfigKind.PLAYBOOK: lambda db, v: versions.blockers(db, v) + guide_chat.blockers(db, v),
     ConfigKind.BIND_MODEL: _bind_model_blockers,
+    ConfigKind.SKILL_FILES: _skill_files_blockers,
 }
 
 

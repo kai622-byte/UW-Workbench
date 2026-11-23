@@ -1,4 +1,5 @@
 from app.models.activity import ActivityEvent, Event
+from app.models.agent import AgentDefinition, AgentFinding, AgentRun, AgentSettings, SkillFile
 from app.models.base import Base
 from app.models.config import (
     Approval,
@@ -86,6 +87,10 @@ from app.models.workbench import (
 
 __all__ = [
     "ActivityEvent",
+    "AgentDefinition",
+    "AgentFinding",
+    "AgentRun",
+    "AgentSettings",
     "Approval",
     "AskItem",
     "AssignmentRule",
@@ -158,6 +163,7 @@ __all__ = [
     "Score",
     "ScoreSettings",
     "SicMapping",
+    "SkillFile",
     "SpottedFlag",
     "Submission",
     "SubmissionLink",

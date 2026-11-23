@@ -61,6 +61,8 @@ class Permission(StrEnum):
     FEEDBACK_READ = "feedback:read"  # read feedback, for a role without the configuration view
     OPERATIONS_READ = "operations:read"  # the operations views over the event record
     CLOCK_SET = "clock:set"  # set "today" on a review link (DP17)
+    # Depth contract section 17: start an underwriter agent; hide or show its finding.
+    AGENT_RUN = "agent:run"
 
 
 GRANTS: dict[Permission, frozenset[RoleKey]] = {
@@ -95,6 +97,7 @@ GRANTS: dict[Permission, frozenset[RoleKey]] = {
     Permission.FEEDBACK_READ: frozenset({_TEC}),
     Permission.OPERATIONS_READ: frozenset({_MGR, _ACT, _CUO, _HPC}),
     Permission.CLOCK_SET: frozenset({_ADM}),
+    Permission.AGENT_RUN: frozenset({_UW, _UA, _MGR}),
 }
 
 
