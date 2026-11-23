@@ -18,6 +18,7 @@ Every file carries one mark (a test fails otherwise):
 | `cap.json` | scripted | A run stopped at a cap of 10 cents, at 11 cents, after one finding was written |
 | `limited.json` | scripted | A search the platform refused and a page reading that failed: "nothing found" is refused, "not reached" is kept |
 | `error.json` | scripted | A run that failed: the model was overloaded and the platform's retries ran out |
+| `case.json` | scripted | A run on casualty case SUB-2026-09102 (`synth/uw_synth/inputs/agent-cases.json`): the search returns the case's own invented public-record entries, as the stand-in plays them in tests (depth contract 17, amendment point 8), and a web finding and a finding set against the broker's email are checked on that material. On a live run the expected result for this insured is "nothing found for this insured" |
 
 The trial's own recordings (23 November 2026) were not kept, so the first fixtures are
 scripted rather than edited from them. Every web page in them is invented, on a

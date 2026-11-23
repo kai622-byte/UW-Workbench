@@ -893,3 +893,37 @@ def test_a_record_storage_cannot_keep_is_said_on_the_run(
     assert run.status == AgentRunStatus.STOPPED_AT_CAP
     assert run.record_key is None
     assert "Its record of events could not be stored." in (run.failure or "")
+
+
+def test_a_run_on_a_casualty_case_checks_its_public_record(
+    db: Session, client: TestClient, sign_in: Callable[[str], dict[str, str]], agent_replay: Any
+) -> None:
+    """Case SUB-2026-09102: the stand-in plays the case's invented public record as what
+    the search returned (amendment point 8); the web finding and the finding set against
+    the broker's email are checked on that material."""
+    from uw_synth.cases import load_agent_cases
+
+    cases = load_agent_cases()
+    case = next(s for s in cases.submissions if s.reference == "SUB-2026-09102")
+    legal_name = next(i for i in cases.insureds if i.id == case.insured_id).legal_name
+    skill_files(db)
+    agent_replay("case.json")
+    submission = replay_submission(db, lines=("general_liability", "commercial_auto"))
+    submission.originating_email = case.email.model_dump(mode="json")
+    submission.insured.legal_name = legal_name
+    for document in list(submission.documents):
+        document.submission_id = None  # the case run reads the broker's email alone (D1)
+    db.flush()
+    db.expire(submission)
+    start(client, sign_in, submission)
+    [run] = runs(db, submission)
+    assert run.status == AgentRunStatus.FINISHED, run.failure
+    [web_finding] = db.scalars(
+        select(OutsideFinding).where(OutsideFinding.result_id == run.web_result_id)
+    )
+    assert web_finding.details["evidence"] == "verified"
+    assert web_finding.matched_name == legal_name and web_finding.matched_is_insured
+    [finding] = db.scalars(select(AgentFinding).where(AgentFinding.run_id == run.id))
+    assert finding.kind == "outside_discrepancy" and finding.evidence == Evidence.VERIFIED
+    assert [side["value"] for side in finding.sides] == ["Power units: 84. Drivers: 97.", 71]
+    assert finding.sides[1]["source"]["email"] is True

@@ -1,0 +1,720 @@
+{
+  "mark": "scripted",
+  "about": "A run on casualty case SUB-2026-09102 (synth/uw_synth/inputs/agent-cases.json): the search returns the case's own invented public-record entries, as the stand-in plays them in tests (depth contract 17, amendment point 8), so the check of a web finding (A14) and of a finding set against it (A12) run on case material. On a live run the expected result for this insured is \"nothing found for this insured\". Written by hand in the shapes the SDK's types give.",
+  "case": "SUB-2026-09102",
+  "platform": {
+    "agent_id": "agent_GRjPAYM2qVca3FKEKgkn7XnP",
+    "environment_id": "env_GRjPAYM2qVca3FKEKgkn7XnP",
+    "session_id": "sesn_GRjPAYM2qVca3FKEKgkn7XnP"
+  },
+  "events": [
+    {
+      "id": "sevt_Nfs7PWzB8K2R57j2PCA73ses",
+      "processed_at": "2026-11-23T15:10:01.037Z",
+      "type": "user.message",
+      "content": [
+        {
+          "type": "text",
+          "text": "Submission SUB-2026-09102. Your lines: general_liability, commercial_auto. Begin with list_skills."
+        }
+      ]
+    },
+    {
+      "id": "sevt_suFd4xetMR9Sev007A9zgqhM",
+      "processed_at": "2026-11-23T15:10:02.074Z",
+      "type": "session.status_running"
+    },
+    {
+      "id": "sevt_P3jP3YEZCrZvDmTz03TPk52z",
+      "processed_at": "2026-11-23T15:10:03.111Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "sevt_SMdeJADV337uyCNmApVy8js1",
+      "processed_at": "2026-11-23T15:10:04.148Z",
+      "type": "agent.thinking"
+    },
+    {
+      "id": "sevt_YoYRN9EyDu420C3TB6Kbj5PJ",
+      "processed_at": "2026-11-23T15:10:05.185Z",
+      "type": "span.model_request_end",
+      "is_error": false,
+      "model_request_start_id": "sevt_P3jP3YEZCrZvDmTz03TPk52z",
+      "model_usage": {
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 6100,
+        "input_tokens": 2300,
+        "output_tokens": 420
+      }
+    },
+    {
+      "id": "sevt_JMqBzYNadjpGw2FK6e1Pygk3",
+      "processed_at": "2026-11-23T15:10:06.222Z",
+      "type": "agent.custom_tool_use",
+      "name": "list_skills",
+      "input": {},
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_VESWoVy6rhQtoJvN3KShCfPR",
+      "processed_at": "2026-11-23T15:10:07.259Z",
+      "type": "session.status_idle",
+      "stop_reason": {
+        "type": "requires_action",
+        "event_ids": [
+          "sevt_JMqBzYNadjpGw2FK6e1Pygk3"
+        ]
+      },
+      "stop_details": null
+    },
+    {
+      "id": "sevt_5voP48MnNywVb7JWSAvg0pRe",
+      "processed_at": "2026-11-23T15:10:08.296Z",
+      "type": "user.custom_tool_result",
+      "custom_tool_use_id": "sevt_JMqBzYNadjpGw2FK6e1Pygk3",
+      "content": [
+        {
+          "type": "text",
+          "text": "(the workbench's answer; replayed from the real tools)"
+        }
+      ],
+      "is_error": false
+    },
+    {
+      "id": "sevt_MD4AHMPvENWV2yhV29ejR1AE",
+      "processed_at": "2026-11-23T15:10:09.333Z",
+      "type": "session.status_running"
+    },
+    {
+      "id": "sevt_r2ceDQ2CCJMPGKuC8VTA12n4",
+      "processed_at": "2026-11-23T15:10:10.370Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "sevt_nhdgg6uv1qqKGw299royJ3SB",
+      "processed_at": "2026-11-23T15:10:11.407Z",
+      "type": "agent.thinking"
+    },
+    {
+      "id": "sevt_x0H2nEV7j4p6nxRB9qP2fr0v",
+      "processed_at": "2026-11-23T15:10:12.444Z",
+      "type": "span.model_request_end",
+      "is_error": false,
+      "model_request_start_id": "sevt_r2ceDQ2CCJMPGKuC8VTA12n4",
+      "model_usage": {
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 6100,
+        "input_tokens": 2300,
+        "output_tokens": 420
+      }
+    },
+    {
+      "id": "sevt_1EidPqBaq9Htk308w6Z10M71",
+      "processed_at": "2026-11-23T15:10:13.481Z",
+      "type": "agent.custom_tool_use",
+      "name": "get_standing",
+      "input": {},
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_W8PgwfwAgJCidxfWn4B134Dh",
+      "processed_at": "2026-11-23T15:10:14.518Z",
+      "type": "session.status_idle",
+      "stop_reason": {
+        "type": "requires_action",
+        "event_ids": [
+          "sevt_1EidPqBaq9Htk308w6Z10M71"
+        ]
+      },
+      "stop_details": null
+    },
+    {
+      "id": "sevt_R2Tw0PhQXcThNgav57wCFDFg",
+      "processed_at": "2026-11-23T15:10:15.555Z",
+      "type": "user.custom_tool_result",
+      "custom_tool_use_id": "sevt_1EidPqBaq9Htk308w6Z10M71",
+      "content": [
+        {
+          "type": "text",
+          "text": "(the workbench's answer; replayed from the real tools)"
+        }
+      ],
+      "is_error": false
+    },
+    {
+      "id": "sevt_YWrrRBoSbTDAVYqzMnC5CZ7H",
+      "processed_at": "2026-11-23T15:10:16.592Z",
+      "type": "session.status_running"
+    },
+    {
+      "id": "sevt_jQ39hkkP2fvQ5HtjRyt2N684",
+      "processed_at": "2026-11-23T15:10:17.629Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "sevt_DZpkum86CTqGTQzjocVemtr7",
+      "processed_at": "2026-11-23T15:10:18.666Z",
+      "type": "agent.thinking"
+    },
+    {
+      "id": "sevt_6DzrmVuWeHsntooNkBQMjPJQ",
+      "processed_at": "2026-11-23T15:10:19.703Z",
+      "type": "span.model_request_end",
+      "is_error": false,
+      "model_request_start_id": "sevt_jQ39hkkP2fvQ5HtjRyt2N684",
+      "model_usage": {
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 6100,
+        "input_tokens": 2300,
+        "output_tokens": 420
+      }
+    },
+    {
+      "id": "sevt_PyNPiGhsgXy402BhSQSkm3Es",
+      "processed_at": "2026-11-23T15:10:20.740Z",
+      "type": "agent.custom_tool_use",
+      "name": "list_documents",
+      "input": {},
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_7T8jY0yPbd4WRq1pBo2pwtfQ",
+      "processed_at": "2026-11-23T15:10:21.777Z",
+      "type": "session.status_idle",
+      "stop_reason": {
+        "type": "requires_action",
+        "event_ids": [
+          "sevt_PyNPiGhsgXy402BhSQSkm3Es"
+        ]
+      },
+      "stop_details": null
+    },
+    {
+      "id": "sevt_o0GSasdvTVGmf1gqGZcXVDRd",
+      "processed_at": "2026-11-23T15:10:22.814Z",
+      "type": "user.custom_tool_result",
+      "custom_tool_use_id": "sevt_PyNPiGhsgXy402BhSQSkm3Es",
+      "content": [
+        {
+          "type": "text",
+          "text": "(the workbench's answer; replayed from the real tools)"
+        }
+      ],
+      "is_error": false
+    },
+    {
+      "id": "sevt_2YAhJp8BPKnYyKXbPNnyYz0r",
+      "processed_at": "2026-11-23T15:10:23.851Z",
+      "type": "session.status_running"
+    },
+    {
+      "id": "sevt_P7308ybi2XkbEek9NAYNj74s",
+      "processed_at": "2026-11-23T15:10:24.888Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "sevt_VgTb7H5R8X6PtezpxBa4kHJN",
+      "processed_at": "2026-11-23T15:10:25.925Z",
+      "type": "agent.thinking"
+    },
+    {
+      "id": "sevt_0S7MXzJtw2nN3pdyCKrG2mnK",
+      "processed_at": "2026-11-23T15:10:26.962Z",
+      "type": "span.model_request_end",
+      "is_error": false,
+      "model_request_start_id": "sevt_P7308ybi2XkbEek9NAYNj74s",
+      "model_usage": {
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 6100,
+        "input_tokens": 2300,
+        "output_tokens": 420
+      }
+    },
+    {
+      "id": "sevt_BNm5SR3EFgQKzNaBHNaBAd9S",
+      "processed_at": "2026-11-23T15:10:27.999Z",
+      "type": "agent.custom_tool_use",
+      "name": "read_page",
+      "input": {
+        "document": "D1",
+        "page": 1
+      },
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_ZksAT2bchCemAaZncBi7DxQ5",
+      "processed_at": "2026-11-23T15:10:28.036Z",
+      "type": "session.status_idle",
+      "stop_reason": {
+        "type": "requires_action",
+        "event_ids": [
+          "sevt_BNm5SR3EFgQKzNaBHNaBAd9S"
+        ]
+      },
+      "stop_details": null
+    },
+    {
+      "id": "sevt_TGSDsxpDaE14PpqaE5RtiZcW",
+      "processed_at": "2026-11-23T15:10:29.073Z",
+      "type": "user.custom_tool_result",
+      "custom_tool_use_id": "sevt_BNm5SR3EFgQKzNaBHNaBAd9S",
+      "content": [
+        {
+          "type": "text",
+          "text": "(the workbench's answer; replayed from the real tools)"
+        }
+      ],
+      "is_error": false
+    },
+    {
+      "id": "sevt_T4MRNrk0tKFz8NoH5ZyX1f6B",
+      "processed_at": "2026-11-23T15:10:30.110Z",
+      "type": "session.status_running"
+    },
+    {
+      "id": "sevt_fG0VFH2Qrp8uQDdkNQYFKwdQ",
+      "processed_at": "2026-11-23T15:10:31.147Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "sevt_c2ncVjfgtquR1h3qb3pzeT7D",
+      "processed_at": "2026-11-23T15:10:32.184Z",
+      "type": "agent.thinking"
+    },
+    {
+      "id": "sevt_VEMvPgj0z1MFJGWVBFEonuir",
+      "processed_at": "2026-11-23T15:10:33.221Z",
+      "type": "span.model_request_end",
+      "is_error": false,
+      "model_request_start_id": "sevt_fG0VFH2Qrp8uQDdkNQYFKwdQ",
+      "model_usage": {
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 6100,
+        "input_tokens": 2300,
+        "output_tokens": 420
+      }
+    },
+    {
+      "id": "sevt_wVnMt9PGEV10QS6recWA22Ja",
+      "processed_at": "2026-11-23T15:10:34.258Z",
+      "type": "agent.tool_use",
+      "name": "web_search",
+      "input": {
+        "query": "Bayou Provision Supply, LLC motor carrier"
+      },
+      "evaluated_permission": "allow",
+      "evaluation": {
+        "type": "always_allow"
+      },
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_oPo3gFzVB8hmXDpmGSbNgekK",
+      "processed_at": "2026-11-23T15:10:35.295Z",
+      "type": "agent.tool_result",
+      "tool_use_id": "sevt_wVnMt9PGEV10QS6recWA22Ja",
+      "content": [
+        {
+          "type": "search_result",
+          "source": "https://motor-carriers.example/snapshot/bayou-provision-supply",
+          "title": "Motor carrier snapshot: Bayou Provision Supply LLC",
+          "content": [
+            {
+              "type": "text",
+              "text": "Simulated public record for a demonstration: the business is invented, and so is this page.\nBayou Provision Supply LLC, also doing business as Bayou Provision a"
+            }
+          ],
+          "citations": {
+            "enabled": false
+          }
+        },
+        {
+          "type": "search_result",
+          "source": "https://motor-carriers.example/crashes/bayou-provision-supply",
+          "title": "Crash list: Bayou Provision Supply LLC",
+          "content": [
+            {
+              "type": "text",
+              "text": "Simulated public record for a demonstration: the business is invented, and so is this page.\n2024-12-03, Louisiana: 0 fatalities, 0 injuries, towed\n2025-02-19, T"
+            }
+          ],
+          "citations": {
+            "enabled": false
+          }
+        },
+        {
+          "type": "search_result",
+          "source": "https://parish-court.example/east-baton-rouge/2026-02-03-wrongful-death",
+          "title": "Civil docket, East Baton Rouge Parish: suit filed 2026-02-03",
+          "content": [
+            {
+              "type": "text",
+              "text": "Simulated public record for a demonstration: the business is invented, and so is this page.\nA wrongful death and survival action arising from a crash on Interst"
+            }
+          ],
+          "citations": {
+            "enabled": false
+          }
+        },
+        {
+          "type": "search_result",
+          "source": "https://bayou-provision.example/news",
+          "title": "Bayou Provision: news",
+          "content": [
+            {
+              "type": "text",
+              "text": "Simulated public record for a demonstration: the business is invented, and so is this page.\nJune 2025: Bayou Provision acquires Teche Paper & Supply of Lafayett"
+            }
+          ],
+          "citations": {
+            "enabled": false
+          }
+        },
+        {
+          "type": "search_result",
+          "source": "https://bayou-provision.example/locations",
+          "title": "Bayou Provision: locations",
+          "content": [
+            {
+              "type": "text",
+              "text": "Simulated public record for a demonstration: the business is invented, and so is this page.\nBaton Rouge. Beaumont. Lafayette. Lake Charles cross-dock (opened Ma"
+            }
+          ],
+          "citations": {
+            "enabled": false
+          }
+        },
+        {
+          "type": "search_result",
+          "source": "https://bayou-provision.example/house-brand",
+          "title": "Bayou Kitchen Pro",
+          "content": [
+            {
+              "type": "text",
+              "text": "Simulated public record for a demonstration: the business is invented, and so is this page.\nBayou Kitchen Pro: commercial fryers, ranges, griddles and reach-in "
+            }
+          ],
+          "citations": {
+            "enabled": false
+          }
+        },
+        {
+          "type": "search_result",
+          "source": "https://bayou-provision.example/careers/delivery-driver-beaumont",
+          "title": "Delivery driver (non-CDL), Beaumont (posted 2026-10-30)",
+          "content": [
+            {
+              "type": "text",
+              "text": "Simulated public record for a demonstration: the business is invented, and so is this page.\nMust be 21 or older with a valid driver's licence. No commercial exp"
+            }
+          ],
+          "citations": {
+            "enabled": false
+          }
+        },
+        {
+          "type": "search_result",
+          "source": "https://bayou-provision.example/careers/territory-manager-lafayette",
+          "title": "Territory manager (outside sales), Lafayette (posted 2026-10-12)",
+          "content": [
+            {
+              "type": "text",
+              "text": "Simulated public record for a demonstration: the business is invented, and so is this page.\nReliable personal vehicle required, mileage reimbursed. Join our tea"
+            }
+          ],
+          "citations": {
+            "enabled": false
+          }
+        },
+        {
+          "type": "search_result",
+          "source": "https://aerial-imagery.example/baton-rouge/7400-airline-commerce-dr",
+          "title": "Aerial image, 7400 Airline Commerce Dr, Baton Rouge (September 2026)",
+          "content": [
+            {
+              "type": "text",
+              "text": "Simulated public record for a demonstration: the business is invented, and so is this page.\n31 box trucks, 9 tractors and 14 trailers visible in the yard. Sever"
+            }
+          ],
+          "citations": {
+            "enabled": false
+          }
+        }
+      ],
+      "is_error": false
+    },
+    {
+      "id": "sevt_5Jjb39N2VzTMd7midP6Wjh46",
+      "processed_at": "2026-11-23T15:10:36.332Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "sevt_u8j8V6y6WYzNy34mMm3tY9tM",
+      "processed_at": "2026-11-23T15:10:37.369Z",
+      "type": "agent.thinking"
+    },
+    {
+      "id": "sevt_CdiEaW7KvY88JPFJ0QQuFiS4",
+      "processed_at": "2026-11-23T15:10:38.406Z",
+      "type": "span.model_request_end",
+      "is_error": false,
+      "model_request_start_id": "sevt_5Jjb39N2VzTMd7midP6Wjh46",
+      "model_usage": {
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 6100,
+        "input_tokens": 2300,
+        "output_tokens": 420
+      }
+    },
+    {
+      "id": "sevt_4sAvFuGNsMG4kNdvbgVfJCX7",
+      "processed_at": "2026-11-23T15:10:39.443Z",
+      "type": "agent.tool_use",
+      "name": "web_fetch",
+      "input": {
+        "url": "https://motor-carriers.example/snapshot/bayou-provision-supply"
+      },
+      "evaluated_permission": "allow",
+      "evaluation": {
+        "type": "always_allow"
+      },
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_8BCN4Gn8T5TBMmaRHSyW13tT",
+      "processed_at": "2026-11-23T15:10:40.480Z",
+      "type": "agent.tool_result",
+      "tool_use_id": "sevt_4sAvFuGNsMG4kNdvbgVfJCX7",
+      "content": [
+        {
+          "type": "document",
+          "source": {
+            "type": "text",
+            "media_type": "text/plain",
+            "data": "Simulated public record for a demonstration: the business is invented, and so is this page.\nBayou Provision Supply LLC, also doing business as Bayou Provision and Teche Paper & Supply. Active. Interstate; private carrier of property.\nPower units: 84. Drivers: 97. Form updated 2026-02-10; 4,950,000 miles in 2025.\nVehicle inspections in 24 months: 52; out of service 17 (32.7%). National average 22.26%.\nDriver inspections in 24 months: 96; out of service 5 (5.2%). National average 6.67%.\nMost frequent violations: inoperative lamps; brakes out of adjustment; tires; speeding; no medical certificate.\nCrashes in 24 months: 1 fatal, 3 injury, 4 tow; 8 in all."
+          },
+          "title": null,
+          "context": null
+        }
+      ],
+      "is_error": false
+    },
+    {
+      "id": "sevt_VjdW0jTJ079cFbFxaRARDM6Q",
+      "processed_at": "2026-11-23T15:10:41.517Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "sevt_adcP569R399oBHWSQVQxGCgq",
+      "processed_at": "2026-11-23T15:10:42.554Z",
+      "type": "agent.thinking"
+    },
+    {
+      "id": "sevt_tkf8Mx22f1jr13p3CubqyQvP",
+      "processed_at": "2026-11-23T15:10:43.591Z",
+      "type": "span.model_request_end",
+      "is_error": false,
+      "model_request_start_id": "sevt_VjdW0jTJ079cFbFxaRARDM6Q",
+      "model_usage": {
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 6100,
+        "input_tokens": 2300,
+        "output_tokens": 420
+      }
+    },
+    {
+      "id": "sevt_W1Hz7HxMgFWWnS4pKgot5SVx",
+      "processed_at": "2026-11-23T15:10:44.628Z",
+      "type": "agent.custom_tool_use",
+      "name": "record_web_finding",
+      "input": {
+        "outcome": "found",
+        "question": "How many power units and drivers does the insured register?",
+        "url": "https://motor-carriers.example/snapshot/bayou-provision-supply",
+        "title": "Motor carrier snapshot: Bayou Provision Supply LLC",
+        "quote": "Power units: 84. Drivers: 97.",
+        "about": "Bayou Provision Supply, LLC",
+        "is_insured": true,
+        "statement": "The motor carrier snapshot lists 84 power units and 97 drivers."
+      },
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_6NMQr66QT45GzRqRKv8G78rF",
+      "processed_at": "2026-11-23T15:10:45.665Z",
+      "type": "session.status_idle",
+      "stop_reason": {
+        "type": "requires_action",
+        "event_ids": [
+          "sevt_W1Hz7HxMgFWWnS4pKgot5SVx"
+        ]
+      },
+      "stop_details": null
+    },
+    {
+      "id": "sevt_kju9NWYSAtF9uFJQkHVsw8KM",
+      "processed_at": "2026-11-23T15:10:46.702Z",
+      "type": "user.custom_tool_result",
+      "custom_tool_use_id": "sevt_W1Hz7HxMgFWWnS4pKgot5SVx",
+      "content": [
+        {
+          "type": "text",
+          "text": "(the workbench's answer; replayed from the real tools)"
+        }
+      ],
+      "is_error": false
+    },
+    {
+      "id": "sevt_jqM5s5DgpjzQ3KeY9dszvmR0",
+      "processed_at": "2026-11-23T15:10:47.739Z",
+      "type": "session.status_running"
+    },
+    {
+      "id": "sevt_ecVFK0722BihKWghf217DDRN",
+      "processed_at": "2026-11-23T15:10:48.776Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "sevt_rpoa9T27aRVcME1ivoaE4zxR",
+      "processed_at": "2026-11-23T15:10:49.813Z",
+      "type": "agent.thinking"
+    },
+    {
+      "id": "sevt_46inusg8TR7ZhjRkE1zHufJo",
+      "processed_at": "2026-11-23T15:10:50.850Z",
+      "type": "span.model_request_end",
+      "is_error": false,
+      "model_request_start_id": "sevt_ecVFK0722BihKWghf217DDRN",
+      "model_usage": {
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 6100,
+        "input_tokens": 2300,
+        "output_tokens": 420
+      }
+    },
+    {
+      "id": "sevt_MetRnvVG7dstPd8oXBR1pSPw",
+      "processed_at": "2026-11-23T15:10:51.887Z",
+      "type": "agent.custom_tool_use",
+      "name": "record_finding",
+      "input": {
+        "kind": "outside_discrepancy",
+        "line": "commercial_auto",
+        "sides": [
+          {
+            "label": "Motor carrier snapshot",
+            "reference": "W1"
+          },
+          {
+            "label": "The broker's email",
+            "value": 71,
+            "document": "D1",
+            "page": 1,
+            "quote": "Vehicles: 71 (schedule attached). Drivers: 78."
+          }
+        ],
+        "statement": "The registry lists 84 power units and 97 drivers; the broker's email states 71 vehicles and 78 drivers."
+      },
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_pf40QvuoS6SG5azsJz71HqZH",
+      "processed_at": "2026-11-23T15:10:52.924Z",
+      "type": "session.status_idle",
+      "stop_reason": {
+        "type": "requires_action",
+        "event_ids": [
+          "sevt_MetRnvVG7dstPd8oXBR1pSPw"
+        ]
+      },
+      "stop_details": null
+    },
+    {
+      "id": "sevt_1Gy4AH3nmh8pQQ1dPhq9Z6wu",
+      "processed_at": "2026-11-23T15:10:53.961Z",
+      "type": "user.custom_tool_result",
+      "custom_tool_use_id": "sevt_MetRnvVG7dstPd8oXBR1pSPw",
+      "content": [
+        {
+          "type": "text",
+          "text": "(the workbench's answer; replayed from the real tools)"
+        }
+      ],
+      "is_error": false
+    },
+    {
+      "id": "sevt_5hujeh9tPRgXkp6K1PjjKTHt",
+      "processed_at": "2026-11-23T15:10:54.998Z",
+      "type": "session.status_running"
+    },
+    {
+      "id": "sevt_WZhsFb3RR0sosdpG1WecD68T",
+      "processed_at": "2026-11-23T15:10:55.035Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "sevt_sz1M9QgFifja0sXDTeS0XdXD",
+      "processed_at": "2026-11-23T15:10:56.072Z",
+      "type": "agent.thinking"
+    },
+    {
+      "id": "sevt_XnftRTa1SQsf1JYC22ZXEzo8",
+      "processed_at": "2026-11-23T15:10:57.109Z",
+      "type": "span.model_request_end",
+      "is_error": false,
+      "model_request_start_id": "sevt_WZhsFb3RR0sosdpG1WecD68T",
+      "model_usage": {
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 6100,
+        "input_tokens": 2300,
+        "output_tokens": 40
+      }
+    },
+    {
+      "id": "sevt_WS6DF4kNs7CQvsyAFNKHEz2z",
+      "processed_at": "2026-11-23T15:10:58.146Z",
+      "type": "agent.message",
+      "content": [
+        {
+          "type": "text",
+          "text": "I have finished."
+        }
+      ]
+    },
+    {
+      "id": "sevt_1adGPSGyCffPTkrDCfaaiN6H",
+      "processed_at": "2026-11-23T15:10:59.183Z",
+      "type": "session.usage",
+      "usage": {
+        "active_seconds": 96.4,
+        "input_tokens": 41200,
+        "output_tokens": 6900,
+        "cache_read_input_tokens": 183000,
+        "list_cost": {
+          "amount": "9",
+          "currency": "USD"
+        },
+        "server_tool_use": {
+          "web_search_requests": 1,
+          "web_fetch_requests": 0
+        }
+      },
+      "budget": {
+        "type": "limit",
+        "max_list_cost": {
+          "amount": "300",
+          "currency": "USD"
+        }
+      }
+    },
+    {
+      "id": "sevt_bmdRBqncM66qBYs95kYmpySu",
+      "processed_at": "2026-11-23T15:11:00.220Z",
+      "type": "session.status_idle",
+      "stop_reason": {
+        "type": "end_turn"
+      },
+      "stop_details": null
+    }
+  ]
+}
