@@ -573,7 +573,7 @@ def test_a_person_can_overrule_a_reading_of_unrelated(
 def test_the_email_reading_names_every_line_its_answer_may_hold() -> None:
     """The instructions list the lines the schema allows, so the model is not told two
     and allowed five (seen on 22 November 2026: two lines on one upload, five on the next)."""
-    told = next(s for s in reading.EMAIL_SYSTEM.split("\n- ") if s.startswith("lines:"))
+    bullet = next(s for s in reading.EMAIL_SYSTEM.split("\n- ") if s.startswith("lines:"))
+    told = bullet.split("from:", 1)[1].strip().rstrip(".").split(", ")
     allowed = reading.EMAIL_SCHEMA["properties"]["submissions"]["items"]["properties"]["lines"]
-    assert allowed["items"]["enum"] == [line.value for line in Line]
-    assert all(line.value in told for line in Line)
+    assert told == allowed["items"]["enum"] == [line.value for line in Line]
