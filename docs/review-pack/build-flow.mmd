@@ -1,0 +1,28 @@
+graph TD
+  dev["Developer or agent: laptop, local stack"]
+  repo["GitHub repository"]
+  ci["GitHub Actions: CI"]
+  artifacts["Run artifacts: bill of materials, accuracy report"]
+  deploy["GitHub Actions: review-link build"]
+  acc["GitHub Actions: accuracy run, by hand"]
+  entra["Entra ID: federated sign-in"]
+  acr["Container registry"]
+  kv["Key Vault"]
+  app["Review link: app and jobs"]
+  twin["Throwaway test twin"]
+  model["Anthropic API"]
+
+  dev -->|"1 push, pull request"| repo
+  repo -->|"2 checkout"| ci
+  ci -->|"3 uploads"| artifacts
+  repo -->|"4 checkout"| deploy
+  deploy -->|"5 short-lived token, no stored password"| entra
+  deploy -->|"6 reads secrets"| kv
+  deploy -->|"7 images"| acr
+  deploy -->|"8 app definition with secrets"| app
+  acr -->|"9 images, pulled by managed identity"| app
+  deploy -->|"10 same images, no gate, no model key"| twin
+  repo <-->|"11 checkout by hand, recordings committed back"| acc
+  acc -->|"12 reads the model key"| kv
+  acc -->|"13 synthetic test set"| model
+  dev -->|"14 own key in .env"| model

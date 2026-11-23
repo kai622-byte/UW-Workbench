@@ -1,0 +1,266 @@
+# Hand-written notes for the model inventory (docs/lanes/bg-review-pack.md, section 3).
+#
+# The task names, the prompt versions, the model and the client classes come from the
+# code. `uv run python -m uw_evals.model_inventory` joins them with these notes and writes
+# model-inventory.md; a test fails when the two part. Change a note here, never in the
+# generated page.
+#
+# A note cites code as a path and a symbol, never a line number, and a test checks both.
+
+[intro]
+text = """
+A model is used at the edges of the workbench and nowhere in its core (plan section 6, design decision 3): it reads emails and documents, drafts rules from the appetite guide and the playbook, and writes text for a person to read. Clearance, rule evaluation, scoring, permissions and approval call no model. No task gives a model a tool, lets it call anything, or acts on its answer without a check in code; every answer is held to a JSON schema by the one module that talks to a model, `api/app/llm.py` (`structured`).
+
+Every row below is synthetic data at home. At work the same rows carry the company's submissions, which is what the columns "what is sent" are for.
+"""
+
+[closing]
+text = """
+## What this page cannot say
+
+- **What the provider does with what it is sent** (how long it keeps a request, who may read it, where it is processed) is a matter of the provider's terms and the company's agreement with it, not of this code. It is to be settled at work, with the approval to use a model on insured and claimant data (plan section 14, open question 6).
+- **The model that answered may not be the model configured.** The request allows the provider to answer with another model when the first declines (`api/app/llm.py`, `fallbacks`). The reply carries the name of the model that answered, and the tasks that record a model record that name; the built-in reader records the configured name instead (see its rows).
+- **Recording mode writes answers to disk.** With `MODEL_MODE=record` every answer is saved under `evals/recordings`, keyed by task, prompt version, model and the whole request (`api/app/llm.py`, `request_key`). The recordings in the repository are of synthetic documents. The mode is for synthetic data only: switched on at work it would write insured data into a folder meant for the repository.
+- **Accuracy.** This page says what checks an answer, not how often the answer is right. Accuracy per field is measured by `make eval` from recorded responses and published in each CI run's summary; it is measured on synthetic documents only (plan section 13).
+"""
+
+# -- the classes in api/app/llm.py that answer a model call ---------------------------------
+
+[[clients]]
+name = "AnthropicModelClient"
+role = "Calls Claude through Anthropic's API with the key in `ANTHROPIC_API_KEY`. The only class that reaches a model, and the only place a model SDK is imported."
+
+[[clients]]
+name = "RecordedModelClient"
+role = "Answers from saved responses (`MODEL_MODE=replay`: tests and CI, no key, no call). With `MODEL_MODE=record` it also calls the live client and saves each new answer."
+
+[[clients]]
+name = "NoModelClient"
+role = "Stands in when no key is configured: every call raises `ModelUnavailable`, and the work that needed a model waits for a person. It never invents an answer."
+
+# -- the outside services a model call can go to --------------------------------------------
+
+[[routes]]
+name = "Anthropic API"
+status = "built"
+client = "AnthropicModelClient"
+note = "The only route today. The key is the owner's own: in `.env` on a laptop, and for a review link read from Key Vault at deploy time by `infra/azure/deploy-review.sh` (`anthropic-api-key`), only for the links named in `REVIEW_MODEL_KEY_LINKS`. A test twin never gets it."
+
+[[routes]]
+name = "Microsoft Foundry (Claude or a GPT model)"
+status = "in progress"
+lane = "bg-foundry-route"
+note = "Not built. Plan section 9 names it as the second route, chosen by configuration, and it is the route the company is expected to approve (plan section 13). This row is replaced when the lane merges: the test fails on the new client class until it is."
+
+# -- the tasks, in the order a submission meets them ----------------------------------------
+
+[[tasks]]
+task = "email.read"
+purpose = "Says whether an email is a new submission, a follow-up to an open one, or unrelated, and which submissions it carries."
+version_from = "app.intake.reading:EMAIL_PROMPT_VERSION"
+prompt = "`api/app/intake/reading.py` (`EMAIL_SYSTEM`)"
+called_from = "`api/app/intake/reading.py` (`read_email`)"
+sent = "The sender's address, who forwarded it, the time received, the subject, the first 8,000 characters of the body, and each attachment's file name with the first 1,200 characters of its text. Also the organisation's open submissions, so a follow-up can be matched: each one's reference, insured's name, effective date, broker and the dates of its emails."
+checked_by = "The answer's shape is fixed (`EMAIL_SCHEMA`). Below a set confidence the email waits for a person with the reason (`api/app/intake/pipeline.py`, `EMAIL_MIN_CONFIDENCE`). A person can always say what the email is."
+recorded_in = "The reading, with the model that answered and the prompt version, is kept on the email (`api/app/intake/reading.py`, `as_dict`) and in the activity log (`api/app/intake/pipeline.py`, `EMAIL_PROMPT_VERSION`)."
+
+[[tasks]]
+task = "document.classify"
+purpose = "Says what kind of document an attachment is (application, loss run, statement of values, a schedule, a broker of record letter, other)."
+version_from = "app.intake.reading:CLASSIFY_PROMPT_VERSION"
+prompt = "`api/app/intake/reading.py` (`CLASSIFY_SYSTEM`)"
+called_from = "`api/app/intake/reading.py` (`classify_document`)"
+sent = "The file name and the text of the first three pages or sheets, cut at 6,000 characters."
+checked_by = "Below a set confidence the document waits for a person to say what it is (`api/app/intake/pipeline.py`, `CLASSIFY_MIN_CONFIDENCE`). A person can change the type at any time, which is logged."
+recorded_in = "The classification, with the model that answered and the prompt version, is kept on the document (`api/app/intake/pipeline.py`, `classification`)."
+
+[[tasks]]
+task = "extract.application"
+purpose = "The built-in reader: reads the fields of the extraction schema out of an application, each with its page and a verbatim quote."
+version_from = "app.extraction.builtin.prompts:PDF_PROMPT_VERSIONS[APPLICATION]"
+prompt = "`api/app/extraction/builtin/prompts.py` (`pdf_system`)"
+called_from = "`api/app/extraction/builtin/pdf.py` (`extract_pdf`)"
+sent = "The whole PDF, unchanged, and its file name. This is the widest disclosure in the workbench: everything the broker's application says about the insured."
+checked_by = "Every result goes through `api/app/intake/checks.py` (`check_result`) before a fact is written: the quote must be on the page it names, its numbers and dates must show the value, values must agree across documents, and a value out of its field's limits is kept and flagged. The fields that matter most are read a second time (`judge.critical`). Every value lands as a proposed fact with its evidence, and a person confirms it."
+recorded_in = "The extraction run keeps the provider's raw answer, the provider (`builtin`) and its version, which is the reader's own version and the configured model's name (`api/app/extraction/builtin/__init__.py`, `version`); every fact carries the same. **Open:** the prompt version is not kept on the run or the fact, and the model named is the one configured, not the one that answered."
+
+[[tasks]]
+task = "extract.statement_of_values"
+purpose = "The built-in reader, for a statement of values in a PDF: premises and their values."
+version_from = "app.extraction.builtin.prompts:PDF_PROMPT_VERSIONS[STATEMENT_OF_VALUES]"
+prompt = "`api/app/extraction/builtin/prompts.py` (`pdf_system`)"
+called_from = "`api/app/extraction/builtin/pdf.py` (`extract_pdf`)"
+sent = "The whole PDF and its file name: the insured's premises, addresses and values."
+checked_by = "As `extract.application`, and the statement's own total is compared with the sum of its rows (`api/app/intake/checks.py`, `_statement_of_values`)."
+recorded_in = "As `extract.application`, with the same open point."
+
+[[tasks]]
+task = "extract.loss_run"
+purpose = "The built-in reader, for a loss run in a PDF: policy periods, claims, paid and reserved amounts."
+version_from = "app.extraction.builtin.prompts:PDF_PROMPT_VERSIONS[LOSS_RUN]"
+prompt = "`api/app/extraction/builtin/prompts.py` (`pdf_system`)"
+called_from = "`api/app/extraction/builtin/pdf.py` (`extract_pdf`)"
+sent = "The whole PDF and its file name. A carrier's loss run can name claimants and describe injuries; whatever the file holds is sent."
+checked_by = "As `extract.application`, and the loss run must add up: paid plus reserved against incurred, rows against the stated totals, years that overlap (`api/app/intake/checks.py`, `_loss_run`)."
+recorded_in = "As `extract.application`, with the same open point."
+
+[[tasks]]
+task = "extract.named_insured_schedule"
+purpose = "The built-in reader, for a schedule of named insureds in a PDF."
+version_from = "app.extraction.builtin.prompts:PDF_PROMPT_VERSIONS[NAMED_INSURED_SCHEDULE]"
+prompt = "`api/app/extraction/builtin/prompts.py` (`pdf_system`)"
+called_from = "`api/app/extraction/builtin/pdf.py` (`extract_pdf`)"
+sent = "The whole PDF and its file name: the names of the insured's entities."
+checked_by = "As `extract.application`."
+recorded_in = "As `extract.application`, with the same open point."
+
+[[tasks]]
+task = "extract.vehicle_schedule"
+purpose = "The built-in reader, for a schedule of vehicles in a PDF."
+version_from = "app.extraction.builtin.prompts:PDF_PROMPT_VERSIONS[VEHICLE_SCHEDULE]"
+prompt = "`api/app/extraction/builtin/prompts.py` (`pdf_system`)"
+called_from = "`api/app/extraction/builtin/pdf.py` (`extract_pdf`)"
+sent = "The whole PDF and its file name: the insured's vehicles and their identification numbers."
+checked_by = "As `extract.application`."
+recorded_in = "As `extract.application`, with the same open point."
+
+[[tasks]]
+task = "spreadsheet.map"
+purpose = "For a workbook, says which column holds which field. Code then reads every value from its cell, so no number is retyped by a model."
+version_from = "app.extraction.builtin.prompts:SHEET_PROMPT_VERSION"
+prompt = "`api/app/extraction/builtin/prompts.py` (`sheet_system`)"
+called_from = "`api/app/extraction/builtin/spreadsheet.py` (`extract_spreadsheet`)"
+sent = "The file name and a preview of each sheet: its name, its number of rows and its first rows as text (`api/app/extraction/sheets.py`, `preview`). The preview is real rows of the insured's data, though not the whole sheet."
+checked_by = "A mapping to a field, a sheet or a column that does not exist is dropped, and the values come from the cells themselves; they then go through the same checks as any reading (`api/app/intake/checks.py`, `check_result`). A workbook is refused before it is opened if it unpacks too large (`api/app/extraction/sheets.py`, `check_size`)."
+recorded_in = "As `extract.application`, with the same open point."
+
+[[tasks]]
+task = "judge.critical"
+purpose = "A second, independent reading of the fields that matter most, to catch a wrong first reading. It can flag a value and never changes one."
+version_from = "app.intake.reading:JUDGE_PROMPT_VERSION"
+prompt = "`api/app/intake/reading.py` (`JUDGE_SYSTEM`)"
+called_from = "`api/app/intake/reading.py` (`judge`)"
+sent = "The document again (the whole PDF, or a workbook's text), its file name, the first 4,000 characters of the broker's email, and the values read for the critical fields."
+checked_by = "A disagreement that comes to the same value once both are read as the field's type is not one. A real disagreement lowers the value's confidence and becomes a finding on the run and a flag on the fact; if the second reading cannot run, that is a finding too (`judge_not_run`)."
+recorded_in = "Its findings are kept on the extraction run and shown on the review screen. **Open:** neither its prompt version nor the model that answered is recorded."
+
+[[tasks]]
+task = "guide.draft"
+purpose = "Drafts rules in the rule format from an uploaded appetite guide, each with the passage it came from, and notes for what the format cannot express."
+version_from = "app.guide.prompts:DRAFT_VERSION"
+prompt = "`api/app/guide/prompts.py` (`draft_system`)"
+called_from = "`api/app/guide/drafting.py` (`request`)"
+sent = "The passages of the uploaded appetite guide, in order, with what else the file holds, and the fields a rule may test. No submission data. At work this is the carrier's own appetite guide."
+checked_by = "A drafted rule is kept only if the rule format can hold it (the fields, comparisons and values of the catalogue); the rest is listed as problems. Nothing applies until the configuration owner has decided every rule and every passage not covered, and the approver has approved the version; the person who submitted cannot approve (`api/app/approval.py`). The plain words of a rule are written by code from the rule itself (`api/app/rules/wording.py`), so what is confirmed is what will run. Drafting is measured against the owner's expected rules (`evals/uw_evals/drafting.py`)."
+recorded_in = "The model and the prompt version are kept with the draft (`api/app/guide/drafting.py`, `prompt_version`) and in the activity log (`api/app/guide/upload.py`, `prompt_version`)."
+
+[[tasks]]
+task = "guide.ask"
+variant = "appetite guide"
+purpose = "After drafting, asks one question for each passage it could not draft with confidence."
+version_from = "app.guide.prompts:ASK_VERSION"
+prompt = "`api/app/guide/prompts.py` (`ask_system`)"
+called_from = "`api/app/guide/chat.py` (`ask`)"
+sent = "The passages of the draft and what was drafted from each, in the plain words code gives a rule. No submission data."
+checked_by = "A question is a message in the thread and changes nothing. It is not kept if the version stopped being a draft while the model answered."
+recorded_in = "Each message carries the model and the prompt version (`api/app/guide/chat.py`, `ask_version`), and the thread is stored with the version."
+
+[[tasks]]
+task = "guide.ask"
+variant = "playbook"
+purpose = "The same, on a draft of the playbook."
+version_from = "app.guide.prompts:PLAYBOOK_ASK_VERSION"
+prompt = "`api/app/guide/prompts.py` (`playbook_ask_system`)"
+called_from = "`api/app/guide/chat.py` (`ask`)"
+sent = "The passages of the playbook's draft and what was drafted from each. No submission data. At work this is the carrier's own playbook."
+checked_by = "As the appetite guide's."
+recorded_in = "As the appetite guide's."
+
+[[tasks]]
+task = "guide.reply"
+variant = "appetite guide"
+purpose = "Answers the configuration owner's message in the clarification chat and proposes new or changed rules and notes."
+version_from = "app.guide.prompts:REPLY_VERSION"
+prompt = "`api/app/guide/prompts.py` (`reply_system`)"
+called_from = "`api/app/guide/chat.py` (`reply`)"
+sent = "The passages being discussed and what they have now, the conversation so far, the person's message, the names of the industry types and the fields a rule may test. No submission data."
+checked_by = "A proposal from the chat is a drafted rule like any other: undecided until the configuration owner decides it, and it cites the passage and the message. A proposal that cites a passage that does not exist, or that the rule format cannot hold, is listed as a problem and not kept (`api/app/guide/chat.py`, `store_reply`). The chat never applies a rule."
+recorded_in = "The reply and each rule and note it proposed carry the model and the prompt version (`api/app/guide/chat.py`, `reply_version`)."
+
+[[tasks]]
+task = "guide.reply"
+variant = "playbook"
+purpose = "The same, on a draft of the playbook; it may also propose what to look for in a submission."
+version_from = "app.guide.prompts:PLAYBOOK_REPLY_VERSION"
+prompt = "`api/app/guide/prompts.py` (`playbook_reply_system`)"
+called_from = "`api/app/guide/chat.py` (`reply`)"
+sent = "As the appetite guide's, for the playbook's passages."
+checked_by = "As the appetite guide's."
+recorded_in = "As the appetite guide's."
+
+[[tasks]]
+task = "playbook.draft"
+purpose = "Drafts rules and things to look for from an uploaded playbook."
+version_from = "app.guide.prompts:PLAYBOOK_DRAFT_VERSION"
+prompt = "`api/app/guide/prompts.py` (`playbook_draft_system`)"
+called_from = "`api/app/guide/drafting.py` (`request`)"
+sent = "The passages of the uploaded playbook, the names of the industry types and the fields a rule may test. No submission data."
+checked_by = "As `guide.draft`: decided rule by rule, submitted, and approved by a second person before it applies. Measured by `evals/uw_evals/playbook.py`."
+recorded_in = "As `guide.draft`."
+
+[[tasks]]
+task = "playbook.spot"
+purpose = "Reads a submission's documents for what the approved playbook says to look for, and reports what it found with the page and the words. Runs when a submission enters review, and again from the scheduled work when its documents changed (`api/app/tick/__init__.py`, `read_changed`)."
+version_from = "app.guide.prompts:SPOT_VERSION"
+prompt = "`api/app/guide/prompts.py` (`spot_system`)"
+called_from = "`api/app/guide/spotting.py` (`read`)"
+sent = "The playbook's things to look for, the text of every page of the submission's documents (in several requests when it is long), and a sentence for each outside finding on the file."
+checked_by = "A finding is dropped when it names something that was not asked, says nothing, or cites a source that is not one of the documents or findings shown (`api/app/guide/spotting.py`, `ignored`); its quote is checked against the page like any reading's. What is kept is a flag that moves the score only by the points the configuration owner set for a flag, never by a number from the model, and it shows as not yet confirmed until a person confirms or dismisses it (plan section 6, design decision 19)."
+recorded_in = "The reading is in the activity log with the model that answered and the prompt version (`api/app/guide/spotting.py`, `SPOT_VERSION`)."
+
+[[tasks]]
+task = "triage.assistant"
+purpose = "The triage design assistant: in a chat on a draft of the appetite rules, proposes rules and score settings from a plain instruction, then replays the draft over the closed history."
+version_from = "app.triage.assistant:PROMPT_VERSION"
+prompt = "`api/app/triage/assistant.py` (`system`)"
+called_from = "`api/app/triage/assistant.py` (`reply`)"
+sent = "The score settings, the draft's rules and the appetite guide's passages behind them, the counts of the last replay, the conversation, the person's message, and up to five files the person attached to it (a PDF whole, a text file's first 60,000 characters). No submission is sent by the code; a file a person attaches may hold anything."
+checked_by = "Proposed rules are stored undecided, as the chat's are. Proposed score settings become a draft version, which applies only after it is submitted and approved by a second person; settings the format refuses are reported and not kept (`api/app/triage/assistant.py`, `settings_problem`). The replay that follows is code, not the model."
+recorded_in = "The reply is a message of the thread with the model that answered. **Open:** the message and the rules it proposes are stamped with the clarification chat's prompt version, not this task's (`api/app/guide/chat.py`, `store_reply`), so `PROMPT_VERSION` of this task is recorded nowhere."
+
+[[tasks]]
+task = "submission-summary"
+purpose = "Writes the summary of a submission when it enters review, again when a person asks, and from the scheduled work when a value it cited changed (`api/app/tick/__init__.py`, `rewrite_stale`): an opening, then exposure, financials, claims and flags for each line."
+version_from = "app.risk.prompts:PROMPT_VERSION"
+prompt = "`api/app/risk/prompts.py` (`SYSTEM`)"
+called_from = "`api/app/risk/summary.py` (`write`)"
+sent = "The submission's facts, rule results, claims and outside findings as text, each with an identifier to cite (`api/app/risk/summary.py`, `gather`). No document is sent."
+checked_by = "Code keeps a sentence only if every source it cites exists and every figure and date in it equals a cited value (`api/app/risk/summary.py`, `why_dropped`); with no opening sentence left, nothing is kept. The model is never asked for a recommendation. On screen the text sits inside the written-by-AI label with the model and the time, and a person can mark it up or down."
+recorded_in = "The summary keeps the model that answered and the prompt version, and the activity log says how many sentences were kept and dropped, and why (`api/app/risk/summary.py`, `summary.written`)."
+
+[[tasks]]
+task = "draft.follow_up"
+purpose = "Words the opening and the closing courtesy of a follow-up to a broker, when a person asks for it. The body, with what is asked and its dates, is written by code."
+version_from = "app.risk.drafts:PROMPT_VERSION"
+prompt = "`api/app/risk/drafts.py` (`SYSTEM`)"
+called_from = "`api/app/risk/drafts.py` (`_model_wording`)"
+sent = "The named insured's name and how many things are still missing. Nothing else."
+checked_by = "A sentence is kept only if it is courtesy: no digit, date, day, amount in words, currency, promise of terms, or name the code did not give (`api/app/risk/drafts.py`, `_kept`). The workbench sends nothing: a person copies the draft into their own mail (plan section 6, design decision 17)."
+recorded_in = "The draft keeps the model and the prompt version when a model's sentence was kept (`api/app/risk/drafts.py`, `prompt_version`)."
+
+[[tasks]]
+task = "suggestion.restate"
+purpose = "Restates a person's suggestion about the workbench in the workbench's own words and sorts it under a subject."
+version_from = "app.suggestions.prompts:PROMPT_VERSION"
+prompt = "`api/app/suggestions/prompts.py` (`SYSTEM`)"
+called_from = "`api/app/suggestions/__init__.py` (`restate`)"
+sent = "What the person wrote (at most 4,000 characters) and the address of the screen they were on. No submission data unless the person typed it."
+checked_by = "The person confirms or edits the wording before it is kept. Nothing acts on a suggestion. With no model, the person's own words are kept as written."
+recorded_in = "The suggestion keeps the model and the prompt version, and the activity log has an entry by the model (`api/app/suggestions/__init__.py`, `suggestion.written`)."
+
+# -- the stand-in ----------------------------------------------------------------------------
+
+[stand_in]
+text = """
+`evals/uw_evals/answer_key_model.py` (`AnswerKeyModel`) answers from the synthetic generator's own answer key, so the whole path can run in a test with no key and no call. Its answers are right by construction: nothing it produces is a measure of accuracy, and the accuracy report never uses it. It is installed only by the test fixtures in `api/tests/conftest.py` (`use_model`), and a test fails if anything under `api/app` imports `uw_evals`.
+"""
