@@ -137,6 +137,10 @@ def change(db: Session, user: User, on: bool) -> bool:
     `user`, logged, and bring today in line in the same transaction. Changing it to what
     it already is changes nothing and logs nothing; returns whether it changed."""
     records.lock(db, user.organisation_id)
+    # Changes are one at a time under the lock: to what it already is, nothing is written,
+    # not even the row of defaults an organisation that never changed anything lacks.
+    if is_on(db, user.organisation_id) == on:
+        return False
     # The row is made once, whoever comes first; then it is locked for the change.
     db.execute(
         insert(TickSettings)

@@ -253,6 +253,11 @@ def test_on_where_no_row_was_ever_written(db: Session) -> None:
     org = organisation_of(db)
     db.execute(delete(TickSettings).where(TickSettings.organisation_id == org.id))
     assert switch.is_on(db, org.id) is True
+    # Switching it on, as it is, writes no row and logs nothing.
+    owner = next(u for u in db.scalars(select(User)) if RoleKey.CONFIGURATION_OWNER in u.role_keys)
+    assert switch.change(db, owner, True) is False
+    assert db.scalar(select(TickSettings).where(TickSettings.organisation_id == org.id)) is None
+    assert logged(db, "tick.switch_changed") == []
     db.add(TickSettings(organisation_id=org.id))
     db.flush()
     assert switch.is_on(db, org.id) is True
