@@ -115,7 +115,8 @@ function PublicPremisesRow({ premises: p }: { premises: PremisesGrades }) {
       {p.findings.length > 0 && (
         <ul className="text-xs" aria-label={`Premises ${p.number}: findings`}>
           {p.findings.map((f) => (
-            <li key={f.id}>
+            <li key={f.id} className={cn(f.hidden && "text-muted-foreground")}>
+              {f.hidden && <Tag className="mr-1.5">Hidden</Tag>}
               {f.summary}
               {f.source && <span className="text-faint"> · {f.source}</span>}
             </li>
