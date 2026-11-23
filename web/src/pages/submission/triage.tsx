@@ -1021,9 +1021,10 @@ function ScoreCard({ submission: s }: PanelProps) {
             <ReasonLists reasons={t.score.reasons} submissionId={s.id} />
             {t.likelihood && (
               <p className="text-muted-foreground">
+                {/* From receipt, so it does not move as days pass; the Key figures card counts from today (K3a). */}
                 {t.likelihood.days_to_effective_date === null
-                  ? "Days to the effective date unknown"
-                  : `${t.likelihood.days_to_effective_date} days to the effective date`}
+                  ? "Days from receipt to the effective date unknown"
+                  : `${t.likelihood.days_to_effective_date} days from receipt to the effective date`}
               </p>
             )}
             <Link to={`/submissions/${s.id}?topic=triage`} className="link block text-xs">

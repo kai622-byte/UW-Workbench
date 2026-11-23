@@ -23,7 +23,7 @@ import { WaitingLine } from "./risk/waiting";
 import { DRAFTS_TOPIC } from "./drafts";
 import { EXPOSURE_TOPIC } from "./exposure";
 import { NAMED_INSUREDS_TOPIC } from "./named-insureds";
-import { MetricRow } from "./metrics";
+import { KEY_FIGURES_CARD } from "./key-figures";
 import { ActivityPanel } from "./submission";
 import { SUMMARY_CARD } from "./summary";
 import { SCORE_CARD, TRIAGE_TOPIC } from "./triage";
@@ -32,13 +32,12 @@ import { SCORE_CARD, TRIAGE_TOPIC } from "./triage";
  * The overview's cards, in order. A lane adds its card with one line here (and its
  * import); the card lives in the stage's own file.
  */
-const OVERVIEW_CARDS: OverviewCard[] = byKey([SCORE_CARD, SUMMARY_CARD, ...FILE_CARDS, PROPERTY_CARD, RENEWAL_CARD, WAITING_CARD]);
+const OVERVIEW_CARDS: OverviewCard[] = byKey([SCORE_CARD, KEY_FIGURES_CARD, SUMMARY_CARD, ...FILE_CARDS, PROPERTY_CARD, RENEWAL_CARD, WAITING_CARD]);
 
 function Overview(props: PanelProps) {
   const cards = OVERVIEW_CARDS.filter((c) => !c.shows || c.shows(props.submission));
   return (
     <div className="space-y-6">
-      <MetricRow {...props} />
       {/* The cards packed into balanced columns (at least 340px each, three at most, so they always fill the width), so
           shorter cards stack under each other beside a tall one with no holes. The DOM,
           and so the reading and focus order, stays the registry's: down, then across. */}

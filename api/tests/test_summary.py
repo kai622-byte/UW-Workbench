@@ -527,3 +527,109 @@ def test_a_vehicle_named_in_a_sentence_must_be_the_one_it_cites() -> None:
     assert not kept("Vehicle 3C6UR5CL2KG000002 is a 2015 model.", [a.id])  # the other one
     assert not kept("Vehicle 9ZZZZ9ZZZZZ999999 is a 2015 model.", [a.id])  # no such vehicle
     assert kept("Vehicle 3C6UR5CL2KG000002 is a 2020 model.", [b.id])
+
+
+# -- the numbers set apart in a sentence (m5m-key-figures, depth contract 19, K10 and K11) ----
+
+
+def _shown(sentence: dict[str, Any]) -> list[str]:
+    """The numbers of a kept sentence, as the screen slices them out of its text."""
+    return [sentence["text"][n["start"] : n["end"]] for n in sentence["numbers"]]
+
+
+def test_every_number_the_check_matched_is_set_apart_where_it_stands() -> None:
+    sources = summary.Sources()
+    building = sources.add(
+        "F",
+        "fact",
+        "Location 1, building 1: year built",
+        "1962 (proposed)",
+    )
+    stories = sources.add("F", "fact", "Location 1, building 1: stories", "4 (proposed)")
+    area = sources.add("F", "fact", "Location 1, building 1: square feet", "104200 (proposed)")
+    claim = sources.add(
+        "C",
+        "claim",
+        "Claim AB-21-00017",
+        "general liability, date of loss 14 March 2024, open, paid $12,500, reserved -$1,234",
+    )
+    score = sources.add("S", "score", "Triage", "score 52, tier adverse")
+    data = _answer(
+        {
+            "text": "Location 1, building 1 [F1] was built in 1962, has 4 stories and"
+            " 104200 square feet.",
+            "cites": [building.id, stories.id, area.id],
+        },
+        {
+            "text": "Claim AB-21-00017, with a loss on 14 March 2024, was paid $12,500 and"
+            " reserved -$1,234 over the five policy years.",
+            "cites": [claim.id],
+        },
+        {
+            "text": "Triage gave a score of 52, tier adverse, on one claim.",
+            "cites": [score.id, claim.id],
+        },
+    )
+    submission = type("S", (), {"lines": []})()
+    checked = summary.check(data, submission, sources)
+    opening = checked.sections["opening"]
+    assert checked.dropped == 0, checked.sections["dropped_reasons"]
+    # Positions are in the text as shown, with the identifier the model wrote taken out.
+    assert "[F1]" not in opening[0]["text"]
+    assert _shown(opening[0]) == ["1962", "4", "104200"]
+    # A date, a reference and the fixed period stay plain; a sign and a dollar go with it.
+    assert _shown(opening[1]) == ["$12,500", "-$1,234"]
+    # A number in words is set apart too.
+    assert _shown(opening[2]) == ["52", "one"]
+    for sentence in opening:
+        assert sentence["numbers"] == sorted(sentence["numbers"], key=lambda n: n["start"])
+
+
+def test_a_record_named_by_number_stays_plain_only_when_a_cited_label_names_it() -> None:
+    sources = summary.Sources()
+    count = sources.add("F", "fact", "Vehicle group 2: count", "5 (proposed)")
+    labels = [count.label]
+
+    def marked(text: str, labels: list[str]) -> list[str]:
+        return [text[n["start"] : n["end"]] for n in summary.numbers(text, labels)]
+
+    assert marked("Vehicle group 2 has 5 vehicles.", labels) == ["5"]
+    # Named by no cited label, the record's number is read as a figure (and the check
+    # drops a sentence whose figure no cited source holds).
+    assert marked("Vehicle group 2 has 5 vehicles.", []) == ["2", "5"]
+    # A comma after a figure ends the clause, not the figure; a scale word is part of it.
+    assert marked("Sales were $4.6 million, and payroll 1,200,000, in all.", []) == [
+        "$4.6 million",
+        "1,200,000",
+    ]
+
+
+def test_a_summary_kept_before_the_positions_were_held_is_marked_on_reading(
+    db: Session, client: TestClient, sign_in: SignIn
+) -> None:
+    submission, _, claim = _with_claim(db)
+    found = re.search(r"paid (\$[\d,]*\d)", claim.text)
+    assert found is not None
+    written = summary.write(
+        db,
+        submission,
+        client=Constructed(
+            _answer({"text": f"One claim was paid {found[1]}.", "cites": [claim.id]})
+        ),
+    )
+    # As a summary kept before: no positions held with its sentences.
+    written.sections = {
+        **written.sections,
+        "opening": [
+            {k: v for k, v in s.items() if k != "numbers"} for s in written.sections["opening"]
+        ],
+    }
+    db.flush()
+    response = client.get(f"/api/submissions/{submission.id}/summary", headers=sign_in("dexter"))
+    assert response.status_code == 200, response.text
+    sentence = response.json()["summary"]["sections"]["opening"][0]
+    # "One" is a number in words, matched to the one claim the sentence cites.
+    assert _shown(sentence) == ["One", found[1]]
+    # The stored summary is left as it was: marking it is a reading.
+    db.refresh(written)
+    assert "numbers" not in written.sections["opening"][0]

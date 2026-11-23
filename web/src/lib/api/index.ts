@@ -26,6 +26,7 @@ export * from "./unattended";
 export * from "./suggestions";
 export * from "./followups";
 export * from "./agent";
+export * from "./key-figures";
 
 import { accountApi } from "./account";
 import { submissionApi } from "./submission";
@@ -47,6 +48,7 @@ import { unattendedApi } from "./unattended";
 import { suggestionsApi } from "./suggestions";
 import { followupsApi } from "./followups";
 import { agentApi } from "./agent";
+import { keyFiguresApi } from "./key-figures";
 
 export const api = {
   ...accountApi,
@@ -69,4 +71,5 @@ export const api = {
   ...suggestionsApi,
   ...followupsApi,
   ...agentApi,
+  ...keyFiguresApi,
 };

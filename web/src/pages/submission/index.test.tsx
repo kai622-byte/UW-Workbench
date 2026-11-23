@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
@@ -92,6 +92,29 @@ const submission: SubmissionDetail = {
 /** What the API answers for the file; a test may change it. */
 let shown: SubmissionDetail;
 
+// The Key figures card's answer (m5m-key-figures): the API's, drawn as it comes.
+const amount = (value: string | null, known = value, unknown = 0) => ({ value, known, unknown, rows: 1 });
+const keyFigures = {
+  as_of: "2026-11-23",
+  unknown: 0,
+  losses_basis: "losses as reported: undeveloped, untrended",
+  submission: [
+    { key: "annual_revenue", label: "annual revenue, the insured's own", unit: "money", amounts: [amount("2100000")],
+      note: null, topic: "insured", unconfirmed: false, out_of_line: null },
+  ],
+  lines: [
+    {
+      line: "property", label: "Property", asked_for: [], losses:
+        { key: "property.losses", label: "losses", unit: "money", amounts: [amount(null)], note: "5 years with no loss run",
+          topic: "loss_runs", unconfirmed: false, out_of_line: null },
+      exposure: [
+        { key: "property.insured_value", label: "insured value", unit: "money", amounts: [amount(null, "2500000", 1)],
+          note: "1 premises, 2 buildings", topic: "insured_values", unconfirmed: false, out_of_line: null },
+      ],
+    },
+  ],
+}; // prettier-ignore
+
 beforeEach(() => {
   shown = submission;
   session.set("test-token");
@@ -114,6 +137,8 @@ beforeEach(() => {
                 } // prettier-ignore
               : url.pathname.endsWith("/renewal")
               ? { is_renewal: true, renewal_of: null, comparison: null, largest: [], candidates: [] }
+              : url.pathname.endsWith("/key-figures")
+              ? keyFigures
               : [];
       return new Response(JSON.stringify(body), { status: 200 });
     }),
@@ -145,6 +170,13 @@ describe("the submission file", () => {
     // Property is not requested, so there is no insured-values card.
     // (The Insured values topic is still listed, greyed.)
     expect(screen.queryByRole("heading", { name: "Insured values" })).not.toBeInTheDocument();
+    // The Key figures card holds what was asked for and the revenue (depth contract 19, K8):
+    // no Coverages requested card, no metric row, and the Insured card does not repeat them.
+    expect(await screen.findByRole("heading", { name: "Key figures" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Coverages requested" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "At a glance" })).not.toBeInTheDocument();
+    const insured = screen.getByRole("heading", { name: "Insured" }).closest("section")!;
+    expect(insured).not.toHaveTextContent(/Revenue/);
   });
 
   it("says Simulated in the header of a demonstration case, and nothing on any other", async () => {
@@ -221,7 +253,7 @@ describe("opening the file", () => {
 });
 
 describe("insured values", () => {
-  it("shows an unknown total as unknown, with what is known", async () => {
+  it("leaves its total to the Key figures card, which says what is known", async () => {
     Object.assign(submission, {
       lines: ["property"],
       total_insured_value: null,
@@ -230,9 +262,12 @@ describe("insured values", () => {
     renderFile();
     await screen.findByRole("heading", { name: "Larchmere Kitchen LLC" });
     const card = screen.getByRole("heading", { name: "Insured values" }).closest("section")!;
-    expect(card).toHaveTextContent("unknown");
-    expect(card).toHaveTextContent("At least $2,500,000: some values were not given");
-    expect(card).not.toHaveTextContent("$0");
+    // The overview shows each figure once (depth contract 19, K8).
+    expect(card).not.toHaveTextContent("$");
+    expect(card).not.toHaveTextContent(/premises, \d+ building/);
+    const figures = (await screen.findByRole("heading", { name: "Key figures" })).closest("section")!;
+    expect(await within(figures).findByText(/at least \$2,500,000/)).toBeInTheDocument();
+    expect(figures).toHaveTextContent("insured value, 1 unknown, 1 premises, 2 buildings");
     Object.assign(submission, { lines: ["general_liability"], known_insured_value: "0" });
   });
 });

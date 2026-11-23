@@ -1,0 +1,226 @@
+/**
+ * The Key figures card on the overview (`m5m-key-figures`; depth contract 19, K5 to K9;
+ * docs/screens.md section 12): the figures that matter to triage and to the decision,
+ * read before the summary's sentences. First the submission's own three, then one row
+ * group for each line asked for: what was asked for, the exposure and the losses over
+ * five policy years. Every cell is stacked, the figure over a small line of its label and
+ * counts.
+ *
+ * Every figure, its words, what is unknown and what is out of line come from the API;
+ * this card formats them and works out nothing. A value not supplied reads "unknown" and
+ * is counted in the head. Highlighting is rank and place, not colour: the only signal is
+ * a figure a fired Caution or Adverse rule read, drawn as the out-of-line number with the
+ * tier's word, opening the rule. Each figure opens the topic it lives in.
+ */
+
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Fragment, useEffect } from "react";
+import { Link } from "react-router";
+
+import { Card, CardBleed, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { AiMark, HotNumber, Notice, Tag, Working } from "@/components/ui/marks";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { api, type AmountSum, type KeyFigure, type KeyFigureUnit, type KeyFigures } from "@/lib/api";
+import { formatMoney, formatNumber, plural } from "@/lib/format";
+import { TIER_MARK } from "@/lib/status";
+import { topicSearch } from "@/lib/url-state";
+
+import type { OverviewCard, PanelProps } from "./shared";
+
+const keyFiguresQuery = (id: string) => ({
+  queryKey: ["key-figures", id],
+  queryFn: () => api.keyFigures(id),
+});
+
+// The answers a figure is read from. When one of them is read again after a change (a
+// value confirmed, a row removed, a re-score), the card is read again too.
+const READ_FROM = new Set(["submission", "triage", "exposure", "losses", "property", "named-insureds"]);
+
+function useReadAgainWithItsSources(id: string) {
+  const queryClient = useQueryClient();
+  useEffect(
+    () =>
+      queryClient.getQueryCache().subscribe((event) => {
+        if (event.type !== "updated" || event.action.type !== "success") return;
+        const [kind, of] = event.query.queryKey as [string, unknown];
+        // Only a read again, not the first read of the page.
+        if (of !== id || !READ_FROM.has(kind) || event.query.state.dataUpdateCount < 2) return;
+        void queryClient.invalidateQueries({ queryKey: ["key-figures", id] });
+      }),
+    [queryClient, id],
+  );
+}
+
+/** An amount in its unit's words. */
+function formatAmount(value: string, unit: KeyFigureUnit): string {
+  const n = Number(value);
+  switch (unit) {
+    case "money":
+      return formatMoney(value);
+    case "area":
+      return `${formatNumber(value)} sq ft`;
+    case "distance":
+      return `${formatNumber(value)} miles`;
+    case "days":
+      return plural(n, "day");
+    case "years":
+      return plural(n, "year");
+    case "count":
+      return formatNumber(value);
+  }
+}
+
+/** Nothing known: no value and no known part. */
+function isUnknown(amount: AmountSum): boolean {
+  return amount.value === null && amount.known === null;
+}
+
+/** One amount as written in the cell: the value, "at least" the known part, or unknown. */
+function amountText(amount: AmountSum, unit: KeyFigureUnit): string {
+  if (amount.value !== null) return formatAmount(amount.value, unit);
+  if (amount.known !== null) return `at least ${formatAmount(amount.known, unit)}`;
+  return "unknown";
+}
+
+/** The rule that put a figure out of line: its tier's word, opening the rule and its passage. */
+function RuleTag({ figure, submissionId }: { figure: KeyFigure; submissionId: string }) {
+  const out = figure.out_of_line!;
+  return (
+    <Link
+      to={`/submissions/${submissionId}?topic=triage#rule-${out.rule_id}`}
+      title={`${out.rule_name}: ${out.words}`}
+      aria-label={`${out.word}: ${out.rule_name}. ${out.words} Open the rule`}
+    >
+      <Tag kind={TIER_MARK[out.tier === "decline" ? "adverse" : "caution"]}>{out.word}</Tag>
+    </Link>
+  );
+}
+
+/**
+ * One figure, stacked: the figure in the metric role over its label and counts. `meta`
+ * replaces the label where the column's head already names it (the losses).
+ */
+export function Figure({
+  figure,
+  submissionId,
+  meta,
+}: {
+  figure: KeyFigure;
+  submissionId: string;
+  meta?: string;
+}) {
+  const unknown = figure.amounts.every(isUnknown);
+  const pieces = figure.amounts.map((a) => amountText(a, figure.unit));
+  const mark = figure.unconfirmed && !unknown ? <AiMark className="ml-1" /> : null;
+  // Each amount whole on its line; a pair may wrap after its slash. The AI mark stays
+  // with the last amount.
+  const amounts = pieces.map((piece, i) => (
+    <Fragment key={i}>
+      {i > 0 && " "}
+      <span className="whitespace-nowrap">
+        {piece}
+        {i < pieces.length - 1 ? " /" : mark}
+      </span>
+    </Fragment>
+  ));
+  // Rows whose amount is unknown in an "at least" total: said with the label (K5).
+  const missing = figure.amounts.reduce((n, a) => n + (a.value === null && a.known !== null ? a.unknown : 0), 0);
+  const words = [meta ?? figure.label, missing > 0 ? `${missing} unknown` : null, meta === undefined ? figure.note : null]
+    .filter(Boolean)
+    .join(", ");
+  return (
+    <div className="min-w-0" data-figure={figure.key}>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <Link to={`/submissions/${submissionId}${topicSearch(figure.topic)}`} className="type-metric hover:underline">
+          {figure.out_of_line ? (
+            <>
+              <HotNumber>{pieces.join(" / ")}</HotNumber>
+              {mark}
+            </>
+          ) : unknown ? (
+            <span className="text-faint">unknown</span>
+          ) : (
+            amounts
+          )}
+        </Link>
+        {figure.out_of_line && <RuleTag figure={figure} submissionId={submissionId} />}
+      </div>
+      <p className="type-meta">{words}</p>
+    </div>
+  );
+}
+
+function Figures({ figures, submissionId }: { figures: KeyFigure[]; submissionId: string }) {
+  return (
+    <div className="flex flex-wrap gap-x-6 gap-y-3">
+      {figures.map((f) => (
+        <Figure key={f.key} figure={f} submissionId={submissionId} />
+      ))}
+    </div>
+  );
+}
+
+function LinesTable({ data, submissionId }: { data: KeyFigures; submissionId: string }) {
+  return (
+    <CardBleed>
+      <Table aria-label="Key figures by line">
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            <TableHead className="whitespace-normal">Asked for</TableHead>
+            <TableHead className="whitespace-normal">Exposure</TableHead>
+            <TableHead className="whitespace-normal">Losses, 5 policy years</TableHead>
+          </TableRow>
+        </TableHeader>
+        {data.lines.map((line) => (
+          <TableBody key={line.line} aria-label={line.label}>
+            <TableRow className="border-0 hover:bg-transparent">
+              <th colSpan={3} scope="rowgroup" className="px-4 pt-3 text-left type-value">
+                {line.label}
+              </th>
+            </TableRow>
+            <TableRow className="hover:bg-transparent">
+              <TableCell className="pt-1">
+                <Figures figures={line.asked_for} submissionId={submissionId} />
+              </TableCell>
+              <TableCell className="pt-1">
+                <Figures figures={line.exposure} submissionId={submissionId} />
+              </TableCell>
+              <TableCell className="pt-1">
+                <Figure figure={line.losses} submissionId={submissionId} meta={line.losses.note ?? ""} />
+              </TableCell>
+            </TableRow>
+          </TableBody>
+        ))}
+      </Table>
+    </CardBleed>
+  );
+}
+
+function KeyFiguresCard({ submission: s }: PanelProps) {
+  const found = useQuery(keyFiguresQuery(s.id));
+  useReadAgainWithItsSources(s.id);
+  const data = found.data;
+  return (
+    <Card aria-labelledby="key-figures-title">
+      <CardHeader>
+        <CardTitle id="key-figures-title">Key figures</CardTitle>
+        {data && (
+          <span className="type-meta">
+            {data.unknown > 0 && `${data.unknown} unknown · `}
+            {data.losses_basis}
+          </span>
+        )}
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {found.isPending && <Working>Loading…</Working>}
+        {found.isError && <Notice kind="failed">Could not load the key figures: {found.error.message}</Notice>}
+        {data && <Figures figures={data.submission} submissionId={s.id} />}
+        {data && data.lines.length > 0 && <LinesTable data={data} submissionId={s.id} />}
+      </CardContent>
+    </Card>
+  );
+}
+KeyFiguresCard.queries = (id: string) => [keyFiguresQuery(id)];
+
+/** After the Score card and before the Summary (K7), on every file: it holds what was asked for. */
+export const KEY_FIGURES_CARD: OverviewCard = { key: "key_figures", card: KeyFiguresCard };

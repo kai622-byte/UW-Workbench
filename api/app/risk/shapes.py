@@ -193,9 +193,13 @@ def summary_out(db: Session, user: User, submission: Submission) -> SummaryViewO
             )
         ).all()
     )
+    shown = SummaryOut.model_validate(found)
+    # Where each number stands in each sentence; worked out on reading for a summary kept
+    # before the positions were held (depth contract 19, K11).
+    shown = shown.model_copy(update={"sections": summaries.with_numbers(found.sections or {})})
     return SummaryViewOut(
         model_configured=configured,
-        summary=SummaryOut.model_validate(found),
+        summary=shown,
         requested_by=who,
         my_feedback=mine,
         earlier=earlier,

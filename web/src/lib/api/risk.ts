@@ -149,10 +149,21 @@ export interface WorkplaceSafety {
   fetches: number;
 }
 
+/** Where a number stands in a sentence's text: its first character and the one after its last. */
+export interface SummaryNumber {
+  start: number;
+  end: number;
+}
+
 /** One sentence of the summary and the sources it cites. */
 export interface SummarySentence {
   text: string;
   cites: string[];
+  /**
+   * Every number the API's check matched to a cited source, set apart on screen (depth
+   * contract 19, K10 and K11). The screen never looks for numbers itself.
+   */
+  numbers: SummaryNumber[];
 }
 
 export type SummarySection = "exposure" | "financials" | "claims" | "flags";

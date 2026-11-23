@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { session, type Me, type SubmissionDetail, type SummaryView } from "@/lib/api";
 import { AuthProvider } from "@/lib/auth";
 
-import { SUMMARY_CARD } from "./summary";
+import { SentenceText, SUMMARY_CARD } from "./summary";
 
 const submission = { id: "s1", stage: "in_review", lines: ["general_liability"] } as unknown as SubmissionDetail;
 
@@ -106,5 +106,45 @@ describe("the summary card", () => {
     expect(await screen.findByText("No language model is configured, so no summary is written.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Write/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Written by AI" })).not.toBeInTheDocument();
+  });
+});
+
+describe("a sentence's numbers (depth contract 19, K10 and K11)", () => {
+  /** Positions of `parts` in `text`, as the API gives them. */
+  function at(text: string, ...parts: string[]) {
+    let from = 0;
+    return parts.map((part) => {
+      const start = text.indexOf(part, from);
+      from = start + part.length;
+      return { start, end: from };
+    });
+  }
+  const marked = () => [...document.querySelectorAll(".type-figure")].map((n) => n.textContent);
+
+  it("sets apart exactly the numbers the API marked, and leaves dates and names plain", () => {
+    const text = "Location 1, building 1 was built in 1962, has 4 stories and $1,250,000 in value since 3 March 2024.";
+    render(<SentenceText sentence={{ text, cites: ["F1"], numbers: at(text, "1962", "4", "$1,250,000") }} />);
+    expect(marked()).toEqual(["1962", "4", "$1,250,000"]);
+    // The whole sentence reads as written, with nothing added or lost.
+    expect(document.body).toHaveTextContent(text);
+  });
+
+  it("draws no position out of order or outside the text, and a sentence kept before plain", () => {
+    const text = "Paid $12,500 on 2 claims.";
+    const [paid, claims] = at(text, "$12,500", "2");
+    render(
+      <SentenceText
+        sentence={{ text, cites: [], numbers: [claims!, paid!, { start: 3, end: 99 }] }}
+      />,
+    );
+    expect(marked()).toEqual(["2"]);
+    expect(document.body).toHaveTextContent(text);
+  });
+
+  it("a sentence with no positions held is drawn as it is", () => {
+    const sentence = { text: "Paid $12,500.", cites: [] } as unknown as Parameters<typeof SentenceText>[0]["sentence"];
+    render(<SentenceText sentence={sentence} />);
+    expect(marked()).toEqual([]);
+    expect(document.body).toHaveTextContent("Paid $12,500.");
   });
 });

@@ -194,23 +194,6 @@ function InsuredCard({ submission: s }: PanelProps) {
           <IndustryWords submission={s} />
           <span className="text-faint"> · SIC {s.insured.sic_code ?? "unknown"}</span>
         </p>
-        <p className="text-muted-foreground">
-          Revenue{" "}
-          {s.insured.annual_revenue ? formatMoney(s.insured.annual_revenue) : "unknown"}
-        </p>
-      </CardContent>
-    </Card>
-  );
-}
-
-function CoveragesCard({ submission }: PanelProps) {
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Coverages requested</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <CoverageList submission={submission} />
       </CardContent>
     </Card>
   );
@@ -284,9 +267,12 @@ export function VehiclesTopic({ submission: s }: PanelProps) {
   );
 }
 
-/** The overview's cards in order. A lane adds its card with one line in `index.tsx`. */
+/**
+ * The overview's cards in order. A lane adds its card with one line in `index.tsx`. What
+ * was asked for and the annual revenue are on the Key figures card (depth contract 19, K8);
+ * the Coverages and Insured topics keep everything.
+ */
 export const FILE_CARDS: OverviewCard[] = [
   { key: "insured", card: InsuredCard },
-  { key: "coverages", card: CoveragesCard },
   { key: "conflicts", card: ConflictsCard },
 ];

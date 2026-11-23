@@ -7,7 +7,7 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 
 import { Button } from "@/components/ui/button";
@@ -61,6 +61,31 @@ function sourceLink(submissionId: string, source: SummarySource): string {
   }
 }
 
+/**
+ * A sentence's text with every number the API's check matched to a cited source set apart
+ * in the figure role (depth contract 19, K10 and K11): the positions come with the
+ * sentence; the screen never looks for numbers itself. Dates, names and references are
+ * not numbers to the check and stay plain. Emphasis a model wrote of its own is plain text.
+ */
+export function SentenceText({ sentence }: { sentence: SummarySentence }) {
+  const { text } = sentence;
+  const parts: ReactNode[] = [];
+  let at = 0;
+  for (const { start, end } of sentence.numbers ?? []) {
+    // Positions out of order or outside the text are not drawn (never a guess).
+    if (start < at || end > text.length || start >= end) continue;
+    parts.push(text.slice(at, start));
+    parts.push(
+      <span key={start} className="type-figure">
+        {text.slice(start, end)}
+      </span>,
+    );
+    at = end;
+  }
+  parts.push(text.slice(at));
+  return <span>{parts}</span>;
+}
+
 function Sentence({
   sentence,
   sources,
@@ -74,7 +99,7 @@ function Sentence({
   const cited = sentence.cites.map((id) => [id, sources[id]] as const).filter(([, s]) => s);
   return (
     <li>
-      <span>{sentence.text}</span>{" "}
+      <SentenceText sentence={sentence} />{" "}
       <button
         type="button"
         className="link text-xs text-muted-foreground"

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
@@ -533,9 +534,17 @@ class Figure:
     tolerance: Decimal
 
 
-def figures(text: str) -> list[Figure]:
+def _blank(match: re.Match[str]) -> str:
+    """What a match is taken out with: spaces of its own length, so every position in the
+    rest is its position in the sentence (K11)."""
+    return " " * len(match.group(0))
+
+
+def _figure_matches(text: str) -> list[tuple[Figure, int, int]]:
+    """Each figure in `text` with where it starts and ends: from its minus sign or dollar
+    sign to its last digit or its scale word ("million", "M")."""
     found = []
-    clean = _IDS.sub(" ", text)
+    clean = _IDS.sub(_blank, text)
     for match in _FIGURE.finditer(clean):
         digits = match.group(1).rstrip(",").replace(",", "")
         try:
@@ -552,8 +561,15 @@ def figures(text: str) -> list[Figure]:
             at < 2 or clean[at - 2].isspace() or clean[at - 2] == "("
         ):
             value = -value
-        found.append(Figure(value, Decimal(0)))
+            at -= 1
+        # A comma after the digits ends the clause, not the figure.
+        end = match.end() if match.group(2) else match.start(1) + len(match.group(1).rstrip(","))
+        found.append((Figure(value, Decimal(0)), at, end))
     return found
+
+
+def figures(text: str) -> list[Figure]:
+    return [figure for figure, _, _ in _figure_matches(text)]
 
 
 def _month(name: str) -> int:
@@ -569,7 +585,7 @@ def _dates(text: str) -> tuple[set[date], str]:
             found.add(date(y, m, d))
         except ValueError:
             return match.group(0)  # not a date after all: left for the figure check
-        return " "
+        return _blank(match)
 
     text = _DATE_ISO.sub(lambda m: take(m, int(m[1]), int(m[2]), int(m[3])), text)
     text = _DATE_DMY.sub(lambda m: take(m, int(m[3]), _month(m[2]), int(m[1])), text)
@@ -591,7 +607,7 @@ def _references(text: str) -> tuple[set[str], str]:
         if not any(ch.isdigit() for ch in match.group(0)):
             return match.group(0)
         found.add(match.group(0).lower())
-        return " "
+        return _blank(match)
 
     return found, _CODE.sub(take, _REFERENCE.sub(take, text))
 
@@ -622,12 +638,77 @@ def _cited(sources: Sources, cites: list[str]) -> _Cited:
         values += [f.value for f in figures(rest)]
     claims = sum(1 for c in cites if sources.items[c].kind == "claim")
     counts = {Decimal(claims)} if claims else set()
-    names = {
-        " ".join(m[0].lower().split())
-        for c in cites
-        for m in _NAMED.finditer(sources.items[c].label)
-    }
+    names = _names(sources.items[c].label for c in cites)
     return _Cited(dates, references, names, values, counts)
+
+
+def _names(labels: Iterable[str]) -> set[str]:
+    """The records named by number in the labels of the sources a sentence cites."""
+    return {" ".join(m[0].lower().split()) for label in labels for m in _NAMED.finditer(label)}
+
+
+@dataclass
+class _Reading:
+    """A sentence as the check reads it. `rest` is the sentence with every date, month,
+    the fixed period, reference and record named by number blanked out, at the same
+    length, so what is left are its numbers, each where it stands in the sentence."""
+
+    dates: set[date]
+    months: list[re.Match[str]]
+    references: set[str]
+    rest: str
+
+
+def _read(text: str, names: set[str]) -> _Reading:
+    rest = _IDS.sub(_blank, text)
+    written, rest = _dates(rest)
+    months = list(_MONTH_YEAR.finditer(rest))
+    rest = _MONTH_YEAR.sub(_blank, rest)
+    rest = _PERIOD.sub(_blank, rest)
+    references, rest = _references(rest)
+    rest = _NAMED.sub(
+        lambda m: _blank(m) if " ".join(m[0].lower().split()) in names else m[0], rest
+    )
+    return _Reading(written, months, references, rest)
+
+
+def numbers(text: str, labels: Iterable[str]) -> list[dict[str, int]]:
+    """Where each number the check reads stands in a kept sentence as shown (K10, K11):
+    its figures in digits and its numbers in words, each as the start and end of its
+    characters in `text`. `labels` are the labels of the sources it cites, which say
+    which records it names by number. Dates, months, the fixed period, references and
+    named records are not numbers to the check, so are not here. Every number in a kept
+    sentence passed the check; a sentence with one that did not was dropped."""
+    rest = _read(text, _names(labels)).rest
+    found = [(start, end) for _, start, end in _figure_matches(rest)]
+    found += [m.span(1) for m in _WORD.finditer(rest)]
+    return [{"start": start, "end": end} for start, end in sorted(found)]
+
+
+def with_numbers(sections: dict[str, Any]) -> dict[str, Any]:
+    """A summary's sections with the numbers of every sentence: as kept, or worked out
+    on reading for a summary kept before they were held (K11). A copy; the stored
+    sections are left as they are."""
+    sources = sections.get("sources") or {}
+
+    def marked(sentences: Any) -> list[dict[str, Any]]:
+        out = []
+        for sentence in sentences or []:
+            if "numbers" not in sentence:
+                labels = [sources[c]["label"] for c in sentence.get("cites") or [] if c in sources]
+                sentence = {**sentence, "numbers": numbers(str(sentence.get("text") or ""), labels)}
+            out.append(sentence)
+        return out
+
+    return {
+        **sections,
+        "opening": marked(sections.get("opening")),
+        "lines": [
+            {**line, **{s: marked(line.get(s)) for s in SECTIONS}}
+            for line in sections.get("lines") or []
+        ],
+        "missing": marked(sections.get("missing")),
+    }
 
 
 def why_dropped(sentence: dict[str, Any], sources: Sources) -> str | None:
@@ -645,22 +726,16 @@ def why_dropped(sentence: dict[str, Any], sources: Sources) -> str | None:
     if unresolved:
         return f"cites {', '.join(unresolved)}, which is not a source"
     cited = _cited(sources, cites)
-    rest = _IDS.sub(" ", text)
-    written, rest = _dates(rest)
-    for day_ in sorted(written - cited.dates):
+    reading = _read(text, cited.names)
+    for day_ in sorted(reading.dates - cited.dates):
         return f"the date {day_.isoformat()} is not in a cited source"
-    for match in _MONTH_YEAR.finditer(rest):
+    for match in reading.months:
         month = _month(match[1])
         if not any(d.month == month and d.year == int(match[2]) for d in cited.dates):
             return f"the month {match[0]} is not in a cited source"
-    rest = _MONTH_YEAR.sub(" ", rest)
-    rest = _PERIOD.sub(" ", rest)
-    references, rest = _references(rest)
-    for reference in sorted(references - cited.references):
+    for reference in sorted(reading.references - cited.references):
         return f"the reference {reference.upper()} is not in a cited source"
-    rest = _NAMED.sub(
-        lambda m: " " if " ".join(m[0].lower().split()) in cited.names else m[0], rest
-    )
+    rest = reading.rest
     years = {Decimal(d.year) for d in cited.dates}
     for figure in figures(rest):
         if figure.value in cited.values or figure.value in years or figure.value in cited.counts:
@@ -700,7 +775,10 @@ def check(data: dict[str, Any], submission: Submission, sources: Sources) -> Che
                 continue
             cites = list(dict.fromkeys(str(c).strip().strip("[]") for c in sentence["cites"]))
             cited.update(cites)
-            result.append({"text": clean_text(str(sentence["text"])), "cites": cites})
+            shown = clean_text(str(sentence["text"]))
+            labels = [sources.items[c].label for c in cites]
+            # Where each number stands in the sentence as shown, for the screen (K10, K11).
+            result.append({"text": shown, "cites": cites, "numbers": numbers(shown, labels)})
             kept += 1
         return result
 
