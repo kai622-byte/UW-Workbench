@@ -195,6 +195,9 @@ class GradeCard(BaseModel):
     at_highest_premises: list[int]
     # The insured value at each grade, highest first, then the premises not graded.
     by_grade: list[GradeValue] = []
+    # From the public sources: the premises whose very low is the Index saying the hazard
+    # does not occur there ("does not apply here", depth contract 16, H8).
+    does_not_apply_premises: list[int] = []
 
 
 class HighPeril(BaseModel):
@@ -203,6 +206,28 @@ class HighPeril(BaseModel):
     subject: GradeSubject
     highest: Grade
     premises: int  # premises graded high or very high for it
+
+
+class HazardFinding(BaseModel):
+    """A flood zone, elevation or seismic finding of a premises, worded by code (H10)."""
+
+    id: uuid.UUID
+    kind: str  # flood_zone, elevation, seismic_design
+    summary: str
+    source: str | None
+    hidden: bool
+    # Hidden by a person, with their reason (the outside findings' hide route).
+    hidden_reason: str | None = None
+    hidden_by: str | None = None
+
+
+class FailedTry(BaseModel):
+    """The last try at the public sources, when it failed (H11): when, which services,
+    and for which premises."""
+
+    at: datetime
+    services: list[str]
+    premises: list[int]
 
 
 class PremisesGrades(BaseModel):
@@ -214,6 +239,18 @@ class PremisesGrades(BaseModel):
     address_changed: bool
     # Why the source gave no grade for it ("address incomplete"), if it said.
     not_graded_reason: str | None = None
+    # From the public sources only (depth contract 16): the address the geocoder matched,
+    # the census tract graded, each hazard the Index gave no grade for with its words,
+    # the hazards it says do not occur there, the findings, and the findings services
+    # that did not answer.
+    matched_address: str | None = None
+    tract: str | None = None
+    # On a tract boundary: every tract at the point (each hazard's higher grade is read).
+    tracts_here: list[str] = []
+    unknown: dict[GradeSubject, str] = {}
+    does_not_apply: list[GradeSubject] = []
+    findings: list[HazardFinding] = []
+    findings_failed: list[str] = []
 
 
 class GradedPremises(BaseModel):
@@ -253,6 +290,14 @@ class GradesOut(BaseModel):
     status: OutsideStatus | None = None
     requested_by: str | None = None
     fetches: int = 0
+    # From the public sources (depth contract 16), not the stand-in.
+    public: bool = False
+    # The stand-in answered because no address was found (H4).
+    note: str | None = None
+    # A request to the public sources is being answered (H12).
+    working: bool = False
+    # The last try failed; what is shown is the answer before it (H11).
+    last_failed: FailedTry | None = None
     cards: list[GradeCard] = []
     high_perils: list[HighPeril] = []
     by_premises: list[PremisesGrades] = []

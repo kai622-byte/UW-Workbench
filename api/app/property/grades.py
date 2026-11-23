@@ -10,28 +10,60 @@ fetch: `request` runs the submission's rules again itself (one call to triage's
 re-score), and flags a completed decision that read a grade which has since changed.
 A premises whose address is entered or corrected after a fetch is graded again
 (`on_facts`). A premises a person removed is not graded and counts in no figure.
+
+From the public sources (depth contract section 16, `m5k-hazards`): with
+`LIVE_HAZARD_GRADES` on, a person's fetch is background work (H12). `ask` logs the
+request and the endpoint commits before it schedules `fetch_in_new_session`, which reads
+the addresses, lets go of its session while the services are asked, then stores the
+answer in a new one and runs the same steps as a fetch from the stand-in. The topic
+shows `Working` until the answer is stored, and reads the last answer that returned:
+a failed try is stored and named, never read as grades (H11).
 """
 
 from __future__ import annotations
 
+import logging
 import uuid
 from collections import Counter
-from typing import TYPE_CHECKING
+from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING, Annotated, Any
 
+from fastapi import BackgroundTasks, Depends
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import activity
-from app.enums import ActorType, Grade, GradeKind, GradeSubject, OutsideSource, Stage
-from app.models import DecisionBasis, Location, LocationGrade, OutsideDataResult, Submission, User
-from app.outside import sources
+from app.background import after_response
+from app.db import get_sessionmaker
+from app.enums import (
+    ActorType,
+    Grade,
+    GradeKind,
+    GradeSubject,
+    OutsideSource,
+    OutsideStatus,
+    Stage,
+)
+from app.models import (
+    ActivityEvent,
+    DecisionBasis,
+    Location,
+    LocationGrade,
+    OutsideDataResult,
+    OutsideFinding,
+    Submission,
+    User,
+)
+from app.outside import location_grades, public_hazards, sources
 from app.outside.location_grades import ADDRESS_PARTS, CRIMES, GRADES, HAZARDS, kind_of
 from app.property.schemas import (
+    FailedTry,
     GradeCard,
     GradedPremises,
     GradeRule,
     GradesOut,
     GradeValue,
+    HazardFinding,
     HighPeril,
     PremisesGrades,
 )
@@ -49,6 +81,12 @@ if TYPE_CHECKING:
 
 SOURCE = OutsideSource.LOCATION_GRADES
 ACTOR = "Hazard and crime grades"
+ASKED = "outside_data.asked"  # a person asked the public sources (H12)
+# How long an unanswered request shows `Working`. Past it, the fetch is taken to have
+# stopped (a restart), and the person may ask again.
+WORKING_FOR = timedelta(minutes=10)
+
+log = logging.getLogger(__name__)
 
 
 class Refused(ValueError):
@@ -56,16 +94,46 @@ class Refused(ValueError):
 
 
 def request(db: Session, submission: Submission, user: User | None) -> OutsideDataResult:
-    """Ask the grades source about every premises on the submission and store its answer."""
+    """Ask the stand-in about every premises on the submission and store its answer, at
+    once. The seed, a corrected address and a person with the public sources off."""
     found = sources().get(SOURCE)
     if found is None:
         raise Refused("The hazard and crime grades source is not connected")
+    _check(submission)
+    result = found.fetch(db, submission, user)
+    _fetched(db, submission, user, result)
+    return result
+
+
+def _check(submission: Submission) -> None:
     if not gradable(submission):
         raise Refused("The submission has neither a property nor a general liability line")
     if not present_locations(submission):
         raise Refused("The submission has no premises to grade")
-    result = found.fetch(db, submission, user)
-    graded = sum(1 for e in (result.payload or {}).get("locations", []) if e.get("grades"))
+
+
+def _fetched(
+    db: Session, submission: Submission, user: User | None, result: OutsideDataResult
+) -> None:
+    """What follows a stored fetch, from whichever connector: the log, the decisions that
+    read a grade it changed, and the rules run again. A failed try changes no grade."""
+    payload = result.payload or {}
+    graded = sum(1 for e in payload.get("locations", []) if e.get("grades"))
+    if result.status == OutsideStatus.FAILED:
+        words = "Asking the public sources for hazard grades failed: " + "; ".join(
+            public_hazards.SERVICES.get(f["service"], f["service"])
+            + (f" for premises {f['premises']}" if f.get("premises") else "")
+            + f", {f['reason']}"
+            for f in payload.get("failed", [])
+        )
+    else:
+        words = (
+            f"Fetched hazard and crime grades from {result.connector}"
+            f" ({'synthetic' if result.synthetic else 'public sources'})"
+            f" for {graded} premises"
+        )
+        if payload.get("note"):
+            words += f". {payload['note']}"
     activity.record(
         db,
         organisation_id=submission.organisation_id,
@@ -73,17 +141,20 @@ def request(db: Session, submission: Submission, user: User | None) -> OutsideDa
         subject_type="outside_data_result",
         subject_id=result.id,
         submission_id=submission.id,
-        summary=(
-            f"Fetched hazard and crime grades from {found.name}"
-            f" ({'synthetic' if found.synthetic else 'live'})"
-            f" for {graded} premises"
-        ),
+        summary=words,
         user=user,
         actor_type=None if user else ActorType.SYSTEM,
         actor_label=None if user else ACTOR,
-        details={"source": str(SOURCE), "status": str(result.status), "premises": graded},
+        details={
+            "source": str(SOURCE),
+            "connector": result.connector,
+            "status": str(result.status),
+            "premises": graded,
+        },
     )
     db.flush()
+    if result.status == OutsideStatus.FAILED:
+        return
     _flag_changed(db, submission, _graded(db, result))
     from app.risk import summary  # the risk lane's; imported late, it imports widely
     from app.triage import run  # triage's re-score; imported late, triage imports widely
@@ -92,7 +163,155 @@ def request(db: Session, submission: Submission, user: User | None) -> OutsideDa
     # No fact changed, so the summary's listener does not run: a score or rule result it
     # cites may have.
     summary.mark_if_changed(db, submission)
+
+
+# -- from the public sources, in the background (H12) -----------------------------------------
+
+
+def ask(db: Session, submission: Submission, user: User) -> ActivityEvent | None:
+    """Log a person's request to the public sources, for the endpoint to commit and then
+    schedule. None when one is already being answered: asking again does not start a
+    second (it is safe to ask again)."""
+    if sources().get(SOURCE) is None:
+        raise Refused("The hazard and crime grades source is not connected")
+    _check(submission)
+    # One request at a time per submission: a second waits here, then sees the first.
+    _lock(db, submission.id)
+    if working(db, submission) is not None:
+        return None
+    asked = present_locations(submission)
+    return activity.record(
+        db,
+        organisation_id=submission.organisation_id,
+        action=ASKED,
+        subject_type="submission",
+        subject_id=submission.id,
+        submission_id=submission.id,
+        summary=(f"Asked the public sources for the hazard grades of {len(asked)} premises"),
+        user=user,
+        details={"source": str(SOURCE), "connector": public_hazards.NAME},
+    )
+
+
+def _lock(db: Session, submission_id: uuid.UUID) -> None:
+    db.execute(select(Submission.id).where(Submission.id == submission_id).with_for_update())
+
+
+def working(db: Session, submission: Submission) -> ActivityEvent | None:
+    """The request to the public sources still being answered, if any."""
+    event = db.scalar(
+        select(ActivityEvent)
+        .where(
+            ActivityEvent.organisation_id == submission.organisation_id,
+            ActivityEvent.submission_id == submission.id,
+            ActivityEvent.action == ASKED,
+        )
+        .order_by(ActivityEvent.occurred_at.desc(), ActivityEvent.id.desc())
+        .limit(1)
+    )
+    if event is None or event.occurred_at < datetime.now(UTC) - WORKING_FOR:
+        return None
+    answered = db.scalar(
+        select(OutsideDataResult.id)
+        .where(
+            OutsideDataResult.organisation_id == submission.organisation_id,
+            OutsideDataResult.submission_id == submission.id,
+            OutsideDataResult.source == SOURCE,
+            OutsideDataResult.payload["asked"].astext == str(event.id),
+        )
+        .limit(1)
+    )
+    return None if answered is not None else event
+
+
+def store(
+    db: Session,
+    submission: Submission,
+    user: User | None,
+    answer: dict[str, Any],
+    asked_id: uuid.UUID,
+    asked_at: datetime,
+) -> OutsideDataResult:
+    """Store what the public sources answered to one request, and what follows."""
+    result = location_grades.store_public(db, submission, user, answer, asked_at)
+    result.payload = {**(result.payload or {}), "asked": str(asked_id)}
+    db.flush()
+    _fetched(db, submission, user, result)
     return result
+
+
+def _asked_failed(reason: str) -> dict[str, Any]:
+    """The answer when asking stopped before the services could answer."""
+    return {
+        "connector": public_hazards.NAME,
+        "connector_version": public_hazards.VERSION,
+        "locations": [],
+        "failed": [{"premises": None, "service": "public_sources", "reason": reason}],
+    }
+
+
+def fetch_in_new_session(
+    submission_id: uuid.UUID,
+    user_id: uuid.UUID,
+    asked_id: uuid.UUID,
+    transport: public_hazards.Transport = None,
+) -> None:
+    """Ask the public sources and store the answer. No session is held while a service
+    is awaited (the capacity rule of 22 November 2026). Whatever goes wrong, the request
+    is settled: stored as a failed try, named, so the topic never waits on it."""
+    asked_at = datetime.now(UTC)
+    try:
+        with get_sessionmaker()() as db:
+            submission = db.get(Submission, submission_id)
+            if submission is None:
+                return
+            premises = location_grades.premises_to_ask(submission)
+        answer = public_hazards.ask(premises, transport)
+    except Exception as exc:
+        log.exception("asking the public hazard sources for %s failed", submission_id)
+        answer = _asked_failed(f"stopped unexpectedly ({type(exc).__name__})")
+    try:
+        _store_in_new_session(submission_id, user_id, answer, asked_id, asked_at)
+    except Exception as exc:
+        log.exception("storing the public hazard grades for %s failed", submission_id)
+        try:
+            failed = _asked_failed(f"could not be stored ({type(exc).__name__})")
+            _store_in_new_session(submission_id, user_id, failed, asked_id, asked_at)
+        except Exception:
+            log.exception("storing the failed try for %s failed too", submission_id)
+
+
+def _store_in_new_session(
+    submission_id: uuid.UUID,
+    user_id: uuid.UUID,
+    answer: dict[str, Any],
+    asked_id: uuid.UUID,
+    asked_at: datetime,
+) -> None:
+    with get_sessionmaker()() as db:
+        # Attention items and the rules are written here: wait for any change to the
+        # submission in flight, then read it as it now stands.
+        _lock(db, submission_id)
+        submission = db.get_one(Submission, submission_id, populate_existing=True)
+        store(db, submission, db.get(User, user_id), answer, asked_id, asked_at)
+        db.commit()
+
+
+class Scheduler:
+    """Runs a fetch from the public sources after the response. Tests replace it."""
+
+    def __init__(self, background: BackgroundTasks) -> None:
+        self._background = background
+
+    def fetch(self, submission_id: uuid.UUID, user_id: uuid.UUID, asked_id: uuid.UUID) -> None:
+        after_response(self._background, fetch_in_new_session, submission_id, user_id, asked_id)
+
+
+def get_scheduler(background: BackgroundTasks) -> Scheduler:
+    return Scheduler(background)
+
+
+GradesScheduler = Annotated[Scheduler, Depends(get_scheduler)]
 
 
 # -- what changed between fetches ------------------------------------------------------------
@@ -229,6 +448,11 @@ def on_facts(db: Session, submission: Submission, changes: list[FactChange]) -> 
     result = latest(db, submission)
     if result is None or not present_locations(submission):
         return  # never fetched: a person asks for them
+    if location_grades.live() and result.connector == public_hazards.NAME:
+        # The public sources are asked only in the background, never inside a change of
+        # value: the topic says the address changed, and a person refreshes. Grades the
+        # stand-in gave are graded again at once, as with the setting off.
+        return
     asked = {int(e["number"]): e for e in (result.payload or {}).get("locations", [])}
     if not any(
         loc.number not in asked or _moved(loc, asked[loc.number])
@@ -242,7 +466,27 @@ def on_facts(db: Session, submission: Submission, changes: list[FactChange]) -> 
 
 
 def latest(db: Session, submission: Submission) -> OutsideDataResult | None:
+    """The last answer that returned: a failed try holds no grade (H11), so the grades,
+    the rules and every figure keep reading the answer before it."""
     found: OutsideDataResult | None = db.scalar(
+        select(OutsideDataResult)
+        .where(
+            OutsideDataResult.organisation_id == submission.organisation_id,
+            OutsideDataResult.submission_id == submission.id,
+            OutsideDataResult.source == SOURCE,
+            OutsideDataResult.status != OutsideStatus.FAILED,
+        )
+        .order_by(OutsideDataResult.requested_at.desc(), OutsideDataResult.id.desc())
+        .limit(1)
+    )
+    return found
+
+
+def _last_failed(
+    db: Session, submission: Submission, shown: OutsideDataResult | None
+) -> FailedTry | None:
+    """The last try, when it failed after the answer shown."""
+    last: OutsideDataResult | None = db.scalar(
         select(OutsideDataResult)
         .where(
             OutsideDataResult.organisation_id == submission.organisation_id,
@@ -252,32 +496,85 @@ def latest(db: Session, submission: Submission) -> OutsideDataResult | None:
         .order_by(OutsideDataResult.requested_at.desc(), OutsideDataResult.id.desc())
         .limit(1)
     )
-    return found
+    if last is None or last.status != OutsideStatus.FAILED or (shown and last.id == shown.id):
+        return None
+    failed = (last.payload or {}).get("failed", [])
+    return FailedTry(
+        at=last.requested_at,
+        services=sorted(
+            {
+                public_hazards.SERVICES.get(str(f.get("service")), str(f.get("service")))
+                for f in failed
+            }
+        ),
+        premises=sorted({int(f["premises"]) for f in failed if f.get("premises")}),
+    )
+
+
+def _findings(db: Session, result: OutsideDataResult) -> dict[int, list[HazardFinding]]:
+    """The flood zone, elevation and seismic findings of an answer, by premises (H10)."""
+    out: dict[int, list[HazardFinding]] = {}
+    order = {kind: i for i, kind in enumerate(public_hazards.FINDING_KINDS)}
+    rows = db.scalars(
+        select(OutsideFinding).where(
+            OutsideFinding.organisation_id == result.organisation_id,
+            OutsideFinding.result_id == result.id,
+        )
+    ).all()
+    hiders = {f.hidden_by_user_id for f in rows if f.hidden_by_user_id}
+    names = {
+        u.id: u.name
+        for u in db.scalars(
+            select(User).where(User.organisation_id == result.organisation_id, User.id.in_(hiders))
+        )
+    }
+    for f in rows:
+        number = (f.details or {}).get("premises")
+        if number is None:
+            continue
+        out.setdefault(int(number), []).append(
+            HazardFinding(
+                id=f.id,
+                kind=f.kind,
+                summary=f.summary,
+                source=f.source_reference,
+                hidden=f.hidden,
+                hidden_reason=f.hidden_reason,
+                hidden_by=names.get(f.hidden_by_user_id) if f.hidden_by_user_id else None,
+            )
+        )
+    for found in out.values():
+        found.sort(key=lambda x: order.get(x.kind, len(order)))
+    return out
 
 
 def _fetches(db: Session, submission: Submission) -> int:
+    """The answers that returned; a failed try is named on its own (`last_failed`)."""
     return len(
         db.scalars(
             select(OutsideDataResult.id).where(
                 OutsideDataResult.organisation_id == submission.organisation_id,
                 OutsideDataResult.submission_id == submission.id,
                 OutsideDataResult.source == SOURCE,
+                OutsideDataResult.status != OutsideStatus.FAILED,
             )
         ).all()
     )
 
 
 def grades(db: Session, submission: Submission) -> GradesOut:
-    source = sources()[SOURCE]
+    source = location_grades.answering()
     locations = present_locations(submission)
+    result = latest(db, submission)
     base = GradesOut(
         has_property=has_property(submission),
         gradable=gradable(submission),
         source_name=source.name,
         synthetic=source.synthetic,
         premises=len(locations),
+        working=working(db, submission) is not None,
+        last_failed=_last_failed(db, submission, result),
     )
-    result = latest(db, submission)
     if result is None:
         # No grade fetched: a rule on a grade could not be evaluated on any premises.
         return base.model_copy(update={"rules": rules_on_grades(db, submission, {})})
@@ -291,6 +588,8 @@ def grades(db: Session, submission: Submission) -> GradesOut:
     for g in rows:
         by_location.setdefault(g.location_id, {})[str(g.subject)] = g.grade
     asked = {int(entry["number"]): entry for entry in (result.payload or {}).get("locations", [])}
+    public = result.connector == public_hazards.NAME
+    findings = _findings(db, result) if public else {}
     cards = []
     for subject in (*HAZARDS, *CRIMES):
         found = [
@@ -314,6 +613,12 @@ def grades(db: Session, submission: Submission) -> GradesOut:
                     if highest and by_location.get(loc.id, {}).get(subject) == highest
                 ],
                 by_grade=value_by_grade(locations, by_location, subject),
+                does_not_apply_premises=[
+                    loc.number
+                    for loc in locations
+                    if subject in by_location.get(loc.id, {})
+                    and str(subject) in asked.get(loc.number, {}).get("does_not_apply", [])
+                ],
             )
         )
     high = GRADES.index(Grade.HIGH)
@@ -341,6 +646,9 @@ def grades(db: Session, submission: Submission) -> GradesOut:
     return base.model_copy(
         update={
             "synthetic": result.synthetic,
+            "source_name": result.connector,
+            "public": public,
+            "note": (result.payload or {}).get("note"),
             "fetched_at": result.requested_at,
             "status": result.status,
             "requested_by": requester,
@@ -360,11 +668,36 @@ def grades(db: Session, submission: Submission) -> GradesOut:
                         if loc.number in asked and asked[loc.number].get("not_graded")
                         else None
                     ),
+                    **(_public_premises(asked.get(loc.number, {}), findings) if public else {}),
                 )
                 for loc in locations
             ],
         }
     )
+
+
+def _public_premises(
+    entry: dict[str, Any], findings: dict[int, list[HazardFinding]]
+) -> dict[str, Any]:
+    """What the public sources said of one premises beyond its grades."""
+    if not entry:
+        return {}
+    matched = entry.get("matched") or {}
+    tract = entry.get("tract") or {}
+    return {
+        "matched_address": matched.get("address"),
+        "tract": tract.get("tract"),
+        "tracts_here": [str(t.get("tract")) for t in entry.get("tracts_here", [])],
+        "unknown": {
+            GradeSubject(subject): words for subject, words in entry.get("unknown", {}).items()
+        },
+        "does_not_apply": [GradeSubject(s) for s in entry.get("does_not_apply", [])],
+        "findings": findings.get(int(entry["number"]), []),
+        "findings_failed": [
+            public_hazards.SERVICES.get(f["service"], f["service"])
+            for f in entry.get("findings_failed", [])
+        ],
+    }
 
 
 _RULE_SETS = {"appetite_rules": "Appetite rules", "playbook_rules": "Playbook"}

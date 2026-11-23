@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app import activity, decisions, llm
@@ -106,7 +106,21 @@ def documents(db: Session, submission: Submission) -> list[Document]:
 
 
 def findings(db: Session, submission: Submission) -> list[OutsideFinding]:
-    """The submission's outside findings a person has not hidden."""
+    """The submission's outside findings a person has not hidden. Of the hazard grades'
+    findings (flood zone, elevation, seismic values; depth contract 16), only the last
+    answer that returned is read: an earlier fetch's are for addresses or premises that
+    may since have changed, and would be read twice (the owner, 23 November 2026)."""
+    from app.property.grades import latest  # the property lane's; imported late
+
+    grades = latest(db, submission)
+    hazards = (
+        OutsideDataResult.source != OutsideSource.LOCATION_GRADES
+        if grades is None
+        else or_(
+            OutsideDataResult.source != OutsideSource.LOCATION_GRADES,
+            OutsideDataResult.id == grades.id,
+        )
+    )
     return list(
         db.scalars(
             select(OutsideFinding)
@@ -116,6 +130,7 @@ def findings(db: Session, submission: Submission) -> list[OutsideFinding]:
                 OutsideDataResult.submission_id == submission.id,
                 OutsideFinding.hidden.is_(False),
                 OutsideDataResult.source != OutsideSource.SANCTIONS,  # m5a: for clearance only
+                hazards,
             )
             .order_by(OutsideFinding.id)
         )

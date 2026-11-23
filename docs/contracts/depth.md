@@ -445,6 +445,10 @@ Each route has its rows in `api/tests/access/`.
 2. The rating read is the expected annual loss rating, not the risk rating (H7).
 3. "Not Applicable" is very low, shown as "does not apply here" (H8). The lane first checks FEMA's own description of "No Rating", "Insufficient Data" and "Not Applicable" and says in its report if any of the three means something other than what this section takes it to mean; it changes nothing for it.
 4. When no premises of a submission is found, the stand-in answers, labelled synthetic (H4).
+5. On a boundary (23 November 2026, from the lane's review): where FEMA's flood layer gives more than one zone at a point, the more severe is read and every zone is named in the finding; where a point lies on a census tract boundary, each hazard's higher grade of the tracts is read, unknown if any tract gives none, and the screen says the premises is on a boundary (H5, H10).
+6. The findings (23 November 2026, from the lane's review): the playbook reading takes only the last answer's flood zone, elevation and seismic findings, never an earlier fetch's; a person may hide one, with a reason, on the grades topic, and show it again (H10).
+
+**Found by the lane, for the owner** (23 November 2026). FEMA's technical documentation (December 2025, table 2) says "No Rating" is the risk rating's word for "Expected Annual Loss is zero", not missing data; and the expected annual loss rating H7 reads says "No Expected Annual Losses" there, which H8 does not list. Both are read as unknown, as H8 has "No Rating"; whether they should be very low is the owner's to decide.
 
 ## 17. Amendment: the underwriter agents (the owner, 23 November 2026)
 

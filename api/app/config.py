@@ -110,6 +110,7 @@ class Settings(BaseSettings):
     allow_set_date: bool = False
     # Run the scheduled work (`app.tick`) from a job; off by default, like the mailbox job.
     tick_on_schedule: bool = False
+    live_hazard_grades: bool = False  # depth contract 16, H2: ask the public hazard services
 
     cors_origins: list[str] = ["http://localhost:5173"]
 

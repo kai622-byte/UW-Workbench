@@ -40,6 +40,7 @@ os.environ.update(FOUNDRY_OPENAI_BASE_URL="", FOUNDRY_ANTHROPIC_BASE_URL="")
 os.environ["MODEL_MODE"] = "live"
 os.environ["INTAKE_RESUME_ON_START"] = "false"
 os.environ["SAMPLE_INBOX_ON_FIRST_START"] = "false"
+os.environ["LIVE_HAZARD_GRADES"] = "false"  # no test asks a public service (depth contract 16)
 os.environ["EXTRACTION_PROVIDER_SUBMISSION_DOCUMENTS"] = "builtin"
 os.environ["EXTRACTION_PROVIDER_LOSS_RUNS"] = "builtin"
 
@@ -77,6 +78,27 @@ def _no_listeners() -> Iterator[None]:
 
     with listeners.off():
         yield
+
+
+@pytest.fixture(autouse=True)
+def _no_public_service() -> Iterator[None]:
+    """No test asks a public hazard service (depth contract 16, H14): a request that is
+    not given a recorded answer reaches this transport, and the test fails."""
+    import httpx
+    from app.outside import public_hazards
+
+    reached: list[str] = []
+
+    class Refuse(httpx.BaseTransport):
+        def handle_request(self, request: httpx.Request) -> httpx.Response:
+            reached.append(str(request.url.host))
+            raise httpx.ConnectError("no test asks a public service", request=request)
+
+    kept = public_hazards.TRANSPORT
+    public_hazards.TRANSPORT = Refuse()
+    yield
+    public_hazards.TRANSPORT = kept
+    assert not reached, f"a test asked a public hazard service: {sorted(set(reached))}"
 
 
 @pytest.fixture(scope="session")

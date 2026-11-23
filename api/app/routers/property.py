@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.auth.deps import DbSession, require
 from app.auth.permissions import Permission
 from app.models import User
+from app.outside import location_grades
 from app.property import grades as property_grades
 from app.property.premises import PAGE_SIZE, Filters, PremisesSort
 from app.property.premises import premises as premises_list
@@ -87,12 +88,26 @@ def grades(db: DbSession, user: Reader, submission_id: uuid.UUID) -> GradesOut:
 
 
 @router.post(f"{PROPERTY}/grades")
-def request_grades(db: DbSession, user: Requester, submission_id: uuid.UUID) -> GradesOut:
-    """Fetch the hazard and crime grades for every premises, or fetch them again."""
+def request_grades(
+    db: DbSession,
+    user: Requester,
+    submission_id: uuid.UUID,
+    scheduler: property_grades.GradesScheduler,
+) -> GradesOut:
+    """Fetch the hazard and crime grades for every premises, or fetch them again. The
+    stand-in answers at once; the public sources (depth contract 16) answer in the
+    background, and the topic shows `Working` until they have."""
     submission = get_submission_or_404(db, user, submission_id)
     check_allowed(submission, user, actions.REQUEST_LOCATION_GRADES)
     try:
-        property_grades.request(db, submission, user)
+        if location_grades.live():
+            asked = property_grades.ask(db, submission, user)
+            if asked is not None:
+                # Committed before it is scheduled: the work runs in a session of its own.
+                db.commit()
+                scheduler.fetch(submission.id, user.id, asked.id)
+        else:
+            property_grades.request(db, submission, user)
     except property_grades.Refused as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
     db.flush()

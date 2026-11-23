@@ -10,6 +10,11 @@ random state. Every result it stores is marked synthetic and shown that way.
 
 A real source replaces `_grade_location` and keeps the rest: the answer as received is
 stored unchanged in `payload`, and each grade becomes a `location_grade` row.
+
+Who answers (depth contract section 16, lane `m5k-hazards`): with `LIVE_HAZARD_GRADES` off,
+the stand-in, as above. With it on, the public services (`app.outside.public_hazards`),
+asked in the background; `store_public` stores what they answered. If no premises was
+found, the stand-in answers instead, labelled synthetic, with a line saying so (H4).
 """
 
 from __future__ import annotations
@@ -20,8 +25,17 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.enums import Grade, GradeKind, GradeSubject, OutsideSource, OutsideStatus
-from app.models import Location, LocationGrade, OutsideDataResult, Submission, User
+from app.models import (
+    Location,
+    LocationGrade,
+    OutsideDataResult,
+    OutsideFinding,
+    Submission,
+    User,
+)
+from app.outside import public_hazards
 
 GRADES: tuple[Grade, ...] = (
     Grade.VERY_LOW,
@@ -211,3 +225,147 @@ class LocationGrades:
 
 
 SOURCE = LocationGrades()
+
+
+# -- who answers (depth contract 16) -----------------------------------------------------------
+
+
+class PublicHazards:
+    """The public services as a connector: its name, version and that it is not
+    synthetic. It does not fetch with a session (H12): `public_hazards.ask` asks, with
+    none held, and `store_public` stores the answer."""
+
+    key: OutsideSource = OutsideSource.LOCATION_GRADES
+    name = public_hazards.NAME
+    version = public_hazards.VERSION
+    synthetic = False
+
+
+PUBLIC = PublicHazards()
+NO_ADDRESS_FOUND = (
+    "No premises was found by the public sources (no complete address the Census"
+    " Bureau's geocoder matched to one place): the stand-in answered"
+)
+
+
+def live() -> bool:
+    """Whether the public services answer (H2). Off by default; the test suite forces it
+    off, and the seed fetches through the stand-in whatever it says."""
+    return get_settings().live_hazard_grades
+
+
+def answering() -> LocationGrades | PublicHazards:
+    """The connector a fetch now would ask first."""
+    return PUBLIC if live() else SOURCE
+
+
+def premises_to_ask(submission: Submission) -> list[public_hazards.Premises]:
+    """The premises a person has not removed, as the services are asked about them."""
+    return [
+        public_hazards.Premises(
+            number=loc.number,
+            street=loc.street or "",
+            city=loc.city or "",
+            state=loc.state or "",
+            postal_code=loc.postal_code or "",
+        )
+        for loc in sorted(
+            (loc for loc in submission.locations if loc.removed_at is None),
+            key=lambda loc: loc.number,
+        )
+    ]
+
+
+PREMISES_CHANGED = "the premises changed while the public sources were asked; refresh to ask again"
+
+
+def _changed_while_asked(submission: Submission, entries: list[dict[str, Any]]) -> bool:
+    """Whether a premises was added, removed or given another address after the request
+    read them: the answer is for the premises as they were."""
+    asked = {
+        int(e["number"]): tuple(str(e.get(part) or "") for part in ADDRESS_PARTS) for e in entries
+    }
+    now = {
+        p.number: (p.street, p.city, p.state, p.postal_code) for p in premises_to_ask(submission)
+    }
+    return asked != now
+
+
+def store_public(
+    db: Session,
+    submission: Submission,
+    user: User | None,
+    answer: dict[str, Any],
+    asked_at: datetime,
+) -> OutsideDataResult:
+    """Store what the public services answered (H3, H4, H10, H11).
+
+    - The geocoder or the Index failed for any premises: `failed`, with no grades and no
+      findings; the stand-in does not fill in.
+    - At least one premises found: the public services' answer, not synthetic, with a
+      grade for each hazard the Index rated and a finding for each service that answered.
+    - None found: the stand-in answers, labelled synthetic, and says no address was found.
+    """
+    entries = answer.get("locations", [])
+    if not answer.get("failed") and _changed_while_asked(submission, entries):
+        # Graded as they stand now, they would carry an answer the services never gave.
+        answer = {**answer, "failed": [{"premises": None, "service": "public_sources",
+                                         "reason": PREMISES_CHANGED}]}  # fmt: skip
+    if not answer.get("failed") and not any(public_hazards.found(e) for e in entries):
+        result = SOURCE.fetch(db, submission, user)
+        result.requested_at = asked_at
+        result.payload = {
+            **(result.payload or {}),
+            "note": NO_ADDRESS_FOUND,
+            "public_sources": answer,
+        }
+        db.flush()
+        return result
+    failed = bool(answer.get("failed"))
+    result = OutsideDataResult(
+        organisation_id=submission.organisation_id,
+        submission_id=submission.id,
+        insured_id=submission.insured_id,
+        source=PUBLIC.key,
+        connector=PUBLIC.name,
+        connector_version=PUBLIC.version,
+        requested_by_user_id=user.id if user else None,
+        requested_at=asked_at,
+        status=OutsideStatus.FAILED if failed else OutsideStatus.RETURNED,
+        payload=answer,
+        synthetic=PUBLIC.synthetic,
+    )
+    db.add(result)
+    db.flush()
+    if failed:
+        return result
+    locations = {loc.number: loc for loc in submission.locations if loc.removed_at is None}
+    for entry in entries:
+        loc = locations.get(int(entry["number"]))
+        if loc is None or not public_hazards.found(entry):
+            continue
+        for subject, grade in entry.get("grades", {}).items():
+            db.add(
+                LocationGrade(
+                    organisation_id=submission.organisation_id,
+                    location_id=loc.id,
+                    result_id=result.id,
+                    kind=kind_of(GradeSubject(subject)),
+                    subject=GradeSubject(subject),
+                    grade=Grade(grade),
+                )
+            )
+        for kind, values in entry.get("findings", {}).items():
+            db.add(
+                OutsideFinding(
+                    organisation_id=submission.organisation_id,
+                    result_id=result.id,
+                    kind=kind,
+                    summary=public_hazards.finding_words(kind, values),
+                    details={"premises": loc.number, **values},
+                    source_reference=public_hazards.SOURCE_REFERENCES[kind],
+                    matched_name=str(entry["matched"]["address"])[:300],
+                )
+            )
+    db.flush()
+    return result
