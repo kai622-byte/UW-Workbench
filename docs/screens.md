@@ -32,6 +32,8 @@ The navy theme (the owner, 20 November 2026). A navy top bar with the product an
 
 The configuration owner's entry is named from that role's title. "Approvals" shows a count when something waits.
 
+The top bar also holds the person's Theme and, beside it, "File status and follow-ups" (depth contract 16): a switch for a person who may change it, for the whole organisation, and the plain words "on" or "off" for everyone else. Switching off asks once, in place: "Switch off for everyone at (the organisation)? Follow-ups prepared and not yet copied are withdrawn, and the brief stops saying where files stand." No signal colour: on and off are routine states.
+
 ## 2. Work queue
 
 ```
@@ -430,6 +432,7 @@ Where the team's files stand                                  (only for a person
 - **A follow-up** opens in place: the whole text, the files it covers, and Copy. Nothing is sent and no send button is drawn; a line under the text says the person copies it into their own mail. After copying, the row says "copied (the date)".
 - **The team's files** is the shared table component with no paging: numbers right-aligned and tabular, each row opening the work queue narrowed to that underwriter.
 - **An earlier day** shows what stood that day; a brief written before this was built says "not written that day" under the two new headings.
+- **Switched off** (depth contract 16): where the two sections would be, one line of plain words, "File status and follow-ups are switched off for (the organisation)", and for a person who may change it, "Switch it on in the top bar". The list of what is new stays. On a file the Drafts panel then shows neither line below.
 - **On a file,** the Drafts panel shows "part of a follow-up to (the contact) covering N files" with the same text and Copy, and "a follow-up to (the contact) was last copied (the date)" above the template list.
 
 ### Hazard and crime grades from public sources (depth contract 16)

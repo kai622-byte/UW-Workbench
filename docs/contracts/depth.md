@@ -567,3 +567,28 @@ Not tried: listing sites for limited networking or for one web tool; a result lo
 3. **The agent asks no outside source itself**, as proposed: the person asks, and the agent reads what is held.
 4. **The first cap on a run is $3.00** at list prices (proposed: $10.00), set again from what the trial measures if a run cannot finish under it.
 5. **The web switch** is a setting the CUO changes without a second approval, as proposed; at work it starts off.
+
+## 16. Amendment: a switch for file status and follow-ups (the owner, 23 November 2026)
+
+**Why.** The owner wants what section 15 added to be switched on and off from the workbench itself. The owner chose on 23 November 2026: the switch covers everything section 15 added and leaves the rest of the brief; it is one switch for the whole organisation, changed by whoever may change the tick's numbers; and it sits in the top bar beside Theme. On screen it is called "File status and follow-ups".
+
+| | Decision | What it means |
+|---|---|---|
+| S1 | One switch for the organisation | `tick_settings.standing_and_follow_ups`, yes or no, on until someone changes it. There is no switch for a single person |
+| S2 | Who changes it | A person who holds `config:edit`, as for the tick's numbers; logged, without approval. Every signed-in person can read whether it is on. No new permission or grant. No model and no job changes it |
+| S3 | What off stops | The tick prepares no follow-up (F7, F8), writes no standing picture for a person or a team (F2 to F6), and writes none of the items `follow_up_ready`, `follow_ups_unanswered`, `nothing_moved`, `past_due` and `effective_soon` (F9) |
+| S4 | What off leaves | The rest of the brief: a stage entered, the broker's reply, a spotted flag, clearance's items, a quote with no outcome, versions waiting for approval. A person's own drafts, the follow-up template included, are written and copied as before. The tick's numbers can still be changed. The daily lines section 15 retired (`attention`, `waiting`, `unassigned`) are **not** written while it is off: off is not the brief as it was before section 15 |
+| S5 | Switching off acts at once | In the same action, every prepared follow-up not yet copied is withdrawn, and today's brief of each person loses its standing picture and its section 15 items, keeping every other item. A copied follow-up is never changed. An earlier day's brief keeps what it said |
+| S6 | Switching on acts at once | In the same action the follow-up job and the standing job run for today. No other job runs and no model is called |
+| S7 | Counting is not paused | Days pass and copies count while it is off, a person's own follow-up included. When it is on again a thing asked may be due at once, at the step its copies give it |
+| S8 | It is enforced in the tick | The jobs read the switch. Hiding the sections on a screen while the jobs still ran would leave follow-ups prepared and steps counting unseen, and is not this switch |
+
+**Records** (amends section 4.2). `tick_settings` adds `standing_and_follow_ups` (yes or no; yes by default). One migration, the next in sequence (0030 on 23 November 2026).
+
+**Actions and routes** (amends section 3). Read the switch: every signed-in person. Change it: `config:edit`. Each has its row in `api/tests/access/`. The change is logged as `tick.switch_changed` and makes no event; no event kind is added.
+
+**The tick** (amends section 7). While the switch is off the follow-up job withdraws what is prepared and not copied and prepares nothing, the standing job writes an empty picture, and the brief leaves out the five items of S3. Every other job is unchanged.
+
+**The screens.** In the top bar, beside Theme: "File status and follow-ups", a switch for a person who may change it and the plain words "on" or "off" for everyone else. Switching off asks once, in place, naming the organisation, since it is for everyone. On and off are routine states and carry no signal colour. While it is off the Brief page says so in one line where the two sections would be, the Drafts panel shows neither of section 15's lines, and the form for the tick's numbers says which five have no effect.
+
+**The build.** Contract code on Opus, reviewed by Codex, in one pull request from `docs/lanes/standing-switch.md`: the migration and the code that reads the column together, since nothing else may write a migration.

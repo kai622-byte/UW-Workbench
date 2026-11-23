@@ -8,6 +8,8 @@ The depth pass (plan Step 5) has the same shape: `m5-contract.md` for the depth 
 
 `m5j-brief.md` is a small lane on time and the brief, not a stage's: where the files stand, and paced follow-ups (depth contract section 15, approved by the owner on 22 November 2026). Its first part is contract code with one migration, merged before the lane starts.
 
+`standing-switch.md` is contract code, not a lane: the switch for file status and follow-ups (depth contract section 16, the owner, 23 November 2026), a migration and the code that reads it in one pull request.
+
 A work order is changed only on `main`, by the owner or a contract step. A lane that finds its work order wrong or the contract missing something says so in its report and does not work around it.
 
 `m5k-hazards.md` is a small lane on the property stage's outside source: hazard grades from public sources, with the flood zone, elevation and seismic values beside them (depth contract section 16, approved by the owner in outline on 22 and 23 November 2026). No contract code: it adds no record, permission or migration. The owner answered the four points at the end of that section on 23 November 2026. The underwriter agents (depth contract section 17, approved the same day) get their work order, `m5l-agent.md`, with their contract's code, after its trial.
