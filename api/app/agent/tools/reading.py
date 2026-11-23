@@ -9,6 +9,7 @@ from typing import Any
 
 from sqlalchemy import select
 
+from app import decisions
 from app.agent.tools.base import (
     PAGE,
     PAGE_ITEMS,
@@ -34,6 +35,9 @@ from app.risk.shapes import losses_out, waiting_out, workplace_safety_out
 from app.triage.shapes import triage_out
 
 READ = Permission.SUBMISSION_READ
+
+# Clearance's alone, never the agent's (depth contract 17, the tools table).
+NEVER_SERVED = {"sanctions_match"}
 
 # The broker's email is not a document row; it is served as the first document.
 EMAIL_KEY = "email"
@@ -86,7 +90,11 @@ def get_standing(ctx: ToolContext, args: dict[str, Any]) -> str:
             "due_on": known(waiting.due_on),
             "overdue": waiting.overdue,
         },
-        "attention": [{"code": a.code, "message": a.message} for a in detail.attention],
+        "attention": [
+            {"code": a.code, "message": a.message}
+            for a in detail.attention
+            if a.code not in NEVER_SERVED
+        ],
     }
     items: list[dict[str, Any]] = []
     for line in triage.lines:
@@ -360,7 +368,13 @@ def get_conflicts(ctx: ToolContext, args: dict[str, Any]) -> str:
     user = ctx.user(READ)
     submission = ctx.submission(user)
     detail = submission_detail(ctx.db, user, submission)
-    items = [{"code": a.code, "message": a.message, "fields": a.fields} for a in detail.attention]
+    # What the conflicts card counts: values that disagree, as `submission_detail` counts
+    # them; a decision that may not hold, intake's notes and sanctions are not conflicts.
+    items = [
+        {"code": a.code, "message": a.message, "fields": a.fields}
+        for a in detail.attention
+        if a.code not in decisions.KEPT_ATTENTION | {"lines_assumed"}
+    ]
     return paged({"conflicts": detail.conflict_count}, items, args.get("page"))
 
 

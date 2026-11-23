@@ -84,6 +84,8 @@ RUN_LIMIT = timedelta(minutes=5)
 # A run's own work ends it at five minutes; the reaper waits a little longer, so that it
 # never fails a run that is ending on its own.
 REAP_AFTER = RUN_LIMIT + timedelta(minutes=1)
+# A run's record is written once; storage that does not answer is asked again.
+STORE_ATTEMPTS = 3
 LEFT_WORKING = "The workbench stopped while this run was working. Run it again."
 NO_SKILLS = "No version of the skill files is approved yet"
 ALREADY = "{agent} is already working on this submission"
@@ -601,6 +603,11 @@ def _end(db: Session, run: AgentRun, ending: Ending, state: _Run | None) -> None
             counts=_counts(db, run, state.ledger),
         )
         run.record_key = _store(run, state, ending)
+        if run.record_key is None:
+            # Said on the run, never silent: its events could not be kept (A19).
+            run.failure = " ".join(
+                filter(None, [run.failure, "Its record of events could not be stored."])
+            )
     else:
         run.steps = steps.steps([], working=False, finished=False)
     if not ended_here:
@@ -631,12 +638,15 @@ def _store(run: AgentRun, state: _Run, ending: Ending) -> str | None:
         ],
         "web": {"searches": state.ledger.searches, "reads": state.ledger.reads},
     }
-    try:
-        get_store().put(key, json.dumps(record, default=str).encode(), "application/json")
-    except Exception:
-        log.exception("storing the record of run %s failed", run.id)
-        return None
-    return key
+    data = json.dumps(record, default=str).encode()
+    for attempt in range(STORE_ATTEMPTS):
+        try:
+            get_store().put(key, data, "application/json")
+            return key
+        except Exception:
+            log.exception("storing the record of run %s failed (try %d)", run.id, attempt + 1)
+            time.sleep(2**attempt)
+    return None
 
 
 def _log_end(

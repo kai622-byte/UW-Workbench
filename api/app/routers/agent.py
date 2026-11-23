@@ -34,7 +34,11 @@ class RunIn(BaseModel):
 def agent_view(db: DbSession, user: Reader, submission_id: uuid.UUID) -> shapes.AgentViewOut:
     """Each agent the lines call for, with its runs (latest first), their steps and their
     findings."""
-    return shapes.view(db, user, get_submission_or_404(db, user, submission_id))
+    submission = get_submission_or_404(db, user, submission_id)
+    # A run a stopped worker left working is failed here too, so the topic that polls it
+    # is never left waiting on it (amendment point 4).
+    work.reap(db, submission.organisation_id)
+    return shapes.view(db, user, submission)
 
 
 @router.post(f"{SUBMISSION}/agent/runs", status_code=status.HTTP_202_ACCEPTED)

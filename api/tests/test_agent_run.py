@@ -849,3 +849,47 @@ def test_a_renewal_value_that_changes_on_the_earlier_submission_marks_the_findin
         [FactChange("submission", earlier.id, "revenue", 10, 12, "confirmed", True)],
     )
     assert finding.stale_since is not None
+
+
+def test_reading_the_topic_fails_a_run_left_working(
+    db: Session, client: TestClient, sign_in: Callable[[str], dict[str, str]]
+) -> None:
+    submission = replay_submission(db, lines=("commercial_auto",))
+    left = AgentRun(
+        organisation_id=submission.organisation_id,
+        submission_id=submission.id,
+        agent=AgentKind.CASUALTY,
+        skill_version_id=skill_files(db).id,
+        requested_by_user_id=person(db, RoleKey.UNDERWRITER).id,
+        run_cap=Decimal("3.00"),
+        steps={},
+        requested_at=datetime.now(UTC) - timedelta(minutes=7),
+    )
+    db.add(left)
+    db.flush()
+    view = client.get(f"/api/submissions/{submission.id}/agent", headers=sign_in("priya"))
+    assert view.status_code == 200
+    assert view.json()["agents"][0]["runs"][0]["status"] == "failed"
+
+
+def test_a_record_storage_cannot_keep_is_said_on_the_run(
+    db: Session,
+    client: TestClient,
+    sign_in: Callable[[str], dict[str, str]],
+    agent_replay: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class Broken:
+        def put(self, *_: Any) -> None:
+            raise OSError("storage is down")
+
+    monkeypatch.setattr(work, "get_store", lambda: Broken())
+    monkeypatch.setattr(work.time, "sleep", lambda _: None)
+    skill_files(db)
+    agent_replay("cap.json")
+    submission = replay_submission(db, lines=("commercial_auto",))
+    start(client, sign_in, submission)
+    [run] = runs(db, submission)
+    assert run.status == AgentRunStatus.STOPPED_AT_CAP
+    assert run.record_key is None
+    assert "Its record of events could not be stored." in (run.failure or "")

@@ -626,3 +626,18 @@ def test_with_the_web_off_no_web_tool_is_on() -> None:
     off = platform_tools(False)
     assert not [c for c in off[0]["configs"] if c["enabled"]]
     assert "record_web_finding" not in {t.get("name") for t in off[1:]}
+
+
+def test_a_sanctions_attention_item_never_reaches_the_agent(db: Session) -> None:
+    underwriter = person(db, RoleKey.UNDERWRITER)
+    submission = replay_submission(db)
+    submission.attention = [
+        {"code": "sanctions_match", "message": "Possible match: ZZ-SANCTIONS-NAME"},
+        {"code": "value_conflict", "message": "Power units: 14 against 19"},
+    ]
+    db.flush()
+    ctx = context(db, run_row(db, submission, underwriter))
+    said = "\n".join(every_page(ctx, "get_standing") + every_page(ctx, "get_conflicts"))
+    assert "ZZ-SANCTIONS-NAME" not in said
+    conflicts = json.loads(tools.call(ctx, "get_conflicts", {}).text)
+    assert [i["code"] for i in conflicts["items"]] == ["value_conflict"]
