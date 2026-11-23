@@ -1,10 +1,12 @@
-"""Follow-ups to a broker's contact and the tick's numbers (depth contract 15, routes;
-lane `m5j-brief`).
+"""Follow-ups to a broker's contact, the tick's numbers (depth contract 15, routes; lane
+`m5j-brief`) and the switch for file status and follow-ups (depth contract 18).
 
 A follow-up is read and copied only by the person it was written for: anyone else's
 answers 404, as another organisation's record does. Copying is all the workbench knows
 of one: nothing is sent, and there is no route to send. The tick's numbers are read
-under `config:read` and changed under `config:edit`, logged, without approval.
+under `config:read` and changed under `config:edit`, logged, without approval. Every
+signed-in person reads whether file status and follow-ups are on; it is changed under
+`config:edit`, logged, without approval, and acts at once for today.
 """
 
 from __future__ import annotations
@@ -18,18 +20,21 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import select
 
-from app.auth.deps import DbSession, require
+from app.auth.deps import CurrentUser, DbSession, require
 from app.auth.permissions import Permission, has_permission
 from app.followups import contact as contacts
-from app.followups import copying, numbers, steps
+from app.followups import copying, numbers, steps, switch
 from app.followups.shapes import (
     FileFollowUpOut,
     FollowUpOut,
     FollowUpsOut,
+    SwitchIn,
+    SwitchOut,
     TickSettingsIn,
     TickSettingsOut,
     follow_up_out,
     settings_out,
+    switch_out,
 )
 from app.models import FollowUp, FollowUpFile, User
 from app.routers.common import get_submission_or_404, no_store
@@ -156,3 +161,22 @@ def put_tick_settings(db: DbSession, user: ConfigEditor, body: TickSettingsIn) -
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
     db.flush()
     return settings_out(db, user, True)
+
+
+@router.get("/tick/switch")
+def get_switch(db: DbSession, user: CurrentUser, response: Response) -> SwitchOut:
+    """Whether file status and follow-ups are on for the organisation, and whether this
+    person may change it."""
+    no_store(response)
+    return switch_out(db, user, has_permission(user.role_keys, Permission.CONFIG_EDIT))
+
+
+@router.put("/tick/switch")
+def put_switch(db: DbSession, user: ConfigEditor, body: SwitchIn) -> SwitchOut:
+    """Switch file status and follow-ups on or off for everyone in the organisation;
+    logged, without approval. It acts at once: off withdraws the follow-ups not yet
+    copied and takes the standing picture out of today's briefs; on prepares what is due
+    and writes today's standing picture. To what it already is, it changes nothing."""
+    switch.change(db, user, body.on)
+    db.flush()
+    return switch_out(db, user, True)

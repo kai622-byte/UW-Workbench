@@ -88,6 +88,8 @@ export interface TeamFilesRow {
 }
 
 export interface Standing {
+  /** Written while file status and follow-ups were switched off (depth contract 18): no files, no team. */
+  switched_off?: boolean;
   written_at?: string;
   files?: StandingFile[];
   counts?: Record<"needs_you" | "waiting" | "moving", number>;

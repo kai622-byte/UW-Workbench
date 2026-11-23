@@ -7,6 +7,8 @@
  * the last brief, with a follow-up ready to copy opened in place; where your files stand,
  * in three groups; and, for a person who assigns, where the team's files stand. A brief
  * written before the standing picture was kept says "not written that day" under them.
+ * While file status and follow-ups are switched off (depth contract 18) one line stands
+ * where the two sections would be.
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -44,6 +46,17 @@ export function useTodaysBrief(enabled = true) {
     enabled,
     refetchInterval: 60_000,
   });
+}
+
+export const STANDING_SWITCH = ["standing-switch"] as const;
+
+/**
+ * File status and follow-ups (depth contract 18): whether they are on for the
+ * organisation, for the top bar's switch and a file's Drafts panel.
+ */
+export function useStandingSwitch(enabled = true) {
+  // Polled as the brief is, so a change someone else makes reaches every screen.
+  return useQuery({ queryKey: STANDING_SWITCH, queryFn: api.standingSwitch, enabled, refetchInterval: 60_000 });
 }
 
 /** Whether today's brief is written and not yet opened: the menu carries a waiting count. */
@@ -159,9 +172,30 @@ function BriefBody({ brief, isToday }: { brief: Brief; isToday: boolean }) {
   return (
     <div className="space-y-6">
       <NewSince brief={brief} isToday={isToday} />
-      <YourFiles standing={brief.standing} />
-      <TeamFiles standing={brief.standing} />
+      {brief.standing.switched_off ? (
+        <SwitchedOff isToday={isToday} />
+      ) : (
+        <>
+          <YourFiles standing={brief.standing} />
+          <TeamFiles standing={brief.standing} />
+        </>
+      )}
     </div>
+  );
+}
+
+/** Where the two sections would be, while file status and follow-ups are switched off. */
+function SwitchedOff({ isToday }: { isToday: boolean }) {
+  const { user } = useAuth();
+  const organisation = user?.organisation.name ?? "the organisation";
+  const canChange = user?.permissions.includes("config:edit") ?? false;
+  return (
+    <p className="measure text-muted-foreground" data-standing="switched-off">
+      {isToday
+        ? `File status and follow-ups are switched off for ${organisation}.`
+        : `File status and follow-ups were switched off for ${organisation} that day.`}
+      {isToday && canChange && " Switch it on in the top bar."}
+    </p>
   );
 }
 
@@ -354,7 +388,7 @@ function FollowUpInPlace({ id }: { id: string }) {
           </Marked>
         )}
         {gone ? (
-          <span className="text-muted-foreground">No longer ready: what it named has arrived or changed.</span>
+          <span className="text-muted-foreground">No longer ready to copy.</span>
         ) : (
           (!copied || open) && (
             <Button variant="outline" size="sm" aria-expanded={open} onClick={() => setOpen(!open)}>

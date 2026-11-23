@@ -14,7 +14,8 @@ longer an item: it is in the standing picture (`app.tick.standing`, depth contra
 F2 to F4). What is new about it is said once (F9, `say_once`): a follow-up ready to copy,
 follow-ups unanswered, a file nothing has moved on (once for each quiet spell), a wait
 past its date, an effective date coming close. An item is found in the person's earlier
-briefs by its kind and key, as `app.handoff.no_outcome` finds its own.
+briefs by its kind and key, as `app.handoff.no_outcome` finds its own. None of them is
+said while file status and follow-ups are switched off (depth contract 18).
 """
 
 from __future__ import annotations
@@ -35,6 +36,7 @@ from app.enums import (
     VersionStatus,
 )
 from app.followups import contact as contacts
+from app.followups import switch
 from app.followups.job import ordinal
 from app.followups.records import files_of
 from app.models import (
@@ -206,6 +208,12 @@ SAID_ONCE = (
 )
 
 
+def without_said_once(items: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+    """A brief's items less the said-once ones: what stays while file status and
+    follow-ups are switched off (depth contract 18, S4), the other jobs' items included."""
+    return [i for i in items or [] if i.get("kind") not in SAID_ONCE]
+
+
 def _said_before(db: Session, user: User, as_of: date) -> set[tuple[str, str]]:
     """The (kind, key) of every said-once item in the person's earlier briefs."""
     rows = db.execute(
@@ -245,7 +253,11 @@ def say_once(
 ) -> int:
     """Add to `brief` what is new in the person's standing picture, each thing once: an
     item already in an earlier brief, by its kind and key, is not said again. Returns how
-    many were added. Run again for the same day, it gives the same items."""
+    many were added. Run again for the same day, it gives the same items. While file
+    status and follow-ups are switched off it says none of them (depth contract 18, S3)."""
+    if not switch.is_on(db, organisation.id):
+        brief.items = without_said_once(brief.items)
+        return 0
     said = _said_before(db, user, brief.for_date)
     found: list[dict[str, Any]] = []
     ready = db.scalars(

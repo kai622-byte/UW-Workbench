@@ -10,9 +10,17 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.followups import contact as contacts
-from app.followups import numbers, records
+from app.followups import numbers, records, switch
 from app.followups.job import ordinal
-from app.models import AskItem, FollowUp, Submission, TickSettings, User
+from app.models import (
+    ActivityEvent,
+    AskItem,
+    FollowUp,
+    Organisation,
+    Submission,
+    TickSettings,
+    User,
+)
 
 
 class FollowUpItemOut(BaseModel):
@@ -69,6 +77,9 @@ class TickSettingOut(BaseModel):
     default: int
     minimum: int
     maximum: int
+    # One of the five that pace follow-ups and mark files: no effect while file status
+    # and follow-ups are switched off (depth contract 18).
+    switched: bool
 
 
 class TickSettingsOut(BaseModel):
@@ -76,6 +87,22 @@ class TickSettingsOut(BaseModel):
     changed_by: str | None
     changed_at: datetime | None
     can_edit: bool
+    # Whether file status and follow-ups are on (depth contract 18).
+    standing_and_follow_ups: bool
+
+
+class SwitchOut(BaseModel):
+    """File status and follow-ups, for the top bar (depth contract 18)."""
+
+    label: str
+    on: bool
+    # Whether this person may change it (`config:edit`).
+    can_change: bool
+    organisation: str
+
+
+class SwitchIn(BaseModel):
+    on: bool
 
 
 class TickSettingsIn(BaseModel):
@@ -136,7 +163,16 @@ def follow_up_out(db: Session, follow_up: FollowUp) -> FollowUpOut:
 def settings_out(db: Session, user: User, can_edit: bool) -> TickSettingsOut:
     settings: TickSettings = numbers.current(db, user.organisation_id)
     values = numbers.values(settings)
-    saved = settings.id is not None and settings.changed_by_user_id is not None
+    # When the numbers last changed, from the log: the switch changes the same row.
+    changed_at = db.scalar(
+        select(ActivityEvent.occurred_at)
+        .where(
+            ActivityEvent.organisation_id == user.organisation_id,
+            ActivityEvent.action == "tick.settings_changed",
+        )
+        .order_by(ActivityEvent.occurred_at.desc())
+        .limit(1)
+    )
     return TickSettingsOut(
         settings=[
             TickSettingOut(
@@ -148,10 +184,22 @@ def settings_out(db: Session, user: User, can_edit: bool) -> TickSettingsOut:
                 default=default,
                 minimum=numbers.BOUNDS[key][0],
                 maximum=numbers.BOUNDS[key][1],
+                switched=key in switch.NUMBERS_IT_SWITCHES,
             )
             for key, default in numbers.DEFAULTS.items()
         ],
         changed_by=_name(db, settings.changed_by_user_id),
-        changed_at=settings.updated_at if saved else None,
+        changed_at=changed_at if settings.changed_by_user_id is not None else None,
         can_edit=can_edit,
+        standing_and_follow_ups=switch.is_on(db, user.organisation_id),
+    )
+
+
+def switch_out(db: Session, user: User, can_change: bool) -> SwitchOut:
+    organisation = db.get(Organisation, user.organisation_id)
+    return SwitchOut(
+        label=switch.LABEL,
+        on=switch.is_on(db, user.organisation_id),
+        can_change=can_change,
+        organisation=organisation.name if organisation else "",
     )

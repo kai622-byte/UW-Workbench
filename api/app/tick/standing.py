@@ -12,6 +12,9 @@ and `event`; no model is asked. A value the file does not hold is "unknown" and 
 Written with the brief and kept with it, so an earlier brief shows what stood that day;
 the work queue stays the live view. Then the brief says once what is new about them
 (`app.tick.brief.say_once`). Safe to run again for the same day.
+
+While file status and follow-ups are switched off (depth contract 18, S3 and S8) it
+writes an empty picture, marked switched off, and the brief says none of it.
 """
 
 from __future__ import annotations
@@ -31,7 +34,7 @@ from app.auth.permissions import Permission, has_permission
 from app.clearance import business_days
 from app.enums import EventActor, EventKind, RoleKey, Stage, WaitingParty
 from app.followups import contact as contacts
-from app.followups import numbers, steps
+from app.followups import numbers, records, steps, switch
 from app.followups.job import STAGES, blocked_until, ordinal
 from app.models import (
     Brief,
@@ -396,16 +399,11 @@ def team(
     }
 
 
-def standing_job(db: Session, organisation: Organisation, as_of: date) -> dict[str, int]:
-    """Tick job (`JOBS`, the last): the standing picture in each brief written today,
-    then what is new about it, said once."""
-    if as_of.weekday() >= 5:
-        return {"pictures": 0, "not_a_working_day": 1}
-    written = db.scalars(
-        select(Brief).where(Brief.organisation_id == organisation.id, Brief.for_date == as_of)
-    ).all()
-    if not written:
-        return {"pictures": 0}
+def _gather(
+    db: Session, organisation: Organisation, as_of: date
+) -> tuple[dict[uuid.UUID, list[dict[str, Any]]], dict[uuid.UUID, int]]:
+    """Each underwriter's file entries for `as_of`, and the follow-ups ready to copy by
+    underwriter: the picture before it is written into the briefs."""
     context = Context(
         organisation, as_of, numbers.current(db, organisation.id), clock.zone(db, organisation)
     )
@@ -461,6 +459,51 @@ def standing_job(db: Session, organisation: Organisation, as_of: date) -> dict[s
             .group_by(FollowUp.user_id)
         ).all()
     )
+    return by_user, ready_counts
+
+
+def _switch_stamp(db: Session, organisation_id: uuid.UUID) -> tuple[Any, ...] | None:
+    """When the tick's settings row last changed, and the switch: read as columns."""
+    row = db.execute(
+        select(TickSettings.updated_at, TickSettings.standing_and_follow_ups).where(
+            TickSettings.organisation_id == organisation_id
+        )
+    ).one_or_none()
+    return tuple(row) if row is not None else None
+
+
+def standing_job(db: Session, organisation: Organisation, as_of: date) -> dict[str, int]:
+    """Tick job (`JOBS`, the last): the standing picture in each brief written today,
+    then what is new about it, said once. The picture is gathered first; it is written
+    under the follow-up lock, with the switch read again there, so a change of the switch
+    is never half seen (depth contract 18, S5 and S6) and copies wait only for the write."""
+    if as_of.weekday() >= 5:
+        return {"pictures": 0, "not_a_working_day": 1}
+    if (
+        db.scalar(
+            select(Brief.id)
+            .where(Brief.organisation_id == organisation.id, Brief.for_date == as_of)
+            .limit(1)
+        )
+        is None
+    ):
+        return {"pictures": 0}
+    # The switch's row as it stood before gathering: if it changed by the time the lock is
+    # held (an off and an on meanwhile), the picture is gathered again under the lock.
+    stamp = _switch_stamp(db, organisation.id)
+    gathered = _gather(db, organisation, as_of) if switch.is_on(db, organisation.id) else None
+    records.lock(db, organisation.id)
+    if _switch_stamp(db, organisation.id) != stamp:
+        gathered = None
+    written = switch.todays_briefs(db, organisation.id, as_of)
+    if not written:
+        return {"pictures": 0}
+    if not switch.is_on(db, organisation.id):
+        for brief in written:
+            switch.leave_out(brief)
+        db.flush()
+        return {"pictures": 0, "switched_off": 1}
+    by_user, ready_counts = gathered or _gather(db, organisation, as_of)
     the_team: dict[str, Any] | None = None
     now = datetime.now(UTC)
     said = 0

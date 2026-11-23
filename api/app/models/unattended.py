@@ -8,6 +8,7 @@ from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
@@ -102,6 +103,12 @@ class TickSettings(Base, IdMixin, TenantMixin, TimestampMixin):
     quiet_days: Mapped[int] = mapped_column(Integer, default=5, server_default="5")
     # Days to the effective date within which a file is "effective soon".
     effective_soon_days: Mapped[int] = mapped_column(Integer, default=14, server_default="14")
+    # File status and follow-ups (depth contract 18): one switch for the organisation, on
+    # until a person who holds `config:edit` changes it. Off, the tick prepares no
+    # follow-up and writes no standing picture (`app.followups.switch`).
+    standing_and_follow_ups: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default="true"
+    )
     changed_by_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id"))
 
 

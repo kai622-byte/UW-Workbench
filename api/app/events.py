@@ -326,6 +326,7 @@ NOT_EVENTS: frozenset[str] = frozenset(
         "suggestion.kept",
         "suggestion.withdrawn",
         "tick.settings_changed",
+        "tick.switch_changed",  # depth contract 18: file status and follow-ups, logged
     }
 )
 
