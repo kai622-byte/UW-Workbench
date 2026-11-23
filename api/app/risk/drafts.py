@@ -21,14 +21,13 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import activity, llm
+from app import activity, clock, llm
 from app.enums import ActorType, AskItemKind, DraftTemplate, Stage, WrittenBy
 from app.models import AskItem, Draft, Submission, User
 from app.risk import ask
@@ -339,8 +338,10 @@ def write(
 
 
 def copy(db: Session, submission: Submission, draft: Draft, user: User) -> Draft:
-    """Mark the draft copied. The person sends it from their own mail; nothing is sent."""
-    draft.copied_at = datetime.now(UTC)
+    """Mark the draft copied. The person sends it from their own mail; nothing is sent.
+    `copied_at` is in the organisation's time, as a prepared follow-up's is (F10): a
+    copied follow-up draft is a step, and every step counts from its copy."""
+    draft.copied_at = clock.now(db, submission.organisation_id)
     activity.record(
         db,
         organisation_id=submission.organisation_id,
