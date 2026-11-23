@@ -614,9 +614,9 @@ Not tried: listing sites for limited networking or for one web tool; a result lo
 
 ## 19. Amendment: a submission's key figures (proposed for the owner, 23 November 2026)
 
-**Proposed, not approved.** The owner asked on 23 November 2026 for a submission's key figures to be highlighted. This section says which figures those are and how the screens set them apart. Nothing is built from it until the owner has answered the six questions at the end (plan section 14). It amends section 3 (one reading route) and the overview of `docs/screens.md` section 3. It adds no record, field, permission or migration.
+**Proposed, not approved.** The owner asked on 23 November 2026 for a submission's key figures to be highlighted, and the same day gave the example: the Summary card, where the figures that matter to triage and to the decision (the score, the limits, the insured values) sit inside dense paragraphs. This section says which figures are key and how the screens set them apart, in two ways: lifted out of the paragraphs into a card of their own (K7), and set apart inside the sentences that remain (K10). Nothing is built from it until the owner has answered the eight questions at the end (plan section 14). It amends section 3 (one reading route, and one addition to the summary's answer) and the overview of `docs/screens.md` section 3. It adds no record, field, permission or migration.
 
-**Why.** On the overview one figure outranks the rest: the score. The figures that say how large the risk is and how it has run are spread out and unranked. What was asked for is in the Coverages requested card, in the label ink, ranked below the line's name. The insured value has a card. A line's exposure (sales, payroll, power units) and its losses appear on the overview only in the sentences of the summary a model writes; the figures as code works them out are in two topics down the list. And the mark for a figure that is out of line (`HotNumber`) is in the marks but no screen draws it, because the API never says a figure is out of line.
+**Why.** The Summary card is where a reader starts, and it is prose. In the owner's example it gives the limits, the excess attachment, the score and the tier in three sentences, and then each building's three values in a sentence for each building. Every figure is in the same ink and weight as the words round it, so the reader finds a number by reading the paragraph. The score has its own card, yet the summary says it again where it does not stand out. Outside the summary the figures are spread out and unranked: what was asked for is in the Coverages requested card, in the label ink, below the line's name; the insured value has a card; a line's exposure and its losses, as code works them out, are in two topics down the list. And the mark for a figure that is out of line (`HotNumber`) is in the marks but no screen draws it, because the API never says a figure is out of line.
 
 | | Decision | What it means |
 |---|---|---|
@@ -626,16 +626,19 @@ Not tried: listing sites for limited networking or for one web tool; a result lo
 | K4 | Never a premium, never a rating input | No premium is a key figure: not a recorded outcome's, not an indicated figure, not the premium of a policy under an excess. The measures are the ones held to show the exposure (design decision 20); the list adds no field and no reader of a rating variable |
 | K5 | Unknown is said and counted | A figure not supplied reads "unknown" in its place, and the card's head counts them. A total with a row missing reads "at least", with the count of rows unknown. A year with no loss run is never read as a year without claims: where the grid gives no five-year total, the cell says how many of the five years have no loss run |
 | K6 | Where it came from | Each figure opens the topic it lives in, and from there its page. A figure resting on a value no person has confirmed carries the small AI mark (`AiMark`), as everywhere. Losses carry the words "as reported: undeveloped, untrended" |
-| K7 | Highlighting is rank and place, not colour | The figures stand together in one card, "Key figures", on the overview, straight after the Score card: one row for each line, every cell stacked, the figure in the metric role over a small line of its label and counts. No new colour, tint, marker, size or weight; the design rules stand as they are |
+| K7 | Out of the paragraphs: one card | The figures stand together in one card, "Key figures", on the overview, after the Score card and before the Summary, so they are read before the sentences: one row for each line, every cell stacked, the figure in the metric role over a small line of its label and counts. Highlighting is rank and place, not colour: no new colour, tint or marker |
 | K8 | Each figure once on the overview | The card takes the place of the metric row and of the Coverages requested card, whose content it holds; the Coverages topic keeps everything. The Insured values card stays for the hazards it names and leaves its total to the Key figures card. This keeps the owner's ruling of 21 November 2026, that the overview shows nothing twice |
 | K9 | A figure out of line | A key figure is out of line when a rule of the approved appetite version fired Caution or Adverse on the current evaluation and read a value the figure rests on (`rule_result.facts_read`). The API says so, with the tier and the rule's own plain words; the screen draws the figure as a `HotNumber`, the tier's word beside it, opening the rule and its passage. It shows what the rule already said: it changes no tier, point or score, and a figure no fired rule read is never out of line. A rule that could not be evaluated marks nothing |
-| K10 | Only the overview | The queue, the brief, the summary a model writes and the topics are unchanged: the Exposure, Loss runs and Insured values topics keep their figures in their own roles |
+| K10 | Inside the sentences: the figure stands out | In a sentence of the summary, a figure is set apart when the source that vouches for it is the score or an amount of money (a limit, an attachment point, a deductible, an insured value, a loss, sales, payroll). It is drawn in a type role of its own, `type-figure`: the body's size, the first ink, weight 600, tabular, where the words round it stay the body role. Other numbers stay plain (a year built, stories, square feet, a protection class, a count of claims), so that a paragraph is not speckled and the figures that are set apart mean something |
+| K11 | Code marks the figure, never the model | The check that keeps a sentence already finds every figure in it and matches it to a cited source (`app/risk/summary.py`). The same check says where each figure stands in the sentence and what vouched for it; that is held with the sentence, which is JSON, so there is no migration. The model is asked for nothing new and marks nothing: emphasis it writes of its own is shown plain. A summary written before this is marked when it is read, by the same code |
+| K12 | The summary's words do not change | The prompt stays `summary-3`, so its recordings and its accuracy report stand. Whether the summary should say less once the card carries the figures is question 8 |
+| K13 | Only the overview | The queue, the brief and the topics are unchanged: the Exposure, Loss runs and Insured values topics keep their figures in their own roles |
 
 **Records.** None. No migration, permission or grant.
 
-**Actions and routes** (amends section 3). One reading route, `GET /submissions/{id}/key-figures`, open to whoever may read the submission, with its row in `api/tests/access/`. For each line it answers the three groups of K2. A figure has its key, its label, its unit (money, count, area, distance), its amount in the shape the Exposure topic uses (the value, the known part, the count unknown), the topic it opens, whether it rests on an unconfirmed value, and, when it is out of line, the tier, the rule and the rule's words. It adds no action, so nothing joins `allowed_actions`.
+**Actions and routes** (amends section 3). One reading route, `GET /submissions/{id}/key-figures`, open to whoever may read the submission, with its row in `api/tests/access/`. For each line it answers the three groups of K2. A figure has its key, its label, its unit (money, count, area, distance), its amount in the shape the Exposure topic uses (the value, the known part, the count unknown), the topic it opens, whether it rests on an unconfirmed value, and, when it is out of line, the tier, the rule and the rule's words. It adds no action, so nothing joins `allowed_actions`. The summary's answer adds, on each sentence, the figures K10 sets apart: where each starts and ends in the sentence's text, and whether the score or an amount vouched for it. A screen draws the sentence from those and never looks for numbers itself.
 
-**The screens.** One card on the overview; `docs/screens.md` takes this sketch when the section is approved.
+**The screens.** One card on the overview and one change to the Summary card; `docs/screens.md` takes these sketches when the section is approved.
 
 ```
 ┌ Key figures ──────────────────────────────── 2 unknown · losses as reported: undeveloped, untrended ┐
@@ -658,13 +661,43 @@ Not tried: listing sites for limited networking or for one web tool; a result lo
 - **Out of line** is the only signal on the card, and only where K9 says so. A card with nothing out of line carries no colour at all.
 - **A line with nothing held** still has its row, every cell "unknown": the row says what is missing.
 
-**The build.** No contract code. One small lane on Opus, reviewed by Codex, from a work order written when the owner approves this section: the module, the route with its row, the card, and the overview's two removals. Its tests hold each figure equal to the figure its topic shows for the same submission.
+The Summary card, with the owner's example. The figures under a row of `▔` are in `type-figure`; everything else is as today.
 
-**Questions for the owner.** Each has a proposed answer; "as proposed" to all six is enough to start the work order.
+```
+┌ Summary ── Written by AI · <model> · Nov 23, 2:56 PM ──────────────────────── [Write it again] ┐
+│ It requests general liability, excess and property effective 1 January 2027, with general      │
+│ liability limits of $2,000,000 each occurrence and $4,000,000 general aggregate and an excess  │
+│                     ▔▔▔▔▔▔▔▔▔▔                     ▔▔▔▔▔▔▔▔▔▔                                  │
+│ limit of $1,000,000 attaching at $2,000,000.  6 sources                                        │
+│          ▔▔▔▔▔▔▔▔▔▔              ▔▔▔▔▔▔▔▔▔▔                                                    │
+│ Triage gave a score of 52, tier adverse, and the appetite rules found excess Adverse:          │
+│                        ▔▔                                                                      │
+│ Undesirable and property Attractive: Preferred.  3 sources                                     │
+│                                                                                                │
+│ [General liability] [Excess] [Property]                                                        │
+│ Exposure                                                                                       │
+│ Location 1, building 1 has a building value of $10,119,000, contents value of $5,519,000 and   │
+│                                                ▔▔▔▔▔▔▔▔▔▔▔                    ▔▔▔▔▔▔▔▔▔▔       │
+│ business income value of $1,793,000.  3 sources                                                │
+│                          ▔▔▔▔▔▔▔▔▔▔                                                            │
+│ It is a general merchandise warehouse of masonry non combustible construction, built in 1962,  │
+│ 4 stories and 104200 square feet.  5 sources                       (no figure set apart here)  │
+└────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+- **Dates and names stay plain:** "1 January 2027", "Location 1, building 1" and a claim's number are not figures to the check, and are not set apart.
+- **A tier's word stays a word** in a sentence. The tier's chip is on the Score card and beside an out-of-line figure, and a chip in running text would read as a second signal.
+- **Nothing else on the card changes:** the sources under each sentence, the lines' tabs, the feedback and "Write it again" are as they are.
+
+**The build.** No contract code. One small lane on Opus, reviewed by Codex, from a work order written when the owner approves this section: the module, the route with its row, the card, the overview's two removals, the figures marked on the summary's sentences, and the new type role in `index.css`, with its place in the design rules' test and in the list of type roles in `AGENTS.md`. Its tests hold each key figure equal to the figure its topic shows for the same submission, and hold every figure set apart in a sentence to one the check matched to a cited source.
+
+**Questions for the owner.** Each has a proposed answer; "as proposed" to all eight is enough to start the work order.
 
 1. **The list (K2).** Proposed: as written. Anything to add (the days to the effective date, the years in business, the insured's own annual revenue) or to take out (the deductible on property)?
 2. **Fixed, or set by the CUO (K1).** Proposed: fixed in code. A list the CUO sets would be a versioned setting with the head of the profit centre's approval, and a contract step with a migration.
 3. **Rank and place, or colour too (K7).** Proposed: no colour. A tint or a marker behind a key figure would be a new colour, and needs a token from the owner in `index.css` first.
 4. **What the card replaces (K8).** Proposed: the metric row and the Coverages requested card go from the overview, and the Insured values card leaves its total to the new card. The other way is to keep all three and show some figures twice, against the ruling of 21 November 2026.
 5. **The out-of-line mark (K9).** Proposed: yes, from fired Caution and Adverse rules. Without it the card highlights by rank only, and `HotNumber` stays undrawn.
-6. **Only the overview (K10).** Proposed: yes. Key figures as columns of the queue, or in the brief's rows, would be a second amendment.
+6. **Only the overview (K13).** Proposed: yes. Key figures as columns of the queue, or in the brief's rows, would be a second amendment.
+7. **Which figures stand out in a sentence (K10).** Proposed: the score and amounts of money, at weight 600 in the first ink, as a new type role for the owner to confirm. The other ways: every number the check matched (more marked, less meaning), or the value role's weight of 500 (quieter than the owner's example asks for).
+8. **Should the summary say less (K12).** Proposed: not in this amendment. Once the card carries the figures, the sentences that recite them (each building's three values, in the example) could give way to the total and what is unusual. That is a change of the prompt, with a new version and new recordings, and is better judged with the card on screen.
