@@ -568,7 +568,7 @@ Not tried: listing sites for limited networking or for one web tool; a result lo
 4. **The first cap on a run is $3.00** at list prices (proposed: $10.00), set again from what the trial measures if a run cannot finish under it.
 5. **The web switch** is a setting the CUO changes without a second approval, as proposed; at work it starts off.
 
-## 16. Amendment: a switch for file status and follow-ups (the owner, 23 November 2026)
+## 18. Amendment: a switch for file status and follow-ups (the owner, 23 November 2026)
 
 **Why.** The owner wants what section 15 added to be switched on and off from the workbench itself. The owner chose on 23 November 2026: the switch covers everything section 15 added and leaves the rest of the brief; it is one switch for the whole organisation, changed by whoever may change the tick's numbers; and it sits in the top bar beside Theme. On screen it is called "File status and follow-ups".
 

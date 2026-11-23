@@ -5,11 +5,11 @@
 | Branch | `standing-switch` (Conductor may prefix it with `kai622-byte/`) |
 | Review link | Reviewed on the stack in this workspace (the Run button). No link unless the owner asks |
 | Model and effort | Opus 5.5, high |
-| Starts after | The owner's approval of depth contract section 16 (given 23 November 2026), merged to `main` |
+| Starts after | The owner's approval of depth contract section 18 (given 23 November 2026), merged to `main` |
 | Its link gets the model key | No: nothing built here calls a model |
 | Cut line if it must split | None needed |
 
-Not a lane: it writes a migration, so it is contract code, in one pull request with the code that reads the new column. Read `AGENTS.md`; `docs/contracts/depth.md` sections 15 and 16 (section 16 is the authority, S1 to S8); `docs/screens.md`, "The shell" and "The Brief page".
+Not a lane: it writes a migration, so it is contract code, in one pull request with the code that reads the new column. Read `AGENTS.md`; `docs/contracts/depth.md` sections 15 and 18 (section 18 is the authority, S1 to S8); `docs/screens.md`, "The shell" and "The Brief page".
 
 Before starting, the agent reports an estimate of agent time until it next needs the owner and every point where it will stop for the owner, and asks for everything it needs from the owner in that first message. Reviewed with `/review` and then by Codex before the owner judges it.
 

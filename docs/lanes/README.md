@@ -8,7 +8,7 @@ The depth pass (plan Step 5) has the same shape: `m5-contract.md` for the depth 
 
 `m5j-brief.md` is a small lane on time and the brief, not a stage's: where the files stand, and paced follow-ups (depth contract section 15, approved by the owner on 22 November 2026). Its first part is contract code with one migration, merged before the lane starts.
 
-`standing-switch.md` is contract code, not a lane: the switch for file status and follow-ups (depth contract section 16, the owner, 23 November 2026), a migration and the code that reads it in one pull request.
+`standing-switch.md` is contract code, not a lane: the switch for file status and follow-ups (depth contract section 18, the owner, 23 November 2026), a migration and the code that reads it in one pull request.
 
 A work order is changed only on `main`, by the owner or a contract step. A lane that finds its work order wrong or the contract missing something says so in its report and does not work around it.
 
