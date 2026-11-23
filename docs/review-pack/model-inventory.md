@@ -43,7 +43,7 @@ Where a model call can go.
 
 | Task | Prompt version | Prompt | Called from |
 |---|---|---|---|
-| `email.read` | `email-read-3` | `api/app/intake/reading.py` (`EMAIL_SYSTEM`) | `api/app/intake/reading.py` (`read_email`) |
+| `email.read` | `email-read-4` | `api/app/intake/reading.py` (`EMAIL_SYSTEM`) | `api/app/intake/reading.py` (`read_email`) |
 | `document.classify` | `document-classify-2` | `api/app/intake/reading.py` (`CLASSIFY_SYSTEM`) | `api/app/intake/reading.py` (`classify_document`) |
 | `extract.application` | `application-3` | `api/app/extraction/builtin/prompts.py` (`pdf_system`) | `api/app/extraction/builtin/pdf.py` (`extract_pdf`) |
 | `extract.statement_of_values` | `sov-3` | `api/app/extraction/builtin/prompts.py` (`pdf_system`) | `api/app/extraction/builtin/pdf.py` (`extract_pdf`) |
@@ -68,7 +68,7 @@ Where a model call can go.
 
 Says whether an email is a new submission, a follow-up to an open one, or unrelated, and which submissions it carries.
 
-- **Prompt:** `api/app/intake/reading.py` (`EMAIL_SYSTEM`), version `email-read-3`, read from `api/app/intake/reading.py` (`EMAIL_PROMPT_VERSION`).
+- **Prompt:** `api/app/intake/reading.py` (`EMAIL_SYSTEM`), version `email-read-4`, read from `api/app/intake/reading.py` (`EMAIL_PROMPT_VERSION`).
 - **Called from:** `api/app/intake/reading.py` (`read_email`).
 - **What is sent:** The sender's address, who forwarded it, the time received, the subject, the first 8,000 characters of the body, and each attachment's file name with the first 1,200 characters of its text. Also the organisation's open submissions, so a follow-up can be matched: each one's reference, insured's name, effective date, broker and the dates of its emails.
 - **What checks the answer:** The answer's shape is fixed (`EMAIL_SCHEMA`). Below a set confidence the email waits for a person with the reason (`api/app/intake/pipeline.py`, `EMAIL_MIN_CONFIDENCE`). A person can always say what the email is.
