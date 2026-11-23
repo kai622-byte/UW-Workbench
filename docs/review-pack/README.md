@@ -8,7 +8,7 @@ It describes the workbench as it stands on `main` on 23 November 2026. That is a
 
 1. **The data is synthetic.** Every business, person, broker, document and claim in the repository and on every review link is invented by a generator (`synth/`). Nothing of the owner's employer is in the repository, and this pack holds no address of any deployment.
 2. **The workbench stops at "ready for rating".** It takes in submissions, clears them, ranks them against an appetite guide, shows the risk and logs a person's decision to hand off. It never rates, quotes, binds, declines by itself or sends anything to a broker (plan section 2).
-3. **A model works at the edges.** It reads emails and documents, drafts rules for a person to decide, and writes text that code checks. Clearance, rules, scores, permissions and approvals are ordinary tested code that calls no model (plan section 6, design decision 3).
+3. **A model works at the edges.** It reads emails and documents, drafts rules for a person to decide, and writes text that code checks. Clearance, rules, scores, permissions and approvals are ordinary tested code that calls no model (plan section 6, design decision 3). No model has a tool today. Underwriter agents that work through tools are approved and not built (design decision 21); the threat model says what they will change.
 4. **Access today is a gate and a development sign-in.** A review link admits only named Microsoft accounts. Past the gate a person picks one of the invented users, with no password. Sign-in with Entra ID inside the app is not built.
 5. **The pack is honest about what is open.** The threat model lists fourteen open points in the order to close them. None is closed yet.
 

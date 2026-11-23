@@ -101,6 +101,14 @@ The order is by how soon each matters and how small the change is. None is close
 | 13 | Expiry for a sender's key; warnings before the gate's and the mailbox's secrets lapse | T9, T1, T13 | `api/app/ingestion/senders.py`, the setup scripts | Production readiness |
 | 14 | Backup, retention and the handling of personal data | T17 | Not in the repository yet | Production readiness |
 
+## Approved and not yet built: what will change this model
+
+Three things are decided and not in the code. Each adds a boundary, and this page has to be extended before each is built, not after.
+
+- **The underwriter agents** (plan section 6, design decisions 21 and 22; section 14, points 23 to 33, approved by the owner on 22 and 23 November 2026). A model would work a submission through tools the workbench gives it, started by a person, on Anthropic's Managed Agents, and would search the web on the provider's servers. Rows M1 and M4 rest on "no model is given a tool", which would then no longer be true. What bounds it is decided: no tool confirms a fact, moves a stage, declines, hands off or writes to a broker, and a tool runs with the permissions of the person who started the run. What it adds to the threats: text from a web page as a new source of hidden instructions, a submission's contents held in a session on the provider's side, and a loop the workbench does not run.
+- **Hazard grades from public sources** (`docs/lanes/m5k-hazards.md`). The API would call public data services with where an insured's premises are. Today it calls nothing but the model's provider, Microsoft Graph and Azure.
+- **The second model route** through Microsoft Foundry (lane `bg-foundry-route`): the same data as arrow 10, to another provider, under another agreement.
+
 ## What this model does not cover
 
 It is a review of the design and the code by the people who built it. It is not a penetration test, and it found nothing by attacking a running system. It does not cover the security of GitHub, Azure, Microsoft 365 or the model's provider themselves, the laptops the code is written on, or the company's network, which the workbench has not yet entered. `docs/review-pack/README.md` lists what the pack leaves out and why.

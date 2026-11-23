@@ -41,6 +41,8 @@ Found while this log was built, on 23 November 2026. The log does not choose bet
 | Design decision 18 | What unattended work never does. | 17 November 2026 | decided | `docs/plan.md` |
 | Design decision 19 | A flag a model spots is a reading, not a decision | 18 November 2026 | decided | `docs/plan.md` |
 | Design decision 20 | Exposure is held to be understood, not to rate | 18 November 2026 | decided | `docs/plan.md` |
+| Design decision 21 | An agent is bounded by its tools | 22 November 2026 | decided (not built; section 14, points 23 to 27) | `docs/plan.md` |
+| Design decision 22 | Method, thresholds and calculations have three owners | 22 November 2026 | decided (not built; section 14, point 25) | `docs/plan.md` |
 
 ## The plan: contract decisions (section 10)
 
@@ -96,7 +98,18 @@ Approved by the owner on 16 November 2026. Where the whole-path contract states 
 | Point 20 | Green flags from the playbook. | 21 November 2026 | proposed | `docs/plan.md` |
 | Point 21 | Missing and conflicting values never move the score. | 21 November 2026 | proposed | `docs/plan.md` |
 | Point 22 | The letter of authority. | 21 November 2026 | proposed (holds answers the owner gave on 21 November 2026) | `docs/plan.md` |
-| Points 23 to 33 | Points 23 to 33 are a proposal of the same day | 21 November 2026 | proposed (lands in a change of its own; not on main) | `docs/plan.md` |
+| Paragraph of 22 and 23 November | Approved by the owner on 22 and 23 November 2026, point by point, with the owner's changes written in | 22 and 23 November 2026 | decided (the underwriter agents; nothing in it is built) | `docs/plan.md` |
+| Point 23 | Two agents, chosen by code. | 22 and 23 November 2026 | decided | `docs/plan.md` |
+| Point 24 | The agent's reach is its tools | 22 and 23 November 2026 | decided (changed by the owner on both days) | `docs/plan.md` |
+| Point 25 | Skill files hold method, the approved documents hold judgment, and a version of the skill files is approved | 22 November 2026 | decided | `docs/plan.md` |
+| Point 26 | What the agent writes is a reading. | 22 and 23 November 2026 | decided | `docs/plan.md` |
+| Point 27 | The agent searches the web | 22 November 2026 | decided | `docs/plan.md` |
+| Point 28 | Recommending the next step: a later capability, shown as a placeholder | 22 November 2026 | decided (not to be built now) | `docs/plan.md` |
+| Point 29 | Managed Agents for the demonstration, behind one seam. | 22 and 23 November 2026 | decided | `docs/plan.md` |
+| Point 30 | Other ways to run the same agent | 22 and 23 November 2026 | decided (the owner's question, answered) | `docs/plan.md` |
+| Point 31 | Outside data to fill gaps stays a placeholder; the hazard grades come from public sources now | 22 and 23 November 2026 | decided | `docs/plan.md` |
+| Point 32 | Schedule modification criteria: a later capability behind a switch, shown as a placeholder | 22 November 2026 | decided (not to be built now) | `docs/plan.md` |
+| Point 33 | What approval changed, and what is open. | 22 and 23 November 2026 | decided | `docs/plan.md` |
 | Paragraph of 22 November | Decided by the owner on 22 November 2026, the outline first and then the details below | 22 November 2026 | decided (governed by depth contract section 15) | `docs/plan.md` |
 | Point 34 | Still the tick. | 22 November 2026 | decided | `docs/plan.md` |
 | Point 35 | Where your files stand. | 22 November 2026 | decided | `docs/plan.md` |

@@ -79,3 +79,7 @@ This pack describes the build at home. Moving to the company's tenant (plan sect
 - **Arrow 7.** Real broker mail arrives. At home only synthetic email is ever sent to the mailbox.
 - **Arrows 10 and 11.** Insured and claimant data would go to a model. Which route, under which agreement, is IT's decision (plan section 14, open question 6).
 - **Arrow 5.** The link connects to the database as the server's administrator; `docs/review-pack/threat-model.md` lists it as open.
+
+## Approved and not yet drawn
+
+Decided by the owner and not in the code, so not in the diagrams: the underwriter agents on Anthropic's Managed Agents, with a web search run on the provider's side (plan section 14, points 23 to 33), and hazard grades fetched from public sources with the location of an insured's premises (`docs/lanes/m5k-hazards.md`). Each is a new arrow out of the API. The threat model says what each will change.
