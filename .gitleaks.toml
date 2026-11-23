@@ -1,0 +1,45 @@
+# The secret scan's configuration (scripts/ci/secret-scan.sh, docs/review-pack/supply-chain.md).
+#
+# gitleaks' own rules apply in full; one rule is added for the workbench's own key. A match
+# that is not a secret is allowed here by the narrowest rule that covers it, with the reason
+# beside it: the rule it answers, the file, and the line's own text. A whole file or folder
+# is never left out, so a real secret added beside an allowed match is still found.
+
+title = "Underwriting workbench"
+
+[extend]
+useDefault = true
+
+# A sender's key for the delivery route (api/app/ingestion/keys.py, `issue`): "wbk_", the
+# eight hex characters of its prefix, "_", then secrets.token_urlsafe(32), which is 43
+# characters of the URL-safe alphabet. The prefix alone (as in "wbk_1a2b3c4d_...") is not a
+# match: only a whole key is.
+[[rules]]
+id = "workbench-sender-key"
+description = "Workbench sender key for the delivery route"
+regex = '''\b(wbk_[0-9a-f]{8}_[A-Za-z0-9_-]{43})(?:[^A-Za-z0-9_-]|$)'''
+secretGroup = 1
+keywords = ["wbk_"]
+
+# The storage emulator's account key. Azurite, the local stand-in for Blob Storage, accepts
+# one fixed development key that Microsoft publishes in its documentation; it opens nothing
+# but the emulator on the developer's own machine. Allowed only on the line of an emulator
+# connection string (the account is the emulator's own, devstoreaccount1), only in the two
+# files that hold one.
+[[allowlists]]
+description = "Azurite's published development key in a local connection string"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^\.env\.example$''', '''^compose\.yaml$''']
+regexTarget = "line"
+regexes = ['''AccountName=devstoreaccount1;AccountKey=''']
+
+# Not a key at all: the rule matches the word "key" followed by a long field name. The line
+# compares a variable called `key` with the name of a field.
+[[allowlists]]
+description = "A comparison with a field name in the rule evaluator"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^api/app/rules/values\.py$''']
+regexTarget = "line"
+regexes = ['''^\s*if key == "claims_5y_count":\s*$''']
