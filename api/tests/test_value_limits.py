@@ -562,7 +562,7 @@ def test_an_email_name_the_column_cannot_hold_is_cut_and_flagged(db: Session) ->
     db.flush()
     given = "Kiln\x00 " + "Glassworks " * 40
     submission = pipeline._create_submission(
-        db, email, broker, producer, {"insured_name": given, "lines": []}
+        db, email, broker, producer, {"insured_name": given, "lines": []}, simulated=False
     )
     db.flush()
     name = submission.insured.legal_name

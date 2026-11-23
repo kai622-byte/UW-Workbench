@@ -19,10 +19,16 @@ class Refused(ValueError):
     """Why the change cannot be made, in words for the person."""
 
 
+WEB_REFUSAL = "The web is searched by the underwriter agent; it cannot be asked for here"
+
+
 def request(
     db: Session, submission: Submission, user: User | None, source: OutsideSource
 ) -> OutsideDataResult:
     """Ask `source` about the submission's insured and store its answer."""
+    if source == OutsideSource.WEB:
+        # Written only by an underwriter agent's run (depth contract A14): no connector.
+        raise Refused(WEB_REFUSAL)
     found = sources().get(source)
     if found is None:
         raise Refused("That source is not connected")

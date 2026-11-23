@@ -408,12 +408,23 @@ def _assign(
     return assigned
 
 
+def _is_simulated(email: InboundEmail) -> bool:
+    """Whether the original email carries the header of the real-business cases. A
+    sender writes the header, so it is honoured only on an email a person uploaded: the
+    cases are rendered and uploaded by a person, and never reach the mailbox (A20)."""
+    if email.source != EmailSource.UPLOAD:
+        return False
+    return parse_eml(storage.get_store().get(email.storage_key)).simulated
+
+
 def _create_submission(
     db: Session,
     email: InboundEmail,
     broker: Broker,
     producer: Producer | None,
     entry: dict[str, Any],
+    *,
+    simulated: bool,
 ) -> Submission:
     organisation_id = email.organisation_id
     given = str(entry.get("insured_name") or "").strip() or "Unknown insured"
@@ -447,6 +458,8 @@ def _create_submission(
         stage=Stage.RECEIVED,
         stage_entered_at=datetime.now(UTC),
         received_at=email.received_at,
+        # Read from the original email by `_route`, and nowhere else (depth contract A20).
+        simulated=simulated,
         originating_email={
             "message_id": email.message_id,
             "sender": email.sender,
@@ -539,8 +552,12 @@ def _route(db: Session, email: InboundEmail, attention: list[dict[str, str]]) ->
                     )
                 )
                 return
+            # Read once for the email, from its original (depth contract A20).
+            simulated = _is_simulated(email)
             for entry in entries:
-                submission = _create_submission(db, email, broker, producer, entry)
+                submission = _create_submission(
+                    db, email, broker, producer, entry, simulated=simulated
+                )
                 entry["submission_id"] = str(submission.id)
                 _link(db, email, submission, EmailLinkRole.ORIGIN)
                 _assign(

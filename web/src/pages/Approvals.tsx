@@ -91,7 +91,9 @@ function Waiting({ version }: { version: VersionDetail }) {
             {round.round > 1 && `, round ${round.round}`}
           </span>
         )}
-        {version.kind !== "score_settings" && version.kind !== "bind_model" && (
+        {(version.kind === "appetite_rules" ||
+          version.kind === "endorsement_rules" ||
+          version.kind === "playbook") && (
           <span className="text-muted-foreground">
             {version.rule_count} rules
             {version.rejected > 0 && `, ${version.rejected} rejected`}

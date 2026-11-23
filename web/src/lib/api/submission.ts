@@ -46,6 +46,8 @@ export interface SubmissionListItem {
   waiting_on_broker_since: string | null;
   waiting_reason: string | null;
   is_renewal: boolean;
+  /** A demonstration case that names a real business (depth contract A20). */
+  simulated: boolean;
   /** The insured's SIC code, and the broker's office (the producer's, in the history). */
   sic_code: string | null;
   office: BrokerOffice | null;

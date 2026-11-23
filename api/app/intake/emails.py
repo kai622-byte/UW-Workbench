@@ -40,6 +40,14 @@ class ParsedEmail:
     # Set when someone forwarded the email to the mailbox: sender and subject are then
     # the original's, read from inside the forward, and this is who forwarded it.
     forwarded_by: str | None = None
+    # The email carries `SIMULATED_HEADER: yes`: a demonstration case that names a real
+    # business (depth contract A20). Any other value is not yes.
+    simulated: bool = False
+
+
+# Written by the renderer of the real-business cases into each of their emails, and by
+# nothing else (`uw_synth.documents.package.SIMULATED_HEADER`).
+SIMULATED_HEADER = "X-Workbench-Simulated"
 
 
 class NotAnEmail(ValueError):
@@ -204,5 +212,6 @@ def parse_eml(raw: bytes) -> ParsedEmail:
         body=_body(message),
         received_at=received_at,
         attachments=attachments,
+        simulated=str(message.get(SIMULATED_HEADER, "")).strip().lower() == "yes",
     )
     return _apply_forward(parsed)

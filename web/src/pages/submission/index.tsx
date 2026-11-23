@@ -202,6 +202,8 @@ export function SubmissionPage() {
               <h1 className="type-page-title">{s.insured.legal_name}</h1>
               <StageBadge stage={s.stage} label={s.stage_label} />
               {s.is_renewal && <Tag>Renewal</Tag>}
+              {/* A demonstration case naming a real business (A20): plain words, no mark. */}
+              {s.simulated && <span className="text-muted-foreground">Simulated</span>}
             </div>
             <p className="mt-0.5 text-body">
               {[

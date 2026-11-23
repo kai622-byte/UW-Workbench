@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
@@ -46,6 +46,7 @@ const submission: SubmissionDetail = {
   waiting_reason: "Asked for loss runs",
   sic_code: "5812",
   is_renewal: true,
+  simulated: false,
   industry_type: { key: "restaurants", name: "Restaurants", segment: "Hospitality" },
   industry_missing: null,
   score: null,
@@ -88,7 +89,11 @@ const submission: SubmissionDetail = {
   allowed_actions: [],
 };
 
+/** What the API answers for the file; a test may change it. */
+let shown: SubmissionDetail;
+
 beforeEach(() => {
+  shown = submission;
   session.set("test-token");
   vi.stubGlobal(
     "fetch",
@@ -96,7 +101,7 @@ beforeEach(() => {
       const url = new URL(String(input), "http://localhost");
       const body =
         url.pathname === "/api/submissions/s1"
-          ? submission
+          ? shown
           : url.pathname.endsWith("/clearance")
             ? { findings: [], earlier: [], cleared_at: null, cleared_by: null }
             : url.pathname.endsWith("/waiting-on")
@@ -140,6 +145,19 @@ describe("the submission file", () => {
     // Property is not requested, so there is no insured-values card.
     // (The Insured values topic is still listed, greyed.)
     expect(screen.queryByRole("heading", { name: "Insured values" })).not.toBeInTheDocument();
+  });
+
+  it("says Simulated in the header of a demonstration case, and nothing on any other", async () => {
+    renderFile();
+    await screen.findByRole("heading", { name: "Larchmere Kitchen LLC" });
+    expect(screen.queryByText("Simulated")).not.toBeInTheDocument();
+    cleanup();
+    shown = { ...submission, simulated: true };
+    renderFile();
+    await screen.findByRole("heading", { name: "Larchmere Kitchen LLC" });
+    const mark = screen.getByText("Simulated");
+    expect(mark).toHaveClass("text-muted-foreground");
+    expect(mark.closest("[data-mark]")).toBeNull();
   });
 
   it("greys out topics with nothing in them and marks one that needs attention", async () => {

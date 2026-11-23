@@ -226,6 +226,17 @@ MAPPED: dict[str, Mapping] = {
 # housekeeping, and steps whose event is the stage change they lead to.
 NOT_EVENTS: frozenset[str] = frozenset(
     {
+        # The underwriter agents (depth contract section 17, amendment point 5): a run is
+        # a reading, decides nothing and makes no event; its actions arrive with m5l-agent.
+        "agent.defined",
+        "agent.finding_hidden",
+        "agent.finding_recorded",
+        "agent.finding_shown",
+        "agent.run_failed",
+        "agent.run_finished",
+        "agent.run_started",
+        "agent.run_stopped_at_cap",
+        "agent.settings_changed",
         "claim.excluded",
         "claim.included",
         "clearance.cleared_without_minimum",  # the stage change to cleared is the event

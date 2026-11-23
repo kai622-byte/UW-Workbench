@@ -135,6 +135,7 @@ def test_a_delivery_in_each_line_lands_as_a_submission(
     submission = _submission(db, out)
     assert submission.stage == Stage.EXTRACTED
     assert line in submission.lines
+    assert submission.simulated is False  # a delivery never marks one (depth contract A20)
     assert submission.broker is not None and submission.producer is not None
 
     # Facts name the delivery and the product, through the same writer as a reading.
