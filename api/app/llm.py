@@ -703,7 +703,10 @@ class NoModelClient:
 
 class RecordedModelClient:
     """Answers from saved responses; with `live`, also calls the API and saves new ones.
-    A recording belongs to its route and effort, from the settings unless given."""
+    A recording belongs to its route and effort, from the settings unless given. An
+    answer the model gave that could not be used (refused, cut off) is saved too, and
+    raised again on replay, so a report replays as it was measured; delete its file to
+    ask again. No model being reachable is never saved."""
 
     def __init__(
         self,
@@ -751,37 +754,38 @@ class RecordedModelClient:
         if path.exists():
             saved = json.loads(path.read_text())
             if saved.get("route", ANTHROPIC) == self._route:
+                if "error" in saved:
+                    raise ModelError(saved["error"])
                 return Reply(data=saved["data"], model=saved["model"], usage=saved.get("usage", {}))
         if self._live is None:
             raise ModelUnavailable(
                 f"No recorded response for task {task} on route {self._route} ({key[:12]})"
             )
-        reply = self._live.structured(
-            task=task,
-            prompt_version=prompt_version,
-            system=system,
-            parts=parts,
-            schema=schema,
-            max_tokens=max_tokens,
-        )
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(
-            json.dumps(
-                {
-                    "task": task,
-                    "prompt_version": prompt_version,
-                    "route": self._route,
-                    "effort": self._effort,
-                    "model": reply.model,
-                    "usage": reply.usage,
-                    "data": reply.data,
-                },
-                indent=2,
-                sort_keys=True,
+        saved = {
+            "task": task,
+            "prompt_version": prompt_version,
+            "route": self._route,
+            "effort": self._effort,
+        }
+        try:
+            reply = self._live.structured(
+                task=task,
+                prompt_version=prompt_version,
+                system=system,
+                parts=parts,
+                schema=schema,
+                max_tokens=max_tokens,
             )
-            + "\n"
-        )
+        except ModelError as exc:
+            self._save(path, {**saved, "model": self._model, "error": str(exc)})
+            raise
+        self._save(path, {**saved, "model": reply.model, "usage": reply.usage, "data": reply.data})
         return reply
+
+    @staticmethod
+    def _save(path: Path, recording: dict[str, Any]) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(recording, indent=2, sort_keys=True) + "\n")
 
 
 # -- choosing the route -------------------------------------------------------------------

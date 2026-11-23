@@ -833,3 +833,36 @@ def test_the_report_counts_answers_that_could_not_be_used_per_task() -> None:
         "- Document classification: 1. The model declined the request for task "
         "document.classify (1)" in markdown
     )
+
+
+def test_an_answer_that_could_not_be_used_is_recorded_and_replays_as_it_was(
+    tmp_path: Path,
+) -> None:
+    class Refuses:
+        model = "gpt-test"
+        calls = 0
+
+        def structured(self, **_: Any) -> llm.Reply:
+            Refuses.calls += 1
+            raise llm.ModelError("The model declined the request for task extract.application")
+
+    recorder = llm.RecordedModelClient(tmp_path, "m", Refuses(), route="foundry-gpt", effort="high")
+    for _ in range(2):
+        with pytest.raises(llm.ModelError, match="declined"):
+            recorder.structured(**CALL)
+    assert Refuses.calls == 1  # the second came from the recording
+    [saved] = (tmp_path / "extract.application").glob("*.json")
+    assert json.loads(saved.read_text())["error"].startswith("The model declined")
+    replay = llm.RecordedModelClient(tmp_path, "m", route="foundry-gpt", effort="high")
+    with pytest.raises(llm.ModelError, match="declined"):
+        replay.structured(**CALL)
+
+    # No model being reachable is never recorded: the next run asks again.
+    class Unreachable(Refuses):
+        def structured(self, **_: Any) -> llm.Reply:
+            raise llm.ModelUnavailable("Microsoft Foundry could not be reached")
+
+    other = llm.RecordedModelClient(tmp_path, "m", Unreachable(), route="foundry-claude")
+    with pytest.raises(llm.ModelUnavailable):
+        other.structured(**CALL)
+    assert len(list((tmp_path / "extract.application").glob("*.json"))) == 1
