@@ -447,12 +447,38 @@
   }
 }
 
-/* With "reduce motion" set on the device, nothing moves. */
+/* With "reduce motion" set on the device, nothing moves. The one exception
+   (the owner, 23 November 2026): the three dots of `Working`
+   (data-working-dot; the progress ring stays still) stay in place and fade in
+   turn, so work in progress still reads as alive. They are left out of the
+   blanket rule so their inline delays (the turn) still apply, and only the
+   name, period and timing are set here; dot-fade changes opacity only. */
+@keyframes dot-fade {
+  0%,
+  60%,
+  100% {
+    opacity: 0.45;
+  }
+  30% {
+    opacity: 1;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
-    animation: none !important;
     transition: none !important;
+  }
+  *:not([data-working-dot]),
+  *::before,
+  *::after {
+    animation: none !important;
+  }
+  [data-working-dot] {
+    animation-name: dot-fade !important;
+    animation-duration: 1.2s !important;
+    animation-timing-function: ease-in-out !important;
+    animation-iteration-count: infinite !important;
   }
 }

@@ -129,6 +129,46 @@ describe("design rules in the source", () => {
   });
 });
 
+// -- reduced motion -------------------------------------------------------------------
+
+/** The body of the at-rule that starts with `head`, braces balanced. */
+function atRuleBody(css: string, head: string): string {
+  const start = css.indexOf(head);
+  if (start < 0) return "";
+  const open = css.indexOf("{", start);
+  let depth = 0;
+  for (let i = open; i < css.length; i++) {
+    if (css[i] === "{") depth++;
+    if (css[i] === "}" && --depth === 0) return css.slice(open + 1, i);
+  }
+  return "";
+}
+
+describe("with reduce motion set (AGENTS.md, Web, Motion)", () => {
+  const reduced = atRuleBody(CSS, "@media (prefers-reduced-motion: reduce)");
+
+  it("nothing else animates or transitions", () => {
+    expect(reduced).toMatch(/\*,\s*\*::before,\s*\*::after\s*\{\s*transition:\s*none !important;/);
+    expect(reduced).toMatch(/\*:not\(\[data-working-dot\]\),\s*\*::before,\s*\*::after\s*\{\s*animation:\s*none !important;/);
+  });
+
+  it("exempts the Working dots alone, not every progress mark (the ring stays still)", () => {
+    expect(reduced).not.toMatch(/data-mark="progress"/);
+  });
+
+  // The owner, 23 November 2026: the Working dots stay in place and fade in turn.
+  it("the progress dots keep an animation that only fades", () => {
+    const dots = /\[data-working-dot\]\s*\{([^}]*)\}/.exec(reduced)?.[1] ?? "";
+    const name = /animation-name:\s*([\w-]+)/.exec(dots)?.[1];
+    expect(name).toBeTruthy();
+    // No delay here, so each dot's own delay (the turn) still applies.
+    expect(dots).not.toMatch(/animation-delay|animation:/);
+    const frames = atRuleBody(CSS, `@keyframes ${name}`);
+    expect(frames).toMatch(/opacity/);
+    expect(frames).not.toMatch(/transform|translate|scale|rotate|top|left|margin/);
+  });
+});
+
 // -- the theme and its contrast ------------------------------------------------------
 
 type Tokens = { [token: string]: string };

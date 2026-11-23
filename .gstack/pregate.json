@@ -9,6 +9,7 @@
     "synth/**": ["synth/tests/**/test_*.py"],
     "evals/**": ["evals/tests/**/test_*.py"],
     "web/e2e/helpers.ts": ["web/e2e/*.spec.ts"],
+    "web/src/index.css": ["web/src/design-rules.test.ts"],
     "docs/review-pack/**": ["api/tests/test_review_pack.py"],
     "evals/uw_evals/model_inventory.py": ["api/tests/test_review_pack.py"],
     "docs/plan.md": ["api/tests/test_review_pack.py"],
