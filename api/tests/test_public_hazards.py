@@ -980,3 +980,89 @@ def test_a_hazard_finding_hidden_with_a_reason_is_shown_hidden_and_left_out_of_t
     assert again.hidden and again.hidden_reason == "The point fell on the street, not the building"
     assert again.hidden_by == "Priya Venkataraman"
     assert flood.id not in {f.id for f in spotting.findings(landmarks.db, landmarks.submission)}
+
+
+# -- on a boundary, the more severe is read (the owner, 23 November 2026) ----------------------
+
+
+class Boundary(Replay):
+    """The White House's answers, with a second tract (its ratings overridden) and the
+    flood zones given."""
+
+    def __init__(
+        self, second: dict[str, str] | None = None, zones: list[dict[str, Any]] | None = None
+    ):
+        super().__init__()
+        self.second = second
+        self.zones = zones
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        response = super().handle_request(request)
+        service = public_hazards._service_of(request.url)
+        body = response.json() if response.status_code == 200 else None
+        if service == "index" and self.second is not None and body:
+            first = body["features"][0]["attributes"]
+            other = {**first, "TRACTFIPS": "11001000100", **self.second}
+            body["features"] = [{"attributes": first}, {"attributes": other}]
+            return httpx.Response(200, json=body)
+        if service == "flood_zone" and self.zones is not None and body:
+            body["features"] = [{"attributes": z} for z in self.zones]
+            return httpx.Response(200, json=body)
+        return response
+
+
+def test_on_a_tract_boundary_each_hazards_higher_grade_is_read() -> None:
+    tract = _recorded("white_house", "index")["features"][0]["attributes"]
+    assert tract["WFIR_EALR"] == "Very Low" and tract["TRND_EALR"] == "Relatively Moderate"
+    second = {
+        "WFIR_EALR": "Relatively High",  # higher than the first tract's: read
+        "TRND_EALR": "Very Low",  # lower: the first tract's is read
+        "HAIL_EALR": "Insufficient Data",  # unknown in one tract: unknown
+        "CFLD_EALR": "Not Applicable",  # applies in the first: no "does not apply"
+    }
+    entry = public_hazards.ask([public_hazards.Premises(1, *WHITE_HOUSE)], Boundary(second=second))[
+        "locations"
+    ][0]
+    assert entry["grades"]["wildfire"] == "high"
+    assert entry["grades"]["tornado"] == "moderate"
+    assert "hail" not in entry["grades"]
+    assert entry["unknown"]["hail"] == "Insufficient Data, in one of the tracts here"
+    assert entry["grades"]["storm_surge"] == "high" and entry["does_not_apply"] == []
+    assert [t["tract"] for t in entry["tracts_here"]] == [tract["TRACTFIPS"], "11001000100"]
+
+
+def test_where_flood_zones_meet_the_more_severe_is_read_and_both_are_named() -> None:
+    zones: list[dict[str, Any]] = [
+        {"FLD_ZONE": "X", "ZONE_SUBTY": "AREA OF MINIMAL FLOOD HAZARD", "SFHA_TF": "F"},
+        {"FLD_ZONE": "AE", "ZONE_SUBTY": None, "SFHA_TF": "T", "STATIC_BFE": 14.0},
+    ]
+    entry = public_hazards.ask([public_hazards.Premises(1, *WHITE_HOUSE)], Boundary(zones=zones))[
+        "locations"
+    ][0]
+    flood = entry["findings"]["flood_zone"]
+    assert flood["FLD_ZONE"] == "AE" and flood["zones_here"] == ["AE", "X"]
+    assert public_hazards.finding_words("flood_zone", flood) == (
+        "Flood zone AE, a special flood hazard area, base flood elevation 14 ft;"
+        " zones AE and X meet here, the more severe is read"
+    )
+
+
+def test_the_topic_says_a_premises_is_on_a_tract_boundary(
+    landmarks: Book, person: Person, live: None
+) -> None:
+    asked = grades.ask(landmarks.db, landmarks.submission, person(RoleKey.UNDERWRITER))
+    assert asked is not None
+    answer = public_hazards.ask(
+        location_grades.premises_to_ask(landmarks.submission),
+        Boundary(second={"WFIR_EALR": "Very High"}),
+    )
+    grades.store(
+        landmarks.db,
+        landmarks.submission,
+        person(RoleKey.UNDERWRITER),
+        answer,
+        asked.id,
+        datetime.now(UTC),
+    )
+    one = grades.grades(landmarks.db, landmarks.submission).by_premises[0]
+    assert len(one.tracts_here) == 2 and one.grades[GradeSubject.WILDFIRE] == Grade.VERY_HIGH

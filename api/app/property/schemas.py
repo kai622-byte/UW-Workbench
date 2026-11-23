@@ -245,6 +245,8 @@ class PremisesGrades(BaseModel):
     # that did not answer.
     matched_address: str | None = None
     tract: str | None = None
+    # On a tract boundary: every tract at the point (each hazard's higher grade is read).
+    tracts_here: list[str] = []
     unknown: dict[GradeSubject, str] = {}
     does_not_apply: list[GradeSubject] = []
     findings: list[HazardFinding] = []

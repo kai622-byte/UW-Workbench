@@ -221,6 +221,8 @@ export interface PremisesGrades {
   /** Public sources only: the address the geocoder matched, and the census tract graded. */
   matched_address: string | null;
   tract: string | null;
+  /** On a census tract boundary: every tract at the point; each hazard's higher rating is read. */
+  tracts_here: string[];
   /** Public sources only: each hazard the Index gave no grade for, with its words. */
   unknown: Record<string, string>;
   /** Public sources only: the hazards the Index says do not occur there (very low). */

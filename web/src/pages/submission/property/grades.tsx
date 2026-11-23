@@ -120,6 +120,11 @@ function PublicPremisesRow({
         )}
       </p>
       <p className="text-xs text-faint">As entered: {p.address}</p>
+      {p.tracts_here.length > 1 && (
+        <p className="text-xs text-muted-foreground">
+          On a census tract boundary (tracts {p.tracts_here.join(" and ")}): each hazard's higher rating is read
+        </p>
+      )}
       {p.matched_address && p.not_graded_reason && (
         <p className="text-xs text-muted-foreground">Not graded: {p.not_graded_reason}</p>
       )}

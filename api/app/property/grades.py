@@ -687,6 +687,7 @@ def _public_premises(
     return {
         "matched_address": matched.get("address"),
         "tract": tract.get("tract"),
+        "tracts_here": [str(t.get("tract")) for t in entry.get("tracts_here", [])],
         "unknown": {
             GradeSubject(subject): words for subject, words in entry.get("unknown", {}).items()
         },

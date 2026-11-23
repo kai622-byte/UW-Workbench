@@ -453,7 +453,8 @@ Hazard and crime grades      Public sources: FEMA National Risk Index, by census
 - **Where it came from** stands where "Synthetic" stood: the sources, "by census tract", and the time. A grade from the Index describes the tract a premises lies in, not the building.
 - **Each premises** shows the address that was matched, so a person sees what was graded. A premises that was not found says why and has no grade.
 - **Unknown is said and counted**, as everywhere: a hazard the Index does not rate, and every crime grade. "Does not apply here" is the Index's own statement and reads as very low.
-- **The flood zone, the elevation and the seismic values** sit under their premises as findings, with their source. No rule reads them.
+- **The flood zone, the elevation and the seismic values** sit under their premises as findings, with their source. No rule reads them. A person may hide one with a reason (Hide, then Show again); the playbook reading leaves a hidden one out and reads only the last answer's.
+- **On a boundary** the premises says so ("On a census tract boundary (tracts … and …): each hazard's higher rating is read"), and a flood finding names the zones that meet there.
 - **While a fetch runs** the topic shows `Working`. If a service did not answer, the topic shows the last answer that returned and a `Notice kind="failed"` naming the service and the time of the try.
 
 ### The underwriter agent (depth contract 17)

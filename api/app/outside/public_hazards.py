@@ -262,14 +262,17 @@ def _features(body: dict[str, Any], service: str) -> list[dict[str, Any]]:
     ]
 
 
-def _index(client: httpx.Client, latitude: float, longitude: float) -> dict[str, Any] | None:
-    """The tract's attributes, or None when the Index has no tract at the point. All its
-    fields are asked for: it refuses a list naming a field an earlier release had."""
+def _index(client: httpx.Client, latitude: float, longitude: float) -> list[dict[str, Any]]:
+    """Each tract's attributes at the point: none where the Index has no tract, two or
+    more on a tract boundary. All its fields are asked for: it refuses a list naming a
+    field an earlier release had."""
     body = _get(
         client, "index", INDEX, {**_point(latitude, longitude), "outFields": "*"}, _has_features
     )
-    tracts = _features(body, "index")
-    return tracts[0] if tracts else None
+    found: dict[object, dict[str, Any]] = {}
+    for tract in _features(body, "index"):
+        found.setdefault(tract.get("TRACTFIPS") or len(found), tract)
+    return list(found.values())
 
 
 FLOOD_FIELDS = ("FLD_ZONE", "ZONE_SUBTY", "SFHA_TF", "STATIC_BFE", "DEPTH", "V_DATUM", "DFIRM_ID")
@@ -285,7 +288,29 @@ def _flood_zone(client: httpx.Client, latitude: float, longitude: float) -> dict
     )
     zones = _features(body, "flood_zone")
     # No polygon at the point: FEMA has not mapped it. Never read as minimal (H10).
-    return {"mapped": False} if not zones else {"mapped": True, **zones[0]}
+    if not zones:
+        return {"mapped": False}
+    # Where zones meet at the point, the more severe is read and every zone is kept (the
+    # owner, 23 November 2026).
+    read = max(zones, key=_zone_severity)  # the first of the most severe
+    met = sorted({str(z.get("FLD_ZONE") or "").strip() for z in zones} - {""})
+    return {"mapped": True, **read, **({"zones_here": met} if len(met) > 1 else {})}
+
+
+def _zone_severity(zone: dict[str, Any]) -> int:
+    """Coastal high hazard, then the other special flood hazard areas, then undetermined
+    (D), then the 0.2 percent annual chance area, then the rest."""
+    name = str(zone.get("FLD_ZONE") or "").strip().upper()
+    subtype = str(zone.get("ZONE_SUBTY") or "").upper()
+    if name.startswith("V"):
+        return 5
+    if zone.get("SFHA_TF") == "T" or name.startswith("A"):
+        return 4
+    if name == "D":
+        return 3
+    if name == "X" and "0.2" in subtype:
+        return 2
+    return 1 if name == "X" else 0
 
 
 def _elevation(client: httpx.Client, latitude: float, longitude: float) -> dict[str, Any]:
@@ -355,18 +380,34 @@ def _ratings(tract: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return dict(sorted(out.items()))
 
 
-def _grade(entry: dict[str, Any], ratings: dict[str, dict[str, Any]]) -> None:
+GRADE_ORDER: tuple[Grade, ...] = (
+    Grade.VERY_LOW,
+    Grade.LOW,
+    Grade.MODERATE,
+    Grade.HIGH,
+    Grade.VERY_HIGH,
+)
+
+
+def _grade(entry: dict[str, Any], tracts: list[dict[str, dict[str, Any]]]) -> None:
+    """Each hazard's grade from the tract's rating. On a tract boundary, the higher of
+    the tracts' grades (the owner, 23 November 2026); unknown if any tract gives none, so
+    a grade is never lower than a tract at the point might be."""
     grades: dict[str, str] = {}
     unknown: dict[str, str] = {}
     does_not_apply: list[str] = []
+    boundary = len(tracts) > 1
     for subject, code in HAZARD_CODES.items():
-        rating = ratings.get(code, {}).get(RATING_FIELD)
-        grade = grade_of(rating)
-        if grade is None:
-            unknown[str(subject)] = str(rating) if rating is not None else "not in the Index"
+        ratings = [ratings.get(code, {}).get(RATING_FIELD) for ratings in tracts]
+        found = [grade_of(r) for r in ratings]
+        missing = [r for r, g in zip(ratings, found, strict=True) if g is None]
+        if missing:
+            words = str(missing[0]) if missing[0] is not None else "not in the Index"
+            unknown[str(subject)] = f"{words}, in one of the tracts here" if boundary else words
             continue
+        grade = max((g for g in found if g is not None), key=GRADE_ORDER.index)
         grades[str(subject)] = str(grade)
-        if rating == NOT_APPLICABLE:
+        if all(r == NOT_APPLICABLE for r in ratings):
             does_not_apply.append(str(subject))
     entry["grades"] = grades
     entry["unknown"] = unknown
@@ -423,21 +464,30 @@ def _ask_one(
         entry["failed"] = {"service": "index", "reason": TIME_LIMIT}
         return
     try:
-        tract = _index(client, lat, lon)
+        tracts = _index(client, lat, lon)
     except ServiceFailed as exc:
         entry["failed"] = {"service": exc.service, "reason": exc.reason}
         return
-    if tract is None:
+    if not tracts:
         entry["not_graded"] = "no census tract in the National Risk Index at the matched point"
     else:
-        ratings = _ratings(tract)
-        entry["tract"] = {
-            "tract": tract.get("TRACTFIPS"),
-            "county": tract.get("COUNTY"),
-            "state": tract.get("STATEABBRV"),
-            "release": tract.get("NRI_VER"),
-        }
-        entry["ratings"] = ratings
+        ratings = [_ratings(tract) for tract in tracts]
+        about = [
+            {
+                "tract": tract.get("TRACTFIPS"),
+                "county": tract.get("COUNTY"),
+                "state": tract.get("STATEABBRV"),
+                "release": tract.get("NRI_VER"),
+            }
+            for tract in tracts
+        ]
+        entry["tract"] = about[0]
+        entry["ratings"] = ratings[0]
+        if len(tracts) > 1:
+            # Every tract's ratings are kept; the grade is the higher (`_grade`).
+            entry["tracts_here"] = [
+                {**a, "ratings": r} for a, r in zip(about, ratings, strict=True)
+            ]
         _grade(entry, ratings)
     findings: dict[str, Any] = {}
     failed: list[dict[str, str]] = []
@@ -519,6 +569,11 @@ def finding_words(kind: str, values: dict[str, Any]) -> str:
         bfe = _number(values.get("STATIC_BFE"))
         if bfe is not None and bfe > -9000:
             words += f", base flood elevation {bfe:g} ft"
+        met = values.get("zones_here") or []
+        if len(met) > 1:
+            words += (
+                f"; zones {', '.join(met[:-1])} and {met[-1]} meet here, the more severe is read"
+            )
         return words
     if kind == "elevation":
         value = _number(values.get("value"))
