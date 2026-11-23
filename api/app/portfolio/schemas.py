@@ -44,6 +44,8 @@ class IndicationsOut(BaseModel):
     indicated: Count
     indicated_quoted: Count
     indicated_bound: Count
+    # Every quote, indicated or not: the part of "quoted per indication".
+    quoted: Count
     # Indicated then quoted, of indicated; indicated then bound, of indicated; every
     # quote, of indicated (which can exceed one: a quote needs no indication).
     to_quoted: RatioOut

@@ -33,7 +33,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app import clock, measures
 from app.enums import Line
-from app.models import Exposure, Location, Submission, VehicleGroup
+from app.models import Building, Exposure, Location, Submission, Vehicle, VehicleGroup
 from app.portfolio import filters
 from app.portfolio.book import Entry, read
 from app.portfolio.over_time import label_of, period_of
@@ -90,6 +90,7 @@ DIMENSIONS: dict[str, str] = {
     "occupancy": "By occupancy",
     "protection": "By protection class",
     "year_built": "By year built",
+    "size": "By truck size",
 }
 # The parts of a by-postcode, by-county or by-class chart shown before the rest are left out
 # of the chart (and counted under it).
@@ -146,6 +147,17 @@ def combined(amounts: Iterable[AmountOut]) -> AmountOut:
     return AmountOut(
         value=known if unknown == 0 and rows else None, known=known, unknown=unknown, rows=rows
     )
+
+
+def _building(building: Building) -> AmountOut:
+    """A building's insured value as property sums it: unknown, with what was given as its
+    known part ("at least"), as the Property topic says (decision P31)."""
+    value = property_values.measure_of(building, "total")
+    if value is not None:
+        return AmountOut(value=value, known=value, unknown=0, rows=1)
+    gave = property_values.gave_any(building, "total")
+    known = property_values.given_of(building, "total") if gave else None
+    return AmountOut(value=None, known=known, unknown=1, rows=1)
 
 
 def _quarter(effective: date | None) -> tuple[str, str]:
@@ -212,8 +224,8 @@ def held(db: Session, submission: Submission, entry: Entry) -> Held:
                 out.add(key, "hazard_group", hazard or UNKNOWN, hazard or "unknown", amount)
 
     groups = measures.present(submission.vehicle_groups)
+    effective = submission.effective_date or clock.today(db, submission.organisation_id)
     if groups:
-        effective = submission.effective_date or clock.today(db, submission.organisation_id)
         whole(VEHICLES, topic.amount_of(Decimal(g.count) for g in groups))
         power = measures.power_units(submission)
         whole(
@@ -228,6 +240,10 @@ def held(db: Session, submission: Submission, entry: Entry) -> Held:
         whole(VEHICLE_VALUE, topic.amount_of(g.total_value for g in groups))
         for g in groups:
             count, value = _one(g.count), _one(g.total_value)
+            # The group's power units by the measures' own rule (`power_units`): none for
+            # trailers, unknown for a truck group that does not say which.
+            trailer = measures._is_trailer(g)
+            power_count = None if trailer else (_one(g.count) if trailer is False else _one(None))
             kind = str(g.vehicle_type)
             words = kind.replace("_", " ") + (f", {g.unit}" if g.unit else "")
             for dim, part, label in (
@@ -239,28 +255,37 @@ def held(db: Session, submission: Submission, entry: Entry) -> Held:
                 ("state", g.garaging_state, g.garaging_state),
             ):  # fmt: skip
                 out.add(VEHICLES, dim, part or UNKNOWN, label or "unknown", count)
+                if power_count is not None:
+                    out.add(POWER_UNITS, dim, part or UNKNOWN, label or "unknown", power_count)
             out.add(VEHICLE_VALUE, "type", kind, kind.replace("_", " "), value)
+            # Trucks by size; any other vehicle is not a truck, not one of unknown size.
+            truck = kind == "trucks_tractors_trailers"
+            size = str(g.truck_size) if g.truck_size else None
+            size_part = (size or UNKNOWN) if truck else "not_a_truck"
+            size_label = (size.replace("_", " ") if size else "unknown") if truck else "not a truck"
+            out.add(VEHICLE_VALUE, "size", size_part, size_label, value)
+            out.add(VEHICLES, "size", size_part, size_label, count)
+            if power_count is not None:
+                out.add(POWER_UNITS, "size", size_part, size_label, power_count)
             state = g.garaging_state
             out.add(VEHICLE_VALUE, "state", state or UNKNOWN, state or "unknown", value)
-        listed = measures.present(submission.vehicles)
-        if listed:
-            whole(VEHICLES_LISTED, _one(len(listed)))
-            for v in listed:
-                age = measures.vehicle_age(v, effective).value
-                part = UNKNOWN if age is None else str(age)
-                label = "unknown" if age is None else f"{age} year{'' if age == 1 else 's'}"
-                out.add(VEHICLES_LISTED, "age", part, label, _one(1))
+    # Vehicles listed by number, with or without a group (a schedule may come alone).
+    listed = measures.present(submission.vehicles)
+    if listed:
+        whole(VEHICLES_LISTED, _one(len(listed)))
+        for v in listed:
+            age = measures.vehicle_age(v, effective).value
+            part = UNKNOWN if age is None else str(age)
+            label = "unknown" if age is None else f"{age} year{'' if age == 1 else 's'}"
+            out.add(VEHICLES_LISTED, "age", part, label, _one(1))
 
     if Line.PROPERTY.value in submission.lines:
         placed = property_values.placed(submission)
         if placed:
-            whole(
-                INSURED_VALUE,
-                topic.amount_of(property_values.measure_of(p.building, "total") for p in placed),
-            )
+            whole(INSURED_VALUE, combined(_building(p.building) for p in placed))
             for p in placed:
                 loc, b = p.location, p.building
-                value = _one(property_values.measure_of(b, "total"))
+                value = _building(b)
                 decade = f"{b.year_built // 10 * 10}s" if b.year_built else None
                 construction = str(b.construction_type) if b.construction_type else None
                 protection = str(b.protection_class) if b.protection_class is not None else None
@@ -307,7 +332,7 @@ def _holding() -> ColumnElement[bool]:
                     t.organisation_id == org, t.submission_id == sub, t.removed_at.is_(None)
                 )
             )
-            for t in (Exposure, VehicleGroup, Location)
+            for t in (Exposure, VehicleGroup, Vehicle, Location)
         )
     )
 
@@ -550,6 +575,9 @@ def book(
         chosen = (widest.line.value, widest.measure, widest.unit) if widest else None
     lines: list[LineHeldOut] = []
     for line in Line:
+        if line == Line.EXCESS:
+            # Excess has no measure of its own: its exposure is the lines under it.
+            continue
         requesting = [e for e in entries if line in e.lines]
         if not requesting:
             continue

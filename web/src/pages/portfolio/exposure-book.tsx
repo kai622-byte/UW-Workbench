@@ -171,12 +171,21 @@ function MeasureView({ m, bar, url }: { m: MeasureBook; bar: PortfolioQuery; url
               <StateMap
                 label={`${m.label} by state`}
                 figures={states.parts
-                  .filter((p) => p.key !== "unknown" && p.risks > 0)
-                  .map((p) => ({
-                    state: p.key,
-                    display: `${p.key} ${p.amount.known !== null ? figure(m.kind, p.amount.known) : "unknown"}`,
-                    words: `${p.label}: ${p.amount.known !== null ? figure(m.kind, p.amount.known) : "unknown"} across ${p.risks} risks`,
-                  }))}
+                    .filter((p) => p.key !== "unknown" && p.risks > 0)
+                    .map((p) => {
+                      // A state with a row lacking its amount is "at least" its known part.
+                      const shown =
+                        p.amount.value !== null
+                          ? figure(m.kind, p.amount.value)
+                          : p.amount.known !== null
+                            ? `at least ${figure(m.kind, p.amount.known)}`
+                            : "unknown";
+                      return {
+                        state: p.key,
+                        display: `${p.key} ${shown}`,
+                        words: `${p.label}: ${shown} across ${p.risks} risks${p.amount.unknown ? `, ${p.amount.unknown} without an amount` : ""}`,
+                      };
+                    })}
               />
               )}
             </div>
@@ -232,6 +241,7 @@ function PartBars({ chart, m, bar }: { chart: BookChart; m: MeasureBook; bar: Po
           slot: p.key === "unknown" ? null : 1,
           unknown: p.key === "unknown",
           href: p.risks > 0 ? queueLink(bar, { cut: p.cut }) : undefined,
+          linkable: p.risks > 0,
           detail: [
             `${formatNumber(p.risks)} ${p.risks === 1 ? "risk" : "risks"}`,
             ...(p.share !== null ? [`${percent(p.share)} of the known total`] : []),
@@ -261,7 +271,7 @@ function Bands({ bands, m, bar, url }: { bands: SizeBands; m: MeasureBook; bar: 
     <Section title="Risks by size band">
       <p className="text-sm text-muted-foreground">
         {bands.suggested
-          ? "Bands suggested from this view: equal shares of its risks, rounded. They move as the book does; save the view to keep them."
+          ? "Bands suggested from this view: equal shares of its risks, rounded. They move as the book does: keep these bands, then save the view, to compare periods on them."
           : "Bands as chosen, kept in this view's address."}
       </p>
       <div className="-mx-4">
@@ -311,7 +321,13 @@ function Bands({ bands, m, bar, url }: { bands: SizeBands; m: MeasureBook; bar: 
         <Button type="submit" size="sm" variant="outline">
           Move the bands
         </Button>
-        {!bands.suggested && (
+        {bands.suggested ? (
+          bands.cuts.length > 0 && (
+            <Button type="button" size="sm" variant="ghost" onClick={() => url.update({ bands: bands.cuts.join(",") })}>
+              Keep these bands
+            </Button>
+          )
+        ) : (
           <Button type="button" size="sm" variant="ghost" onClick={() => url.update({ bands: "" })}>
             Back to the suggested bands
           </Button>

@@ -114,6 +114,8 @@ export interface BarDatum {
   detail?: string;
   /** The row is unknown: its label is shown faint. */
   unknown?: boolean;
+  /** Opens even with no length to draw (a part of unknown amount that still has rows). */
+  linkable?: boolean;
 }
 
 /** The widest a bar's hover card grows; it is kept this far from the window's right edge. */
@@ -200,7 +202,7 @@ export function BarChart({
           };
           return (
             <li key={d.key}>
-              {d.href && d.value > 0 ? (
+              {d.href && (d.value > 0 || d.linkable) ? (
                 <Link
                   to={d.href}
                   {...events}

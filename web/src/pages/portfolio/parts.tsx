@@ -5,7 +5,7 @@ import { Link } from "react-router";
 
 import { MeterBar } from "@/components/ui/chart";
 import { Tag } from "@/components/ui/marks";
-import type { PortfolioQuery, QueueParams, Ratio } from "@/lib/api";
+import type { Indications, PortfolioQuery, QueueParams, Ratio } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -46,14 +46,51 @@ export function Rate({ value, none = "no quotes" }: { value: string | null; none
   return <span className="tabular-nums">{percent(value)}</span>;
 }
 
-/** A ratio in words with what it rests on: "23% (31 of 140)", or why there is none. */
-export function RatioWords({ ratio, none }: { ratio: Ratio; none: string }) {
+/**
+ * A ratio in words with what it rests on: "23% (31 of 140)", or why there is none. With
+ * `opens`, its two counts open their submissions in the queue.
+ */
+export function RatioWords({
+  ratio,
+  none,
+  opens,
+}: {
+  ratio: Ratio;
+  none: string;
+  opens?: { bar: PortfolioQuery; part: QueueParams; whole: QueueParams; label: string };
+}) {
   if (ratio.value === null) return <span className="text-faint">{none}</span>;
+  const count = (n: number, queue: QueueParams | undefined, what: string) =>
+    opens && queue ? <CountLink bar={opens.bar} queue={queue} count={n} label={`${opens.label}, ${what}`} className="text-xs" /> : formatNumber(n);
   return (
     <span className="whitespace-nowrap tabular-nums">
       {percent(ratio.value)}
       <span className="ml-1 text-xs text-faint">
-        ({formatNumber(ratio.part)} of {formatNumber(ratio.whole)})
+        ({count(ratio.part, opens?.part, "the part")} of {count(ratio.whole, opens?.whole, "the whole")})
+      </span>
+    </span>
+  );
+}
+
+/** "Quoted per indication": every quote for each indication, with both counts. */
+export function PerIndication({
+  bar,
+  indications,
+  label,
+}: {
+  bar: PortfolioQuery;
+  indications: Indications;
+  label: string;
+}) {
+  const ratio = indications.quoted_per_indication;
+  if (ratio.value === null) return <span className="text-faint">no indications</span>;
+  return (
+    <span className="whitespace-nowrap tabular-nums">
+      {Number(ratio.value).toFixed(2)}
+      <span className="ml-1 text-xs text-faint">
+        (
+        <CountLink bar={bar} queue={indications.quoted.queue} count={ratio.part} label={`${label}, the quotes`} className="text-xs" /> for{" "}
+        <CountLink bar={bar} queue={indications.indicated.queue} count={ratio.whole} label={`${label}, the indications`} className="text-xs" />)
       </span>
     </span>
   );

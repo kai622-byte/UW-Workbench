@@ -56,6 +56,12 @@ def indications(entries: Sequence[Entry], queue: Queue) -> IndicationsOut:
             count=then_bound,
             queue=cuts.joined(queue, cuts.outcomes(OutcomeKind.INDICATED, OutcomeKind.BOUND)),
         ),
+        quoted=Count(
+            key="quoted",
+            label="Quoted",
+            count=quoted,
+            queue={**queue, "outcome": OutcomeKind.QUOTED.value},
+        ),
         to_quoted=ratio(then_quoted, len(indicated)),
         to_bound=ratio(then_bound, len(indicated)),
         quoted_per_indication=ratio(quoted, len(indicated)),

@@ -74,6 +74,27 @@ def test_a_quarter_across_a_years_end() -> None:
     assert over_time.label_of("2026-02") == "Feb 2026"
 
 
+def test_a_bounded_range_keeps_its_empty_months_at_either_end(db: Session, book: Book) -> None:
+    from dataclasses import replace
+
+    book.add(effective=date(2026, 2, 10))  # the middle month only
+    first_quarter = replace(
+        book.filters, effective_from=date(2026, 1, 1), effective_to=date(2026, 3, 31)
+    )
+    points = over_time.over_time(db, book.org, first_quarter, "month").points
+    assert [(p.key, p.submissions.count) for p in points] == [
+        ("2026-01", 0),
+        ("2026-02", 1),
+        ("2026-03", 0),
+    ]
+    # A bounded range with nothing in it is still its months, each empty.
+    empty = replace(book.filters, effective_from=date(2030, 1, 1), effective_to=date(2030, 2, 28))
+    assert [p.key for p in over_time.over_time(db, book.org, empty, "month").points] == [
+        "2030-01",
+        "2030-02",
+    ]
+
+
 def test_a_date_typed_far_ahead_does_not_flood_or_break_over_time(db: Session, book: Book) -> None:
     book.add(effective=date(2026, 3, 1))
     book.add(effective=date(9999, 12, 15))  # a slip of the keyboard
@@ -163,7 +184,7 @@ def test_every_new_count_opens_exactly_its_submissions(
 
     def check_indications(i: dict[str, Any] | None) -> None:
         if i:
-            for key in ("indicated", "indicated_quoted", "indicated_bound"):
+            for key in ("indicated", "indicated_quoted", "indicated_bound", "quoted"):
                 check(i[key])
 
     check_indications(get("overview")["indications"])
@@ -218,6 +239,10 @@ def test_a_bad_cut_is_refused_not_an_empty_queue(client: TestClient, sign_in: Si
         "held:nonsense:none", "band:a:b:c:d", "band:general_liability:sales::NaN:",
         "premium:priced:::k:all", "perunit:priced:a:b:c", "perunit:bound:nowhere:sales:",
         "ops:nowhere", "ops:quoted:cleared:extracted", "a;b;c;d;e",
+        # An empty part would leave no condition, which opens the whole queue.
+        ";", ";;", "office:none;",
+        # Finite, but written out to a billion digits.
+        "band:general_liability:sales::1e999999999:",
     )  # fmt: skip
     for cut in bad:
         response = client.get("/api/submissions", headers=headers, params={"cut": cut})

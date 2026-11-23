@@ -37,6 +37,17 @@ class BadBands(ValueError):
     pass
 
 
+# The largest and smallest figure a cut may be: far beyond any book, and small enough that
+# writing it out (`_text`) cannot run away with memory (`1e999999999` is finite).
+LARGEST = 15
+SMALLEST = -12
+
+
+def in_reach(value: Decimal) -> bool:
+    """A finite figure written out in a few dozen digits at most."""
+    return value.is_finite() and (value.is_zero() or SMALLEST <= value.adjusted() <= LARGEST)
+
+
 def round_figure(value: Decimal) -> Decimal:
     """`value` to two significant figures (1,234,567 to 1,200,000; 0.0347 to 0.035)."""
     if value <= 0:
@@ -69,8 +80,8 @@ def parse(text: str | None) -> list[Decimal] | None:
         return None
     try:
         given = [Decimal(part) for part in text.split(",") if part.strip()]
-        if any(not c.is_finite() for c in given):
-            raise BadBands("cuts are numbers, not NaN or infinity")
+        if any(not in_reach(c) for c in given):
+            raise BadBands("cuts are numbers below 10^15, not NaN or infinity")
         cuts = sorted(set(given))
     except (ArithmeticError, TypeError, ValueError) as error:
         raise BadBands(f"not a number in {text!r}") from error
@@ -120,8 +131,8 @@ def members(db: Session, organisation_id: uuid.UUID, args: list[str]) -> set[uui
         high = Decimal(high_text) if high_text else None
     except ArithmeticError as error:
         raise BadCut("band limits are numbers") from error
-    if any(v is not None and not v.is_finite() for v in (low, high)):
-        raise BadCut("band limits are finite numbers")
+    if any(v is not None and not in_reach(v) for v in (low, high)):
+        raise BadCut("band limits are numbers below 10^15")
     return {sid for sid, h in helds.items() if _in_band(h, key, low, high)}
 
 

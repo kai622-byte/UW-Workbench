@@ -163,6 +163,11 @@ def test_moved_bands_are_kept_and_a_saved_view_keeps_them(
     reopened = _get(client, manager, "exposure", **state)["measure"]["bands"]
     assert reopened["cuts"] == moved["cuts"]
     bad = client.get("/api/portfolio/exposure", headers=manager, params={**where, "bands": "a,b"})
+    for cuts in ("1e999999999", "NaN", "-5", "1e-999999999"):
+        huge = client.get(
+            "/api/portfolio/exposure", headers=manager, params={**where, "bands": cuts}
+        )
+        assert huge.status_code == 422, cuts
     assert bad.status_code == 422
 
 
@@ -295,3 +300,97 @@ def test_premium_for_a_unit_rests_on_outcomes_with_both(db: Session, book: Book)
     assert out.rows[0].share_of_exposure is not None
     members = premium.per_unit_members(db, book.org, ["bound", *key])
     assert both.id in members and no_measure.id not in members
+
+
+def test_vehicles_listed_alone_and_power_units_by_state(db: Session, book: Book) -> None:
+    from app.enums import VehicleType, VehicleUnit
+    from app.models import Vehicle, VehicleGroup
+    from app.portfolio import exposure
+
+    auto = (Line.COMMERCIAL_AUTO,)
+    alone = book.add(lines=auto)  # a schedule of vehicles and no group
+    db.add(Vehicle(organisation_id=alone.organisation_id, submission_id=alone.id, vin="X" * 17))
+    fleet = book.add(lines=auto)
+    trucks = VehicleType.TRUCKS_TRACTORS_TRAILERS
+    for unit, count in ((VehicleUnit.TRUCK, 4), (VehicleUnit.TRAILER, 3)):
+        db.add(
+            VehicleGroup(
+                organisation_id=fleet.organisation_id,
+                submission_id=fleet.id,
+                vehicle_type=trucks,
+                unit=unit,
+                count=count,
+                garaging_state="TX",
+            )
+        )
+    db.flush()
+    db.expire_all()
+    out, helds, _ = exposure.book(db, book.org, book.filters, exposure.POWER_UNITS)
+    assert exposure.VEHICLES_LISTED in helds[alone.id].total
+    assert out.measure is not None and out.measure.measure == "power_units"
+    states = next(c for c in out.measure.charts if c.dim == "state")
+    # Four power units garaged in Texas: the three trailers are not power units.
+    assert {p.key: p.amount.value for p in states.parts if p.risks} == {"TX": Decimal(4)}
+
+
+def test_the_exposure_share_is_of_the_outcomes_risks_alone(db: Session, book: Book) -> None:
+    bound = book.add(stage=Stage.BOUND)
+    open_one = book.add()  # in view, no outcome: its exposure is not beside the premium
+    for s, amount, state in ((bound, "1000000", "TX"), (open_one, "9000000", "OK")):
+        db.add(
+            Exposure(
+                organisation_id=s.organisation_id,
+                submission_id=s.id,
+                line=Line.GENERAL_LIABILITY,
+                measure="sales",
+                state=state,
+                amount=Decimal(amount),
+            )
+        )
+    _outcome(db, bound, OutcomeKind.QUOTED, None)
+    _outcome(db, bound, OutcomeKind.BOUND, None)
+    db.flush()
+    db.expire_all()
+    out = premium.premium_book(
+        db, book.org, book.filters, of="bound", by="state", line=None,
+        measure=("general_liability", "sales", ""),
+    )  # fmt: skip
+    assert {r.key: r.share_of_exposure for r in out.rows} == {"TX": Decimal("1.0000")}
+    assert out.synthetic == 0
+
+
+def test_shares_stay_unknown_when_an_amount_is_and_every_cut_is_a_row(
+    db: Session, book: Book
+) -> None:
+    from app.portfolio import exposure
+
+    bound = book.add(stage=Stage.BOUND, lines=(Line.GENERAL_LIABILITY, Line.EXCESS))
+    rows_given = (("1000000", "TX", "A1"), (None, "TX", "A2"), ("500000", "OK", "A1"))
+    for amount, state, code in rows_given:
+        db.add(
+            Exposure(
+                organisation_id=bound.organisation_id,
+                submission_id=bound.id,
+                line=Line.GENERAL_LIABILITY,
+                measure="sales",
+                class_code=code,
+                state=state,
+                amount=Decimal(amount) if amount else None,
+            )
+        )
+    _outcome(db, bound, OutcomeKind.QUOTED, None)
+    _outcome(db, bound, OutcomeKind.BOUND, None)
+    db.flush()
+    db.expire_all()
+    out = premium.premium_book(
+        db, book.org, book.filters, of="bound", by="state", line=None,
+        measure=("general_liability", "sales", ""),
+    )  # fmt: skip
+    rows = {r.key: r for r in out.rows}
+    # OK holds exposure but no reported line's state: it is still a row. TX lacks an
+    # amount, so neither its share nor the whole is known.
+    assert "OK" in rows and rows["OK"].lines.count == 0
+    assert rows["TX"].share_of_exposure is None and rows["OK"].share_of_exposure is None
+    # Excess has no measure of its own: it is never "holding nothing".
+    book_out, _, _ = exposure.book(db, book.org, book.filters, None)
+    assert all(line.line != Line.EXCESS for line in book_out.lines)

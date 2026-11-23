@@ -17,10 +17,11 @@ import { formatNumber } from "@/lib/format";
 import type { useUrlState } from "@/lib/url-state";
 
 import { percent, queueLink } from "./filters";
-import { CountLink, RatioWords, Section, SyntheticNote } from "./parts";
+import { CountLink, PerIndication, RatioWords, Section, SyntheticNote } from "./parts";
 
 type UrlState = ReturnType<typeof useUrlState>;
 
+/** A rate's points, each opening the submissions the rate rests on (its denominator). */
 function ratePoints(
   bar: PortfolioQuery,
   points: SeriesPoint[],
@@ -99,7 +100,10 @@ export function OverTimeView({ bar, url }: { bar: PortfolioQuery; url: UrlState 
       ) : !s ? (
         <Working>Loading the series</Working>
       ) : s.points.length === 0 ? (
-        <p className="text-muted-foreground">No submissions with an effective date match these filters.</p>
+        <div className="space-y-1">
+          <p className="text-muted-foreground">No submissions with an effective date match these filters.</p>
+          <Undated bar={bar} count={s.without_effective_date} />
+        </div>
       ) : (
         <>
           <SyntheticNote count={s.synthetic} />
@@ -108,7 +112,7 @@ export function OverTimeView({ bar, url }: { bar: PortfolioQuery; url: UrlState 
               <p className="text-xs text-faint">Quoted of submissions</p>
               <LineChart
                 label="Quote rate by period"
-                points={ratePoints(bar, s.points, (p) => p.quote_rate, (p) => p.quoted, "submissions")}
+                points={ratePoints(bar, s.points, (p) => p.quote_rate, (p) => p.submissions, "submissions")}
                 max={1}
                 format={pct}
               />
@@ -117,7 +121,7 @@ export function OverTimeView({ bar, url }: { bar: PortfolioQuery; url: UrlState 
               <p className="text-xs text-faint">Bound of quoted</p>
               <LineChart
                 label="Bind rate by period"
-                points={ratePoints(bar, s.points, (p) => p.bind_rate, (p) => p.bound, "quoted")}
+                points={ratePoints(bar, s.points, (p) => p.bind_rate, (p) => p.quoted, "quoted")}
                 max={1}
                 format={pct}
               />
@@ -126,7 +130,7 @@ export function OverTimeView({ bar, url }: { bar: PortfolioQuery; url: UrlState 
               <p className="text-xs text-faint">Attractive of triaged</p>
               <LineChart
                 label="Share Attractive by period"
-                points={ratePoints(bar, s.points, (p) => p.share_attractive, (p) => p.attractive, "triaged")}
+                points={ratePoints(bar, s.points, (p) => p.share_attractive, (p) => p.triaged, "triaged")}
                 max={1}
                 format={pct}
               />
@@ -162,12 +166,13 @@ export function OverTimeView({ bar, url }: { bar: PortfolioQuery; url: UrlState 
                     <TableHead className="text-right">Bind rate</TableHead>
                     <TableHead className="text-right">Indicated to quoted</TableHead>
                     <TableHead className="text-right">Indicated to bound</TableHead>
+                    <TableHead className="text-right">Quoted per indication</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {s.points.map((p) => (
                     <TableRow key={p.key}>
-                      <TableCell>{p.label}</TableCell>
+                      <TableCell className="whitespace-nowrap">{p.label}</TableCell>
                       {[p.submissions, p.triaged, p.attractive, p.indications.indicated, p.quoted, p.bound].map((c) => (
                         <TableCell key={c.key} className="text-right">
                           <CountLink bar={bar} queue={c.queue} count={c.count} label={`${c.label.toLowerCase()}, ${p.label}`} />
@@ -180,10 +185,13 @@ export function OverTimeView({ bar, url }: { bar: PortfolioQuery; url: UrlState 
                         <RatioWords ratio={p.bind_rate} none="no quotes" />
                       </TableCell>
                       <TableCell className="text-right">
-                        <RatioWords ratio={p.indications.to_quoted} none="no indications" />
+                        <RatioWords ratio={p.indications.to_quoted} none="no indications" opens={{ bar, part: p.indications.indicated_quoted.queue, whole: p.indications.indicated.queue, label: `indicated to quoted, ${p.label}` }} />
                       </TableCell>
                       <TableCell className="text-right">
-                        <RatioWords ratio={p.indications.to_bound} none="no indications" />
+                        <RatioWords ratio={p.indications.to_bound} none="no indications" opens={{ bar, part: p.indications.indicated_bound.queue, whole: p.indications.indicated.queue, label: `indicated to bound, ${p.label}` }} />
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <PerIndication bar={bar} indications={p.indications} label={`quoted per indication, ${p.label}`} />
                       </TableCell>
                     </TableRow>
                   ))}
@@ -194,15 +202,23 @@ export function OverTimeView({ bar, url }: { bar: PortfolioQuery; url: UrlState 
               An indication is counted on its own and never as a quote: the quote and bind rates rest
               on quoted outcomes. A submission lost after an indication, with no quote, is not a quote.
             </p>
-            {s.without_effective_date > 0 && (
-              <p className="text-xs text-faint">
-                {formatNumber(s.without_effective_date)} more match the filters but have no effective date, so are in
-                no period.
-              </p>
-            )}
+            <Undated bar={bar} count={s.without_effective_date} />
           </Section>
         </>
       )}
     </div>
+  );
+}
+
+/** The submissions that match but have no effective date, so are in no period: counted,
+ * and opened in the queue, never left out quietly. They match every filter but the dates
+ * (a date range cannot hold them), so the link drops the bar's dates as the count does. */
+function Undated({ bar, count }: { bar: PortfolioQuery; count: number }) {
+  if (count <= 0) return null;
+  return (
+    <p className="text-xs text-faint">
+      <CountLink bar={bar} queue={{ effective_from: "", effective_to: "", cut: "dated:none" }} count={count} label="no effective date" className="text-xs" /> more
+      match the filters but have no effective date, so are in no period.
+    </p>
   );
 }
