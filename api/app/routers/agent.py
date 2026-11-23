@@ -54,8 +54,7 @@ def run_agent(
         db.commit()  # a run left working that was failed on the way stays failed
         raise conflict(exc) from None
     db.commit()
-    for run in started.runs:
-        scheduler.run(run.id)
+    scheduler.run([run.id for run in started.runs])
     shown = shapes.view(db, user, submission)
     shown.not_started = [{"agent": str(kind), "reason": words} for kind, words in started.refused]
     return shown

@@ -13,7 +13,7 @@ only, the replay stand-in kept with the recordings under `evals/`.
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, Literal, Protocol
 
@@ -106,7 +106,6 @@ class Ending:
     failure: str | None = None
     cost: Decimal | None = None
     session_id: str | None = None
-    raw: list[dict[str, Any]] = field(default_factory=list)
 
 
 class RunnerError(Exception):

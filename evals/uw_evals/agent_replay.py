@@ -293,7 +293,8 @@ class InlineAgents:
     def __init__(self, sessions: Sessions) -> None:
         self.sessions = sessions
 
-    def run(self, run_id: uuid.UUID) -> None:
+    def run(self, run_ids: list[uuid.UUID]) -> None:
         from app.agent import work
 
-        work.execute(run_id, work.get_runner(), self.sessions)
+        for run_id in run_ids:
+            work.execute(run_id, work.get_runner(), self.sessions)

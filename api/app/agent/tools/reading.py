@@ -5,7 +5,6 @@ nothing of the sanctions source, which is clearance's alone."""
 
 from __future__ import annotations
 
-import uuid
 from typing import Any
 
 from sqlalchemy import select
@@ -407,14 +406,19 @@ def get_earlier_submissions(ctx: ToolContext, args: dict[str, Any]) -> str:
 
 
 def _outside(ctx: ToolContext, finding: Any, source: str, synthetic: bool) -> dict[str, Any]:
+    details = finding.details if isinstance(finding.details, dict) else {}
+    web_words = source == "web"
     ref = ctx.ledger.issue(
         "outside",
         str(finding.id),
-        f"{source}: {finding.summary}",
+        f"{source}: {finding.source_reference if web_words else finding.summary}",
         record_id=finding.id,
-        value=finding.summary,
+        # A web finding is cited by the words checked on its page, never the sentence.
+        value=details.get("quote") if web_words else finding.summary,
         synthetic=synthetic,
         source=source,
+        hidden=bool(finding.hidden),
+        **({"evidence": details.get("evidence")} if web_words else {}),
     )
     return {
         "finding": ref,
@@ -512,12 +516,9 @@ def get_outside_findings(ctx: ToolContext, args: dict[str, Any]) -> str:
 
 
 def flag_items(ctx: ToolContext, shown: Any) -> list[dict[str, Any]]:
-    documents: dict[uuid.UUID, Document] = {}
     items = []
     for flag in shown.flags:
-        document = None
-        if flag.document_id:
-            document = documents.get(flag.document_id) or ctx.db.get(Document, flag.document_id)
+        document = ctx.db.get(Document, flag.document_id) if flag.document_id else None
         items.append(
             {
                 "status": str(flag.status),

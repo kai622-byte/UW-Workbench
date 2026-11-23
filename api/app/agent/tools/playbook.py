@@ -11,11 +11,14 @@ from __future__ import annotations
 
 from typing import Any
 
+from sqlalchemy import func, select
+
 from app import llm
 from app.agent.tools.base import Refused, Tool, ToolContext, schema, text
 from app.agent.tools.reading import flag_items
 from app.auth.permissions import Permission
 from app.guide import flags, playbook, spotting
+from app.models import ActivityEvent
 
 
 def start_playbook_reading(ctx: ToolContext, args: dict[str, Any]) -> str:
@@ -34,10 +37,14 @@ def start_playbook_reading(ctx: ToolContext, args: dict[str, Any]) -> str:
     )
     started = False
     if not already:
+        failures = _failures(ctx, submission)
         try:
             reading = spotting.read(ctx.db, submission, current, user=user)
         except llm.ModelUnavailable as exc:
             raise Refused(f"The playbook reading could not run: {exc}") from None
+        if _failures(ctx, submission) > failures:
+            # `read` records a model's failure and answers None, as for nothing to read.
+            raise Refused("The playbook reading failed; the failure is in the activity log")
         if reading is not None and reading.changed:
             spotting.rescore(ctx.db, submission, user)
         started = True
@@ -51,6 +58,19 @@ def start_playbook_reading(ctx: ToolContext, args: dict[str, Any]) -> str:
             "playbook and nothing it reads has changed since",
             "flags": flag_items(ctx, shown),
         }
+    )
+
+
+def _failures(ctx: ToolContext, submission: Any) -> int:
+    return int(
+        ctx.db.scalar(
+            select(func.count()).where(
+                ActivityEvent.organisation_id == submission.organisation_id,
+                ActivityEvent.submission_id == submission.id,
+                ActivityEvent.action == spotting.READ_FAILED,
+            )
+        )
+        or 0
     )
 
 

@@ -86,8 +86,11 @@ function StepState({ step, number }: { step: AgentStep; number: string }) {
 function stepCounts(step: AgentStep): string | null {
   const c = step.counts;
   if (!c || step.state === "not_started") return null;
-  if ("flags_spotted" in c) return `${plural(c.flags_spotted ?? 0, "flag")} spotted, not yet confirmed`;
-  const parts = [plural(c.findings ?? 0, "finding")];
+  if ("flags_spotted" in c) {
+    return c.flags_spotted === undefined ? null : `${plural(c.flags_spotted, "flag")} spotted, not yet confirmed`;
+  }
+  if (c.findings === undefined) return null;
+  const parts = [plural(c.findings, "finding")];
   if (c.web) parts.push(`${c.web} from the web`);
   if (c.source_not_found) parts.push(`${c.source_not_found} source not found`);
   return parts.join(" · ");
@@ -111,6 +114,33 @@ function Steps({ run }: { run: AgentRun }) {
 }
 
 // -- a finding ---------------------------------------------------------------------------------
+
+/** A web page the agent cited: a link only when its words checked and it is an http(s) address. */
+function PageLink({ url, title, evidence }: { url: string | null; title: string | null; evidence: string | null }) {
+  if (!url) return <Unknown />;
+  const safe = /^https?:\/\//i.test(url);
+  if (!safe || evidence !== "verified") return <span>{title ?? url}</span>;
+  return (
+    <a className="text-link underline" href={url} target="_blank" rel="noreferrer noopener">
+      {title ?? url}
+    </a>
+  );
+}
+
+/** "Nothing found" and "not reached", worded by code: apart from what a page said. */
+function WebAnswers({ answers }: { answers: { words: string }[] }) {
+  if (answers.length === 0) return null;
+  return (
+    <div className="space-y-1 border-t pt-2">
+      <p className="type-label">Searched, with nothing to record</p>
+      <ul className="space-y-1 text-sm text-muted-foreground">
+        {answers.map((a, i) => (
+          <li key={i}>{a.words}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 function shown(value: unknown) {
   return value === null || value === undefined || value === "" ? <Unknown /> : String(value);
@@ -297,15 +327,9 @@ function Findings({
             {run.web_findings.map((w) => (
               <li key={w.id} className="space-y-1">
                 <p>
-                  {w.url ? (
-                    <a className="text-link underline" href={w.url} target="_blank" rel="noreferrer noopener">
-                      {w.title ?? w.url}
-                    </a>
-                  ) : (
-                    <Unknown />
-                  )}{" "}
+                  <PageLink url={w.url} title={w.title} evidence={w.evidence} />{" "}
                   <span className="text-xs text-muted-foreground">
-                    about {w.matched_name ?? "no name given"}
+                    about {w.matched_name ?? <Unknown />}
                     {w.matched_is_insured ? ", the insured" : ", not the insured"}
                   </span>
                 </p>
@@ -320,12 +344,8 @@ function Findings({
                 </WrittenByAI>
               </li>
             ))}
-            {run.web_answers.map((a, i) => (
-              <li key={`answer-${i}`} className="text-muted-foreground">
-                {a.words}
-              </li>
-            ))}
           </ul>
+          <WebAnswers answers={run.web_answers} />
         </div>
       )}
       {apart.length > 0 && (
@@ -348,7 +368,7 @@ function RunMeta({ run }: { run: AgentRun }) {
   const d = run.definition;
   return (
     <p className="text-xs text-muted-foreground">
-      Started by {run.requested_by?.name ?? "unknown"} {formatDateTime(run.requested_at)}
+      Started by {run.requested_by?.name ?? <Unknown />} {formatDateTime(run.requested_at)}
       {run.seconds !== null ? ` · took ${plural(run.seconds, "second")}` : ""} · cost{" "}
       {run.list_cost === null ? <Unknown /> : dollars(run.list_cost)} of a {dollars(run.run_cap)} cap · skill files
       version {run.skill_files_version ?? <Unknown />}
@@ -489,7 +509,7 @@ export function AgentPanel({ submission: s, can }: PanelProps) {
           {label(n.agent)} agent not started: {n.reason}
         </Notice>
       ))}
-      <div className="columns-[560px] gap-4 [&>*]:mb-4 [&>*]:break-inside-avoid">
+      <div className={cn(data.agents.length > 1 && "columns-[560px] gap-4", "[&>*]:mb-4 [&>*]:break-inside-avoid")}>
         {data.agents.map((section) => (
           <SectionCard
             key={section.agent}
@@ -538,7 +558,9 @@ export function WebFindingsCard({ submission: s, can }: PanelProps) {
     },
   });
   const current = (view.data?.agents ?? []).flatMap((a) => a.runs.filter((r) => r.is_current));
-  const found = current.flatMap((r) => r.web_findings);
+  const found = current.flatMap((r) =>
+    r.web_findings.map((w) => ({ ...w, model: r.definition?.model ?? "the agent", writtenAt: r.requested_at })),
+  );
   const answers = current.flatMap((r) => r.web_answers);
   if (!view.data || (found.length === 0 && answers.length === 0)) return null;
   return (
@@ -552,17 +574,11 @@ export function WebFindingsCard({ submission: s, can }: PanelProps) {
           {found.map((w) => (
             <li key={w.id} className={cn("space-y-1", w.hidden && "text-muted-foreground")}>
               <p>
-                {w.url ? (
-                  <a className="text-link underline" href={w.url} target="_blank" rel="noreferrer noopener">
-                    {w.title ?? w.url}
-                  </a>
-                ) : (
-                  <Unknown />
-                )}
+                <PageLink url={w.url} title={w.title} evidence={w.evidence} />
                 {w.hidden && <Tag className="ml-2">Hidden</Tag>}
               </p>
               <p className="text-xs text-muted-foreground">
-                {w.url} · matched to {w.matched_name ?? "no name"}
+                {w.url} · matched to {w.matched_name ?? <Unknown />}
                 {w.matched_is_insured ? " (the insured)" : " (not the insured)"}
               </p>
               {w.evidence !== "verified" && (
@@ -570,7 +586,9 @@ export function WebFindingsCard({ submission: s, can }: PanelProps) {
                   Source not found{w.why ? `: ${w.why}` : ""}: counts for nothing
                 </Marked>
               )}
-              <p className="measure">{w.statement}</p>
+              <WrittenByAI model={w.model} writtenAt={w.writtenAt}>
+                <p className="measure">{w.statement}</p>
+              </WrittenByAI>
               {w.hidden && <p className="text-xs">Hidden: {w.hidden_reason}</p>}
               {can("hide_finding") && hiding !== w.id && (
                 <Button variant="ghost" size="sm" onClick={() => setHiding(w.id)}>
@@ -588,12 +606,8 @@ export function WebFindingsCard({ submission: s, can }: PanelProps) {
               )}
             </li>
           ))}
-          {answers.map((a, i) => (
-            <li key={`answer-${i}`} className="text-muted-foreground">
-              {a.words}
-            </li>
-          ))}
         </ul>
+        <WebAnswers answers={answers} />
         {hide.error && (
           <Notice kind="failed" role="alert">
             {hide.error.message}

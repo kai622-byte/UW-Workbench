@@ -236,3 +236,43 @@ def test_a_fact_made_here_is_never_written_by_a_check(db: Session) -> None:
         db, ledger_with_page(), document="D1", page=1, quote="Number of power units: 14", value=14
     )
     assert db.scalar(select(Fact.id).order_by(Fact.id.desc()).limit(1)) == before
+
+
+def test_a_check_writes_no_fact(db: Session) -> None:
+    from sqlalchemy import func
+
+    before = db.scalar(select(func.count(Fact.id)))
+    check(
+        db, ledger_with_page(), document="D1", page=1, quote="Number of power units: 14", value=14
+    )
+    assert db.scalar(select(func.count(Fact.id))) == before
+
+
+def test_a_few_characters_are_not_a_quote(db: Session) -> None:
+    found = check(db, ledger_with_page(), document="D1", page=1, quote="14", value=14)
+    assert found.evidence == Evidence.NOT_FOUND and "Too few words" in (found.why or "")
+
+
+def test_words_are_matched_whole() -> None:
+    assert not checks.value_in_quote(False, "The insured is not known to the registry")
+    assert checks.value_in_quote(False, "Hazardous materials: No")
+    assert checks.value_in_quote("Galveston", "400 Pier Road, Galveston, TX")
+
+
+@pytest.mark.parametrize("evidence", ["not_found", "verified"])
+def test_a_web_finding_counts_on_a_side_only_where_its_words_checked(
+    db: Session, evidence: str
+) -> None:
+    ledger = Ledger()
+    ref = ledger.issue(
+        "web", "w", "web: page", value="Power units: 19", evidence=evidence, source="web"
+    )
+    found = check(db, ledger, reference=ref)
+    assert found.evidence == (Evidence.VERIFIED if evidence == "verified" else Evidence.NOT_FOUND)
+    if evidence == "verified":
+        assert found.value == "Power units: 19"  # the checked words, not the sentence
+
+
+def test_a_web_address_is_http_or_https(db: Session) -> None:
+    with pytest.raises(web.Refused):
+        web.record(db, _run(db), _searched(Ledger()), found(url="ftp://carrier-registry.example/x"))

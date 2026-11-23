@@ -16,11 +16,12 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import urlparse
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.agent.checks import quote_on_page
+from app.agent.checks import long_enough, quote_on_page
 from app.agent.ledger import Ledger
 from app.enums import AgentRunStatus, Evidence, OutsideSource, OutsideStatus
 from app.models import AgentRun, OutsideDataResult, OutsideFinding, Submission
@@ -65,9 +66,7 @@ def current_result_ids(db: Session, submission_id: uuid.UUID) -> list[uuid.UUID]
     return current
 
 
-def current_findings(
-    db: Session, submission: Submission, *, include_hidden: bool = True
-) -> list[OutsideFinding]:
+def current_findings(db: Session, submission: Submission) -> list[OutsideFinding]:
     """The web findings of current runs, in the order recorded."""
     ids = current_result_ids(db, submission.id)
     if not ids:
@@ -83,8 +82,6 @@ def current_findings(
         )
         .order_by(OutsideFinding.id)
     )
-    if not include_hidden:
-        query = query.where(OutsideFinding.hidden.is_(False))
     return list(db.scalars(query))
 
 
@@ -139,7 +136,7 @@ def record(
                 "outcome": outcome,
                 "question": question,
                 "searched": [s["query"] for s in answered],
-                "statement": given.get("statement"),
+                "statement": _text(given.get("statement")),
                 "at": at,
             },
         )
@@ -160,12 +157,17 @@ def record(
                 "question": question,
                 "url": failed[-1]["url"],
                 "error": failed[-1]["error"],
-                "statement": given.get("statement"),
+                "statement": _text(given.get("statement")),
                 "at": at,
             },
         )
         return None, "Recorded: not reached."
     return _found(db, run, ledger, given, question)
+
+
+def _text(value: Any) -> str | None:
+    """What the agent wrote, as text, or None."""
+    return (str(value).strip() or None) if value is not None else None
 
 
 def _answer(result: OutsideDataResult, entry: dict[str, Any]) -> None:
@@ -183,9 +185,14 @@ def _found(
     statement = str(given.get("statement") or "").strip()
     if not url or not quote or not statement:
         raise Refused("A web finding needs the page's address, the words quoted and one sentence")
+    address = urlparse(url)
+    if address.scheme not in ("http", "https") or not address.netloc or len(url) > 2000:
+        raise Refused("The page's address must be an http or https address")
     read = ledger.pages_at(url)
     why = None
-    if not read:
+    if not long_enough(quote):
+        evidence, why = Evidence.NOT_FOUND, "Too few words quoted to tell"
+    elif not read:
         evidence, why = (
             Evidence.NOT_FOUND,
             "No page reading at this address returned text in this run",

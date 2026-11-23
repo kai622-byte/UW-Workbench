@@ -116,9 +116,6 @@ class AgentViewOut(BaseModel):
     not_started: list[dict[str, str]] = []  # after a press: who did not start, and why
 
 
-_KIND_WORDS = {"page": "page", "fact": "fact", "earlier": "earlier submission"}
-
-
 def source_words(source: dict[str, Any]) -> str:
     """Where a side's value comes from, worded by code."""
     kind = source.get("kind")

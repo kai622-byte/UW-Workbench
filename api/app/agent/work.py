@@ -28,7 +28,8 @@ from decimal import Decimal
 from typing import Annotated, Any
 
 from fastapi import BackgroundTasks, Depends
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import activity, llm
@@ -52,7 +53,7 @@ from app.agent.runner import (
     ToolCall,
 )
 from app.agent.tools.base import ToolContext
-from app.background import after_response
+from app.background import after_response_each
 from app.db import get_sessionmaker
 from app.enums import (
     ActorType,
@@ -79,6 +80,9 @@ log = logging.getLogger(__name__)
 
 # Amendment point 4: a constant in code, not a setting.
 RUN_LIMIT = timedelta(minutes=5)
+# A run's own work ends it at five minutes; the reaper waits a little longer, so that it
+# never fails a run that is ending on its own.
+REAP_AFTER = RUN_LIMIT + timedelta(minutes=1)
 LEFT_WORKING = "The workbench stopped while this run was working. Run it again."
 NO_SKILLS = "No version of the skill files is approved yet"
 ALREADY = "{agent} is already working on this submission"
@@ -159,8 +163,13 @@ def start(
             run_cap=cap,
             steps=steps.steps([], working=True, finished=False),
         )
-        db.add(run)
-        db.flush()
+        try:
+            with db.begin_nested():  # two presses at once: the second is refused in words
+                db.add(run)
+                db.flush()
+        except IntegrityError:
+            started.refused.append((kind, ALREADY.format(agent=words)))
+            continue
         activity.record(
             db,
             organisation_id=submission.organisation_id,
@@ -196,7 +205,7 @@ def working(db: Session, submission_id: uuid.UUID, agent: AgentKind) -> AgentRun
 def reap(db: Session, organisation_id: uuid.UUID | None = None) -> int:
     """Mark failed every `working` run started more than five minutes ago: no run may
     work longer, so it was left by a workbench that stopped. Not resumed."""
-    cutoff = datetime.now(UTC) - RUN_LIMIT
+    cutoff = datetime.now(UTC) - REAP_AFTER
     query = select(AgentRun).where(
         AgentRun.status == AgentRunStatus.WORKING, AgentRun.requested_at < cutoff
     )
@@ -301,7 +310,8 @@ def execute(run_id: uuid.UUID, runner: Runner, sessions: Sessions = new_session)
         log.exception("the agent run %s failed", run_id)
         ending = Ending("failed", f"The run stopped unexpectedly ({type(exc).__name__})")
     with sessions() as db:
-        run = db.get(AgentRun, run_id)
+        # Locked: the reaper and this end never both close the run.
+        run = db.get(AgentRun, run_id, with_for_update=True, populate_existing=True)
         if run is not None:
             _end(db, run, ending, state)
             db.commit()
@@ -384,6 +394,27 @@ def _defined(
             _end(db, run, Ending("failed", failure), state)
             db.commit()
             return
+        # One definition at a time for an organisation and an agent; another run may have
+        # given the platform this same definition while this one waited.
+        db.execute(
+            text("SELECT pg_advisory_xact_lock(hashtext(:key))"),
+            {"key": f"agent-definition:{state.organisation_id}:{state.agent}"},
+        )
+        held = db.scalar(
+            select(AgentDefinition).where(
+                AgentDefinition.organisation_id == state.organisation_id,
+                AgentDefinition.agent == state.agent,
+                AgentDefinition.status == AgentDefinitionStatus.CURRENT,
+            )
+        )
+        if definition.same_as(held):
+            assert held is not None
+            log.warning(
+                "the %s agent was defined twice at once; %s is not used", state.agent, remote
+            )
+            run.definition_id = held.id
+            db.commit()
+            return
         db.execute(
             update(AgentDefinition)
             .where(
@@ -454,7 +485,9 @@ def _answer(sessions: Sessions, state: _Run, call: ToolCall) -> ToolAnswer:
     except Exception as exc:
         log.exception("the tool %s failed in run %s", call.name, state.id)
         state.ledger.called(
-            call.name, tools.REGISTRY[call.name].step if call.name in tools.REGISTRY else None
+            call.name,
+            tools.REGISTRY[call.name].step if call.name in tools.REGISTRY else None,
+            "The tool failed",
         )
         answer = tools.Answer(f"The tool failed ({type(exc).__name__}); nothing was written", True)
     state.answers[call.id] = {"name": call.name, "text": answer.text, "is_error": answer.is_error}
@@ -607,8 +640,10 @@ class Scheduler:
     def __init__(self, background: BackgroundTasks) -> None:
         self._background = background
 
-    def run(self, run_id: uuid.UUID) -> None:
-        after_response(self._background, run_in_new_session, run_id, kind="agent")
+    def run(self, run_ids: list[uuid.UUID]) -> None:
+        """Each run at the same time, on threads of the kind `agent`: both agents on one
+        file work side by side, not one after the other."""
+        after_response_each(self._background, run_in_new_session, run_ids, kind="agent")
 
 
 def get_scheduler(background: BackgroundTasks) -> Scheduler:

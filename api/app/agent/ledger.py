@@ -62,8 +62,6 @@ class Ledger:
     reads: list[dict[str, Any]] = field(default_factory=list)
     calls: list[Call] = field(default_factory=list)
     flags_spotted: int = 0
-    # A playbook reading this run started: when, so another agent's run can tell.
-    reading_at: datetime | None = None
 
     def issue(
         self,
@@ -84,9 +82,6 @@ class Ledger:
             self._keys[(kind, key)] = ref
         self.refs[ref] = Served(ref, kind, record_id, label, value, dict(extra))
         return ref
-
-    def ref_of(self, kind: str, key: str) -> str | None:
-        return self._keys.get((kind, key))
 
     def get(self, ref: str) -> Served | None:
         return self.refs.get(ref.strip().upper())

@@ -44,6 +44,25 @@ def _limiter(kind: Kind) -> CapacityLimiter:
     return limiters[kind]
 
 
+def after_response_each(
+    background: BackgroundTasks,
+    work: Callable[[Any], None],
+    items: list[Any],
+    kind: Kind = "other",
+) -> None:
+    """Run `work(item)` for each item once the response has been sent, side by side, each
+    on a thread of `kind` (Starlette runs its background tasks one after the other)."""
+
+    async def run() -> None:
+        async with anyio.create_task_group() as group:
+            for item in items:
+                group.start_soon(
+                    partial(anyio.to_thread.run_sync, partial(work, item), limiter=_limiter(kind))
+                )
+
+    background.add_task(run)
+
+
 def after_response(
     background: BackgroundTasks, work: Callable[..., None], *args: Any, kind: Kind = "other"
 ) -> None:

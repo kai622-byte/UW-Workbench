@@ -43,11 +43,13 @@ from app.models import (
     OutcomeLinePremium,
     OutsideDataResult,
     OutsideFinding,
+    Role,
     Score,
     Submission,
     SubmissionLink,
     UnderlyingPolicy,
     User,
+    UserRole,
 )
 from fastapi.testclient import TestClient
 from sqlalchemy import select, text
@@ -221,6 +223,10 @@ def _rows(db: Session, only: set[str] | None = None) -> dict[str, list[str]]:
 
 # What a run may write: its own records, the web's, the log and the events it makes.
 OWN = {
+    # What the playbook reading itself writes when the agent starts it (A15): its flags
+    # and the re-score, the reading's own records, unchanged by this lane.
+    "spotted_flag",
+    "score",
     "agent_run",
     "agent_definition",
     "agent_finding",
@@ -231,12 +237,24 @@ OWN = {
 }
 
 
+def work_answers(run: AgentRun) -> list[dict[str, Any]]:
+    """What each tool answered in the run, from its stored record."""
+    from app.storage import get_store
+
+    assert run.record_key
+    return list(json.loads(get_store().get(run.record_key))["answers"].values())
+
+
 def test_a_run_changes_nothing_but_its_own_records(
     db: Session,
     client: TestClient,
     sign_in: Callable[[str], dict[str, str]],
     agent_replay: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from uw_evals.playbook import PlaybookAnswerKey
+
+    monkeypatch.setattr(llm, "get_client", lambda: PlaybookAnswerKey(None))
     skill_files(db)
     submission = replay_submission(db, lines=("commercial_auto",))
     runner = agent_replay("main.json")
@@ -244,8 +262,10 @@ def test_a_run_changes_nothing_but_its_own_records(
     assert start(client, sign_in, submission).status_code == 202
     db.expire_all()
     after = _rows(db)
-    called = set(runner.calls_run)
-    assert called  # every tool was called (main.json calls all fourteen)
+    run = db.scalars(select(AgentRun).where(AgentRun.submission_id == submission.id)).one()
+    called = {c["name"] for c in work_answers(run)}
+    assert called == SECTION_17, f"not called: {sorted(SECTION_17 - called)}"
+    assert len(runner.calls_run) == len(set(runner.calls_run))
     changed = {name for name in before if before[name] != after[name]}
     assert changed <= OWN, f"a run changed {sorted(changed - OWN)}"
     assert {"agent_run", "agent_finding"} <= changed
@@ -432,11 +452,20 @@ def test_every_tool_checks_the_person_who_started_the_run(db: Session, name: str
     )
     db.add(outsider)
     db.flush()
+    # Every role in its own organisation, so no permission stands in the way: what
+    # refuses it is the organisation, and it is told "not found".
+    for key in RoleKey:
+        role = Role(organisation_id=other.id, key=key, name=key.value, description="")
+        db.add(role)
+        db.flush()
+        db.add(UserRole(organisation_id=other.id, user_id=outsider.id, role_id=role.id))
+    db.flush()
+    db.refresh(outsider)
     ctx = context(db, run, outsider, organisation_id=other.id)
     ctx.ledger.issue("document", "x", "A page")  # so a reference resolves before the check
     answer = tools.call(ctx, name, ARGS.get(name, {}))
     assert answer.is_error
-    assert "not found" in answer.text.lower() or "not available" in answer.text.lower()
+    assert "not found" in answer.text.lower(), answer.text
     # A person whose role lacks the route's permission.
     lead = person(db, RoleKey.TECHNICAL_LEAD)
     lead.organisation_id = submission.organisation_id

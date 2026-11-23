@@ -892,14 +892,15 @@ class AgentPlatform:
         import anthropic
 
         self._anthropic = anthropic
-        self._client: Any = anthropic.Anthropic(api_key=api_key)
+        # Each call answers within a minute or fails, well inside a run's five minutes.
+        self._client: Any = anthropic.Anthropic(api_key=api_key, timeout=60.0, max_retries=2)
 
     def _call(self, what: str, call: Any) -> Any:
         anthropic = self._anthropic
         try:
             return call()
         except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as exc:
-            raise ModelUnavailable(f"The Anthropic API rejected the key: {exc.message}") from exc
+            raise AgentPlatformError(f"The Anthropic API rejected the key: {exc.message}") from exc
         except anthropic.APIStatusError as exc:
             raise AgentPlatformError(
                 f"The Anthropic API refused to {what} ({exc.status_code}): {exc.message}"

@@ -258,6 +258,15 @@ def _say(text: str) -> str:
     return " ".join(str(text or "").split())
 
 
+def _words_of(finding: OutsideFinding) -> str:
+    """What a finding says, as read: for a web finding the words checked on its page, never
+    the agent's own sentence (depth contract 17, A15)."""
+    details = finding.details if isinstance(finding.details, dict) else {}
+    if finding.kind == "web" and details.get("quote"):
+        return str(details["quote"])
+    return finding.summary
+
+
 def read(
     db: Session,
     submission: Submission,
@@ -307,7 +316,9 @@ def read(
                 [(ref, x.note.text) for ref, x in look_refs.items()],
                 batch,
                 # The findings go with the first request only.
-                [(ref, _say(f.summary)) for ref, f in finding_refs.items()] if number == 0 else [],
+                [(ref, _say(_words_of(f))) for ref, f in finding_refs.items()]
+                if number == 0
+                else [],
             )
             replies.append(
                 (client or llm.get_client()).structured(

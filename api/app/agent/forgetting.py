@@ -10,7 +10,7 @@ import logging
 import uuid
 from collections.abc import Iterable
 
-from sqlalchemy import select
+from sqlalchemy import event, select
 from sqlalchemy.orm import Session
 
 from app.models import AgentRun
@@ -32,7 +32,9 @@ def forget(
     ).all()
     sessions = [session for _, session in runs if session]
     if sessions:
-        _delete_sessions(sessions)
+        # After the commit, holding no transaction: a rolled-back deletion deletes no
+        # session, and no lock waits on the platform.
+        event.listen(db, "after_commit", lambda _db: _delete_sessions(sessions), once=True)
     return [key for key, _ in runs if key]
 
 

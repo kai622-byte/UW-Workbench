@@ -30,6 +30,9 @@ from app.models import Fact
 # Weakest first: the finding takes the first of these any side has.
 _ORDER = (Evidence.NOT_FOUND, Evidence.UNEVIDENCED, Evidence.VERIFIED)
 
+# Fewer characters than this (case and spacing aside) cannot say where words come from.
+MIN_QUOTE_CHARS = 8
+
 PREMIUM_FIELD = "underlying_policy.premium"
 _PREMIUM_PATH = re.compile(r"^underlying\[\d+\]\.premium$")
 
@@ -61,6 +64,10 @@ def weakest(evidences: list[Evidence]) -> Evidence:
     return Evidence.UNEVIDENCED
 
 
+def long_enough(quote: str) -> bool:
+    return len(checks._squash(quote)) >= MIN_QUOTE_CHARS
+
+
 def quote_on_page(page_text: str, quote: str) -> bool:
     """The check there is: case and spacing aside, the quote is on the page."""
     stored = StoredDocument(
@@ -90,8 +97,10 @@ def value_in_quote(value: Any, quote: str) -> bool:
             shown = checks._quote_shows(kind, parsed, quote)
             if shown is not None:
                 return shown
-    squash = checks._squash
-    return squash(str(value)) in squash(quote)
+    # Whole words only: "no" is not in "known".
+    spaced = " ".join(quote.lower().split())
+    wanted = " ".join(str(value).lower().split())
+    return re.search(rf"(?<!\w){re.escape(wanted)}(?!\w)", spaced) is not None
 
 
 def _decimal(value: Any) -> Decimal | None:
@@ -153,6 +162,8 @@ def _from_page(ledger: Ledger, label: str, value: Any, ref: str, page: Any, quot
     }
     if not quote or not str(quote).strip():
         return Side(label, value, source, Evidence.UNEVIDENCED, "No words were quoted")
+    if not long_enough(str(quote)):
+        return Side(label, value, source, Evidence.NOT_FOUND, "Too few words quoted to tell")
     if served is None or served.kind != "document":
         return Side(
             label, value, source, Evidence.NOT_FOUND, f"No document {ref} was given to this run"
@@ -210,6 +221,11 @@ def _from_reference(
         if key in served.extra:
             source[key] = served.extra[key]
     held = served.value
+    if served.extra.get("hidden"):
+        return Side(label, None, source, Evidence.NOT_FOUND, f"{ref} was hidden by a person")
+    checked = served.extra.get("evidence")
+    if checked is not None and checked != Evidence.VERIFIED:
+        return Side(label, None, source, Evidence.NOT_FOUND, f"The words of {ref} did not check")
     if served.kind == "fact":
         fact = db.get(Fact, served.record_id)
         if fact is None or fact.organisation_id != organisation_id:

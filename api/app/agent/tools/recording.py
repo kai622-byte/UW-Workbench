@@ -57,11 +57,12 @@ def record_web_finding(ctx: ToolContext, args: dict[str, Any]) -> str:
         ref = ctx.ledger.issue(
             "web",
             str(finding.id),
-            f"web: {finding.summary}",
+            f"web: {finding.source_reference}",
             record_id=finding.id,
-            value=finding.summary,
+            value=finding.details.get("quote"),
             synthetic=False,
             source="web",
+            evidence=finding.details.get("evidence"),
         )
         answer["web_finding"] = ref
         answer["evidence"] = finding.details["evidence"]

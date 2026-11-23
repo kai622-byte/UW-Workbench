@@ -130,8 +130,9 @@ def test_a_whole_run_on_the_recording(
     assert web_finding.details["title"] == "Harbor Line Freight LLC - Carrier registry"
     assert result.payload is not None
     assert [a["outcome"] for a in result.payload["answers"]] == ["nothing_found"]
-    # The third finding read the web finding's words from the record, not the model.
-    assert found[2].sides[0]["value"] == web_finding.summary
+    # The third finding's web side holds the words checked on the page, read from the
+    # record, never the model's sentence.
+    assert found[2].sides[0]["value"] == web_finding.details["quote"] == "Power units: 19"
 
     # Three calls at once were answered in one request.
     assert sorted(len(batch) for batch in runner.sent)[-2:] == [3, 4]
@@ -611,7 +612,8 @@ def test_deleting_the_email_takes_the_runs_and_asks_the_platform(
     )
     submission_id = submission.id
     keys = delete_email(db, email, person(db, RoleKey.UNDERWRITER), "sent to us by mistake")
-    db.flush()
+    assert runner.forgotten == []  # the platform is asked only once the deletion committed
+    db.commit()
     assert key in keys
     assert runner.forgotten == [session_id]
     assert db.get(AgentRun, run_id) is None
@@ -663,3 +665,82 @@ def test_a_refused_tool_leaves_its_step_not_done() -> None:
         "state": "not_done",
         "reason": "A tool was refused: Not available",
     }
+
+
+def test_a_refused_search_and_an_unreached_page_are_kept_as_such(
+    db: Session, client: TestClient, sign_in: Callable[[str], dict[str, str]], agent_replay: Any
+) -> None:
+    skill_files(db)
+    runner = agent_replay("limited.json")
+    submission = replay_submission(db, lines=("commercial_auto",))
+    start(client, sign_in, submission)
+    [run] = runs(db, submission)
+    assert run.status == AgentRunStatus.FINISHED
+    result = db.get_one(OutsideDataResult, run.web_result_id)
+    assert result.payload is not None
+    # "Nothing found" was refused: the only search did not answer. "Not reached" is kept.
+    assert [a["outcome"] for a in result.payload["answers"]] == ["not_reached"]
+    assert result.payload["answers"][0]["error"] == "url_not_allowed"
+    assert result.payload["searches"][0]["error"]
+    sent = [e for batch in runner.sent for e in batch]
+    assert any("none did" in e["content"][0]["text"] for e in sent)
+
+
+def test_the_playbook_reading_reads_the_web_findings_that_count(
+    db: Session, client: TestClient, sign_in: Callable[[str], dict[str, str]], agent_replay: Any
+) -> None:
+    from app.guide import spotting
+
+    skill_files(db)
+    agent_replay("main.json")
+    submission = replay_submission(db, lines=("commercial_auto",))
+    start(client, sign_in, submission)
+    [run] = runs(db, submission)
+    [verified] = db.scalars(
+        select(OutsideFinding).where(OutsideFinding.result_id == run.web_result_id)
+    )
+    unchecked = OutsideFinding(
+        organisation_id=submission.organisation_id,
+        result_id=run.web_result_id,
+        kind="web",
+        summary="A sentence whose words were not on the page.",
+        details={"evidence": "not_found", "quote": "Power units: 40"},
+    )
+    db.add(unchecked)
+    db.flush()
+    read = {f.id for f in spotting.findings(db, submission)}
+    assert verified.id in read and unchecked.id not in read
+    # What the reading is given of a web finding is its checked words, not the sentence.
+    assert spotting._words_of(verified) == "Power units: 19"
+    agent_replay("main.json")
+    start(client, sign_in, submission)  # a later finished run: the first run's are retired
+    db.expire_all()
+    assert verified.id not in {f.id for f in spotting.findings(db, submission)}
+
+
+@pytest.mark.parametrize("hidden", [True, False])
+def test_hiding_twice_or_showing_what_is_shown_is_refused(
+    db: Session,
+    client: TestClient,
+    sign_in: Callable[[str], dict[str, str]],
+    agent_replay: Any,
+    hidden: bool,
+) -> None:
+    skill_files(db)
+    agent_replay("cap.json")
+    submission = replay_submission(db, lines=("commercial_auto",))
+    start(client, sign_in, submission)
+    [run] = runs(db, submission)
+    [finding] = db.scalars(select(AgentFinding).where(AgentFinding.run_id == run.id))
+    url = f"/api/submissions/{submission.id}/agent/findings/{finding.id}/hide"
+    headers = sign_in("priya")
+    if hidden:
+        assert (
+            client.post(url, headers=headers, json={"hidden": True, "reason": "First"}).status_code
+            == 200
+        )
+    again = client.post(url, headers=headers, json={"hidden": hidden, "reason": "Second"})
+    assert again.status_code == 409
+    db.refresh(finding)
+    assert finding.hidden is hidden
+    assert finding.hidden_reason == ("First" if hidden else None)

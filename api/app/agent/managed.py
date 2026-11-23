@@ -245,6 +245,9 @@ class ManagedRunner:
         take: Callable[[Event], None],
         deadline: float,
     ) -> Ending:
+        if time.monotonic() > deadline:
+            # It waited for a thread past its five minutes: no session is opened.
+            return Ending("failed", "The run could not start within five minutes. Run it again.")
         try:
             session = self.platform.create_session(
                 agent_id=remote.agent_id,
@@ -257,6 +260,23 @@ class ManagedRunner:
         except llm.ModelError as exc:
             return Ending("failed", f"The platform could not open a session: {exc}")
         session_id = str(session["id"])
+        try:
+            ending = self._follow(session_id, answer, take, deadline)
+        except BaseException:
+            # Whatever stopped the work, the session is not left running.
+            self._interrupt(session_id)
+            raise
+        ending.session_id = session_id
+        ending.cost = self._cost(session_id)
+        return ending
+
+    def _follow(
+        self,
+        session_id: str,
+        answer: Callable[[ToolCall], ToolAnswer],
+        take: Callable[[Event], None],
+        deadline: float,
+    ) -> Ending:
         take(SessionOpened(session_id))
         follower = Follower(take)
         answers = Answers(answer)
@@ -278,28 +298,29 @@ class ManagedRunner:
                     self.platform.send_events(session_id, due)
                     answers.mark_sent(due)
                 except llm.ModelError as exc:
+                    # Kept, and sent again at the next look; never run again.
                     log.warning("sending tool results to %s failed: %s", session_id, exc)
+                    time.sleep(self._poll)
                 continue
             ending = follower.ended()
             if ending is None:
                 time.sleep(self._poll)
-        ending.session_id = session_id
-        ending.cost = self._cost(session_id)
         return ending
 
     def _interrupt(self, session_id: str) -> None:
         try:
             self.platform.send_events(session_id, [{"type": "user.interrupt"}])
-        except llm.ModelError:
+        except Exception:
             log.warning("interrupting %s failed", session_id)
 
     def _cost(self, session_id: str) -> Decimal | None:
         try:
             usage = self.platform.retrieve_session(session_id).get("usage") or {}
-        except llm.ModelError:
-            return None
-        amount = (usage.get("list_cost") or {}).get("amount")
-        return None if amount is None else dollars(str(amount))
+            amount = (usage.get("list_cost") or {}).get("amount")
+            return None if amount is None else dollars(str(amount))
+        except Exception:
+            log.warning("reading the cost of %s failed", session_id)
+            return None  # unknown, never zero
 
     def forget(self, session_id: str) -> None:
         self.platform.delete_session(session_id)
