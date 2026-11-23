@@ -19,6 +19,7 @@ import importlib
 import re
 import sys
 import tomllib
+import typing
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -48,9 +49,13 @@ class Version:
 
 def source_path(module: ModuleType) -> str:
     """The module's file, relative to the repository root, with forward slashes."""
-    if module.__file__ is None:
+    file = getattr(module, "__file__", None)  # a built-in module has none
+    if file is None:
         raise NotesError(f"{module.__name__} has no file")
-    return Path(module.__file__).resolve().relative_to(ROOT).as_posix()
+    path = Path(file).resolve()
+    if not path.is_relative_to(ROOT):
+        raise NotesError(f"{module.__name__} is not in the repository")
+    return path.relative_to(ROOT).as_posix()
 
 
 def resolve_version(spec: str) -> Version:
@@ -89,7 +94,7 @@ def client_classes() -> list[type]:
         if isinstance(obj, type)
         and obj.__module__ == llm.__name__
         and callable(getattr(obj, "structured", None))
-        and not getattr(obj, "_is_protocol", False)
+        and not typing.is_protocol(obj)
     ]
 
 
@@ -109,6 +114,14 @@ def _field(entry: Mapping[str, Any], key: str, where: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise NotesError(f"{where} needs `{key}`")
     return value.strip()
+
+
+def _rows(notes: Mapping[str, Any], key: str) -> list[Mapping[str, Any]]:
+    """The notes' array of tables `[[key]]`; absent is none."""
+    rows = notes.get(key, [])
+    if not isinstance(rows, list) or not all(isinstance(row, Mapping) for row in rows):
+        raise NotesError(f"`{key}` is an array of tables ([[{key}]])")
+    return rows
 
 
 def _cell(text: str) -> str:
@@ -144,7 +157,7 @@ def _model_section() -> list[str]:
 def _clients_section(notes: Mapping[str, Any]) -> list[str]:
     described = {
         _field(c, "name", "[[clients]]"): _field(c, "role", "[[clients]]")
-        for c in notes.get("clients", [])
+        for c in _rows(notes, "clients")
     }
     lines = [
         "## The clients",
@@ -169,7 +182,7 @@ def _routes_section(notes: Mapping[str, Any]) -> list[str]:
         "| Route | Status | Client | Note |",
         "|---|---|---|---|",
     ]
-    for route in notes.get("routes", []):
+    for route in _rows(notes, "routes"):
         name = _field(route, "name", "[[routes]]")
         status = _field(route, "status", f"route {name!r}")
         if status == "built":
@@ -186,7 +199,7 @@ def _routes_section(notes: Mapping[str, Any]) -> list[str]:
 
 
 def _tasks_section(notes: Mapping[str, Any]) -> list[str]:
-    tasks = notes.get("tasks", [])
+    tasks = _rows(notes, "tasks")
     if not tasks:
         raise NotesError("the notes list no [[tasks]]")
     summary = [
@@ -265,7 +278,7 @@ def main(argv: list[str] | None = None) -> int:
     except NotesError as exc:
         print(f"model inventory: {exc}", file=sys.stderr)
         return 2
-    shown = PAGE.relative_to(ROOT).as_posix()
+    shown = PAGE.relative_to(ROOT).as_posix() if PAGE.is_relative_to(ROOT) else str(PAGE)
     if args.check:
         if not PAGE.exists() or PAGE.read_text() != page:
             print(f"{shown} is out of date: run `{COMMAND}`", file=sys.stderr)

@@ -27,6 +27,8 @@ jobs:
     name: API and generator
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
+    # A job is billed until it ends: nothing stalled may run for hours.
+    timeout-minutes: 30
     services:
       postgres:
         image: postgis/postgis:16-3.4
@@ -49,51 +51,6 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --all-packages --frozen
-      - name: Bill of materials (Python, CycloneDX 1.5)
-        # Two files from uv.lock: the whole workspace with its development tools, and without
-        # them, which is what api/Dockerfile installs. uv marks the format experimental, so
-        # the step reads back what it wrote.
-        run: |
-          out="$RUNNER_TEMP/bill-of-materials"
-          mkdir -p "$out"
-          uv export --preview-features sbom-export --format cyclonedx1.5 --all-packages --frozen \
-            -o "$out/python-workspace.cdx.json" > /dev/null
-          uv export --preview-features sbom-export --format cyclonedx1.5 --all-packages --frozen \
-            --no-dev -o "$out/python-api-image.cdx.json" > /dev/null
-          uv run --no-sync python - "$out" <<'EOF'
-          import json, os, sys, tomllib
-          from pathlib import Path
-
-          out = Path(sys.argv[1])
-
-          def components(name):
-              bom = json.loads((out / name).read_text())
-              if bom.get("bomFormat") != "CycloneDX" or bom.get("specVersion") != "1.5":
-                  sys.exit(f"::error::{name} is not CycloneDX 1.5")
-              return {(c["name"], c.get("version")) for c in bom.get("components", [])}
-
-          full = components("python-workspace.cdx.json")
-          image = components("python-api-image.cdx.json")
-          lock = tomllib.loads(Path("uv.lock").read_text())["package"]
-          locked = {(p["name"], p.get("version")) for p in lock}
-          missing = sorted(f"{n} {v}" for n, v in locked - full)
-          if missing:
-              sys.exit(f"::error::In uv.lock but not in the bill of materials: {', '.join(missing)}")
-          if not image or not image <= full or any(n == "ruff" for n, _ in image):
-              sys.exit("::error::The API image's bill of materials is empty, or holds what it should not")
-          line = (f"Bill of materials, Python: {len(full)} components with the development tools,"
-                  f" {len(image)} in the API image; uv.lock locks {len(locked)}.")
-          print(line)
-          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
-              summary.write(line + "\n\n")
-          EOF
-      - name: Keep the bill of materials (main only)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@v4
-        with:
-          name: bill-of-materials-python
-          path: ${{ runner.temp }}/bill-of-materials/
-          if-no-files-found: error
       - name: Lint
         run: |
           uv run ruff check .
@@ -111,6 +68,69 @@ jobs:
           fi
       - name: Test
         run: uv run pytest
+      - name: Bill of materials (Python, CycloneDX 1.5)
+        # Two files from uv.lock: the whole workspace with its development tools, and without
+        # them, which is what api/Dockerfile installs. uv marks the format experimental and
+        # setup-uv does not pin uv, so the step reads back what it wrote, and it runs after the
+        # tests (and after a failed one) so that a change in uv never stops them.
+        if: ${{ !cancelled() }}
+        run: |
+          out="$RUNNER_TEMP/bill-of-materials"
+          mkdir -p "$out"
+          uv export --preview-features sbom-export --format cyclonedx1.5 --all-packages --frozen \
+            -o "$out/python-workspace.cdx.json" > /dev/null
+          uv export --preview-features sbom-export --format cyclonedx1.5 --all-packages --frozen \
+            --no-dev -o "$out/python-api-image.cdx.json" > /dev/null
+          uv run --no-sync python - "$out" <<'EOF'
+          import json, os, re, sys, tomllib
+          from pathlib import Path
+
+          out = Path(sys.argv[1])
+
+          def name(text):
+              """A package's name as uv.lock writes it, from a name or a requirement."""
+              return re.sub(r"[-_.]+", "-", re.match(r"[A-Za-z0-9._-]+", text)[0]).lower()
+
+          def components(file):
+              bom = json.loads((out / file).read_text())
+              if bom.get("bomFormat") != "CycloneDX" or bom.get("specVersion") != "1.5":
+                  sys.exit(f"::error::{file} is not CycloneDX 1.5")
+              return {(name(c["name"]), c.get("version")) for c in bom.get("components", [])}
+
+          full = components("python-workspace.cdx.json")
+          image = components("python-api-image.cdx.json")
+          lock = tomllib.loads(Path("uv.lock").read_text())["package"]
+          locked = {(name(p["name"]), p.get("version")) for p in lock}
+          missing = sorted(f"{n} {v}" for n, v in locked - full)
+          if missing:
+              sys.exit(f"::error::In uv.lock but not in the bill of materials: {', '.join(missing)}")
+          # The development tools: the root's dev group, less what a workspace member also
+          # needs to run (httpx is both).
+          root = tomllib.loads(Path("pyproject.toml").read_text())
+          runtime = {
+              name(req)
+              for member in root["tool"]["uv"]["workspace"]["members"]
+              for req in tomllib.loads(Path(member, "pyproject.toml").read_text())["project"]["dependencies"]
+          }
+          tools = {name(req) for req in root["dependency-groups"]["dev"]} - runtime
+          in_image = {n for n, _ in image}
+          if not tools or not tools <= {n for n, _ in full}:
+              sys.exit("::error::The development tools are missing from the workspace's bill of materials")
+          if not image or not image <= full or tools & in_image:
+              sys.exit(f"::error::The API image's bill of materials is empty, or holds {sorted(tools & in_image)}")
+          line = (f"Bill of materials, Python: {len(full)} components with the development tools,"
+                  f" {len(image)} in the API image; uv.lock locks {len(locked)}.")
+          print(line)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              summary.write(line + "\n\n")
+          EOF
+      - name: Keep the bill of materials (main only)
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: bill-of-materials-python
+          path: ${{ runner.temp }}/bill-of-materials/
+          if-no-files-found: error
       - name: Extraction accuracy per field (recorded model responses)
         env:
           MODEL_MODE: replay
@@ -132,6 +152,7 @@ jobs:
     name: Web app
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: web
@@ -207,7 +228,7 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: .
         run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/gitleaks.tar.gz" \
+          curl -fsSL --retry 3 --connect-timeout 10 --max-time 120 -o "$RUNNER_TEMP/gitleaks.tar.gz" \
             "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
           echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum --check --strict -
           tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
@@ -223,15 +244,23 @@ jobs:
     # Only in a run started by hand (gh workflow run ci.yml): it is not part of a push.
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    # The scan of every branch took under three minutes on a laptop; a runner is slower.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - name: Fetch every branch and tag
-        run: git fetch --prune --no-tags origin '+refs/heads/*:refs/remotes/origin/*' '+refs/tags/*:refs/tags/*'
+        # And every pull request's head: a lane merged by squashing leaves its own commits
+        # only there once its branch is deleted, and GitHub still serves them.
+        run: >-
+          git fetch --prune --no-tags origin
+          '+refs/heads/*:refs/remotes/origin/*'
+          '+refs/tags/*:refs/tags/*'
+          '+refs/pull/*/head:refs/remotes/pull/*'
       - name: Fetch gitleaks (checked against its SHA-256)
         run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/gitleaks.tar.gz" \
+          curl -fsSL --retry 3 --connect-timeout 10 --max-time 120 -o "$RUNNER_TEMP/gitleaks.tar.gz" \
             "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
           echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum --check --strict -
           tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks

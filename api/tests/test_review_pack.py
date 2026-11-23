@@ -2,7 +2,9 @@
 
 - The model inventory is generated, and the generated page is the committed one; every call
   to a model under `api/app` belongs to a row of its notes, and every client class is named.
+  The generator refuses notes it cannot join with the code.
 - Nothing under `api/app` imports the answer-key stand-in or a model SDK outside `app.llm`.
+- The secret scan's rule for the workbench's own key matches a key the code makes.
 - Every file the pack cites exists, and every symbol cited with a file is in it.
 - Every row of the decision log resolves to its source.
 - The pack holds no address: no Azure host name, no identifier of a tenant or subscription.
@@ -13,6 +15,7 @@ No database: these tests read files and import modules.
 from __future__ import annotations
 
 import ast
+import functools
 import importlib
 import itertools
 import re
@@ -31,8 +34,19 @@ PACK = ROOT / "docs" / "review-pack"
 API_APP = ROOT / "api" / "app"
 
 
-def _python_files() -> Iterator[Path]:
-    yield from sorted(API_APP.rglob("*.py"))
+@functools.cache
+def _python_files() -> tuple[Path, ...]:
+    return tuple(sorted(API_APP.rglob("*.py")))
+
+
+@functools.cache
+def _source(path: Path) -> str:
+    return path.read_text()
+
+
+@functools.cache
+def _tree(path: Path) -> ast.Module:
+    return ast.parse(_source(path))
 
 
 def _relative(path: Path) -> str:
@@ -122,15 +136,27 @@ def _keyed(
     return {value: value}
 
 
-def _call_sites() -> list[CallSite]:
+def _is_structured_call(node: ast.AST) -> bool:
+    return (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "structured"
+    )
+
+
+@functools.cache
+def _call_sites() -> tuple[CallSite, ...]:
     sites: list[CallSite] = []
     problems: list[str] = []
     for path in _python_files():
         # The clients themselves: RecordedModelClient hands its caller's task on to the live
-        # client. Every other call names a task.
-        if path == API_APP / "llm.py":
+        # client. Every other call names a task. A file without the word holds no call.
+        if path == API_APP / "llm.py" or "structured" not in _source(path):
             continue
-        tree = ast.parse(path.read_text())
+        tree = _tree(path)
+        calls = [node for node in ast.walk(tree) if _is_structured_call(node)]
+        if not calls:
+            continue
         functions = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
         enclosing: dict[ast.AST, str] = {}
         for node in ast.walk(tree):
@@ -138,13 +164,8 @@ def _call_sites() -> list[CallSite]:
                 for inner in ast.walk(node):
                     # ast.walk is breadth-first, so an inner function overwrites an outer one.
                     enclosing[inner] = node.name
-        for node in ast.walk(tree):
-            if not (
-                isinstance(node, ast.Call)
-                and isinstance(node.func, ast.Attribute)
-                and node.func.attr == "structured"
-            ):
-                continue
+        for node in calls:
+            assert isinstance(node, ast.Call)
             where = f"{_relative(path)}:{node.lineno}"
             arguments = {k.arg: k.value for k in node.keywords if k.arg is not None}
             if "task" not in arguments or "prompt_version" not in arguments:
@@ -174,7 +195,7 @@ def _call_sites() -> list[CallSite]:
                 CallSite(_relative(path), node.lineno, enclosing.get(node, ""), frozenset(pairs))
             )
     assert not problems, "Model calls the inventory cannot read:\n" + "\n".join(problems)
-    return sites
+    return tuple(sites)
 
 
 def _notes() -> dict[str, Any]:
@@ -214,32 +235,56 @@ def test_every_model_call_belongs_to_a_row() -> None:
             )
 
 
+def _task_constants() -> dict[str, str]:
+    """Every task name a module under api/app holds at its top level, with where: a `TASK`
+    or `*_TASK` string, or the values of a `TASKS` or `*_TASKS` dict. Each must be a literal,
+    so that none is missed."""
+    found: dict[str, str] = {}
+    problems: list[str] = []
+    for path in _python_files():
+        for node in _tree(path).body:
+            if isinstance(node, ast.Assign):
+                targets, value = node.targets, node.value
+            elif isinstance(node, ast.AnnAssign) and node.value is not None:
+                targets, value = [node.target], node.value
+            else:
+                continue
+            for target in targets:
+                if not isinstance(target, ast.Name):
+                    continue
+                where = f"{_relative(path)} ({target.id})"
+                if target.id == "TASK" or target.id.endswith("_TASK"):
+                    if isinstance(value, ast.Constant) and isinstance(value.value, str):
+                        found[value.value] = where
+                    else:
+                        problems.append(f"{where} is not a literal string")
+                elif target.id == "TASKS" or target.id.endswith("_TASKS"):
+                    if isinstance(value, ast.Dict) and all(
+                        isinstance(v, ast.Constant) and isinstance(v.value, str)
+                        for v in value.values
+                    ):
+                        for v in value.values:
+                            assert isinstance(v, ast.Constant)
+                            found[str(v.value)] = where
+                    else:
+                        problems.append(f"{where} is not a literal dict of strings")
+    assert not problems, "Task names the inventory cannot read:\n" + "\n".join(problems)
+    return found
+
+
 def test_every_task_name_in_the_code_is_in_the_notes() -> None:
     """The task names the code holds as constants, as well as those its calls use: a name
     defined and not yet called is listed too, so the inventory hears of it first."""
-    named: set[str] = {t for site in _call_sites() for t, _ in site.pairs}
-    from app.extraction.builtin import pdf, spreadsheet
-    from app.guide import prompts as guide_prompts
-    from app.risk import drafts
-    from app.risk import prompts as risk_prompts
-    from app.suggestions import prompts as suggestion_prompts
-    from app.triage import assistant
-
-    named |= set(pdf.TASKS.values())
-    for module in (spreadsheet, assistant, suggestion_prompts, risk_prompts, drafts):
-        named.add(module.TASK)
-    named |= {
-        value
-        for name, value in vars(guide_prompts).items()
-        if name.endswith("_TASK") and isinstance(value, str)
-    }
+    named = _task_constants()
+    for site in _call_sites():
+        for task, _ in site.pairs:
+            named.setdefault(task, f"{site.path}, line {site.line}")
     noted = {row["task"] for row in _notes()["tasks"]}
-    assert named - noted == set(), f"Task names missing from the inventory: {sorted(named - noted)}"
+    missing = sorted(f"{task} ({where})" for task, where in named.items() if task not in noted)
+    assert missing == [], f"Task names missing from the inventory: {missing}"
 
 
 def test_every_client_class_is_named() -> None:
-    from app import llm
-
     in_code = {cls.__name__ for cls in model_inventory.client_classes()}
     assert "ModelClient" not in in_code
     named = {client["name"] for client in _notes()["clients"]}
@@ -250,14 +295,84 @@ def test_every_client_class_is_named() -> None:
     for route in _notes()["routes"]:
         if route["status"] == "built":
             assert route.get("client") in in_code, f"Route {route['name']!r} names no client"
-            assert hasattr(llm, route["client"])
         else:
             assert route["status"] == "in progress" and route.get("lane"), route["name"]
             assert "client" not in route, f"Route {route['name']!r} is not built yet"
 
 
+# -- the generator refuses what it cannot join ---------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("spec", "refusal"),
+    [
+        ("app.risk.prompts.PROMPT_VERSION", "is not module:NAME"),
+        ("app.no_such_module:VERSION", "no module"),
+        ("app.risk.prompts:NO_SUCH_NAME", "has no NO_SUCH_NAME"),
+        ("app.risk.prompts:PROMPT_VERSION[APPLICATION]", "is not a dict"),
+        ("app.extraction.builtin.prompts:PDF_PROMPT_VERSIONS[NO_SUCH_KIND]", "no key"),
+        ("app.extraction.builtin.prompts:PDF_PROMPT_VERSIONS", "is not a string"),
+        ("string:digits", "is not in the repository"),
+        ("sys:platform", "has no file"),
+    ],
+)
+def test_the_generator_refuses_a_version_it_cannot_read(spec: str, refusal: str) -> None:
+    with pytest.raises(model_inventory.NotesError, match=re.escape(refusal)):
+        model_inventory.resolve_version(spec)
+
+
+TASK_FIELDS = ("task", "purpose", "version_from", "prompt", "called_from", "sent", "checked_by")
+
+
+@pytest.mark.parametrize("field", [*TASK_FIELDS, "recorded_in"])
+def test_the_generator_refuses_a_row_without_a_field(field: str) -> None:
+    notes = _notes()
+    del notes["tasks"][0][field]
+    with pytest.raises(model_inventory.NotesError, match=f"`{field}`"):
+        model_inventory.render(notes)
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        {"clients": {"name": "AnthropicModelClient"}},
+        {"routes": ["Anthropic API"]},
+        {"tasks": []},
+        {"intro": "text, not a table"},
+        {"stand_in": {}},
+        {"routes": [{"name": "A route", "status": "maybe", "note": "x"}]},
+    ],
+)
+def test_the_generator_refuses_malformed_notes(broken: dict[str, Any]) -> None:
+    with pytest.raises(model_inventory.NotesError):
+        model_inventory.render(_notes() | broken)
+
+
+def test_the_command_says_when_the_page_is_stale(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    page = tmp_path / "model-inventory.md"
+    monkeypatch.setattr(model_inventory, "PAGE", page)
+    assert model_inventory.main(["--check"]) == 1
+    page.write_text("An old page\n")
+    assert model_inventory.main(["--check"]) == 1
+    assert model_inventory.COMMAND in capsys.readouterr().err
+    assert model_inventory.main([]) == 0
+    assert page.read_text() == model_inventory.render()
+    assert model_inventory.main(["--check"]) == 0
+
+    notes = tmp_path / "notes.toml"
+    notes.write_text('[intro]\ntext = "only an introduction"\n')
+    monkeypatch.setattr(model_inventory, "NOTES", notes)
+    assert model_inventory.main(["--check"]) == 2
+    assert "model inventory:" in capsys.readouterr().err
+
+
+# -- what the code must not do ---------------------------------------------------------------
+
+
 def _imports(path: Path) -> Iterator[str]:
-    for node in ast.walk(ast.parse(path.read_text())):
+    for node in ast.walk(_tree(path)):
         if isinstance(node, ast.Import):
             yield from (alias.name for alias in node.names)
         elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
@@ -265,13 +380,9 @@ def _imports(path: Path) -> Iterator[str]:
 
 
 def test_the_answer_key_stand_in_is_for_tests_only() -> None:
-    """Nothing under api/app imports uw_evals, in a statement or by name at run time."""
-    found = [
-        _relative(path)
-        for path in _python_files()
-        if "uw_evals" in path.read_text()
-        or any(name.split(".")[0] == "uw_evals" for name in _imports(path))
-    ]
+    """Nothing under api/app names uw_evals: no import statement, and no import by name at
+    run time, can do without the name."""
+    found = [_relative(path) for path in _python_files() if "uw_evals" in _source(path)]
     assert found == [], f"api/app refers to uw_evals: {found}"
 
 
@@ -288,6 +399,27 @@ def test_only_the_model_module_imports_a_model_sdk() -> None:
         if any(name == sdk or name.startswith(f"{sdk}.") for sdk in MODEL_SDKS)
     ]
     assert found == [], found
+
+
+# -- the secret scan's own rule --------------------------------------------------------------
+
+
+def test_the_secret_scan_finds_a_sender_key_as_the_code_makes_it() -> None:
+    """The rule in .gitleaks.toml against app.ingestion.keys.new_key(), wherever a key may sit
+    in a file. (gitleaks reads the regex as Go's; this one means the same in Python's.)"""
+    from app.ingestion.keys import new_key
+
+    config = tomllib.loads((ROOT / ".gitleaks.toml").read_text())
+    (rule,) = [r for r in config["rules"] if r["id"] == "workbench-sender-key"]
+    pattern = re.compile(rule["regex"])
+    for _ in range(200):
+        key, prefix, _ = new_key()
+        for text in (key, f'"{key}"', f"x{key}", f"\\n{key}\n", f"%20{key}&", f"KEY={key} # note"):
+            match = pattern.search(text)
+            assert match is not None, f"The rule misses a key in {text.replace(key, '<key>')!r}"
+            assert match.group(rule["secretGroup"]) == key
+        assert pattern.search(f"{prefix}_...") is None
+        assert pattern.search(f"{key}x") is None, "A longer token is not a key"
 
 
 # -- citations ---------------------------------------------------------------------------------

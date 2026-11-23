@@ -2,22 +2,28 @@
 #
 # gitleaks' own rules apply in full; one rule is added for the workbench's own key. A match
 # that is not a secret is allowed here by the narrowest rule that covers it, with the reason
-# beside it: the rule it answers, the file, and the line's own text. A whole file or folder
-# is never left out, so a real secret added beside an allowed match is still found.
+# beside it: the rule it answers, the file, and the line's own text. None of the allowances
+# below leaves out a file or a folder, so a real secret added beside an allowed match is
+# still found. gitleaks' own default list, which `useDefault` brings with its rules, does
+# leave out some paths (images, fonts, office documents and PDFs, lockfiles such as
+# pnpm-lock.yaml, node_modules, and any file named like gitleaks.toml, this one included);
+# docs/review-pack/supply-chain.md lists them.
 
 title = "Underwriting workbench"
 
 [extend]
 useDefault = true
 
-# A sender's key for the delivery route (api/app/ingestion/keys.py, `issue`): "wbk_", the
+# A sender's key for the delivery route (api/app/ingestion/keys.py, `new_key`): "wbk_", the
 # eight hex characters of its prefix, "_", then secrets.token_urlsafe(32), which is 43
 # characters of the URL-safe alphabet. The prefix alone (as in "wbk_1a2b3c4d_...") is not a
-# match: only a whole key is.
+# match: only a whole key is. Nothing is required before "wbk_", so a key right after a
+# letter or an escape ("\nwbk_...", "%20wbk_...") is found too. api/tests/test_review_pack.py
+# checks that a key from new_key() matches.
 [[rules]]
 id = "workbench-sender-key"
 description = "Workbench sender key for the delivery route"
-regex = '''\b(wbk_[0-9a-f]{8}_[A-Za-z0-9_-]{43})(?:[^A-Za-z0-9_-]|$)'''
+regex = '''(wbk_[0-9a-f]{8}_[A-Za-z0-9_-]{43})(?:[^A-Za-z0-9_-]|$)'''
 secretGroup = 1
 keywords = ["wbk_"]
 
