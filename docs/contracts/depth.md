@@ -611,3 +611,60 @@ Not tried: listing sites for limited networking or for one web tool; a result lo
 **The screens.** In the top bar, beside Theme: "File status and follow-ups", a switch for a person who may change it and the plain words "on" or "off" for everyone else. Switching off asks once, in place, naming the organisation, since it is for everyone. On and off are routine states and carry no signal colour. While it is off the Brief page says so in one line where the two sections would be, the Drafts panel shows neither of section 15's lines, and the form for the tick's numbers says which five have no effect.
 
 **The build.** Contract code on Opus, reviewed by Codex, in one pull request from `docs/lanes/standing-switch.md`: the migration and the code that reads the column together, since nothing else may write a migration.
+
+## 19. Amendment: a submission's key figures (proposed for the owner, 23 November 2026)
+
+**Proposed, not approved.** The owner asked on 23 November 2026 for a submission's key figures to be highlighted. This section says which figures those are and how the screens set them apart. Nothing is built from it until the owner has answered the six questions at the end (plan section 14). It amends section 3 (one reading route) and the overview of `docs/screens.md` section 3. It adds no record, field, permission or migration.
+
+**Why.** On the overview one figure outranks the rest: the score. The figures that say how large the risk is and how it has run are spread out and unranked. What was asked for is in the Coverages requested card, in the label ink, ranked below the line's name. The insured value has a card. A line's exposure (sales, payroll, power units) and its losses appear on the overview only in the sentences of the summary a model writes; the figures as code works them out are in two topics down the list. And the mark for a figure that is out of line (`HotNumber`) is in the marks but no screen draws it, because the API never says a figure is out of line.
+
+| | Decision | What it means |
+|---|---|---|
+| K1 | What a key figure is | A figure the file already holds or already works out, which says the size of the risk on a line or how the line has run. The list is fixed in code, by line (K2). It is not a setting, and no model chooses, words or orders one |
+| K2 | The list | For each line asked for, three things. **Asked for:** its limits as the broker asked (general liability each occurrence and aggregate, commercial auto the liability limit, workers compensation the employers liability limit, excess the excess limit; property asks no limit, so its deductible). **Exposure:** each measure's total as the Exposure topic gives it, in the topic's order; commercial auto its power units; excess its underlying limits; property the total insured value with the count of premises and buildings. **Losses:** the five-year total as the loss grid gives it for the line, incurred over the count of claims and how many are open, as reported |
+| K3 | Nothing is worked out twice | Each figure is read from the code that owns it: the requested coverage, `app/risk/exposure.py`, `app/risk/grid.py`, `total_insured_value`. One module, `app/key_figures.py`, puts them together and works out nothing of its own: no ratio, no loss against exposure, no sum across lines or measures. Unlike measures are never added, as in the Exposure topic |
+| K4 | Never a premium, never a rating input | No premium is a key figure: not a recorded outcome's, not an indicated figure, not the premium of a policy under an excess. The measures are the ones held to show the exposure (design decision 20); the list adds no field and no reader of a rating variable |
+| K5 | Unknown is said and counted | A figure not supplied reads "unknown" in its place, and the card's head counts them. A total with a row missing reads "at least", with the count of rows unknown. A year with no loss run is never read as a year without claims: where the grid gives no five-year total, the cell says how many of the five years have no loss run |
+| K6 | Where it came from | Each figure opens the topic it lives in, and from there its page. A figure resting on a value no person has confirmed carries the small AI mark (`AiMark`), as everywhere. Losses carry the words "as reported: undeveloped, untrended" |
+| K7 | Highlighting is rank and place, not colour | The figures stand together in one card, "Key figures", on the overview, straight after the Score card: one row for each line, every cell stacked, the figure in the metric role over a small line of its label and counts. No new colour, tint, marker, size or weight; the design rules stand as they are |
+| K8 | Each figure once on the overview | The card takes the place of the metric row and of the Coverages requested card, whose content it holds; the Coverages topic keeps everything. The Insured values card stays for the hazards it names and leaves its total to the Key figures card. This keeps the owner's ruling of 21 November 2026, that the overview shows nothing twice |
+| K9 | A figure out of line | A key figure is out of line when a rule of the approved appetite version fired Caution or Adverse on the current evaluation and read a value the figure rests on (`rule_result.facts_read`). The API says so, with the tier and the rule's own plain words; the screen draws the figure as a `HotNumber`, the tier's word beside it, opening the rule and its passage. It shows what the rule already said: it changes no tier, point or score, and a figure no fired rule read is never out of line. A rule that could not be evaluated marks nothing |
+| K10 | Only the overview | The queue, the brief, the summary a model writes and the topics are unchanged: the Exposure, Loss runs and Insured values topics keep their figures in their own roles |
+
+**Records.** None. No migration, permission or grant.
+
+**Actions and routes** (amends section 3). One reading route, `GET /submissions/{id}/key-figures`, open to whoever may read the submission, with its row in `api/tests/access/`. For each line it answers the three groups of K2. A figure has its key, its label, its unit (money, count, area, distance), its amount in the shape the Exposure topic uses (the value, the known part, the count unknown), the topic it opens, whether it rests on an unconfirmed value, and, when it is out of line, the tier, the rule and the rule's words. It adds no action, so nothing joins `allowed_actions`.
+
+**The screens.** One card on the overview; `docs/screens.md` takes this sketch when the section is approved.
+
+```
+┌ Key figures ──────────────────────────────── 2 unknown · losses as reported: undeveloped, untrended ┐
+│ Line                   Asked for            Exposure                         Losses, 5 policy years  │
+│ General liability      1M / 2M              4.6M          212,000 sq ft      60,000                  │
+│                        occurrence / agg.    sales         area               3 claims, 1 open        │
+│ Workers compensation   unknown              at least 1.2M        84          unknown                 │
+│                        employers liability  payroll, 1 unknown   employees   2 years with no loss run│
+│ Commercial auto        1M                   ▲ 23  Caution ▸                  0                       │
+│                        liability limit      power units                      0 claims, 0 open        │
+│ Excess                 10M                  1M / 2M                          0                       │
+│                        excess limit         underlying limits                0 claims, 0 open        │
+│ Property               25,000               48.2M                            unknown                 │
+│                        deductible           4 premises, 7 buildings          1 claim, amount unknown │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+- **Roles.** The figure is `type-metric`, the line under it `type-meta`, the line's name `type-value`. "unknown" is the faint ink in the same role, never a blank and never 0.
+- **The table** is drawn with the table primitives, numbers tabular, and scrolls inside its card when the window is narrow. It is a fixed grid like the loss grid, not the shared data table: at most five rows, with nothing to search, sort or page.
+- **Out of line** is the only signal on the card, and only where K9 says so. A card with nothing out of line carries no colour at all.
+- **A line with nothing held** still has its row, every cell "unknown": the row says what is missing.
+
+**The build.** No contract code. One small lane on Opus, reviewed by Codex, from a work order written when the owner approves this section: the module, the route with its row, the card, and the overview's two removals. Its tests hold each figure equal to the figure its topic shows for the same submission.
+
+**Questions for the owner.** Each has a proposed answer; "as proposed" to all six is enough to start the work order.
+
+1. **The list (K2).** Proposed: as written. Anything to add (the days to the effective date, the years in business, the insured's own annual revenue) or to take out (the deductible on property)?
+2. **Fixed, or set by the CUO (K1).** Proposed: fixed in code. A list the CUO sets would be a versioned setting with the head of the profit centre's approval, and a contract step with a migration.
+3. **Rank and place, or colour too (K7).** Proposed: no colour. A tint or a marker behind a key figure would be a new colour, and needs a token from the owner in `index.css` first.
+4. **What the card replaces (K8).** Proposed: the metric row and the Coverages requested card go from the overview, and the Insured values card leaves its total to the new card. The other way is to keep all three and show some figures twice, against the ruling of 21 November 2026.
+5. **The out-of-line mark (K9).** Proposed: yes, from fired Caution and Adverse rules. Without it the card highlights by rank only, and `HotNumber` stays undrawn.
+6. **Only the overview (K10).** Proposed: yes. Key figures as columns of the queue, or in the brief's rows, would be a second amendment.
