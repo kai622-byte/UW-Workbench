@@ -43,11 +43,9 @@ from app.models import (
     OutcomeLinePremium,
     OutsideDataResult,
     OutsideFinding,
-    RuleResult,
     Score,
     Submission,
     SubmissionLink,
-    SubmissionSummary,
     UnderlyingPolicy,
     User,
 )
@@ -215,7 +213,8 @@ def _rows(db: Session, only: set[str] | None = None) -> dict[str, list[str]]:
         if only is not None and table.name not in only:
             continue
         columns = [c.name for c in table.columns if c.name not in ("updated_at", "version")]
-        rows = db.execute(text(f'SELECT {", ".join(f'"{c}"' for c in columns)} FROM "{table.name}"')).all()
+        quoted = ", ".join(f'"{c}"' for c in columns)
+        rows = db.execute(text(f'SELECT {quoted} FROM "{table.name}"')).all()
         seen[table.name] = sorted(repr(tuple(r)) for r in rows)
     return seen
 

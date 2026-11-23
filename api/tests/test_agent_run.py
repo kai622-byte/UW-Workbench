@@ -615,7 +615,7 @@ def test_deleting_the_email_takes_the_runs_and_asks_the_platform(
     assert db.get(AgentRun, run_id) is None
     assert db.get(OutsideDataResult, result_id) is None
     assert not db.scalars(
-        select(AgentFinding).where(AgentFinding.submission_id == submission.id)
+        select(AgentFinding).where(AgentFinding.submission_id == submission_id)
     ).all()
 
 
