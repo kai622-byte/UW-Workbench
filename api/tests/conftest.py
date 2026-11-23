@@ -40,6 +40,7 @@ os.environ.update(FOUNDRY_OPENAI_BASE_URL="", FOUNDRY_ANTHROPIC_BASE_URL="")
 os.environ["MODEL_MODE"] = "live"
 os.environ["INTAKE_RESUME_ON_START"] = "false"
 os.environ["SAMPLE_INBOX_ON_FIRST_START"] = "false"
+os.environ["LIVE_HAZARD_GRADES"] = "false"  # no test asks a public service (depth contract 16)
 os.environ["EXTRACTION_PROVIDER_SUBMISSION_DOCUMENTS"] = "builtin"
 os.environ["EXTRACTION_PROVIDER_LOSS_RUNS"] = "builtin"
 

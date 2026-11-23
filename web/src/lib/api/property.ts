@@ -198,6 +198,8 @@ export interface GradeCard {
   at_highest_premises: number[];
   /** The insured value at each grade, highest first, then the premises not graded. */
   by_grade: GradeValue[];
+  /** Public sources: the premises whose very low is the Index saying the hazard does not occur there. */
+  does_not_apply_premises: number[];
 }
 
 /** A peril graded high or very high somewhere, as the API works it out. */
@@ -216,6 +218,33 @@ export interface PremisesGrades {
   address_changed: boolean;
   /** Why the source gave no grade for it ("address incomplete"), if it said. */
   not_graded_reason: string | null;
+  /** Public sources only: the address the geocoder matched, and the census tract graded. */
+  matched_address: string | null;
+  tract: string | null;
+  /** Public sources only: each hazard the Index gave no grade for, with its words. */
+  unknown: Record<string, string>;
+  /** Public sources only: the hazards the Index says do not occur there (very low). */
+  does_not_apply: string[];
+  /** Public sources only: flood zone, elevation and seismic design values, worded by code. */
+  findings: HazardFinding[];
+  /** Public sources only: the findings services that did not answer. */
+  findings_failed: string[];
+}
+
+/** A flood zone, elevation or seismic finding of a premises (depth contract 16, H10). */
+export interface HazardFinding {
+  id: string;
+  kind: "flood_zone" | "elevation" | "seismic_design";
+  summary: string;
+  source: string | null;
+  hidden: boolean;
+}
+
+/** The last try at the public sources, when it failed after the answer shown. */
+export interface FailedTry {
+  at: string;
+  services: string[];
+  premises: number[];
 }
 
 /** A premises a rule on a grade fired on, or could not read; null: not graded. */
@@ -252,6 +281,14 @@ export interface Grades {
   status: "returned" | "no_match" | "failed" | null;
   requested_by: string | null;
   fetches: number;
+  /** From the public sources (FEMA and the USGS), not the stand-in. */
+  public: boolean;
+  /** Why the stand-in answered with the public sources on: no address was found. */
+  note: string | null;
+  /** A request to the public sources is being answered. */
+  working: boolean;
+  /** The last try failed; the grades shown are the answer before it. */
+  last_failed: FailedTry | null;
   cards: GradeCard[];
   high_perils: HighPeril[];
   by_premises: PremisesGrades[];
