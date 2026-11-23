@@ -559,7 +559,9 @@ def test_placeholder_steps_do_nothing() -> None:
 
 
 def test_no_test_reaches_the_platform() -> None:
-    assert llm.get_settings().anthropic_api_key == ""
+    from app.config import get_settings
+
+    assert get_settings().anthropic_api_key == ""
     with pytest.raises(llm.ModelUnavailable):
         llm.agent_platform()
     with pytest.raises(llm.ModelUnavailable):

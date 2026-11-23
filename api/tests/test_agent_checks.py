@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 from app.agent import checks
 from app.agent.ledger import Ledger
-from app.enums import AgentKind, AgentRunStatus, Evidence, FactSource, FactStatus, RoleKey
+from app.enums import AgentKind, AgentRunStatus, Evidence, RoleKey
 from app.models import AgentRun, Fact, OutsideDataResult, User
 from app.outside import web
 from sqlalchemy import select
@@ -192,6 +192,7 @@ def test_nothing_found_needs_a_search_that_answered(db: Session) -> None:
     )
     assert none is None and "nothing found" in words.lower()
     result = db.get_one(OutsideDataResult, run.web_result_id)
+    assert result.payload is not None
     assert result.payload["answers"][0]["outcome"] == "nothing_found"
     assert not result.synthetic and result.connector == "managed-agents-web"
 
@@ -235,4 +236,3 @@ def test_a_fact_made_here_is_never_written_by_a_check(db: Session) -> None:
         db, ledger_with_page(), document="D1", page=1, quote="Number of power units: 14", value=14
     )
     assert db.scalar(select(Fact.id).order_by(Fact.id.desc()).limit(1)) == before
-    assert FactSource and FactStatus  # the vocabularies a check never writes

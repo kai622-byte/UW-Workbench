@@ -128,6 +128,7 @@ def test_a_whole_run_on_the_recording(
     [web_finding] = db.scalars(select(OutsideFinding).where(OutsideFinding.result_id == result.id))
     assert web_finding.kind == "web" and web_finding.details["evidence"] == "verified"
     assert web_finding.details["title"] == "Harbor Line Freight LLC - Carrier registry"
+    assert result.payload is not None
     assert [a["outcome"] for a in result.payload["answers"]] == ["nothing_found"]
     # The third finding read the web finding's words from the record, not the model.
     assert found[2].sides[0]["value"] == web_finding.summary
@@ -381,6 +382,7 @@ def test_a_changed_definition_is_given_to_the_platform_and_an_unchanged_one_is_n
             )
         )
     }
+    assert one.definition_id is not None and three.definition_id is not None
     assert rows[one.definition_id] == AgentDefinitionStatus.SUPERSEDED
     assert rows[three.definition_id] == AgentDefinitionStatus.CURRENT
 
