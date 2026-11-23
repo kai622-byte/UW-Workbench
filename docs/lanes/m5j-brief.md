@@ -70,7 +70,7 @@ A holiday calendar. A cap across every underwriter writing to one contact, and a
 | `web/src/pages/cuo/tick.tsx` | The form for the tick's numbers |
 | `web/e2e/brief.spec.ts` | Its browser test |
 
-Changes, as their owner now (their lanes have merged): `api/app/tick/brief.py`, `api/app/tick/schemas.py` and `api/app/tick/shapes.py` (the items, and `standing` in the response); `web/src/pages/Brief.tsx` and `web/src/lib/api/unattended.ts`; the two lines of `JOBS` in `api/app/tick/__init__.py`; in `api/app/risk/drafts.py` only the removal of `follow_up_job` and `_tell`; `web/src/pages/submission/drafts.tsx` for the follow-up's part; one call in `api/app/intake/deletion.py`; the tests of the brief and of the old job in `api/tests/test_depth_machinery.py` and `api/tests/test_drafts.py`, moved to the new behaviour, never loosened.
+Changes, as their owner now (their lanes have merged): `api/app/tick/brief.py`, `api/app/tick/schemas.py` and `api/app/tick/shapes.py` (the items, and `standing` in the response); `web/src/pages/Brief.tsx` and `web/src/lib/api/unattended.ts`; the two lines of `JOBS` in `api/app/tick/__init__.py`; in `api/app/risk/drafts.py` only the removal of `follow_up_job` and `_tell`; `web/src/pages/submission/drafts.tsx` for the follow-up's part; one call in `api/app/intake/deletion.py`; the measures of `draft_copied` and one line of `NOT_EVENTS` in `api/app/events.py`; the tests of the brief and of the old job in `api/tests/test_depth_machinery.py` and `api/tests/test_drafts.py`, moved to the new behaviour, never loosened.
 
 Uses, does not change: `app/waiting.py`, `app/risk/ask.py`, `app/clearance/business_days.py`, `app/handoff/no_outcome.py`, `app/clearance/brief.py`, `app/operations/`, the models, migrations, enums and permissions.
 
@@ -81,7 +81,7 @@ Depth contract section 15, F1 to F10; `tick_settings` with its seven numbers, `b
 ### Tests it adds
 
 - Its access rows: a follow-up is read and copied only by the person it was written for; the tick's numbers are changed only under `config:edit`.
-- Steps, from a table of cases: an item is due on the day after `follow_up_days`, not on it; not before the day after the date the broker was given; the next step counts from `copied_at`; an uncopied follow-up brings no second one; after the limit none is prepared; a person's own copied follow-up counts as a step.
+- Steps, from a table of cases: an item is due on `asked_on` plus `follow_up_days`, and not the day before; no step before the day after the date the broker was given; the next step counts from `copied_at`; an uncopied follow-up brings no second one; after the limit none is prepared; a person's own copied follow-up counts as a step.
 - The contact: producer, then office, then broker. Two files of one underwriter at one contact give one follow-up naming both; two underwriters at one contact give one each.
 - The week: nothing within `broker_contact_days` of the last copy to that contact; what falls due meanwhile joins the next.
 - A follow-up not yet copied is written again when an item arrives, and removed when nothing is due; a copied one never changes. Copying one whose items changed is refused and returns the new text.

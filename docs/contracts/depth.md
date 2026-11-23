@@ -350,10 +350,10 @@ No migration, permission, grant, route or response shape changes. Left as they a
 | F4 | The team's files | For a person who holds `submission:assign`: one row for each underwriter with open files, counts only (open, needs them, waiting on the broker, nothing moved, past a date, effective soon, follow-ups ready to copy, follow-ups unanswered), each row opening the work queue narrowed to that underwriter; and the triaged submissions assigned to nobody (the first 20, then a count), which leave the items. No rank and no score of a person. With no team record, the team is every underwriter of the organisation. Both roles that hold `submission:assign` read the portfolio by underwriter (`portfolio:read`), which is what DP4 asks of a view by named person |
 | F5 | Nothing has moved | After `quiet_days` working days with no movement the row says "nothing has moved for N working days". Movement is an event on the submission by a person other than `file_opened`, or something arriving for it (`email_received`, `document_received`, `delivery_received`, `ask_item_received`, a `waiting_ended` by reply or delivery, an outcome import). What the system or a model did is not movement. It applies to an assigned file from extracted to in review that has no open wait, or an open wait with no date on a party other than the broker. Not to a wait on the broker (F7), a wait with a date (F6) or a file ready for rating (DP9) |
 | F6 | Past its date; effective soon | An open wait with `due_on` before today says "due N days ago", whoever the party. A file before ready for rating with an effective date within `effective_soon_days` says "effective in N days"; one whose date has passed says so. A missing effective date is "unknown", never soon |
-| F7 | Follow-up steps | An open ask item falls due for a first follow-up `follow_up_days` after `asked_on`, and not before the day after the `due_on` of an open wait on the broker, if it has one. It falls due for the next `follow_up_days` after the last copied follow-up naming it. After `follow_up_limit` copied follow-ups name it the tick prepares no more for it; `follow_up_days` after the last, the brief says "two follow-ups copied, no reply: call the broker or close the file" (the number in words from the setting). Closing is a person's action; the tick ends nothing. A `draft` of template `follow_up` a person wrote and copied counts as a step for the items it names. A person may write one at any time and is never refused |
+| F7 | Follow-up steps | An open ask item falls due for a first follow-up on `asked_on` plus `follow_up_days`, and for the next on the day of the last copied follow-up naming it plus `follow_up_days`. No step falls due before the day after the `due_on` of an open wait on the broker, if it has one. After `follow_up_limit` copied follow-ups name it the tick prepares no more for it; `follow_up_days` after the last, the brief says "two follow-ups copied, no reply: call the broker or close the file" (the number in words from the setting). Closing is a person's action; the tick ends nothing. A `draft` of template `follow_up` a person wrote and copied counts as a step for the items it names. A person may write one at any time and is never refused |
 | F8 | One contact, one week, every file | The contact is the submission's `producer_id`; with none, its `office_id`; with none, its `broker_id`. For one underwriter and one contact there is at most one `follow_up` not yet copied. It names every open file assigned to that underwriter at that contact with items due: one greeting, one sign-off, each file by insured and reference, each item with the date it was asked. None is prepared within `broker_contact_days` of the last follow-up that underwriter copied to that contact (a `follow_up`, or a `draft` of template `follow_up` on any of the contact's files). Until copied it is written again when its content would differ; once copied it is never changed |
 | F9 | Said once | An item is written once: a stage entered, the broker's reply, a follow-up ready to copy (first or second), follow-ups unanswered, nothing has moved (once for each quiet spell, keyed by the last movement), a wait past its date, effective soon. Found as today, by looking for the item in the person's earlier briefs. The daily items `attention` and `waiting` are no longer written: both are on the file's row. `approval` items are unchanged; `unassigned` moves to F4 |
-| F10 | Copy is all the workbench knows | Nothing is sent and no sent time is held (design decision 17). Every step and every window counts from `copied_at`. A prepared follow-up never copied stays "ready, not copied" on the file's row and brings no second one |
+| F10 | Copy is all the workbench knows | Nothing is sent and no sent time is held (design decision 17). Every step and every window counts from `copied_at`, which is the organisation's time (`app.clock.now`) for a follow-up and for a person's own draft alike, so the steps hold on a review link whose today was moved. A prepared follow-up never copied stays "ready, not copied" on the file's row and brings no second one |
 
 **Records** (amends section 4.2).
 
@@ -392,6 +392,14 @@ Each route has its rows in `api/tests/access/`.
 1. The week of F8 holds for one underwriter and a contact. It does not hold across every underwriter who writes to that contact, which would let one person's follow-up delay another's.
 2. A file ready for rating with no indication or quote recorded is not said: that work is in the rating system.
 3. The first numbers: follow up after 7 days; 7 days between follow-ups to one contact; 2 follow-ups; 5 working days with nothing moving; an effective date within 14 days.
+
+**Confirmed by the owner on 23 November 2026** (the lane's readings, pull request #98).
+
+1. A thing asked falls due on `asked_on` plus `follow_up_days`, as the earlier job had it, not the day after (F7).
+2. The date the broker was given holds back every step, not only the first (F7).
+3. A copy records the organisation's time (F10). A person's own draft recorded the real time when the lane merged; it follows in a small change of its own.
+4. The seed drafts the seeded underwriter's own two files at one contact, through the draft code, since the risk step's draft is on a file nobody holds. A file nobody holds gets no follow-up: a follow-up is one underwriter's.
+5. `draft_copied` carries the follow-up and the step in its measures; the tick preparing or withdrawing a follow-up is logged and makes no event (`app/events.py`).
 
 ## 16. Amendment: hazard grades from public sources (the owner, 22 and 23 November 2026)
 
@@ -559,3 +567,28 @@ Not tried: listing sites for limited networking or for one web tool; a result lo
 3. **The agent asks no outside source itself**, as proposed: the person asks, and the agent reads what is held.
 4. **The first cap on a run is $3.00** at list prices (proposed: $10.00), set again from what the trial measures if a run cannot finish under it.
 5. **The web switch** is a setting the CUO changes without a second approval, as proposed; at work it starts off.
+
+## 18. Amendment: a switch for file status and follow-ups (the owner, 23 November 2026)
+
+**Why.** The owner wants what section 15 added to be switched on and off from the workbench itself. The owner chose on 23 November 2026: the switch covers everything section 15 added and leaves the rest of the brief; it is one switch for the whole organisation, changed by whoever may change the tick's numbers; and it sits in the top bar beside Theme. On screen it is called "File status and follow-ups".
+
+| | Decision | What it means |
+|---|---|---|
+| S1 | One switch for the organisation | `tick_settings.standing_and_follow_ups`, yes or no, on until someone changes it. There is no switch for a single person |
+| S2 | Who changes it | A person who holds `config:edit`, as for the tick's numbers; logged, without approval. Every signed-in person can read whether it is on. No new permission or grant. No model and no job changes it |
+| S3 | What off stops | The tick prepares no follow-up (F7, F8), writes no standing picture for a person or a team (F2 to F6), and writes none of the items `follow_up_ready`, `follow_ups_unanswered`, `nothing_moved`, `past_due` and `effective_soon` (F9) |
+| S4 | What off leaves | The rest of the brief: a stage entered, the broker's reply, a spotted flag, clearance's items, a quote with no outcome, versions waiting for approval. A person's own drafts, the follow-up template included, are written and copied as before. The tick's numbers can still be changed. The daily lines section 15 retired (`attention`, `waiting`, `unassigned`) are **not** written while it is off: off is not the brief as it was before section 15 |
+| S5 | Switching off acts at once | In the same action, every prepared follow-up not yet copied is withdrawn, and today's brief of each person loses its standing picture and its section 15 items, keeping every other item. A copied follow-up is never changed. An earlier day's brief keeps what it said |
+| S6 | Switching on acts at once | In the same action the follow-up job and the standing job run for today. No other job runs and no model is called |
+| S7 | Counting is not paused | Days pass and copies count while it is off, a person's own follow-up included. When it is on again a thing asked may be due at once, at the step its copies give it |
+| S8 | It is enforced in the tick | The jobs read the switch. Hiding the sections on a screen while the jobs still ran would leave follow-ups prepared and steps counting unseen, and is not this switch |
+
+**Records** (amends section 4.2). `tick_settings` adds `standing_and_follow_ups` (yes or no; yes by default). One migration, the next in sequence (0030 on 23 November 2026).
+
+**Actions and routes** (amends section 3). Read the switch: every signed-in person. Change it: `config:edit`. Each has its row in `api/tests/access/`. The change is logged as `tick.switch_changed` and makes no event; no event kind is added.
+
+**The tick** (amends section 7). While the switch is off the follow-up job withdraws what is prepared and not copied and prepares nothing, the standing job writes an empty picture, and the brief leaves out the five items of S3. Every other job is unchanged.
+
+**The screens.** In the top bar, beside Theme: "File status and follow-ups", a switch for a person who may change it and the plain words "on" or "off" for everyone else. Switching off asks once, in place, naming the organisation, since it is for everyone. On and off are routine states and carry no signal colour. While it is off the Brief page says so in one line where the two sections would be, the Drafts panel shows neither of section 15's lines, and the form for the tick's numbers says which five have no effect.
+
+**The build.** Contract code on Opus, reviewed by Codex, in one pull request from `docs/lanes/standing-switch.md`: the migration and the code that reads the column together, since nothing else may write a migration.
