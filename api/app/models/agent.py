@@ -113,6 +113,10 @@ class AgentSettings(Base, IdMixin, TenantMixin, TimestampMixin):
     __tablename__ = "agent_settings"
     __table_args__ = (
         UniqueConstraint("organisation_id"),
+        CheckConstraint(
+            "status IN ('working', 'failed') OR definition_id IS NOT NULL",
+            name="defined_when_ran",
+        ),
         CheckConstraint("run_cap > 0", name="run_cap_positive"),
     )
 
@@ -153,7 +157,9 @@ class AgentRun(Base, IdMixin, TenantMixin, TimestampMixin):
     skill_version_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("config_version.id", ondelete="RESTRICT")
     )
-    definition_id: Mapped[uuid.UUID] = mapped_column(
+    # Empty until the work has given the platform the definition; a run that failed there
+    # has none and its failure says why.
+    definition_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("agent_definition.id", ondelete="RESTRICT")
     )
     requested_by_user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("app_user.id"))
