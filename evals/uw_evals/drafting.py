@@ -351,7 +351,8 @@ def to_markdown(scores: list[FileScore]) -> str:
         "## Drafting the appetite rules",
         "",
         f"The owner's appetite guide drafted into rules (prompt `{prompts.DRAFT_VERSION}`, "
-        f"model `{settings.model_name}`, mode `{settings.model_mode}`), against the expected "
+        f"route `{settings.model_route}`, model `{settings.model_name}`, effort "
+        f"`{settings.model_effort}`, mode `{settings.model_mode}`), against the expected "
         "rules file. A rule is matched when it tests the same record, line and conditions to "
         "the same outcome. Drafted with no current version to copy from.",
         "",

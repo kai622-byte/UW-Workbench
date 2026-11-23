@@ -5,6 +5,9 @@
 dotenv = $(shell sed -n 's/^$(1)=//p' .env 2>/dev/null | tail -1)
 API_PORT ?= $(or $(call dotenv,API_PORT),8000)
 WEB_PORT ?= $(or $(call dotenv,WEB_PORT),5173)
+# The model's route, as the API reads it; a Foundry route's report has a folder of its own.
+MODEL_ROUTE ?= $(or $(call dotenv,MODEL_ROUTE),anthropic)
+EVAL_OUT = evals/out$(if $(filter anthropic,$(MODEL_ROUTE)),,/$(MODEL_ROUTE))
 .PHONY: help up down reset install services api web seed reseed inbox real-inbox deliver poll tick eval eval-record lint typecheck test check fmt
 
 help: ## List the commands
@@ -59,11 +62,11 @@ tick: ## Run the scheduled work now for today: each person's brief
 
 # -- extraction accuracy ----------------------------------------------------------
 
-eval: ## Accuracy per field, per provider, from recorded model responses (what CI runs)
-	MODEL_MODE=replay uv run uw-eval --out evals/out
+eval: ## Accuracy per field, per provider, from recorded model responses, for one route (what CI runs)
+	MODEL_MODE=replay uv run uw-eval --out $(EVAL_OUT)
 
-eval-record: ## Same, calling the model for anything not recorded yet (needs ANTHROPIC_API_KEY)
-	MODEL_MODE=record uv run uw-eval --out evals/out
+eval-record: ## Same, calling the model for anything not recorded yet (needs the route's key)
+	MODEL_MODE=record uv run uw-eval --out $(EVAL_OUT)
 
 # -- checks (the same ones CI runs) ----------------------------------------------
 

@@ -37,6 +37,8 @@ class StepScore:
     total: int = 0
     correct: int = 0
     not_measured: int = 0
+    # Asked, but the model gave no usable answer (refused, cut off): counted as not correct.
+    failed: int = 0
     reason: str | None = None
 
 
@@ -85,6 +87,10 @@ def run_steps(test_set: TestSet) -> list[StepScore]:
             classify.not_measured += 1
             classify.reason = str(exc)
             continue
+        except llm.ModelError as exc:
+            classify.failed += 1
+            classify.reason = str(exc)
+            continue
         confident = answer["confidence"] >= reading.CLASSIFY_MIN_CONFIDENCE
         classify.correct += int(confident and answer["type"] == document.kind)
 
@@ -111,6 +117,10 @@ def run_steps(test_set: TestSet) -> list[StepScore]:
             emails.not_measured += 1
             emails.reason = str(exc)
             continue
+        except llm.ModelError as exc:
+            emails.failed += 1
+            emails.reason = str(exc)
+            continue
         expected = EmailKind(email.expected)
         if expected == EmailKind.FOLLOW_UP:
             # With no open submissions listed, a follow-up cannot be told from a new one.
@@ -131,7 +141,9 @@ def build(test_set: TestSet, providers: list[str], *, steps: bool = True) -> Rep
             "as_of": test_set.dataset.as_of.isoformat(),
             "submissions": len(test_set.dataset.submissions),
             "documents": len(test_set.documents),
+            "model_route": settings.model_route,
             "model": settings.model_name,
+            "model_effort": settings.model_effort,
             "model_mode": settings.model_mode,
             "model_status": llm.status(),
         }
@@ -168,7 +180,10 @@ def _field_order(kind: str) -> list[str]:
 def to_markdown(report: Report) -> str:
     meta = report.meta
     out = [
-        "# Extraction accuracy report",
+        # One route per report (docs/lanes/bg-foundry-route.md D10): never a mixed figure.
+        f"# Extraction accuracy report: route `{meta.get('model_route', 'unknown')}`, model "
+        f"`{meta['model']}`, effort `{meta.get('model_effort', 'unknown')}`, "
+        f"mode `{meta['model_mode']}`",
         "",
         f"Test set: {meta['documents']} synthetic documents from {meta['submissions']} "
         f"submissions (generator {meta['generator_version']}, seed {meta['seed']}, "
@@ -217,8 +232,8 @@ def to_markdown(report: Report) -> str:
             "## Not measured",
             "",
             "A document is not measured when the provider could not run on it. In replay "
-            "mode that means no recorded model response exists for it yet: run "
-            "`make eval-record` with `ANTHROPIC_API_KEY` set to record them.",
+            "mode that means no recorded model response exists for it yet on this route: "
+            "run `make eval-record` with the route's key set to record them.",
             "",
             *unmeasured,
         ]
@@ -238,6 +253,12 @@ def to_markdown(report: Report) -> str:
                 f"| {step.name} | {done} of {step.total} | "
                 f"{step.correct if done else ''} | {accuracy} |"
             )
+        out += [
+            f"- {step.name}: {step.failed} with no usable answer, counted as not correct. "
+            f"Last: {_HASH.sub('', step.reason or '')}"
+            for step in report.steps
+            if step.failed
+        ]
 
     for name, scores in report.providers.items():
         measured = [s for s in scores if s.measured]
