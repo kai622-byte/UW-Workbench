@@ -17,6 +17,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Integer,
     Numeric,
@@ -26,7 +27,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.enums import (
@@ -140,6 +141,8 @@ class AgentRun(Base, IdMixin, TenantMixin, TimestampMixin):
         CheckConstraint("status <> 'failed' OR failure IS NOT NULL", name="failure_said"),
         CheckConstraint("run_cap > 0", name="run_cap_positive"),
         CheckConstraint("list_cost IS NULL OR list_cost >= 0", name="list_cost_not_negative"),
+        # The target of a finding's composite key: a finding is on its run's submission.
+        UniqueConstraint("id", "submission_id"),
     )
 
     submission_id: Mapped[uuid.UUID] = mapped_column(
@@ -165,7 +168,7 @@ class AgentRun(Base, IdMixin, TenantMixin, TimestampMixin):
     remote_session_id: Mapped[str | None] = mapped_column(String(100))
     # The run's web searching, if it searched (A14).
     web_result_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("outside_data_result.id", ondelete="SET NULL")
+        ForeignKey("outside_data_result.id", ondelete="SET NULL"), index=True
     )
     # The cap it ran under, and the cost the platform reported: unknown until then, never zero.
     run_cap: Mapped[Decimal] = mapped_column(Numeric(16, 2))
@@ -185,11 +188,16 @@ class AgentFinding(Base, IdMixin, TenantMixin, TimestampMixin):
     __table_args__ = (
         CheckConstraint("NOT hidden OR hidden_reason IS NOT NULL", name="hidden_has_reason"),
         Index("ix_agent_finding_current", "submission_id", "is_current"),
+        # A finding is on the submission its run worked on, never another file.
+        ForeignKeyConstraint(
+            ["run_id", "submission_id"],
+            ["agent_run.id", "agent_run.submission_id"],
+            ondelete="CASCADE",
+            name="fk_agent_finding_run_on_its_submission",
+        ),
     )
 
-    run_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("agent_run.id", ondelete="CASCADE"), index=True
-    )
+    run_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), index=True)
     submission_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("submission.id", ondelete="CASCADE")
     )

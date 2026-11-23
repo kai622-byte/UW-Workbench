@@ -148,7 +148,8 @@ class Submission(Base, IdMixin, TenantMixin, TimestampMixin):
     )
     # A demonstration case that names a real business (depth contract A20): set by intake
     # from the header the real-business cases' renderer writes, when it opens the
-    # submission from that email, and by nothing else. No route takes it.
+    # submission from an email a person uploaded, and by nothing else. A sender writes
+    # the header, so it marks a demonstration, never anything to trust. No route takes it.
     simulated: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
 
     insured: Mapped[Insured] = relationship(lazy="joined")

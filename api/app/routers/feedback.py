@@ -28,6 +28,14 @@ from app.schemas import FeedbackIn, FeedbackOut, UserSummary
 
 router = APIRouter(prefix="/feedback", tags=["feedback"])
 
+# How the activity history names each subject.
+SUBJECT_WORDS = {
+    FeedbackSubject.SCORE: "score",
+    FeedbackSubject.SUMMARY: "summary",
+    FeedbackSubject.FINDING: "finding",
+    FeedbackSubject.AGENT_FINDING: "agent's finding",
+}
+
 Giver = Annotated[User, Depends(require(Permission.FEEDBACK_GIVE))]
 # The configuration view reads it; so does the technical lead, who has no such view.
 Reader = Annotated[User, Depends(require_any(Permission.CONFIG_READ, Permission.FEEDBACK_READ))]
@@ -104,7 +112,7 @@ def give_feedback(db: DbSession, user: Giver, body: FeedbackIn) -> FeedbackOut:
         subject_type=body.subject_type.value,
         subject_id=body.subject_id,
         submission_id=feedback.submission_id,
-        summary=f"Gave a thumbs {body.verdict.value} on the {body.subject_type.value}",
+        summary=f"Gave a thumbs {body.verdict.value} on the {SUBJECT_WORDS[body.subject_type]}",
         user=user,
         details={"verdict": body.verdict.value, "comment": feedback.comment},
     )

@@ -19,7 +19,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import activity
-from app.enums import ApprovalDecision, ConfigKind, VersionStatus
+from app.enums import AgentKind, ApprovalDecision, ConfigKind, VersionStatus
 from app.guide import chat as guide_chat
 from app.models import Approval, BindModel, ConfigVersion, ScoreSettings, SkillFile, User
 from app.rules import versions
@@ -53,8 +53,9 @@ def _bind_model_blockers(db: Session, version: ConfigVersion) -> list[str]:
 
 
 def _skill_files_blockers(db: Session, version: ConfigVersion) -> list[str]:
-    """A version of the skill files holds at least one skill, and every skill its
-    `SKILL.md` (depth contract A8). Reads `skill_file` rows only."""
+    """A version of the skill files holds skills for both agents, since it replaces the
+    one before for both (A7), and every skill its `SKILL.md` (A8). Reads `skill_file`
+    rows only."""
     rows = db.execute(
         select(SkillFile.agent, SkillFile.skill, SkillFile.path).where(
             SkillFile.version_id == version.id
@@ -64,7 +65,11 @@ def _skill_files_blockers(db: Session, version: ConfigVersion) -> list[str]:
         return ["it holds no skill"]
     skills = {(agent, skill) for agent, skill, _ in rows}
     with_main = {(agent, skill) for agent, skill, path in rows if path == "SKILL.md"}
-    return [
+    held = {agent for agent, _ in skills}
+    missing = [
+        f"it holds no skill for the {agent} agent" for agent in AgentKind if agent not in held
+    ]
+    return missing + [
         f"the {agent} skill {skill} has no SKILL.md" for agent, skill in sorted(skills - with_main)
     ]
 

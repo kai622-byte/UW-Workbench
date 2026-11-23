@@ -301,12 +301,17 @@ def upgrade() -> None:
             ondelete="SET NULL",
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_agent_run")),
+        # The target of a finding's composite key: a finding is on its run's submission.
+        sa.UniqueConstraint("id", "submission_id", name=op.f("uq_agent_run_id")),
     )
     op.create_index(
         op.f("ix_agent_run_organisation_id"), "agent_run", ["organisation_id"], unique=False
     )
     op.create_index(
         op.f("ix_agent_run_submission_id"), "agent_run", ["submission_id"], unique=False
+    )
+    op.create_index(
+        op.f("ix_agent_run_web_result_id"), "agent_run", ["web_result_id"], unique=False
     )
     op.create_index(
         "uq_agent_run_working",
@@ -399,10 +404,11 @@ def upgrade() -> None:
             name=op.f("fk_agent_finding_organisation_id_organisation"),
             ondelete="RESTRICT",
         ),
+        # A finding is on the submission its run worked on, never another file.
         sa.ForeignKeyConstraint(
-            ["run_id"],
-            ["agent_run.id"],
-            name=op.f("fk_agent_finding_run_id_agent_run"),
+            ["run_id", "submission_id"],
+            ["agent_run.id", "agent_run.submission_id"],
+            name="fk_agent_finding_run_on_its_submission",
             ondelete="CASCADE",
         ),
         sa.ForeignKeyConstraint(
@@ -439,6 +445,7 @@ def downgrade() -> None:
         table_name="agent_run",
         postgresql_where=sa.text("status = 'working'"),
     )
+    op.drop_index(op.f("ix_agent_run_web_result_id"), table_name="agent_run")
     op.drop_index(op.f("ix_agent_run_submission_id"), table_name="agent_run")
     op.drop_index(op.f("ix_agent_run_organisation_id"), table_name="agent_run")
     op.drop_table("agent_run")

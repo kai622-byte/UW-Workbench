@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 from alembic import command
-from app import approval, llm
+from app import approval, llm, storage
 from app.auth.permissions import GRANTS, Permission
 from app.enums import (
     AgentDefinitionStatus,
@@ -21,6 +21,7 @@ from app.enums import (
     AgentKind,
     AgentRunStatus,
     ConfigKind,
+    EmailSource,
     Evidence,
     OutsideSource,
     OutsideStatus,
@@ -28,6 +29,7 @@ from app.enums import (
     VersionOrigin,
     VersionStatus,
 )
+from app.intake import pipeline
 from app.intake.emails import SIMULATED_HEADER, parse_eml
 from app.main import app
 from app.models import (
@@ -37,6 +39,7 @@ from app.models import (
     AgentSettings,
     Approval,
     ConfigVersion,
+    InboundEmail,
     Organisation,
     OutsideDataResult,
     OutsideFinding,
@@ -255,6 +258,11 @@ def test_one_run_works_at_a_time_for_a_submission_and_an_agent(db: Session, pers
     first.status = AgentRunStatus.FINISHED
     first.finished_at = datetime.now(UTC)
     db.flush()
+    second = _run(db, submission, user)
+    # A run stopped at its cap has ended too, with no failure to give.
+    second.status = AgentRunStatus.STOPPED_AT_CAP
+    second.finished_at = datetime.now(UTC)
+    db.flush()
     _run(db, submission, user)
 
 
@@ -378,6 +386,28 @@ def test_a_hidden_finding_says_why(db: Session, person: Person) -> None:
     _refused(db, lambda: finding(hidden=True))
 
 
+def test_a_finding_is_on_the_submission_its_run_worked_on(db: Session, person: Person) -> None:
+    submission, elsewhere = db.scalars(select(Submission).order_by(Submission.reference).limit(2))
+    run = _run(db, submission, person(RoleKey.UNDERWRITER))
+
+    def on(target: Submission) -> None:
+        db.add(
+            AgentFinding(
+                organisation_id=target.organisation_id,
+                run_id=run.id,
+                submission_id=target.id,
+                kind=AgentFindingKind.OTHER,
+                sides=[],
+                statement="A finding.",
+                evidence=Evidence.UNEVIDENCED,
+            )
+        )
+
+    _refused(db, lambda: on(elsewhere))
+    on(submission)
+    db.flush()
+
+
 # -- the permission and approval -------------------------------------------------------
 
 
@@ -405,12 +435,47 @@ def test_skill_files_are_ready_for_approval_only_with_every_skill_s_main_file(
     db.flush()
     with pytest.raises(approval.ApprovalRefused) as missing:
         approval.submit(db, owner, version)
-    assert missing.value.reasons == ["the casualty skill exposure has no SKILL.md"]
+    # One version holds both agents' skills, since it replaces the last for both (A7).
+    assert missing.value.reasons == [
+        "it holds no skill for the property agent",
+        "the casualty skill exposure has no SKILL.md",
+    ]
 
     _file(db, version, skill="exposure")
+    _file(db, version, skill="occupancy", agent=AgentKind.PROPERTY)
     db.flush()
     submitted = approval.submit(db, owner, version)
     assert submitted.version_id == version.id
+
+
+def _ready(db: Session) -> ConfigVersion:
+    """A draft of the skill files holding one skill for each agent."""
+    version = _version(db)
+    _file(db, version)
+    _file(db, version, skill="occupancy", agent=AgentKind.PROPERTY)
+    db.flush()
+    return version
+
+
+def test_approving_skill_files_supersedes_the_last_and_returning_keeps_the_files(
+    db: Session, person: Person
+) -> None:
+    owner = person(RoleKey.CONFIGURATION_OWNER)
+    approver = person(RoleKey.CONFIGURATION_APPROVER)
+    first, second, third = _ready(db), _ready(db), _ready(db)
+    for version in (first, second):
+        approval.submit(db, owner, version)
+        approval.approve(db, approver, version)
+    db.flush()
+    db.refresh(first)
+    assert (first.status, second.status) == (VersionStatus.SUPERSEDED, VersionStatus.APPROVED)
+
+    approval.submit(db, owner, third)
+    approval.return_version(db, approver, third, "Name the property skill more plainly")
+    db.flush()
+    assert third.status == VersionStatus.DRAFT
+    kept = db.scalar(select(func.count()).where(SkillFile.version_id == third.id))
+    assert kept == 2
 
 
 # -- the web is the agent's ------------------------------------------------------------
@@ -447,12 +512,20 @@ def test_feedback_on_an_agent_finding_resolves_through_the_finding(
     assert given.json()["submission_id"] == str(submission.id)
 
     # An outside finding's id is not an agent's finding.
-    other = db.scalars(select(OutsideFinding.id).limit(1)).first()
-    if other is not None:
-        wrong = client.put(
-            "/api/feedback", headers=sign_in("priya"), json={**body, "subject_id": str(other)}
-        )
-        assert wrong.status_code == 404
+    other = db.scalars(select(OutsideFinding.id).limit(1)).one()
+    wrong = client.put(
+        "/api/feedback", headers=sign_in("priya"), json={**body, "subject_id": str(other)}
+    )
+    assert wrong.status_code == 404
+
+    # Another organisation's finding answers as if it were not there.
+    tenant = Organisation(name="Elsewhere", slug=f"elsewhere-{uuid.uuid4().hex[:6]}")
+    db.add(tenant)
+    db.flush()
+    finding.organisation_id = tenant.id
+    db.flush()
+    hidden = client.put("/api/feedback", headers=sign_in("priya"), json=body)
+    assert hidden.status_code == 404
 
 
 # -- a simulated submission (A20) ------------------------------------------------------
@@ -482,6 +555,29 @@ def _email(**headers: str) -> bytes:
 def test_only_yes_marks_an_email_simulated(value: str, read: bool) -> None:
     assert parse_eml(_email(**{SIMULATED_HEADER: value})).simulated is read
     assert parse_eml(_email()).simulated is False
+
+
+@pytest.mark.parametrize(
+    ("source", "read"), [(EmailSource.UPLOAD, True), (EmailSource.MAILBOX, False)]
+)
+def test_the_header_counts_only_on_an_email_a_person_uploaded(
+    db: Session, source: EmailSource, read: bool
+) -> None:
+    """A sender writes the header; the cases are only ever uploaded by a person."""
+    key = f"test/simulated-{uuid.uuid4().hex}.eml"
+    storage.get_store().put(key, _email(**{SIMULATED_HEADER: "yes"}), "message/rfc822")
+    email = InboundEmail(
+        organisation_id=_org(db),
+        source=source,
+        sender="darius@lodestar-brokers.example",
+        subject="New submission",
+        body="Attached.",
+        received_at=datetime.now(UTC),
+        storage_key=key,
+        size_bytes=1,
+        sha256="1" * 64,
+    )
+    assert pipeline._is_simulated(email) is read
 
 
 @pytest.fixture

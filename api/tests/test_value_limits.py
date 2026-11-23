@@ -540,7 +540,6 @@ def test_a_safe_value_is_stored_where_the_raw_one_is_not(
 
 
 def test_an_email_name_the_column_cannot_hold_is_cut_and_flagged(db: Session) -> None:
-    from app import storage
     from app.enums import EmailSource
     from app.intake import pipeline
     from app.models import InboundEmail, Producer
@@ -561,14 +560,9 @@ def test_an_email_name_the_column_cannot_hold_is_cut_and_flagged(db: Session) ->
     )
     db.add(email)
     db.flush()
-    # The original is written before a submission is opened from it, as intake does.
-    original = (
-        b"From: broker@harbour-brokers.example\r\nSubject: New submission\r\n\r\nPlease quote."
-    )
-    storage.get_store().put("test/limits.eml", original, "message/rfc822")
     given = "Kiln\x00 " + "Glassworks " * 40
     submission = pipeline._create_submission(
-        db, email, broker, producer, {"insured_name": given, "lines": []}
+        db, email, broker, producer, {"insured_name": given, "lines": []}, simulated=False
     )
     db.flush()
     name = submission.insured.legal_name
