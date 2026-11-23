@@ -26,6 +26,7 @@ from app.enums import (
     RuleSubject,
     Stage,
 )
+from app.facts import person_fact
 from app.key_figures import KeyFigureOut, KeyFiguresOut, days_to_effective, key_figures
 from app.models import (
     Building,
@@ -574,3 +575,57 @@ def test_the_brief_and_the_card_count_the_days_alike(db: Session) -> None:
     assert _effective(db, submission, today) == (7, "effective in 7 days")
     assert days_to_effective(db, submission, today) == 7
     assert _value(_figures(key_figures(db, submission))["days_to_effective"]) == 7
+
+
+def test_the_losses_rest_on_the_effective_date_and_a_class_total_on_its_class(
+    db: Session,
+) -> None:
+    submission = _with(db, Line.GENERAL_LIABILITY)
+    fact = db.scalars(
+        select(Fact).where(
+            Fact.submission_id == submission.id,
+            Fact.subject_type == "submission",
+            Fact.field == "effective_date",
+        )
+    ).first()
+    assert fact is not None and fact.status == FactStatus.PROPOSED
+    found = _figures(key_figures(db, submission))
+    # The five policy years count back from the effective date, which no one confirmed.
+    assert found["general_liability.losses"].unconfirmed is True
+
+
+def test_a_rule_that_read_the_class_of_an_each_row_marks_that_class_total(db: Session) -> None:
+    submission = _with_facts(db)
+    person = db.scalars(
+        select(User).where(User.organisation_id == submission.organisation_id)
+    ).first()
+    assert person is not None
+    # An `each` row on general liability, its class given by a person.
+    row = Exposure(
+        organisation_id=submission.organisation_id,
+        submission_id=submission.id,
+        line=Line.GENERAL_LIABILITY,
+        class_code="ZZ-1",
+        state=None,
+        location_id=None,
+        measure="each",
+        unit_label="holes",
+        amount=Decimal("18"),
+    )
+    db.add(row)
+    db.flush()
+    person_fact(db, submission, "exposure", row.id, "class_code", "ZZ-1", person)
+    db.flush()
+    db.refresh(submission)
+    reader = Reader(db, submission, None)
+    (caution,) = _rules(db, submission, RuleOutcome.COMMENT, 1)
+    caution.outcome = RuleOutcome.FLAG
+    _install(
+        db,
+        submission,
+        [(caution, RuleResultKind.FIRED, reader.fact("exposure", row.id, "class_code"))],
+    )
+    found = _figures(key_figures(db, submission))
+    key = next(k for k in found if ".exposure.each." in k and f".{row.class_code}" in k)
+    marked = found[key].out_of_line
+    assert marked is not None and marked.rule_id == caution.id

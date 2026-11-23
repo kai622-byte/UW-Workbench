@@ -341,7 +341,12 @@ class _Figures:
                 or (e.class_code == total.class_code and e.unit_label == total.unit_label)
             )
         ]
-        return [f for e in rows for f in self.facts("exposure", e.id, "amount", "line", "measure")]
+        # What puts a row in this total: its line and measure, and for `each` its class and
+        # what it counts; then its amount.
+        names = ["amount", "line", "measure"]
+        if ExposureMeasure(total.measure) == ExposureMeasure.EACH:
+            names += ["class_code", "unit_label"]
+        return [f for e in rows for f in self.facts("exposure", e.id, *names)]
 
     def exposure_figures(self, line: Line, view: Any) -> list[KeyFigureOut]:
         s = self.submission
@@ -494,6 +499,9 @@ class _Figures:
             for c in claims
             for f in self.facts("loss", c.id, "paid", "reserved", "date_of_loss", "line", "status")
         ]
+        # The effective date sets the five policy years: an unconfirmed one makes the figure
+        # unconfirmed. (It marks nothing out of line; see `_out_of_line`.)
+        rests_on += self.facts("submission", s.id, "effective_date")
         if total.state == "no_loss_run":
             missing = sum(1 for c in cells.values() if c.state == "no_loss_run")
             note = f"{_plural(missing, 'year')} with no loss run"
