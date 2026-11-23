@@ -5,7 +5,7 @@
 dotenv = $(shell sed -n 's/^$(1)=//p' .env 2>/dev/null | tail -1)
 API_PORT ?= $(or $(call dotenv,API_PORT),8000)
 WEB_PORT ?= $(or $(call dotenv,WEB_PORT),5173)
-.PHONY: help up down reset install services api web seed reseed inbox deliver poll tick eval eval-record lint typecheck test check fmt
+.PHONY: help up down reset install services api web seed reseed inbox real-inbox deliver poll tick eval eval-record lint typecheck test check fmt
 
 help: ## List the commands
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
@@ -44,6 +44,9 @@ reseed: ## Delete all data, migrate and seed again
 
 inbox: ## Render sample broker emails to synth/out/inbox, ready to upload
 	uv run uw-synth-docs --out synth/out/inbox
+
+real-inbox: ## Render the demonstration cases that name real businesses (marked simulated) to synth/out/real-businesses
+	uv run python -m uw_synth.cases --out synth/out/real-businesses
 
 deliver: ## Post synthetic deliveries, one per line: make deliver KEY=wbk_... [URL=https://...] [BATCH=2]
 	uv run python -m uw_synth.deliver --key "$(KEY)" --url "$(or $(URL),http://localhost:$(API_PORT))" --batch $(or $(BATCH),1)

@@ -1,0 +1,2492 @@
+{
+  "note": "Simulated broker submissions that name real businesses, for demonstration only, so that a web search has something true to find and to set against the submission. Real, each with its public source under \"sources\": the business's name, brand names and legal entity, what it does, the street addresses of locations it lists today (with their coordinates and counties), and the makes, models and model years of the vehicles. Invented, as everywhere else in the workbench and listed under \"invented\": every figure and value, the building details, the tax ID, the broker and every person, the carriers and policies, the fleet and every vehicle identification number, and every loss and claim; no real person is named and no loss describes a real event. \"planted\" lists where the simulated application understates or leaves out something the business publishes about itself: the public side is true and sourced, the application side is simulated. Nothing here is a statement of fact about either business's insurance, finances or claims.",
+  "as_of": "2026-11-22",
+  "brokers": [
+    {
+      "id": "5aeae519-1547-5403-9fce-94fdf7ddd963",
+      "name": "Lodestar Row Insurance Brokers",
+      "appointed": true,
+      "address": {
+        "street": "8725 Harbor Pkwy",
+        "city": "Rochester",
+        "state": "NY",
+        "postal_code": "14604",
+        "county": "Monroe"
+      },
+      "email_domain": "lodestar-brokers.example",
+      "producers": [
+        {
+          "id": "9020c1e1-3ca8-54ad-be5b-b899445e16e1",
+          "name": "Darius Szymanski",
+          "email": "darius.szymanski@lodestar-brokers.example",
+          "phone": "(566) 555-0122",
+          "office_id": "66082400-86c3-567a-9cd7-bbdece3cbfbe"
+        },
+        {
+          "id": "0e6a6534-2a0f-557f-aeb8-eb907249b574",
+          "name": "Mireille Underhill",
+          "email": "mireille.underhill@lodestar-brokers.example",
+          "phone": "(630) 555-0181",
+          "office_id": "66082400-86c3-567a-9cd7-bbdece3cbfbe"
+        },
+        {
+          "id": "84acde3d-efce-5ceb-80cb-9101a5c247b8",
+          "name": "Santiago Eklund",
+          "email": "santiago.eklund@lodestar-brokers.example",
+          "phone": "(825) 555-0109",
+          "office_id": "66082400-86c3-567a-9cd7-bbdece3cbfbe"
+        },
+        {
+          "id": "0bc75731-d2c9-5bec-9b05-62eb898a7f1c",
+          "name": "Zelda Hartigan",
+          "email": "zelda.hartigan@lodestar-brokers.example",
+          "phone": "(388) 555-0114",
+          "office_id": "66082400-86c3-567a-9cd7-bbdece3cbfbe"
+        }
+      ],
+      "kind": "retailer",
+      "offices": [
+        {
+          "id": "66082400-86c3-567a-9cd7-bbdece3cbfbe",
+          "name": "Rochester",
+          "city": "Rochester",
+          "state": "NY"
+        }
+      ]
+    },
+    {
+      "id": "305ba0d8-5ff4-5804-9ebb-ee58616fba3f",
+      "name": "Birchline Risk Partners",
+      "appointed": true,
+      "address": {
+        "street": "8948 Railroad Blvd",
+        "city": "Pensacola",
+        "state": "FL",
+        "postal_code": "32502",
+        "county": "Escambia"
+      },
+      "email_domain": "birchline-brokers.example",
+      "producers": [
+        {
+          "id": "7facf0b4-7e4c-5f55-ba1f-772532bc74df",
+          "name": "Quentin Pemberton",
+          "email": "quentin.pemberton@birchline-brokers.example",
+          "phone": "(718) 555-0197",
+          "office_id": "17bdd5d3-f56e-5d3e-bbeb-e3426b4da60e"
+        },
+        {
+          "id": "9c4b0e4e-a3be-5480-a236-b53d3cb72cc7",
+          "name": "Callum Pemberton",
+          "email": "callum.pemberton@birchline-brokers.example",
+          "phone": "(226) 555-0156",
+          "office_id": "21ca9383-4ce8-5048-9832-072ee5b1b290"
+        },
+        {
+          "id": "bad2dcbc-8dfb-5e4e-a9e6-8219378b94dd",
+          "name": "Xiomara Hartigan",
+          "email": "xiomara.hartigan@birchline-brokers.example",
+          "phone": "(641) 555-0194",
+          "office_id": "21ca9383-4ce8-5048-9832-072ee5b1b290"
+        },
+        {
+          "id": "038a92ee-d61b-5e33-a096-7143ca28cb1f",
+          "name": "Callum Abernathy",
+          "email": "callum.abernathy@birchline-brokers.example",
+          "phone": "(631) 555-0178",
+          "office_id": "21ca9383-4ce8-5048-9832-072ee5b1b290"
+        }
+      ],
+      "kind": "retailer",
+      "offices": [
+        {
+          "id": "21ca9383-4ce8-5048-9832-072ee5b1b290",
+          "name": "Pensacola",
+          "city": "Pensacola",
+          "state": "FL"
+        },
+        {
+          "id": "17bdd5d3-f56e-5d3e-bbeb-e3426b4da60e",
+          "name": "Lexington",
+          "city": "Lexington",
+          "state": "KY"
+        }
+      ]
+    }
+  ],
+  "insureds": [
+    {
+      "id": "6ea9fafa-b4f1-5320-85a2-aec7cd003964",
+      "legal_name": "BBDOTQ USA, Inc.",
+      "dba": "bb.q Chicken",
+      "tax_id": "00-4172650",
+      "industry_code": "722511",
+      "industry_description": "Korean fried chicken restaurants, dine-in and takeout",
+      "sic_code": "7642",
+      "year_established": 2014,
+      "mailing_address": {
+        "street": "2134 N Central Rd",
+        "city": "Fort Lee",
+        "state": "NJ",
+        "postal_code": "07024",
+        "county": "Bergen"
+      },
+      "annual_revenue": "6400000",
+      "annual_payroll": "2180000",
+      "employees": 60
+    },
+    {
+      "id": "e599154c-361d-5113-a864-6cd9c2964d2e",
+      "legal_name": "PPX Hospitality Brands, Inc.",
+      "dba": null,
+      "tax_id": "00-5830914",
+      "industry_code": "722511",
+      "industry_description": "Seafood and steakhouse restaurants, table service",
+      "sic_code": "8819",
+      "year_established": 2020,
+      "mailing_address": {
+        "street": "5 Drydock Ave #2010",
+        "city": "Boston",
+        "state": "MA",
+        "postal_code": "02210",
+        "county": "Suffolk"
+      },
+      "annual_revenue": "55000000",
+      "annual_payroll": "18240000",
+      "employees": 520
+    }
+  ],
+  "submissions": [
+    {
+      "id": "1300e064-83ae-5dab-85fd-9934c18a4097",
+      "reference": "SUB-2026-09001",
+      "insured_id": "6ea9fafa-b4f1-5320-85a2-aec7cd003964",
+      "broker_id": "5aeae519-1547-5403-9fce-94fdf7ddd963",
+      "producer_id": "9020c1e1-3ca8-54ad-be5b-b899445e16e1",
+      "lines": [
+        "general_liability",
+        "commercial_auto",
+        "workers_compensation",
+        "excess",
+        "property"
+      ],
+      "effective_date": "2027-01-01",
+      "expiration_date": "2028-01-01",
+      "prior_carrier": "Larkmoor Casualty",
+      "email": {
+        "message_id": "<3937827ea1165629ad28fc37c97d39d7@lodestar-brokers.example>",
+        "sender": "darius.szymanski@lodestar-brokers.example",
+        "recipient": "submissions@workbench.example",
+        "subject": "New submission (simulated): BBDOTQ USA, Inc. - general liability, commercial auto, workers compensation, excess and property, eff. 01/01/2027",
+        "body": "[Simulated submission for a demonstration. BBDOTQ USA, Inc. is a real business; the broker, the people, every figure, policy, vehicle identification number and loss here are invented.]\n\nHello,\n\nPlease find attached a new business submission for BBDOTQ USA, Inc. (bb.q Chicken), a Korean fried chicken restaurant account based in Fort Lee, NJ. We are looking for general liability, commercial auto, workers compensation, excess and property terms effective January 1, 2027.\n\nThe account has 3 locations with total insured values of $5,565,000. They would like an excess limit of $5,000,000. The application, statement of values and five years of loss runs are attached.\n\nLet me know if you need anything else to get this in front of an underwriter.\n\nThanks,\nDarius\n\nDarius Szymanski\nLodestar Row Insurance Brokers\n(566) 555-0122",
+        "received_at": "2026-11-19T14:12:00Z"
+      },
+      "requested_coverage": {
+        "general_liability": {
+          "governing_state": "NY",
+          "each_occurrence": "1000000",
+          "general_aggregate": "2000000",
+          "products_aggregate": "2000000",
+          "deductible": "0"
+        },
+        "commercial_auto": {
+          "governing_state": "NJ",
+          "liability_limit": "1000000"
+        },
+        "workers_compensation": {
+          "governing_state": "NY",
+          "employers_liability_limit": "1000000"
+        },
+        "excess": {
+          "governing_state": "NY",
+          "limit": "5000000",
+          "attachment_point": "1000000"
+        },
+        "property": {
+          "governing_state": "NY",
+          "deductible": "10000",
+          "valuation": "replacement_cost"
+        }
+      },
+      "locations": [
+        {
+          "number": 1,
+          "address": {
+            "street": "2134 N Central Rd",
+            "city": "Fort Lee",
+            "state": "NJ",
+            "postal_code": "07024",
+            "county": "Bergen"
+          },
+          "latitude": 40.85548,
+          "longitude": -73.96416,
+          "buildings": [
+            {
+              "number": 1,
+              "description": "Head office",
+              "construction_type": "masonry_non_combustible",
+              "occupancy": "Office",
+              "year_built": 1986,
+              "stories": 2,
+              "square_feet": 6200,
+              "protection_class": 3,
+              "sprinklered": true,
+              "building_value": "310000",
+              "contents_value": "420000",
+              "business_income_value": "250000",
+              "roof_year": 2014
+            }
+          ]
+        },
+        {
+          "number": 2,
+          "address": {
+            "street": "25 W 32nd St",
+            "city": "New York",
+            "state": "NY",
+            "postal_code": "10001",
+            "county": "New York"
+          },
+          "latitude": 40.74751,
+          "longitude": -73.98618,
+          "buildings": [
+            {
+              "number": 1,
+              "description": "K-Town restaurant",
+              "construction_type": "joisted_masonry",
+              "occupancy": "Restaurant with commercial cooking",
+              "year_built": 1925,
+              "stories": 5,
+              "square_feet": 5800,
+              "protection_class": 1,
+              "sprinklered": true,
+              "building_value": "1650000",
+              "contents_value": "780000",
+              "business_income_value": "1400000",
+              "roof_year": 2011
+            }
+          ]
+        },
+        {
+          "number": 3,
+          "address": {
+            "street": "7 Tenafly Rd",
+            "city": "Englewood",
+            "state": "NJ",
+            "postal_code": "07631",
+            "county": "Bergen"
+          },
+          "latitude": 40.89696,
+          "longitude": -73.97928,
+          "buildings": [
+            {
+              "number": 1,
+              "description": "Englewood restaurant",
+              "construction_type": "joisted_masonry",
+              "occupancy": "Restaurant with commercial cooking",
+              "year_built": 1962,
+              "stories": 1,
+              "square_feet": 1000,
+              "protection_class": 3,
+              "sprinklered": false,
+              "building_value": "240000",
+              "contents_value": "185000",
+              "business_income_value": "330000",
+              "roof_year": 2018
+            }
+          ]
+        }
+      ],
+      "exposures": [
+        {
+          "line": "general_liability",
+          "class_code": "GL-2110",
+          "class_description": "Restaurants, table service, with alcohol under 30% of sales",
+          "state": null,
+          "location_number": null,
+          "measure": "sales",
+          "unit_label": null,
+          "amount": "6400000"
+        },
+        {
+          "line": "commercial_auto",
+          "class_code": null,
+          "class_description": null,
+          "state": null,
+          "location_number": null,
+          "measure": "drivers",
+          "unit_label": null,
+          "amount": "11"
+        },
+        {
+          "line": "commercial_auto",
+          "class_code": null,
+          "class_description": null,
+          "state": null,
+          "location_number": null,
+          "measure": "cost_of_hire",
+          "unit_label": null,
+          "amount": "18500"
+        },
+        {
+          "line": "workers_compensation",
+          "class_code": "WC-0330",
+          "class_description": "Restaurant kitchen and dining staff",
+          "state": "NY",
+          "location_number": null,
+          "measure": "payroll",
+          "unit_label": null,
+          "amount": "1196000"
+        },
+        {
+          "line": "workers_compensation",
+          "class_code": "WC-0330",
+          "class_description": "Restaurant kitchen and dining staff",
+          "state": "NY",
+          "location_number": null,
+          "measure": "employees",
+          "unit_label": null,
+          "amount": "38"
+        },
+        {
+          "line": "workers_compensation",
+          "class_code": "WC-0330",
+          "class_description": "Restaurant kitchen and dining staff",
+          "state": "NJ",
+          "location_number": null,
+          "measure": "payroll",
+          "unit_label": null,
+          "amount": "318000"
+        },
+        {
+          "line": "workers_compensation",
+          "class_code": "WC-0330",
+          "class_description": "Restaurant kitchen and dining staff",
+          "state": "NJ",
+          "location_number": null,
+          "measure": "employees",
+          "unit_label": null,
+          "amount": "10"
+        },
+        {
+          "line": "workers_compensation",
+          "class_code": "WC-0710",
+          "class_description": "Delivery and haul drivers",
+          "state": "NJ",
+          "location_number": null,
+          "measure": "payroll",
+          "unit_label": null,
+          "amount": "142000"
+        },
+        {
+          "line": "workers_compensation",
+          "class_code": "WC-0710",
+          "class_description": "Delivery and haul drivers",
+          "state": "NJ",
+          "location_number": null,
+          "measure": "employees",
+          "unit_label": null,
+          "amount": "3"
+        },
+        {
+          "line": "workers_compensation",
+          "class_code": "WC-0110",
+          "class_description": "Office and clerical staff",
+          "state": "NJ",
+          "location_number": null,
+          "measure": "payroll",
+          "unit_label": null,
+          "amount": "524000"
+        },
+        {
+          "line": "workers_compensation",
+          "class_code": "WC-0110",
+          "class_description": "Office and clerical staff",
+          "state": "NJ",
+          "location_number": null,
+          "measure": "employees",
+          "unit_label": null,
+          "amount": "9"
+        }
+      ],
+      "losses": [
+        {
+          "line": "general_liability",
+          "policy_year": 2022,
+          "carrier": "Larkmoor Casualty",
+          "claim_number": "LAR-22-30417",
+          "policy_period_start": "2022-01-01",
+          "policy_period_end": "2023-01-01",
+          "date_of_loss": "2022-03-12",
+          "date_reported": "2022-03-15",
+          "description": "Customer slipped on wet floor near entrance",
+          "paid": "8400",
+          "reserved": "0",
+          "status": "closed"
+        },
+        {
+          "line": "workers_compensation",
+          "policy_year": 2022,
+          "carrier": "Larkmoor Casualty",
+          "claim_number": "LAR-22-58226",
+          "policy_period_start": "2022-01-01",
+          "policy_period_end": "2023-01-01",
+          "date_of_loss": "2022-08-22",
+          "date_reported": "2022-08-23",
+          "description": "Line cook burned forearm on fryer",
+          "paid": "3900",
+          "reserved": "0",
+          "status": "closed"
+        },
+        {
+          "line": "commercial_auto",
+          "policy_year": 2023,
+          "carrier": "Larkmoor Casualty",
+          "claim_number": "LAR-23-17364",
+          "policy_period_start": "2023-01-01",
+          "policy_period_end": "2024-01-01",
+          "date_of_loss": "2023-02-09",
+          "date_reported": "2023-02-10",
+          "description": "Rear-ended a vehicle at a traffic light",
+          "paid": "11600",
+          "reserved": "0",
+          "status": "closed"
+        },
+        {
+          "line": "workers_compensation",
+          "policy_year": 2023,
+          "carrier": "Larkmoor Casualty",
+          "claim_number": "LAR-23-44091",
+          "policy_period_start": "2023-01-01",
+          "policy_period_end": "2024-01-01",
+          "date_of_loss": "2023-06-17",
+          "date_reported": "2023-06-20",
+          "description": "Employee strained back lifting stock",
+          "paid": "14200",
+          "reserved": "0",
+          "status": "closed"
+        },
+        {
+          "line": "property",
+          "policy_year": 2023,
+          "carrier": "Larkmoor Casualty",
+          "claim_number": "LAR-23-72650",
+          "policy_period_start": "2023-01-01",
+          "policy_period_end": "2024-01-01",
+          "date_of_loss": "2023-12-19",
+          "date_reported": "2023-12-19",
+          "description": "Burst pipe in dining room",
+          "paid": "46800",
+          "reserved": "0",
+          "status": "closed"
+        },
+        {
+          "line": "general_liability",
+          "policy_year": 2024,
+          "carrier": "Larkmoor Casualty",
+          "claim_number": "LAR-24-26138",
+          "policy_period_start": "2024-01-01",
+          "policy_period_end": "2025-01-01",
+          "date_of_loss": "2024-05-04",
+          "date_reported": "2024-05-09",
+          "description": "Customer tripped on entrance step",
+          "paid": "5200",
+          "reserved": "0",
+          "status": "closed"
+        },
+        {
+          "line": "property",
+          "policy_year": 2024,
+          "carrier": "Larkmoor Casualty",
+          "claim_number": "LAR-24-61907",
+          "policy_period_start": "2024-01-01",
+          "policy_period_end": "2025-01-01",
+          "date_of_loss": "2024-07-30",
+          "date_reported": "2024-07-31",
+          "description": "Storefront glass broken",
+          "paid": "3800",
+          "reserved": "0",
+          "status": "closed"
+        },
+        {
+          "line": "workers_compensation",
+          "policy_year": 2024,
+          "carrier": "Larkmoor Casualty",
+          "claim_number": "LAR-24-83472",
+          "policy_period_start": "2024-01-01",
+          "policy_period_end": "2025-01-01",
+          "date_of_loss": "2024-10-11",
+          "date_reported": "2024-10-14",
+          "description": "Slip on wet floor in the back room",
+          "paid": "6700",
+          "reserved": "0",
+          "status": "closed"
+        },
+        {
+          "line": "commercial_auto",
+          "policy_year": 2025,
+          "carrier": "Larkmoor Casualty",
+          "claim_number": "LAR-25-35581",
+          "policy_period_start": "2025-01-01",
+          "policy_period_end": "2026-01-01",
+          "date_of_loss": "2025-04-28",
+          "date_reported": "2025-04-29",
+          "description": "Van backed into a parked car in a loading area",
+          "paid": "4300",
+          "reserved": "0",
+          "status": "closed"
+        },
+        {
+          "line": "property",
+          "policy_year": 2025,
+          "carrier": "Larkmoor Casualty",
+          "claim_number": "LAR-25-90264",
+          "policy_period_start": "2025-01-01",
+          "policy_period_end": "2026-01-01",
+          "date_of_loss": "2025-09-06",
+          "date_reported": "2025-09-06",
+          "description": "Small kitchen fire put out by the hood system",
+          "paid": "31500",
+          "reserved": "0",
+          "status": "closed"
+        },
+        {
+          "line": "workers_compensation",
+          "policy_year": 2026,
+          "carrier": "Larkmoor Casualty",
+          "claim_number": "LAR-26-12795",
+          "policy_period_start": "2026-01-01",
+          "policy_period_end": "2027-01-01",
+          "date_of_loss": "2026-07-14",
+          "date_reported": "2026-07-15",
+          "description": "Employee cut hand on equipment",
+          "paid": "2100",
+          "reserved": "4400",
+          "status": "open"
+        },
+        {
+          "line": "general_liability",
+          "policy_year": 2026,
+          "carrier": "Larkmoor Casualty",
+          "claim_number": "LAR-26-67033",
+          "policy_period_start": "2026-01-01",
+          "policy_period_end": "2027-01-01",
+          "date_of_loss": "2026-09-20",
+          "date_reported": "2026-09-24",
+          "description": "Customer slipped on wet floor near entrance",
+          "paid": "0",
+          "reserved": "12500",
+          "status": "open"
+        }
+      ],
+      "vehicle_groups": [
+        {
+          "vehicle_type": "trucks_tractors_trailers",
+          "truck_size": "light",
+          "radius": "local",
+          "count": 4,
+          "unit": "truck",
+          "business_use": "service",
+          "garaging_state": "NJ",
+          "total_value": "168000"
+        },
+        {
+          "vehicle_type": "private_passenger",
+          "truck_size": null,
+          "radius": "local",
+          "count": 3,
+          "unit": null,
+          "business_use": null,
+          "garaging_state": "NJ",
+          "total_value": "104000"
+        },
+        {
+          "vehicle_type": "private_passenger",
+          "truck_size": null,
+          "radius": "intermediate",
+          "count": 2,
+          "unit": null,
+          "business_use": null,
+          "garaging_state": "NJ",
+          "total_value": "71000"
+        }
+      ],
+      "loss_periods": [
+        {
+          "line": "general_liability",
+          "period_start": "2022-01-01",
+          "period_end": "2023-01-01",
+          "carrier": "Larkmoor Casualty",
+          "valuation_date": "2026-11-14"
+        },
+        {
+          "line": "general_liability",
+          "period_start": "2023-01-01",
+          "period_end": "2024-01-01",
+          "carrier": "Larkmoor Casualty",
+          "valuation_date": "2026-11-14"
+        },
+        {
+          "line": "general_liability",
+          "period_start": "2024-01-01",
+          "period_end": "2025-01-01",
+          "carrier": "Larkmoor Casualty",
+          "valuation_date": "2026-11-14"
+        },
+        {
+          "line": "general_liability",
+          "period_start": "2025-01-01",
+          "period_end": "2026-01-01",
+          "carrier": "Larkmoor Casualty",
+          "valuation_date": "2026-11-14"
+        },
+        {
+          "line": "general_liability",
+          "period_start": "2026-01-01",
+          "period_end": "2027-01-01",
+          "carrier": "Larkmoor Casualty",
+          "valuation_date": "2026-11-14"
+        },
+        {
+          "line": "commercial_auto",
+          "period_start": "2022-01-01",
+          "period_end": "2023-01-01",
+          "carrier": "Larkmoor Casualty",
+          "valuation_date": "2026-11-14"
+        },
+        {
+          "line": "commercial_auto",
+          "period_start": "2023-01-01",
+          "period_end": "2024-01-01",
+          "carrier": "Larkmoor Casualty",
+          "valuation_date": "2026-11-14"
+        },
+        {
+          "line": "commercial_auto",
+          "period_start": "2024-01-01",
+          "period_end": "2025-01-01",
+          "carrier": "Larkmoor Casualty",
+          "valuation_date": "2026-11-14"
+        },
+        {
+          "line": "commercial_auto",
+          "period_start": "2025-01-01",
+          "period_end": "2026-01-01",
+          "carrier": "Larkmoor Casualty",
+          "valuation_date": "2026-11-14"
+        },
+        {
+          "line": "commercial_auto",
+          "period_start": "2026-01-01",
+          "period_end": "2027-01-01",
+          "carrier": "Larkmoor Casualty",
+          "valuation_date": "2026-11-14"
+        },
+        {
+          "line": "workers_compensation",
+          "period_start": "2022-01-01",
+          "period_end": "2023-01-01",
+          "carrier": "Larkmoor Casualty",
+          "valuation_date": "2026-11-14"
+        },
+        {
+          "line": "workers_compensation",
+          "period_start": "2023-01-01",
+          "period_end": "2024-01-01",
+          "carrier": "Larkmoor Casualty",
+          "valuation_date": "2026-11-14"
+        },
+        {
+          "line": "workers_compensation",
+          "period_start": "2024-01-01",
+          "period_end": "2025-01-01",
+          "carrier": "Larkmoor Casualty",
+          "valuation_date": "2026-11-14"
+        },
+        {
+          "line": "workers_compensation",
+          "period_start": "2025-01-01",
+          "period_end": "2026-01-01",
+          "carrier": "Larkmoor Casualty",
+          "valuation_date": "2026-11-14"
+        },
+        {
+          "line": "workers_compensation",
+          "period_start": "2026-01-01",
+          "period_end": "2027-01-01",
+          "carrier": "Larkmoor Casualty",
+          "valuation_date": "2026-11-14"
+        },
+        {
+          "line": "excess",
+          "period_start": "2022-01-01",
+          "period_end": "2023-01-01",
+          "carrier": "Larkmoor Casualty",
+          "valuation_date": "2026-11-14"
+        },
+        {
+          "line": "excess",
+          "period_start": "2023-01-01",
+          "period_end": "2024-01-01",
+          "carrier": "Larkmoor Casualty",
+          "valuation_date": "2026-11-14"
+        },
+        {
+          "line": "excess",
+          "period_start": "2024-01-01",
+          "period_end": "2025-01-01",
+          "carrier": "Larkmoor Casualty",
+          "valuation_date": "2026-11-14"
+        },
+        {
+          "line": "excess",
+          "period_start": "2025-01-01",
+          "period_end": "2026-01-01",
+          "carrier": "Larkmoor Casualty",
+          "valuation_date": "2026-11-14"
+        },
+        {
+          "line": "excess",
+          "period_start": "2026-01-01",
+          "period_end": "2027-01-01",
+          "carrier": "Larkmoor Casualty",
+          "valuation_date": "2026-11-14"
+        },
+        {
+          "line": "property",
+          "period_start": "2022-01-01",
+          "period_end": "2023-01-01",
+          "carrier": "Larkmoor Casualty",
+          "valuation_date": "2026-11-14"
+        },
+        {
+          "line": "property",
+          "period_start": "2023-01-01",
+          "period_end": "2024-01-01",
+          "carrier": "Larkmoor Casualty",
+          "valuation_date": "2026-11-14"
+        },
+        {
+          "line": "property",
+          "period_start": "2024-01-01",
+          "period_end": "2025-01-01",
+          "carrier": "Larkmoor Casualty",
+          "valuation_date": "2026-11-14"
+        },
+        {
+          "line": "property",
+          "period_start": "2025-01-01",
+          "period_end": "2026-01-01",
+          "carrier": "Larkmoor Casualty",
+          "valuation_date": "2026-11-14"
+        },
+        {
+          "line": "property",
+          "period_start": "2026-01-01",
+          "period_end": "2027-01-01",
+          "carrier": "Larkmoor Casualty",
+          "valuation_date": "2026-11-14"
+        }
+      ],
+      "office_id": "66082400-86c3-567a-9cd7-bbdece3cbfbe",
+      "retail_broker_id": null,
+      "exposure_periods": [
+        {
+          "line": "general_liability",
+          "measure": "sales",
+          "period_start": "2022-01-01",
+          "period_end": "2023-01-01",
+          "amount": "4150000",
+          "kind": "audited"
+        },
+        {
+          "line": "general_liability",
+          "measure": "sales",
+          "period_start": "2023-01-01",
+          "period_end": "2024-01-01",
+          "amount": "5020000",
+          "kind": "audited"
+        },
+        {
+          "line": "general_liability",
+          "measure": "sales",
+          "period_start": "2024-01-01",
+          "period_end": "2025-01-01",
+          "amount": "5640000",
+          "kind": "audited"
+        },
+        {
+          "line": "general_liability",
+          "measure": "sales",
+          "period_start": "2025-01-01",
+          "period_end": "2026-01-01",
+          "amount": "6050000",
+          "kind": "audited"
+        },
+        {
+          "line": "general_liability",
+          "measure": "sales",
+          "period_start": "2026-01-01",
+          "period_end": "2027-01-01",
+          "amount": "6280000",
+          "kind": "estimated"
+        },
+        {
+          "line": "commercial_auto",
+          "measure": "power_units",
+          "period_start": "2023-01-01",
+          "period_end": "2024-01-01",
+          "amount": "7",
+          "kind": "not_stated"
+        },
+        {
+          "line": "commercial_auto",
+          "measure": "power_units",
+          "period_start": "2024-01-01",
+          "period_end": "2025-01-01",
+          "amount": "8",
+          "kind": "not_stated"
+        },
+        {
+          "line": "commercial_auto",
+          "measure": "power_units",
+          "period_start": "2025-01-01",
+          "period_end": "2026-01-01",
+          "amount": "9",
+          "kind": "estimated"
+        },
+        {
+          "line": "commercial_auto",
+          "measure": "power_units",
+          "period_start": "2026-01-01",
+          "period_end": "2027-01-01",
+          "amount": "9",
+          "kind": "estimated"
+        },
+        {
+          "line": "workers_compensation",
+          "measure": "payroll",
+          "period_start": "2022-01-01",
+          "period_end": "2023-01-01",
+          "amount": "1420000",
+          "kind": "audited"
+        },
+        {
+          "line": "workers_compensation",
+          "measure": "payroll",
+          "period_start": "2023-01-01",
+          "period_end": "2024-01-01",
+          "amount": "1730000",
+          "kind": "audited"
+        },
+        {
+          "line": "workers_compensation",
+          "measure": "payroll",
+          "period_start": "2024-01-01",
+          "period_end": "2025-01-01",
+          "amount": "1905000",
+          "kind": "audited"
+        },
+        {
+          "line": "workers_compensation",
+          "measure": "payroll",
+          "period_start": "2025-01-01",
+          "period_end": "2026-01-01",
+          "amount": "2040000",
+          "kind": "audited"
+        },
+        {
+          "line": "workers_compensation",
+          "measure": "payroll",
+          "period_start": "2026-01-01",
+          "period_end": "2027-01-01",
+          "amount": "2120000",
+          "kind": "estimated"
+        },
+        {
+          "line": "property",
+          "measure": "insured_value",
+          "period_start": "2024-01-01",
+          "period_end": "2025-01-01",
+          "amount": "4980000",
+          "kind": "audited"
+        },
+        {
+          "line": "property",
+          "measure": "insured_value",
+          "period_start": "2025-01-01",
+          "period_end": "2026-01-01",
+          "amount": "5240000",
+          "kind": "audited"
+        },
+        {
+          "line": "property",
+          "measure": "insured_value",
+          "period_start": "2026-01-01",
+          "period_end": "2027-01-01",
+          "amount": "5420000",
+          "kind": "estimated"
+        }
+      ],
+      "vehicles": [
+        {
+          "vin": "NM0SM0019NX000001",
+          "model_year": 2022,
+          "vehicle_type": "trucks_tractors_trailers",
+          "truck_size": "light",
+          "unit": "truck",
+          "make": "Ford",
+          "model": "Transit Connect"
+        },
+        {
+          "vin": "NM0SM0026PX000002",
+          "model_year": 2023,
+          "vehicle_type": "trucks_tractors_trailers",
+          "truck_size": "light",
+          "unit": "truck",
+          "make": "Ford",
+          "model": "Transit Connect"
+        },
+        {
+          "vin": "1FTSM0033RX000003",
+          "model_year": 2024,
+          "vehicle_type": "trucks_tractors_trailers",
+          "truck_size": "light",
+          "unit": "truck",
+          "make": "Ford",
+          "model": "Transit"
+        },
+        {
+          "vin": "3C6SM004XPX000004",
+          "model_year": 2023,
+          "vehicle_type": "trucks_tractors_trailers",
+          "truck_size": "light",
+          "unit": "truck",
+          "make": "Ram",
+          "model": "ProMaster 1500"
+        },
+        {
+          "vin": "5NMSM0057PX000005",
+          "model_year": 2023,
+          "vehicle_type": "private_passenger",
+          "truck_size": null,
+          "unit": null,
+          "make": "Hyundai",
+          "model": "Tucson"
+        },
+        {
+          "vin": "5XYSM0069RX000006",
+          "model_year": 2024,
+          "vehicle_type": "private_passenger",
+          "truck_size": null,
+          "unit": null,
+          "make": "Kia",
+          "model": "Sorento"
+        },
+        {
+          "vin": "2T3SM0072NX000007",
+          "model_year": 2022,
+          "vehicle_type": "private_passenger",
+          "truck_size": null,
+          "unit": null,
+          "make": "Toyota",
+          "model": "RAV4"
+        },
+        {
+          "vin": "7FASM0083SX000008",
+          "model_year": 2025,
+          "vehicle_type": "private_passenger",
+          "truck_size": null,
+          "unit": null,
+          "make": "Honda",
+          "model": "CR-V"
+        },
+        {
+          "vin": "5NMSM0096MX000009",
+          "model_year": 2021,
+          "vehicle_type": "private_passenger",
+          "truck_size": null,
+          "unit": null,
+          "make": "Hyundai",
+          "model": "Santa Fe"
+        }
+      ],
+      "underlying": [
+        {
+          "line": "general_liability",
+          "description": null,
+          "carrier": "Larkmoor Casualty",
+          "period_start": "2027-01-01",
+          "period_end": "2028-01-01",
+          "limit_each": "1000000",
+          "limit_aggregate": "2000000",
+          "premium": "41200"
+        },
+        {
+          "line": "commercial_auto",
+          "description": null,
+          "carrier": "Larkmoor Casualty",
+          "period_start": "2027-01-01",
+          "period_end": "2028-01-01",
+          "limit_each": "1000000",
+          "limit_aggregate": null,
+          "premium": "27900"
+        },
+        {
+          "line": "employers_liability",
+          "description": null,
+          "carrier": "Larkmoor Casualty",
+          "period_start": "2027-01-01",
+          "period_end": "2028-01-01",
+          "limit_each": "1000000",
+          "limit_aggregate": "1000000",
+          "premium": "38600"
+        }
+      ],
+      "named_insureds": [
+        {
+          "name": "BBDOTQ USA, Inc.",
+          "relation": "first_named",
+          "relation_note": null,
+          "operations": "Korean fried chicken restaurants with dine-in and takeout service",
+          "state": "NJ",
+          "tax_id": "00-4172650",
+          "under": null
+        }
+      ],
+      "named_insured_schedule": false
+    },
+    {
+      "id": "13b4453e-488c-586e-81ef-d1b4a14c60ad",
+      "reference": "SUB-2026-09002",
+      "insured_id": "e599154c-361d-5113-a864-6cd9c2964d2e",
+      "broker_id": "305ba0d8-5ff4-5804-9ebb-ee58616fba3f",
+      "producer_id": "7facf0b4-7e4c-5f55-ba1f-772532bc74df",
+      "lines": [
+        "general_liability",
+        "commercial_auto",
+        "workers_compensation",
+        "excess",
+        "property"
+      ],
+      "effective_date": "2027-02-01",
+      "expiration_date": "2028-02-01",
+      "prior_carrier": "Orchard & Vane Insurance",
+      "email": {
+        "message_id": "<0ac2941723685efd8b2dd703033379b2@birchline-brokers.example>",
+        "sender": "quentin.pemberton@birchline-brokers.example",
+        "recipient": "submissions@workbench.example",
+        "subject": "New submission (simulated): PPX Hospitality Brands, Inc. - general liability, commercial auto, workers compensation, excess and property, eff. 02/01/2027",
+        "body": "[Simulated submission for a demonstration. PPX Hospitality Brands, Inc. is a real business; the broker, the people, every figure, policy, vehicle identification number and loss here are invented.]\n\nHello,\n\nPlease find attached a new business submission for PPX Hospitality Brands, Inc. (Legal Sea Foods and Smith & Wollensky), a seafood and steakhouse restaurant account based in Boston, MA. We are looking for general liability, commercial auto, workers compensation, excess and property terms effective February 1, 2027.\n\nThe account has 6 locations with total insured values of $56,150,000. They would like an excess limit of $10,000,000. The application, statement of values and five years of loss runs are attached.\n\nLet me know if you need anything else to get this in front of an underwriter.\n\nThanks,\nQuentin\n\nQuentin Pemberton\nBirchline Risk Partners\n(718) 555-0197",
+        "received_at": "2026-11-20T15:40:00Z"
+      },
+      "requested_coverage": {
+        "general_liability": {
+          "governing_state": "MA",
+          "each_occurrence": "1000000",
+          "general_aggregate": "2000000",
+          "products_aggregate": "2000000",
+          "deductible": "5000"
+        },
+        "commercial_auto": {
+          "governing_state": "MA",
+          "liability_limit": "1000000"
+        },
+        "workers_compensation": {
+          "governing_state": "MA",
+          "employers_liability_limit": "1000000"
+        },
+        "excess": {
+          "governing_state": "MA",
+          "limit": "10000000",
+          "attachment_point": "6000000"
+        },
+        "property": {
+          "governing_state": "MA",
+          "deductible": "25000",
+          "valuation": "replacement_cost"
+        }
+      },
+      "locations": [
+        {
+          "number": 1,
+          "address": {
+            "street": "5 Drydock Ave #2010",
+            "city": "Boston",
+            "state": "MA",
+            "postal_code": "02210",
+            "county": "Suffolk"
+          },
+          "latitude": 42.34456,
+          "longitude": -71.03726,
+          "buildings": [
+            {
+              "number": 1,
+              "description": "Head office",
+              "construction_type": "fire_resistive",
+              "occupancy": "Office",
+              "year_built": 1920,
+              "stories": 8,
+              "square_feet": 14500,
+              "protection_class": 1,
+              "sprinklered": true,
+              "building_value": "850000",
+              "contents_value": "1150000",
+              "business_income_value": "900000",
+              "roof_year": 2015
+            }
+          ]
+        },
+        {
+          "number": 2,
+          "address": {
+            "street": "270 Northern Ave",
+            "city": "Boston",
+            "state": "MA",
+            "postal_code": "02210",
+            "county": "Suffolk"
+          },
+          "latitude": 42.34845,
+          "longitude": -71.03782,
+          "buildings": [
+            {
+              "number": 1,
+              "description": "Legal Sea Foods Harborside",
+              "construction_type": "non_combustible",
+              "occupancy": "Restaurant with commercial cooking",
+              "year_built": 2011,
+              "stories": 3,
+              "square_feet": 20000,
+              "protection_class": 1,
+              "sprinklered": true,
+              "building_value": "9800000",
+              "contents_value": "3400000",
+              "business_income_value": "6200000",
+              "roof_year": 2011
+            }
+          ]
+        },
+        {
+          "number": 3,
+          "address": {
+            "street": "255 State St",
+            "city": "Boston",
+            "state": "MA",
+            "postal_code": "02109",
+            "county": "Suffolk"
+          },
+          "latitude": 42.35957,
+          "longitude": -71.05172,
+          "buildings": [
+            {
+              "number": 1,
+              "description": "Legal Sea Foods Long Wharf",
+              "construction_type": "masonry_non_combustible",
+              "occupancy": "Restaurant with commercial cooking",
+              "year_built": 1982,
+              "stories": 1,
+              "square_feet": 9400,
+              "protection_class": 1,
+              "sprinklered": true,
+              "building_value": "2900000",
+              "contents_value": "1500000",
+              "business_income_value": "3100000",
+              "roof_year": 2009
+            }
+          ]
+        },
+        {
+          "number": 4,
+          "address": {
+            "street": "355 Main St",
+            "city": "Cambridge",
+            "state": "MA",
+            "postal_code": "02142",
+            "county": "Middlesex"
+          },
+          "latitude": 42.3626,
+          "longitude": -71.08737,
+          "buildings": [
+            {
+              "number": 1,
+              "description": "Legal Sea Foods Kendall Square",
+              "construction_type": "fire_resistive",
+              "occupancy": "Restaurant with commercial cooking",
+              "year_built": 2001,
+              "stories": 1,
+              "square_feet": 8200,
+              "protection_class": 1,
+              "sprinklered": true,
+              "building_value": "2600000",
+              "contents_value": "1350000",
+              "business_income_value": "2700000",
+              "roof_year": null
+            }
+          ]
+        },
+        {
+          "number": 5,
+          "address": {
+            "street": "294 Congress St",
+            "city": "Boston",
+            "state": "MA",
+            "postal_code": "02210",
+            "county": "Suffolk"
+          },
+          "latitude": 42.35255,
+          "longitude": -71.05234,
+          "buildings": [
+            {
+              "number": 1,
+              "description": "Smith & Wollensky Boston",
+              "construction_type": "fire_resistive",
+              "occupancy": "Restaurant with commercial cooking",
+              "year_built": 2011,
+              "stories": 2,
+              "square_feet": 13500,
+              "protection_class": 1,
+              "sprinklered": true,
+              "building_value": "4700000",
+              "contents_value": "2300000",
+              "business_income_value": "4900000",
+              "roof_year": 2011
+            }
+          ]
+        },
+        {
+          "number": 6,
+          "address": {
+            "street": "583 Washington St",
+            "city": "Wellesley",
+            "state": "MA",
+            "postal_code": "02482",
+            "county": "Norfolk"
+          },
+          "latitude": 42.29522,
+          "longitude": -71.29341,
+          "buildings": [
+            {
+              "number": 1,
+              "description": "Smith & Wollensky Wellesley",
+              "construction_type": "joisted_masonry",
+              "occupancy": "Restaurant with commercial cooking",
+              "year_built": 1998,
+              "stories": 2,
+              "square_feet": 10200,
+              "protection_class": 3,
+              "sprinklered": true,
+              "building_value": "3300000",
+              "contents_value": "1700000",
+              "business_income_value": "2800000",
+              "roof_year": 2019
+            }
+          ]
+        }
+      ],
+      "exposures": [
+        {
+          "line": "general_liability",
+          "class_code": "GL-2110",
+          "class_description": "Restaurants, table service, with alcohol under 30% of sales",
+          "state": null,
+          "location_number": null,
+          "measure": "sales",
+          "unit_label": null,
+          "amount": "55000000"
+        },
+        {
+          "line": "commercial_auto",
+          "class_code": null,
+          "class_description": null,
+          "state": null,
+          "location_number": null,
+          "measure": "drivers",
+          "unit_label": null,
+          "amount": "17"
+        },
+        {
+          "line": "commercial_auto",
+          "class_code": null,
+          "class_description": null,
+          "state": null,
+          "location_number": null,
+          "measure": "cost_of_hire",
+          "unit_label": null,
+          "amount": "42000"
+        },
+        {
+          "line": "workers_compensation",
+          "class_code": "WC-0330",
+          "class_description": "Restaurant kitchen and dining staff",
+          "state": "MA",
+          "location_number": null,
+          "measure": "payroll",
+          "unit_label": null,
+          "amount": "14960000"
+        },
+        {
+          "line": "workers_compensation",
+          "class_code": "WC-0330",
+          "class_description": "Restaurant kitchen and dining staff",
+          "state": "MA",
+          "location_number": null,
+          "measure": "employees",
+          "unit_label": null,
+          "amount": "468"
+        },
+        {
+          "line": "workers_compensation",
+          "class_code": "WC-0710",
+          "class_description": "Delivery and haul drivers",
+          "state": "MA",
+          "location_number": null,
+          "measure": "payroll",
+          "unit_label": null,
+          "amount": "384000"
+        },
+        {
+          "line": "workers_compensation",
+          "class_code": "WC-0710",
+          "class_description": "Delivery and haul drivers",
+          "state": "MA",
+          "location_number": null,
+          "measure": "employees",
+          "unit_label": null,
+          "amount": "8"
+        },
+        {
+          "line": "workers_compensation",
+          "class_code": "WC-0120",
+          "class_description": "Outside sales and account staff",
+          "state": "MA",
+          "location_number": null,
+          "measure": "payroll",
+          "unit_label": null,
+          "amount": "612000"
+        },
+        {
+          "line": "workers_compensation",
+          "class_code": "WC-0120",
+          "class_description": "Outside sales and account staff",
+          "state": "MA",
+          "location_number": null,
+          "measure": "employees",
+          "unit_label": null,
+          "amount": "8"
+        },
+        {
+          "line": "workers_compensation",
+          "class_code": "WC-0110",
+          "class_description": "Office and clerical staff",
+          "state": "MA",
+          "location_number": null,
+          "measure": "payroll",
+          "unit_label": null,
+          "amount": "2284000"
+        },
+        {
+          "line": "workers_compensation",
+          "class_code": "WC-0110",
+          "class_description": "Office and clerical staff",
+          "state": "MA",
+          "location_number": null,
+          "measure": "employees",
+          "unit_label": null,
+          "amount": "36"
+        }
+      ],
+      "losses": [
+        {
+          "line": "general_liability",
+          "policy_year": 2022,
+          "carrier": "Orchard & Vane Insurance",
+          "claim_number": "ORC-22-20518",
+          "policy_period_start": "2022-02-01",
+          "policy_period_end": "2023-02-01",
+          "date_of_loss": "2022-04-09",
+          "date_reported": "2022-04-11",
+          "description": "Guest slipped on wet floor near entrance",
+          "paid": "12300",
+          "reserved": "0",
+          "status": "closed"
+        },
+        {
+          "line": "workers_compensation",
+          "policy_year": 2022,
+          "carrier": "Orchard & Vane Insurance",
+          "claim_number": "ORC-22-47702",
+          "policy_period_start": "2022-02-01",
+          "policy_period_end": "2023-02-01",
+          "date_of_loss": "2022-06-03",
+          "date_reported": "2022-06-03",
+          "description": "Line cook cut hand on knife",
+          "paid": "4100",
+          "reserved": "0",
+          "status": "closed"
+        },
+        {
+          "line": "workers_compensation",
+          "policy_year": 2022,
+          "carrier": "Orchard & Vane Insurance",
+          "claim_number": "ORC-22-63145",
+          "policy_period_start": "2022-02-01",
+          "policy_period_end": "2023-02-01",
+          "date_of_loss": "2022-11-18",
+          "date_reported": "2022-11-21",
+          "description": "Server strained back lifting a tray",
+          "paid": "18700",
+          "reserved": "0",
+          "status": "closed"
+        },
+        {
+          "line": "property",
+          "policy_year": 2022,
+          "carrier": "Orchard & Vane Insurance",
+          "claim_number": "ORC-22-81936",
+          "policy_period_start": "2022-02-01",
+          "policy_period_end": "2023-02-01",
+          "date_of_loss": "2023-01-15",
+          "date_reported": "2023-01-15",
+          "description": "Burst pipe, water damage to dining room",
+          "paid": "88400",
+          "reserved": "0",
+          "status": "closed"
+        },
+        {
+          "line": "commercial_auto",
+          "policy_year": 2023,
+          "carrier": "Orchard & Vane Insurance",
+          "claim_number": "ORC-23-15274",
+          "policy_period_start": "2023-02-01",
+          "policy_period_end": "2024-02-01",
+          "date_of_loss": "2023-03-22",
+          "date_reported": "2023-03-23",
+          "description": "Van rear-ended at a traffic light",
+          "paid": "9800",
+          "reserved": "0",
+          "status": "closed"
+        },
+        {
+          "line": "general_liability",
+          "policy_year": 2023,
+          "carrier": "Orchard & Vane Insurance",
+          "claim_number": "ORC-23-39860",
+          "policy_period_start": "2023-02-01",
+          "policy_period_end": "2024-02-01",
+          "date_of_loss": "2023-07-08",
+          "date_reported": "2023-07-12",
+          "description": "Guest tripped on patio step",
+          "paid": "21500",
+          "reserved": "0",
+          "status": "closed"
+        },
+        {
+          "line": "workers_compensation",
+          "policy_year": 2023,
+          "carrier": "Orchard & Vane Insurance",
+          "claim_number": "ORC-23-52413",
+          "policy_period_start": "2023-02-01",
+          "policy_period_end": "2024-02-01",
+          "date_of_loss": "2023-09-14",
+          "date_reported": "2023-09-15",
+          "description": "Kitchen employee burned by hot oil",
+          "paid": "7900",
+          "reserved": "0",
+          "status": "closed"
+        },
+        {
+          "line": "workers_compensation",
+          "policy_year": 2023,
+          "carrier": "Orchard & Vane Insurance",
+          "claim_number": "ORC-23-74089",
+          "policy_period_start": "2023-02-01",
+          "policy_period_end": "2024-02-01",
+          "date_of_loss": "2023-12-02",
+          "date_reported": "2023-12-04",
+          "description": "Slip on wet floor in the dish room",
+          "paid": "26300",
+          "reserved": "0",
+          "status": "closed"
+        },
+        {
+          "line": "property",
+          "policy_year": 2024,
+          "carrier": "Orchard & Vane Insurance",
+          "claim_number": "ORC-24-28651",
+          "policy_period_start": "2024-02-01",
+          "policy_period_end": "2025-02-01",
+          "date_of_loss": "2024-05-27",
+          "date_reported": "2024-05-27",
+          "description": "Small kitchen fire put out by the hood system",
+          "paid": "54200",
+          "reserved": "0",
+          "status": "closed"
+        },
+        {
+          "line": "general_liability",
+          "policy_year": 2024,
+          "carrier": "Orchard & Vane Insurance",
+          "claim_number": "ORC-24-36297",
+          "policy_period_start": "2024-02-01",
+          "policy_period_end": "2025-02-01",
+          "date_of_loss": "2024-06-21",
+          "date_reported": "2024-06-25",
+          "description": "Guest cut by broken glassware",
+          "paid": "3400",
+          "reserved": "0",
+          "status": "closed"
+        },
+        {
+          "line": "workers_compensation",
+          "policy_year": 2024,
+          "carrier": "Orchard & Vane Insurance",
+          "claim_number": "ORC-24-59340",
+          "policy_period_start": "2024-02-01",
+          "policy_period_end": "2025-02-01",
+          "date_of_loss": "2024-08-19",
+          "date_reported": "2024-08-26",
+          "description": "Repetitive strain injury to wrist",
+          "paid": "15600",
+          "reserved": "0",
+          "status": "closed"
+        },
+        {
+          "line": "commercial_auto",
+          "policy_year": 2024,
+          "carrier": "Orchard & Vane Insurance",
+          "claim_number": "ORC-24-91822",
+          "policy_period_start": "2024-02-01",
+          "policy_period_end": "2025-02-01",
+          "date_of_loss": "2024-10-30",
+          "date_reported": "2024-10-31",
+          "description": "Box truck clipped a parked car while turning",
+          "paid": "6200",
+          "reserved": "0",
+          "status": "closed"
+        },
+        {
+          "line": "workers_compensation",
+          "policy_year": 2025,
+          "carrier": "Orchard & Vane Insurance",
+          "claim_number": "ORC-25-13508",
+          "policy_period_start": "2025-02-01",
+          "policy_period_end": "2026-02-01",
+          "date_of_loss": "2025-03-07",
+          "date_reported": "2025-03-10",
+          "description": "Employee strained shoulder lifting stock",
+          "paid": "11200",
+          "reserved": "0",
+          "status": "closed"
+        },
+        {
+          "line": "property",
+          "policy_year": 2025,
+          "carrier": "Orchard & Vane Insurance",
+          "claim_number": "ORC-25-68471",
+          "policy_period_start": "2025-02-01",
+          "policy_period_end": "2026-02-01",
+          "date_of_loss": "2025-12-11",
+          "date_reported": "2025-12-12",
+          "description": "Window glass broken by wind-blown debris",
+          "paid": "7300",
+          "reserved": "0",
+          "status": "closed"
+        },
+        {
+          "line": "general_liability",
+          "policy_year": 2025,
+          "carrier": "Orchard & Vane Insurance",
+          "claim_number": "ORC-25-85016",
+          "policy_period_start": "2025-02-01",
+          "policy_period_end": "2026-02-01",
+          "date_of_loss": "2026-01-17",
+          "date_reported": "2026-01-20",
+          "description": "Guest slipped on icy walkway",
+          "paid": "4000",
+          "reserved": "28000",
+          "status": "open"
+        },
+        {
+          "line": "workers_compensation",
+          "policy_year": 2026,
+          "carrier": "Orchard & Vane Insurance",
+          "claim_number": "ORC-26-24763",
+          "policy_period_start": "2026-02-01",
+          "policy_period_end": "2027-02-01",
+          "date_of_loss": "2026-05-21",
+          "date_reported": "2026-05-22",
+          "description": "Employee cut hand on equipment",
+          "paid": "1800",
+          "reserved": "3500",
+          "status": "open"
+        },
+        {
+          "line": "commercial_auto",
+          "policy_year": 2026,
+          "carrier": "Orchard & Vane Insurance",
+          "claim_number": "ORC-26-40295",
+          "policy_period_start": "2026-02-01",
+          "policy_period_end": "2027-02-01",
+          "date_of_loss": "2026-08-04",
+          "date_reported": "2026-08-05",
+          "description": "Van backed into a loading dock post",
+          "paid": "5100",
+          "reserved": "0",
+          "status": "closed"
+        },
+        {
+          "line": "general_liability",
+          "policy_year": 2026,
+          "carrier": "Orchard & Vane Insurance",
+          "claim_number": "ORC-26-77184",
+          "policy_period_start": "2026-02-01",
+          "policy_period_end": "2027-02-01",
+          "date_of_loss": "2026-10-02",
+          "date_reported": "2026-10-06",
+          "description": "Guest tripped over a chair leg",
+          "paid": "0",
+          "reserved": "9500",
+          "status": "open"
+        }
+      ],
+      "vehicle_groups": [
+        {
+          "vehicle_type": "trucks_tractors_trailers",
+          "truck_size": "medium",
+          "radius": "local",
+          "count": 2,
+          "unit": "truck",
+          "business_use": "commercial",
+          "garaging_state": "MA",
+          "total_value": "176000"
+        },
+        {
+          "vehicle_type": "trucks_tractors_trailers",
+          "truck_size": "light",
+          "radius": "local",
+          "count": 5,
+          "unit": "truck",
+          "business_use": "service",
+          "garaging_state": "MA",
+          "total_value": "262000"
+        },
+        {
+          "vehicle_type": "private_passenger",
+          "truck_size": null,
+          "radius": "intermediate",
+          "count": 3,
+          "unit": null,
+          "business_use": null,
+          "garaging_state": "MA",
+          "total_value": "118000"
+        },
+        {
+          "vehicle_type": "private_passenger",
+          "truck_size": null,
+          "radius": "local",
+          "count": 2,
+          "unit": null,
+          "business_use": null,
+          "garaging_state": "MA",
+          "total_value": "64000"
+        }
+      ],
+      "loss_periods": [
+        {
+          "line": "general_liability",
+          "period_start": "2022-02-01",
+          "period_end": "2023-02-01",
+          "carrier": "Orchard & Vane Insurance",
+          "valuation_date": "2026-11-15"
+        },
+        {
+          "line": "general_liability",
+          "period_start": "2023-02-01",
+          "period_end": "2024-02-01",
+          "carrier": "Orchard & Vane Insurance",
+          "valuation_date": "2026-11-15"
+        },
+        {
+          "line": "general_liability",
+          "period_start": "2024-02-01",
+          "period_end": "2025-02-01",
+          "carrier": "Orchard & Vane Insurance",
+          "valuation_date": "2026-11-15"
+        },
+        {
+          "line": "general_liability",
+          "period_start": "2025-02-01",
+          "period_end": "2026-02-01",
+          "carrier": "Orchard & Vane Insurance",
+          "valuation_date": "2026-11-15"
+        },
+        {
+          "line": "general_liability",
+          "period_start": "2026-02-01",
+          "period_end": "2027-02-01",
+          "carrier": "Orchard & Vane Insurance",
+          "valuation_date": "2026-11-15"
+        },
+        {
+          "line": "commercial_auto",
+          "period_start": "2022-02-01",
+          "period_end": "2023-02-01",
+          "carrier": "Orchard & Vane Insurance",
+          "valuation_date": "2026-11-15"
+        },
+        {
+          "line": "commercial_auto",
+          "period_start": "2023-02-01",
+          "period_end": "2024-02-01",
+          "carrier": "Orchard & Vane Insurance",
+          "valuation_date": "2026-11-15"
+        },
+        {
+          "line": "commercial_auto",
+          "period_start": "2024-02-01",
+          "period_end": "2025-02-01",
+          "carrier": "Orchard & Vane Insurance",
+          "valuation_date": "2026-11-15"
+        },
+        {
+          "line": "commercial_auto",
+          "period_start": "2025-02-01",
+          "period_end": "2026-02-01",
+          "carrier": "Orchard & Vane Insurance",
+          "valuation_date": "2026-11-15"
+        },
+        {
+          "line": "commercial_auto",
+          "period_start": "2026-02-01",
+          "period_end": "2027-02-01",
+          "carrier": "Orchard & Vane Insurance",
+          "valuation_date": "2026-11-15"
+        },
+        {
+          "line": "workers_compensation",
+          "period_start": "2022-02-01",
+          "period_end": "2023-02-01",
+          "carrier": "Orchard & Vane Insurance",
+          "valuation_date": "2026-11-15"
+        },
+        {
+          "line": "workers_compensation",
+          "period_start": "2023-02-01",
+          "period_end": "2024-02-01",
+          "carrier": "Orchard & Vane Insurance",
+          "valuation_date": "2026-11-15"
+        },
+        {
+          "line": "workers_compensation",
+          "period_start": "2024-02-01",
+          "period_end": "2025-02-01",
+          "carrier": "Orchard & Vane Insurance",
+          "valuation_date": "2026-11-15"
+        },
+        {
+          "line": "workers_compensation",
+          "period_start": "2025-02-01",
+          "period_end": "2026-02-01",
+          "carrier": "Orchard & Vane Insurance",
+          "valuation_date": "2026-11-15"
+        },
+        {
+          "line": "workers_compensation",
+          "period_start": "2026-02-01",
+          "period_end": "2027-02-01",
+          "carrier": "Orchard & Vane Insurance",
+          "valuation_date": "2026-11-15"
+        },
+        {
+          "line": "excess",
+          "period_start": "2022-02-01",
+          "period_end": "2023-02-01",
+          "carrier": "Orchard & Vane Insurance",
+          "valuation_date": "2026-11-15"
+        },
+        {
+          "line": "excess",
+          "period_start": "2023-02-01",
+          "period_end": "2024-02-01",
+          "carrier": "Orchard & Vane Insurance",
+          "valuation_date": "2026-11-15"
+        },
+        {
+          "line": "excess",
+          "period_start": "2024-02-01",
+          "period_end": "2025-02-01",
+          "carrier": "Orchard & Vane Insurance",
+          "valuation_date": "2026-11-15"
+        },
+        {
+          "line": "excess",
+          "period_start": "2025-02-01",
+          "period_end": "2026-02-01",
+          "carrier": "Orchard & Vane Insurance",
+          "valuation_date": "2026-11-15"
+        },
+        {
+          "line": "excess",
+          "period_start": "2026-02-01",
+          "period_end": "2027-02-01",
+          "carrier": "Orchard & Vane Insurance",
+          "valuation_date": "2026-11-15"
+        },
+        {
+          "line": "property",
+          "period_start": "2022-02-01",
+          "period_end": "2023-02-01",
+          "carrier": "Orchard & Vane Insurance",
+          "valuation_date": "2026-11-15"
+        },
+        {
+          "line": "property",
+          "period_start": "2023-02-01",
+          "period_end": "2024-02-01",
+          "carrier": "Orchard & Vane Insurance",
+          "valuation_date": "2026-11-15"
+        },
+        {
+          "line": "property",
+          "period_start": "2024-02-01",
+          "period_end": "2025-02-01",
+          "carrier": "Orchard & Vane Insurance",
+          "valuation_date": "2026-11-15"
+        },
+        {
+          "line": "property",
+          "period_start": "2025-02-01",
+          "period_end": "2026-02-01",
+          "carrier": "Orchard & Vane Insurance",
+          "valuation_date": "2026-11-15"
+        },
+        {
+          "line": "property",
+          "period_start": "2026-02-01",
+          "period_end": "2027-02-01",
+          "carrier": "Orchard & Vane Insurance",
+          "valuation_date": "2026-11-15"
+        }
+      ],
+      "office_id": "17bdd5d3-f56e-5d3e-bbeb-e3426b4da60e",
+      "retail_broker_id": null,
+      "exposure_periods": [
+        {
+          "line": "general_liability",
+          "measure": "sales",
+          "period_start": "2022-02-01",
+          "period_end": "2023-02-01",
+          "amount": "44800000",
+          "kind": "audited"
+        },
+        {
+          "line": "general_liability",
+          "measure": "sales",
+          "period_start": "2023-02-01",
+          "period_end": "2024-02-01",
+          "amount": "47900000",
+          "kind": "audited"
+        },
+        {
+          "line": "general_liability",
+          "measure": "sales",
+          "period_start": "2024-02-01",
+          "period_end": "2025-02-01",
+          "amount": "50300000",
+          "kind": "audited"
+        },
+        {
+          "line": "general_liability",
+          "measure": "sales",
+          "period_start": "2025-02-01",
+          "period_end": "2026-02-01",
+          "amount": "52600000",
+          "kind": "audited"
+        },
+        {
+          "line": "general_liability",
+          "measure": "sales",
+          "period_start": "2026-02-01",
+          "period_end": "2027-02-01",
+          "amount": "54100000",
+          "kind": "estimated"
+        },
+        {
+          "line": "commercial_auto",
+          "measure": "power_units",
+          "period_start": "2023-02-01",
+          "period_end": "2024-02-01",
+          "amount": "10",
+          "kind": "not_stated"
+        },
+        {
+          "line": "commercial_auto",
+          "measure": "power_units",
+          "period_start": "2024-02-01",
+          "period_end": "2025-02-01",
+          "amount": "11",
+          "kind": "not_stated"
+        },
+        {
+          "line": "commercial_auto",
+          "measure": "power_units",
+          "period_start": "2025-02-01",
+          "period_end": "2026-02-01",
+          "amount": "12",
+          "kind": "estimated"
+        },
+        {
+          "line": "commercial_auto",
+          "measure": "power_units",
+          "period_start": "2026-02-01",
+          "period_end": "2027-02-01",
+          "amount": "12",
+          "kind": "estimated"
+        },
+        {
+          "line": "workers_compensation",
+          "measure": "payroll",
+          "period_start": "2022-02-01",
+          "period_end": "2023-02-01",
+          "amount": "14700000",
+          "kind": "audited"
+        },
+        {
+          "line": "workers_compensation",
+          "measure": "payroll",
+          "period_start": "2023-02-01",
+          "period_end": "2024-02-01",
+          "amount": "15800000",
+          "kind": "audited"
+        },
+        {
+          "line": "workers_compensation",
+          "measure": "payroll",
+          "period_start": "2024-02-01",
+          "period_end": "2025-02-01",
+          "amount": "16650000",
+          "kind": "audited"
+        },
+        {
+          "line": "workers_compensation",
+          "measure": "payroll",
+          "period_start": "2025-02-01",
+          "period_end": "2026-02-01",
+          "amount": "17400000",
+          "kind": "audited"
+        },
+        {
+          "line": "workers_compensation",
+          "measure": "payroll",
+          "period_start": "2026-02-01",
+          "period_end": "2027-02-01",
+          "amount": "17900000",
+          "kind": "estimated"
+        },
+        {
+          "line": "property",
+          "measure": "insured_value",
+          "period_start": "2023-02-01",
+          "period_end": "2024-02-01",
+          "amount": "49700000",
+          "kind": "audited"
+        },
+        {
+          "line": "property",
+          "measure": "insured_value",
+          "period_start": "2024-02-01",
+          "period_end": "2025-02-01",
+          "amount": "51900000",
+          "kind": "audited"
+        },
+        {
+          "line": "property",
+          "measure": "insured_value",
+          "period_start": "2025-02-01",
+          "period_end": "2026-02-01",
+          "amount": "53800000",
+          "kind": "audited"
+        },
+        {
+          "line": "property",
+          "measure": "insured_value",
+          "period_start": "2026-02-01",
+          "period_end": "2027-02-01",
+          "amount": "55200000",
+          "kind": "estimated"
+        }
+      ],
+      "vehicles": [
+        {
+          "vin": "JALSM0019MX000001",
+          "model_year": 2021,
+          "vehicle_type": "trucks_tractors_trailers",
+          "truck_size": "medium",
+          "unit": "truck",
+          "make": "Isuzu",
+          "model": "NPR-HD"
+        },
+        {
+          "vin": "JALSM0024PX000002",
+          "model_year": 2023,
+          "vehicle_type": "trucks_tractors_trailers",
+          "truck_size": "medium",
+          "unit": "truck",
+          "make": "Isuzu",
+          "model": "NPR-HD"
+        },
+        {
+          "vin": "1FTSM0030NX000003",
+          "model_year": 2022,
+          "vehicle_type": "trucks_tractors_trailers",
+          "truck_size": "light",
+          "unit": "truck",
+          "make": "Ford",
+          "model": "Transit"
+        },
+        {
+          "vin": "1FTSM0048PX000004",
+          "model_year": 2023,
+          "vehicle_type": "trucks_tractors_trailers",
+          "truck_size": "light",
+          "unit": "truck",
+          "make": "Ford",
+          "model": "Transit"
+        },
+        {
+          "vin": "W1YSM0057RX000005",
+          "model_year": 2024,
+          "vehicle_type": "trucks_tractors_trailers",
+          "truck_size": "light",
+          "unit": "truck",
+          "make": "Mercedes-Benz",
+          "model": "Sprinter"
+        },
+        {
+          "vin": "3C6SM0061PX000006",
+          "model_year": 2023,
+          "vehicle_type": "trucks_tractors_trailers",
+          "truck_size": "light",
+          "unit": "truck",
+          "make": "Ram",
+          "model": "ProMaster 2500"
+        },
+        {
+          "vin": "1GCSM0072MX000007",
+          "model_year": 2021,
+          "vehicle_type": "trucks_tractors_trailers",
+          "truck_size": "light",
+          "unit": "truck",
+          "make": "Chevrolet",
+          "model": "Express"
+        },
+        {
+          "vin": "4T1SM0083PX000008",
+          "model_year": 2023,
+          "vehicle_type": "private_passenger",
+          "truck_size": null,
+          "unit": null,
+          "make": "Toyota",
+          "model": "Camry"
+        },
+        {
+          "vin": "1HGSM0090NX000009",
+          "model_year": 2022,
+          "vehicle_type": "private_passenger",
+          "truck_size": null,
+          "unit": null,
+          "make": "Honda",
+          "model": "Accord"
+        },
+        {
+          "vin": "1FMSM0100RX000010",
+          "model_year": 2024,
+          "vehicle_type": "private_passenger",
+          "truck_size": null,
+          "unit": null,
+          "make": "Ford",
+          "model": "Explorer"
+        },
+        {
+          "vin": "5TDSM0115PX000011",
+          "model_year": 2023,
+          "vehicle_type": "private_passenger",
+          "truck_size": null,
+          "unit": null,
+          "make": "Toyota",
+          "model": "Highlander"
+        },
+        {
+          "vin": "3GNSM0126NX000012",
+          "model_year": 2022,
+          "vehicle_type": "private_passenger",
+          "truck_size": null,
+          "unit": null,
+          "make": "Chevrolet",
+          "model": "Equinox"
+        }
+      ],
+      "underlying": [
+        {
+          "line": "general_liability",
+          "description": null,
+          "carrier": "Orchard & Vane Insurance",
+          "period_start": "2027-02-01",
+          "period_end": "2028-02-01",
+          "limit_each": "1000000",
+          "limit_aggregate": "2000000",
+          "premium": "286000"
+        },
+        {
+          "line": "commercial_auto",
+          "description": null,
+          "carrier": "Orchard & Vane Insurance",
+          "period_start": "2027-02-01",
+          "period_end": "2028-02-01",
+          "limit_each": "1000000",
+          "limit_aggregate": null,
+          "premium": "58400"
+        },
+        {
+          "line": "employers_liability",
+          "description": null,
+          "carrier": "Orchard & Vane Insurance",
+          "period_start": "2027-02-01",
+          "period_end": "2028-02-01",
+          "limit_each": "1000000",
+          "limit_aggregate": "1000000",
+          "premium": "312500"
+        },
+        {
+          "line": "excess",
+          "description": "Lead excess layer of $5,000,000 over the policies above",
+          "carrier": "Windlass Specialty",
+          "period_start": "2027-02-01",
+          "period_end": "2028-02-01",
+          "limit_each": "5000000",
+          "limit_aggregate": "5000000",
+          "premium": "96000"
+        }
+      ],
+      "named_insureds": [
+        {
+          "name": "PPX Hospitality Brands, Inc.",
+          "relation": "first_named",
+          "relation_note": null,
+          "operations": "Table-service seafood and steakhouse restaurants in Massachusetts",
+          "state": "MA",
+          "tax_id": "00-5830914",
+          "under": null
+        },
+        {
+          "name": "Legal Sea Foods",
+          "operations": "Seafood restaurants",
+          "relation": "trading_name",
+          "relation_note": "a name the first named insured trades under",
+          "state": "MA",
+          "tax_id": null,
+          "under": "PPX Hospitality Brands, Inc."
+        },
+        {
+          "name": "Smith & Wollensky",
+          "operations": "Steakhouse restaurants",
+          "relation": "trading_name",
+          "relation_note": "a name the first named insured trades under",
+          "state": "MA",
+          "tax_id": null,
+          "under": "PPX Hospitality Brands, Inc."
+        }
+      ],
+      "named_insured_schedule": true
+    }
+  ],
+  "sources": [
+    {
+      "case": "SUB-2026-09001",
+      "fact": "The brand bb.q Chicken in the United States; its site links to franchising, locations, online ordering, merchandise and gift cards.",
+      "url": "https://bbqchicken.com/",
+      "read_on": "2026-11-22"
+    },
+    {
+      "case": "SUB-2026-09001",
+      "fact": "What it is: Korean fried chicken, founded in Seoul in 1995; 3,500+ locations in 57 countries.",
+      "url": "https://bbqchicken.com/about/",
+      "read_on": "2026-11-22"
+    },
+    {
+      "case": "SUB-2026-09001",
+      "fact": "The US legal entity: the gift card terms say \"This Agreement is between you and BBDOTQ USA, Inc.\"",
+      "url": "https://bbqchicken.com/terms-and-conditions/",
+      "read_on": "2026-11-22"
+    },
+    {
+      "case": "SUB-2026-09001",
+      "fact": "The franchisor named in the 2025 franchise disclosure document is BBDOTQ USA, INC. (a third-party index of the document).",
+      "url": "https://www.fdd.ninja/brands/bb_q_chicken/2025/receipts_section_fdd_identified_franchisor_entity",
+      "read_on": "2026-11-22"
+    },
+    {
+      "case": "SUB-2026-09001",
+      "fact": "The office address 2134 N Central Rd, Fort Lee, NJ 07024, as customs shipment records compiled by a trade-data service give it for Bbdotq USA Inc. The brand's own site prints no office address.",
+      "url": "https://panjiva.com/Bbdotq-USA-Inc/38166950",
+      "read_on": "2026-11-22"
+    },
+    {
+      "case": "SUB-2026-09001",
+      "fact": "In the United States since 2014 (\"Founded in Korea in 1995, expanded to America in 2014\"); 250+ US locations; a franchise.",
+      "url": "https://franchise.bbqchicken.com/",
+      "read_on": "2026-11-22"
+    },
+    {
+      "case": "SUB-2026-09001",
+      "fact": "Addresses listed today: NY K-Town, 25 W 32nd St, New York, NY 10001 (a \"Chicken & Beer\" card with private event and catering links, and a \"Grab & Go\" card with carry out and delivery); 3rd Ave, 383 3rd Ave, New York, NY 10016 (carry out, delivery, catering); Englewood, 7 Tenafly Rd, Englewood, NJ 07631 (carry out, delivery). The page lists 27 stores in New Jersey.",
+      "url": "https://bbqchicken.com/locations/",
+      "read_on": "2026-11-22"
+    },
+    {
+      "case": "SUB-2026-09001",
+      "fact": "Who runs the Manhattan stores: the store opened on 1 December 2022 is the \"second directly operated flagship store in the US\"; the first direct location opened on 32nd Street in Manhattan in 2017; a third directly operated store was planned for Englewood, New Jersey.",
+      "url": "https://www.kedglobal.com/food-beverage/newsView/ked202212020015",
+      "read_on": "2026-11-22"
+    },
+    {
+      "case": "SUB-2026-09001",
+      "fact": "The second US flagship is at 383 3rd Ave., Manhattan: grab and go on the first floor, the dine-in Chicken & Beer concept on the mezzanine. Part of parent company Genesis BBQ.",
+      "url": "https://franchise.bbqchicken.com/2022/10/06/bb-q_chicken_second_flagship/",
+      "read_on": "2026-11-22"
+    },
+    {
+      "case": "SUB-2026-09001",
+      "fact": "Store formats (Express: takeout and delivery only; Cafe: limited service; Chicken and Beer: full service with a bar) and the Smart Kitchen format to be tested in Englewood, N.J.",
+      "url": "https://franchise.bbqchicken.com/?p=1143",
+      "read_on": "2026-11-22"
+    },
+    {
+      "case": "SUB-2026-09002",
+      "fact": "PPX Hospitality Brands is \"the holding company for two iconic restaurant brands\", Legal Sea Foods and Smith & Wollensky; its address is 5 Drydock Avenue, Suite 2010, Boston, MA 02210.",
+      "url": "https://www.ppxhospitalitybrands.com/",
+      "read_on": "2026-11-22"
+    },
+    {
+      "case": "SUB-2026-09002",
+      "fact": "The head office address again, as \"PPX Hospitality Brands - HQ\".",
+      "url": "https://www.ppxhospitalitybrands.com/contact-us/",
+      "read_on": "2026-11-22"
+    },
+    {
+      "case": "SUB-2026-09002",
+      "fact": "The legal entity: the adviser on the purchase of Legal Sea Foods names the buyer as \"PPX Hospitality Brands, Inc.\" (22 December 2020).",
+      "url": "https://www.kroll.com/en/transactions/financial-advisor-legal-sea-foods",
+      "read_on": "2026-11-22"
+    },
+    {
+      "case": "SUB-2026-09002",
+      "fact": "Formed in early 2020 by the investment firm Danu Partners to hold the Smith & Wollensky Restaurant Group and another Boston restaurant group (article of 5 February 2020).",
+      "url": "https://hospitalityireland.com/restaurant/irish-investment-firm-danu-partners-launches-new-hospitality-group-88713",
+      "read_on": "2026-11-22"
+    },
+    {
+      "case": "SUB-2026-09002",
+      "fact": "Legal Sea Foods addresses listed today: Boston Harborside, 270 Northern Avenue, Boston, MA 02210; Boston Long Wharf, 255 State Street, Boston, MA 02109; Cambridge Kendall Square, 355 Main Street, Cambridge, MA 02142. 26 locations in all: 22 in Massachusetts (six in Boston Logan Airport's terminals), and one each in Illinois, New Jersey, Rhode Island and Virginia.",
+      "url": "https://www.legalseafoods.com/locations/",
+      "read_on": "2026-11-22"
+    },
+    {
+      "case": "SUB-2026-09002",
+      "fact": "Legal Sea Foods: a seafood restaurant group since 1950, with takeout, catering, private events, gift cards and an online shop that ships food to customers' homes.",
+      "url": "https://www.legalseafoods.com/",
+      "read_on": "2026-11-22"
+    },
+    {
+      "case": "SUB-2026-09002",
+      "fact": "Legal Sea Foods: \"Founded in 1950 as a family fish market\"; 25 restaurants; a \"thriving national home delivery business\".",
+      "url": "https://www.legalseafoods.com/about-us/",
+      "read_on": "2026-11-22"
+    },
+    {
+      "case": "SUB-2026-09002",
+      "fact": "Legal Sea Foods catering: \"Order online or by phone for pick up or delivery\", and drop-off catering to a planned event.",
+      "url": "https://www.legalseafoods.com/catering/",
+      "read_on": "2026-11-22"
+    },
+    {
+      "case": "SUB-2026-09002",
+      "fact": "Smith & Wollensky Boston: 294 Congress Street, Atlantic Wharf, Boston, MA 02210; private event spaces for 16 to 400+ guests; a patio; online ordering.",
+      "url": "https://www.smithandwollensky.com/locations/boston/",
+      "read_on": "2026-11-22"
+    },
+    {
+      "case": "SUB-2026-09002",
+      "fact": "Smith & Wollensky Wellesley: 583 Washington Street, Wellesley, MA 02482; event spaces for 18 to 130+ guests; a patio, bar and lounge.",
+      "url": "https://www.smithandwollensky.com/locations/wellesley/",
+      "read_on": "2026-11-22"
+    },
+    {
+      "case": "SUB-2026-09002",
+      "fact": "Smith & Wollensky's locations: Boston, Wellesley, Chicago, Las Vegas and Miami Beach, and abroad London, Taipei, Seoul, Taichung, Manila, Kuala Lumpur and Tokyo; the New York restaurant is \"owned and operated by Quality Branded\".",
+      "url": "https://www.smithandwollensky.com/locations/",
+      "read_on": "2026-11-22"
+    },
+    {
+      "case": "SUB-2026-09002",
+      "fact": "Smith & Wollensky: steakhouses with private events, gift cards and an online shop that ships steak sauce, rubs and other products across the country.",
+      "url": "https://www.smithandwollensky.com/",
+      "read_on": "2026-11-22"
+    },
+    {
+      "case": "SUB-2026-09001",
+      "fact": "Latitude, longitude and county of each scheduled address, from the US Census Bureau's geocoder.",
+      "url": "https://geocoding.geo.census.gov/geocoder/",
+      "read_on": "2026-11-22"
+    },
+    {
+      "case": "SUB-2026-09002",
+      "fact": "Latitude, longitude and county of each scheduled address, from the US Census Bureau's geocoder.",
+      "url": "https://geocoding.geo.census.gov/geocoder/",
+      "read_on": "2026-11-22"
+    },
+    {
+      "case": "SUB-2026-09001",
+      "fact": "Each vehicle's make and model was offered in its model year, and each identification number's first three characters are a prefix assigned to that maker, from the US vehicle safety agency's public catalogue. The vehicles themselves are simulated.",
+      "url": "https://vpic.nhtsa.dot.gov/api/",
+      "read_on": "2026-11-22"
+    },
+    {
+      "case": "SUB-2026-09002",
+      "fact": "Each vehicle's make and model was offered in its model year, and each identification number's first three characters are a prefix assigned to that maker, from the US vehicle safety agency's public catalogue. The vehicles themselves are simulated.",
+      "url": "https://vpic.nhtsa.dot.gov/api/",
+      "read_on": "2026-11-22"
+    }
+  ],
+  "invented": [
+    {
+      "case": "SUB-2026-09001",
+      "what": "Every figure: revenue, payroll, employee counts, sales, the cost of hire, the number of drivers, and each earlier year's exposure."
+    },
+    {
+      "case": "SUB-2026-09001",
+      "what": "Every building detail and value: construction, year built, stories, square feet, protection class, sprinklers, roof year, and the building, contents and business income values. None was taken from a public record."
+    },
+    {
+      "case": "SUB-2026-09001",
+      "what": "The federal tax ID (00- prefix), every phone number (555-01xx) and every email address (.example domains)."
+    },
+    {
+      "case": "SUB-2026-09001",
+      "what": "The broker, its office and address, the producers, and every person named."
+    },
+    {
+      "case": "SUB-2026-09001",
+      "what": "The current carrier, the underlying policies, their carriers, limits and premiums, and every limit and deductible asked for."
+    },
+    {
+      "case": "SUB-2026-09001",
+      "what": "The fleet: which vehicles and how many, their groups, radius, use, garaging state and values. Makes, models and model years are real ones; every vehicle identification number is made up (a real maker prefix, then an invented descriptor and serial, with a valid check digit)."
+    },
+    {
+      "case": "SUB-2026-09001",
+      "what": "Every loss and claim: its number, dates, description, amounts and status. None describes a real event."
+    },
+    {
+      "case": "SUB-2026-09001",
+      "what": "The class codes (GL-nnnn, WC-nnnn), the SIC code and the industry type are the workbench's own; the NAICS code is the public classification for full-service restaurants."
+    },
+    {
+      "case": "SUB-2026-09001",
+      "what": "That the entity named is the tenant or owner of each scheduled address, and how the application describes its operations: a simulated application's wording, not the business's."
+    },
+    {
+      "case": "SUB-2026-09002",
+      "what": "Every figure: revenue, payroll, employee counts, sales, the cost of hire, the number of drivers, and each earlier year's exposure."
+    },
+    {
+      "case": "SUB-2026-09002",
+      "what": "Every building detail and value: construction, year built, stories, square feet, protection class, sprinklers, roof year, and the building, contents and business income values. None was taken from a public record."
+    },
+    {
+      "case": "SUB-2026-09002",
+      "what": "The federal tax ID (00- prefix), every phone number (555-01xx) and every email address (.example domains)."
+    },
+    {
+      "case": "SUB-2026-09002",
+      "what": "The broker, its office and address, the producers, and every person named."
+    },
+    {
+      "case": "SUB-2026-09002",
+      "what": "The current carrier, the underlying policies, their carriers, limits and premiums, and every limit and deductible asked for."
+    },
+    {
+      "case": "SUB-2026-09002",
+      "what": "The fleet: which vehicles and how many, their groups, radius, use, garaging state and values. Makes, models and model years are real ones; every vehicle identification number is made up (a real maker prefix, then an invented descriptor and serial, with a valid check digit)."
+    },
+    {
+      "case": "SUB-2026-09002",
+      "what": "Every loss and claim: its number, dates, description, amounts and status. None describes a real event."
+    },
+    {
+      "case": "SUB-2026-09002",
+      "what": "The class codes (GL-nnnn, WC-nnnn), the SIC code and the industry type are the workbench's own; the NAICS code is the public classification for full-service restaurants."
+    },
+    {
+      "case": "SUB-2026-09002",
+      "what": "That the entity named is the tenant or owner of each scheduled address, and how the application describes its operations: a simulated application's wording, not the business's."
+    }
+  ],
+  "planted": [
+    {
+      "case": "SUB-2026-09001",
+      "application_says": "Three premises are scheduled: the head office in Fort Lee, the restaurant at 25 W 32nd St in Manhattan and the store at 7 Tenafly Rd in Englewood.",
+      "public_source_says": "The brand's locations page lists a second Manhattan restaurant at 383 3rd Ave, New York, NY 10016, and the trade press describes it as the company's second directly operated flagship store in the US, after 32nd Street.",
+      "url": "https://www.kedglobal.com/food-beverage/newsView/ked202212020015",
+      "why_it_matters": "A restaurant the insured runs itself is missing from the schedule: its premises, sales, payroll and property values are not in the exposures given."
+    },
+    {
+      "case": "SUB-2026-09001",
+      "application_says": "Operations are described as Korean fried chicken restaurants with dine-in and takeout service; franchising is not mentioned.",
+      "public_source_says": "The company is a franchisor: its franchise site reports 250+ locations in the United States, and the franchise disclosure document names BBDOTQ USA, Inc. as the franchisor.",
+      "url": "https://franchise.bbqchicken.com/",
+      "why_it_matters": "A franchisor's liability exposure reaches beyond the restaurants it runs itself, and its income is not only restaurant sales; the class and the sales given describe restaurants alone."
+    },
+    {
+      "case": "SUB-2026-09001",
+      "application_says": "Service is dine-in and takeout only; no delivery, catering or private events.",
+      "public_source_says": "The locations page offers delivery and catering from the Manhattan restaurants, and takes private event enquiries for the K-Town Chicken & Beer restaurant.",
+      "url": "https://bbqchicken.com/locations/",
+      "why_it_matters": "Catering and delivery take food and people off the premises, which bears on general liability and on the use of the scheduled vehicles and of hired or employees' own cars."
+    },
+    {
+      "case": "SUB-2026-09001",
+      "application_says": "Nothing is said about importing goods.",
+      "public_source_says": "Customs shipment records compiled by a trade-data service show Bbdotq USA Inc., at the Fort Lee address, importing sauce and mix from Genesis BBQ Global Co., Ltd. in South Korea.",
+      "url": "https://panjiva.com/Bbdotq-USA-Inc/38166950",
+      "why_it_matters": "An importer of food products stands in the maker's place for products liability in the United States, an exposure the restaurant class alone does not describe."
+    },
+    {
+      "case": "SUB-2026-09002",
+      "application_says": "Six premises are scheduled, all in Massachusetts: the head office, three Legal Sea Foods restaurants and two Smith & Wollensky restaurants.",
+      "public_source_says": "Legal Sea Foods' locations page lists 26 locations, 22 of them in Massachusetts, six of those inside Boston Logan Airport's terminals; its about page counts 25 restaurants.",
+      "url": "https://www.legalseafoods.com/locations/",
+      "why_it_matters": "Most of the group's restaurants are not on the schedule, so the sales, payroll and property values given cover a part of the business; airport premises are a different exposure from a street restaurant."
+    },
+    {
+      "case": "SUB-2026-09002",
+      "application_says": "Operations and payroll are in Massachusetts only: every line's state of operations is MA and all workers compensation payroll is in MA.",
+      "public_source_says": "Smith & Wollensky lists restaurants in Chicago, Las Vegas and Miami Beach, and Legal Sea Foods lists Chicago, Short Hills (New Jersey), Cranston (Rhode Island) and Reagan National Airport (Virginia).",
+      "url": "https://www.smithandwollensky.com/locations/",
+      "why_it_matters": "Employees and premises in other states change the workers compensation and liability exposure, and which state's rules apply."
+    },
+    {
+      "case": "SUB-2026-09002",
+      "application_says": "Operations are described as table-service seafood and steakhouse restaurants; nothing is said about food sold away from the restaurants.",
+      "public_source_says": "Legal Sea Foods runs an online shop that ships food to customers' homes and describes a \"thriving national home delivery business\"; Smith & Wollensky's online shop ships steak sauce, rubs and other products across the country.",
+      "url": "https://www.legalseafoods.com/about-us/",
+      "why_it_matters": "Packaged and shipped food is a products exposure in every state it is sent to, outside what a restaurant class measured by sales on the premises describes."
+    },
+    {
+      "case": "SUB-2026-09002",
+      "application_says": "Catering and private events are not mentioned.",
+      "public_source_says": "Legal Sea Foods offers catering for pickup, delivery and drop-off at a planned event; Smith & Wollensky Boston offers private event spaces for 16 to 400+ guests.",
+      "url": "https://www.legalseafoods.com/catering/",
+      "why_it_matters": "Catering takes food, staff and vehicles off the premises, and large private events concentrate people and alcohol service; both bear on general liability, auto and the excess."
+    }
+  ]
+}

@@ -12,6 +12,7 @@ dependencies = [
 [project.scripts]
 uw-synth = "uw_synth.cli:main"
 uw-synth-docs = "uw_synth.cli:docs_main"
+uw-synth-real = "uw_synth.cases:main"
 
 [build-system]
 requires = ["hatchling"]

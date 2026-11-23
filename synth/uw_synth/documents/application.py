@@ -14,7 +14,7 @@ from uw_synth.documents.model import (
     Labels,
     RenderedDocument,
 )
-from uw_synth.documents.pdf import MARGIN, PdfWriter
+from uw_synth.documents.pdf import MARGIN, PdfWriter, wrap
 from uw_synth.models import Broker, Insured, Producer, Submission
 
 # A table column: offset from the margin (or the right edge, for a right-aligned column),
@@ -128,12 +128,13 @@ def render_application(
     style: ApplicationStyle,
     filename: str,
     retailer: Broker | None = None,
+    notice: str | None = None,
 ) -> RenderedDocument:
     caption = _CAPTIONS[style]
     money: Callable[[Decimal], str] = f.money_dollar if style == "plain" else f.money_cents
     day: Callable[[date], str] = f.date_long if style == "plain" else f.date_us
     labels = Labels()
-    pdf = PdfWriter(caption["title"])
+    pdf = PdfWriter(caption["title"], notice=notice)
 
     def row(key: str, field: str | None, value: Any, text: str) -> Row:
         return (caption[key], field, value, text)
@@ -290,27 +291,37 @@ def render_application(
         pdf.down(2)
         if style == "plain":
             for name, field, value, text in rows:
-                pdf.ensure(14)
+                # A value too long for the line (five lines of business) wraps under itself.
+                parts = wrap(text, pdf.right - MARGIN - 230, size=9, bold=True)
+                pdf.ensure(14 * len(parts))
                 pdf.put(MARGIN, f"{name}:", size=9)
-                pdf.put(MARGIN + 230, text, size=9, bold=True)
+                for number, part in enumerate(parts):
+                    if number:
+                        pdf.down(12)
+                    pdf.put(MARGIN + 230, part, size=9, bold=True)
                 if field:
                     labels.add(field, value, text, page=pdf.page)
                 pdf.down(14)
         else:
             width = (pdf.right - MARGIN) / 2
             for start in range(0, len(rows), 2):
-                pdf.ensure(34)
+                pair = rows[start : start + 2]
+                # A value too long for its box wraps inside it, and both boxes grow to match.
+                cells = [wrap(text, width - 8, size=9.5) for _, _, _, text in pair]
+                extra = 11.0 * (max(len(c) for c in cells) - 1)
+                pdf.ensure(34 + extra)
                 top = pdf.y + 9
-                for column, (name, field, value, text) in enumerate(rows[start : start + 2]):
+                for column, (name, field, value, text) in enumerate(pair):
                     x = MARGIN + column * width
-                    pdf.box(x, top, width, 30)
+                    pdf.box(x, top, width, 30 + extra)
                     pdf.put(x + 4, name, size=6)
-                    pdf.y -= 13
-                    pdf.put(x + 4, text, size=9.5)
-                    pdf.y += 13
+                    for number, part in enumerate(cells[column]):
+                        pdf.y -= 13 + 11 * number
+                        pdf.put(x + 4, part, size=9.5)
+                        pdf.y += 13 + 11 * number
                     if field:
                         labels.add(field, value, text, page=pdf.page)
-                pdf.down(30)
+                pdf.down(30 + extra)
             pdf.down(4)
 
     section(caption["applicant"], applicant)
