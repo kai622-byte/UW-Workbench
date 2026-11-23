@@ -270,6 +270,7 @@ export function Working({ children, className }: { children?: ReactNode; classNa
           <span
             key={delay}
             data-mark="progress"
+            data-working-dot=""
             className="size-1 rounded-full bg-link animate-rise"
             style={{ animationDelay: `${delay}ms` }}
           />
