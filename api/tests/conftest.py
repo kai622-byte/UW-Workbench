@@ -34,7 +34,8 @@ os.environ["AZURE_STORAGE_CONNECTION_STRING"] = ""
 os.environ["LOCAL_STORAGE_DIR"] = tempfile.mkdtemp(prefix="uw-test-storage-")
 os.environ["ANTHROPIC_API_KEY"] = ""
 # A workspace .env naming a Foundry route (and its deployment) cannot reach a test.
-os.environ.update(MODEL_ROUTE="anthropic", MODEL_NAME="claude-opus-5-5", FOUNDRY_API_KEY="")
+os.environ.update(MODEL_ROUTE="anthropic", MODEL_NAME="claude-opus-5-5", MODEL_EFFORT="high")
+os.environ["FOUNDRY_API_KEY"] = ""
 os.environ.update(FOUNDRY_OPENAI_BASE_URL="", FOUNDRY_ANTHROPIC_BASE_URL="")
 os.environ["MODEL_MODE"] = "live"
 os.environ["INTAKE_RESUME_ON_START"] = "false"

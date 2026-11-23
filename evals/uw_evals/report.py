@@ -40,6 +40,7 @@ class StepScore:
     # Asked, but the model gave no usable answer (refused, cut off): counted as not correct.
     failed: int = 0
     reason: str | None = None
+    failed_reason: str | None = None
 
 
 @dataclass
@@ -89,7 +90,7 @@ def run_steps(test_set: TestSet) -> list[StepScore]:
             continue
         except llm.ModelError as exc:
             classify.failed += 1
-            classify.reason = str(exc)
+            classify.failed_reason = str(exc)
             continue
         confident = answer["confidence"] >= reading.CLASSIFY_MIN_CONFIDENCE
         classify.correct += int(confident and answer["type"] == document.kind)
@@ -119,7 +120,7 @@ def run_steps(test_set: TestSet) -> list[StepScore]:
             continue
         except llm.ModelError as exc:
             emails.failed += 1
-            emails.reason = str(exc)
+            emails.failed_reason = str(exc)
             continue
         expected = EmailKind(email.expected)
         if expected == EmailKind.FOLLOW_UP:
@@ -255,7 +256,7 @@ def to_markdown(report: Report) -> str:
             )
         out += [
             f"- {step.name}: {step.failed} with no usable answer, counted as not correct. "
-            f"Last: {_HASH.sub('', step.reason or '')}"
+            f"Last: {_HASH.sub('', step.failed_reason or '')}"
             for step in report.steps
             if step.failed
         ]

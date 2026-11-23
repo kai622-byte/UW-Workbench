@@ -545,19 +545,25 @@ class FoundryGptClient:
         }
 
     def _final(self, request: dict[str, Any], task: str) -> Any:
-        """The response the stream ended with: completed, incomplete or failed."""
+        """The response the stream ended with: completed, incomplete or failed. The raw
+        events are read here, not through the SDK's stream helper, so an error the server
+        sends at any point keeps its code and message."""
         openai = self._openai
         final = None
+        done: dict[int, Any] = {}
         try:
             # Streamed, so a long extraction does not run into an HTTP timeout.
-            with self._client.responses.stream(**request) as stream:
+            with self._client.responses.create(**request, stream=True) as stream:
                 for event in stream:
-                    if event.type in _GPT_FINISHED:
+                    if event.type == "response.output_item.done":
+                        done[event.output_index] = event.item
+                    elif event.type in _GPT_FINISHED:
                         final = event.response
                     elif event.type == "error":
                         raise ModelError(
                             f"Microsoft Foundry stopped the answer for task {task}: "
-                            f"{event.code or 'error'}: {event.message}"
+                            f"{getattr(event, 'code', None) or 'error'}: "
+                            f"{getattr(event, 'message', '')}"
                         )
         except (openai.AuthenticationError, openai.PermissionDeniedError) as exc:
             raise ModelUnavailable(f"Microsoft Foundry rejected the key: {exc.message}") from exc
@@ -579,10 +585,11 @@ class FoundryGptClient:
             raise ModelError(
                 f"Microsoft Foundry stopped the answer for task {task}: {exc}"
             ) from exc
-        except RuntimeError as exc:  # the SDK could not put the stream together
-            raise ModelError(f"The answer for task {task} could not be read: {exc}") from exc
         if final is None:
             raise ModelError(f"The answer for task {task} ended before it was complete")
+        if not getattr(final, "output", None) and done:
+            # The finished response may leave out what the stream already sent.
+            final.output = [done[index] for index in sorted(done)]
         return final
 
     def reply_from(self, response: Any, *, task: str, max_tokens: int) -> Reply:
@@ -707,12 +714,11 @@ class RecordedModelClient:
         route: str | None = None,
         effort: str | None = None,
     ) -> None:
-        settings = get_settings() if route is None or effort is None else None
         self._directory = directory
         self._model = model
         self._live = live
-        self._route = route or (settings.model_route if settings else ANTHROPIC)
-        self._effort = effort or (settings.model_effort if settings else ORIGINAL_EFFORT)
+        self._route = route or get_settings().model_route
+        self._effort = effort or get_settings().model_effort
 
     @property
     def model(self) -> str:
@@ -793,8 +799,14 @@ def missing_settings(settings: Settings) -> list[str]:
         return missing
     if not settings.foundry_openai_base_url:
         missing.append("FOUNDRY_OPENAI_BASE_URL")
-    # A deployment's name belongs to its resource: the code holds no default for it.
-    if "model_name" not in settings.model_fields_set or not settings.model_name:
+    # A deployment's name belongs to its resource: the code holds no default for it, and
+    # the Anthropic route's default model (a line copied from .env.example or compose.yaml)
+    # does not name one.
+    if (
+        "model_name" not in settings.model_fields_set
+        or not settings.model_name
+        or settings.model_name == Settings.model_fields["model_name"].default
+    ):
         missing.append("MODEL_NAME")
     return missing
 

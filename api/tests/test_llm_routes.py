@@ -120,6 +120,10 @@ def test_the_default_route_is_anthropic(clean_environment: pytest.MonkeyPatch) -
         # The code holds no GPT deployment's name: MODEL_NAME is set outright or missing.
         ({"model_route": "foundry-gpt", "foundry_api_key": KEY,
           "foundry_openai_base_url": GPT_ADDRESS}, ["MODEL_NAME"]),
+        # Nor is the Anthropic route's default model, copied from .env.example or compose.
+        ({"model_route": "foundry-gpt", "foundry_api_key": KEY,
+          "foundry_openai_base_url": GPT_ADDRESS, "model_name": "claude-opus-5-5"},
+         ["MODEL_NAME"]),
         ({"model_route": "foundry-gpt"},
          ["FOUNDRY_API_KEY", "FOUNDRY_OPENAI_BASE_URL", "MODEL_NAME"]),
     ],
@@ -328,6 +332,11 @@ def test_usage_has_one_meaning_on_every_route() -> None:
     }
     claude = _claude_reply().usage
     assert set(claude) == set(usage) - {"reasoning_tokens"}
+    # What was written to the cache is reported as such and is not counted again as input.
+    written = _response([_message(_text('{"values": []}'))])
+    written["usage"]["input_tokens_details"]["cache_write_tokens"] = 150
+    usage = _gpt(_streams(written)).structured(**CALL).usage
+    assert (usage["input_tokens"], usage["cache_creation_input_tokens"]) == (50, 150)
 
 
 @pytest.mark.parametrize(
@@ -349,6 +358,43 @@ def test_usage_has_one_meaning_on_every_route() -> None:
 def test_an_unusable_gpt_answer_is_an_error_not_a_value(final: dict[str, Any], error: str) -> None:
     with pytest.raises(llm.ModelError, match=error):
         _gpt(_streams(final)).structured(**CALL)
+
+
+def _raw(body: bytes) -> Callable[[httpx2.Request], httpx2.Response]:
+    return lambda request: httpx2.Response(
+        200, content=body, headers={"content-type": "text/event-stream"}
+    )
+
+
+def _event(kind: str, **data: Any) -> str:
+    return f"event: {kind}\ndata: {json.dumps({'type': kind, 'sequence_number': 0, **data})}\n\n"
+
+
+def test_a_gpt_stream_that_stops_says_why_and_is_never_a_value() -> None:
+    created = _event("response.created", response={**_response([]), "status": "in_progress"})
+    # The server's own error, before the answer started or part way through.
+    for body in (
+        _event("error", code="server_error", message="The model broke"),
+        created + _event("error", code="server_error", message="The model broke"),
+    ):
+        with pytest.raises(llm.ModelError, match=r"stopped the answer .* server_error: The model"):
+            _gpt(_raw(body.encode())).structured(**CALL)
+    # A stream cut off before it finished.
+    with pytest.raises(llm.ModelError, match="ended before it was complete"):
+        _gpt(_raw(created.encode())).structured(**CALL)
+
+
+def test_only_the_final_answer_is_read_and_a_finished_response_may_leave_out_its_output() -> None:
+    commentary = {**_message(_text("Thinking about it")), "id": "msg_c", "phase": "commentary"}
+    final = {**_message(_text('{"values": ["b"]}')), "phase": "final_answer"}
+    answer = _response([REASONING, commentary, final])
+    assert _gpt(_streams(answer)).structured(**CALL).data == {"values": ["b"]}
+    # The items the stream sent are the answer when the finished response leaves them out.
+    body = _sse(answer).decode()
+    last = body.rindex("event: response.completed")
+    finished = {k: v for k, v in answer.items() if k != "output"}
+    body = body[:last] + _event("response.completed", response=finished)
+    assert _gpt(_raw(body.encode())).structured(**CALL).data == {"values": ["b"]}
 
 
 def _refuses(status: int, body: dict[str, Any]) -> Callable[[httpx2.Request], httpx2.Response]:
@@ -552,13 +598,24 @@ PRODUCT_SCHEMAS: dict[str, dict[str, Any]] = {
 # A schema known not to fit a route, by name and route, with why. Empty since the triage
 # assistant's tier points became a list (23 November 2026).
 KNOWN_MISFITS: dict[tuple[str, str], list[str]] = {}
-# The names product code passes as `schema=` to a model, and what they are.
-SENT_AS = {
-    "prompts.VALUES_SCHEMA", "prompts.MAPPING_SCHEMA", "prompts.DRAFT_SCHEMA",
-    "prompts.PLAYBOOK_DRAFT_SCHEMA", "prompts.ASK_SCHEMA", "prompts.SPOT_SCHEMA",
-    "prompts.PLAYBOOK_REPLY_SCHEMA", "prompts.REPLY_SCHEMA", "EMAIL_SCHEMA", "CLASSIFY_SCHEMA",
-    "JUDGE_SCHEMA", "SCHEMA", "prompts.SCHEMA",
-}  # fmt: skip
+# Where product code passes a schema to a model (`schema=`), by file, and the names it
+# passes there: each is in PRODUCT_SCHEMAS above.
+SENT_FROM = {
+    "extraction/builtin/pdf.py": {"prompts.VALUES_SCHEMA"},
+    "extraction/builtin/spreadsheet.py": {"prompts.MAPPING_SCHEMA"},
+    "guide/drafting.py": {"prompts.DRAFT_SCHEMA", "prompts.PLAYBOOK_DRAFT_SCHEMA"},
+    "guide/chat.py": {
+        "prompts.ASK_SCHEMA",
+        "prompts.REPLY_SCHEMA",
+        "prompts.PLAYBOOK_REPLY_SCHEMA",
+    },
+    "guide/spotting.py": {"prompts.SPOT_SCHEMA"},
+    "intake/reading.py": {"EMAIL_SCHEMA", "CLASSIFY_SCHEMA", "JUDGE_SCHEMA"},
+    "risk/drafts.py": {"SCHEMA"},
+    "risk/summary.py": {"SCHEMA"},
+    "suggestions/__init__.py": {"prompts.SCHEMA"},
+    "triage/assistant.py": {"SCHEMA"},
+}
 
 
 @pytest.mark.parametrize("route", llm.ROUTES)
@@ -570,16 +627,21 @@ def test_every_schema_the_product_sends_fits_each_route(route: str, name: str) -
 def test_no_schema_is_sent_that_the_list_above_does_not_check() -> None:
     import re
 
-    found: set[str] = set()
-    for path in (ROOT / "api" / "app").rglob("*.py"):
-        if path.name != "llm.py":
-            text = path.read_text()
-            for match in re.finditer(r"\bschema=([A-Za-z_][\w.]*)", text):
-                found.add(match.group(1))
-            # A conditional choice of schema names both.
-            for match in re.finditer(r"\bschema=([\w.]+) if .* else ([\w.]+)", text):
-                found |= {match.group(1), match.group(2)}
-    assert found <= SENT_AS, f"add {sorted(found - SENT_AS)} to PRODUCT_SCHEMAS and SENT_AS"
+    app = ROOT / "api" / "app"
+    found: dict[str, set[str]] = {}
+    for path in app.rglob("*.py"):
+        if path.name == "llm.py":
+            continue
+        text = path.read_text()
+        for match in re.finditer(r"\bschema=(.*)", text):
+            # A name, or a choice between two names; never a schema written in the call.
+            names = re.fullmatch(
+                r"([A-Za-z_][\w.]*)(?: if .* else ([A-Za-z_][\w.]*))?,?\s*", match.group(1)
+            )
+            where = str(path.relative_to(app))
+            assert names, f"{where}: schema={match.group(1)} is not a name PRODUCT_SCHEMAS checks"
+            found.setdefault(where, set()).update(n for n in names.groups() if n)
+    assert found == SENT_FROM, "add the new schema to PRODUCT_SCHEMAS and SENT_FROM"
 
 
 def test_the_misfit_rules_say_what_each_route_refuses() -> None:
