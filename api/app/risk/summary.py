@@ -693,9 +693,17 @@ def numbers(text: str, cited: Iterable[tuple[str, str]]) -> list[dict[str, int]]
         if _CODE_LABEL.search(label)
         for digits in re.findall(r"\d+", value)
     }
-    rest = _read(text, _names(label for label, _ in cited)).rest
+    held = Sources()
+    ids = [held.add("S", "fact", label, value).id for label, value in cited]
+    vouched = _cited(held, ids)
+    years = {Decimal(d.year) for d in vouched.dates}
+    rest = _read(text, vouched.names).rest
     found = [
-        (start, end) for _, start, end in _figure_matches(rest) if text[start:end] not in codes
+        (start, end)
+        for figure, start, end in _figure_matches(rest)
+        if text[start:end] not in codes
+        # A year the check let through only as a cited date's year is a date: plain.
+        and (figure.value in vouched.values or figure.value not in years)
     ]
     found += [m.span(1) for m in _WORD.finditer(rest)]
     return [{"start": start, "end": end} for start, end in sorted(found)]

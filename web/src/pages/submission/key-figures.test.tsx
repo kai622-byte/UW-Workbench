@@ -7,7 +7,18 @@ import { session, type AmountSum, type KeyFigure, type KeyFigures, type Submissi
 
 import { KEY_FIGURES_CARD } from "./key-figures";
 
-const submission = { id: "s1", stage: "in_review", lines: ["general_liability", "commercial_auto"] } as unknown as SubmissionDetail;
+const submission = {
+  id: "s1",
+  stage: "in_review",
+  lines: ["general_liability", "commercial_auto"],
+  exposures: [{ id: "e1" }],
+  exposure_periods: [],
+  vehicle_groups: [],
+  underlying_policies: [],
+  losses: [],
+  loss_periods: [{ id: "p1" }],
+  allowed_actions: [],
+} as unknown as SubmissionDetail;
 
 const one = (value: string | null): AmountSum =>
   value === null ? { value: null, known: null, unknown: 1, rows: 1 } : { value, known: value, unknown: 0, rows: 1 };
@@ -84,12 +95,12 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(answer), { status: 200 })));
 });
 
-function renderCard(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
+function renderCard(client = new QueryClient({ defaultOptions: { queries: { retry: false } } }), shown = submission) {
   const Card = KEY_FIGURES_CARD.card;
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <Card submission={submission} can={() => false} onChanged={vi.fn()} />
+        <Card submission={shown} can={() => false} onChanged={vi.fn()} />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -189,5 +200,20 @@ describe("the card's own reading", () => {
     });
     await vi.waitFor(() => expect(calls()).toBe(before + 1));
     vi.useRealTimers();
+  });
+});
+
+describe("where a figure leads", () => {
+  it("opens no topic that has nothing for the file (greyed, not on the page)", async () => {
+    // Past review, with no loss run or claim and no row: those topics are greyed.
+    renderCard(undefined, { ...submission, stage: "bound", losses: [], loss_periods: [], exposures: [] } as SubmissionDetail);
+    await screen.findByText("41 days");
+    expect(within(cell("general_liability.losses")).queryByRole("link")).toBeNull();
+    expect(within(cell("general_liability.payroll")).queryByRole("link")).toBeNull();
+    // The Coverages and Insured topics are always there.
+    expect(within(cell("general_liability.asked_for")).getByRole("link")).toHaveAttribute(
+      "href",
+      "/submissions/s1?topic=coverages",
+    );
   });
 });

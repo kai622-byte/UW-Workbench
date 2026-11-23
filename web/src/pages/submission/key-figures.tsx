@@ -14,19 +14,39 @@
  */
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useEffect } from "react";
+import { Fragment, useEffect, type ReactNode } from "react";
 import { Link } from "react-router";
 
 import { Card, CardBleed, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AiMark, HotNumber, Notice, Tag, Working } from "@/components/ui/marks";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { api, type AmountSum, type KeyFigure, type KeyFigureUnit, type KeyFigures } from "@/lib/api";
+import {
+  api,
+  type AmountSum,
+  type KeyFigure,
+  type KeyFigureUnit,
+  type KeyFigures,
+  type SubmissionDetail,
+} from "@/lib/api";
 import { plural } from "@/lib/format";
 import { TIER_MARK } from "@/lib/status";
 import { topicSearch } from "@/lib/url-state";
 
+import { EXPOSURE_TOPIC } from "./exposure";
+import { PROPERTY_TOPICS } from "./property";
+import { RISK_TOPICS } from "./risk";
 import { formatMeasure } from "./risk/rows";
-import type { OverviewCard, PanelProps } from "./shared";
+import type { OverviewCard, PanelProps, Topic } from "./shared";
+
+// The topics a figure opens that may have nothing for a file (greyed, not on the page).
+// The Coverages and Insured topics are always there.
+const MAY_BE_EMPTY: Topic[] = [EXPOSURE_TOPIC, ...RISK_TOPICS, ...PROPERTY_TOPICS];
+
+/** Whether the topic a figure opens is on this file's page, so the link leads somewhere. */
+function opens(topic: string, submission: SubmissionDetail): boolean {
+  const found = MAY_BE_EMPTY.find((x) => x.key === topic);
+  return !found?.hasData || found.hasData(submission);
+}
 
 const keyFiguresQuery = (id: string) => ({
   queryKey: ["key-figures", id],
@@ -96,19 +116,30 @@ function RuleTag({ figure, submissionId }: { figure: KeyFigure; submissionId: st
   );
 }
 
+/** The figure, opening its topic; plain when the topic has nothing for this file. */
+function FigureLink({ to, children }: { to: string | null; children: ReactNode }) {
+  if (to === null) return <span className="type-metric">{children}</span>;
+  return (
+    <Link to={to} className="type-metric hover:underline">
+      {children}
+    </Link>
+  );
+}
+
 /**
  * One figure, stacked: the figure in the metric role over its label and counts. `meta`
  * replaces the label where the column's head already names it (the losses).
  */
 export function Figure({
   figure,
-  submissionId,
+  submission,
   meta,
 }: {
   figure: KeyFigure;
-  submissionId: string;
+  submission: SubmissionDetail;
   meta?: string;
 }) {
+  const submissionId = submission.id;
   const unknown = figure.amounts.every(isUnknown);
   const pieces = figure.amounts.map((a) => amountText(a, figure.unit));
   const mark = figure.unconfirmed && !unknown ? <AiMark className="ml-1" /> : null;
@@ -131,7 +162,7 @@ export function Figure({
   return (
     <div className="min-w-0" data-figure={figure.key}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <Link to={`/submissions/${submissionId}${topicSearch(figure.topic)}`} className="type-metric hover:underline">
+        <FigureLink to={opens(figure.topic, submission) ? `/submissions/${submissionId}${topicSearch(figure.topic)}` : null}>
           {unknown ? (
             // Unknown stays unknown, in the faint ink, even when a rule read it.
             <span className="text-faint">unknown</span>
@@ -143,7 +174,7 @@ export function Figure({
           ) : (
             amounts
           )}
-        </Link>
+        </FigureLink>
         {figure.out_of_line && <RuleTag figure={figure} submissionId={submissionId} />}
       </div>
       <p className="type-meta">{words}</p>
@@ -151,17 +182,17 @@ export function Figure({
   );
 }
 
-function Figures({ figures, submissionId }: { figures: KeyFigure[]; submissionId: string }) {
+function Figures({ figures, submission }: { figures: KeyFigure[]; submission: SubmissionDetail }) {
   return (
     <div className="flex flex-wrap gap-x-6 gap-y-3">
       {figures.map((f) => (
-        <Figure key={f.key} figure={f} submissionId={submissionId} />
+        <Figure key={f.key} figure={f} submission={submission} />
       ))}
     </div>
   );
 }
 
-function LinesTable({ data, submissionId }: { data: KeyFigures; submissionId: string }) {
+function LinesTable({ data, submission }: { data: KeyFigures; submission: SubmissionDetail }) {
   return (
     <CardBleed>
       <Table aria-label="Key figures by line">
@@ -181,13 +212,13 @@ function LinesTable({ data, submissionId }: { data: KeyFigures; submissionId: st
             </TableRow>
             <TableRow className="hover:bg-transparent">
               <TableCell className="pt-1">
-                <Figures figures={line.asked_for} submissionId={submissionId} />
+                <Figures figures={line.asked_for} submission={submission} />
               </TableCell>
               <TableCell className="pt-1">
-                <Figures figures={line.exposure} submissionId={submissionId} />
+                <Figures figures={line.exposure} submission={submission} />
               </TableCell>
               <TableCell className="pt-1">
-                <Figure figure={line.losses} submissionId={submissionId} meta={line.losses.note ?? ""} />
+                <Figure figure={line.losses} submission={submission} meta={line.losses.note ?? ""} />
               </TableCell>
             </TableRow>
           </TableBody>
@@ -215,8 +246,8 @@ function KeyFiguresCard({ submission: s }: PanelProps) {
       <CardContent className="space-y-4">
         {found.isPending && <Working>Loading…</Working>}
         {found.isError && <Notice kind="failed">Could not load the key figures: {found.error.message}</Notice>}
-        {data && <Figures figures={data.submission} submissionId={s.id} />}
-        {data && data.lines.length > 0 && <LinesTable data={data} submissionId={s.id} />}
+        {data && <Figures figures={data.submission} submission={s} />}
+        {data && data.lines.length > 0 && <LinesTable data={data} submission={s} />}
       </CardContent>
     </Card>
   );

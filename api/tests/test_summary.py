@@ -598,6 +598,13 @@ def test_a_record_named_by_number_stays_plain_only_when_a_cited_label_names_it()
     # drops a sentence whose figure no cited source holds).
     assert marked("Vehicle group 2 has 5 vehicles.", []) == ["2", "5"]
     # A comma after a figure ends the clause, not the figure; a scale word is part of it.
+    # A year that is only a cited date's year is a date and stays plain; a year that is a
+    # cited value (a year built) is a number and stands out (K10).
+    dated = [("Claim AB-1", "date of loss 14 March 2024, paid $1,200"), ("Year built", "1962")]
+    assert marked("A loss in 2024 was paid $1,200; it was built in 1962.", dated) == [
+        "$1,200",
+        "1962",
+    ]
     # A code cited in digits alone is a reference, not a quantity: it stays plain (K10).
     naics = [("Insured: NAICS code", "722511 (proposed)"), ("Insured: annual revenue", "$722,511")]
     assert marked("The NAICS code is 722511 and revenue is $722,511.", naics) == ["$722,511"]
