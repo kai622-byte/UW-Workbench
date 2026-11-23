@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 from app import clock, waiting
+from app.config import get_settings
 from app.enums import DraftTemplate, EventKind, RoleKey, Stage, WaitingParty
 from app.followups import contact as contacts
 from app.followups import copying, forgetting, numbers, records, steps
@@ -299,6 +300,31 @@ def test_a_persons_own_copied_follow_up_draft_counts_as_a_step(
     assert steps.last_copy_to(db, org.id, uw.id, contact, clock.zone(db, org)) == MONDAY + (
         timedelta(days=2)
     )
+
+
+def test_a_persons_own_follow_up_draft_counts_from_the_organisations_moved_day(
+    db: Session, uw: User, where: Place, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On a review link whose today was moved forward, copying a person's own follow-up
+    draft is a step on the moved day, as copying a prepared follow-up is (F10)."""
+    monkeypatch.setattr(get_settings(), "allow_set_date", True)
+    org = organisation_of(db)
+    moved = clock.real_today(db, org) + timedelta(days=40)
+    org.today_override = moved
+    db.flush()
+    s = file_at(db, where, uw)
+    asked(db, s, uw, moved - timedelta(days=10))
+    own = drafts.write(db, s, DraftTemplate.FOLLOW_UP, uw)
+    drafts.copy(db, s, own, uw)
+    db.flush()
+    days = timedelta(days=settings_of(db).follow_up_days)
+    before = _steps(db, s, moved + days - timedelta(days=1))
+    assert before.copied == 1 and before.last_copy == moved and before.step is None
+    assert _steps(db, s, moved + days).step == 2
+    # The contact's week counts from the same day.
+    contact = contacts.of(s)
+    assert contact is not None
+    assert steps.last_copy_to(db, org.id, uw.id, contact, clock.zone(db, org)) == moved
 
 
 # -- the contact -------------------------------------------------------------------------
