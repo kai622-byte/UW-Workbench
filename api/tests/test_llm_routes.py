@@ -549,17 +549,9 @@ PRODUCT_SCHEMAS: dict[str, dict[str, Any]] = {
     "suggestions SCHEMA": suggestion_prompts.SCHEMA,
     "triage assistant SCHEMA": assistant.SCHEMA,
 }
-# A schema known not to fit a route, by name and route, with why: the triage assistant's
-# tier points, a map with open keys (docs/lanes/bg-foundry-route.md D5).
-KNOWN_MISFITS: dict[tuple[str, str], list[str]] = {
-    ("triage assistant SCHEMA", "foundry-gpt"): ["settings.tier_points is an open map"],
-    **{
-        ("triage assistant SCHEMA", route): [
-            "settings.tier_points does not set additionalProperties to false"
-        ]
-        for route in ("anthropic", "foundry-claude")
-    },
-}
+# A schema known not to fit a route, by name and route, with why. Empty since the triage
+# assistant's tier points became a list (23 November 2026).
+KNOWN_MISFITS: dict[tuple[str, str], list[str]] = {}
 # The names product code passes as `schema=` to a model, and what they are.
 SENT_AS = {
     "prompts.VALUES_SCHEMA", "prompts.MAPPING_SCHEMA", "prompts.DRAFT_SCHEMA",
