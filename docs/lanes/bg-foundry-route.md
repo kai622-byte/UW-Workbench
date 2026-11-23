@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | Branch | `bg-foundry-route` (Conductor prefixes it with `kai622-byte/`). No `m<digit>` prefix: it is a background lane, not a stage's, and gets no review link by its name |
-| Review link | Reviewed on the stack in this workspace. No link is started by this lane. A link on a Foundry route exists only if the owner asks for one after Part 3 |
+| Review link | Reviewed on the stack in this workspace. The owner asked on 23 November 2026 for one link on the GPT route after Part 3, to try D11 for real; it is started by hand on this branch once, and removed when the branch is deleted |
 | Model and effort | Opus 5.5, high, for the code. This work order was written on Fable 5.2 |
-| Starts after | The owner's approval of this work order and the answers it asks for (section "Asked of the owner"). `main` at e3b11f2 or later |
-| Its link gets the model key | None by default. `main` and every link stay on the Anthropic route, the default (the owner, 23 November 2026; D1, D11) |
+| Starts after | The owner's approval of this work order, given on 23 November 2026 with the answers in "Answered by the owner". `main` at e3b11f2 or later |
+| Its link gets the model key | `main` and every other link stay on the Anthropic route, the default (the owner, 23 November 2026; D1, D11). This lane's own link, asked for by the owner, gets the Foundry key and no Anthropic key: its name is added to `REVIEW_MODEL_KEY_LINKS` and `REVIEW_FOUNDRY_LINKS` |
 | Cut line if it must split | (1) Parts 1 and 2: the routes in `app/llm.py`, their tests, accuracy per route. (2) Part 3: the review links |
 
 A background lane (plan section 11, "Background lanes"; section 7, the "Model" row; section 9, implementation notes). The owner asked for it on 23 November 2026. Read `AGENTS.md`, plan sections 2, 6, 7, 9, 10 and 11, and `api/app/llm.py` whole. There is no contract step behind this lane: this work order is where its settings and its one dependency are declared, and the owner's approval of it stands for the contract's.
@@ -65,7 +65,7 @@ A route that lacks something gets `NoModelClient`, whose message names the route
 **D5. Structured output on GPT.** The schema goes as a strict JSON schema: `text.format = {type: "json_schema", name, schema, strict: true}`, the name made from the task. Strict mode asks more than our callers promise: the root is an object; every object lists every property as required and sets `additionalProperties: false`; an optional value is a union with `null`; none of `minimum`, `maximum`, `multipleOf`, `minLength`, `maxLength`, `pattern`, `format`, `minItems`, `maxItems`, `uniqueItems`, `patternProperties`, `propertyNames` and their like; and, on Azure, at most 100 properties and five levels of nesting.
 
 - Measured on 23 November 2026: **14 of the 15 schemas the product sends already fit as written** (deepest three levels, largest 28 properties, none of the refused keywords, no `$ref`).
-- The one that does not is the triage assistant's (`app/triage/assistant.py`, `settings.tier_points`): a map with open keys, which strict mode cannot say. Anthropic's own documentation refuses the same shape with a 400, so it most likely fails on today's route too. Not checked live; not this lane's file. See "Asked of the owner", 3.
+- The one that does not is the triage assistant's (`app/triage/assistant.py`, `settings.tier_points`): a map with open keys, which strict mode cannot say. Anthropic's own documentation refuses the same shape with a 400, so it most likely fails on today's route too. Not checked live. **Fixed in this lane** (the owner, 23 November 2026): one small commit in `app/triage/assistant.py` makes tier points a list of tier and points and raises its prompt version; no recording exists for that task, so none is orphaned.
 - **When a schema does not fit, the call is refused before it is sent**: `llm.schema_misfits(schema)` lists the reasons, and the GPT client raises `ModelError` naming the task, the route and each reason. Every caller already turns a `ModelError` into its own finding or failure line. Nothing rewrites a schema, loosens `strict`, drops to free-form JSON or tries another route.
 - A test walks every schema the product sends and fails when one stops fitting, with the known misfit listed by name, so a new schema that GPT cannot take fails in CI and not at work.
 - On the two Claude routes the schema goes as today and the API's own 400 is the refusal; the same test reports them against Anthropic's documented rules.
@@ -101,7 +101,7 @@ A route that lacks something gets `NoModelClient`, whose message names the route
 - A link named there, also named in `REVIEW_MODEL_KEY_LINKS`, and not a test twin, gets `MODEL_ROUTE` (`REVIEW_FOUNDRY_ROUTE`), `MODEL_NAME` (`REVIEW_FOUNDRY_MODEL`), its route's address (`FOUNDRY_OPENAI_BASE_URL` or `FOUNDRY_ANTHROPIC_BASE_URL`, repository variables) and `FOUNDRY_API_KEY` from Key Vault through `kv_secret`, masked, as a secret of the app. It gets no Anthropic key: one route, one key.
 - Every build replaces the whole app definition, so all of it is in the spec the script writes, for the app and for the mailbox job alike.
 - A link asked to run on Foundry with a variable or the secret missing fails its build with the reason. It is never published on another route.
-- `review-link.yml` passes the new variables through. **No link is started by this lane.** Part 3 is checked by `shellcheck` and by reading until the owner asks for a link.
+- `review-link.yml` passes the new variables through. Part 3 is checked by `shellcheck` and by reading, and then by the one link the owner asked for on 23 November 2026: the workflow run by hand on this branch, once, on the GPT route. No other link is started.
 
 **D12. Prompts.** One wording per task for every route. No prompt changes in this lane, so no prompt version changes. Whether GPT needs wording of its own is decided from the measured report, not guessed: if it does, that wording is a new prompt with its own version beside it, and D10 keeps its recordings apart.
 
@@ -112,7 +112,7 @@ A route that lacks something gets `NoModelClient`, whose message names the route
 Each part ends with `/review` on its diff, fixes, then a Codex round.
 
 1. **The routes.** The dependency commit; D1 to D9 and the hashing of D10; the tests; the route on the health answer and the Intake page. Codex round 1.
-2. **Accuracy per route.** The rest of D10; the documents (`.env.example`, `README.md`, `AGENTS.md`, `evals/recordings/README.md`). Then, **on the owner's say-so**, one recording run on the GPT route (about 150 calls on synthetic documents), its recordings committed, and the report. One raw answer from that run is kept as a test fixture so the parser is tested on a real shape.
+2. **Accuracy per route.** The rest of D10; the documents (`.env.example`, `README.md`, `AGENTS.md`, `evals/recordings/README.md`). Then, on the owner's say-so (given on 23 November 2026, for one run), one recording run on the GPT route (about 150 calls on synthetic documents), its recordings committed, and the report. One raw answer from that run is kept as a test fixture so the parser is tested on a real shape.
 3. **Review links.** D11. Codex round 2 covers Parts 2 and 3; a third round only if the second finds something of substance.
 
 ## Left for later
@@ -140,7 +140,7 @@ Claude through Foundry has never answered this code. Its first live run must con
 
 One-line additions to files it does not own, approved with this work order: `api/pyproject.toml` and `uv.lock` (D4); `api/app/schemas.py` (`model_route` on `Health` and `IntakeConfig`), `api/app/main.py`, `api/app/intake/shapes.py`, `web/src/lib/api/intake.ts`, `web/src/pages/Intake.tsx` and its test (D3); `api/tests/conftest.py` and `evals/tests/test_scoring.py` (D13); `evals/uw_evals/report.py`, `drafting.py`, `playbook.py` and `Makefile` (the route in each report's first line, the output folder); `.github/workflows/review-link.yml` (D11); `AGENTS.md`, `README.md`, `docs/plan.md`.
 
-Keeps off: `.github/workflows/ci.yml` and `docs/review-pack/` (`bg-review-pack`, open beside this lane; its model inventory names this route as in progress). Every prompt and every caller of `llm`, unless the owner answers yes to question 3.
+Keeps off: `.github/workflows/ci.yml` and `docs/review-pack/` (`bg-review-pack`, open beside this lane; its model inventory names this route as in progress). Every prompt and every caller of `llm`, but for the one fix the owner approved: `api/app/triage/assistant.py` and its tests (D5).
 
 ## Tests it adds
 
@@ -161,9 +161,9 @@ None calls a live model. The SDKs are replaced at their HTTP transport where the
 
 The local address and what to click (the administrator, the Intake page, one uploaded sample email); screenshots under `.context/`; `make check`, the browser tests and both accuracy reports; what Codex found and what was fixed; the count of cut-off and refused answers on the GPT route; what was not run live (all of Claude through Foundry, and Part 3) and what was not done.
 
-## Asked of the owner
+## Answered by the owner (23 November 2026)
 
-1. **Approve `openai` as a dependency** (D4).
-2. **Your say-so for one live run on the GPT route** when Part 2 reaches it: the recording run, then the stack left running on that route for you to click. Given now, the lane does not stop for it; otherwise it stops there and asks.
-3. **The triage assistant's schema** (D5). Fix it in this lane (one small commit in `app/triage/assistant.py`: tier points as a list of tier and points, its prompt version raised; no recording exists for it), or leave it and have the report name it? Recommended: fix it here, since no route can take it as written.
-4. **A link on the GPT route** after Part 3, to try D11 for real (a build takes about half an hour)? Default: none.
+1. **`openai` as a dependency** (D4): approved.
+2. **One live run on the GPT route**: say-so given. It covers the recording run on synthetic documents, then the stack left running on that route for the owner to click. The key is read from Key Vault into that process only.
+3. **The triage assistant's schema** (D5): fixed in this lane.
+4. **A link on the GPT route** after Part 3: yes, one, to try D11 for real.
