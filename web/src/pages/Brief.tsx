@@ -2,19 +2,36 @@
  * The brief: what the scheduled work found for this person today, written by code from
  * what the workbench already knows (depth contract, "The tick and the brief"). It is the
  * only notification channel: no email, no pop-up. Earlier briefs open by date.
+ *
+ * Its sections (depth contract 15; docs/screens.md, "The Brief page"): what is new since
+ * the last brief, with a follow-up ready to copy opened in place; where your files stand,
+ * in three groups; and, for a person who assigns, where the team's files stand. A brief
+ * written before the standing picture was kept says "not written that day" under them.
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 
+import { columnHelper, DataTable, useDataTable } from "@/components/DataTable";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Notice, Working } from "@/components/ui/marks";
+import { Marked, Notice, WaitingCount, Working } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
-import { api, type Brief, type BriefItem, type Clock } from "@/lib/api";
+import {
+  api,
+  ApiError,
+  FOLLOW_UP_CHANGED,
+  type Brief,
+  type BriefItem,
+  type Clock,
+  type FollowUp,
+  type Standing,
+  type StandingFile,
+  type TeamFilesRow,
+} from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatDateTime, plural } from "@/lib/format";
 import { useUrlState } from "@/lib/url-state";
 
 const TODAYS_BRIEF = ["brief", "today"] as const;
@@ -67,8 +84,8 @@ export function BriefPage() {
   const dates = today.data ? [today.data.for_date, ...today.data.earlier] : [];
 
   return (
-    <div className="measure space-y-5">
-      <header className="space-y-1">
+    <div className="space-y-5">
+      <header className="measure space-y-1">
         <h1 className="type-page-title">Brief</h1>
         {clock.data ? <TodayLine clock={clock.data} /> : null}
         {clock.isError && (
@@ -139,18 +156,304 @@ function BriefBody({ brief, isToday }: { brief: Brief; isToday: boolean }) {
       </p>
     );
   }
-  if (brief.items.length === 0) {
-    return <p className="text-muted-foreground">{isToday ? "Nothing new today." : "Nothing new that day."}</p>;
-  }
   return (
-    <ul aria-label="Brief items" className="divide-y rounded-lg border">
-      {brief.items.map((item, index) => (
-        <li key={index} className="space-y-0.5 px-4 py-3 animate-enter">
-          <ItemHeading item={item} />
-          <p className={item.submission_id ? "text-muted-foreground" : undefined}>{item.text}</p>
-        </li>
-      ))}
-    </ul>
+    <div className="space-y-6">
+      <NewSince brief={brief} isToday={isToday} />
+      <YourFiles standing={brief.standing} />
+      <TeamFiles standing={brief.standing} />
+    </div>
+  );
+}
+
+/** "Friday, Nov 20, 2026": the day of a brief, with its weekday. */
+function dayWords(date: string): string {
+  const weekday = new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
+  return `${weekday}, ${formatDate(date)}`;
+}
+
+function NewSince({ brief, isToday }: { brief: Brief; isToday: boolean }) {
+  const previous = brief.earlier[0];
+  return (
+    <section aria-label="New since the last brief" className="measure space-y-2">
+      <h2 className="flex items-baseline justify-between gap-3">
+        <span className="type-section-header">{previous ? `New since ${dayWords(previous)}` : "New since yesterday"}</span>
+        <span className="type-meta tabular-nums">{brief.items.length}</span>
+      </h2>
+      {brief.items.length === 0 ? (
+        <p className="text-muted-foreground">{isToday ? "Nothing new today." : "Nothing new that day."}</p>
+      ) : (
+        <ul aria-label="Brief items" className="divide-y rounded-lg border bg-card">
+          {brief.items.map((item, index) => (
+            <li key={index} className="space-y-0.5 px-4 py-3 animate-enter">
+              <ItemHeading item={item} />
+              <p className={item.submission_id ? "text-muted-foreground" : undefined}>{item.text}</p>
+              {item.kind === "follow_up_ready" && item.follow_up_id && <FollowUpInPlace id={item.follow_up_id} />}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+const GROUP_WORDS = { needs_you: "Needs you", waiting: "Waiting on others", moving: "Moving" } as const;
+
+/** "not written that day": a brief written before the standing picture was kept. */
+function NotWritten() {
+  return <p className="text-muted-foreground">Not written that day.</p>;
+}
+
+function YourFiles({ standing }: { standing: Standing }) {
+  const files = standing.files;
+  const written = standing.written_at ? new Date(standing.written_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : null;
+  return (
+    <section aria-label="Where your files stand" className="space-y-3">
+      <h2 className="measure flex flex-wrap items-baseline justify-between gap-3">
+        <span className="type-section-header">Where your files stand</span>
+        {files && (
+          <span className="type-meta">
+            {written ? `as of ${written} · ` : ""}
+            {plural(files.length, "open file")}
+            {standing.unknown?.effective_date ? ` · ${standing.unknown.effective_date} with the effective date unknown` : ""}
+          </span>
+        )}
+      </h2>
+      {!files ? (
+        <NotWritten />
+      ) : files.length === 0 ? (
+        <p className="text-muted-foreground">No open file is assigned to you.</p>
+      ) : (
+        <>
+          {(["needs_you", "waiting", "moving"] as const).map((group) => {
+            const rows = files.filter((f) => f.group === group);
+            return (
+              <div key={group} className="measure space-y-1" role="group" aria-label={GROUP_WORDS[group]}>
+                <h3 className="flex items-baseline justify-between gap-3">
+                  <span className="type-subheading">{GROUP_WORDS[group]}</span>
+                  {group === "needs_you" && rows.length > 0 ? (
+                    <WaitingCount count={rows.length} aria-label={`${rows.length} need you`} />
+                  ) : (
+                    <span className="type-meta tabular-nums">{rows.length}</span>
+                  )}
+                </h3>
+                {rows.length > 0 && (
+                  <ul className="divide-y rounded-lg border bg-card">
+                    {rows.map((file) => (
+                      <StandingRow key={file.submission_id} file={file} marked={group === "needs_you"} />
+                    ))}
+                  </ul>
+                )}
+              </div>
+            );
+          })}
+          <p className="measure">
+            <Link to="/queue" className="link">
+              Open these in the work queue
+            </Link>
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
+
+function StandingRow({ file, marked }: { file: StandingFile; marked: boolean }) {
+  return (
+    <li className="space-y-0.5 px-4 py-2.5" data-standing={file.reference}>
+      <p>
+        <Link to={`/submissions/${file.submission_id}`} className="link">
+          {file.reference}
+        </Link>
+        <span className="text-muted-foreground"> · {file.insured ?? "unknown"}</span>
+      </p>
+      <p className="text-body">{file.line}</p>
+      {file.detail && <p className="text-muted-foreground">{file.detail}</p>}
+      {marked && file.marks.length > 0 && (
+        <ul className="flex flex-wrap gap-x-4 gap-y-0.5" aria-label="Why it needs you">
+          {file.marks.map((mark) => (
+            <li key={mark.kind}>
+              <Marked kind="waiting">{mark.text}</Marked>
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+const teamHelper = columnHelper<TeamFilesRow>();
+const teamColumns = teamHelper.columns([
+  teamHelper.accessor("name", {
+    header: "Underwriter",
+    enableSorting: false,
+    cell: (info) => (
+      <Link to={`/queue?underwriter=${info.row.original.user_id}`} className="link">
+        {info.getValue()}
+      </Link>
+    ),
+  }),
+  teamHelper.accessor("open", { header: "Open", enableSorting: false, meta: { numeric: true } }),
+  teamHelper.accessor("needs_them", { header: "Needs them", enableSorting: false, meta: { numeric: true } }),
+  teamHelper.accessor("on_the_broker", { header: "On the broker", enableSorting: false, meta: { numeric: true } }),
+  teamHelper.accessor("nothing_moved", { header: "Nothing moved", enableSorting: false, meta: { numeric: true } }),
+  teamHelper.accessor("past_a_date", { header: "Past a date", enableSorting: false, meta: { numeric: true } }),
+  teamHelper.accessor("effective_soon", { header: "Effective soon", enableSorting: false, meta: { numeric: true } }),
+  teamHelper.accessor("to_copy", { header: "To copy", enableSorting: false, meta: { numeric: true } }),
+  teamHelper.accessor("unanswered", { header: "Unanswered", enableSorting: false, meta: { numeric: true } }),
+]);
+const NO_ROWS: TeamFilesRow[] = [];
+
+function TeamFiles({ standing }: { standing: Standing }) {
+  const { user } = useAuth();
+  const url = useUrlState();
+  const team = standing.team;
+  const table = useDataTable({ columns: teamColumns, data: team?.underwriters ?? NO_ROWS, url, defaultSort: "name" });
+  if (!team && !user?.permissions.includes("submission:assign")) return null;
+  return (
+    <section aria-label="Where the team's files stand" className="space-y-3">
+      <h2 className="type-section-header">Where the team's files stand</h2>
+      {!team ? (
+        <NotWritten />
+      ) : (
+        <>
+          <DataTable table={table} label="The team's files" empty="No underwriter has open files." />
+          <p className="measure">
+            <span className="type-label">Triaged and assigned to nobody</span>{" "}
+            <span className="tabular-nums">{team.unassigned_count}</span>
+            {team.unassigned.length > 0 && <span className="text-muted-foreground"> · </span>}
+            {team.unassigned.map((s, index) => (
+              <span key={s.submission_id}>
+                {index > 0 && <span className="text-muted-foreground"> · </span>}
+                <Link to={`/submissions/${s.submission_id}`} className="link">
+                  {s.reference}
+                </Link>
+              </span>
+            ))}
+            {team.unassigned_count > team.unassigned.length && (
+              <span className="text-muted-foreground"> · and {team.unassigned_count - team.unassigned.length} more</span>
+            )}
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** A follow-up ready to copy, opened in place: its whole text, the files it covers, Copy. */
+function FollowUpInPlace({ id }: { id: string }) {
+  const [open, setOpen] = useState(false);
+  const followUp = useQuery({ queryKey: ["follow-up", id], queryFn: () => api.followUp(id), retry: false });
+  const copied = followUp.data?.copied_at;
+  const gone = followUp.isError && !followUp.data;
+  return (
+    <div className="space-y-2 pt-1">
+      <div className="flex flex-wrap items-center gap-3">
+        {copied && (
+          <Marked kind="done" className="text-muted-foreground">
+            Copied {formatDateTime(copied)}
+          </Marked>
+        )}
+        {gone ? (
+          <span className="text-muted-foreground">No longer ready: what it named has arrived or changed.</span>
+        ) : (
+          (!copied || open) && (
+            <Button variant="outline" size="sm" aria-expanded={open} onClick={() => setOpen(!open)}>
+              {open ? "Close" : "Read and copy"}
+            </Button>
+          )
+        )}
+      </div>
+      {open && followUp.data && <FollowUpText followUp={followUp.data} onDone={() => setOpen(false)} />}
+    </div>
+  );
+}
+
+/**
+ * Mark the follow-up copied and put its text on the clipboard in the same click. The
+ * clipboard is handed a promise of the text the API gives back, so a browser that allows
+ * a clipboard write only during the click (Safari) still takes it, and a follow-up that
+ * changed since it was written is refused before anything reaches the clipboard.
+ */
+function markAndCopy(followUp: FollowUp): { marked: Promise<FollowUp>; clipboard: Promise<void> } {
+  const marked = api.copyFollowUp(followUp.id, followUp.written_at);
+  const clipboard =
+    typeof ClipboardItem !== "undefined" && typeof navigator.clipboard?.write === "function"
+      ? navigator.clipboard.write([
+          new ClipboardItem({ "text/plain": marked.then((d) => new Blob([d.body], { type: "text/plain" })) }),
+        ])
+      : marked.then((d) => navigator.clipboard.writeText(d.body));
+  return { marked, clipboard };
+}
+
+/**
+ * A follow-up's whole text, the files it covers and Copy, for the Brief page and a
+ * file's Drafts panel. Nothing is sent. If the browser will not take the text, it stays
+ * on screen, recorded as copied, to select and copy by hand.
+ */
+export function FollowUpText({ followUp, onDone }: { followUp: FollowUp; onDone?: () => void }) {
+  const queryClient = useQueryClient();
+  const [handCopy, setHandCopy] = useState(false);
+  const copy = useMutation({
+    mutationFn: async () => {
+      const { marked, clipboard } = markAndCopy(followUp);
+      clipboard.catch(() => undefined); // settled below, or refused with the marking
+      const data = await marked;
+      queryClient.setQueryData(["follow-up", data.id], data);
+      void queryClient.invalidateQueries({ queryKey: ["follow-ups"] });
+      try {
+        await clipboard;
+      } catch {
+        setHandCopy(true);
+        return;
+      }
+      onDone?.();
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.code === FOLLOW_UP_CHANGED) {
+        void queryClient.invalidateQueries({ queryKey: ["follow-up", followUp.id] });
+        void queryClient.invalidateQueries({ queryKey: ["file-follow-up"] });
+      }
+    },
+  });
+  const changed = copy.error instanceof ApiError && copy.error.code === FOLLOW_UP_CHANGED;
+  return (
+    <div className="space-y-2 animate-enter" data-follow-up={followUp.id}>
+      <p className="type-meta">
+        To {followUp.contact} · covers {plural(followUp.files.length, "file")}:{" "}
+        {followUp.files.map((f, index) => (
+          <span key={f.submission_id}>
+            {index > 0 && ", "}
+            <Link to={`/submissions/${f.submission_id}`} className="link">
+              {f.reference ?? "unknown"}
+            </Link>{" "}
+            ({f.step_words} follow-up)
+          </span>
+        ))}
+      </p>
+      <pre className="max-h-96 overflow-auto rounded-md border bg-background p-3 font-sans text-sm whitespace-pre-wrap text-body">
+        {followUp.body}
+      </pre>
+      <p className="text-xs text-faint">You copy it into your own mail; the workbench sends nothing.</p>
+      {!followUp.copied_at && (
+        <Button variant="outline" size="sm" onClick={() => copy.mutate()} disabled={copy.isPending}>
+          Copy
+        </Button>
+      )}
+      {handCopy && (
+        <Notice kind="waiting">Recorded as copied, but the browser would not copy: select the text above and copy it by hand.</Notice>
+      )}
+      {changed ? (
+        <Notice kind="waiting" role="alert">
+          This follow-up has changed since it was written. It has been written again: read it and copy it again.
+        </Notice>
+      ) : (
+        copy.error && (
+          <Notice kind="failed" role="alert">
+            {copy.error.message}
+          </Notice>
+        )
+      )}
+    </div>
   );
 }
 

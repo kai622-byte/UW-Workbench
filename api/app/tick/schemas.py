@@ -32,6 +32,9 @@ class BriefItemOut(BaseModel):
     insured: str | None = None
     version_id: uuid.UUID | None = None
     at: datetime | None = None
+    # A follow-up ready to copy (depth contract 15, F9): which, and its step.
+    follow_up_id: uuid.UUID | None = None
+    step: int | None = None
 
 
 class BriefOut(BaseModel):
@@ -45,6 +48,9 @@ class BriefOut(BaseModel):
     opened_at: datetime | None
     # The person's earlier briefs, newest first, to open by date.
     earlier: list[date]
+    # Where the person's files stood that day (depth contract 15, F2 to F4): `files`,
+    # `counts`, and for a person who assigns `team`. Empty on a brief written before.
+    standing: dict[str, Any]
 
 
 class EventOut(BaseModel):

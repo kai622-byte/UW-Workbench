@@ -29,6 +29,7 @@ from sqlalchemy.orm import Session
 from app import activity, decisions
 from app.auth.permissions import Permission, has_permission
 from app.enums import EmailLinkRole, EmailStatus
+from app.followups import forgetting
 from app.intake.extraction_runs import refresh_submission
 from app.models import (
     ActivityEvent,
@@ -202,6 +203,8 @@ def delete_email(db: Session, email: InboundEmail, user: User, reason: str) -> l
     for submission in kept:
         _remove_documents(db, submission, own_documents, filenames)
 
+    # Follow-ups that name a deleted file lose it, before its rows go (m5j-brief).
+    forgetting.forget(db, email.organisation_id, opened)
     # Database cascades remove each submission's records, facts, documents and runs.
     insured_ids = {s.insured_id for s in removal.opened}
     db.execute(delete(Fact).where(Fact.document_id.in_(own_documents)))

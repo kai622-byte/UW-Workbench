@@ -52,6 +52,8 @@ MEASURES: dict[EventKind, tuple[str, ...]] = {
     EventKind.VERSION_SUBMITTED: ("config_kind",),
     EventKind.VERSION_APPROVED: ("config_kind",),
     EventKind.TABLE_LOADED: ("table",),
+    # A follow-up to a broker's contact (depth contract 15): which one, and the file's step.
+    EventKind.DRAFT_COPIED: ("follow_up_id", "step"),
 }
 
 _STAGE_KINDS: dict[Stage, EventKind] = {
@@ -189,7 +191,14 @@ MAPPED: dict[str, Mapping] = {
     "submission.waiting_on": _waiting(EventKind.WAITING_STARTED),
     "submission.waiting_ended": _waiting(EventKind.WAITING_ENDED),
     "summary.written": EventKind.SUMMARY_WRITTEN,
-    "draft.copied": EventKind.DRAFT_COPIED,  # m5d-risk
+    "draft.copied": lambda entry: [  # m5d-risk; a follow-up's carries its step (m5j-brief)
+        Spec(
+            EventKind.DRAFT_COPIED,
+            measures={
+                k: entry.details[k] for k in ("follow_up_id", "step") if k in (entry.details or {})
+            },
+        )
+    ],
     "ask.item_received": EventKind.ASK_ITEM_RECEIVED,  # m5d-risk
     "flag.spotted": EventKind.FLAG_SPOTTED,
     "flag.decided": EventKind.FLAG_DECIDED,
@@ -284,6 +293,7 @@ NOT_EVENTS: frozenset[str] = frozenset(
         "portfolio.target_removed",
         "portfolio.target_set",
         "draft.written",  # m5d-risk: a draft is text to copy; copying it is the event
+        "follow_up.prepared",  # m5j-brief: likewise a follow-up, written by the tick
         "ask.item_not_needed",  # m5d-risk: no longer missing, with nothing received
         "premises.position_cleared",  # m5i-property: a premises' address corrected
         "record.added",

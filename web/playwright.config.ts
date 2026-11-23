@@ -24,7 +24,15 @@ export default defineConfig({
     {
       name: "chromium",
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
-      testIgnore: /clearance-depth\.spec\.ts/,
+      testIgnore: /(clearance-depth|brief)\.spec\.ts/,
+    },
+    // The brief's follow-ups (m5j-brief) move today three weeks on, and read what the
+    // brief says on the day a follow-up is first ready: after the rest, before clearance's.
+    {
+      name: "follow-ups",
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
+      testMatch: /brief\.spec\.ts/,
+      dependencies: ["chromium"],
     },
     // Tests that move "today" several days on (m5a-clearance) run after the rest, so the
     // others never see the date jump under them.
@@ -32,7 +40,7 @@ export default defineConfig({
       name: "after the rest",
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
       testMatch: /clearance-depth\.spec\.ts/,
-      dependencies: ["chromium"],
+      dependencies: ["follow-ups"],
     },
   ],
 });

@@ -42,6 +42,7 @@ from app.models import (
 from app.seed import _alembic_config
 from app.suggestions import prompts
 from app.tick import brief as briefs
+from app.tick import standing
 from app.workflow.moves import move_stage
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, func, select, text
@@ -138,6 +139,7 @@ NOT_ACTIONS = {
     "draft.follow_up", "factors.csv",  # a model task, a default filename (m5d-risk)
     "class_table.id",  # a foreign key's target (m5d-risk)
     "outcome_import.id",  # a foreign key's target (m5e-handoff)
+    "follow_up.id",  # a foreign key's target (m5j-brief)
 }  # fmt: skip
 
 
@@ -548,11 +550,15 @@ def test_a_brief_holds_only_its_own_persons_files(
     }
     ids = {i["submission_id"] for i in mine["items"] if i.get("submission_id")}
     assert ids <= assigned
-    texts = [(i["reference"], i["text"]) for i in mine["items"]]
+    # What stands is on the file's row, not repeated as an item (depth contract 15, F9).
+    assert not [i for i in mine["items"] if i["kind"] in ("attention", "waiting", "unassigned")]
+    rows = {f["submission_id"]: f for f in mine["standing"]["files"]}
+    assert set(rows) <= assigned
     waited = 10 + (day - today).days
-    assert (submission.reference, f"Waited on the broker for Loss runs for {waited} days") in texts
+    assert f"waiting on the broker for Loss runs, {waited} days" in rows[str(submission.id)]["line"]
     others = client.get(f"/api/brief/{day.isoformat()}", headers=sign_in("halima")).json()
     assert all(i.get("submission_id") != str(submission.id) for i in others["items"])
+    assert all(f["submission_id"] != str(submission.id) for f in others["standing"]["files"])
     # Opening marks it read.
     opened = client.post(f"/api/brief/{day.isoformat()}/opened", headers=sign_in("priya")).json()
     assert opened["opened_at"] is not None
@@ -566,18 +572,34 @@ def test_an_empty_day_writes_a_brief_that_says_so(db: Session) -> None:
 
 
 def test_a_manager_is_told_of_triaged_work_nobody_has(db: Session) -> None:
+    """In the team's files of the standing picture now, not an item (depth contract 15,
+    F4 and F9)."""
     organisation = _organisation(db)
     submission = _open(db, 4)
     submission.stage = Stage.TRIAGED
     submission.assigned_underwriter_id = None
     db.flush()
+    day = _working(clock.today(db, organisation))
+    briefs.write_briefs(db, organisation, day)
+    standing.standing_job(db, organisation, day)
     manager = _person(db, RoleKey.UNDERWRITING_MANAGER)
-    items = briefs.items_for(
-        db, organisation, manager, clock.today(db, organisation), datetime.now(UTC)
+    brief = db.scalars(
+        select(Brief).where(Brief.user_id == manager.id, Brief.for_date == day)
+    ).one()
+    team = brief.standing["team"]
+    nobody = set(
+        db.scalars(
+            select(Submission.reference).where(
+                Submission.organisation_id == organisation.id,
+                Submission.stage == Stage.TRIAGED,
+                Submission.assigned_underwriter_id.is_(None),
+            )
+        )
     )
-    assert (submission.reference, "Triaged and assigned to nobody") in [
-        (i.get("reference"), i["text"]) for i in items
-    ]
+    assert submission.reference in nobody and team["unassigned_count"] == len(nobody)
+    listed = [u["reference"] for u in team["unassigned"]]
+    assert listed == sorted(nobody)[: briefs.MOST_UNASSIGNED]
+    assert not [i for i in brief.items if i["kind"] in ("unassigned", "unassigned_more")]
 
 
 # -- suggestions --------------------------------------------------------------------
@@ -707,12 +729,19 @@ def test_each_days_brief_counts_from_its_own_day(db: Session) -> None:
     db.flush()
     today = clock.today(db, organisation)
 
-    def said(as_of: date) -> list[str]:
-        items = briefs.items_for(db, organisation, priya, as_of, datetime.now(UTC))
-        return [i["text"] for i in items if i.get("submission_id") == str(submission.id)]
+    def said(as_of: date) -> str:
+        briefs.write_briefs(db, organisation, as_of)
+        standing.standing_job(db, organisation, as_of)
+        brief = db.scalars(
+            select(Brief).where(Brief.user_id == priya.id, Brief.for_date == as_of)
+        ).one()
+        (row,) = [f for f in brief.standing["files"] if f["submission_id"] == str(submission.id)]
+        return str(row["line"])
 
-    assert said(today) == []  # five days is within the follow-up days
-    assert said(today + timedelta(days=3)) == ["Waited on the broker for Loss runs for 8 days"]
+    first = _working(today)
+    later = _working(first + timedelta(days=3))
+    assert f"waiting on the broker for Loss runs, {5 + (first - today).days} days" in said(first)
+    assert f"waiting on the broker for Loss runs, {5 + (later - today).days} days" in said(later)
 
 
 def test_a_person_added_after_the_first_seed_is_added_to_an_existing_database(

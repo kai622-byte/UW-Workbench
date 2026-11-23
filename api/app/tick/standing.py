@@ -1,0 +1,487 @@
+"""Where the files stand (depth contract 15, F2 to F6): the tick's last job.
+
+For each active person with a brief that day, `brief.standing.files`: one entry for each
+open submission assigned to them, from extracted to ready for rating, with the stage and
+its working days, the open wait, the effective date and the days to it, the ask items
+still open, the follow-up step, the attention items, its marks and its group (F3). For a
+person who holds `submission:assign`, `brief.standing.team`: the counts of F4 for each
+underwriter with open files, and the triaged submissions assigned to nobody.
+
+Every line is worded here by code from `waiting_on`, `ask_item`, `follow_up`, `draft`
+and `event`; no model is asked. A value the file does not hold is "unknown" and counted.
+Written with the brief and kept with it, so an earlier brief shows what stood that day;
+the work queue stays the live view. Then the brief says once what is new about them
+(`app.tick.brief.say_once`). Safe to run again for the same day.
+"""
+
+from __future__ import annotations
+
+import uuid
+from collections import defaultdict
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import and_, func, or_, select
+from sqlalchemy.orm import Session
+
+from app import clock, workflow
+from app.auth.permissions import Permission, has_permission
+from app.clearance import business_days
+from app.enums import EventActor, EventKind, RoleKey, Stage, WaitingParty
+from app.followups import contact as contacts
+from app.followups import numbers, steps
+from app.followups.job import STAGES, blocked_until, ordinal
+from app.models import (
+    Brief,
+    Event,
+    FollowUp,
+    FollowUpFile,
+    Organisation,
+    Role,
+    Submission,
+    TickSettings,
+    User,
+)
+from app.tick import brief as briefs
+
+# Something arriving for a file is movement, whoever brought it (F5).
+ARRIVING = (
+    EventKind.EMAIL_RECEIVED,
+    EventKind.DOCUMENT_RECEIVED,
+    EventKind.DELIVERY_RECEIVED,
+    EventKind.ASK_ITEM_RECEIVED,
+)
+# A file nothing moves on says so only before ready for rating (F5).
+QUIET_STAGES = (Stage.EXTRACTED, Stage.CLEARED, Stage.TRIAGED, Stage.IN_REVIEW)
+GROUPS = ("needs_you", "waiting", "moving")
+MOST_UNASSIGNED = briefs.MOST_UNASSIGNED
+_NUMBERS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven",
+            8: "eight", 9: "nine", 10: "ten"}  # fmt: skip
+
+
+def in_words(n: int) -> str:
+    return _NUMBERS.get(n, str(n))
+
+
+def _days(n: int, what: str = "day") -> str:
+    return f"{n} {what}" if n == 1 else f"{n} {what}s"
+
+
+def unanswered_words(limit: int) -> str:
+    """ "two follow-ups copied, no reply: call the broker or close the file", the number
+    in words from the setting (F7)."""
+    copied = "one follow-up" if limit == 1 else f"{in_words(limit)} follow-ups"
+    return f"{copied} copied, no reply: call the broker or close the file"
+
+
+def _role_words(name: str) -> str:
+    """A role's own name, as it reads after "the": "the underwriting manager", "the CUO"."""
+    if len(name) > 1 and name[:2].isupper():
+        return f"the {name}"
+    return f"the {name[:1].lower()}{name[1:]}"
+
+
+def party_words(db: Session, organisation_id: uuid.UUID, party: WaitingParty) -> str:
+    """Who a file waits on, in words; a role's title is its record's name (AGENTS.md)."""
+    role_for = {
+        WaitingParty.MANAGER: RoleKey.UNDERWRITING_MANAGER,
+        WaitingParty.CONFIGURATION_OWNER: RoleKey.CONFIGURATION_OWNER,
+    }
+    if party == WaitingParty.BROKER:
+        return "the broker"
+    if party == WaitingParty.UNDERWRITER:
+        return "the underwriter"
+    if party == WaitingParty.OUTSIDE_SOURCE:
+        return "an outside source"
+    role = db.scalar(
+        select(Role).where(Role.organisation_id == organisation_id, Role.key == role_for[party])
+    )
+    return _role_words(role.name) if role else "unknown"
+
+
+def last_movements(db: Session, submissions: list[Submission]) -> dict[uuid.UUID, datetime]:
+    """When something last moved on each file (F5): an event by a person other than
+    opening it, something arriving, a reply or a delivery ending a wait, or an import.
+    What the system or a model did is not movement."""
+    ids = [s.id for s in submissions]
+    if not ids:
+        return {}
+    rows = db.execute(
+        select(Event.submission_id, func.max(Event.occurred_at))
+        .where(
+            Event.submission_id.in_(ids),
+            or_(
+                and_(Event.actor_type == EventActor.PERSON, Event.kind != EventKind.FILE_OPENED),
+                Event.actor_type == EventActor.IMPORT,
+                Event.kind.in_(ARRIVING),
+                and_(
+                    Event.kind == EventKind.WAITING_ENDED,
+                    Event.measures["ended_by"].astext.in_(("reply", "delivery")),
+                ),
+            ),
+        )
+        .group_by(Event.submission_id)
+    ).all()
+    found: dict[uuid.UUID, datetime] = {sid: at for sid, at in rows if sid is not None}
+    for submission in submissions:
+        found.setdefault(submission.id, submission.received_at)
+    return found
+
+
+def _ready_by_file(db: Session, ids: list[uuid.UUID]) -> dict[uuid.UUID, tuple[FollowUp, int]]:
+    """For each file, its underwriter's follow-up not yet copied that names it, with its
+    step there."""
+    if not ids:
+        return {}
+    rows = db.execute(
+        select(FollowUpFile.submission_id, FollowUpFile.step, FollowUp)
+        .join(FollowUp, FollowUp.id == FollowUpFile.follow_up_id)
+        .join(Submission, Submission.id == FollowUpFile.submission_id)
+        .where(
+            FollowUpFile.submission_id.in_(ids),
+            # Only the follow-up of the underwriter the file is assigned to now.
+            FollowUp.user_id == Submission.assigned_underwriter_id,
+            FollowUp.copied_at.is_(None),
+            FollowUp.removed_at.is_(None),
+        )
+    ).all()
+    return {sid: (follow_up, step) for sid, step, follow_up in rows}
+
+
+@dataclass
+class Context:
+    organisation: Organisation
+    as_of: date
+    settings: TickSettings
+    zone: ZoneInfo
+
+
+def _effective(submission: Submission, as_of: date) -> tuple[int | None, str]:
+    day = submission.effective_date
+    if day is None:
+        return None, "effective date unknown"
+    days = (day - as_of).days
+    if days > 0:
+        return days, f"effective in {_days(days)}"
+    if days == 0:
+        return 0, "effective today"
+    return days, f"the effective date passed {_days(-days)} ago"
+
+
+def file_entry(
+    db: Session,
+    context: Context,
+    submission: Submission,
+    file_steps: steps.FileSteps,
+    moved_at: datetime,
+    ready: tuple[FollowUp, int] | None,
+    held_until: date | None,
+    parties: dict[WaitingParty, str],
+) -> dict[str, Any]:
+    """One row of the standing picture: the values of F2, the marks and the group."""
+    as_of, settings, zone = context.as_of, context.settings, context.zone
+    unknown: list[str] = []
+    marks: list[dict[str, str]] = []
+    stage_days = business_days.between(submission.stage_entered_at.astimezone(zone).date(), as_of)
+    parts = [f"{workflow.STAGE_LABELS[submission.stage]}, {_days(stage_days, 'working day')}"]
+
+    wait = submission.waiting
+    wait_out: dict[str, Any] | None = None
+    if wait is None:
+        parts.append("no wait recorded")
+    else:
+        since = wait.since.astimezone(zone).date()
+        waited = max((as_of - since).days, 0)
+        who = parties[wait.party]
+        words = f"waiting on {who}" + (f" for {wait.thing}" if wait.thing else "")
+        words += f", {_days(waited)}"
+        late = (as_of - wait.due_on).days if wait.due_on and wait.due_on < as_of else None
+        if wait.due_on is None:
+            words += ", no date given"
+        elif late:
+            words += f", due {_days(late)} ago"
+            marks.append({"kind": "past_due", "text": f"due {_days(late)} ago"})
+        else:
+            words += f", due {wait.due_on.day} {wait.due_on.strftime('%B')}"
+        parts.append(words)
+        wait_out = {
+            "id": str(wait.id),
+            "party": wait.party.value,
+            "party_words": who,
+            "thing": wait.thing,
+            "since": since.isoformat(),
+            "days": waited,
+            "due_on": wait.due_on.isoformat() if wait.due_on else None,
+            "late_days": late,
+        }
+        if wait.party == WaitingParty.UNDERWRITER:
+            marks.append({"kind": "waits_on_you", "text": "waiting on you"})
+
+    # Nothing has moved (F5): before ready for rating, with no wait, or a wait with no
+    # date on someone other than the broker.
+    moved_on = moved_at.astimezone(zone).date()
+    quiet = business_days.between(moved_on, as_of)
+    quiet_applies = submission.stage in QUIET_STAGES and (
+        wait is None or (wait.due_on is None and wait.party != WaitingParty.BROKER)
+    )
+    nothing_moved = quiet_applies and quiet >= settings.quiet_days
+    if nothing_moved:
+        words = f"nothing has moved for {_days(quiet, 'working day')}"
+        marks.append({"kind": "nothing_moved", "text": words})
+
+    detail: list[str] = []
+    open_asks = len(file_steps.items)
+    if open_asks:
+        detail.append(f"{_days(open_asks, 'thing')} asked")
+    follow_up: dict[str, Any] = {"state": "none", "step": None, "copied_on": None,
+                                 "follow_up_id": None, "text": None}  # fmt: skip
+    if ready is not None:
+        made, step = ready
+        follow_up.update(
+            state="ready",
+            step=step,
+            follow_up_id=str(made.id),
+            text=f"the {ordinal(step)} follow-up is ready, not copied",
+        )
+        marks.append({"kind": "follow_up_ready", "text": "a follow-up is ready to copy"})
+    elif file_steps.unanswered:
+        follow_up.update(
+            state="unanswered",
+            step=file_steps.copied,
+            copied_on=file_steps.last_copy.isoformat() if file_steps.last_copy else None,
+            text=unanswered_words(settings.follow_up_limit),
+        )
+    elif open_asks:
+        if file_steps.step is not None and held_until is not None:
+            text = (
+                f"follow-up due, held until {held_until.day} {held_until.strftime('%B')}: "
+                f"{_days(settings.broker_contact_days)} after the last to this contact"
+            )
+            state = "held"
+        elif file_steps.copied:
+            last = file_steps.last_copy
+            text = f"the {ordinal(file_steps.copied)} follow-up copied" + (
+                f" {last.day} {last.strftime('%B')}" if last else ""
+            )
+            state = "copied"
+        else:
+            text, state = "first follow-up not yet due", "not_due"
+        follow_up.update(
+            state=state,
+            step=file_steps.copied or None,
+            copied_on=file_steps.last_copy.isoformat() if file_steps.last_copy else None,
+            text=text,
+        )
+    if follow_up["text"]:
+        detail.append(str(follow_up["text"]))
+    # Said whatever else the file waits for: a follow-up ready for one item does not hold
+    # back that the others are unanswered.
+    if file_steps.unanswered:
+        words = unanswered_words(settings.follow_up_limit)
+        marks.append({"kind": "follow_ups_unanswered", "text": words})
+
+    days_to, effective_words = _effective(submission, as_of)
+    if days_to is None:
+        unknown.append("effective_date")
+    elif submission.stage != Stage.READY_FOR_RATING and days_to <= settings.effective_soon_days:
+        marks.append({"kind": "effective_soon", "text": effective_words})
+    detail.append(effective_words)
+
+    attention = len(submission.attention or [])
+    if attention:
+        marks.append(
+            {
+                "kind": "attention",
+                "text": f"{attention} {'item needs' if attention == 1 else 'items need'} attention",
+            }
+        )
+    if submission.insured is None or not submission.insured.legal_name:
+        unknown.append("insured")
+
+    if marks:
+        group = "needs_you"
+    elif wait is not None and wait.party != WaitingParty.UNDERWRITER:
+        group = "waiting"
+    else:
+        group = "moving"
+    return {
+        "submission_id": str(submission.id),
+        "reference": submission.reference,
+        "insured": submission.insured.legal_name if submission.insured else None,
+        "stage": submission.stage.value,
+        "stage_label": workflow.STAGE_LABELS[submission.stage],
+        "stage_days": stage_days,
+        "wait": wait_out,
+        "effective_date": submission.effective_date.isoformat()
+        if submission.effective_date
+        else None,
+        "days_to_effective": days_to,
+        "open_asks": open_asks,
+        "follow_up": follow_up,
+        "attention": attention,
+        "last_copy": file_steps.last_copy.isoformat() if file_steps.last_copy else None,
+        "last_moved": moved_at.isoformat(),
+        "quiet_days": quiet if quiet_applies else None,
+        "marks": marks,
+        "group": group,
+        "line": " · ".join(parts),
+        "detail": " · ".join(detail),
+        "unknown": unknown,
+    }
+
+
+def _order(entry: dict[str, Any]) -> tuple[int, str, str]:
+    day = entry["effective_date"]
+    return (0 if day else 1, day or "", entry["reference"])
+
+
+def picture(entries: list[dict[str, Any]], written_at: datetime) -> dict[str, Any]:
+    """A person's files, by group in F3's order, soonest effective date first."""
+    files = sorted(entries, key=lambda e: (GROUPS.index(e["group"]), *_order(e)))
+    return {
+        "written_at": written_at.isoformat(),
+        "files": files,
+        "counts": {g: sum(1 for e in files if e["group"] == g) for g in GROUPS},
+        "unknown": {"effective_date": sum(1 for e in files if "effective_date" in e["unknown"])},
+    }
+
+
+def team(
+    db: Session,
+    organisation: Organisation,
+    by_user: dict[uuid.UUID, list[dict[str, Any]]],
+    ready_counts: dict[uuid.UUID, int],
+) -> dict[str, Any]:
+    """F4: counts only, one row for each underwriter with open files; and the triaged
+    submissions assigned to nobody. It ranks nobody and scores nobody."""
+    names: dict[uuid.UUID, str] = (
+        {u.id: u.name for u in db.scalars(select(User).where(User.id.in_(list(by_user))))}
+        if by_user
+        else {}
+    )
+    rows: list[dict[str, Any]] = []
+    for user_id, entries in by_user.items():
+        kinds = [{m["kind"] for m in e["marks"]} for e in entries]
+        rows.append(
+            {
+                "user_id": str(user_id),
+                "name": names.get(user_id, "unknown"),
+                "open": len(entries),
+                "needs_them": sum(1 for e in entries if e["group"] == "needs_you"),
+                "on_the_broker": sum(
+                    1 for e in entries if e["wait"] and e["wait"]["party"] == WaitingParty.BROKER
+                ),
+                "nothing_moved": sum(1 for k in kinds if "nothing_moved" in k),
+                "past_a_date": sum(1 for k in kinds if "past_due" in k),
+                "effective_soon": sum(1 for k in kinds if "effective_soon" in k),
+                "to_copy": ready_counts.get(user_id, 0),
+                "unanswered": sum(1 for k in kinds if "follow_ups_unanswered" in k),
+            }
+        )
+    rows.sort(key=lambda r: str(r["name"]))
+    unassigned = db.scalars(
+        select(Submission)
+        .where(
+            Submission.organisation_id == organisation.id,
+            Submission.stage == Stage.TRIAGED,
+            Submission.assigned_underwriter_id.is_(None),
+        )
+        .order_by(Submission.reference)
+    ).all()
+    return {
+        "underwriters": rows,
+        "unassigned": [
+            {
+                "submission_id": str(s.id),
+                "reference": s.reference,
+                "insured": s.insured.legal_name if s.insured else None,
+            }
+            for s in unassigned[:MOST_UNASSIGNED]
+        ],
+        "unassigned_count": len(unassigned),
+    }
+
+
+def standing_job(db: Session, organisation: Organisation, as_of: date) -> dict[str, int]:
+    """Tick job (`JOBS`, the last): the standing picture in each brief written today,
+    then what is new about it, said once."""
+    if as_of.weekday() >= 5:
+        return {"pictures": 0, "not_a_working_day": 1}
+    written = db.scalars(
+        select(Brief).where(Brief.organisation_id == organisation.id, Brief.for_date == as_of)
+    ).all()
+    if not written:
+        return {"pictures": 0}
+    context = Context(
+        organisation, as_of, numbers.current(db, organisation.id), clock.zone(db, organisation)
+    )
+    open_files = db.scalars(
+        select(Submission)
+        .where(
+            Submission.organisation_id == organisation.id,
+            Submission.stage.in_(STAGES),
+            Submission.assigned_underwriter_id.is_not(None),
+        )
+        .order_by(Submission.reference)
+    ).all()
+    ids = [s.id for s in open_files]
+    by_file = steps.file_steps(db, list(open_files), as_of, context.settings, context.zone)
+    moved = last_movements(db, list(open_files))
+    ready = _ready_by_file(db, ids)
+    parties = {p: party_words(db, organisation.id, p) for p in WaitingParty}
+    held: dict[tuple[uuid.UUID, contacts.Contact], date | None] = {}
+    by_user: dict[uuid.UUID, list[dict[str, Any]]] = defaultdict(list)
+    for submission in open_files:
+        user_id = submission.assigned_underwriter_id
+        assert user_id is not None
+        found = contacts.of(submission)
+        until = None
+        if found is not None:
+            key = (user_id, found)
+            if key not in held:
+                day = blocked_until(
+                    db, organisation.id, user_id, found, context.settings, context.zone
+                )
+                held[key] = day if day is not None and as_of < day else None
+            until = held[key]
+        by_user[user_id].append(
+            file_entry(
+                db,
+                context,
+                submission,
+                by_file[submission.id],
+                moved[submission.id],
+                ready.get(submission.id),
+                until,
+                parties,
+            )
+        )
+    ready_counts: dict[uuid.UUID, int] = dict(
+        db.execute(
+            select(FollowUp.user_id, func.count())
+            .where(
+                FollowUp.organisation_id == organisation.id,
+                FollowUp.copied_at.is_(None),
+                FollowUp.removed_at.is_(None),
+            )
+            .group_by(FollowUp.user_id)
+        ).all()
+    )
+    the_team: dict[str, Any] | None = None
+    now = datetime.now(UTC)
+    said = 0
+    for brief in written:
+        user = db.get(User, brief.user_id)
+        if user is None or not user.is_active:
+            continue
+        standing = picture(by_user.get(user.id, []), now)
+        if has_permission(user.role_keys, Permission.SUBMISSION_ASSIGN):
+            if the_team is None:
+                the_team = team(db, organisation, by_user, ready_counts)
+            standing["team"] = the_team
+        brief.standing = standing
+        said += briefs.say_once(db, organisation, user, brief, standing)
+    db.flush()
+    return {"pictures": len(written), "said": said}

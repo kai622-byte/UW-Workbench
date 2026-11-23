@@ -29,6 +29,7 @@ import { ReplayPanel } from "./replay";
 import { RulesPanel } from "./rules";
 import { ScoreSettingsPanel } from "./score";
 import { TargetsPanel } from "./targets";
+import { TickSettingsPanel } from "./tick";
 
 export interface CuoPanel {
   key: string;
@@ -49,6 +50,7 @@ const CUO_PANELS: CuoPanel[] = [
   { key: "endorsements", label: "Endorsement rules", render: () => <EndorsementRulesPanel /> },
   { key: "targets", label: "Portfolio targets", render: () => <TargetsPanel /> },
   { key: "clearance", label: "Clearance settings", render: () => <ClearanceSettingsPanel /> },
+  { key: "tick", label: "The tick's numbers", render: () => <TickSettingsPanel /> }, // m5j-brief
   { key: "assignment", label: "Assignment rules", render: () => <AssignmentRulesPanel /> },
   { key: "likelihood", label: "Likelihood to bind", render: () => <LikelihoodPanel /> },
   { key: "replays", label: "Replays", render: () => <ReplayPanel /> },

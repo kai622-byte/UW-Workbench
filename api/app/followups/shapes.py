@@ -1,0 +1,157 @@
+"""What the follow-up routes answer (depth contract 15, routes)."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import date, datetime
+
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.followups import contact as contacts
+from app.followups import numbers, records
+from app.followups.job import ordinal
+from app.models import AskItem, FollowUp, Submission, TickSettings, User
+
+
+class FollowUpItemOut(BaseModel):
+    id: uuid.UUID
+    label: str
+    asked_on: date | None
+
+
+class FollowUpFileOut(BaseModel):
+    submission_id: uuid.UUID
+    reference: str | None
+    insured: str | None
+    step: int
+    step_words: str
+    items: list[FollowUpItemOut]
+
+
+class FollowUpOut(BaseModel):
+    id: uuid.UUID
+    contact: str
+    written_for: str | None
+    # Empty once a deleted email took one of its files (`removed`).
+    body: str
+    written_at: datetime
+    copied_at: datetime | None
+    copied_by: str | None
+    removed: bool
+    # The highest step among its files: 1 for a first follow-up.
+    step: int
+    files: list[FollowUpFileOut]
+
+
+class FollowUpsOut(BaseModel):
+    ready: list[FollowUpOut]
+    copied: list[FollowUpOut]
+
+
+class FileFollowUpOut(BaseModel):
+    """For the Drafts panel of one file: its contact, the prepared follow-up that names
+    it (only for the person it was written for), and when the last to the contact was
+    copied."""
+
+    contact: str | None
+    follow_up: FollowUpOut | None
+    last_copied_at: datetime | None
+
+
+class TickSettingOut(BaseModel):
+    key: str
+    label: str
+    help: str
+    unit: str
+    value: int
+    default: int
+    minimum: int
+    maximum: int
+
+
+class TickSettingsOut(BaseModel):
+    settings: list[TickSettingOut]
+    changed_by: str | None
+    changed_at: datetime | None
+    can_edit: bool
+
+
+class TickSettingsIn(BaseModel):
+    follow_up_days: int | None = None
+    broker_contact_days: int | None = None
+    follow_up_limit: int | None = None
+    quiet_days: int | None = None
+    effective_soon_days: int | None = None
+    quote_no_outcome_days: int | None = None
+    brief_hour: int | None = None
+
+
+def _name(db: Session, user_id: uuid.UUID | None) -> str | None:
+    if user_id is None:
+        return None
+    user = db.get(User, user_id)
+    return user.name if user else None
+
+
+def follow_up_out(db: Session, follow_up: FollowUp) -> FollowUpOut:
+    files = records.files_of(db, follow_up)
+    ids = [uuid.UUID(str(i)) for f in files for i in f.items or []]
+    items = {i.id: i for i in db.scalars(select(AskItem).where(AskItem.id.in_(ids)))} if ids else {}
+    out_files = []
+    for row in files:
+        submission = db.get(Submission, row.submission_id)
+        out_files.append(
+            FollowUpFileOut(
+                submission_id=row.submission_id,
+                reference=submission.reference if submission else None,
+                insured=submission.insured.legal_name
+                if submission and submission.insured
+                else None,
+                step=row.step,
+                step_words=ordinal(row.step),
+                items=[
+                    FollowUpItemOut(id=item.id, label=item.label, asked_on=item.asked_on)
+                    for i in row.items or []
+                    if (item := items.get(uuid.UUID(str(i)))) is not None
+                ],
+            )
+        )
+    out_files.sort(key=lambda f: f.reference or "")
+    return FollowUpOut(
+        id=follow_up.id,
+        contact=contacts.words(db, contacts.of_follow_up(follow_up)),
+        written_for=_name(db, follow_up.user_id),
+        body=follow_up.body,
+        written_at=follow_up.written_at,
+        copied_at=follow_up.copied_at,
+        copied_by=_name(db, follow_up.copied_by_user_id),
+        removed=follow_up.removed_at is not None,
+        step=max((f.step for f in files), default=1),
+        files=out_files,
+    )
+
+
+def settings_out(db: Session, user: User, can_edit: bool) -> TickSettingsOut:
+    settings: TickSettings = numbers.current(db, user.organisation_id)
+    values = numbers.values(settings)
+    saved = settings.id is not None and settings.changed_by_user_id is not None
+    return TickSettingsOut(
+        settings=[
+            TickSettingOut(
+                key=key,
+                label=numbers.LABELS[key],
+                help=numbers.HELP[key],
+                unit=numbers.UNITS[key],
+                value=values[key],
+                default=default,
+                minimum=numbers.BOUNDS[key][0],
+                maximum=numbers.BOUNDS[key][1],
+            )
+            for key, default in numbers.DEFAULTS.items()
+        ],
+        changed_by=_name(db, settings.changed_by_user_id),
+        changed_at=settings.updated_at if saved else None,
+        can_edit=can_edit,
+    )

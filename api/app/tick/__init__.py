@@ -35,9 +35,10 @@ JOBS: tuple[str, ...] = (
     "app.clearance.brief:add_to_briefs",  # clearance's items in today's briefs (m5a)
     "app.triage.memo:refresh_stale",  # scores whose values changed, under their versions
     "app.triage.memo:weekly_job",  # the weekly replay and calibration memo (m5c-triage)
-    "app.risk.drafts:follow_up_job",  # follow-up drafts for asks past the follow-up days (m5d)
+    "app.followups.job:follow_up_job",  # a follow-up per underwriter and contact (m5j-brief)
     "app.risk.summary:rewrite_stale",  # summaries a changed value made stale, written again (m5d)
     "app.handoff.no_outcome:no_outcome_job",  # quotes with no outcome, in the brief (m5e)
+    "app.tick.standing:standing_job",  # where the files stand, the last (m5j-brief)
 )
 
 Job = Callable[[Session, Organisation, date], dict[str, Any]]

@@ -24,7 +24,6 @@ from app.enums import (
 from app.main import app as fastapi_app
 from app.models import (
     AskItem,
-    Brief,
     Broker,
     Document,
     Draft,
@@ -229,35 +228,48 @@ def test_a_model_worded_follow_up_keeps_the_codes_list_and_drops_a_figure(
     assert "General liability: governing state" in follow.body
 
 
-def test_the_tick_writes_a_follow_up_once_an_ask_is_older_than_the_days(
+def test_the_tick_prepares_a_follow_up_once_an_ask_is_older_than_the_days(
     db: Session, underwriter: User
 ) -> None:
+    """The tick no longer writes a `draft` of template follow-up (depth contract 15): it
+    prepares one `follow_up` for the underwriter and the file's contact, by code, once."""
+    from app.followups import job as follow_ups
+    from app.models import FollowUp, FollowUpFile
+
     s = _submission(db)
     s.assigned_underwriter_id = underwriter.id
     drafts.write(db, s, DraftTemplate.MISSING_INFORMATION, underwriter)
     organisation = db.get(Organisation, s.organisation_id)
     assert organisation is not None
     today = date(2026, 11, 23)  # a Monday
-    brief = Brief(
-        organisation_id=s.organisation_id, user_id=underwriter.id, for_date=today, items=[]
-    )
-    db.add(brief)
+
+    def prepared() -> list[FollowUp]:
+        return list(
+            db.scalars(
+                select(FollowUp)
+                .join(FollowUpFile, FollowUpFile.follow_up_id == FollowUp.id)
+                .where(FollowUpFile.submission_id == s.id)
+            )
+        )
+
     for item in ask.open_items(db, s):
         item.asked_on = today - timedelta(days=3)
     db.flush()
-    assert drafts.follow_up_job(db, organisation, today)["follow_ups"] == 0  # not yet
+    follow_ups.follow_up_job(db, organisation, today)
+    assert prepared() == []  # not yet
     for item in ask.open_items(db, s):
         item.asked_on = today - timedelta(days=8)
     db.flush()
-    first = drafts.follow_up_job(db, organisation, today)
-    assert first["follow_ups"] >= 1
-    written = [d for d in drafts.drafts_of(db, s) if d.template == DraftTemplate.FOLLOW_UP]
-    assert len(written) == 1 and written[0].created_by_user_id is None
-    assert written[0].written_by == WrittenBy.CODE  # unattended work asks no model
-    assert any(i.get("kind") == "follow_up_draft" for i in brief.items)
-    # Safe to run again: no second draft for the same ask.
-    drafts.follow_up_job(db, organisation, today)
-    assert len([d for d in drafts.drafts_of(db, s) if d.template == DraftTemplate.FOLLOW_UP]) == 1
+    first = follow_ups.follow_up_job(db, organisation, today)
+    assert first["written"] >= 1
+    (made,) = prepared()
+    assert made.user_id == underwriter.id and made.copied_at is None
+    assert s.reference in made.body  # written by code; unattended work asks no model
+    # The tick writes no follow-up draft any more.
+    assert [d for d in drafts.drafts_of(db, s) if d.template == DraftTemplate.FOLLOW_UP] == []
+    # Safe to run again: no second follow-up for the same ask.
+    follow_ups.follow_up_job(db, organisation, today)
+    assert [f.id for f in prepared()] == [made.id]
 
 
 def test_the_routes_write_and_copy_a_draft(

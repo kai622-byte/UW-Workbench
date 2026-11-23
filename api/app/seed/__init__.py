@@ -34,6 +34,7 @@ STEPS = (
     "property",  # hazard and crime grades for the property submissions in review
     "playbook",  # the expected playbook approved; the book in review read from recordings
     "handoff",  # the endorsement rules approved, recommendations, hand-offs, outcomes
+    "brief",  # a second missing-information draft at one contact; the brief's jobs (m5j)
     "portfolio",  # a few targets for the year, set by the CUO
 )
 

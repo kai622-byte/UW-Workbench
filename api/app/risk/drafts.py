@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -30,7 +30,7 @@ from sqlalchemy.orm import Session
 
 from app import activity, llm
 from app.enums import ActorType, AskItemKind, DraftTemplate, Stage, WrittenBy
-from app.models import AskItem, Draft, Organisation, Submission, TickSettings, User
+from app.models import AskItem, Draft, Submission, User
 from app.risk import ask
 
 TASK = "draft.follow_up"
@@ -378,84 +378,3 @@ def draft_of(db: Session, submission: Submission, draft_id: Any) -> Draft | None
         )
     )
     return found
-
-
-# -- the tick ------------------------------------------------------------------------------------
-
-
-def _follow_up_days(db: Session, organisation: Organisation) -> int:
-    settings = db.scalar(
-        select(TickSettings).where(TickSettings.organisation_id == organisation.id)
-    )
-    return settings.follow_up_days if settings else 7
-
-
-def follow_up_job(db: Session, organisation: Organisation, as_of: date) -> dict[str, int]:
-    """Tick job (`JOBS`): for each open submission with asks older than the follow-up days,
-    a follow-up draft written by code, and a line in its underwriter's brief. Once per ask:
-    a follow-up that already names every overdue item is enough, however "today" moves.
-    A draft written on a day with no brief (a weekend) is told on the next day with one.
-    Nothing is sent, and no model is asked."""
-    days = _follow_up_days(db, organisation)
-    overdue = as_of - timedelta(days=days)
-    written = told = 0
-    for submission in db.scalars(
-        select(Submission).where(
-            Submission.organisation_id == organisation.id, Submission.stage.in_(OPEN_STAGES)
-        )
-    ):
-        if not ask.open_items(db, submission):
-            continue
-        ask.tick_off(db, submission)  # what arrived since is not asked for again
-        items = [i for i in ask.open_items(db, submission) if i.asked_on and i.asked_on <= overdue]
-        if not items:
-            continue
-        wanted = {str(i.id) for i in items}
-        follow_ups = [d for d in drafts_of(db, submission) if d.template == DraftTemplate.FOLLOW_UP]
-        if not any(wanted <= set(d.items or []) for d in follow_ups):
-            write(db, submission, DraftTemplate.FOLLOW_UP, None)
-            written += 1
-        # The newest follow-up the tick wrote, not yet copied: told once, in the first
-        # brief there is (a weekend has none).
-        newest = next(
-            (d for d in drafts_of(db, submission) if d.template == DraftTemplate.FOLLOW_UP), None
-        )
-        if newest is not None and newest.created_by_user_id is None and newest.copied_at is None:
-            told += _tell(db, submission, newest, as_of, len(items), days)
-    db.flush()
-    return {"follow_ups": written, "brief_items": told}
-
-
-def _tell(db: Session, submission: Submission, draft: Draft, as_of: date, count: int,
-          days: int) -> int:  # fmt: skip
-    """A line in the day's brief of the underwriter the submission is assigned to, once per
-    draft: a brief that already told of it, on any day, is enough."""
-    from app.models import Brief
-
-    user_id = submission.assigned_underwriter_id
-    if user_id is None:
-        return 0
-    told = db.scalar(
-        select(Brief.id)
-        .where(Brief.user_id == user_id, Brief.items.contains([{"draft_id": str(draft.id)}]))
-        .limit(1)
-    )
-    if told is not None:
-        return 0
-    brief = db.scalar(select(Brief).where(Brief.user_id == user_id, Brief.for_date == as_of))
-    if brief is None:
-        return 0  # no brief that day (a weekend): the next brief tells it
-    brief.items = [
-        *(brief.items or []),
-        {
-            "kind": "follow_up_draft",
-            "text": f"A follow-up draft is ready to copy: {count} "
-            f"{'thing' if count == 1 else 'things'} asked more than {days} days ago",
-            "source": "drafts",
-            "draft_id": str(draft.id),
-            "submission_id": str(submission.id),
-            "reference": submission.reference,
-            "insured": submission.insured.legal_name,
-        },
-    ]
-    return 1

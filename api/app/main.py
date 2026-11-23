@@ -23,6 +23,7 @@ from app.routers import (
     documents,
     facts,
     feedback,
+    followups,
     guide,
     handoff,
     ingestion,
@@ -148,6 +149,7 @@ def create_app() -> FastAPI:
     api.include_router(ingestion.router)
     api.include_router(property.router)
     api.include_router(unattended.router)
+    api.include_router(followups.router)  # m5j-brief
     api.include_router(suggestions.router)
     app.include_router(api)
     return app

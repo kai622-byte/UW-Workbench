@@ -42,6 +42,7 @@ def brief_out(db: Session, user: User, for_date: date, brief: Brief | None) -> B
         written_at=brief.written_at if brief else None,
         opened_at=brief.opened_at if brief else None,
         earlier=list(earlier),
+        standing=(brief.standing or {}) if brief else {},
     )
 
 
