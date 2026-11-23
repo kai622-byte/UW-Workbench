@@ -139,7 +139,7 @@ function renderPanel(allowed: string[] = ["run_agent", "hide_agent_finding"]) {
 
 describe("the Underwriter agent topic", () => {
   it("with no run offers the run, and a refusal is said in words", async () => {
-    refuse = "No model is configured for the agents: No language model is configured for the agents (set ANTHROPIC_API_KEY)";
+    refuse = "No model is configured for the agents (set ANTHROPIC_API_KEY)";
     renderPanel();
     expect(await screen.findByText("Not run yet.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Run the casualty agent" }));

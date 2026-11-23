@@ -1037,7 +1037,5 @@ def agent_platform() -> AgentPlatform:
             f"The underwriter agents need the live model; MODEL_MODE is {settings.model_mode}"
         )
     if not settings.anthropic_api_key:
-        raise ModelUnavailable(
-            "No language model is configured for the agents (set ANTHROPIC_API_KEY)"
-        )
+        raise ModelUnavailable("No model is configured for the agents (set ANTHROPIC_API_KEY)")
     return AgentPlatform(settings.anthropic_api_key)

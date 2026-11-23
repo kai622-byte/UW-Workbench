@@ -139,7 +139,7 @@ def start(
     try:
         get_runner()
     except llm.ModelUnavailable as exc:
-        raise Refused(f"No model is configured for the agents: {exc}") from None
+        raise Refused(str(exc)) from None
     wanted = [agent] if agent is not None else kinds.agents_for(submission.lines)
     if not wanted:
         raise Refused("The submission has no line an agent works on")
@@ -268,9 +268,7 @@ def run_in_new_session(run_id: uuid.UUID) -> None:
         with get_sessionmaker()() as db:
             run = db.get(AgentRun, run_id)
             if run is not None and run.status == AgentRunStatus.WORKING:
-                _end(
-                    db, run, Ending("failed", f"No model is configured for the agents: {exc}"), None
-                )
+                _end(db, run, Ending("failed", str(exc)), None)
                 db.commit()
         return
     execute(run_id, runner)
