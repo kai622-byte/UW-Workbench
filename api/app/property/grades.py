@@ -515,12 +515,20 @@ def _findings(db: Session, result: OutsideDataResult) -> dict[int, list[HazardFi
     """The flood zone, elevation and seismic findings of an answer, by premises (H10)."""
     out: dict[int, list[HazardFinding]] = {}
     order = {kind: i for i, kind in enumerate(public_hazards.FINDING_KINDS)}
-    for f in db.scalars(
+    rows = db.scalars(
         select(OutsideFinding).where(
             OutsideFinding.organisation_id == result.organisation_id,
             OutsideFinding.result_id == result.id,
         )
-    ):
+    ).all()
+    hiders = {f.hidden_by_user_id for f in rows if f.hidden_by_user_id}
+    names = {
+        u.id: u.name
+        for u in db.scalars(
+            select(User).where(User.organisation_id == result.organisation_id, User.id.in_(hiders))
+        )
+    }
+    for f in rows:
         number = (f.details or {}).get("premises")
         if number is None:
             continue
@@ -531,6 +539,8 @@ def _findings(db: Session, result: OutsideDataResult) -> dict[int, list[HazardFi
                 summary=f.summary,
                 source=f.source_reference,
                 hidden=f.hidden,
+                hidden_reason=f.hidden_reason,
+                hidden_by=names.get(f.hidden_by_user_id) if f.hidden_by_user_id else None,
             )
         )
     for found in out.values():

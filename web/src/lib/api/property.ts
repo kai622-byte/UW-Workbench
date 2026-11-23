@@ -238,6 +238,9 @@ export interface HazardFinding {
   summary: string;
   source: string | null;
   hidden: boolean;
+  /** Hidden by a person, with their reason. */
+  hidden_reason: string | null;
+  hidden_by: string | null;
 }
 
 /** The last try at the public sources, when it failed after the answer shown. */

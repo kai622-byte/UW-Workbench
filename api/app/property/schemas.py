@@ -216,6 +216,9 @@ class HazardFinding(BaseModel):
     summary: str
     source: str | None
     hidden: bool
+    # Hidden by a person, with their reason (the outside findings' hide route).
+    hidden_reason: str | None = None
+    hidden_by: str | None = None
 
 
 class FailedTry(BaseModel):

@@ -1,17 +1,25 @@
 /** The Hazard and crime grades topic. */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { MeterBar } from "@/components/ui/chart";
 import { Marked, Notice, Tag, Working } from "@/components/ui/marks";
 import { Failed, Loading, Unknown } from "@/components/ui/states";
-import { api, type GradeCard, type GradeRule, type Grades, type PremisesGrades } from "@/lib/api";
+import {
+  api,
+  type GradeCard,
+  type GradeRule,
+  type Grades,
+  type HazardFinding,
+  type PremisesGrades,
+} from "@/lib/api";
 import { formatDateTime, label, plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
+import { ReasonForm } from "../risk/pieces";
 import { numeric, type PanelProps } from "../shared";
 import { GRADE_LEVELS, GRADE_WORD, SUBJECT_WORD, gradesQuery, shortSum, sumText } from "./common";
 
@@ -72,7 +80,7 @@ const SOURCES = "Public sources: FEMA National Risk Index, by census tract";
 
 /** Each premises as the public sources found it: the matched address, the hazards the
  * Index gave no grade, and the flood zone, elevation and seismic values beside them. */
-function PublicPremises({ grades }: { grades: Grades }) {
+function PublicPremises({ grades, submissionId, canHide }: { grades: Grades; submissionId: string; canHide: boolean }) {
   return (
     <Card>
       <CardHeader>
@@ -81,7 +89,7 @@ function PublicPremises({ grades }: { grades: Grades }) {
       <CardContent>
         <ul className="space-y-3" aria-label="Premises as the public sources found them">
           {grades.by_premises.map((p) => (
-            <PublicPremisesRow key={p.location_id} premises={p} />
+            <PublicPremisesRow key={p.location_id} premises={p} submissionId={submissionId} canHide={canHide} />
           ))}
         </ul>
       </CardContent>
@@ -89,7 +97,15 @@ function PublicPremises({ grades }: { grades: Grades }) {
   );
 }
 
-function PublicPremisesRow({ premises: p }: { premises: PremisesGrades }) {
+function PublicPremisesRow({
+  premises: p,
+  submissionId,
+  canHide,
+}: {
+  premises: PremisesGrades;
+  submissionId: string;
+  canHide: boolean;
+}) {
   const unknown = Object.entries(p.unknown);
   return (
     <li className="space-y-1">
@@ -113,21 +129,70 @@ function PublicPremisesRow({ premises: p }: { premises: PremisesGrades }) {
         </p>
       )}
       {p.findings.length > 0 && (
-        <ul className="text-xs" aria-label={`Premises ${p.number}: findings`}>
+        <ul className="space-y-1 text-xs" aria-label={`Premises ${p.number}: findings`}>
           {p.findings.map((f) => (
-            <li key={f.id} className={cn(f.hidden && "text-muted-foreground")}>
-              {f.hidden && <Tag className="mr-1.5">Hidden</Tag>}
-              {f.summary}
-              {f.source && <span className="text-faint"> · {f.source}</span>}
-            </li>
+            <HazardFindingRow key={f.id} finding={f} submissionId={submissionId} canHide={canHide} />
           ))}
         </ul>
       )}
       {p.findings_failed.length > 0 && (
         <Notice kind="failed">
-          No answer from {p.findings_failed.join(" or ")}: {p.findings_failed.length === 1 ? "that finding is" : "those findings are"} left
-          out.
+          No answer from {p.findings_failed.join(" or ")}:{" "}
+          {p.findings_failed.length === 1 ? "that finding is" : "those findings are"} left out.
         </Notice>
+      )}
+    </li>
+  );
+}
+
+/** One flood zone, elevation or seismic finding. A person may hide it, with a reason, so the
+ * playbook reading leaves it out; it stays stored and can be shown again. */
+function HazardFindingRow({
+  finding: f,
+  submissionId,
+  canHide,
+}: {
+  finding: HazardFinding;
+  submissionId: string;
+  canHide: boolean;
+}) {
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const hide = useMutation({
+    mutationFn: (reason: string) => api.hideFinding(submissionId, f.id, !f.hidden, reason),
+    onSuccess: () => {
+      setOpen(false);
+      void queryClient.invalidateQueries({ queryKey: ["property", submissionId, "grades"] });
+      void queryClient.invalidateQueries({ queryKey: ["submission", submissionId] });
+      void queryClient.invalidateQueries({ queryKey: ["activity", submissionId] });
+    },
+  });
+  return (
+    <li className={cn("space-y-1", f.hidden && "text-muted-foreground")}>
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        {f.hidden && <Tag>Hidden</Tag>}
+        <span>{f.summary}</span>
+        {f.source && <span className="text-faint">· {f.source}</span>}
+        {canHide && !open && (
+          <Button variant="ghost" size="sm" className="h-auto px-1 text-xs" onClick={() => setOpen(true)}>
+            {f.hidden ? "Show again" : "Hide"}
+          </Button>
+        )}
+      </div>
+      {f.hidden && (
+        <p>
+          Hidden{f.hidden_by ? ` by ${f.hidden_by}` : ""}: {f.hidden_reason}
+        </p>
+      )}
+      {hide.error && <Notice kind="failed">{hide.error.message}</Notice>}
+      {open && (
+        <ReasonForm
+          label={f.hidden ? "Why show it again" : "Why hide this finding"}
+          confirm={f.hidden ? "Show" : "Hide"}
+          pending={hide.isPending}
+          onSubmit={(reason) => hide.mutate(reason)}
+          onCancel={() => setOpen(false)}
+        />
       )}
     </li>
   );
@@ -363,7 +428,7 @@ export function GradesPanel({ submission: s, can }: PanelProps) {
           </section>
         </>
       )}
-      {g.public && <PublicPremises grades={g} />}
+      {g.public && <PublicPremises grades={g} submissionId={s.id} canHide={can("hide_finding")} />}
     </div>
   );
 }

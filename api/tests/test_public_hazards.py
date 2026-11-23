@@ -930,3 +930,53 @@ def test_premises_changed_while_they_were_asked_store_a_failed_try(
     assert result.status == OutsideStatus.FAILED and _grades_of(landmarks, result) == {}
     topic = grades.grades(landmarks.db, landmarks.submission)
     assert not topic.working and topic.last_failed is not None
+
+
+# -- the findings in the playbook reading, and hiding one (the owner, 23 November 2026) -----
+
+
+def test_the_playbook_reading_takes_only_the_last_answers_hazard_findings(
+    landmarks: Book, person: Person, live: None
+) -> None:
+    from app.guide import spotting
+
+    user = person(RoleKey.UNDERWRITER)
+    first = _fetch(landmarks, user, Replay())
+    second = _fetch(landmarks, user, Replay())
+    hazard = [
+        f
+        for f in spotting.findings(landmarks.db, landmarks.submission)
+        if f.kind in public_hazards.FINDING_KINDS
+    ]
+    # Two premises found, three findings each: the second fetch's only, never both.
+    assert len(hazard) == 6 and {f.result_id for f in hazard} == {second.id}
+    assert first.id != second.id
+    # A failed try changes nothing: the last answer that returned is still read.
+    _fetch(landmarks, user, Replay(fail=("index",)))
+    assert {
+        f.result_id
+        for f in spotting.findings(landmarks.db, landmarks.submission)
+        if f.kind in public_hazards.FINDING_KINDS
+    } == {second.id}
+
+
+def test_a_hazard_finding_hidden_with_a_reason_is_shown_hidden_and_left_out_of_the_reading(
+    landmarks: Book, client: TestClient, sign_in: SignIn, person: Person, live: None
+) -> None:
+    from app.guide import spotting
+
+    _fetch(landmarks, person(RoleKey.UNDERWRITER), Replay())
+    one = grades.grades(landmarks.db, landmarks.submission).by_premises[0]
+    flood = next(f for f in one.findings if f.kind == "flood_zone")
+    sid = landmarks.submission.id
+    hidden = client.post(
+        f"/api/submissions/{sid}/outside/findings/{flood.id}/hide",
+        headers=sign_in("priya"),
+        json={"hidden": True, "reason": "The point fell on the street, not the building"},
+    )
+    assert hidden.status_code == 200, hidden.text
+    shown = grades.grades(landmarks.db, landmarks.submission).by_premises[0]
+    again = next(f for f in shown.findings if f.id == flood.id)
+    assert again.hidden and again.hidden_reason == "The point fell on the street, not the building"
+    assert again.hidden_by == "Priya Venkataraman"
+    assert flood.id not in {f.id for f in spotting.findings(landmarks.db, landmarks.submission)}
