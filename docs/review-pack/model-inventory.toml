@@ -64,7 +64,7 @@ note = "Chosen by `MODEL_ROUTE=foundry-claude`, off by default; never a fallback
 name = "Microsoft Foundry, a GPT model"
 status = "built"
 client = "FoundryGptClient"
-note = "Chosen by `MODEL_ROUTE=foundry-gpt` with the deployment in `MODEL_NAME` (gpt-5-mini on the owner's resource), off by default; never a fallback for another route. Measured on synthetic documents on 23 November 2026 (`evals/out/foundry-gpt`). A review link gets it only when named in `REVIEW_FOUNDRY_LINKS` (`infra/azure/deploy-review.sh`), with the Foundry key from Key Vault and no Anthropic key."
+note = "Chosen by `MODEL_ROUTE=foundry-gpt` with the deployment in `MODEL_NAME` (gpt-5-mini on the owner's resource), off by default; never a fallback for another route. Measured on synthetic documents on 23 November 2026; its recordings replay with the route set (`make eval`, a report of its own). A review link gets it only when named in `REVIEW_FOUNDRY_LINKS` (`infra/azure/deploy-review.sh`), with the Foundry key from Key Vault and no Anthropic key."
 
 # -- the tasks, in the order a submission meets them ----------------------------------------
 
