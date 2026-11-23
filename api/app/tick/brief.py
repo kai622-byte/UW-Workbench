@@ -300,12 +300,40 @@ def say_once(
     return len(new)
 
 
+# What one file adds to its underwriter's row of the team's files (F4); `to_copy`
+# counts follow-ups, not files.
+FILE_COUNTS = (
+    "open",
+    "needs_them",
+    "on_the_broker",
+    "nothing_moved",
+    "past_a_date",
+    "effective_soon",
+    "unanswered",
+)
+
+
+def file_counts(entry: dict[str, Any]) -> dict[str, int]:
+    """What one row of the standing picture adds to the team's counts."""
+    kinds = {m["kind"] for m in entry["marks"]}
+    return {
+        "open": 1,
+        "needs_them": int(entry["group"] == "needs_you"),
+        "on_the_broker": int(bool(entry["wait"]) and entry["wait"]["party"] == "broker"),
+        "nothing_moved": int("nothing_moved" in kinds),
+        "past_a_date": int("past_due" in kinds),
+        "effective_soon": int("effective_soon" in kinds),
+        "unanswered": int("follow_ups_unanswered" in kinds),
+    }
+
+
 def forget_submissions(
     db: Session, organisation_id: uuid.UUID, submission_ids: Collection[uuid.UUID]
 ) -> int:
     """A deleted email took these submissions (`app.followups.forgetting`): every brief
-    loses the items and the standing picture's rows that name them, and the team's list
-    of unassigned files loses them. Returns how many briefs changed."""
+    loses the items and the standing picture's rows that name them, and the team's files
+    of the same days lose what those rows counted and the unassigned ones. Returns how
+    many briefs changed."""
     gone = {str(i) for i in submission_ids}
     if not gone:
         return 0
@@ -318,14 +346,19 @@ def forget_submissions(
             for sid in gone
         )
     )
-    changed = 0
-    for brief in db.scalars(
-        select(Brief).where(Brief.organisation_id == organisation_id, mentions)
-    ):
+    named = list(
+        db.scalars(select(Brief).where(Brief.organisation_id == organisation_id, mentions))
+    )
+    # The rows taken out, by day and underwriter, to take off that day's team counts.
+    taken: dict[tuple[date, str], list[dict[str, Any]]] = {}
+    for brief in named:
         brief.items = [i for i in brief.items or [] if i.get("submission_id") not in gone]
         standing = dict(brief.standing or {})
         if "files" in standing:
             files = [f for f in standing["files"] if f["submission_id"] not in gone]
+            for f in standing["files"]:
+                if f["submission_id"] in gone:
+                    taken.setdefault((brief.for_date, str(brief.user_id)), []).append(f)
             standing["files"] = files
             standing["counts"] = {
                 group: sum(1 for f in files if f["group"] == group)
@@ -334,17 +367,41 @@ def forget_submissions(
             standing["unknown"] = {
                 "effective_date": sum(1 for f in files if "effective_date" in f["unknown"])
             }
-        team = standing.get("team")
-        if team:
-            listed = [u for u in team["unassigned"] if u["submission_id"] not in gone]
-            team = {
-                **team,
-                "unassigned": listed,
-                "unassigned_count": team["unassigned_count"]
-                - (len(team["unassigned"]) - len(listed)),
-            }
-            standing["team"] = team
         brief.standing = standing
-        changed += 1
+    days = {day for day, _ in taken} | {b.for_date for b in named}
+    teams = (
+        db.scalars(
+            select(Brief).where(
+                Brief.organisation_id == organisation_id,
+                Brief.for_date.in_(days),
+                Brief.standing.has_key("team"),
+            )
+        ).all()
+        if days
+        else []
+    )
+    changed = {b.id for b in named}
+    for brief in teams:
+        team = dict(brief.standing["team"])
+        rows = []
+        for row in team["underwriters"]:
+            row = dict(row)
+            for entry in taken.get((brief.for_date, row["user_id"]), []):
+                for key, value in file_counts(entry).items():
+                    row[key] -= value
+            if row["open"] > 0:
+                rows.append(row)
+        ids = [i for i in team.get("unassigned_ids", []) if i not in gone]
+        listed = [u for u in team["unassigned"] if u["submission_id"] not in gone]
+        team.update(
+            underwriters=rows,
+            unassigned=listed,
+            unassigned_ids=ids,
+            unassigned_count=len(ids)
+            if "unassigned_ids" in team
+            else team["unassigned_count"] - (len(team["unassigned"]) - len(listed)),
+        )
+        brief.standing = {**brief.standing, "team": team}
+        changed.add(brief.id)
     db.flush()
-    return changed
+    return len(changed)

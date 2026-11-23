@@ -124,7 +124,7 @@ test("follow-ups to one contact, copied twice, then none: the owner's path", asy
   const needs = priya.getByRole("group", { name: "Needs you" });
   await expect(needs.getByText(/nothing has moved for \d+ working days/).first()).toBeVisible();
   // The file's Drafts panel says when the last follow-up to its contact was copied.
-  await priya.goto(`${files[0].href}?topic=drafts`);
+  await priya.goto(`${files[0]?.href ?? ""}?topic=drafts`);
   await expect(priya.getByText(/^A follow-up to .+ was last copied /)).toBeVisible();
 
   // A week on: the second follow-up, copied too.

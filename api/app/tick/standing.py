@@ -363,23 +363,13 @@ def team(
     )
     rows: list[dict[str, Any]] = []
     for user_id, entries in by_user.items():
-        kinds = [{m["kind"] for m in e["marks"]} for e in entries]
-        rows.append(
-            {
-                "user_id": str(user_id),
-                "name": names.get(user_id, "unknown"),
-                "open": len(entries),
-                "needs_them": sum(1 for e in entries if e["group"] == "needs_you"),
-                "on_the_broker": sum(
-                    1 for e in entries if e["wait"] and e["wait"]["party"] == WaitingParty.BROKER
-                ),
-                "nothing_moved": sum(1 for k in kinds if "nothing_moved" in k),
-                "past_a_date": sum(1 for k in kinds if "past_due" in k),
-                "effective_soon": sum(1 for k in kinds if "effective_soon" in k),
-                "to_copy": ready_counts.get(user_id, 0),
-                "unanswered": sum(1 for k in kinds if "follow_ups_unanswered" in k),
-            }
-        )
+        row: dict[str, Any] = {"user_id": str(user_id), "name": names.get(user_id, "unknown")}
+        row.update(dict.fromkeys(briefs.FILE_COUNTS, 0))
+        for entry in entries:
+            for key, value in briefs.file_counts(entry).items():
+                row[key] += value
+        row["to_copy"] = ready_counts.get(user_id, 0)
+        rows.append(row)
     rows.sort(key=lambda r: str(r["name"]))
     unassigned = db.scalars(
         select(Submission)
@@ -401,6 +391,8 @@ def team(
             for s in unassigned[:MOST_UNASSIGNED]
         ],
         "unassigned_count": len(unassigned),
+        # Every one by id, so a deleted email's file can be taken off the count.
+        "unassigned_ids": [str(s.id) for s in unassigned],
     }
 
 

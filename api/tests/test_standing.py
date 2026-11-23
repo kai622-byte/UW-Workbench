@@ -5,31 +5,179 @@ each new thing once."""
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 import pytest
 from app import activity, events, tick, waiting
-from app.enums import ActorType, RoleKey, Stage, WaitingParty
-from app.followups import records
-from app.models import Brief, Submission, User
+from app.enums import ActorType, DraftTemplate, RoleKey, Stage, WaitingParty
+from app.followups import contact as contacts
+from app.followups import numbers, records
+from app.followups.job import follow_up_job
+from app.models import (
+    AskItem,
+    Brief,
+    Broker,
+    BrokerOffice,
+    FollowUp,
+    Insured,
+    Organisation,
+    Producer,
+    Submission,
+    TickSettings,
+    User,
+)
+from app.risk import ask, drafts
 from app.tick import brief as briefs
 from app.tick import standing
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from tests.test_followups import (
-    Place,
-    asked,
-    at_noon,
-    copy_on,
-    file_at,
-    organisation_of,
-    place,
-    ready,
-    run,
-    settings_of,
-    underwriters,
-)
+
+# -- building files (as test_followups.py builds them; tests share no module) ----
+
+
+@dataclass
+class Place:
+    """A broker of its own, with one office and one producer, so no seeded file shares it."""
+
+    broker: Broker
+    office: BrokerOffice
+    producer: Producer
+
+
+def organisation_of(db: Session) -> Organisation:
+    return db.scalars(select(Organisation)).one()
+
+
+def place(db: Session) -> Place:
+    org = organisation_of(db)
+    tag = uuid.uuid4().hex[:6]
+    broker = Broker(
+        organisation_id=org.id,
+        name=f"Follow-up Brokers {tag}",
+        appointed=True,
+        street="1 Test Street",
+        city="Austin",
+        state="TX",
+        postal_code="78701",
+    )
+    db.add(broker)
+    db.flush()
+    office = BrokerOffice(organisation_id=org.id, broker_id=broker.id, name="Austin", city="Austin")
+    db.add(office)
+    db.flush()
+    producer = Producer(
+        organisation_id=org.id,
+        broker_id=broker.id,
+        name=f"Dana Reyes {tag}",
+        email=f"dana.{tag}@followup.example",
+        office_id=office.id,
+    )
+    db.add(producer)
+    db.flush()
+    return Place(broker, office, producer)
+
+
+def file_at(
+    db: Session,
+    where: Place,
+    underwriter: User | None,
+    *,
+    level: str = "producer",
+    stage: Stage = Stage.IN_REVIEW,
+    effective: date | None = date(2027, 3, 1),
+) -> Submission:
+    """An open file at the place's producer (or office, or broker alone), assigned to
+    `underwriter`, with general liability and no governing state: something is missing."""
+    org = organisation_of(db)
+    insured = Insured(
+        organisation_id=org.id,
+        legal_name=f"Follow-up test {uuid.uuid4().hex[:6]} LLC",
+        sic_code="1711",
+        state="TX",
+    )
+    db.add(insured)
+    db.flush()
+    s = Submission(
+        organisation_id=org.id,
+        reference=f"T-{uuid.uuid4().hex[:8]}",
+        insured_id=insured.id,
+        broker_id=where.broker.id,
+        producer_id=where.producer.id if level == "producer" else None,
+        office_id=where.office.id if level in ("producer", "office") else None,
+        lines=["general_liability"],
+        effective_date=effective,
+        stage=stage,
+        received_at=datetime(2026, 11, 1, tzinfo=UTC),
+        requested_coverage={},
+        assigned_underwriter_id=underwriter.id if underwriter else None,
+    )
+    db.add(s)
+    db.flush()
+    db.refresh(s)
+    return s
+
+
+def asked(db: Session, s: Submission, user: User, on: date) -> list[AskItem]:
+    """A missing-information draft on the file, its items asked on `on`."""
+    drafts.write(db, s, DraftTemplate.MISSING_INFORMATION, user)
+    items = ask.open_items(db, s)
+    assert items, "the file should have something missing"
+    for item in items:
+        item.asked_on = on
+    db.flush()
+    return items
+
+
+def underwriters(db: Session) -> list[User]:
+    return sorted(
+        (u for u in db.scalars(select(User)) if RoleKey.UNDERWRITER in u.role_keys),
+        key=lambda u: u.name,
+    )
+
+
+def settings_of(db: Session) -> TickSettings:
+    org = organisation_of(db)
+    found = db.scalar(select(TickSettings).where(TickSettings.organisation_id == org.id))
+    if found is None:
+        found = TickSettings(organisation_id=org.id, **numbers.DEFAULTS)
+        db.add(found)
+        db.flush()
+    return found
+
+
+def ready(db: Session, user: User, where: Place, level: str = "producer") -> list[FollowUp]:
+    contact = contacts.Contact(
+        where.broker.id,
+        office_id=where.office.id if level == "office" else None,
+        producer_id=where.producer.id if level == "producer" else None,
+    )
+    return list(
+        db.scalars(
+            select(FollowUp).where(
+                FollowUp.user_id == user.id,
+                FollowUp.copied_at.is_(None),
+                FollowUp.removed_at.is_(None),
+                contacts.follow_ups_at(contact),
+            )
+        )
+    )
+
+
+def run(db: Session, day: date) -> dict[str, int]:
+    return follow_up_job(db, organisation_of(db), day)
+
+
+def at_noon(day: date) -> datetime:
+    return datetime.combine(day, time(12), tzinfo=UTC)
+
+
+def copy_on(db: Session, follow_up: FollowUp, user: User, day: date) -> None:
+    """Mark copied on `day`, as copying does but at a chosen day."""
+    records.mark_copied(db, follow_up, user.id, at_noon(day))
+
 
 MONDAY = date(2026, 11, 30)
 FRIDAY = date(2026, 11, 27)
@@ -55,8 +203,11 @@ def stand(db: Session, user: User, day: date) -> Brief:
 
 
 def row(brief: Brief, s: Submission) -> dict[str, Any]:
-    (found,) = [f for f in brief.standing["files"] if f["submission_id"] == str(s.id)]
-    return found
+    found: list[dict[str, Any]] = [
+        f for f in brief.standing["files"] if f["submission_id"] == str(s.id)
+    ]
+    (entry,) = found
+    return entry
 
 
 def kinds(entry: dict[str, Any]) -> set[str]:
@@ -80,7 +231,9 @@ def moved(db: Session, s: Submission, user: User, day: date) -> None:
     db.flush()
 
 
-def items_of(brief: Brief, s: Submission | None = None, kind: str | None = None) -> list[dict]:
+def items_of(
+    brief: Brief, s: Submission | None = None, kind: str | None = None
+) -> list[dict[str, Any]]:
     return [
         i
         for i in brief.items

@@ -8,6 +8,7 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
+from typing import Any
 
 import pytest
 from app import clock, waiting
@@ -18,6 +19,7 @@ from app.followups.job import follow_up_job, prepare
 from app.models import (
     ActivityEvent,
     AskItem,
+    Brief,
     Broker,
     BrokerOffice,
     Draft,
@@ -33,7 +35,7 @@ from app.models import (
 )
 from app.risk import ask, drafts
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, inspect, select, text
+from sqlalchemy import Engine, select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
@@ -480,7 +482,8 @@ def test_copying_logs_draft_copied_on_every_file_and_nothing_is_sent(
         assert event.actor_user_id == uw.id
     # No sent time anywhere: the workbench only knows a text was copied.
     for model in (FollowUp, FollowUpFile, Draft):
-        assert not [c.key for c in inspect(model).columns if "sent" in c.key]
+        columns = model.__table__.columns
+        assert not [c.key for c in columns if "sent" in c.key]
     # Copying again changes nothing and logs nothing more.
     copying.copy(db, uw, made.id)
     assert (
@@ -740,9 +743,19 @@ def test_deleting_the_email_takes_its_file_out_of_follow_ups_and_briefs(
     copy_on(db, copied, priya, day)
     uncopied = records.write(db, org.id, priya.id, contact, both, f"text naming {s.reference}")
     brief = briefs.write_brief(db, org, priya, day)
+    manager = next(u for u in db.scalars(select(User)) if u.name.startswith("Constance"))
+    managers = briefs.write_brief(db, org, manager, day)
     standing.standing_job(db, org, day)
     db.refresh(brief)
+    db.refresh(managers)
     assert s.reference in str(brief.standing)
+
+    def priyas_row() -> dict[str, int]:
+        rows = managers.standing["team"]["underwriters"]
+        return next(r for r in rows if r["user_id"] == str(priya.id))
+
+    before = priyas_row()
+    gone = briefs.file_counts(row_of(brief, s))
     name = s.insured.legal_name
 
     deleted = client.post(
@@ -762,3 +775,17 @@ def test_deleting_the_email_takes_its_file_out_of_follow_ups_and_briefs(
     assert s.reference not in str(brief.standing) and name not in str(brief.standing)
     assert s.reference not in str(brief.items)
     assert str(other.id) in {f["submission_id"] for f in brief.standing["files"]}
+    # The manager's team counts of that day no longer count it.
+    db.refresh(managers)
+    after = priyas_row()
+    for key, value in gone.items():
+        assert after[key] == before[key] - value, key
+    assert after["open"] == before["open"] - 1
+
+
+def row_of(brief: Brief, s: Submission) -> dict[str, Any]:
+    found: list[dict[str, Any]] = [
+        f for f in brief.standing["files"] if f["submission_id"] == str(s.id)
+    ]
+    (entry,) = found
+    return entry
