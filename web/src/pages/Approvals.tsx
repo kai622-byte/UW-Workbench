@@ -115,6 +115,11 @@ function Waiting({ version }: { version: VersionDetail }) {
             Open
           </Link>
         )}
+        {version.kind === "skill_files" && (
+          <Link to={`/cuo/skills?version=${version.id}`} className="link ml-auto">
+            Open
+          </Link>
+        )}
         {version.kind === "bind_model" && (
           <Link to="/cuo/likelihood" className="link ml-auto">
             Open

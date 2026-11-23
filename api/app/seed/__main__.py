@@ -11,6 +11,7 @@ from uw_synth import generate
 
 from app.db import get_sessionmaker
 from app.seed import _alembic_config, is_seeded, seed
+from app.seed.agent import add_if_missing as add_skill_files_if_missing
 from app.seed.organisation import add_missing_people
 
 
@@ -41,6 +42,10 @@ def main() -> None:
         if is_seeded(db):
             added = add_missing_people(db)
             db.commit()
+            skilled = add_skill_files_if_missing(db)  # m5l-agent
+            db.commit()
+            if skilled:
+                print(f"Loaded and approved the agents' skill files for {', '.join(skilled)}.")
             if added:
                 print(f"Added the people a later step brought: {', '.join(added)}.")
             print("Database already has data; not seeding. Use --reset to start again.")

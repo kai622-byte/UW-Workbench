@@ -25,6 +25,7 @@ export * from "./property";
 export * from "./unattended";
 export * from "./suggestions";
 export * from "./followups";
+export * from "./agent";
 
 import { accountApi } from "./account";
 import { submissionApi } from "./submission";
@@ -45,6 +46,7 @@ import { propertyApi } from "./property";
 import { unattendedApi } from "./unattended";
 import { suggestionsApi } from "./suggestions";
 import { followupsApi } from "./followups";
+import { agentApi } from "./agent";
 
 export const api = {
   ...accountApi,
@@ -66,4 +68,5 @@ export const api = {
   ...unattendedApi,
   ...suggestionsApi,
   ...followupsApi,
+  ...agentApi,
 };

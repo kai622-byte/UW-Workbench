@@ -28,6 +28,7 @@ import { ProfitabilityPanel } from "./profitability";
 import { ReplayPanel } from "./replay";
 import { RulesPanel } from "./rules";
 import { ScoreSettingsPanel } from "./score";
+import { SkillFilesPanel } from "./skills";
 import { TargetsPanel } from "./targets";
 import { TickSettingsPanel } from "./tick";
 
@@ -43,6 +44,7 @@ const CUO_PANELS: CuoPanel[] = [
   { key: "rules", label: "Appetite rules", render: () => <RulesPanel /> },
   { key: "guide", label: "Appetite guide", render: () => <GuidePanel /> },
   { key: "playbook", label: "Playbook", render: () => <PlaybookPanel /> },
+  { key: "skills", label: "Skill files", render: () => <SkillFilesPanel /> }, // m5l-agent
   { key: "fields", label: "Added fields", render: () => <AddedFieldsPanel /> },
   { key: "score", label: "Score settings", render: () => <ScoreSettingsPanel /> },
   { key: "profitability", label: "Profitability table", render: () => <ProfitabilityPanel /> },
