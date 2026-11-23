@@ -113,10 +113,6 @@ class AgentSettings(Base, IdMixin, TenantMixin, TimestampMixin):
     __tablename__ = "agent_settings"
     __table_args__ = (
         UniqueConstraint("organisation_id"),
-        CheckConstraint(
-            "status IN ('working', 'failed') OR definition_id IS NOT NULL",
-            name="defined_when_ran",
-        ),
         CheckConstraint("run_cap > 0", name="run_cap_positive"),
     )
 
@@ -145,6 +141,11 @@ class AgentRun(Base, IdMixin, TenantMixin, TimestampMixin):
         CheckConstraint("status <> 'failed' OR failure IS NOT NULL", name="failure_said"),
         CheckConstraint("run_cap > 0", name="run_cap_positive"),
         CheckConstraint("list_cost IS NULL OR list_cost >= 0", name="list_cost_not_negative"),
+        # A run that ended other than failed names the definition it ran under (point 11).
+        CheckConstraint(
+            "status IN ('working', 'failed') OR definition_id IS NOT NULL",
+            name="defined_when_ran",
+        ),
         # The target of a finding's composite key: a finding is on its run's submission.
         UniqueConstraint("id", "submission_id"),
     )
