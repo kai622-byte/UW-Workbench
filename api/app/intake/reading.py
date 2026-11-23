@@ -18,7 +18,7 @@ from app.extraction import fields
 from app.extraction.interface import StoredDocument
 from app.intake.checks import CheckedValue, Finding
 
-EMAIL_PROMPT_VERSION = "email-read-3"  # five lines of business
+EMAIL_PROMPT_VERSION = "email-read-4"  # the instructions name all five lines, as the schema does
 CLASSIFY_PROMPT_VERSION = "document-classify-2"  # schedules and the broker of record letter
 JUDGE_PROMPT_VERSION = "judge-critical-1"
 
@@ -76,7 +76,8 @@ Then list the submissions the email concerns, one entry per insured. One email c
 several separate submissions; give each its own entry. For each entry:
 
 - insured_name: the insured's legal name as the email or its attachments give it.
-- lines: the lines of business asked for, from: property, general_liability.
+- lines: the lines of business asked for, from: general_liability, commercial_auto, \
+workers_compensation, excess, property.
 - effective_date: the requested effective date as YYYY-MM-DD, or "" if not stated.
 - attachments: the file names, exactly as listed, that belong to this insured.
 - existing_reference: for a follow-up, the reference of the open submission it belongs to, \
