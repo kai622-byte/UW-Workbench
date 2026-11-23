@@ -28,7 +28,7 @@ TITLES = {
 
 NEVER_CALLED = "The agent did not do this step"
 ENDED_FIRST = "The run ended first"
-REFUSED = "A tool was refused: not available to the person who started this run"
+REFUSED = "A tool was refused"
 
 
 def steps(
@@ -48,18 +48,20 @@ def steps(
             out[str(number)] = {"title": TITLES[number], "state": "not_available"}
             continue
         mine = [c for c in worked if c.step == number]
-        refused = any(c.refused for c in mine)
+        refusals = [c.refused for c in mine if c.refused]
+        refused = bool(refusals)
+        why_refused = f"{REFUSED}: {refusals[0]}" if refusals else None
         if working:
             if not mine:
                 state, reason = "not_started", None
             elif number == at:
                 state, reason = "working", None
             else:
-                state, reason = ("not_done", REFUSED) if refused else ("done", None)
+                state, reason = ("not_done", why_refused) if refused else ("done", None)
         elif not mine:
             state, reason = "not_done", NEVER_CALLED if finished else ENDED_FIRST
         elif refused:
-            state, reason = "not_done", REFUSED
+            state, reason = "not_done", why_refused
         elif not finished and number == at and number != 1:
             # The run ended while at this step. Step 1 has one tool: answered, it is done.
             state, reason = "not_done", ENDED_FIRST

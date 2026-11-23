@@ -30,7 +30,7 @@ import {
   type AgentView,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatDateTime, formatMoney, label, plural } from "@/lib/format";
+import { formatDateTime, label, plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { ReasonForm } from "./risk/pieces";
@@ -341,13 +341,16 @@ function Findings({
 
 // -- a run ---------------------------------------------------------------------------------------
 
+/** A run's cost or cap at list prices: dollars and cents, since a run costs cents. */
+const dollars = (value: string) => "$" + Number(value).toFixed(2);
+
 function RunMeta({ run }: { run: AgentRun }) {
   const d = run.definition;
   return (
     <p className="text-xs text-muted-foreground">
       Started by {run.requested_by?.name ?? "unknown"} {formatDateTime(run.requested_at)}
       {run.seconds !== null ? ` · took ${plural(run.seconds, "second")}` : ""} · cost{" "}
-      {run.list_cost === null ? <Unknown /> : formatMoney(run.list_cost)} of a {formatMoney(run.run_cap)} cap · skill files
+      {run.list_cost === null ? <Unknown /> : dollars(run.list_cost)} of a {dollars(run.run_cap)} cap · skill files
       version {run.skill_files_version ?? <Unknown />}
       {d ? ` · ${d.version}, ${d.model} at ${d.effort} effort, web ${d.web ? "on" : "off"}` : ""}
     </p>
@@ -465,7 +468,7 @@ export function AgentPanel({ submission: s, can }: PanelProps) {
   const canGiveFeedback = user?.permissions.includes("feedback:give") ?? false;
   const refused = refusedHere(s, ["run_agent"]);
   return (
-    <section className="space-y-4" aria-label="Underwriter agent">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
         {canRun && (
           <Button onClick={() => run.mutate(undefined)} disabled={run.isPending || working(data)}>
@@ -486,7 +489,7 @@ export function AgentPanel({ submission: s, can }: PanelProps) {
           {label(n.agent)} agent not started: {n.reason}
         </Notice>
       ))}
-      <div className="columns-[340px] gap-4 [&>*]:mb-4 [&>*]:break-inside-avoid">
+      <div className="columns-[560px] gap-4 [&>*]:mb-4 [&>*]:break-inside-avoid">
         {data.agents.map((section) => (
           <SectionCard
             key={section.agent}
@@ -501,7 +504,7 @@ export function AgentPanel({ submission: s, can }: PanelProps) {
           />
         ))}
       </div>
-    </section>
+    </div>
   );
 }
 

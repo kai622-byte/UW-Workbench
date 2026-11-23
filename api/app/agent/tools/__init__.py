@@ -18,6 +18,9 @@ from app.agent.tools.base import NOT_AVAILABLE, Refused, Tool, ToolContext
 
 log = logging.getLogger(__name__)
 
+# The tools whose refusal means their step's work did not happen.
+DECISIVE = ("start_playbook_reading",)
+
 REGISTRY: dict[str, Tool] = {
     tool.name: tool for tool in (*skills.TOOLS, *reading.TOOLS, *recording.TOOLS, *playbook.TOOLS)
 }
@@ -44,7 +47,15 @@ def call(ctx: ToolContext, name: str, args: dict[str, Any]) -> Answer:
     try:
         answer = tool.handler(ctx, args if isinstance(args, dict) else {})
     except Refused as exc:
-        ctx.ledger.called(name, tool.step, NOT_AVAILABLE if exc.not_available else None)
+        # A refusal for want of a permission leaves its step not done; so does a refused
+        # playbook reading, which is the whole of step 4's work. A reading tool asked for
+        # a page that is not there is the agent's slip, not the step's failure.
+        refused = None
+        if exc.not_available:
+            refused = NOT_AVAILABLE
+        elif tool.name in DECISIVE:
+            refused = exc.words
+        ctx.ledger.called(name, tool.step, refused)
         return Answer(exc.words, is_error=True)
     ctx.ledger.called(name, tool.step)
     return Answer(answer)

@@ -80,7 +80,13 @@ def test_a_whole_run_on_the_recording(
     client: TestClient,
     sign_in: Callable[[str], dict[str, str]],
     agent_replay: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from app import llm
+    from uw_evals.playbook import PlaybookAnswerKey
+
+    # The playbook reading's own model call is the workbench's: its stand-in answers it.
+    monkeypatch.setattr(llm, "get_client", lambda: PlaybookAnswerKey(None))
     skill_files(db)
     submission = replay_submission(db, lines=("commercial_auto",))
     runner = agent_replay("main.json")
@@ -650,4 +656,8 @@ def test_a_refused_tool_leaves_its_step_not_done() -> None:
 
     now = datetime.now(UTC)
     out = steps.steps([Call("get_standing", 1, "Not available", now)], working=False, finished=True)
-    assert out["1"] == {"title": steps.TITLES[1], "state": "not_done", "reason": steps.REFUSED}
+    assert out["1"] == {
+        "title": steps.TITLES[1],
+        "state": "not_done",
+        "reason": "A tool was refused: Not available",
+    }

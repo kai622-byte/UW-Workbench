@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-import { signIn } from "./helpers";
+import { signIn, topic } from "./helpers";
 
 /*
  * The underwriter agents (lane `m5l-agent`), on the test twin, which never has a model key.
@@ -16,6 +16,10 @@ import { signIn } from "./helpers";
  * opens it from Approvals and approves it. The cap on a run and the web switch are changed
  * and put back. Each run adds a version, so nothing here reads a list by its place: a
  * version is found by the number its upload answered with.
+ *
+ * Second pull request, the run, with no key: an underwriter opens a triaged submission;
+ * the "Underwriter agent" topic offers the run, and the press is refused in words, with
+ * nothing written. The submission is found through the API by its stage.
  */
 
 const SKILLS = fileURLToPath(new URL("../../synth/uw_synth/inputs/skills", import.meta.url));
@@ -188,4 +192,35 @@ test("the skill files: read, upload, a refusal, submit, approve; the agent's set
   const opened = page.getByRole("region", { name: `Skill files v${draft.number}` });
   await opened.getByRole("button", { name: "Approve" }).click();
   await expect(opened.getByText("Current", { exact: true })).toBeVisible();
+});
+
+async function triagedSubmission(page: import("@playwright/test").Page): Promise<string> {
+  return page.evaluate(async () => {
+    const token = localStorage.getItem("uw.session.token") ?? "";
+    const response = await fetch("/api/submissions?tab=to_work&underwriter=anyone&page_size=200", {
+      headers: { "X-Workbench-Session": token },
+    });
+    const body = (await response.json()) as { items: { id: string; stage: string }[] };
+    const found = body.items.find((s) => s.stage === "triaged");
+    if (!found) throw new Error("no triaged submission in the seeded book");
+    return found.id;
+  });
+}
+
+test("the agent's topic offers the run, and with no model it is refused in words", async ({ page }) => {
+  await signIn(page, "Priya Venkataraman");
+  const id = await triagedSubmission(page);
+  await page.goto(`/submissions/${id}`);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+
+  await topic(page, "Underwriter agent").click();
+  const panel = page.getByRole("region", { name: "Underwriter agent" });
+  await expect(panel.getByText("Not run yet.").first()).toBeVisible();
+
+  const run = panel.getByRole("button", { name: /^Run (the casualty agent|the property agent|both agents)$/ });
+  const answered = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/agent/runs"));
+  await run.click();
+  expect((await answered).status()).toBe(409);
+  await expect(panel.getByRole("alert")).toHaveText(/No model is configured|No version of the skill files is approved/);
+  await expect(panel.getByText("Not run yet.").first()).toBeVisible();
 });
