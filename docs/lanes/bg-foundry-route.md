@@ -101,6 +101,7 @@ A route that lacks something gets `NoModelClient`, whose message names the route
 - A link named there, also named in `REVIEW_MODEL_KEY_LINKS`, and not a test twin, gets `MODEL_ROUTE` (`REVIEW_FOUNDRY_ROUTE`), `MODEL_NAME` (`REVIEW_FOUNDRY_MODEL`), its route's address (`FOUNDRY_OPENAI_BASE_URL` or `FOUNDRY_ANTHROPIC_BASE_URL`, repository variables) and `FOUNDRY_API_KEY` from Key Vault through `kv_secret`, masked, as a secret of the app. It gets no Anthropic key: one route, one key.
 - Every build replaces the whole app definition, so all of it is in the spec the script writes, for the app and for the mailbox job alike.
 - A link asked to run on Foundry with a variable or the secret missing fails its build with the reason. It is never published on another route.
+- **A background lane's link has a name.** Today only `main` and a lane code (`m2a`) name a link, so a `bg-` branch has none. A branch `bg-<word>-...`, with or without Conductor's prefix, gives the link `bg<word>`: this lane's is `bgfoundry` (`uw-workbench-bgfoundry`). The rule is one pattern in `review-link.yml`, `deploy-review.sh` and `remove-review.sh`. As for a lane, the link is built only when the workflow is run by hand on the branch, never on a push, and deleting the branch removes it with its twin, database and documents.
 - `review-link.yml` passes the new variables through. Part 3 is checked by `shellcheck` and by reading, and then by the one link the owner asked for on 23 November 2026: the workflow run by hand on this branch, once, on the GPT route. No other link is started.
 
 **D12. Prompts.** One wording per task for every route. No prompt changes in this lane, so no prompt version changes. Whether GPT needs wording of its own is decided from the measured report, not guessed: if it does, that wording is a new prompt with its own version beside it, and D10 keeps its recordings apart.
@@ -136,6 +137,7 @@ Claude through Foundry has never answered this code. Its first live run must con
 | `api/tests/test_llm_routes.py` | Its tests |
 | `.env.example`, `compose.yaml` (the model lines) | The new settings, empty |
 | `infra/azure/deploy-review.sh`, `infra/azure/record-accuracy.sh` | D11, D10 |
+| `infra/azure/remove-review.sh` (the name pattern only) | D11 |
 | `docs/lanes/bg-foundry-route.md`, `evals/recordings/README.md` | This file; how recordings are kept per route |
 
 One-line additions to files it does not own, approved with this work order: `api/pyproject.toml` and `uv.lock` (D4); `api/app/schemas.py` (`model_route` on `Health` and `IntakeConfig`), `api/app/main.py`, `api/app/intake/shapes.py`, `web/src/lib/api/intake.ts`, `web/src/pages/Intake.tsx` and its test (D3); `api/tests/conftest.py` and `evals/tests/test_scoring.py` (D13); `evals/uw_evals/report.py`, `drafting.py`, `playbook.py` and `Makefile` (the route in each report's first line, the output folder); `.github/workflows/review-link.yml` (D11); `AGENTS.md`, `README.md`, `docs/plan.md`.
