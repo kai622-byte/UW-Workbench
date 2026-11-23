@@ -196,8 +196,10 @@ describe("the Underwriter agent topic", () => {
 });
 
 describe("the topic in the list", () => {
-  it("is greyed until a run exists, unless a run can be started", () => {
+  it("is greyed before triage, when no run can exist, and open after it", () => {
     expect(AGENT_TOPIC.hasData!(submission)).toBe(true);
-    expect(AGENT_TOPIC.hasData!({ ...submission, id: "s2", allowed_actions: [] } as SubmissionDetail)).toBe(false);
+    expect(AGENT_TOPIC.hasData!({ ...submission, id: "s2", stage: "cleared", allowed_actions: [] } as SubmissionDetail)).toBe(false);
+    // Past review a run is no longer offered, but its runs are still read.
+    expect(AGENT_TOPIC.hasData!({ ...submission, id: "s3", stage: "ready_for_rating", allowed_actions: [] } as SubmissionDetail)).toBe(true);
   });
 });

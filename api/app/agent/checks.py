@@ -217,7 +217,7 @@ def _from_reference(
     source: dict[str, Any] = {"kind": served.kind, "reference": ref, "label": served.label}
     if served.record_id is not None:
         source["record_id"] = str(served.record_id)
-    for key in ("synthetic", "source", "field", "subject_type"):
+    for key in ("synthetic", "source", "field", "subject_type", "earlier_submission_id"):
         if key in served.extra:
             source[key] = served.extra[key]
     held = served.value
@@ -232,7 +232,10 @@ def _from_reference(
             return Side(
                 label, None, source, Evidence.NOT_FOUND, f"The fact {ref} is no longer held"
             )
-        held = fact.value
+        # The value the run was given, never one it did not see. Changed since: said, and
+        # the finding is out of date from the start (A16).
+        if fact.value != held:
+            source["changed_since_read"] = True
         source["status"] = str(fact.status)
     if isinstance(held, dict):
         key = str(part or "").strip()

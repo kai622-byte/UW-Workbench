@@ -8,7 +8,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select, update
+from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
 from app import activity
@@ -64,6 +64,9 @@ def record(
         sides=[side.stored() for side in sides],
         statement=statement,
         evidence=checks.weakest([side.evidence for side in sides]),
+        stale_since=datetime.now(UTC)
+        if any(side.source.get("changed_since_read") for side in sides)
+        else None,
     )
     db.add(finding)
     db.flush()
@@ -123,6 +126,28 @@ def on_facts(db: Session, submission: Submission, changes: list[Any]) -> None:
         )
     }
     now = datetime.now(UTC)
+    fields = {f"{c.subject_type}.{c.field}" for c in changes if c.value_changed}
+    # A renewal comparison's value (an E side): the value now, on this submission, or the
+    # earlier one, when this is the earlier submission another finding compares with.
+    for finding in db.scalars(
+        select(AgentFinding).where(
+            AgentFinding.organisation_id == submission.organisation_id,
+            AgentFinding.is_current.is_(True),
+            AgentFinding.stale_since.is_(None),
+            or_(
+                AgentFinding.submission_id == submission.id,
+                AgentFinding.sides.contains(
+                    [{"source": {"earlier_submission_id": str(submission.id)}}]
+                ),
+            ),
+        )
+    ):
+        if any(
+            side.get("source", {}).get("kind") == "earlier"
+            and side["source"].get("field") in fields
+            for side in finding.sides
+        ):
+            finding.stale_since = now
     for finding in db.scalars(
         select(AgentFinding).where(
             AgentFinding.submission_id == submission.id,

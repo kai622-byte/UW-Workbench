@@ -88,10 +88,12 @@ def test_what_the_run_was_not_given_is_source_not_found(
 def test_a_facts_value_comes_from_the_fact(db: Session) -> None:
     fact = db.scalars(select(Fact).where(Fact.value.is_not(None)).limit(1)).one()
     ledger = Ledger()
-    ref = ledger.issue("fact", str(fact.id), "A fact", record_id=fact.id, value="stale copy")
+    # The value is the one the run was given, read by code, never the model's.
+    ref = ledger.issue("fact", str(fact.id), "A fact", record_id=fact.id, value=fact.value)
     found = check(db, ledger, reference=ref, value="what the model said")
     assert found.evidence == Evidence.VERIFIED
     assert found.value == fact.value
+    assert "changed_since_read" not in found.source
 
 
 def test_a_side_with_no_source_is_unevidenced_and_the_finding_is_the_weakest() -> None:

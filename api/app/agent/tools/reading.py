@@ -389,6 +389,7 @@ def get_earlier_submissions(ctx: ToolContext, args: dict[str, Any]) -> str:
                 f"{value.label} on {earlier_reference}",
                 value={"earlier": value.earlier, "now": value.now},
                 field=value.field,
+                earlier_submission_id=str(renewal.comparison.earlier_submission_id),
             )
             items.append(
                 {

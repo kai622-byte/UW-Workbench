@@ -744,3 +744,108 @@ def test_hiding_twice_or_showing_what_is_shown_is_refused(
     db.refresh(finding)
     assert finding.hidden is hidden
     assert finding.hidden_reason == ("First" if hidden else None)
+
+
+def test_both_agents_share_the_one_environment(
+    db: Session, client: TestClient, sign_in: Callable[[str], dict[str, str]], agent_replay: Any
+) -> None:
+    skill_files(db)
+    runner = agent_replay("cap.json")
+    submission = replay_submission(db, lines=("property", "commercial_auto"))
+    start(client, sign_in, submission)
+    rows = list(
+        db.scalars(
+            select(AgentDefinition).where(
+                AgentDefinition.status == AgentDefinitionStatus.CURRENT,
+                AgentDefinition.organisation_id == submission.organisation_id,
+            )
+        )
+    )
+    assert {str(r.agent) for r in rows} == {"casualty", "property"}
+    assert len({r.remote_environment_id for r in rows}) == 1
+    assert runner.defined[1][1] is None  # a new agent, with the environment there is
+
+
+def test_a_fact_changed_after_the_run_read_it_is_cited_as_read_and_out_of_date(
+    db: Session,
+) -> None:
+    from app.agent import findings
+    from app.agent.ledger import Ledger
+    from app.models import Fact
+
+    submission = replay_submission(db, lines=("commercial_auto",))
+    fact = db.scalars(select(Fact).where(Fact.value.is_not(None)).limit(1)).one()
+    run = AgentRun(
+        organisation_id=submission.organisation_id,
+        submission_id=submission.id,
+        agent=AgentKind.CASUALTY,
+        skill_version_id=skill_files(db).id,
+        requested_by_user_id=person(db, RoleKey.UNDERWRITER).id,
+        run_cap=Decimal("3.00"),
+        steps={},
+    )
+    db.add(run)
+    db.flush()
+    ledger = Ledger()
+    ref = ledger.issue("fact", str(fact.id), "A fact", record_id=fact.id, value="as it was read")
+    finding, sides = findings.record(
+        db,
+        run,
+        ledger,
+        {
+            "kind": "other",
+            "sides": [{"label": "Held", "reference": ref}, {"label": "Other", "reference": ref}],
+            "statement": "x",
+        },
+        "claude-opus-5-5",
+    )
+    assert sides[0].value == "as it was read"
+    assert sides[0].source["changed_since_read"] is True
+    assert finding.stale_since is not None
+
+
+def test_a_renewal_value_that_changes_on_the_earlier_submission_marks_the_finding(
+    db: Session,
+) -> None:
+    from app.agent import findings
+    from app.decisions import FactChange
+
+    submission = replay_submission(db, lines=("commercial_auto",))
+    earlier = replay_submission(db, lines=("commercial_auto",))
+    run = AgentRun(
+        organisation_id=submission.organisation_id,
+        submission_id=submission.id,
+        agent=AgentKind.CASUALTY,
+        skill_version_id=skill_files(db).id,
+        requested_by_user_id=person(db, RoleKey.UNDERWRITER).id,
+        run_cap=Decimal("3.00"),
+        steps={},
+    )
+    db.add(run)
+    db.flush()
+    side = {
+        "label": "Earlier",
+        "value": 10,
+        "source": {
+            "kind": "earlier",
+            "field": "submission.revenue",
+            "earlier_submission_id": str(earlier.id),
+        },
+    }
+    finding = AgentFinding(
+        organisation_id=submission.organisation_id,
+        run_id=run.id,
+        submission_id=submission.id,
+        kind="term_change",
+        sides=[side, side],
+        statement="x",
+        evidence=Evidence.VERIFIED,
+    )
+    db.add(finding)
+    db.flush()
+    findings.on_facts(
+        db,
+        earlier,
+        [FactChange("submission", earlier.id, "revenue", 10, 12, "confirmed", True)],
+    )
+    assert finding.stale_since is not None

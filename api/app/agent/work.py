@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 import time
 import uuid
 from collections.abc import Callable, Iterator
@@ -278,25 +279,13 @@ def execute(run_id: uuid.UUID, runner: Runner, sessions: Sessions = new_session)
     words for a person, and what it wrote before stays."""
     state: _Run | None = None
     try:
-        state, definition, current, remote, title, message, deadline = _prepare(run_id, sessions)
+        state, definition, _held, remote, title, message, deadline = _prepare(run_id, sessions)
         if state is None:
             return
         if remote is None:
-            known = (
-                Remote(
-                    current.remote_agent_id,
-                    current.remote_agent_version,
-                    current.remote_environment_id,
-                )
-                if current is not None and current.status == AgentDefinitionStatus.CURRENT
-                else None
-            )
-            try:
-                remote = runner.define(definition, known)  # no session open
-            except RunnerError as exc:
-                _defined(sessions, state, definition, None, str(exc))
+            remote = _define(sessions, state, definition, runner)
+            if remote is None:
                 return
-            _defined(sessions, state, definition, remote, None)
         ending = runner.run(
             remote=remote,
             title=title,
@@ -369,14 +358,59 @@ def _cap(sessions: Sessions, run_id: uuid.UUID) -> Decimal:
         return db.get_one(AgentRun, run_id).run_cap
 
 
+# One definition at a time in this process: a run that waited finds the one just made.
+# The platform is awaited while it is held, but no database session is.
+_DEFINING = threading.Lock()
+
+
+def _define(
+    sessions: Sessions, state: _Run, definition: Definition, runner: Runner
+) -> Remote | None:
+    """The platform's agent as defined: the one held if it matches, else given to the
+    platform, creating or updating it, with the organisation's one environment."""
+    with _DEFINING:
+        with sessions() as db:
+            held = list(
+                db.scalars(
+                    select(AgentDefinition).where(
+                        AgentDefinition.organisation_id == state.organisation_id,
+                        AgentDefinition.status == AgentDefinitionStatus.CURRENT,
+                    )
+                )
+            )
+            mine = next((row for row in held if row.agent == state.agent), None)
+            if definition.same_as(mine):
+                assert mine is not None
+                db.get_one(AgentRun, state.id).definition_id = mine.id
+                db.commit()
+                return _remote(mine)
+            known = _remote(mine) if mine is not None else None
+            environment = next(
+                (r.remote_environment_id for r in held if r.remote_environment_id), None
+            )
+        try:
+            remote = runner.define(definition, known, environment)  # no session open
+        except RunnerError as exc:
+            _defined(sessions, state, definition, None, str(exc))
+            return None
+        return _defined(sessions, state, definition, remote, None)
+
+
+def _remote(row: AgentDefinition) -> Remote:
+    return Remote(
+        row.remote_agent_id or "", row.remote_agent_version or 0, row.remote_environment_id or ""
+    )
+
+
 def _defined(
     sessions: Sessions,
     state: _Run,
     definition: Definition,
     remote: Remote | None,
     failure: str | None,
-) -> None:
-    """A10: one row for each definition the platform was given; the last one current."""
+) -> Remote | None:
+    """A10: one row for each definition the platform was given; the last one current.
+    Returns the remote the run names, which is the one it runs on."""
     with sessions() as db:
         run = db.get_one(AgentRun, state.id)
         if remote is None:
@@ -393,7 +427,7 @@ def _defined(
             db.add(row)
             _end(db, run, Ending("failed", failure), state)
             db.commit()
-            return
+            return None
         # One definition at a time for an organisation and an agent; another run may have
         # given the platform this same definition while this one waited.
         db.execute(
@@ -414,7 +448,7 @@ def _defined(
             )
             run.definition_id = held.id
             db.commit()
-            return
+            return _remote(held)
         db.execute(
             update(AgentDefinition)
             .where(
@@ -452,6 +486,7 @@ def _defined(
             details={"run_id": str(state.id), "started_by": str(state.user_id)},
         )
         db.commit()
+        return remote
 
 
 def _context(db: Session, state: _Run) -> ToolContext:

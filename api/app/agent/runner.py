@@ -115,9 +115,12 @@ class RunnerError(Exception):
 class Runner(Protocol):
     model: str
 
-    def define(self, definition: Definition, known: Remote | None) -> Remote:
-        """Make sure the platform holds the agent as defined, creating or updating it and
-        the one environment. `known` is what it held for the last definition."""
+    def define(
+        self, definition: Definition, known: Remote | None, environment_id: str | None = None
+    ) -> Remote:
+        """Make sure the platform holds the agent as defined, creating or updating it.
+        `known` is what it held for the last definition; `environment_id` the
+        organisation's one environment, if the other agent already made it."""
 
     def run(
         self,

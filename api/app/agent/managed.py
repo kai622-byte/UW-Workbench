@@ -210,7 +210,9 @@ class ManagedRunner:
             self._platform = llm.agent_platform()
         return self._platform
 
-    def define(self, definition: Definition, known: Remote | None) -> Remote:
+    def define(
+        self, definition: Definition, known: Remote | None, environment_id: str | None = None
+    ) -> Remote:
         self.model = definition.model
         try:
             if known is None:
@@ -221,8 +223,9 @@ class ManagedRunner:
                     system=definition.system,
                     tools=definition.tools,
                 )
-                environment = self.platform.create_environment(name=ENVIRONMENT_NAME)
-                return Remote(agent["id"], int(agent["version"]), environment["id"])
+                if environment_id is None:
+                    environment_id = self.platform.create_environment(name=ENVIRONMENT_NAME)["id"]
+                return Remote(agent["id"], int(agent["version"]), environment_id)
             agent = self.platform.update_agent(
                 known.agent_id,
                 model=definition.model,

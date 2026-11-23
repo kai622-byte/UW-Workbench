@@ -66,7 +66,9 @@ class ReplayRunner:
     forgotten: list[str] = field(default_factory=list)
     caps: list[Decimal] = field(default_factory=list)
 
-    def define(self, definition: Definition, known: Remote | None) -> Remote:
+    def define(
+        self, definition: Definition, known: Remote | None, environment_id: str | None = None
+    ) -> Remote:
         self.on_platform()
         self.defined.append((definition, known))
         if self.define_fails:
@@ -76,7 +78,9 @@ class ReplayRunner:
         return Remote(
             known.agent_id if known else recorded.get("agent_id", "agent_replay"),
             version,
-            known.environment_id if known else recorded.get("environment_id", "env_replay"),
+            known.environment_id
+            if known
+            else environment_id or recorded.get("environment_id", "env_replay"),
         )
 
     def run(

@@ -51,7 +51,10 @@ const STATUS_WORDS: Record<AgentRun["status"], string> = {
   stopped_at_cap: "Stopped at its cap",
 };
 
-/** Whether a run has been seen for the submission: the topic is greyed until one has. */
+/** The stages before a run can be started: no run exists there. */
+const BEFORE_TRIAGE = ["received", "extracted", "cleared"];
+
+/** Whether a run has been seen for the submission. */
 const seen = new Map<string, boolean>();
 
 async function loadAgent(id: string): Promise<AgentView> {
@@ -534,8 +537,10 @@ export const AGENT_TOPIC: Topic = {
   key: "agent",
   label: "Underwriter agent",
   content: AgentPanel,
-  // Greyed until a run exists, unless a run can be started now.
-  hasData: (s) => offered(s, "run_agent") || seen.get(s.id) === true,
+  // Greyed until a run can exist: a run is started only once triaged, so a file still
+  // before triage has none. After that the topic stays open, for the runs it holds or
+  // the run it offers (a reload knows nothing of what was seen before).
+  hasData: (s) => offered(s, "run_agent") || seen.get(s.id) === true || !BEFORE_TRIAGE.includes(s.stage),
 };
 
 // -- the web, in the Findings topic ------------------------------------------------------------
