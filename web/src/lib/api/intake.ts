@@ -183,6 +183,7 @@ export interface IntakeConfig {
   slots: { slot: string; provider: string; available: string[] }[];
   model: "configured" | "replay" | "not_configured";
   model_name: string;
+  model_route: "anthropic" | "foundry-claude" | "foundry-gpt";
   mailbox: MailboxInfo | null;
 }
 

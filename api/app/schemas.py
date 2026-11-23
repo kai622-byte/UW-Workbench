@@ -500,6 +500,7 @@ class Health(BaseModel):
     database: str
     storage: str
     model: str
+    model_route: str  # "anthropic", "foundry-claude" or "foundry-gpt"
 
 
 # -- intake, documents and facts -----------------------------------------------------
@@ -709,6 +710,7 @@ class IntakeConfig(BaseModel):
     slots: list[SlotConfig]
     model: str  # "configured", "replay" or "not_configured"
     model_name: str
+    model_route: str  # "anthropic", "foundry-claude" or "foundry-gpt"
     # None when no mailbox is connected and none has been checked.
     mailbox: MailboxOut | None = None
 
