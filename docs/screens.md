@@ -493,6 +493,63 @@ Underwriter agent                                              [Run the casualty
 - **A simulated submission** says "Simulated" in the file's header and on its queue row.
 - **In the configuration owner's view**, "Skill files" sits beside the playbook: the two agents' skills as a draft to read, the lines that hold a figure listed for the reader, Submit; in Approvals, approve or return. The agent's settings (the cap on a run, the web switch) are on the same page.
 
+### Key figures (depth contract 19)
+
+Approved by the owner on 23 November 2026 (depth contract section 19). Lane `m5m-key-figures`. The figures that matter to triage and to the decision are lifted out of the summary's paragraphs into a card of their own, the numbers left in the summary's sentences are set apart, and the summary says less.
+
+On the overview, after the Score card and before the Summary. It takes the place of the metric row and of the Coverages requested card; the Insured values card keeps its hazards and leaves its total to it, and the Insured card leaves its annual revenue to it.
+
+```
+┌ Key figures ───────────────────────────────── 2 unknown · losses as reported: undeveloped, untrended ┐
+│ 41 days                36 years             4.6M                                                     │
+│ to the effective date  in business          annual revenue, the insured's own                        │
+│                                                                                                      │
+│ Line                   Asked for            Exposure                         Losses, 5 policy years  │
+│ General liability      1M / 2M              4.6M          212,000 sq ft      60,000                  │
+│                        occurrence / agg.    sales         area               3 claims, 1 open        │
+│ Workers compensation   unknown              at least 1.2M        84          unknown                 │
+│                        employers liability  payroll, 1 unknown   employees   2 years with no loss run│
+│ Commercial auto        1M                   ▲ 23  Caution ▸                  0                       │
+│                        liability limit      power units                      0 claims, 0 open        │
+│ Excess                 10M                  1M / 2M                          0                       │
+│                        excess limit         underlying limits                0 claims, 0 open        │
+│ Property               25,000               48.2M                            unknown                 │
+│                        deductible           4 premises, 7 buildings          1 claim, amount unknown │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+- **Roles.** The figure is `type-metric`, the line under it `type-meta`, the line's name `type-value`. "unknown" is the faint ink in the same role, never a blank and never 0.
+- **The first row** is the submission's own three figures; the rows under it are the lines asked for, in the order of the lines.
+- **The table** is drawn with the table primitives, numbers tabular, and scrolls inside its card when the window is narrow. It is a fixed grid like the loss grid, not the shared data table: a handful of rows, with nothing to search, sort or page.
+- **Out of line** is the only signal on the card, and only where K9 says so. A card with nothing out of line carries no colour at all.
+- **A line with nothing held** still has its row, every cell "unknown": the row says what is missing.
+
+The Summary card, with the owner's example as it reads once it says less. The numbers under a row of `▔` are in `type-figure`; everything else is as today.
+
+```
+┌ Summary ── Written by AI · <model> · Nov 23, 2:56 PM ──────────────────────── [Write it again] ┐
+│ Ironvale Builders Group LLC is an Ohio insured in commercial and institutional building        │
+│ construction.  3 sources                                                                       │
+│ It requests general liability, excess and property effective 1 January 2027.  4 sources        │
+│ Triage gave a score of 52, tier adverse, and the appetite rules found excess Adverse:          │
+│                        ▔▔                                                                      │
+│ Undesirable and property Attractive: Preferred.  3 sources                                     │
+│                                                                                                │
+│ [General liability] [Excess] [Property]                                                        │
+│ Exposure                                                                                       │
+│ Location 1, building 1 is a general merchandise warehouse of masonry non combustible           │
+│ construction, built in 1962, 4 stories and 104200 square feet.  5 sources                      │
+│                        ▔▔▔▔  ▔             ▔▔▔▔▔▔                                              │
+│ It is not sprinklered and is in protection class 3.  2 sources                                 │
+│                                                  ▔                                             │
+└────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+- **What went:** the sentence of limits (they are in the card's "Asked for"), and the sentence of the building's three values (their total is the card's insured value).
+- **Dates and names stay plain:** "1 January 2027" and "Location 1, building 1" are not numbers to the check.
+- **A tier's word stays a word** in a sentence. The tier's chip is on the Score card and beside an out-of-line figure, and a chip in running text would read as a second signal.
+- **Nothing else on the card changes:** the sources under each sentence, the lines' tabs, the feedback and "Write it again" are as they are.
+
 ## What the requirements document asked for that is not on any screen
 
 | Asked for | Where it stands |
