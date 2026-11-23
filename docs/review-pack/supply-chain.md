@@ -79,8 +79,8 @@ The owner asked for the whole history to be scanned once.
 | | |
 |---|---|
 | Date | 23 November 2026 |
-| What | Every branch, every tag and the head of every pull request: `bash scripts/ci/secret-scan.sh --all`, on a full copy of the repository, after fetching everything on GitHub |
-| Size | 1,652 commits across 48 branches, 1 tag and 106 pull-request heads on GitHub, with the local branches of the workspaces besides. Merge commits were read |
+| What | Every branch, every tag and the head of every pull request: `bash scripts/ci/secret-scan.sh --all`, run twice. Once on GitHub's runner, by the job started by hand, over everything GitHub serves for the repository. Once on the owner's computer, over the same and the branches of the workspaces that were never pushed |
+| Size | On GitHub: 435 commits, every branch, tag and pull-request head GitHub held, in 12 seconds. On the owner's computer: 1,652 commits, from 48 branches, 1 tag and 106 pull-request heads fetched from GitHub and the local branches besides. Merge commits were read |
 | Tool | gitleaks 8.30.1, with `.gitleaks.toml` as committed with this page |
 | Result | No secrets found |
 | Before the three matches were allowed | The same three matches and no others, all of the rule `generic-api-key`, repeated on every branch that holds those files |

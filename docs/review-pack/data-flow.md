@@ -6,7 +6,7 @@ What is drawn is what exists today: one review link on the owner's own Azure sub
 
 ## What data there is
 
-Every row below names its data by one of these classes. At home every one of them is synthetic: invented businesses and people, `.example` email addresses, tax identifiers that start `00-` (`AGENTS.md`, "Synthetic data"). The right-hand column is what the class becomes when the company's own submissions are loaded.
+Every row below names its data by one of these classes. At home every one of them is synthetic: invented businesses and people, `.example` email addresses, tax identifiers that start `00-` (`AGENTS.md`, "Synthetic data"). The one exception is a handful of demonstration submissions that name real businesses with public details only, every figure, person and claim in them invented; a person renders and uploads them, and they are in no seeded book or inbox (`synth/uw_synth/inputs/real-business-cases.json`). The right-hand column is what the class becomes when the company's own submissions are loaded.
 
 | Class | What it is | At work |
 |---|---|---|

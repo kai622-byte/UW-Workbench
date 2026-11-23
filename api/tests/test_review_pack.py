@@ -144,28 +144,90 @@ def _is_structured_call(node: ast.AST) -> bool:
     )
 
 
+@dataclass(frozen=True)
+class ModelCall:
+    node: ast.Call
+    function: str  # the innermost function around the call; "" at a module's top level
+    hands_on: str  # the class whose `structured` passes its caller's task on; "" if none
+
+
+def _hands_on(call: ast.Call, method: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+    """Whether `call`, inside a method named `structured`, passes the method's own `task` and
+    `prompt_version` parameters on unchanged: a client answering for its caller, as
+    RecordedModelClient does for the live client. A literal, another name, or a parameter
+    the method assigns to before the call is not passing on."""
+    if method.name != "structured":
+        return False
+    own = {a.arg for a in [*method.args.posonlyargs, *method.args.args, *method.args.kwonlyargs]}
+    keywords = {k.arg: k.value for k in call.keywords if k.arg is not None}
+    assigned = {
+        target.id
+        for node in ast.walk(method)
+        for target in (
+            node.targets
+            if isinstance(node, ast.Assign)
+            else [node.target]
+            if isinstance(node, ast.AugAssign | ast.AnnAssign | ast.NamedExpr | ast.For)
+            else []
+        )
+        if isinstance(target, ast.Name)
+    }
+    return all(
+        isinstance(keywords.get(name), ast.Name)
+        and keywords[name].id == name  # type: ignore[attr-defined]
+        and name in own
+        and name not in assigned
+        for name in ("task", "prompt_version")
+    )
+
+
+def _model_calls(tree: ast.Module) -> list[ModelCall]:
+    """Every `.structured(...)` call in a module, with the function around it, and whether
+    it is a client's method passing its caller's task on."""
+    found: list[ModelCall] = []
+
+    def visit(node: ast.AST, owner: ast.ClassDef | None, function: ast.AST | None) -> None:
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, ast.ClassDef):
+                visit(child, child, None)
+            elif isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef):
+                # A method is a function directly in a class's body; one inside it is not.
+                visit(child, owner if function is None else None, child)
+            else:
+                if isinstance(child, ast.Call) and _is_structured_call(child):
+                    method = function if owner is not None else None
+                    hands_on = (
+                        owner.name
+                        if owner is not None
+                        and isinstance(method, ast.FunctionDef | ast.AsyncFunctionDef)
+                        and _hands_on(child, method)
+                        else ""
+                    )
+                    name = getattr(function, "name", "") if function is not None else ""
+                    found.append(ModelCall(child, name, hands_on))
+                visit(child, owner, function)
+
+    visit(tree, None, None)
+    return found
+
+
 @functools.cache
 def _call_sites() -> tuple[CallSite, ...]:
     sites: list[CallSite] = []
     problems: list[str] = []
     for path in _python_files():
-        # The clients themselves: RecordedModelClient hands its caller's task on to the live
-        # client. Every other call names a task. A file without the word holds no call.
-        if path == API_APP / "llm.py" or "structured" not in _source(path):
+        # A file without the word holds no call.
+        if "structured" not in _source(path):
             continue
         tree = _tree(path)
-        calls = [node for node in ast.walk(tree) if _is_structured_call(node)]
-        if not calls:
-            continue
         functions = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
-        enclosing: dict[ast.AST, str] = {}
-        for node in ast.walk(tree):
-            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-                for inner in ast.walk(node):
-                    # ast.walk is breadth-first, so an inner function overwrites an outer one.
-                    enclosing[inner] = node.name
-        for node in calls:
-            assert isinstance(node, ast.Call)
+        for call in _model_calls(tree):
+            # The one call excused: in api/app/llm.py, a client's `structured` handing its
+            # caller's task on (RecordedModelClient to the live client). The caller's own
+            # call is the one with a row. Any other call in llm.py is checked like the rest.
+            if path == API_APP / "llm.py" and call.hands_on:
+                continue
+            node = call.node
             where = f"{_relative(path)}:{node.lineno}"
             arguments = {k.arg: k.value for k in node.keywords if k.arg is not None}
             if "task" not in arguments or "prompt_version" not in arguments:
@@ -191,11 +253,64 @@ def _call_sites() -> tuple[CallSite, ...]:
                 pairs = {(tasks[k], versions[k]) for k in tasks}
             else:
                 pairs = set(itertools.product(tasks.values(), versions.values()))
-            sites.append(
-                CallSite(_relative(path), node.lineno, enclosing.get(node, ""), frozenset(pairs))
-            )
+            sites.append(CallSite(_relative(path), node.lineno, call.function, frozenset(pairs)))
     assert not problems, "Model calls the inventory cannot read:\n" + "\n".join(problems)
     return tuple(sites)
+
+
+def test_only_the_recorded_client_handing_on_is_excused() -> None:
+    """In api/app/llm.py exactly one call is left out: RecordedModelClient's, which hands its
+    caller's task to the live client."""
+    excused = [c for c in _model_calls(_tree(API_APP / "llm.py")) if c.hands_on]
+    assert [(c.hands_on, c.function) for c in excused] == [("RecordedModelClient", "structured")]
+
+
+EXTRA_CALLS = {
+    "a function that runs a task": """
+def run_agent(client):
+    return client.structured(task="agent.run", prompt_version="agent-1")
+""",
+    "a call at the top level": """
+REPLY = get_client().structured(task="agent.run", prompt_version="agent-1")
+""",
+    "a client's method naming a task of its own": """
+class AgentClient:
+    def structured(self, *, task, prompt_version, **rest):
+        return self._live.structured(task="agent.run", prompt_version=prompt_version, **rest)
+""",
+    "a client's method changing the task before handing it on": """
+class AgentClient:
+    def structured(self, *, task, prompt_version, **rest):
+        task = "agent.run"
+        return self._live.structured(task=task, prompt_version=prompt_version, **rest)
+""",
+    "a name the method was not given": """
+class AgentClient:
+    def structured(self, *, prompt_version, **rest):
+        return self._live.structured(task=task, prompt_version=prompt_version, **rest)
+""",
+    "a function inside a client's method": """
+class AgentClient:
+    def structured(self, *, task, prompt_version, **rest):
+        def run(task, prompt_version):
+            return self._live.structured(task=task, prompt_version=prompt_version, **rest)
+        return run("agent.run", prompt_version)
+""",
+    "a method of another name": """
+class AgentClient:
+    def run(self, *, task, prompt_version, **rest):
+        return self._live.structured(task=task, prompt_version=prompt_version, **rest)
+""",
+}
+
+
+@pytest.mark.parametrize("extra", EXTRA_CALLS.values(), ids=EXTRA_CALLS.keys())
+def test_a_new_call_in_the_model_module_is_not_excused(extra: str) -> None:
+    """A copy of api/app/llm.py with one more model call: the new call is checked like any
+    other, and the one excused call stays the only one."""
+    calls = _model_calls(ast.parse(_source(API_APP / "llm.py") + "\n\n" + extra))
+    assert [c.hands_on for c in calls if c.hands_on] == ["RecordedModelClient"]
+    assert len([c for c in calls if not c.hands_on]) == 1
 
 
 def _notes() -> dict[str, Any]:
