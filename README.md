@@ -33,6 +33,8 @@ ANTHROPIC_API_KEY=sk-ant-...
 
 Without a key everything still starts. Uploaded emails are stored with their attachments, then wait in the intake queue saying that no model is configured; "Try again" finishes them once a key is set.
 
+The model can also be reached through Microsoft Foundry: Claude (`MODEL_ROUTE=foundry-claude`) or a GPT deployment (`MODEL_ROUTE=foundry-gpt`), with the Foundry resource's key in `FOUNDRY_API_KEY`, the resource's address and the deployment's name in `MODEL_NAME` (`.env.example` lists the lines; `docs/lanes/bg-foundry-route.md` says how each route works). The Anthropic route is the default. A route that lacks a setting has no model and says which setting; no route ever stands in for another. The Intake page names the model and its route.
+
 | What | Where |
 |---|---|
 | Web app | <http://localhost:5173> |
@@ -122,7 +124,10 @@ The generator knows the right answer for every value it prints, so any provider 
 ```sh
 make eval-record   # call the model for every test-set document, save each response (needs your key)
 make eval          # score from the saved responses: no key, no cost, same result every time
+MODEL_ROUTE=foundry-gpt MODEL_NAME=gpt-5-mini make eval   # the GPT route's report, in evals/out/foundry-gpt
 ```
+
+A report holds one route and says so in its first line, with the model, the effort and the mode; a recording made on one route is never replayed on another. Two routes are compared as two reports side by side, never as one figure. `infra/azure/record-accuracy.sh` records one route with its key read from Key Vault into that one command (`MODEL_ROUTE=foundry-gpt` reads `foundry-api-key`).
 
 The test set is 72 documents from 24 synthetic submissions (2,710 labelled values), with every layout in rotation. The report (`evals/out/report.md`) gives accuracy per field for each provider and document type, by layout, how much evidence was verified, and the first mistakes. CI runs `make eval` on every push and puts the report in the run summary.
 
