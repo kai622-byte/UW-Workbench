@@ -33,6 +33,9 @@ os.environ["AZURE_STORAGE_CONNECTION_STRING"] = ""
 # Files go to a throwaway directory; no model is configured unless a test installs one.
 os.environ["LOCAL_STORAGE_DIR"] = tempfile.mkdtemp(prefix="uw-test-storage-")
 os.environ["ANTHROPIC_API_KEY"] = ""
+# A workspace .env naming a Foundry route (and its deployment) cannot reach a test.
+os.environ.update(MODEL_ROUTE="anthropic", MODEL_NAME="claude-opus-5-5", FOUNDRY_API_KEY="")
+os.environ.update(FOUNDRY_OPENAI_BASE_URL="", FOUNDRY_ANTHROPIC_BASE_URL="")
 os.environ["MODEL_MODE"] = "live"
 os.environ["INTAKE_RESUME_ON_START"] = "false"
 os.environ["SAMPLE_INBOX_ON_FIRST_START"] = "false"

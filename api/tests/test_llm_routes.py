@@ -1,0 +1,724 @@
+"""The model routes (`docs/lanes/bg-foundry-route.md`): Anthropic's API, Claude through
+Microsoft Foundry, and a GPT deployment through Foundry.
+
+No test calls a live model. The SDKs are given a stand-in HTTP transport, so the real
+address, headers and body are what is checked, and answers come back as the server
+streams them.
+"""
+
+from __future__ import annotations
+
+import base64
+import copy
+import json
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import httpx2
+import pytest
+from app import llm
+from app.config import ROOT, Settings
+from app.extraction.builtin import prompts as extraction_prompts
+from app.guide import prompts as guide_prompts
+from app.intake import reading
+from app.risk import drafts as risk_drafts
+from app.risk import prompts as risk_prompts
+from app.suggestions import prompts as suggestion_prompts
+from app.triage import assistant
+from pydantic import ValidationError
+from uw_evals.dataset import build as build_test_set
+from uw_evals.dataset import stored
+
+KEY = "test-key-not-real"
+GPT_ADDRESS = "https://example-resource.openai.azure.com/openai/v1"
+CLAUDE_ADDRESS = "https://example-resource.services.ai.azure.com/anthropic"
+SCHEMA = {
+    "type": "object",
+    "properties": {"values": {"type": "array", "items": {"type": "string"}}},
+    "required": ["values"],
+    "additionalProperties": False,
+}
+CALL: dict[str, Any] = {
+    "task": "extract.application",
+    "prompt_version": "v1",
+    "system": "Read the document.",
+    "parts": [llm.Part.of_pdf(b"%PDF-1.4 fake"), llm.Part.of_text("File name: a.pdf")],
+    "schema": SCHEMA,
+}
+
+
+def _settings(**values: Any) -> Settings:
+    """Settings from these values alone: no .env, no environment."""
+    return Settings(_env_file=None, **values)
+
+
+EVERYTHING = {
+    "anthropic_api_key": "sk-ant-not-real",
+    "foundry_api_key": KEY,
+    "foundry_openai_base_url": GPT_ADDRESS,
+    "foundry_anthropic_base_url": CLAUDE_ADDRESS,
+    "model_name": "a-deployment",
+}
+
+
+# -- choosing the route ----------------------------------------------------------------
+
+
+@pytest.fixture
+def clean_environment(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
+    for name in (
+        "MODEL_ROUTE", "MODEL_NAME", "MODEL_EFFORT", "MODEL_MODE", "ANTHROPIC_API_KEY",
+        "FOUNDRY_API_KEY", "FOUNDRY_OPENAI_BASE_URL", "FOUNDRY_ANTHROPIC_BASE_URL",
+    ):  # fmt: skip
+        monkeypatch.delenv(name, raising=False)
+    return monkeypatch
+
+
+@pytest.mark.parametrize(
+    ("route", "client"),
+    [
+        ("anthropic", llm.AnthropicModelClient),
+        ("foundry-claude", llm.FoundryClaudeClient),
+        ("foundry-gpt", llm.FoundryGptClient),
+    ],
+)
+def test_each_route_is_chosen_by_model_route_alone(
+    clean_environment: pytest.MonkeyPatch, route: str, client: type
+) -> None:
+    for name, value in EVERYTHING.items():
+        clean_environment.setenv(name.upper(), value)
+    clean_environment.setenv("MODEL_ROUTE", route)
+    settings = _settings()
+    chosen = llm.client_for(settings)
+    assert type(chosen) is client and chosen.model == "a-deployment"
+    assert llm.missing_settings(settings) == []
+
+
+def test_the_default_route_is_anthropic(clean_environment: pytest.MonkeyPatch) -> None:
+    settings = _settings(foundry_api_key=KEY, foundry_openai_base_url=GPT_ADDRESS)
+    assert settings.model_route == "anthropic"
+    assert isinstance(llm.client_for(settings), llm.NoModelClient)
+    assert llm.missing_settings(settings) == ["ANTHROPIC_API_KEY"]
+
+
+@pytest.mark.parametrize(
+    ("values", "missing"),
+    [
+        # An Anthropic key is never used on a Foundry route, nor a Foundry key on Anthropic's.
+        ({"model_route": "foundry-gpt", "anthropic_api_key": "sk-ant-not-real",
+          "foundry_openai_base_url": GPT_ADDRESS, "model_name": "gpt-x"}, ["FOUNDRY_API_KEY"]),
+        ({"model_route": "foundry-claude", "anthropic_api_key": "sk-ant-not-real",
+          "foundry_anthropic_base_url": CLAUDE_ADDRESS}, ["FOUNDRY_API_KEY"]),
+        ({"model_route": "anthropic", "foundry_api_key": KEY}, ["ANTHROPIC_API_KEY"]),
+        # Each route's own address.
+        ({"model_route": "foundry-gpt", "foundry_api_key": KEY,
+          "foundry_anthropic_base_url": CLAUDE_ADDRESS, "model_name": "gpt-x"},
+         ["FOUNDRY_OPENAI_BASE_URL"]),
+        ({"model_route": "foundry-claude", "foundry_api_key": KEY,
+          "foundry_openai_base_url": GPT_ADDRESS}, ["FOUNDRY_ANTHROPIC_BASE_URL"]),
+        # The code holds no GPT deployment's name: MODEL_NAME is set outright or missing.
+        ({"model_route": "foundry-gpt", "foundry_api_key": KEY,
+          "foundry_openai_base_url": GPT_ADDRESS}, ["MODEL_NAME"]),
+        ({"model_route": "foundry-gpt"},
+         ["FOUNDRY_API_KEY", "FOUNDRY_OPENAI_BASE_URL", "MODEL_NAME"]),
+    ],
+)  # fmt: skip
+def test_a_route_missing_a_setting_has_no_model_and_names_the_setting(
+    clean_environment: pytest.MonkeyPatch,
+    values: dict[str, str],
+    missing: list[str],
+) -> None:
+    settings = _settings(**values)
+    assert llm.missing_settings(settings) == missing
+    client = llm.client_for(settings)
+    assert isinstance(client, llm.NoModelClient)
+    clean_environment.setattr(llm, "get_settings", lambda: settings)
+    assert llm.status() == "not_configured" and llm.route() == values["model_route"]
+    with pytest.raises(llm.ModelUnavailable) as raised:
+        client.structured(**CALL)
+    message = str(raised.value)
+    assert values["model_route"] in message and all(name in message for name in missing)
+    # The setting's name, never a value.
+    assert all(v not in message for k, v in values.items() if k != "model_route")
+
+
+def test_with_the_route_complete_the_model_is_configured(
+    clean_environment: pytest.MonkeyPatch,
+) -> None:
+    settings = _settings(model_route="foundry-gpt", **EVERYTHING)
+    clean_environment.setattr(llm, "get_settings", lambda: settings)
+    assert llm.status() == "configured" and llm.route() == "foundry-gpt"
+    replay = _settings(model_route="foundry-gpt", model_mode="replay")
+    clean_environment.setattr(llm, "get_settings", lambda: replay)
+    assert llm.status() == "replay"
+    assert isinstance(llm.client_for(replay), llm.RecordedModelClient)
+
+
+def test_another_word_for_the_route_stops_the_settings_without_showing_values(
+    clean_environment: pytest.MonkeyPatch,
+) -> None:
+    with pytest.raises(ValidationError) as raised:
+        _settings(model_route="gpt-route-xyz", foundry_api_key="secret-xyz")
+    assert "gpt-route-xyz" not in str(raised.value) and "secret-xyz" not in str(raised.value)
+
+
+# -- GPT through Foundry: the request ------------------------------------------------------
+
+
+def _gpt(handler: Callable[[httpx2.Request], httpx2.Response]) -> llm.FoundryGptClient:
+    transport = httpx2.MockTransport(handler)
+    client = llm.FoundryGptClient(
+        KEY, GPT_ADDRESS, "gpt-test", "high", http_client=httpx2.Client(transport=transport)
+    )
+    client._client = client._client.with_options(max_retries=0)
+    return client
+
+
+def _response(
+    output: list[dict[str, Any]],
+    *,
+    status: str = "completed",
+    incomplete: str | None = None,
+    error: dict[str, Any] | None = None,
+    usage: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    return {
+        "id": "resp_test",
+        "object": "response",
+        "created_at": 1763900000,
+        "model": "gpt-test-2025-08-07",
+        "status": status,
+        "incomplete_details": {"reason": incomplete} if incomplete else None,
+        "error": error,
+        "output": output,
+        "parallel_tool_calls": True,
+        "tool_choice": "auto",
+        "tools": [],
+        "usage": usage
+        or {
+            "input_tokens": 1000,
+            "input_tokens_details": {"cached_tokens": 800},
+            "output_tokens": 300,
+            "output_tokens_details": {"reasoning_tokens": 200},
+            "total_tokens": 1300,
+        },
+    }
+
+
+def _message(*content: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": "msg_test",
+        "type": "message",
+        "role": "assistant",
+        "status": "completed",
+        "content": list(content),
+    }
+
+
+def _text(text: str) -> dict[str, Any]:
+    return {"type": "output_text", "text": text, "annotations": [], "logprobs": []}
+
+
+REASONING = {"id": "rs_test", "type": "reasoning", "summary": []}
+
+
+def _sse(final: dict[str, Any]) -> bytes:
+    """The events a Responses stream sends for `final`, as the server sends them."""
+    terminal = {"completed": "response.completed", "incomplete": "response.incomplete"}.get(
+        final["status"], "response.failed"
+    )
+    events: list[dict[str, Any]] = [
+        {"type": "response.created", "response": {**final, "status": "in_progress", "output": []}}
+    ]
+    for index, item in enumerate(final["output"]):
+        started = {**item, "status": "in_progress"} if "status" in item else dict(item)
+        if item["type"] == "message":
+            started["content"] = []
+        events.append(
+            {"type": "response.output_item.added", "output_index": index, "item": started}
+        )
+        for n, part in enumerate(item.get("content") or [] if item["type"] == "message" else []):
+            where = {"item_id": item["id"], "output_index": index, "content_index": n}
+            if part["type"] == "output_text":
+                events.append(
+                    {"type": "response.content_part.added", **where, "part": {**part, "text": ""}}
+                )
+                events.append(
+                    {"type": "response.output_text.delta", **where, "delta": part["text"],
+                     "logprobs": []}
+                )  # fmt: skip
+                events.append(
+                    {"type": "response.output_text.done", **where, "text": part["text"],
+                     "logprobs": []}
+                )  # fmt: skip
+            else:
+                events.append({"type": "response.content_part.added", **where, "part": part})
+            events.append({"type": "response.content_part.done", **where, "part": part})
+        events.append({"type": "response.output_item.done", "output_index": index, "item": item})
+    events.append({"type": terminal, "response": final})
+    lines = []
+    for number, event in enumerate(events):
+        event["sequence_number"] = number
+        lines.append(f"event: {event['type']}\ndata: {json.dumps(event)}\n\n")
+    return "".join(lines).encode()
+
+
+def _streams(final: dict[str, Any], sent: list[httpx2.Request] | None = None) -> Any:
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        if sent is not None:
+            sent.append(request)
+        return httpx2.Response(
+            200, content=_sse(final), headers={"content-type": "text/event-stream"}
+        )
+
+    return handler
+
+
+def test_the_gpt_request_is_built_as_documented() -> None:
+    sent: list[httpx2.Request] = []
+    client = _gpt(_streams(_response([REASONING, _message(_text('{"values": ["a"]}'))]), sent))
+    reply = client.structured(**CALL, max_tokens=8000)
+    assert reply.data == {"values": ["a"]} and reply.model == "gpt-test-2025-08-07"
+
+    [request] = sent
+    assert request.method == "POST"
+    assert str(request.url) == f"{GPT_ADDRESS}/responses"
+    assert request.headers["authorization"] == f"Bearer {KEY}"
+    body = json.loads(request.content)
+    assert body["model"] == "gpt-test" and body["instructions"] == "Read the document."
+    assert body["stream"] is True
+    # The response is not kept by the service.
+    assert body["store"] is False
+    assert body["reasoning"] == {"effort": "high"}
+    # Room for the answer, and the reserve for reasoning on top.
+    assert body["max_output_tokens"] == 8000 + llm.GPT_REASONING_RESERVE == 33000
+    assert body["text"] == {
+        "format": {
+            "type": "json_schema",
+            "name": "extract_application",
+            "schema": SCHEMA,
+            "strict": True,
+        }
+    }
+    assert body["prompt_cache_key"] == "extract.application:v1"
+    # The document, then the text, in the order given; the file under a neutral name.
+    [message] = body["input"]
+    assert message["role"] == "user"
+    document, text = message["content"]
+    assert document["type"] == "input_file" and document["filename"] == "document-1.pdf"
+    prefix = "data:application/pdf;base64,"
+    assert document["file_data"].startswith(prefix)
+    assert base64.standard_b64decode(document["file_data"][len(prefix) :]) == b"%PDF-1.4 fake"
+    assert text == {"type": "input_text", "text": "File name: a.pdf"}
+    for absent in ("temperature", "top_p", "previous_response_id", "tools"):
+        assert absent not in body
+
+
+def test_usage_has_one_meaning_on_every_route() -> None:
+    client = _gpt(_streams(_response([_message(_text('{"values": []}'))])))
+    usage = client.structured(**CALL).usage
+    # GPT's input figure includes what was read from the cache; here it does not.
+    assert usage == {
+        "input_tokens": 200,
+        "cache_read_input_tokens": 800,
+        "cache_creation_input_tokens": 0,
+        "output_tokens": 300,
+        "reasoning_tokens": 200,
+    }
+    claude = _claude_reply().usage
+    assert set(claude) == set(usage) - {"reasoning_tokens"}
+
+
+@pytest.mark.parametrize(
+    ("final", "error"),
+    [
+        (_response([_message({"type": "refusal", "refusal": "I can't help with that."})]),
+         "declined the request for task extract.application: I can't help"),
+        (_response([REASONING], status="incomplete", incomplete="max_output_tokens"),
+         f"cut off at {16000 + llm.GPT_REASONING_RESERVE} tokens \\(16000 for the answer and "
+         f"{llm.GPT_REASONING_RESERVE} for reasoning\\)"),
+        (_response([], status="incomplete", incomplete="content_filter"),
+         "declined the request .* content filter"),
+        (_response([], status="failed", error={"code": "server_error", "message": "it broke"}),
+         "failed the answer for task extract.application: server_error: it broke"),
+        (_response([REASONING]), "no text"),
+        (_response([_message(_text('{"values": ['))]), "not JSON"),
+    ],
+)  # fmt: skip
+def test_an_unusable_gpt_answer_is_an_error_not_a_value(final: dict[str, Any], error: str) -> None:
+    with pytest.raises(llm.ModelError, match=error):
+        _gpt(_streams(final)).structured(**CALL)
+
+
+def _refuses(status: int, body: dict[str, Any]) -> Callable[[httpx2.Request], httpx2.Response]:
+    return lambda request: httpx2.Response(status, json=body)
+
+
+def _no_connection(request: httpx2.Request) -> httpx2.Response:
+    raise httpx2.ConnectError("no route to host", request=request)
+
+
+@pytest.mark.parametrize(
+    ("handler", "error"),
+    [
+        (_refuses(401, {"error": {"code": "401", "message": "Access denied"}}),
+         "rejected the key: .*Access denied"),
+        (_refuses(403, {"error": {"code": "PermissionDenied", "message": "No access"}}),
+         "rejected the key"),
+        (_refuses(404, {"error": {"code": "DeploymentNotFound", "message": "No deployment"}}),
+         "no deployment gpt-test at FOUNDRY_OPENAI_BASE_URL"),
+        (_no_connection, "could not be reached"),
+    ],
+)  # fmt: skip
+def test_a_wrong_setting_or_no_connection_means_no_model_so_work_waits(
+    handler: Callable[[httpx2.Request], httpx2.Response], error: str
+) -> None:
+    with pytest.raises(llm.ModelUnavailable, match=error) as raised:
+        _gpt(handler).structured(**CALL)
+    assert KEY not in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    ("body", "error"),
+    [
+        ({"error": {"code": "content_filter", "message": "The prompt was filtered"}},
+         "declined the request for task extract.application: the content filter stopped it"),
+        ({"error": {"code": "invalid_value", "message": "Unsupported value: 'max'"}},
+         "Microsoft Foundry error 400: .*Unsupported value"),
+    ],
+)  # fmt: skip
+def test_a_request_the_api_refuses_is_an_error(body: dict[str, Any], error: str) -> None:
+    with pytest.raises(llm.ModelError, match=error):
+        _gpt(_refuses(400, body)).structured(**CALL)
+
+
+def _never(request: httpx2.Request) -> httpx2.Response:
+    raise AssertionError("nothing is sent")
+
+
+def test_a_schema_gpt_cannot_take_is_refused_before_anything_is_sent() -> None:
+    open_map = {
+        "type": "object",
+        "properties": {
+            "points": {"type": ["object", "null"], "additionalProperties": {"type": "number"}},
+            "name": {"type": "string", "maxLength": 40},
+        },
+        "required": ["points"],
+        "additionalProperties": False,
+    }
+    with pytest.raises(llm.ModelError) as raised:
+        _gpt(_never).structured(**{**CALL, "schema": open_map})
+    message = str(raised.value)
+    assert "task extract.application" in message and "route foundry-gpt" in message
+    assert "points is an open map" in message
+    assert "name uses maxLength" in message
+    assert "name is not required" in message
+
+
+def test_a_pdf_over_the_limit_is_refused_before_sending_and_no_text_goes_instead(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(llm, "GPT_FILE_LIMIT", 10)
+    with pytest.raises(llm.ModelError, match=r"takes at most .* a file"):
+        _gpt(_never).structured(**CALL)
+    monkeypatch.setattr(llm, "GPT_FILE_LIMIT", 100)
+    monkeypatch.setattr(llm, "GPT_REQUEST_FILE_LIMIT", 20)
+    two = [llm.Part.of_pdf(b"%PDF-1.4 fake"), llm.Part.of_pdf(b"%PDF-1.4 more")]
+    with pytest.raises(llm.ModelError, match=r"takes at most .* a request"):
+        _gpt(_never).structured(**{**CALL, "parts": two})
+
+
+# -- Claude through Foundry ------------------------------------------------------------------
+
+
+def _claude_sse(text: str, stop_reason: str = "end_turn") -> bytes:
+    message: dict[str, Any] = {
+        "id": "msg_test",
+        "type": "message",
+        "role": "assistant",
+        "model": "claude-test-reported",
+        "content": [],
+        "stop_reason": None,
+        "stop_sequence": None,
+        "usage": {
+            "input_tokens": 100,
+            "output_tokens": 1,
+            "cache_read_input_tokens": 80,
+            "cache_creation_input_tokens": 0,
+        },
+    }
+    events = [
+        ("message_start", {"type": "message_start", "message": message}),
+        ("content_block_start", {"type": "content_block_start", "index": 0,
+                                 "content_block": {"type": "text", "text": ""}}),
+        ("content_block_delta", {"type": "content_block_delta", "index": 0,
+                                 "delta": {"type": "text_delta", "text": text}}),
+        ("content_block_stop", {"type": "content_block_stop", "index": 0}),
+        ("message_delta", {"type": "message_delta",
+                           "delta": {"stop_reason": stop_reason, "stop_sequence": None},
+                           "usage": {"output_tokens": 20}}),
+        ("message_stop", {"type": "message_stop"}),
+    ]  # fmt: skip
+    return "".join(f"event: {e}\ndata: {json.dumps(d)}\n\n" for e, d in events).encode()
+
+
+def _foundry_claude(
+    handler: Callable[[httpx2.Request], httpx2.Response],
+) -> llm.FoundryClaudeClient:
+    client = llm.FoundryClaudeClient(
+        KEY,
+        CLAUDE_ADDRESS,
+        "claude-deployment",
+        "high",
+        http_client=httpx2.Client(transport=httpx2.MockTransport(handler)),
+    )
+    client._client = client._client.with_options(max_retries=0)
+    return client
+
+
+def _claude_reply(sent: list[httpx2.Request] | None = None, **call: Any) -> llm.Reply:
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        if sent is not None:
+            sent.append(request)
+        return httpx2.Response(
+            200,
+            content=_claude_sse('{"values": []}'),
+            headers={"content-type": "text/event-stream"},
+        )
+
+    return _foundry_claude(handler).structured(**{**CALL, **call})
+
+
+def test_the_claude_through_foundry_request_is_anthropics_without_the_fallback() -> None:
+    sent: list[httpx2.Request] = []
+    reply = _claude_reply(sent, max_tokens=64000)
+    assert reply.data == {"values": []} and reply.model == "claude-test-reported"
+    assert reply.usage["cache_read_input_tokens"] == 80 and reply.usage["output_tokens"] == 20
+
+    [request] = sent
+    assert str(request.url).startswith(f"{CLAUDE_ADDRESS}/v1/messages")
+    assert request.headers["x-api-key"] == KEY and request.headers["api-key"] == KEY
+    assert "anthropic-beta" not in request.headers and "authorization" not in request.headers
+    body = json.loads(request.content)
+    anthropic = llm.claude_request(
+        model="claude-deployment",
+        effort="high",
+        system=CALL["system"],
+        parts=CALL["parts"],
+        schema=SCHEMA,
+        max_tokens=64000,
+        fallbacks=True,
+    )
+    # The Anthropic route's request, with only the fallback and its beta flag left out.
+    assert anthropic.pop("fallbacks") == "default"
+    assert anthropic.pop("betas") == ["server-side-fallback-2026-07-01"]
+    assert body == {**json.loads(json.dumps(anthropic)), "stream": True}
+    assert "fallbacks" not in body and "temperature" not in body
+
+
+def test_claude_through_foundry_says_when_the_deployment_is_not_there() -> None:
+    client = _foundry_claude(_refuses(404, {"error": {"message": "Deployment not found"}}))
+    with pytest.raises(llm.ModelUnavailable, match="no deployment claude-deployment"):
+        client.structured(**CALL)
+    client = _foundry_claude(_refuses(401, {"error": {"message": "Access denied"}}))
+    with pytest.raises(llm.ModelUnavailable, match="Microsoft Foundry rejected the key"):
+        client.structured(**CALL)
+    refused = _refuses(400, {"error": {"type": "invalid_request_error", "message": "bad"}})
+    with pytest.raises(llm.ModelError, match="Microsoft Foundry error 400"):
+        _foundry_claude(refused).structured(**CALL)
+
+
+# -- the schemas the product sends -----------------------------------------------------------
+
+# Every schema the product sends a model, by where it is defined.
+PRODUCT_SCHEMAS: dict[str, dict[str, Any]] = {
+    "extraction VALUES_SCHEMA": extraction_prompts.VALUES_SCHEMA,
+    "extraction MAPPING_SCHEMA": extraction_prompts.MAPPING_SCHEMA,
+    "guide DRAFT_SCHEMA": guide_prompts.DRAFT_SCHEMA,
+    "guide ASK_SCHEMA": guide_prompts.ASK_SCHEMA,
+    "guide REPLY_SCHEMA": guide_prompts.REPLY_SCHEMA,
+    "guide PLAYBOOK_DRAFT_SCHEMA": guide_prompts.PLAYBOOK_DRAFT_SCHEMA,
+    "guide SPOT_SCHEMA": guide_prompts.SPOT_SCHEMA,
+    "guide PLAYBOOK_REPLY_SCHEMA": guide_prompts.PLAYBOOK_REPLY_SCHEMA,
+    "intake EMAIL_SCHEMA": reading.EMAIL_SCHEMA,
+    "intake CLASSIFY_SCHEMA": reading.CLASSIFY_SCHEMA,
+    "intake JUDGE_SCHEMA": reading.JUDGE_SCHEMA,
+    "risk drafts SCHEMA": risk_drafts.SCHEMA,
+    "risk summary SCHEMA": risk_prompts.SCHEMA,
+    "suggestions SCHEMA": suggestion_prompts.SCHEMA,
+    "triage assistant SCHEMA": assistant.SCHEMA,
+}
+# A schema known not to fit a route, by name and route, with why: the triage assistant's
+# tier points, a map with open keys (docs/lanes/bg-foundry-route.md D5).
+KNOWN_MISFITS: dict[tuple[str, str], list[str]] = {
+    ("triage assistant SCHEMA", "foundry-gpt"): ["settings.tier_points is an open map"],
+    **{
+        ("triage assistant SCHEMA", route): [
+            "settings.tier_points does not set additionalProperties to false"
+        ]
+        for route in ("anthropic", "foundry-claude")
+    },
+}
+# The names product code passes as `schema=` to a model, and what they are.
+SENT_AS = {
+    "prompts.VALUES_SCHEMA", "prompts.MAPPING_SCHEMA", "prompts.DRAFT_SCHEMA",
+    "prompts.PLAYBOOK_DRAFT_SCHEMA", "prompts.ASK_SCHEMA", "prompts.SPOT_SCHEMA",
+    "prompts.PLAYBOOK_REPLY_SCHEMA", "prompts.REPLY_SCHEMA", "EMAIL_SCHEMA", "CLASSIFY_SCHEMA",
+    "JUDGE_SCHEMA", "SCHEMA", "prompts.SCHEMA",
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("route", llm.ROUTES)
+@pytest.mark.parametrize("name", sorted(PRODUCT_SCHEMAS))
+def test_every_schema_the_product_sends_fits_each_route(route: str, name: str) -> None:
+    assert llm.schema_misfits(PRODUCT_SCHEMAS[name], route) == KNOWN_MISFITS.get((name, route), [])
+
+
+def test_no_schema_is_sent_that_the_list_above_does_not_check() -> None:
+    import re
+
+    found: set[str] = set()
+    for path in (ROOT / "api" / "app").rglob("*.py"):
+        if path.name != "llm.py":
+            text = path.read_text()
+            for match in re.finditer(r"\bschema=([A-Za-z_][\w.]*)", text):
+                found.add(match.group(1))
+            # A conditional choice of schema names both.
+            for match in re.finditer(r"\bschema=([\w.]+) if .* else ([\w.]+)", text):
+                found |= {match.group(1), match.group(2)}
+    assert found <= SENT_AS, f"add {sorted(found - SENT_AS)} to PRODUCT_SCHEMAS and SENT_AS"
+
+
+def test_the_misfit_rules_say_what_each_route_refuses() -> None:
+    recursive = {
+        "type": "object",
+        "properties": {"node": {"$ref": "#/$defs/node"}},
+        "required": ["node"],
+        "additionalProperties": False,
+        "$defs": {
+            "node": {
+                "type": "object",
+                "properties": {"child": {"$ref": "#/$defs/node"}},
+                "required": ["child"],
+                "additionalProperties": False,
+            }
+        },
+    }
+    assert any("recursive" in m for m in llm.schema_misfits(recursive, "anthropic"))
+    many = {
+        "type": "object",
+        "properties": {f"v{n}": {"type": ["string", "null"]} for n in range(17)},
+        "required": [f"v{n}" for n in range(17)],
+        "additionalProperties": False,
+    }
+    assert llm.schema_misfits(many, "anthropic") == ["17 union-typed values, more than 16"]
+    assert llm.schema_misfits(many, "foundry-gpt") == []
+    deep: dict[str, Any] = {"type": "string"}
+    for _ in range(6):
+        deep = {
+            "type": "object",
+            "properties": {"x": deep},
+            "required": ["x"],
+            "additionalProperties": False,
+        }
+    assert llm.schema_misfits(deep, "foundry-gpt") == [
+        "x.x.x.x.x is nested more than 5 levels deep"
+    ]
+    assert llm.schema_misfits({"type": "array", "items": {"type": "string"}}, "foundry-gpt") == [
+        "the root is not an object"
+    ]
+
+
+# -- recordings, per route -------------------------------------------------------------------
+
+
+def test_a_request_key_is_unchanged_on_the_anthropic_route_and_differs_by_route_and_effort() -> (
+    None
+):
+    base = {**CALL, "model": "m"}
+    original = llm.request_key(**base)
+    assert llm.request_key(**base, route="anthropic", effort="high") == original
+    keys = {
+        llm.request_key(**base, route=route, effort=effort)
+        for route in llm.ROUTES
+        for effort in ("low", "medium", "high", "xhigh", "max")
+    }
+    assert len(keys) == 15 and original in keys
+
+
+def _classify_first_document(client: llm.ModelClient, monkeypatch: pytest.MonkeyPatch) -> Any:
+    document = build_test_set().documents[0]
+    monkeypatch.setattr(llm, "get_client", lambda: client)
+    return reading.classify_document(document.filename, [p.text for p in stored(document).pages])
+
+
+def test_a_recording_in_the_repository_still_answers_on_the_anthropic_route(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    recordings = ROOT / "evals" / "recordings"
+    model = Settings.model_fields["model_name"].default
+    answer = _classify_first_document(
+        llm.RecordedModelClient(recordings, model, route="anthropic", effort="high"), monkeypatch
+    )
+    assert answer["type"]
+    # Not on another route, nor at another effort, even under the same model's name.
+    for route, effort in (
+        ("foundry-claude", "high"),
+        ("foundry-gpt", "high"),
+        ("anthropic", "low"),
+    ):
+        other = llm.RecordedModelClient(recordings, model, route=route, effort=effort)
+        with pytest.raises(llm.ModelUnavailable, match=f"No recorded response .* route {route}"):
+            _classify_first_document(other, monkeypatch)
+
+
+class _Live:
+    model = "gpt-test"
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def structured(self, **_: Any) -> llm.Reply:
+        self.calls += 1
+        return llm.Reply(data={"values": ["x"]}, model="gpt-test-2025-08-07", usage={})
+
+
+def test_a_recording_names_its_route_and_effort_and_is_not_replayed_on_another(
+    tmp_path: Path,
+) -> None:
+    live = _Live()
+    recorder = llm.RecordedModelClient(tmp_path, "m", live, route="foundry-gpt", effort="low")
+    recorder.structured(**CALL)
+    [saved] = (tmp_path / "extract.application").glob("*.json")
+    assert json.loads(saved.read_text())["route"] == "foundry-gpt"
+    assert json.loads(saved.read_text())["effort"] == "low"
+    again = llm.RecordedModelClient(tmp_path, "m", route="foundry-gpt", effort="low")
+    assert again.structured(**CALL).data == {"values": ["x"]}
+    for route in ("anthropic", "foundry-claude"):
+        with pytest.raises(llm.ModelUnavailable):
+            llm.RecordedModelClient(tmp_path, "m", route=route, effort="low").structured(**CALL)
+    # A file that says it belongs to another route is not served, whatever its name.
+    moved = copy.deepcopy(json.loads(saved.read_text()))
+    moved["route"] = "anthropic"
+    saved.write_text(json.dumps(moved))
+    with pytest.raises(llm.ModelUnavailable):
+        again.structured(**CALL)
+
+
+def test_the_accuracy_report_on_the_anthropic_route_measures_every_document(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """What `make eval` replays with nothing set: every document of the test set, and every
+    intake step, answered from the recordings in the repository, as on main."""
+    from uw_evals import report
+
+    settings = _settings(model_mode="replay")
+    assert settings.model_route == "anthropic"
+    monkeypatch.setattr(llm, "get_client", lambda: llm.client_for(settings))
+    test_set = build_test_set()
+    scores = report.run_provider(test_set, "builtin")
+    assert [s.filename for s in scores if not s.measured] == []
+    assert len(scores) == len(test_set.documents)
+    steps = report.run_steps(test_set)
+    assert [(s.name, s.not_measured, s.failed) for s in steps if s.not_measured or s.failed] == []
