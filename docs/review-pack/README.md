@@ -32,7 +32,7 @@ A document about a system goes stale the day after it is written. Three devices 
 - **The inventory is generated.** `uv run python -m uw_evals.model_inventory` writes the page from the code and from notes in `docs/review-pack/model-inventory.toml`. Change the notes, never the page.
 - **The decision log quotes and does not paraphrase.** Its second column is the source's own heading, so the log cannot say something its source does not.
 
-What no test can hold: whether a threat was missed, and whether a diagram still matches the system. Those need a person, and the dates on the pages say when one last looked.
+What no test can hold: whether a threat was missed, whether a diagram still matches the system, and whether the decision log has a row for a decision made since. The test proves each row of the log is true to its source, not that every decision has a row. Those need a person, and the dates on the pages say when one last looked.
 
 ## What is left out, and why
 
