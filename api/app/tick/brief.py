@@ -274,6 +274,8 @@ def say_once(
                 "key": str(follow_up.id),
                 "follow_up_id": str(follow_up.id),
                 "step": step,
+                # The files it covers, so a deleted email's file takes the line with it.
+                "submission_ids": [str(f.submission_id) for f in files],
             }
         )
     for entry in standing.get("files", []):
@@ -352,7 +354,11 @@ def forget_submissions(
     # The rows taken out, by day and underwriter, to take off that day's team counts.
     taken: dict[tuple[date, str], list[dict[str, Any]]] = {}
     for brief in named:
-        brief.items = [i for i in brief.items or [] if i.get("submission_id") not in gone]
+        brief.items = [
+            i
+            for i in brief.items or []
+            if i.get("submission_id") not in gone and not gone & set(i.get("submission_ids", []))
+        ]
         standing = dict(brief.standing or {})
         if "files" in standing:
             files = [f for f in standing["files"] if f["submission_id"] not in gone]

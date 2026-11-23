@@ -743,6 +743,13 @@ def test_deleting_the_email_takes_its_file_out_of_follow_ups_and_briefs(
     copy_on(db, copied, priya, day)
     uncopied = records.write(db, org.id, priya.id, contact, both, f"text naming {s.reference}")
     brief = briefs.write_brief(db, org, priya, day)
+    # The brief says the uncopied follow-up is ready; the line names both files.
+    brief.items = [
+        *brief.items,
+        {"kind": "follow_up_ready", "text": "A follow-up is ready to copy: 2 files",
+         "key": str(uncopied.id), "follow_up_id": str(uncopied.id),
+         "submission_ids": [str(s.id), str(other.id)]},
+    ]  # fmt: skip
     manager = next(u for u in db.scalars(select(User)) if u.name.startswith("Constance"))
     managers = briefs.write_brief(db, org, manager, day)
     standing.standing_job(db, org, day)
@@ -774,6 +781,7 @@ def test_deleting_the_email_takes_its_file_out_of_follow_ups_and_briefs(
     db.refresh(brief)
     assert s.reference not in str(brief.standing) and name not in str(brief.standing)
     assert s.reference not in str(brief.items)
+    assert not [i for i in brief.items if i["kind"] == "follow_up_ready"]
     assert str(other.id) in {f["submission_id"] for f in brief.standing["files"]}
     # The manager's team counts of that day no longer count it.
     db.refresh(managers)
