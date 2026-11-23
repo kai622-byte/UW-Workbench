@@ -39,6 +39,7 @@ SCHEMA = {
     "required": ["values"],
     "additionalProperties": False,
 }
+RECORDED_GPT_ANSWER = Path(__file__).parent / "fixtures" / "foundry_gpt_answer.sse"
 CALL: dict[str, Any] = {
     "task": "extract.application",
     "prompt_version": "v1",
@@ -473,6 +474,31 @@ def test_a_pdf_over_the_limit_is_refused_before_sending_and_no_text_goes_instead
     two = [llm.Part.of_pdf(b"%PDF-1.4 fake"), llm.Part.of_pdf(b"%PDF-1.4 more")]
     with pytest.raises(llm.ModelError, match=r"takes at most .* a request"):
         _gpt(_never).structured(**{**CALL, "parts": two})
+
+
+def test_a_recorded_gpt_answer_reads_as_it_did() -> None:
+    """A raw streamed answer from the first live call on the GPT route (23 November 2026:
+    gpt-5-mini classifying a synthetic application), its ids and reasoning blob replaced,
+    played back as the server sent it, events and all."""
+    raw = RECORDED_GPT_ANSWER.read_bytes()
+    events = [
+        json.loads(line[6:]) for line in raw.decode().splitlines() if line.startswith("data: ")
+    ]
+    final = events[-1]["response"]
+    assert events[-1]["type"] == "response.completed" and final["store"] is False
+    [message] = [item for item in final["output"] if item["type"] == "message"]
+    reply = _gpt(_raw(raw)).structured(**{**CALL, "task": "document.classify"})
+    assert reply.data == json.loads(message["content"][0]["text"])
+    assert reply.data["type"] == "application"
+    assert reply.model == "gpt-5-mini"
+    usage = final["usage"]
+    assert reply.usage == {
+        "input_tokens": usage["input_tokens"] - usage["input_tokens_details"]["cached_tokens"],
+        "output_tokens": usage["output_tokens"],
+        "cache_read_input_tokens": usage["input_tokens_details"]["cached_tokens"],
+        "cache_creation_input_tokens": usage["input_tokens_details"]["cache_write_tokens"],
+        "reasoning_tokens": usage["output_tokens_details"]["reasoning_tokens"],
+    }
 
 
 # -- Claude through Foundry ------------------------------------------------------------------
