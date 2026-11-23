@@ -1,0 +1,19 @@
+{
+  "data": {
+    "confidence": 0.99,
+    "reason": "Document is titled 'Schedule of Named Insureds' and lists the first named insured and multiple affiliates/subsidiaries with their relation, state, and FEINs.",
+    "type": "named_insured_schedule"
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "document-classify-2",
+  "route": "foundry-gpt",
+  "task": "document.classify",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 603,
+    "output_tokens": 336,
+    "reasoning_tokens": 256
+  }
+}

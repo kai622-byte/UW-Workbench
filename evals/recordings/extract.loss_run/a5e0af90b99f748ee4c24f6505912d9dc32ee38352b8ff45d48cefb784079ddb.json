@@ -1,0 +1,662 @@
+{
+  "data": {
+    "values": [
+      {
+        "confidence": 0.99,
+        "field": "loss_run.carrier",
+        "page": 1,
+        "quote": "Thistledown Mutual",
+        "value": "Thistledown Mutual"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_run.insured_name",
+        "page": 1,
+        "quote": "Fennimoor Realty Partners Ltd.",
+        "value": "Fennimoor Realty Partners Ltd."
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_run.valuation_date",
+        "page": 1,
+        "quote": "10/30/2026",
+        "value": "2026-10-30"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_run.claim_count",
+        "page": 1,
+        "quote": "6",
+        "value": "6"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_run.total_paid",
+        "page": 1,
+        "quote": "124,200.00",
+        "value": "124200.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_run.total_reserved",
+        "page": 1,
+        "quote": "0.00",
+        "value": "0.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_run.total_incurred",
+        "page": 1,
+        "quote": "124,200.00",
+        "value": "124200.00"
+      },
+      {
+        "confidence": 0.98,
+        "field": "loss_periods[0].line",
+        "page": 1,
+        "quote": "General Liability, Commercial Auto, Workers Compensation",
+        "value": "general_liability, commercial_auto, workers_compensation"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[0].period_start",
+        "page": 1,
+        "quote": "12/01/2021",
+        "value": "2021-12-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[0].period_end",
+        "page": 1,
+        "quote": "12/01/2022",
+        "value": "2022-12-01"
+      },
+      {
+        "confidence": 0.98,
+        "field": "loss_periods[0].carrier",
+        "page": 1,
+        "quote": "Thistledown Mutual",
+        "value": "Thistledown Mutual"
+      },
+      {
+        "confidence": 0.98,
+        "field": "loss_periods[0].valuation_date",
+        "page": 1,
+        "quote": "10/30/2026",
+        "value": "2026-10-30"
+      },
+      {
+        "confidence": 0.98,
+        "field": "loss_periods[1].line",
+        "page": 1,
+        "quote": "General Liability, Commercial Auto, Workers Compensation",
+        "value": "general_liability, commercial_auto, workers_compensation"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[1].period_start",
+        "page": 1,
+        "quote": "12/01/2022",
+        "value": "2022-12-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[1].period_end",
+        "page": 1,
+        "quote": "12/01/2023",
+        "value": "2023-12-01"
+      },
+      {
+        "confidence": 0.98,
+        "field": "loss_periods[1].carrier",
+        "page": 1,
+        "quote": "Thistledown Mutual",
+        "value": "Thistledown Mutual"
+      },
+      {
+        "confidence": 0.98,
+        "field": "loss_periods[1].valuation_date",
+        "page": 1,
+        "quote": "10/30/2026",
+        "value": "2026-10-30"
+      },
+      {
+        "confidence": 0.98,
+        "field": "loss_periods[2].line",
+        "page": 1,
+        "quote": "General Liability, Commercial Auto, Workers Compensation",
+        "value": "general_liability, commercial_auto, workers_compensation"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[2].period_start",
+        "page": 1,
+        "quote": "12/01/2023",
+        "value": "2023-12-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[2].period_end",
+        "page": 1,
+        "quote": "12/01/2024",
+        "value": "2024-12-01"
+      },
+      {
+        "confidence": 0.98,
+        "field": "loss_periods[2].carrier",
+        "page": 1,
+        "quote": "Thistledown Mutual",
+        "value": "Thistledown Mutual"
+      },
+      {
+        "confidence": 0.98,
+        "field": "loss_periods[2].valuation_date",
+        "page": 1,
+        "quote": "10/30/2026",
+        "value": "2026-10-30"
+      },
+      {
+        "confidence": 0.98,
+        "field": "loss_periods[3].line",
+        "page": 1,
+        "quote": "General Liability, Commercial Auto, Workers Compensation",
+        "value": "general_liability, commercial_auto, workers_compensation"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[3].period_start",
+        "page": 1,
+        "quote": "12/01/2024",
+        "value": "2024-12-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[3].period_end",
+        "page": 1,
+        "quote": "12/01/2025",
+        "value": "2025-12-01"
+      },
+      {
+        "confidence": 0.98,
+        "field": "loss_periods[3].carrier",
+        "page": 1,
+        "quote": "Thistledown Mutual",
+        "value": "Thistledown Mutual"
+      },
+      {
+        "confidence": 0.98,
+        "field": "loss_periods[3].valuation_date",
+        "page": 1,
+        "quote": "10/30/2026",
+        "value": "2026-10-30"
+      },
+      {
+        "confidence": 0.98,
+        "field": "loss_periods[4].line",
+        "page": 1,
+        "quote": "General Liability, Commercial Auto, Workers Compensation",
+        "value": "general_liability, commercial_auto, workers_compensation"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[4].period_start",
+        "page": 1,
+        "quote": "12/01/2025",
+        "value": "2025-12-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[4].period_end",
+        "page": 1,
+        "quote": "12/01/2026",
+        "value": "2026-12-01"
+      },
+      {
+        "confidence": 0.98,
+        "field": "loss_periods[4].carrier",
+        "page": 1,
+        "quote": "Thistledown Mutual",
+        "value": "Thistledown Mutual"
+      },
+      {
+        "confidence": 0.98,
+        "field": "loss_periods[4].valuation_date",
+        "page": 1,
+        "quote": "10/30/2026",
+        "value": "2026-10-30"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[0].claim_number",
+        "page": 1,
+        "quote": "THI-21-97282",
+        "value": "THI-21-97282"
+      },
+      {
+        "confidence": 0.98,
+        "field": "claims[0].policy_period_start",
+        "page": 1,
+        "quote": "12/01/2021",
+        "value": "2021-12-01"
+      },
+      {
+        "confidence": 0.98,
+        "field": "claims[0].policy_period_end",
+        "page": 1,
+        "quote": "12/01/2022",
+        "value": "2022-12-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[0].date_of_loss",
+        "page": 1,
+        "quote": "02/22/2022",
+        "value": "2022-02-22"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[0].date_reported",
+        "page": 1,
+        "quote": "03/03/2022",
+        "value": "2022-03-03"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[0].line",
+        "page": 1,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[0].status",
+        "page": 1,
+        "quote": "Closed",
+        "value": "closed"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[0].paid",
+        "page": 1,
+        "quote": "72,800.00",
+        "value": "72800.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[0].reserved",
+        "page": 1,
+        "quote": "0.00",
+        "value": "0.00"
+      },
+      {
+        "confidence": 0.98,
+        "field": "claims[0].description",
+        "page": 1,
+        "quote": "Child injured on playground",
+        "value": "Child injured on playground"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[1].claim_number",
+        "page": 1,
+        "quote": "THI-22-80517",
+        "value": "THI-22-80517"
+      },
+      {
+        "confidence": 0.98,
+        "field": "claims[1].policy_period_start",
+        "page": 1,
+        "quote": "12/01/2022",
+        "value": "2022-12-01"
+      },
+      {
+        "confidence": 0.98,
+        "field": "claims[1].policy_period_end",
+        "page": 1,
+        "quote": "12/01/2023",
+        "value": "2023-12-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[1].date_of_loss",
+        "page": 1,
+        "quote": "08/20/2023",
+        "value": "2023-08-20"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[1].date_reported",
+        "page": 1,
+        "quote": "08/22/2023",
+        "value": "2023-08-22"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[1].line",
+        "page": 1,
+        "quote": "Commercial Auto",
+        "value": "commercial_auto"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[1].status",
+        "page": 1,
+        "quote": "Closed",
+        "value": "closed"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[1].paid",
+        "page": 1,
+        "quote": "38,500.00",
+        "value": "38500.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[1].reserved",
+        "page": 1,
+        "quote": "0.00",
+        "value": "0.00"
+      },
+      {
+        "confidence": 0.98,
+        "field": "claims[1].description",
+        "page": 1,
+        "quote": "Delivery van struck a fence post",
+        "value": "Delivery van struck a fence post"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[2].claim_number",
+        "page": 1,
+        "quote": "THI-23-64937",
+        "value": "THI-23-64937"
+      },
+      {
+        "confidence": 0.98,
+        "field": "claims[2].policy_period_start",
+        "page": 1,
+        "quote": "12/01/2023",
+        "value": "2023-12-01"
+      },
+      {
+        "confidence": 0.98,
+        "field": "claims[2].policy_period_end",
+        "page": 1,
+        "quote": "12/01/2024",
+        "value": "2024-12-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[2].date_of_loss",
+        "page": 1,
+        "quote": "01/08/2024",
+        "value": "2024-01-08"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[2].date_reported",
+        "page": 1,
+        "quote": "01/10/2024",
+        "value": "2024-01-10"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[2].line",
+        "page": 1,
+        "quote": "Workers Compensation",
+        "value": "workers_compensation"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[2].status",
+        "page": 1,
+        "quote": "Closed",
+        "value": "closed"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[2].paid",
+        "page": 1,
+        "quote": "4,100.00",
+        "value": "4100.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[2].reserved",
+        "page": 1,
+        "quote": "0.00",
+        "value": "0.00"
+      },
+      {
+        "confidence": 0.98,
+        "field": "claims[2].description",
+        "page": 1,
+        "quote": "Employee cut hand on equipment",
+        "value": "Employee cut hand on equipment"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[3].claim_number",
+        "page": 1,
+        "quote": "THI-23-46355",
+        "value": "THI-23-46355"
+      },
+      {
+        "confidence": 0.98,
+        "field": "claims[3].policy_period_start",
+        "page": 1,
+        "quote": "12/01/2023",
+        "value": "2023-12-01"
+      },
+      {
+        "confidence": 0.98,
+        "field": "claims[3].policy_period_end",
+        "page": 1,
+        "quote": "12/01/2024",
+        "value": "2024-12-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[3].date_of_loss",
+        "page": 1,
+        "quote": "06/22/2024",
+        "value": "2024-06-22"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[3].date_reported",
+        "page": 1,
+        "quote": "06/26/2024",
+        "value": "2024-06-26"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[3].line",
+        "page": 1,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[3].status",
+        "page": 1,
+        "quote": "Closed",
+        "value": "closed"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[3].paid",
+        "page": 1,
+        "quote": "800.00",
+        "value": "800.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[3].reserved",
+        "page": 1,
+        "quote": "0.00",
+        "value": "0.00"
+      },
+      {
+        "confidence": 0.98,
+        "field": "claims[3].description",
+        "page": 1,
+        "quote": "Child injured on playground",
+        "value": "Child injured on playground"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[4].claim_number",
+        "page": 1,
+        "quote": "THI-23-23272",
+        "value": "THI-23-23272"
+      },
+      {
+        "confidence": 0.98,
+        "field": "claims[4].policy_period_start",
+        "page": 1,
+        "quote": "12/01/2023",
+        "value": "2023-12-01"
+      },
+      {
+        "confidence": 0.98,
+        "field": "claims[4].policy_period_end",
+        "page": 1,
+        "quote": "12/01/2024",
+        "value": "2024-12-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[4].date_of_loss",
+        "page": 1,
+        "quote": "11/09/2024",
+        "value": "2024-11-09"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[4].date_reported",
+        "page": 1,
+        "quote": "12/22/2024",
+        "value": "2024-12-22"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[4].line",
+        "page": 1,
+        "quote": "Workers Compensation",
+        "value": "workers_compensation"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[4].status",
+        "page": 1,
+        "quote": "Closed",
+        "value": "closed"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[4].paid",
+        "page": 1,
+        "quote": "6,000.00",
+        "value": "6000.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[4].reserved",
+        "page": 1,
+        "quote": "0.00",
+        "value": "0.00"
+      },
+      {
+        "confidence": 0.98,
+        "field": "claims[4].description",
+        "page": 1,
+        "quote": "Slip on wet floor in the back room",
+        "value": "Slip on wet floor in the back room"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[5].claim_number",
+        "page": 1,
+        "quote": "THI-24-45968",
+        "value": "THI-24-45968"
+      },
+      {
+        "confidence": 0.98,
+        "field": "claims[5].policy_period_start",
+        "page": 1,
+        "quote": "12/01/2024",
+        "value": "2024-12-01"
+      },
+      {
+        "confidence": 0.98,
+        "field": "claims[5].policy_period_end",
+        "page": 1,
+        "quote": "12/01/2025",
+        "value": "2025-12-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[5].date_of_loss",
+        "page": 1,
+        "quote": "07/31/2025",
+        "value": "2025-07-31"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[5].date_reported",
+        "page": 1,
+        "quote": "08/07/2025",
+        "value": "2025-08-07"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[5].line",
+        "page": 1,
+        "quote": "Commercial Auto",
+        "value": "commercial_auto"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[5].status",
+        "page": 1,
+        "quote": "Closed",
+        "value": "closed"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[5].paid",
+        "page": 1,
+        "quote": "2,000.00",
+        "value": "2000.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[5].reserved",
+        "page": 1,
+        "quote": "0.00",
+        "value": "0.00"
+      },
+      {
+        "confidence": 0.9,
+        "field": "claims[5].description",
+        "page": 1,
+        "quote": "Side-swiped on the highway while changing lanes",
+        "value": "Side-swiped on the highway while changing lanes"
+      }
+    ]
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "loss-run-3",
+  "route": "foundry-gpt",
+  "task": "extract.loss_run",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 1024,
+    "input_tokens": 804,
+    "output_tokens": 14667,
+    "reasoning_tokens": 11328
+  }
+}

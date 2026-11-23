@@ -1,0 +1,45 @@
+{
+  "data": {
+    "cells": [],
+    "tables": [
+      {
+        "columns": [
+          {
+            "column": "B",
+            "field": "name"
+          },
+          {
+            "column": "C",
+            "field": "relation"
+          },
+          {
+            "column": "D",
+            "field": "state"
+          },
+          {
+            "column": "E",
+            "field": "tax_id"
+          },
+          {
+            "column": "F",
+            "field": "operations"
+          }
+        ],
+        "header_row": 4,
+        "sheet": "Named Insureds"
+      }
+    ]
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "sheet-map-3",
+  "route": "foundry-gpt",
+  "task": "spreadsheet.map",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 1004,
+    "output_tokens": 865,
+    "reasoning_tokens": 704
+  }
+}

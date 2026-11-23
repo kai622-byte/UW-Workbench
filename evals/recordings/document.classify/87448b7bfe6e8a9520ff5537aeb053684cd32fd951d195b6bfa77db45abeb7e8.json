@@ -1,0 +1,19 @@
+{
+  "data": {
+    "confidence": 0.98,
+    "reason": "The document is titled 'Loss Run Report' from an insurer, lists policy periods, claim numbers/statuses, and paid/reserve/incurred amounts (showing zero claims), which matches a carrier's claims history report.",
+    "type": "loss_run"
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "document-classify-2",
+  "route": "foundry-gpt",
+  "task": "document.classify",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 600,
+    "output_tokens": 315,
+    "reasoning_tokens": 192
+  }
+}

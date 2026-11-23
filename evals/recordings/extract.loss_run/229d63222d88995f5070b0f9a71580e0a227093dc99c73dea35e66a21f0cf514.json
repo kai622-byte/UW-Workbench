@@ -1,0 +1,242 @@
+{
+  "data": {
+    "values": [
+      {
+        "confidence": 0.99,
+        "field": "loss_run.carrier",
+        "page": 1,
+        "quote": "Orchard & Vane Insurance",
+        "value": "Orchard & Vane Insurance"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_run.insured_name",
+        "page": 1,
+        "quote": "Driftwood Bay Equipment Rental Corp.",
+        "value": "Driftwood Bay Equipment Rental Corp."
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_run.valuation_date",
+        "page": 1,
+        "quote": "11/04/2026",
+        "value": "2026-11-04"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_run.claim_count",
+        "page": 1,
+        "quote": "0",
+        "value": "0"
+      },
+      {
+        "confidence": 0.98,
+        "field": "loss_run.total_paid",
+        "page": 1,
+        "quote": "0.00",
+        "value": "0.00"
+      },
+      {
+        "confidence": 0.98,
+        "field": "loss_run.total_reserved",
+        "page": 1,
+        "quote": "0.00",
+        "value": "0.00"
+      },
+      {
+        "confidence": 0.98,
+        "field": "loss_run.total_incurred",
+        "page": 1,
+        "quote": "0.00",
+        "value": "0.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[0].line",
+        "page": 1,
+        "quote": "Workers Compensation",
+        "value": "workers_compensation"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[0].period_start",
+        "page": 1,
+        "quote": "12/01/2021",
+        "value": "2021-12-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[0].period_end",
+        "page": 1,
+        "quote": "12/01/2022",
+        "value": "2022-12-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[0].carrier",
+        "page": 1,
+        "quote": "Orchard & Vane Insurance",
+        "value": "Orchard & Vane Insurance"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[0].valuation_date",
+        "page": 1,
+        "quote": "11/04/2026",
+        "value": "2026-11-04"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[1].line",
+        "page": 1,
+        "quote": "Workers Compensation",
+        "value": "workers_compensation"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[1].period_start",
+        "page": 1,
+        "quote": "12/01/2022",
+        "value": "2022-12-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[1].period_end",
+        "page": 1,
+        "quote": "12/01/2023",
+        "value": "2023-12-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[1].carrier",
+        "page": 1,
+        "quote": "Orchard & Vane Insurance",
+        "value": "Orchard & Vane Insurance"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[1].valuation_date",
+        "page": 1,
+        "quote": "11/04/2026",
+        "value": "2026-11-04"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[2].line",
+        "page": 1,
+        "quote": "Workers Compensation",
+        "value": "workers_compensation"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[2].period_start",
+        "page": 1,
+        "quote": "12/01/2023",
+        "value": "2023-12-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[2].period_end",
+        "page": 1,
+        "quote": "12/01/2024",
+        "value": "2024-12-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[2].carrier",
+        "page": 1,
+        "quote": "Orchard & Vane Insurance",
+        "value": "Orchard & Vane Insurance"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[2].valuation_date",
+        "page": 1,
+        "quote": "11/04/2026",
+        "value": "2026-11-04"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[3].line",
+        "page": 1,
+        "quote": "Workers Compensation",
+        "value": "workers_compensation"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[3].period_start",
+        "page": 1,
+        "quote": "12/01/2024",
+        "value": "2024-12-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[3].period_end",
+        "page": 1,
+        "quote": "12/01/2025",
+        "value": "2025-12-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[3].carrier",
+        "page": 1,
+        "quote": "Orchard & Vane Insurance",
+        "value": "Orchard & Vane Insurance"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[3].valuation_date",
+        "page": 1,
+        "quote": "11/04/2026",
+        "value": "2026-11-04"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[4].line",
+        "page": 1,
+        "quote": "Workers Compensation",
+        "value": "workers_compensation"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[4].period_start",
+        "page": 1,
+        "quote": "12/01/2025",
+        "value": "2025-12-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[4].period_end",
+        "page": 1,
+        "quote": "12/01/2026",
+        "value": "2026-12-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[4].carrier",
+        "page": 1,
+        "quote": "Orchard & Vane Insurance",
+        "value": "Orchard & Vane Insurance"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[4].valuation_date",
+        "page": 1,
+        "quote": "11/04/2026",
+        "value": "2026-11-04"
+      }
+    ]
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "loss-run-3",
+  "route": "foundry-gpt",
+  "task": "extract.loss_run",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 1024,
+    "input_tokens": 389,
+    "output_tokens": 5738,
+    "reasoning_tokens": 4544
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "data": {
+    "found": [
+      {
+        "look_for": "L1",
+        "page": 1,
+        "quote": "Visitor assaulted in parking lot; gate broken",
+        "source": "D2",
+        "statement": "Loss run contains the entry 'Visitor assaulted in parking lot; gate broken', indicating an earlier violent incident and a broken gate."
+      }
+    ]
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "playbook-spot-1",
+  "route": "foundry-gpt",
+  "task": "playbook.spot",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 1455,
+    "output_tokens": 1366,
+    "reasoning_tokens": 1280
+  }
+}

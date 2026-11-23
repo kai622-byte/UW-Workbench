@@ -1,0 +1,19 @@
+{
+  "data": {
+    "confidence": 0.99,
+    "reason": "The document is a Schedule of Vehicles listing vehicle years, makes, models, VINs and types for the named insured.",
+    "type": "vehicle_schedule"
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "document-classify-2",
+  "route": "foundry-gpt",
+  "task": "document.classify",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 511,
+    "output_tokens": 299,
+    "reasoning_tokens": 192
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "data": {
+    "confidence": 0.95,
+    "reason": "The file is titled 'Commercial Insurance Application' and contains applicant details, business operations, coverage requested, exposures, limits, and a signature line typical of an insurance application.",
+    "type": "application"
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "document-classify-2",
+  "route": "foundry-gpt",
+  "task": "document.classify",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 1133,
+    "output_tokens": 308,
+    "reasoning_tokens": 192
+  }
+}

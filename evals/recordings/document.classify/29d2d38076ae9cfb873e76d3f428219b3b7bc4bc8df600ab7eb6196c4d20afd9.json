@@ -1,0 +1,19 @@
+{
+  "data": {
+    "confidence": 0.98,
+    "reason": "The sheet is a list of vehicles with Unit No., model year, make/model and VINs, matching a vehicle schedule.",
+    "type": "vehicle_schedule"
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "document-classify-2",
+  "route": "foundry-gpt",
+  "task": "document.classify",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 686,
+    "output_tokens": 326,
+    "reasoning_tokens": 256
+  }
+}

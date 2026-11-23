@@ -1,0 +1,1292 @@
+{
+  "data": {
+    "values": [
+      {
+        "confidence": 0.99,
+        "field": "loss_run.carrier",
+        "page": 1,
+        "quote": "Larkmoor Casualty",
+        "value": "Larkmoor Casualty"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_run.insured_name",
+        "page": 1,
+        "quote": "Zephyr Ridge Links LLC",
+        "value": "Zephyr Ridge Links LLC"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_run.valuation_date",
+        "page": 1,
+        "quote": "November 5, 2026",
+        "value": "2026-11-05"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_run.claim_count",
+        "page": 2,
+        "quote": "4",
+        "value": "4"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_run.total_paid",
+        "page": 2,
+        "quote": "$31,900",
+        "value": "31900"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_run.total_reserved",
+        "page": 2,
+        "quote": "$2,200",
+        "value": "2200"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_run.total_incurred",
+        "page": 2,
+        "quote": "$34,100",
+        "value": "34100"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[0].line",
+        "page": 1,
+        "quote": "GL",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[0].period_start",
+        "page": 1,
+        "quote": "2022-01-17",
+        "value": "2022-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[0].period_end",
+        "page": 1,
+        "quote": "2023-01-17",
+        "value": "2023-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[0].carrier",
+        "page": 1,
+        "quote": "Larkmoor Casualty",
+        "value": "Larkmoor Casualty"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[0].valuation_date",
+        "page": 1,
+        "quote": "2026-11-05",
+        "value": "2026-11-05"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[1].line",
+        "page": 1,
+        "quote": "AUTO",
+        "value": "commercial_auto"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[1].period_start",
+        "page": 1,
+        "quote": "2022-01-17",
+        "value": "2022-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[1].period_end",
+        "page": 1,
+        "quote": "2023-01-17",
+        "value": "2023-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[1].carrier",
+        "page": 1,
+        "quote": "Larkmoor Casualty",
+        "value": "Larkmoor Casualty"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[1].valuation_date",
+        "page": 1,
+        "quote": "2026-11-05",
+        "value": "2026-11-05"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[2].line",
+        "page": 1,
+        "quote": "WC",
+        "value": "workers_compensation"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[2].period_start",
+        "page": 1,
+        "quote": "2022-01-17",
+        "value": "2022-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[2].period_end",
+        "page": 1,
+        "quote": "2023-01-17",
+        "value": "2023-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[2].carrier",
+        "page": 1,
+        "quote": "Larkmoor Casualty",
+        "value": "Larkmoor Casualty"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[2].valuation_date",
+        "page": 1,
+        "quote": "2026-11-05",
+        "value": "2026-11-05"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[3].line",
+        "page": 1,
+        "quote": "GL",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[3].period_start",
+        "page": 1,
+        "quote": "2023-01-17",
+        "value": "2023-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[3].period_end",
+        "page": 1,
+        "quote": "2024-01-17",
+        "value": "2024-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[3].carrier",
+        "page": 1,
+        "quote": "Larkmoor Casualty",
+        "value": "Larkmoor Casualty"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[3].valuation_date",
+        "page": 1,
+        "quote": "2026-11-05",
+        "value": "2026-11-05"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[4].line",
+        "page": 1,
+        "quote": "AUTO",
+        "value": "commercial_auto"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[4].period_start",
+        "page": 1,
+        "quote": "2023-01-17",
+        "value": "2023-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[4].period_end",
+        "page": 1,
+        "quote": "2024-01-17",
+        "value": "2024-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[4].carrier",
+        "page": 1,
+        "quote": "Larkmoor Casualty",
+        "value": "Larkmoor Casualty"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[4].valuation_date",
+        "page": 1,
+        "quote": "2026-11-05",
+        "value": "2026-11-05"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[5].line",
+        "page": 1,
+        "quote": "WC",
+        "value": "workers_compensation"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[5].period_start",
+        "page": 1,
+        "quote": "2023-01-17",
+        "value": "2023-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[5].period_end",
+        "page": 1,
+        "quote": "2024-01-17",
+        "value": "2024-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[5].carrier",
+        "page": 1,
+        "quote": "Larkmoor Casualty",
+        "value": "Larkmoor Casualty"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[5].valuation_date",
+        "page": 1,
+        "quote": "2026-11-05",
+        "value": "2026-11-05"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[6].line",
+        "page": 1,
+        "quote": "GL",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[6].period_start",
+        "page": 1,
+        "quote": "2024-01-17",
+        "value": "2024-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[6].period_end",
+        "page": 1,
+        "quote": "2025-01-17",
+        "value": "2025-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[6].carrier",
+        "page": 1,
+        "quote": "Larkmoor Casualty",
+        "value": "Larkmoor Casualty"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[6].valuation_date",
+        "page": 1,
+        "quote": "2026-11-05",
+        "value": "2026-11-05"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[7].line",
+        "page": 1,
+        "quote": "AUTO",
+        "value": "commercial_auto"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[7].period_start",
+        "page": 1,
+        "quote": "2024-01-17",
+        "value": "2024-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[7].period_end",
+        "page": 1,
+        "quote": "2025-01-17",
+        "value": "2025-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[7].carrier",
+        "page": 1,
+        "quote": "Larkmoor Casualty",
+        "value": "Larkmoor Casualty"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[7].valuation_date",
+        "page": 1,
+        "quote": "2026-11-05",
+        "value": "2026-11-05"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[8].line",
+        "page": 1,
+        "quote": "WC",
+        "value": "workers_compensation"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[8].period_start",
+        "page": 1,
+        "quote": "2024-01-17",
+        "value": "2024-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[8].period_end",
+        "page": 1,
+        "quote": "2025-01-17",
+        "value": "2025-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[8].carrier",
+        "page": 1,
+        "quote": "Larkmoor Casualty",
+        "value": "Larkmoor Casualty"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[8].valuation_date",
+        "page": 1,
+        "quote": "2026-11-05",
+        "value": "2026-11-05"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[9].line",
+        "page": 1,
+        "quote": "GL",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[9].period_start",
+        "page": 1,
+        "quote": "2025-01-17",
+        "value": "2025-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[9].period_end",
+        "page": 1,
+        "quote": "2026-01-17",
+        "value": "2026-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[9].carrier",
+        "page": 1,
+        "quote": "Larkmoor Casualty",
+        "value": "Larkmoor Casualty"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[9].valuation_date",
+        "page": 1,
+        "quote": "2026-11-05",
+        "value": "2026-11-05"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[10].line",
+        "page": 1,
+        "quote": "AUTO",
+        "value": "commercial_auto"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[10].period_start",
+        "page": 1,
+        "quote": "2025-01-17",
+        "value": "2025-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[10].period_end",
+        "page": 1,
+        "quote": "2026-01-17",
+        "value": "2026-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[10].carrier",
+        "page": 1,
+        "quote": "Larkmoor Casualty",
+        "value": "Larkmoor Casualty"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[10].valuation_date",
+        "page": 1,
+        "quote": "2026-11-05",
+        "value": "2026-11-05"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[11].line",
+        "page": 1,
+        "quote": "WC",
+        "value": "workers_compensation"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[11].period_start",
+        "page": 1,
+        "quote": "2025-01-17",
+        "value": "2025-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[11].period_end",
+        "page": 1,
+        "quote": "2026-01-17",
+        "value": "2026-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[11].carrier",
+        "page": 1,
+        "quote": "Larkmoor Casualty",
+        "value": "Larkmoor Casualty"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[11].valuation_date",
+        "page": 1,
+        "quote": "2026-11-05",
+        "value": "2026-11-05"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[12].line",
+        "page": 1,
+        "quote": "GL",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[12].period_start",
+        "page": 1,
+        "quote": "2026-01-17",
+        "value": "2026-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[12].period_end",
+        "page": 1,
+        "quote": "2027-01-17",
+        "value": "2027-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[12].carrier",
+        "page": 1,
+        "quote": "Larkmoor Casualty",
+        "value": "Larkmoor Casualty"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[12].valuation_date",
+        "page": 1,
+        "quote": "2026-11-05",
+        "value": "2026-11-05"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[13].line",
+        "page": 1,
+        "quote": "AUTO",
+        "value": "commercial_auto"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[13].period_start",
+        "page": 1,
+        "quote": "2026-01-17",
+        "value": "2026-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[13].period_end",
+        "page": 1,
+        "quote": "2027-01-17",
+        "value": "2027-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[13].carrier",
+        "page": 1,
+        "quote": "Larkmoor Casualty",
+        "value": "Larkmoor Casualty"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[13].valuation_date",
+        "page": 1,
+        "quote": "2026-11-05",
+        "value": "2026-11-05"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[14].line",
+        "page": 1,
+        "quote": "WC",
+        "value": "workers_compensation"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[14].period_start",
+        "page": 1,
+        "quote": "2026-01-17",
+        "value": "2026-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[14].period_end",
+        "page": 1,
+        "quote": "2027-01-17",
+        "value": "2027-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[14].carrier",
+        "page": 1,
+        "quote": "Larkmoor Casualty",
+        "value": "Larkmoor Casualty"
+      },
+      {
+        "confidence": 0.99,
+        "field": "loss_periods[14].valuation_date",
+        "page": 1,
+        "quote": "2026-11-05",
+        "value": "2026-11-05"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[0].line",
+        "page": 1,
+        "quote": "AUTO",
+        "value": "commercial_auto"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[0].measure",
+        "page": 1,
+        "quote": "Power units",
+        "value": "power_units"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[0].period_start",
+        "page": 1,
+        "quote": "2023-01-17",
+        "value": "2023-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[0].period_end",
+        "page": 1,
+        "quote": "2024-01-17",
+        "value": "2024-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[0].amount",
+        "page": 1,
+        "quote": "10",
+        "value": "10"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[0].kind",
+        "page": 1,
+        "quote": "ESTIMATED",
+        "value": "estimated"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[1].line",
+        "page": 1,
+        "quote": "WC",
+        "value": "workers_compensation"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[1].measure",
+        "page": 1,
+        "quote": "Payroll",
+        "value": "payroll"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[1].period_start",
+        "page": 1,
+        "quote": "2023-01-17",
+        "value": "2023-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[1].period_end",
+        "page": 1,
+        "quote": "2024-01-17",
+        "value": "2024-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[1].amount",
+        "page": 1,
+        "quote": "$2,266,000",
+        "value": "2266000"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[1].kind",
+        "page": 1,
+        "quote": "AUDITED",
+        "value": "audited"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[2].line",
+        "page": 1,
+        "quote": "GL",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[2].measure",
+        "page": 1,
+        "quote": "Gross sales",
+        "value": "sales"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[2].period_start",
+        "page": 1,
+        "quote": "2024-01-17",
+        "value": "2024-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[2].period_end",
+        "page": 1,
+        "quote": "2025-01-17",
+        "value": "2025-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[2].amount",
+        "page": 1,
+        "quote": "$5,155,000",
+        "value": "5155000"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[2].kind",
+        "page": 1,
+        "quote": "AUDITED",
+        "value": "audited"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[3].line",
+        "page": 1,
+        "quote": "AUTO",
+        "value": "commercial_auto"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[3].measure",
+        "page": 1,
+        "quote": "Power units",
+        "value": "power_units"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[3].period_start",
+        "page": 1,
+        "quote": "2024-01-17",
+        "value": "2024-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[3].period_end",
+        "page": 1,
+        "quote": "2025-01-17",
+        "value": "2025-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[3].amount",
+        "page": 1,
+        "quote": "10",
+        "value": "10"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[3].kind",
+        "page": 1,
+        "quote": "NOT STATED",
+        "value": "not_stated"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[4].line",
+        "page": 1,
+        "quote": "WC",
+        "value": "workers_compensation"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[4].measure",
+        "page": 1,
+        "quote": "Payroll",
+        "value": "payroll"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[4].period_start",
+        "page": 1,
+        "quote": "2024-01-17",
+        "value": "2024-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[4].period_end",
+        "page": 1,
+        "quote": "2025-01-17",
+        "value": "2025-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[4].amount",
+        "page": 1,
+        "quote": "$2,245,000",
+        "value": "2245000"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[4].kind",
+        "page": 1,
+        "quote": "AUDITED",
+        "value": "audited"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[5].line",
+        "page": 1,
+        "quote": "GL",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[5].measure",
+        "page": 1,
+        "quote": "Gross sales",
+        "value": "sales"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[5].period_start",
+        "page": 1,
+        "quote": "2025-01-17",
+        "value": "2025-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[5].period_end",
+        "page": 1,
+        "quote": "2026-01-17",
+        "value": "2026-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[5].amount",
+        "page": 1,
+        "quote": "$5,279,000",
+        "value": "5279000"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[5].kind",
+        "page": 1,
+        "quote": "AUDITED",
+        "value": "audited"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[6].line",
+        "page": 1,
+        "quote": "WC",
+        "value": "workers_compensation"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[6].measure",
+        "page": 1,
+        "quote": "Payroll",
+        "value": "payroll"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[6].period_start",
+        "page": 1,
+        "quote": "2025-01-17",
+        "value": "2025-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[6].period_end",
+        "page": 1,
+        "quote": "2026-01-17",
+        "value": "2026-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[6].amount",
+        "page": 1,
+        "quote": "$2,214,000",
+        "value": "2214000"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[6].kind",
+        "page": 1,
+        "quote": "AUDITED",
+        "value": "audited"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[7].line",
+        "page": 1,
+        "quote": "GL",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[7].measure",
+        "page": 1,
+        "quote": "Gross sales",
+        "value": "sales"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[7].period_start",
+        "page": 1,
+        "quote": "2026-01-17",
+        "value": "2026-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[7].period_end",
+        "page": 1,
+        "quote": "2027-01-17",
+        "value": "2027-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[7].amount",
+        "page": 1,
+        "quote": "$4,951,000",
+        "value": "4951000"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[7].kind",
+        "page": 1,
+        "quote": "ESTIMATED",
+        "value": "estimated"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[8].line",
+        "page": 1,
+        "quote": "AUTO",
+        "value": "commercial_auto"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[8].measure",
+        "page": 1,
+        "quote": "Power units",
+        "value": "power_units"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[8].period_start",
+        "page": 1,
+        "quote": "2026-01-17",
+        "value": "2026-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[8].period_end",
+        "page": 1,
+        "quote": "2027-01-17",
+        "value": "2027-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[8].amount",
+        "page": 1,
+        "quote": "11",
+        "value": "11"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[8].kind",
+        "page": 1,
+        "quote": "ESTIMATED",
+        "value": "estimated"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[9].line",
+        "page": 1,
+        "quote": "WC",
+        "value": "workers_compensation"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[9].measure",
+        "page": 1,
+        "quote": "Payroll",
+        "value": "payroll"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[9].period_start",
+        "page": 1,
+        "quote": "2026-01-17",
+        "value": "2026-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[9].period_end",
+        "page": 1,
+        "quote": "2027-01-17",
+        "value": "2027-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[9].amount",
+        "page": 1,
+        "quote": "$2,180,000",
+        "value": "2180000"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[9].kind",
+        "page": 1,
+        "quote": "ESTIMATED",
+        "value": "estimated"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[0].claim_number",
+        "page": 2,
+        "quote": "LAR-23-68661",
+        "value": "LAR-23-68661"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[0].policy_period_start",
+        "page": 2,
+        "quote": "2023-01-17",
+        "value": "2023-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[0].policy_period_end",
+        "page": 2,
+        "quote": "2024-01-17",
+        "value": "2024-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[0].date_of_loss",
+        "page": 2,
+        "quote": "2023-07-06",
+        "value": "2023-07-06"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[0].date_reported",
+        "page": 2,
+        "quote": "2023-07-06",
+        "value": "2023-07-06"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[0].line",
+        "page": 2,
+        "quote": "AUTO",
+        "value": "commercial_auto"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[0].status",
+        "page": 2,
+        "quote": "CLOSED",
+        "value": "closed"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[0].paid",
+        "page": 2,
+        "quote": "$12,600",
+        "value": "12600"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[0].reserved",
+        "page": 2,
+        "quote": "$0",
+        "value": "0"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[0].description",
+        "page": 2,
+        "quote": "Rear-ended a vehicle at a traffic light",
+        "value": "Rear-ended a vehicle at a traffic light"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[1].claim_number",
+        "page": 2,
+        "quote": "LAR-23-86408",
+        "value": "LAR-23-86408"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[1].policy_period_start",
+        "page": 2,
+        "quote": "2023-01-17",
+        "value": "2023-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[1].policy_period_end",
+        "page": 2,
+        "quote": "2024-01-17",
+        "value": "2024-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[1].date_of_loss",
+        "page": 2,
+        "quote": "2023-10-29",
+        "value": "2023-10-29"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[1].date_reported",
+        "page": 2,
+        "quote": "2023-11-13",
+        "value": "2023-11-13"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[1].line",
+        "page": 2,
+        "quote": "AUTO",
+        "value": "commercial_auto"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[1].status",
+        "page": 2,
+        "quote": "CLOSED",
+        "value": "closed"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[1].paid",
+        "page": 2,
+        "quote": "$15,800",
+        "value": "15800"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[1].reserved",
+        "page": 2,
+        "quote": "$0",
+        "value": "0"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[1].description",
+        "page": 2,
+        "quote": "Delivery van struck a fence post",
+        "value": "Delivery van struck a fence post"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[2].claim_number",
+        "page": 2,
+        "quote": "LAR-24-79059",
+        "value": "LAR-24-79059"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[2].policy_period_start",
+        "page": 2,
+        "quote": "2024-01-17",
+        "value": "2024-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[2].policy_period_end",
+        "page": 2,
+        "quote": "2025-01-17",
+        "value": "2025-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[2].date_of_loss",
+        "page": 2,
+        "quote": "2024-07-14",
+        "value": "2024-07-14"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[2].date_reported",
+        "page": 2,
+        "quote": "2024-07-25",
+        "value": "2024-07-25"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[2].line",
+        "page": 2,
+        "quote": "AUTO",
+        "value": "commercial_auto"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[2].status",
+        "page": 2,
+        "quote": "CLOSED",
+        "value": "closed"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[2].paid",
+        "page": 2,
+        "quote": "$2,300",
+        "value": "2300"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[2].reserved",
+        "page": 2,
+        "quote": "$0",
+        "value": "0"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[2].description",
+        "page": 2,
+        "quote": "Rear-ended a vehicle at a traffic light",
+        "value": "Rear-ended a vehicle at a traffic light"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[3].claim_number",
+        "page": 2,
+        "quote": "LAR-26-54622",
+        "value": "LAR-26-54622"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[3].policy_period_start",
+        "page": 2,
+        "quote": "2026-01-17",
+        "value": "2026-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[3].policy_period_end",
+        "page": 2,
+        "quote": "2027-01-17",
+        "value": "2027-01-17"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[3].date_of_loss",
+        "page": 2,
+        "quote": "2026-04-10",
+        "value": "2026-04-10"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[3].date_reported",
+        "page": 2,
+        "quote": "2026-04-16",
+        "value": "2026-04-16"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[3].line",
+        "page": 2,
+        "quote": "WC",
+        "value": "workers_compensation"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[3].status",
+        "page": 2,
+        "quote": "OPEN",
+        "value": "open"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[3].paid",
+        "page": 2,
+        "quote": "$1,200",
+        "value": "1200"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[3].reserved",
+        "page": 2,
+        "quote": "$2,200",
+        "value": "2200"
+      },
+      {
+        "confidence": 0.99,
+        "field": "claims[3].description",
+        "page": 2,
+        "quote": "Fall from a ladder while working overhead",
+        "value": "Fall from a ladder while working overhead"
+      }
+    ]
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "loss-run-3",
+  "route": "foundry-gpt",
+  "task": "extract.loss_run",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 1024,
+    "input_tokens": 1377,
+    "output_tokens": 18599,
+    "reasoning_tokens": 12160
+  }
+}

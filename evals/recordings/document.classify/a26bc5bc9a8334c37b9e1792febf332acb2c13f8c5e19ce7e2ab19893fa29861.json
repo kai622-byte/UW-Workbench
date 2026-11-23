@@ -1,0 +1,19 @@
+{
+  "data": {
+    "confidence": 0.99,
+    "reason": "Titled 'Schedule of Vehicles' for Foxglove Machinery Corp., it lists 12 vehicles with year, make/model, and VINs (vehicle identification numbers).",
+    "type": "vehicle_schedule"
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "document-classify-2",
+  "route": "foundry-gpt",
+  "task": "document.classify",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 633,
+    "output_tokens": 336,
+    "reasoning_tokens": 256
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "data": {
+    "confidence": 0.98,
+    "reason": "The sheet is titled 'SCHEDULE OF NAMED INSUREDS' and contains a table listing entities, their relationship to the first named insured, state, FEIN and notes, which matches a named insured schedule.",
+    "type": "named_insured_schedule"
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "document-classify-2",
+  "route": "foundry-gpt",
+  "task": "document.classify",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 536,
+    "output_tokens": 392,
+    "reasoning_tokens": 320
+  }
+}

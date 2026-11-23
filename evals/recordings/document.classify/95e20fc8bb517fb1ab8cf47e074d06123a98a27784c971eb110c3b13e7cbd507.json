@@ -1,0 +1,19 @@
+{
+  "data": {
+    "confidence": 0.99,
+    "reason": "The document is a Commercial Insurance Application containing the applicant's legal and business details, coverage requested, exposures by line, and a signature line, which matches an insurance application.",
+    "type": "application"
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "document-classify-2",
+  "route": "foundry-gpt",
+  "task": "document.classify",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 1258,
+    "output_tokens": 366,
+    "reasoning_tokens": 256
+  }
+}

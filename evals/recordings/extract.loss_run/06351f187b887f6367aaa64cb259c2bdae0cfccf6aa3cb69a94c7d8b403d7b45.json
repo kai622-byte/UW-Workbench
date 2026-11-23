@@ -1,0 +1,655 @@
+{
+  "data": {
+    "values": [
+      {
+        "confidence": 1.0,
+        "field": "loss_run.carrier",
+        "page": 1,
+        "quote": "Larkmoor Casualty",
+        "value": "Larkmoor Casualty"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_run.insured_name",
+        "page": 1,
+        "quote": "Oxbow Reach Auto Sales LLC",
+        "value": "Oxbow Reach Auto Sales LLC"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_run.valuation_date",
+        "page": 1,
+        "quote": "11/04/2026",
+        "value": "2026-11-04"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_run.claim_count",
+        "page": 1,
+        "quote": "1",
+        "value": "1"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_run.total_paid",
+        "page": 1,
+        "quote": "176,400.00",
+        "value": "176400.00"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_run.total_reserved",
+        "page": 1,
+        "quote": "0.00",
+        "value": "0.00"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_run.total_incurred",
+        "page": 1,
+        "quote": "176,400.00",
+        "value": "176400.00"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[0].line",
+        "page": 1,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[0].period_start",
+        "page": 1,
+        "quote": "01/07/2022",
+        "value": "2022-01-07"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[0].period_end",
+        "page": 1,
+        "quote": "01/07/2023",
+        "value": "2023-01-07"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[0].carrier",
+        "page": 1,
+        "quote": "Larkmoor Casualty",
+        "value": "Larkmoor Casualty"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[0].valuation_date",
+        "page": 1,
+        "quote": "11/04/2026",
+        "value": "2026-11-04"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[1].line",
+        "page": 1,
+        "quote": "Excess Liability",
+        "value": "excess"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[1].period_start",
+        "page": 1,
+        "quote": "01/07/2022",
+        "value": "2022-01-07"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[1].period_end",
+        "page": 1,
+        "quote": "01/07/2023",
+        "value": "2023-01-07"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[1].carrier",
+        "page": 1,
+        "quote": "Larkmoor Casualty",
+        "value": "Larkmoor Casualty"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[1].valuation_date",
+        "page": 1,
+        "quote": "11/04/2026",
+        "value": "2026-11-04"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[2].line",
+        "page": 1,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[2].period_start",
+        "page": 1,
+        "quote": "01/07/2023",
+        "value": "2023-01-07"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[2].period_end",
+        "page": 1,
+        "quote": "01/07/2024",
+        "value": "2024-01-07"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[2].carrier",
+        "page": 1,
+        "quote": "Larkmoor Casualty",
+        "value": "Larkmoor Casualty"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[2].valuation_date",
+        "page": 1,
+        "quote": "11/04/2026",
+        "value": "2026-11-04"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[3].line",
+        "page": 1,
+        "quote": "Excess Liability",
+        "value": "excess"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[3].period_start",
+        "page": 1,
+        "quote": "01/07/2023",
+        "value": "2023-01-07"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[3].period_end",
+        "page": 1,
+        "quote": "01/07/2024",
+        "value": "2024-01-07"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[3].carrier",
+        "page": 1,
+        "quote": "Larkmoor Casualty",
+        "value": "Larkmoor Casualty"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[3].valuation_date",
+        "page": 1,
+        "quote": "11/04/2026",
+        "value": "2026-11-04"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[4].line",
+        "page": 1,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[4].period_start",
+        "page": 1,
+        "quote": "01/07/2024",
+        "value": "2024-01-07"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[4].period_end",
+        "page": 1,
+        "quote": "01/07/2025",
+        "value": "2025-01-07"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[4].carrier",
+        "page": 1,
+        "quote": "Larkmoor Casualty",
+        "value": "Larkmoor Casualty"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[4].valuation_date",
+        "page": 1,
+        "quote": "11/04/2026",
+        "value": "2026-11-04"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[5].line",
+        "page": 1,
+        "quote": "Excess Liability",
+        "value": "excess"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[5].period_start",
+        "page": 1,
+        "quote": "01/07/2024",
+        "value": "2024-01-07"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[5].period_end",
+        "page": 1,
+        "quote": "01/07/2025",
+        "value": "2025-01-07"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[5].carrier",
+        "page": 1,
+        "quote": "Larkmoor Casualty",
+        "value": "Larkmoor Casualty"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[5].valuation_date",
+        "page": 1,
+        "quote": "11/04/2026",
+        "value": "2026-11-04"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[6].line",
+        "page": 1,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[6].period_start",
+        "page": 1,
+        "quote": "01/07/2025",
+        "value": "2025-01-07"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[6].period_end",
+        "page": 1,
+        "quote": "01/07/2026",
+        "value": "2026-01-07"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[6].carrier",
+        "page": 1,
+        "quote": "Larkmoor Casualty",
+        "value": "Larkmoor Casualty"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[6].valuation_date",
+        "page": 1,
+        "quote": "11/04/2026",
+        "value": "2026-11-04"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[7].line",
+        "page": 1,
+        "quote": "Excess Liability",
+        "value": "excess"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[7].period_start",
+        "page": 1,
+        "quote": "01/07/2025",
+        "value": "2025-01-07"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[7].period_end",
+        "page": 1,
+        "quote": "01/07/2026",
+        "value": "2026-01-07"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[7].carrier",
+        "page": 1,
+        "quote": "Larkmoor Casualty",
+        "value": "Larkmoor Casualty"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[7].valuation_date",
+        "page": 1,
+        "quote": "11/04/2026",
+        "value": "2026-11-04"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[8].line",
+        "page": 1,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[8].period_start",
+        "page": 1,
+        "quote": "01/07/2026",
+        "value": "2026-01-07"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[8].period_end",
+        "page": 1,
+        "quote": "01/07/2027",
+        "value": "2027-01-07"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[8].carrier",
+        "page": 1,
+        "quote": "Larkmoor Casualty",
+        "value": "Larkmoor Casualty"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[8].valuation_date",
+        "page": 1,
+        "quote": "11/04/2026",
+        "value": "2026-11-04"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[9].line",
+        "page": 1,
+        "quote": "Excess Liability",
+        "value": "excess"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[9].period_start",
+        "page": 1,
+        "quote": "01/07/2026",
+        "value": "2026-01-07"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[9].period_end",
+        "page": 1,
+        "quote": "01/07/2027",
+        "value": "2027-01-07"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[9].carrier",
+        "page": 1,
+        "quote": "Larkmoor Casualty",
+        "value": "Larkmoor Casualty"
+      },
+      {
+        "confidence": 1.0,
+        "field": "loss_periods[9].valuation_date",
+        "page": 1,
+        "quote": "11/04/2026",
+        "value": "2026-11-04"
+      },
+      {
+        "confidence": 1.0,
+        "field": "exposure_periods[0].line",
+        "page": 1,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 1.0,
+        "field": "exposure_periods[0].measure",
+        "page": 1,
+        "quote": "Gross sales",
+        "value": "sales"
+      },
+      {
+        "confidence": 1.0,
+        "field": "exposure_periods[0].period_start",
+        "page": 1,
+        "quote": "01/07/2023",
+        "value": "2023-01-07"
+      },
+      {
+        "confidence": 1.0,
+        "field": "exposure_periods[0].period_end",
+        "page": 1,
+        "quote": "01/07/2024",
+        "value": "2024-01-07"
+      },
+      {
+        "confidence": 1.0,
+        "field": "exposure_periods[0].amount",
+        "page": 1,
+        "quote": "3,527,000.00",
+        "value": "3527000.00"
+      },
+      {
+        "confidence": 1.0,
+        "field": "exposure_periods[0].kind",
+        "page": 1,
+        "quote": "Audited",
+        "value": "audited"
+      },
+      {
+        "confidence": 1.0,
+        "field": "exposure_periods[1].line",
+        "page": 1,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 1.0,
+        "field": "exposure_periods[1].measure",
+        "page": 1,
+        "quote": "Gross sales",
+        "value": "sales"
+      },
+      {
+        "confidence": 1.0,
+        "field": "exposure_periods[1].period_start",
+        "page": 1,
+        "quote": "01/07/2024",
+        "value": "2024-01-07"
+      },
+      {
+        "confidence": 1.0,
+        "field": "exposure_periods[1].period_end",
+        "page": 1,
+        "quote": "01/07/2025",
+        "value": "2025-01-07"
+      },
+      {
+        "confidence": 1.0,
+        "field": "exposure_periods[1].amount",
+        "page": 1,
+        "quote": "3,533,000.00",
+        "value": "3533000.00"
+      },
+      {
+        "confidence": 1.0,
+        "field": "exposure_periods[1].kind",
+        "page": 1,
+        "quote": "Audited",
+        "value": "audited"
+      },
+      {
+        "confidence": 1.0,
+        "field": "exposure_periods[2].line",
+        "page": 1,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 1.0,
+        "field": "exposure_periods[2].measure",
+        "page": 1,
+        "quote": "Gross sales",
+        "value": "sales"
+      },
+      {
+        "confidence": 1.0,
+        "field": "exposure_periods[2].period_start",
+        "page": 1,
+        "quote": "01/07/2025",
+        "value": "2025-01-07"
+      },
+      {
+        "confidence": 1.0,
+        "field": "exposure_periods[2].period_end",
+        "page": 1,
+        "quote": "01/07/2026",
+        "value": "2026-01-07"
+      },
+      {
+        "confidence": 1.0,
+        "field": "exposure_periods[2].amount",
+        "page": 1,
+        "quote": "3,422,000.00",
+        "value": "3422000.00"
+      },
+      {
+        "confidence": 1.0,
+        "field": "exposure_periods[2].kind",
+        "page": 1,
+        "quote": "Audited",
+        "value": "audited"
+      },
+      {
+        "confidence": 1.0,
+        "field": "exposure_periods[3].line",
+        "page": 1,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 1.0,
+        "field": "exposure_periods[3].measure",
+        "page": 1,
+        "quote": "Gross sales",
+        "value": "sales"
+      },
+      {
+        "confidence": 1.0,
+        "field": "exposure_periods[3].period_start",
+        "page": 1,
+        "quote": "01/07/2026",
+        "value": "2026-01-07"
+      },
+      {
+        "confidence": 1.0,
+        "field": "exposure_periods[3].period_end",
+        "page": 1,
+        "quote": "01/07/2027",
+        "value": "2027-01-07"
+      },
+      {
+        "confidence": 1.0,
+        "field": "exposure_periods[3].amount",
+        "page": 1,
+        "quote": "3,470,000.00",
+        "value": "3470000.00"
+      },
+      {
+        "confidence": 1.0,
+        "field": "exposure_periods[3].kind",
+        "page": 1,
+        "quote": "Not stated",
+        "value": "not_stated"
+      },
+      {
+        "confidence": 1.0,
+        "field": "claims[0].claim_number",
+        "page": 1,
+        "quote": "LAR-22-10415",
+        "value": "LAR-22-10415"
+      },
+      {
+        "confidence": 1.0,
+        "field": "claims[0].policy_period_start",
+        "page": 1,
+        "quote": "01/07/2022",
+        "value": "2022-01-07"
+      },
+      {
+        "confidence": 1.0,
+        "field": "claims[0].policy_period_end",
+        "page": 1,
+        "quote": "01/07/2023",
+        "value": "2023-01-07"
+      },
+      {
+        "confidence": 1.0,
+        "field": "claims[0].date_of_loss",
+        "page": 1,
+        "quote": "07/15/2022",
+        "value": "2022-07-15"
+      },
+      {
+        "confidence": 1.0,
+        "field": "claims[0].date_reported",
+        "page": 1,
+        "quote": "07/29/2022",
+        "value": "2022-07-29"
+      },
+      {
+        "confidence": 1.0,
+        "field": "claims[0].line",
+        "page": 1,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 1.0,
+        "field": "claims[0].status",
+        "page": 1,
+        "quote": "Closed",
+        "value": "closed"
+      },
+      {
+        "confidence": 1.0,
+        "field": "claims[0].paid",
+        "page": 1,
+        "quote": "176,400.00",
+        "value": "176400.00"
+      },
+      {
+        "confidence": 1.0,
+        "field": "claims[0].reserved",
+        "page": 1,
+        "quote": "0.00",
+        "value": "0.00"
+      },
+      {
+        "confidence": 1.0,
+        "field": "claims[0].description",
+        "page": 1,
+        "quote": "Customer slipped on oil in service bay",
+        "value": "Customer slipped on oil in service bay"
+      }
+    ]
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "loss-run-3",
+  "route": "foundry-gpt",
+  "task": "extract.loss_run",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 1024,
+    "input_tokens": 561,
+    "output_tokens": 18202,
+    "reasoning_tokens": 13184
+  }
+}

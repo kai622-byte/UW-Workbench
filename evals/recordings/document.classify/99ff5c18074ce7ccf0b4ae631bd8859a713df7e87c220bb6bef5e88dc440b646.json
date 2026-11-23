@@ -1,0 +1,19 @@
+{
+  "data": {
+    "confidence": 0.99,
+    "reason": "The document is a claims experience report from the carrier listing individual claims with occurrence dates, coverages, net paid, outstanding amounts and total incurred \u2014 i.e., a loss run.",
+    "type": "loss_run"
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "document-classify-2",
+  "route": "foundry-gpt",
+  "task": "document.classify",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 1515,
+    "output_tokens": 386,
+    "reasoning_tokens": 320
+  }
+}

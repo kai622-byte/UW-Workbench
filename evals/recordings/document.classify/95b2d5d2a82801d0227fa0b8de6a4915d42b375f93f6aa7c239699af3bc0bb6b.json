@@ -1,0 +1,19 @@
+{
+  "data": {
+    "confidence": 0.99,
+    "reason": "The file is a commercial insurance application form containing the applicant's legal name, business details, coverage requested, limits, exposures, prior-year figures and a signature line.",
+    "type": "application"
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "document-classify-2",
+  "route": "foundry-gpt",
+  "task": "document.classify",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 950,
+    "output_tokens": 297,
+    "reasoning_tokens": 192
+  }
+}

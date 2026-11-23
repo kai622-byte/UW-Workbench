@@ -1,0 +1,19 @@
+{
+  "data": {
+    "confidence": 0.99,
+    "reason": "The file is titled 'PROPERTY SCHEDULE / STATEMENT OF VALUES' and lists location/building details with real property, business personal property and total insured values (TIV).",
+    "type": "statement_of_values"
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "document-classify-2",
+  "route": "foundry-gpt",
+  "task": "document.classify",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 478,
+    "output_tokens": 247,
+    "reasoning_tokens": 128
+  }
+}

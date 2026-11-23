@@ -1,0 +1,396 @@
+{
+  "data": {
+    "values": [
+      {
+        "confidence": 0.99,
+        "field": "insured.legal_name",
+        "page": 1,
+        "quote": "Larchmere Construction Inc.",
+        "value": "Larchmere Construction Inc."
+      },
+      {
+        "confidence": 0.99,
+        "field": "insured.tax_id",
+        "page": 1,
+        "quote": "00-2162585",
+        "value": "00-2162585"
+      },
+      {
+        "confidence": 0.99,
+        "field": "insured.street",
+        "page": 1,
+        "quote": "7962 Cannery Rd",
+        "value": "7962 Cannery Rd"
+      },
+      {
+        "confidence": 0.99,
+        "field": "insured.city",
+        "page": 1,
+        "quote": "Tulsa",
+        "value": "Tulsa"
+      },
+      {
+        "confidence": 0.99,
+        "field": "insured.state",
+        "page": 1,
+        "quote": "OK",
+        "value": "OK"
+      },
+      {
+        "confidence": 0.99,
+        "field": "insured.postal_code",
+        "page": 1,
+        "quote": "74103",
+        "value": "74103"
+      },
+      {
+        "confidence": 0.99,
+        "field": "insured.industry_description",
+        "page": 1,
+        "quote": "Commercial and institutional building construction",
+        "value": "Commercial and institutional building construction"
+      },
+      {
+        "confidence": 0.99,
+        "field": "insured.industry_code",
+        "page": 1,
+        "quote": "236220",
+        "value": "236220"
+      },
+      {
+        "confidence": 0.99,
+        "field": "insured.sic_code",
+        "page": 1,
+        "quote": "5320",
+        "value": "5320"
+      },
+      {
+        "confidence": 0.99,
+        "field": "insured.year_established",
+        "page": 1,
+        "quote": "1983",
+        "value": "1983"
+      },
+      {
+        "confidence": 0.99,
+        "field": "insured.annual_revenue",
+        "page": 1,
+        "quote": "15,850,000.00",
+        "value": "15850000.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "insured.annual_payroll",
+        "page": 1,
+        "quote": "4,623,000.00",
+        "value": "4623000.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "insured.employees",
+        "page": 1,
+        "quote": "75",
+        "value": "75"
+      },
+      {
+        "confidence": 0.99,
+        "field": "submission.lines",
+        "page": 1,
+        "quote": "Property",
+        "value": "property"
+      },
+      {
+        "confidence": 0.99,
+        "field": "submission.effective_date",
+        "page": 1,
+        "quote": "01/01/2027",
+        "value": "2027-01-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "submission.expiration_date",
+        "page": 1,
+        "quote": "01/01/2028",
+        "value": "2028-01-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "submission.prior_carrier",
+        "page": 1,
+        "quote": "Larkmoor Casualty",
+        "value": "Larkmoor Casualty"
+      },
+      {
+        "confidence": 0.99,
+        "field": "coverage.property.governing_state",
+        "page": 1,
+        "quote": "OK",
+        "value": "OK"
+      },
+      {
+        "confidence": 0.99,
+        "field": "coverage.property.deductible",
+        "page": 1,
+        "quote": "10,000.00",
+        "value": "10000.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "coverage.property.valuation",
+        "page": 1,
+        "quote": "Replacement cost",
+        "value": "replacement_cost"
+      },
+      {
+        "confidence": 0.99,
+        "field": "broker.office",
+        "page": 1,
+        "quote": "Pensacola",
+        "value": "Pensacola"
+      },
+      {
+        "confidence": 0.99,
+        "field": "locations[0].number",
+        "page": 1,
+        "quote": "1",
+        "value": "1"
+      },
+      {
+        "confidence": 0.99,
+        "field": "locations[0].street",
+        "page": 1,
+        "quote": "7962 Cannery Rd",
+        "value": "7962 Cannery Rd"
+      },
+      {
+        "confidence": 0.99,
+        "field": "locations[0].city",
+        "page": 1,
+        "quote": "Tulsa",
+        "value": "Tulsa"
+      },
+      {
+        "confidence": 0.99,
+        "field": "locations[0].state",
+        "page": 1,
+        "quote": "OK",
+        "value": "OK"
+      },
+      {
+        "confidence": 0.99,
+        "field": "locations[0].postal_code",
+        "page": 1,
+        "quote": "74103",
+        "value": "74103"
+      },
+      {
+        "confidence": 0.99,
+        "field": "locations[1].number",
+        "page": 1,
+        "quote": "2",
+        "value": "2"
+      },
+      {
+        "confidence": 0.99,
+        "field": "locations[1].street",
+        "page": 1,
+        "quote": "5520 Prospect Way",
+        "value": "5520 Prospect Way"
+      },
+      {
+        "confidence": 0.99,
+        "field": "locations[1].city",
+        "page": 1,
+        "quote": "Tulsa",
+        "value": "Tulsa"
+      },
+      {
+        "confidence": 0.99,
+        "field": "locations[1].state",
+        "page": 1,
+        "quote": "OK",
+        "value": "OK"
+      },
+      {
+        "confidence": 0.99,
+        "field": "locations[1].postal_code",
+        "page": 1,
+        "quote": "74103",
+        "value": "74103"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[0].line",
+        "page": 1,
+        "quote": "Property",
+        "value": "property"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[0].measure",
+        "page": 1,
+        "quote": "Insured value",
+        "value": "insured_value"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[0].period_start",
+        "page": 1,
+        "quote": "01/01/2024",
+        "value": "2024-01-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[0].period_end",
+        "page": 1,
+        "quote": "01/01/2025",
+        "value": "2025-01-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[0].amount",
+        "page": 1,
+        "quote": "31,678,000.00",
+        "value": "31678000.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[0].kind",
+        "page": 1,
+        "quote": "Audited",
+        "value": "audited"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[1].line",
+        "page": 1,
+        "quote": "Property",
+        "value": "property"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[1].measure",
+        "page": 1,
+        "quote": "Insured value",
+        "value": "insured_value"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[1].period_start",
+        "page": 1,
+        "quote": "01/01/2025",
+        "value": "2025-01-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[1].period_end",
+        "page": 1,
+        "quote": "01/01/2026",
+        "value": "2026-01-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[1].amount",
+        "page": 1,
+        "quote": "32,869,000.00",
+        "value": "32869000.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[1].kind",
+        "page": 1,
+        "quote": "Audited",
+        "value": "audited"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[2].line",
+        "page": 1,
+        "quote": "Property",
+        "value": "property"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[2].measure",
+        "page": 1,
+        "quote": "Insured value",
+        "value": "insured_value"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[2].period_start",
+        "page": 1,
+        "quote": "01/01/2026",
+        "value": "2026-01-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[2].period_end",
+        "page": 1,
+        "quote": "01/01/2027",
+        "value": "2027-01-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[2].amount",
+        "page": 1,
+        "quote": "35,578,000.00",
+        "value": "35578000.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[2].kind",
+        "page": 1,
+        "quote": "Estimated",
+        "value": "estimated"
+      },
+      {
+        "confidence": 0.99,
+        "field": "named_insureds[0].name",
+        "page": 1,
+        "quote": "Larchmere Construction Inc.",
+        "value": "Larchmere Construction Inc."
+      },
+      {
+        "confidence": 0.99,
+        "field": "named_insureds[0].relation",
+        "page": 1,
+        "quote": "First named insured",
+        "value": "first_named"
+      },
+      {
+        "confidence": 0.99,
+        "field": "named_insureds[0].operations",
+        "page": 1,
+        "quote": "Commercial and institutional building construction",
+        "value": "Commercial and institutional building construction"
+      },
+      {
+        "confidence": 0.99,
+        "field": "named_insureds[0].state",
+        "page": 1,
+        "quote": "OK",
+        "value": "OK"
+      },
+      {
+        "confidence": 0.99,
+        "field": "named_insureds[0].tax_id",
+        "page": 1,
+        "quote": "00-2162585",
+        "value": "00-2162585"
+      }
+    ]
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "application-3",
+  "route": "foundry-gpt",
+  "task": "extract.application",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 1664,
+    "input_tokens": 647,
+    "output_tokens": 8271,
+    "reasoning_tokens": 6528
+  }
+}

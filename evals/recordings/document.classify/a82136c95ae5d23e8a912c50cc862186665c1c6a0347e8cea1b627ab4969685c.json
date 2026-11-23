@@ -1,0 +1,19 @@
+{
+  "data": {
+    "confidence": 0.99,
+    "reason": "Document is an insurance application form containing named insured details, operations, coverage requested (policy period, limits, deductibles), schedule of premises, exposures, and a signature line.",
+    "type": "application"
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "document-classify-2",
+  "route": "foundry-gpt",
+  "task": "document.classify",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 857,
+    "output_tokens": 442,
+    "reasoning_tokens": 320
+  }
+}

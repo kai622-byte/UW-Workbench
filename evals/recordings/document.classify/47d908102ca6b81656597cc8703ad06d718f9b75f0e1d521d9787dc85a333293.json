@@ -1,0 +1,19 @@
+{
+  "data": {
+    "confidence": 0.98,
+    "reason": "Document is a commercial insurance application form containing named insured details, description of operations, coverages requested, policy period, schedule of premises and exposures (payroll, employees, drivers).",
+    "type": "application"
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "document-classify-2",
+  "route": "foundry-gpt",
+  "task": "document.classify",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 1348,
+    "output_tokens": 254,
+    "reasoning_tokens": 192
+  }
+}
