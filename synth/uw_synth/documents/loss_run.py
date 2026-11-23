@@ -12,11 +12,12 @@ from typing import Any
 from openpyxl import Workbook
 from openpyxl.styles import Font
 from openpyxl.utils import get_column_letter
+from reportlab.pdfbase.pdfmetrics import stringWidth
 
 from uw_synth.depth import EXPOSURE_ON_LOSS_RUN
 from uw_synth.documents import formats as f
 from uw_synth.documents.model import PDF, XLSX, Labels, LossRunLayout, RenderedDocument
-from uw_synth.documents.pdf import MARGIN, PdfWriter
+from uw_synth.documents.pdf import MARGIN, REGULAR, PdfWriter, wrap
 from uw_synth.models import LINE_ORDER, ExposurePeriod, Insured, Loss, LossPeriod, Submission
 
 _CLAIM_FIELDS = (
@@ -86,13 +87,16 @@ def render_loss_run(
     layout: LossRunLayout,
     valuation_date: date,
     filename: str,
+    notice: str | None = None,
 ) -> RenderedDocument:
     claims = _ordered(submission)
     labels = Labels()
     if layout == "pdf_table":
-        data = _pdf_table(submission, insured, claims, valuation_date, labels)
+        data = _pdf_table(submission, insured, claims, valuation_date, labels, notice)
     elif layout == "pdf_detail":
-        data = _pdf_detail(submission, insured, claims, valuation_date, labels)
+        data = _pdf_detail(submission, insured, claims, valuation_date, labels, notice)
+    elif notice:
+        raise ValueError("a notice is printed on PDF documents only; render this one as a PDF")
     else:
         data = _xlsx(
             submission, insured, claims, valuation_date, labels, block=layout == "xlsx_block"
@@ -119,10 +123,15 @@ def _totals(claims: list[Loss]) -> tuple[Decimal, Decimal]:
 
 
 def _pdf_table(
-    submission: Submission, insured: Insured, claims: list[Loss], valued: date, labels: Labels
+    submission: Submission,
+    insured: Insured,
+    claims: list[Loss],
+    valued: date,
+    labels: Labels,
+    notice: str | None,
 ) -> bytes:
     carrier = submission.prior_carrier
-    pdf = PdfWriter("Loss Run", wide=True)
+    pdf = PdfWriter("Loss Run", wide=True, notice=notice)
     pdf.line(carrier, size=14, bold=True)
     labels.add("loss_run.carrier", carrier, carrier, page=pdf.page)
     pdf.line("Loss Run Report", size=11, bold=True)
@@ -168,16 +177,26 @@ def _pdf_table(
     exposures = _exposures(submission)
     numbered = _Numbered()
     for start, end in _periods(submission):
-        if pdf.ensure(40):
+        lines_here = [(i, p) for i, p in _covered(submission) if p.period_start == start]
+        covers = ", ".join(f.LINE_NAMES[p.line] for _, p in lines_here)
+        valued_on = next((p.valuation_date for _, p in lines_here if p.valuation_date), None)
+        valued_text = f.date_us(valued_on) if valued_on else ""
+        # Lines too many for the row (five lines of business) wrap under the first, clear
+        # of the valuation date at the right.
+        room = pdf.right - MARGIN - 260
+        if valued_on:
+            room -= stringWidth(f"Valued as of {valued_text}", REGULAR, 8) + 12
+        parts = wrap(f"Lines covered: {covers}", room, size=8)
+        wrapped = len(parts) - 1
+        if pdf.ensure(40 + 11 * wrapped):
             header()
         start_text, end_text = f.date_us(start), f.date_us(end)
         pdf.put(MARGIN, f"Policy period {start_text} to {end_text}", size=8.5, bold=True)
-        lines_here = [(i, p) for i, p in _covered(submission) if p.period_start == start]
         if lines_here:
-            covers = ", ".join(f.LINE_NAMES[p.line] for _, p in lines_here)
-            pdf.put(MARGIN + 260, f"Lines covered: {covers}", size=8)
-            valued_on = next((p.valuation_date for _, p in lines_here if p.valuation_date), None)
-            valued_text = f.date_us(valued_on) if valued_on else ""
+            for number, part in enumerate(parts):
+                pdf.y -= 11 * number
+                pdf.put(MARGIN + 260, part, size=8)
+                pdf.y += 11 * number
             if valued_on:
                 pdf.put(pdf.right, f"Valued as of {valued_text}", size=8, right=True)
             for i, period in lines_here:
@@ -189,7 +208,7 @@ def _pdf_table(
                     labels.add(
                         f"{key}.valuation_date", period.valuation_date, valued_text, page=pdf.page
                     )
-        pdf.down(13)
+        pdf.down(13 + 11 * wrapped)
         for _, period in lines_here:
             for e in exposures.get((period.line, start), []):
                 if pdf.ensure(13):
@@ -263,10 +282,15 @@ def _pdf_table(
 
 
 def _pdf_detail(
-    submission: Submission, insured: Insured, claims: list[Loss], valued: date, labels: Labels
+    submission: Submission,
+    insured: Insured,
+    claims: list[Loss],
+    valued: date,
+    labels: Labels,
+    notice: str | None,
 ) -> bytes:
     carrier = submission.prior_carrier
-    pdf = PdfWriter("Claims Experience")
+    pdf = PdfWriter("Claims Experience", notice=notice)
 
     def pair(x: float, caption: str, text: str, field: str | None, value: Any) -> None:
         pdf.put(x, caption, size=8)

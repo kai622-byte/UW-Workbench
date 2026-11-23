@@ -62,13 +62,20 @@ def _vehicle_text(vehicle: Vehicle, name: str) -> tuple[Any, str]:
 
 
 def render_named_insured_schedule(
-    submission: Submission, insured: Insured, layout: ScheduleFormat, as_of: date, filename: str
+    submission: Submission,
+    insured: Insured,
+    layout: ScheduleFormat,
+    as_of: date,
+    filename: str,
+    notice: str | None = None,
 ) -> RenderedDocument:
     """Every organisation the submission asks to cover, the first named insured first."""
     labels = Labels()
     people = submission.named_insureds
+    if notice and layout != "pdf":
+        raise ValueError("a notice is printed on PDF documents only; render this one as a PDF")
     if layout == "pdf":
-        pdf = PdfWriter("Schedule of Named Insureds")
+        pdf = PdfWriter("Schedule of Named Insureds", notice=notice)
         pdf.line("Schedule of Named Insureds", size=14, bold=True)
         pdf.line(f"First named insured: {insured.legal_name}", size=9)
         pdf.line(f"Prepared {f.date_long(as_of)}", size=8)
@@ -149,13 +156,20 @@ def render_named_insured_schedule(
 
 
 def render_vehicle_schedule(
-    submission: Submission, insured: Insured, layout: ScheduleFormat, as_of: date, filename: str
+    submission: Submission,
+    insured: Insured,
+    layout: ScheduleFormat,
+    as_of: date,
+    filename: str,
+    notice: str | None = None,
 ) -> RenderedDocument:
     """The vehicles the submission lists, one row each."""
     labels = Labels()
     vehicles = submission.vehicles
+    if notice and layout != "pdf":
+        raise ValueError("a notice is printed on PDF documents only; render this one as a PDF")
     if layout == "pdf":
-        pdf = PdfWriter("Schedule of Vehicles", wide=True)
+        pdf = PdfWriter("Schedule of Vehicles", wide=True, notice=notice)
         pdf.line("Schedule of Vehicles", size=14, bold=True)
         pdf.line(f"Named insured: {insured.legal_name}", size=9)
         pdf.line(f"Prepared {f.date_long(as_of)}", size=8)

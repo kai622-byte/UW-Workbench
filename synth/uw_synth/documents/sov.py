@@ -65,12 +65,19 @@ def _total(rows: list[dict[str, Any]]) -> Decimal:
 
 
 def render_statement_of_values(
-    submission: Submission, insured: Insured, layout: SovFormat, as_of: date, filename: str
+    submission: Submission,
+    insured: Insured,
+    layout: SovFormat,
+    as_of: date,
+    filename: str,
+    notice: str | None = None,
 ) -> RenderedDocument:
     rows = _rows(submission)
     labels = Labels()
+    if notice and layout != "pdf":
+        raise ValueError("a notice is printed on PDF documents only; render this one as a PDF")
     if layout == "pdf":
-        data = _pdf(rows, insured, as_of, labels)
+        data = _pdf(rows, insured, as_of, labels, notice)
         content_type = PDF
     else:
         data = _xlsx(rows, insured, as_of, labels, titled=layout == "xlsx_titled")
@@ -86,8 +93,10 @@ def render_statement_of_values(
     )
 
 
-def _pdf(rows: list[dict[str, Any]], insured: Insured, as_of: date, labels: Labels) -> bytes:
-    pdf = PdfWriter("Statement of Values", wide=True)
+def _pdf(
+    rows: list[dict[str, Any]], insured: Insured, as_of: date, labels: Labels, notice: str | None
+) -> bytes:
+    pdf = PdfWriter("Statement of Values", wide=True, notice=notice)
     pdf.line("Statement of Values", size=14, bold=True)
     pdf.put(MARGIN, "Named insured:", size=9)
     pdf.put(MARGIN + 80, insured.legal_name, size=9, bold=True)

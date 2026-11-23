@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 
 from reportlab.lib.pagesizes import landscape, letter
+from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas
 
 MARGIN = 46.0
@@ -12,9 +13,30 @@ REGULAR = "Helvetica"
 BOLD = "Helvetica-Bold"
 
 
+def wrap(text: str, width: float, *, size: float, bold: bool = False, sep: str = ", ") -> list[str]:
+    """`text` as the lines it takes to fit `width`, broken only after `sep`. One line, the
+    text itself, when it fits, so a layout that wraps draws what it drew before."""
+    font = BOLD if bold else REGULAR
+    if stringWidth(text, font, size) <= width:
+        return [text]
+    parts = text.split(sep)
+    lines = [parts[0]]
+    for part in parts[1:]:
+        joined = lines[-1] + sep + part
+        if stringWidth(joined, font, size) <= width:
+            lines[-1] = joined
+        else:
+            lines[-1] += sep.rstrip()
+            lines.append(part)
+    return lines
+
+
 class PdfWriter:
-    def __init__(self, title: str, *, wide: bool = False) -> None:
+    def __init__(self, title: str, *, wide: bool = False, notice: str | None = None) -> None:
+        """`notice`, when given, is printed at the foot of every page (the demonstration
+        cases say there that they are simulated). Without one nothing is drawn there."""
         self._buffer = io.BytesIO()
+        self.notice = notice
         self.width, self.height = landscape(letter) if wide else letter
         # invariant=1 leaves out the creation time, so output is reproducible.
         self.canvas = canvas.Canvas(
@@ -28,7 +50,13 @@ class PdfWriter:
     def right(self) -> float:
         return self.width - MARGIN
 
+    def _footer(self) -> None:
+        if self.notice:
+            self.canvas.setFont(REGULAR, 7)
+            self.canvas.drawString(MARGIN, MARGIN / 2, self.notice)
+
     def new_page(self) -> None:
+        self._footer()
         self.canvas.showPage()
         self.page += 1
         self.y = self.height - MARGIN
@@ -70,6 +98,7 @@ class PdfWriter:
         self.canvas.rect(x, top - height, width, height)
 
     def finish(self) -> bytes:
+        self._footer()
         self.canvas.showPage()
         self.canvas.save()
         return self._buffer.getvalue()

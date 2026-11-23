@@ -76,10 +76,15 @@ def _parties(dataset: Dataset, submission: Submission) -> tuple[Insured, Broker,
 
 
 def render_documents(
-    dataset: Dataset, submission: Submission, variant: Variant | None = None
+    dataset: Dataset,
+    submission: Submission,
+    variant: Variant | None = None,
+    *,
+    notice: str | None = None,
 ) -> list[RenderedDocument]:
     """The application, a statement of values for property, a schedule of named insureds
-    and one of vehicles where the submission has them, and the loss run."""
+    and one of vehicles where the submission has them, and the loss run. A `notice` is
+    printed on every page of every document; it needs a variant of PDFs only."""
     variant = variant or default_variant(dataset, submission)
     insured, broker, producer = _parties(dataset, submission)
     retailer = next((b for b in dataset.brokers if b.id == submission.retail_broker_id), None)
@@ -102,6 +107,7 @@ def render_documents(
             variant.application,
             f"{name}_application.pdf",
             retailer=retailer,
+            notice=notice,
         ),
     ]
     # A statement of values comes only with property: it schedules what is insured.
@@ -113,6 +119,7 @@ def render_documents(
                 variant.statement_of_values,
                 received,
                 f"{name}_statement_of_values.{sov_extension}",
+                notice=notice,
             )
         )
     if submission.named_insured_schedule:
@@ -123,6 +130,7 @@ def render_documents(
                 variant.named_insured_schedule,
                 received,
                 f"{name}_named_insureds.{variant.named_insured_schedule}",
+                notice=notice,
             )
         )
     if submission.vehicles:
@@ -133,11 +141,17 @@ def render_documents(
                 variant.vehicle_schedule,
                 received,
                 f"{name}_vehicle_schedule.{variant.vehicle_schedule}",
+                notice=notice,
             )
         )
     documents.append(
         render_loss_run(
-            submission, insured, variant.loss_run, valued, f"{name}_loss_runs.{loss_extension}"
+            submission,
+            insured,
+            variant.loss_run,
+            valued,
+            f"{name}_loss_runs.{loss_extension}",
+            notice=notice,
         )
     )
     return documents
@@ -174,11 +188,16 @@ def _eml(
 
 
 def render_email(
-    dataset: Dataset, submission: Submission, variant: Variant | None = None
+    dataset: Dataset,
+    submission: Submission,
+    variant: Variant | None = None,
+    *,
+    notice: str | None = None,
 ) -> RenderedEmail:
-    """The broker's email for a new submission, complete package attached."""
+    """The broker's email for a new submission, complete package attached; `notice` as in
+    `render_documents`."""
     _, _, producer = _parties(dataset, submission)
-    documents = render_documents(dataset, submission, variant)
+    documents = render_documents(dataset, submission, variant, notice=notice)
     email = submission.email
     return RenderedEmail(
         filename=f"{submission.reference.lower()}.eml",
