@@ -13,7 +13,7 @@ import copy
 import json
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 import httpx2
 import pytest
@@ -693,12 +693,14 @@ def test_a_request_key_is_unchanged_on_the_anthropic_route_and_differs_by_route_
     base = {**CALL, "model": "m"}
     original = llm.request_key(**base)
     assert llm.request_key(**base, route="anthropic", effort="high") == original
+    efforts = get_args(Settings.model_fields["model_effort"].annotation)
+    assert "minimal" in efforts  # a GPT deployment's lowest
     keys = {
         llm.request_key(**base, route=route, effort=effort)
         for route in llm.ROUTES
-        for effort in ("low", "medium", "high", "xhigh", "max")
+        for effort in efforts
     }
-    assert len(keys) == 15 and original in keys
+    assert len(keys) == len(llm.ROUTES) * len(efforts) and original in keys
 
 
 def _classify_first_document(client: llm.ModelClient, monkeypatch: pytest.MonkeyPatch) -> Any:
@@ -776,3 +778,32 @@ def test_the_accuracy_report_on_the_anthropic_route_measures_every_document(
     assert len(scores) == len(test_set.documents)
     steps = report.run_steps(test_set)
     assert [(s.name, s.not_measured, s.failed) for s in steps if s.not_measured or s.failed] == []
+
+
+def test_the_report_counts_answers_that_could_not_be_used_per_task() -> None:
+    from uw_evals import report
+    from uw_evals.scoring import DocumentScore
+
+    cut = "ModelError: The model's answer for task extract.loss_run was cut off at 89000 tokens"
+    scores = [
+        DocumentScore("a.pdf", "loss_run", "x", reason=f"{report.FAILED}{cut}"),
+        DocumentScore("b.pdf", "loss_run", "x", reason=f"{report.FAILED}{cut}"),
+        DocumentScore("c.pdf", "application", "x"),
+    ]
+    step = report.StepScore("Document classification", total=3, failed=1)
+    step.failed_reasons.append("The model declined the request for task document.classify")
+    meta = {
+        "documents": 3, "submissions": 1, "generator_version": "x", "seed": 1,
+        "as_of": "2026-11-23", "model_route": "foundry-gpt", "model": "gpt-5-mini",
+        "model_effort": "high", "model_mode": "record", "model_status": "configured",
+    }  # fmt: skip
+    markdown = report.to_markdown(report.Report(meta, {"builtin": scores}, [step]))
+    assert markdown.splitlines()[0] == (
+        "# Extraction accuracy report: route `foundry-gpt`, model `gpt-5-mini`, effort "
+        "`high`, mode `record`"
+    )
+    assert f"- builtin, loss run: 2. {cut} (2)" in markdown
+    assert (
+        "- Document classification: 1. The model declined the request for task "
+        "document.classify (1)" in markdown
+    )

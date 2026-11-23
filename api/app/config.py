@@ -76,7 +76,9 @@ class Settings(BaseSettings):
     # What the route calls: an Anthropic model, or a Foundry deployment's name. On
     # foundry-gpt it must be set outright: a deployment's name belongs to its resource.
     model_name: str = "claude-opus-5-5"
-    model_effort: Literal["low", "medium", "high", "xhigh", "max"] = "high"
+    # Passed as it is: a GPT deployment such as gpt-5-mini takes minimal, low, medium and
+    # high; Claude takes low to max. A value the route's model refuses is the API's error.
+    model_effort: Literal["minimal", "low", "medium", "high", "xhigh", "max"] = "high"
     # "live" calls the API. "replay" answers only from recorded responses, for tests and
     # CI. "record" calls the API and saves each response for later replay.
     model_mode: Literal["live", "replay", "record"] = "live"
