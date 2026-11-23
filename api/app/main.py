@@ -17,6 +17,7 @@ from app.config import HEALTH_CHECKS, get_settings
 from app.db import get_engine
 from app.intake import startup as intake_startup
 from app.routers import (
+    agent_config,  # m5l-agent
     auth,
     clearance,
     config,
@@ -152,6 +153,7 @@ def create_app() -> FastAPI:
     api.include_router(unattended.router)
     api.include_router(followups.router)  # m5j-brief
     api.include_router(suggestions.router)
+    api.include_router(agent_config.router)  # m5l-agent: the skill files, the agent's settings
     app.include_router(api)
     return app
 
