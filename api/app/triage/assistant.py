@@ -405,11 +405,16 @@ def _settings(
     values: dict[str, Any] = (
         {n: getattr(base, n) for n in _SETTINGS_KEYS} if base else dict(score_settings.FIRST)
     )
-    unknown = sorted(set(changes.get("tier_points") or {}) - set(values["tier_points"]))
-    if unknown:
-        return {
-            "settings_problem": f"tier {', '.join(unknown)}: not a tier the score settings hold"
-        }
+    if "tier_points" in changes:
+        given, held = set(changes["tier_points"]), set(values["tier_points"])
+        if given - held:
+            return {
+                "settings_problem": f"tier {', '.join(sorted(given - held))}: not a tier the "
+                "score settings hold"
+            }
+        if held - given:
+            # The list replaces the tiers the settings hold: one left out would lose its points.
+            return {"settings_problem": f"tier {', '.join(sorted(held - given))} left out"}
     for key, value in changes.items():
         values[key] = (
             {str(t): Decimal(str(p)) for t, p in value.items()}

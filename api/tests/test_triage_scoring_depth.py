@@ -603,6 +603,9 @@ def test_the_assistants_tier_points_are_a_list_both_model_routes_take(
     assert twice == {"settings_problem": f"tier {tiers[0]} given more than once"}
     unknown = propose([*({"tier": t, "points": 10} for t in tiers), {"tier": "9z", "points": 5}])
     assert unknown == {"settings_problem": "tier 9z: not a tier the score settings hold"}
+    # The list replaces the tiers the settings hold, so one left out is refused too.
+    left_out = propose([{"tier": t, "points": 10} for t in tiers[1:]])
+    assert left_out == {"settings_problem": f"tier {tiers[0]} left out"}
     assert score_settings.draft_version(db, owner.organisation_id) is None
 
     # Every tier with its points is kept as the map the settings hold.
