@@ -5,7 +5,7 @@
 | Branch | `m5k-hazards` (Conductor may prefix it with `kai622-byte/`) |
 | Review link | Reviewed on the stack in this workspace (the Run button). `uw-workbench-m5k` only if the owner asks for it (the workflow run by hand on the branch); removed when the branch is deleted |
 | Model and effort | Opus 5.5, high |
-| Starts after | The owner has answered the four points at the end of depth contract section 16. If an answer differs from what is proposed there, section 16 is corrected on `main` first |
+| Starts after | This work order is on `main`. The owner answered the four points at the end of depth contract section 16 on 23 November 2026, each as proposed |
 | Its link gets the model key | No |
 | Cut line if it must split | (1) the connector, the mapping, the background fetch and the tests; (2) the three findings and the screen |
 

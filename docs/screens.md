@@ -453,13 +453,13 @@ Hazard and crime grades      Public sources: FEMA National Risk Index, by census
 - **The flood zone, the elevation and the seismic values** sit under their premises as findings, with their source. No rule reads them.
 - **While a fetch runs** the topic shows `Working`. If a service did not answer, the topic shows the last answer that returned and a `Notice kind="failed"` naming the service and the time of the try.
 
-### The underwriter agent (depth contract 17, a draft)
+### The underwriter agent (depth contract 17)
 
-Approved by the owner on 22 and 23 November 2026 in what the agents may do (plan section 14, points 23 to 33); the records and actions are a draft (depth contract section 17). Lane `m5l-agent`, after the contract step.
+Approved by the owner on 22 and 23 November 2026 (plan section 14, points 23 to 33; depth contract section 17). Lane `m5l-agent`, after the contract step.
 
 ```
 Underwriter agent                                              [Run the casualty agent]     m5l-agent
- Casualty agent · run 23 Nov 10:42 by H. Osei · finished in 6 min · cost $3.10 of a $10.00 cap
+ Casualty agent · run 23 Nov 10:42 by H. Osei · finished in 6 min · cost $1.85 of a $3.00 cap
  skill files version 2 · instructions 1 · claude-opus-5-5
 
   1  Where the submission stands          (done)
@@ -487,7 +487,7 @@ Underwriter agent                                              [Run the casualty
 - **A premium** on a finding always carries the words "as the submission reports it". No indicated or quoted figure appears here.
 - **Where the rest shows.** A web finding is also in the Findings topic with the other outside findings, under "Web", with the page's address and the name it was matched to. A spotted flag is in the Triage topic and the Score card, as any flag from the playbook. The conflicts card is unchanged.
 - **A simulated submission** says "Simulated" in the file's header and on its queue row.
-- **In the configuration owner's view**, "Skill files" sits beside the playbook: the two agents' skills as a draft to read, the lines that hold a figure listed for the reader, Submit; in Approvals, approve or return. After approval the view says whether the version was released to the platform. The agent's settings (the cap on a run, the web switch) are on the same page.
+- **In the configuration owner's view**, "Skill files" sits beside the playbook: the two agents' skills as a draft to read, the lines that hold a figure listed for the reader, Submit; in Approvals, approve or return. The agent's settings (the cap on a run, the web switch) are on the same page.
 
 ## What the requirements document asked for that is not on any screen
 
