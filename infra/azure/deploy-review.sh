@@ -52,17 +52,22 @@ fail() {
   echo "$*" >&2
   exit 1
 }
+kv_secret() {
+  az keyvault secret show --vault-name "$AZURE_KEY_VAULT" -n "$1" --query value -o tsv 2>/dev/null || true
+}
 
 # A link named in REVIEW_FOUNDRY_LINKS (empty unless set) reaches the model through
 # Microsoft Foundry (docs/lanes/bg-foundry-route.md D11): its route, deployment, address
 # and the Foundry key (read below), and no Anthropic key. Never a test twin. A link asked
 # to run on Foundry with something missing is not built, so it is never published on
-# another route; the settings are checked here, before anything is built or created.
+# another route; the settings and the key are checked here, before anything is built or
+# created.
 FOUNDRY=false
 MODEL_ROUTE=""
 MODEL_NAME=""
 FOUNDRY_URL_NAME=""
 FOUNDRY_URL=""
+FOUNDRY_API_KEY=""
 if [ "$TWIN" = false ] && [[ " ${REVIEW_FOUNDRY_LINKS:-} " == *" $LINK "* ]]; then
   FOUNDRY=true
   [[ " ${REVIEW_MODEL_KEY_LINKS:-main} " == *" $LINK "* ]] ||
@@ -76,6 +81,9 @@ if [ "$TWIN" = false ] && [[ " ${REVIEW_FOUNDRY_LINKS:-} " == *" $LINK "* ]]; th
   [ -n "$FOUNDRY_URL" ] || fail "The repository variable $FOUNDRY_URL_NAME is not set; $LINK is not built."
   MODEL_NAME="${REVIEW_FOUNDRY_MODEL:-}"
   [ -n "$MODEL_NAME" ] || fail "REVIEW_FOUNDRY_MODEL (the deployment's name) is not set; $LINK is not built."
+  FOUNDRY_API_KEY=$(kv_secret foundry-api-key)
+  [ -n "$FOUNDRY_API_KEY" ] || fail "Key Vault has no foundry-api-key; $LINK is not built."
+  echo "::add-mask::$FOUNDRY_API_KEY"
 fi
 
 az extension add --name containerapp --upgrade --only-show-errors >/dev/null
@@ -108,9 +116,6 @@ PG_HOST=$(az postgres flexible-server show -g "$RG" -n "$AZURE_POSTGRES_SERVER" 
   --query fullyQualifiedDomainName -o tsv)
 PG_USER=$(az postgres flexible-server show -g "$RG" -n "$AZURE_POSTGRES_SERVER" \
   --query administratorLogin -o tsv)
-kv_secret() {
-  az keyvault secret show --vault-name "$AZURE_KEY_VAULT" -n "$1" --query value -o tsv 2>/dev/null || true
-}
 PG_PASSWORD=$(kv_secret postgres-admin-password)
 echo "::add-mask::$PG_PASSWORD"
 DATABASE_URL="postgresql+psycopg://${PG_USER}:${PG_PASSWORD}@${PG_HOST}:5432/${DB}?sslmode=require"
@@ -129,15 +134,9 @@ fi
 # automated browser tests must not call (or pay for) a real model.
 # A link on a Foundry route gets the Foundry key instead (one route, one key).
 ANTHROPIC_API_KEY=""
-FOUNDRY_API_KEY=""
 if [ "$TWIN" = false ] && [ "$FOUNDRY" = false ] &&
   [[ " ${REVIEW_MODEL_KEY_LINKS:-main} " == *" $LINK "* ]]; then
   ANTHROPIC_API_KEY=$(kv_secret anthropic-api-key)
-fi
-if [ "$FOUNDRY" = true ]; then
-  FOUNDRY_API_KEY=$(kv_secret foundry-api-key)
-  [ -n "$FOUNDRY_API_KEY" ] || fail "Key Vault has no foundry-api-key; $LINK is not built."
-  echo "::add-mask::$FOUNDRY_API_KEY"
 fi
 if [ -n "$ANTHROPIC_API_KEY" ]; then echo "::add-mask::$ANTHROPIC_API_KEY"; fi
 # Only main takes in the sample broker emails, on its first start, and only with the
