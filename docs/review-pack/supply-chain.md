@@ -79,11 +79,12 @@ The owner asked for the whole history to be scanned once.
 | | |
 |---|---|
 | Date | 23 November 2026 |
-| What | Every branch and tag: `bash scripts/ci/secret-scan.sh --all`, on a full copy of the repository, after fetching everything on GitHub |
-| Size | 1,578 commits across 44 branches on GitHub and 1 tag, with the local branches of the workspaces besides |
+| What | Every branch, every tag and the head of every pull request: `bash scripts/ci/secret-scan.sh --all`, on a full copy of the repository, after fetching everything on GitHub |
+| Size | 1,652 commits across 48 branches, 1 tag and 106 pull-request heads on GitHub, with the local branches of the workspaces besides. Merge commits were read |
 | Tool | gitleaks 8.30.1, with `.gitleaks.toml` as committed with this page |
 | Result | No secrets found |
 | Before the three matches were allowed | The same three matches and no others, all of the rule `generic-api-key`, repeated on every branch that holds those files |
-| The scan's test of itself | Passed: a key made up for the run was found and its value appeared nowhere in the output |
+| The scan's test of itself | Passed: every secret made up for the run was found, and none, nor part of one, appeared in the output |
+| Not read | The 89 tracked files of the kinds gitleaks skips (above) |
 
 To repeat it: `gh workflow run ci.yml`, then read the job "Secret scan of every branch and tag".

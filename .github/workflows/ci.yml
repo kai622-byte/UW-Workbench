@@ -183,6 +183,8 @@ jobs:
         # runs pnpm 12.21.0 by exact version with its switch to the pinned version turned off.
         # It reads the lockfile only; the step fails if the lockfile or package.json changed.
         # Development dependencies are in the file with `scope: excluded`.
+        # It runs after a failed lint, test or build too: it needs only the lockfile.
+        if: ${{ !cancelled() }}
         env:
           pnpm_config_manage_package_manager_versions: "false"
         run: |
