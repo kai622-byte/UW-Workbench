@@ -7,7 +7,7 @@ speaks a small vocabulary of its own (a tool call, a search with its results, a 
 with its address and text or its failure, the cost so far, the session opened) and
 passes each raw event through for the record. Nothing in the tools, the checks or the
 records knows which implementation ran: `managed.py` on Managed Agents, or, in tests
-only, the replay stand-in in `evals/uw_evals/agent_replay.py`.
+only, the replay stand-in kept with the recordings under `evals/`.
 """
 
 from __future__ import annotations

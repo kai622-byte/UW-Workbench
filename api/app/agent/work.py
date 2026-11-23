@@ -152,6 +152,9 @@ def start(
             agent=kind,
             skill_version_id=version.id,
             requested_by_user_id=user.id,
+            # The clock's time, not the transaction's: which run is later decides which
+            # findings are current (A16).
+            requested_at=datetime.now(UTC),
             status=AgentRunStatus.WORKING,
             run_cap=cap,
             steps=steps.steps([], working=True, finished=False),

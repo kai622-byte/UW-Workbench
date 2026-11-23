@@ -1,0 +1,602 @@
+/**
+ * The Underwriter agent topic (lane m5l-agent; docs/screens.md section 12, depth contract
+ * section 17): for each agent the lines call for, its latest run and its earlier ones,
+ * the six steps, and what the run found. A finding is worded by code from its sides; the
+ * agent's own sentence sits under it as written by AI. The run is offered only as the API
+ * allows it. Steps 3, 5 and 6 are not available yet and do nothing.
+ */
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { Link } from "react-router";
+
+import { DocumentView } from "@/components/DocumentView";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { FeedbackControl } from "@/components/ui/feedback";
+import { NativeSelect } from "@/components/ui/native-select";
+import { Marked, Notice, Tag, Working } from "@/components/ui/marks";
+import { Failed, Loading, Unknown } from "@/components/ui/states";
+import { Switch } from "@/components/ui/switch";
+import { WrittenByAI } from "@/components/ui/written-by-ai";
+import {
+  api,
+  type AgentFinding,
+  type AgentKind,
+  type AgentRun,
+  type AgentSection,
+  type AgentSide,
+  type AgentStep,
+  type AgentView,
+} from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { formatDateTime, formatMoney, label, plural } from "@/lib/format";
+import { cn } from "@/lib/utils";
+
+import { ReasonForm } from "./risk/pieces";
+import { offered, refusedHere, type PanelProps, type Topic } from "./shared";
+
+const KIND_WORDS: Record<string, string> = {
+  disagreement: "Values that disagree",
+  term_change: "Changed since the earlier term",
+  left_out: "Left out of the application",
+  outside_discrepancy: "Against an outside source",
+  other: "Other",
+};
+
+const STATUS_WORDS: Record<AgentRun["status"], string> = {
+  working: "Working",
+  finished: "Finished",
+  failed: "Failed",
+  stopped_at_cap: "Stopped at its cap",
+};
+
+/** Whether a run has been seen for the submission: the topic is greyed until one has. */
+const seen = new Map<string, boolean>();
+
+async function loadAgent(id: string): Promise<AgentView> {
+  const view = await api.agentView(id);
+  seen.set(id, view.has_runs);
+  return view;
+}
+
+function working(view: AgentView | undefined) {
+  return !!view?.agents.some((a) => a.runs.some((r) => r.status === "working"));
+}
+
+// -- the steps -------------------------------------------------------------------------------
+
+function StepState({ step, number }: { step: AgentStep; number: string }) {
+  if (step.state === "not_available") {
+    return (
+      <span className="inline-flex items-center gap-2">
+        {number === "6" && (
+          <Switch checked={false} onCheckedChange={() => undefined} disabled aria-label="Schedule modification criteria" />
+        )}
+        <span className="text-faint">Not available yet</span>
+      </span>
+    );
+  }
+  if (step.state === "working") return <Working>Working</Working>;
+  if (step.state === "not_started") return <span className="text-muted-foreground">Not started</span>;
+  if (step.state === "not_done") return <span className="text-muted-foreground">Not done: {step.reason}</span>;
+  return <span>Done</span>;
+}
+
+function stepCounts(step: AgentStep): string | null {
+  const c = step.counts;
+  if (!c || step.state === "not_started") return null;
+  if ("flags_spotted" in c) return `${plural(c.flags_spotted ?? 0, "flag")} spotted, not yet confirmed`;
+  const parts = [plural(c.findings ?? 0, "finding")];
+  if (c.web) parts.push(`${c.web} from the web`);
+  if (c.source_not_found) parts.push(`${c.source_not_found} source not found`);
+  return parts.join(" · ");
+}
+
+function Steps({ run }: { run: AgentRun }) {
+  return (
+    <ol className="divide-y divide-subtle rounded-md border" aria-label="The six steps">
+      {Object.entries(run.steps)
+        .sort(([a], [b]) => Number(a) - Number(b))
+        .map(([number, step]) => (
+          <li key={number} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-3 py-2">
+            <span className="w-4 tabular-nums text-faint">{number}</span>
+            <span className={cn("min-w-56", step.state === "not_available" && "text-faint")}>{step.title}</span>
+            <StepState step={step} number={number} />
+            {stepCounts(step) && <span className="text-xs text-muted-foreground">{stepCounts(step)}</span>}
+          </li>
+        ))}
+    </ol>
+  );
+}
+
+// -- a finding ---------------------------------------------------------------------------------
+
+function shown(value: unknown) {
+  return value === null || value === undefined || value === "" ? <Unknown /> : String(value);
+}
+
+function SideItem({ side, submissionId }: { side: AgentSide; submissionId: string }) {
+  const [open, setOpen] = useState(false);
+  const link = side.source.link;
+  return (
+    <li className="space-y-1">
+      <span className="font-medium">{side.label}</span>: {shown(side.value)}{" "}
+      <span className="text-xs text-muted-foreground">
+        (
+        {link?.document_id ? (
+          <button type="button" className="text-link underline" onClick={() => setOpen((o) => !o)}>
+            {side.source_words}
+          </button>
+        ) : link?.topic ? (
+          <Link className="text-link underline" to={`?topic=${link.topic}`}>
+            {side.source_words}
+          </Link>
+        ) : (
+          side.source_words
+        )}
+        )
+      </span>
+      {side.evidence !== "verified" && (
+        <Marked kind="waiting" className="text-xs text-muted-foreground">
+          Source not found{side.why ? `: ${side.why}` : ""}
+        </Marked>
+      )}
+      {open && link?.document_id && (
+        <SidePage submissionId={submissionId} documentId={link.document_id} page={link.page ?? null} quote={String(side.source.quote ?? "")} />
+      )}
+    </li>
+  );
+}
+
+function SidePage({ submissionId, documentId, page, quote }: { submissionId: string; documentId: string; page: number | null; quote: string }) {
+  const documents = useQuery({ queryKey: ["documents", submissionId], queryFn: () => api.documents(submissionId) });
+  const document = documents.data?.find((d) => d.id === documentId);
+  if (documents.isError) return <Notice kind="failed">{documents.error.message}</Notice>;
+  if (!document) return <Working>Loading the document</Working>;
+  return (
+    <div aria-label="The source" className="min-h-80 overflow-auto rounded-md border">
+      <DocumentView document={document} place={{ page, quote, cell: null }} />
+    </div>
+  );
+}
+
+function FindingItem({
+  finding,
+  model,
+  submissionId,
+  canHide,
+  canGiveFeedback,
+  onChanged,
+}: {
+  finding: AgentFinding;
+  model: string;
+  submissionId: string;
+  canHide: boolean;
+  canGiveFeedback: boolean;
+  onChanged: (next: AgentView) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const hide = useMutation({
+    mutationFn: (reason: string) => api.hideAgentFinding(submissionId, finding.id, !finding.hidden, reason),
+    onSuccess: (next) => {
+      setOpen(false);
+      onChanged(next);
+    },
+  });
+  return (
+    <li className={cn("space-y-2 border-t py-3 first:border-t-0", finding.hidden && "text-muted-foreground")}>
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <span className="type-label">{KIND_WORDS[finding.kind] ?? label(finding.kind)}</span>
+        {finding.line && <span className="text-xs text-muted-foreground">{label(finding.line)}</span>}
+        {finding.as_reported && <Tag>Premium, as the submission reports it</Tag>}
+        {finding.hidden && <Tag>Hidden</Tag>}
+        {!finding.is_current && <Tag>From an earlier run</Tag>}
+        {finding.stale_since && (
+          <Marked kind="waiting" className="text-xs">
+            Out of date: a value it cites changed {formatDateTime(finding.stale_since)}
+          </Marked>
+        )}
+      </div>
+      <ul className="space-y-1 text-sm">
+        {finding.sides.map((side, i) => (
+          <SideItem key={i} side={side} submissionId={submissionId} />
+        ))}
+      </ul>
+      <WrittenByAI model={model} writtenAt={finding.created_at} className="rounded-md border p-2">
+        <p className="measure">{finding.statement}</p>
+      </WrittenByAI>
+      {finding.hidden && <p className="text-xs">Hidden{finding.hidden_by ? ` by ${finding.hidden_by.name}` : ""}: {finding.hidden_reason}</p>}
+      <div className="flex flex-wrap items-start gap-3">
+        {canGiveFeedback && <FeedbackControl subjectType="agent_finding" subjectId={finding.id} given={finding.my_feedback} />}
+        {canHide && !open && (
+          <Button variant="ghost" size="sm" onClick={() => setOpen(true)}>
+            {finding.hidden ? "Show again" : "Hide"}
+          </Button>
+        )}
+      </div>
+      {open && (
+        <ReasonForm
+          label={finding.hidden ? "Why show it again" : "Why hide this finding"}
+          confirm={finding.hidden ? "Show" : "Hide"}
+          pending={hide.isPending}
+          onSubmit={(reason) => hide.mutate(reason)}
+          onCancel={() => setOpen(false)}
+        />
+      )}
+      {hide.error && (
+        <Notice kind="failed" role="alert">
+          {hide.error.message}
+        </Notice>
+      )}
+    </li>
+  );
+}
+
+function Findings({
+  run,
+  submissionId,
+  canHide,
+  canGiveFeedback,
+  onChanged,
+}: {
+  run: AgentRun;
+  submissionId: string;
+  canHide: boolean;
+  canGiveFeedback: boolean;
+  onChanged: (next: AgentView) => void;
+}) {
+  const [kind, setKind] = useState("");
+  const [line, setLine] = useState("");
+  const model = run.definition?.model ?? "the agent";
+  const filtered = run.findings.filter((f) => (!kind || f.kind === kind) && (!line || f.line === line));
+  const counted = filtered.filter((f) => f.evidence === "verified");
+  const apart = filtered.filter((f) => f.evidence !== "verified");
+  const kinds = [...new Set(run.findings.map((f) => f.kind))];
+  const lines = [...new Set(run.findings.map((f) => f.line).filter((l): l is string => !!l))];
+  const item = (f: AgentFinding) => (
+    <FindingItem
+      key={f.id}
+      finding={f}
+      model={model}
+      submissionId={submissionId}
+      canHide={canHide}
+      canGiveFeedback={canGiveFeedback}
+      onChanged={onChanged}
+    />
+  );
+  if (run.findings.length === 0 && run.web_findings.length === 0 && run.web_answers.length === 0) {
+    return <p className="text-muted-foreground">No findings recorded.</p>;
+  }
+  return (
+    <section className="space-y-3" aria-label="Findings">
+      <div className="flex flex-wrap items-center gap-3">
+        <h4 className="type-subheading">Findings</h4>
+        <NativeSelect aria-label="Kind" value={kind} onChange={(e) => setKind(e.target.value)}>
+          <option value="">Every kind</option>
+          {kinds.map((k) => (
+            <option key={k} value={k}>
+              {KIND_WORDS[k] ?? label(k)}
+            </option>
+          ))}
+        </NativeSelect>
+        <NativeSelect aria-label="Line" value={line} onChange={(e) => setLine(e.target.value)}>
+          <option value="">Every line</option>
+          {lines.map((l) => (
+            <option key={l} value={l}>
+              {label(l)}
+            </option>
+          ))}
+        </NativeSelect>
+      </div>
+      {counted.length > 0 && <ul>{counted.map(item)}</ul>}
+      {(run.web_findings.length > 0 || run.web_answers.length > 0) && (
+        <div className="space-y-1">
+          <h5 className="type-label">From the web</h5>
+          <ul className="space-y-2 text-sm">
+            {run.web_findings.map((w) => (
+              <li key={w.id} className="space-y-1">
+                <p>
+                  {w.url ? (
+                    <a className="text-link underline" href={w.url} target="_blank" rel="noreferrer noopener">
+                      {w.title ?? w.url}
+                    </a>
+                  ) : (
+                    <Unknown />
+                  )}{" "}
+                  <span className="text-xs text-muted-foreground">
+                    about {w.matched_name ?? "no name given"}
+                    {w.matched_is_insured ? ", the insured" : ", not the insured"}
+                  </span>
+                </p>
+                {w.quote && <p className="text-xs text-muted-foreground">“{w.quote}”</p>}
+                {w.evidence !== "verified" && (
+                  <Marked kind="waiting" className="text-xs">
+                    Source not found{w.why ? `: ${w.why}` : ""}
+                  </Marked>
+                )}
+                <WrittenByAI model={model} writtenAt={run.requested_at}>
+                  <p className="measure">{w.statement}</p>
+                </WrittenByAI>
+              </li>
+            ))}
+            {run.web_answers.map((a, i) => (
+              <li key={`answer-${i}`} className="text-muted-foreground">
+                {a.words}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {apart.length > 0 && (
+        <div className="space-y-1">
+          <h5 className="type-label">Source not found ({apart.length})</h5>
+          <p className="text-xs text-faint">Kept, and counts for nothing.</p>
+          <ul>{apart.map(item)}</ul>
+        </div>
+      )}
+    </section>
+  );
+}
+
+// -- a run ---------------------------------------------------------------------------------------
+
+function RunMeta({ run }: { run: AgentRun }) {
+  const d = run.definition;
+  return (
+    <p className="text-xs text-muted-foreground">
+      Started by {run.requested_by?.name ?? "unknown"} {formatDateTime(run.requested_at)}
+      {run.seconds !== null ? ` · took ${plural(run.seconds, "second")}` : ""} · cost{" "}
+      {run.list_cost === null ? <Unknown /> : formatMoney(run.list_cost)} of a {formatMoney(run.run_cap)} cap · skill files
+      version {run.skill_files_version ?? <Unknown />}
+      {d ? ` · ${d.version}, ${d.model} at ${d.effort} effort, web ${d.web ? "on" : "off"}` : ""}
+    </p>
+  );
+}
+
+function RunCard({
+  run,
+  submissionId,
+  canHide,
+  canGiveFeedback,
+  onChanged,
+}: {
+  run: AgentRun;
+  submissionId: string;
+  canHide: boolean;
+  canGiveFeedback: boolean;
+  onChanged: (next: AgentView) => void;
+}) {
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        {run.status === "working" ? <Working>Working</Working> : <span className="type-label">{STATUS_WORDS[run.status]}</span>}
+      </div>
+      <RunMeta run={run} />
+      {(run.status === "failed" || run.status === "stopped_at_cap") && (
+        <Notice kind="failed" role="alert">
+          {run.failure ?? STATUS_WORDS[run.status]}. What it wrote before is kept.
+        </Notice>
+      )}
+      <Steps run={run} />
+      <Findings run={run} submissionId={submissionId} canHide={canHide} canGiveFeedback={canGiveFeedback} onChanged={onChanged} />
+    </div>
+  );
+}
+
+function SectionCard({
+  section,
+  submissionId,
+  canRun,
+  canHide,
+  canGiveFeedback,
+  onRun,
+  pending,
+  onChanged,
+}: {
+  section: AgentSection;
+  submissionId: string;
+  canRun: boolean;
+  canHide: boolean;
+  canGiveFeedback: boolean;
+  onRun: (agent: AgentKind) => void;
+  pending: boolean;
+  onChanged: (next: AgentView) => void;
+}) {
+  const [latest, ...earlier] = section.runs;
+  return (
+    <Card>
+      <CardHeader className="flex flex-row flex-wrap items-baseline justify-between gap-2">
+        <div className="space-y-1">
+          <CardTitle>{section.label}</CardTitle>
+          <p className="text-xs text-muted-foreground">{section.lines.map(label).join(", ") || "No line of its kind now"}</p>
+        </div>
+        {canRun && latest && latest.status !== "working" && (
+          <Button variant="outline" size="sm" disabled={pending} onClick={() => onRun(section.agent)}>
+            Run {section.label.toLowerCase()} again
+          </Button>
+        )}
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {latest ? (
+          <RunCard run={latest} submissionId={submissionId} canHide={canHide} canGiveFeedback={canGiveFeedback} onChanged={onChanged} />
+        ) : (
+          <p className="text-muted-foreground">Not run yet.</p>
+        )}
+        {earlier.length > 0 && (
+          <details className="space-y-3">
+            <summary className="cursor-pointer text-sm text-link underline">{plural(earlier.length, "earlier run")}</summary>
+            {earlier.map((run) => (
+              <div key={run.id} className="border-t pt-3">
+                <RunCard run={run} submissionId={submissionId} canHide={canHide} canGiveFeedback={canGiveFeedback} onChanged={onChanged} />
+              </div>
+            ))}
+          </details>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function runLabel(sections: AgentSection[]): string {
+  if (sections.length === 2) return "Run both agents";
+  return `Run ${sections[0]?.label.toLowerCase() ?? "the underwriter agent"}`;
+}
+
+export function AgentPanel({ submission: s, can }: PanelProps) {
+  const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const view = useQuery({
+    queryKey: ["agent", s.id],
+    queryFn: () => loadAgent(s.id),
+    refetchInterval: (query) => (working(query.state.data) ? 3000 : false),
+  });
+  const set = (next: AgentView) => {
+    seen.set(s.id, next.has_runs);
+    queryClient.setQueryData(["agent", s.id], next);
+    void queryClient.invalidateQueries({ queryKey: ["activity", s.id] });
+  };
+  const run = useMutation({ mutationFn: (agent?: AgentKind) => api.runAgent(s.id, agent), onSuccess: set });
+  if (view.isError) return <Failed what="the underwriter agent" error={view.error} />;
+  if (!view.data) return <Loading what="the underwriter agent" />;
+  const data = view.data;
+  const canRun = can("run_agent");
+  const canHide = can("hide_agent_finding");
+  const canGiveFeedback = user?.permissions.includes("feedback:give") ?? false;
+  const refused = refusedHere(s, ["run_agent"]);
+  return (
+    <section className="space-y-4" aria-label="Underwriter agent">
+      <div className="flex flex-wrap items-center gap-3">
+        {canRun && (
+          <Button onClick={() => run.mutate(undefined)} disabled={run.isPending || working(data)}>
+            {runLabel(data.agents)}
+          </Button>
+        )}
+        {run.isPending && <Working>Starting</Working>}
+        {refused && <span className="text-sm text-muted-foreground">{refused}</span>}
+        <span className="text-xs text-faint">The agent reads, reconciles and records findings. It decides nothing and changes no value.</span>
+      </div>
+      {run.error && (
+        <Notice kind="failed" role="alert">
+          {run.error.message}
+        </Notice>
+      )}
+      {data.not_started.map((n) => (
+        <Notice key={n.agent} kind="held">
+          {label(n.agent)} agent not started: {n.reason}
+        </Notice>
+      ))}
+      <div className="columns-[340px] gap-4 [&>*]:mb-4 [&>*]:break-inside-avoid">
+        {data.agents.map((section) => (
+          <SectionCard
+            key={section.agent}
+            section={section}
+            submissionId={s.id}
+            canRun={canRun}
+            canHide={canHide}
+            canGiveFeedback={canGiveFeedback}
+            onRun={(agent) => run.mutate(agent)}
+            pending={run.isPending}
+            onChanged={set}
+          />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+AgentPanel.queries = (id: string) => [{ queryKey: ["agent", id] as const, queryFn: () => loadAgent(id) }];
+
+export const AGENT_TOPIC: Topic = {
+  key: "agent",
+  label: "Underwriter agent",
+  content: AgentPanel,
+  // Greyed until a run exists, unless a run can be started now.
+  hasData: (s) => offered(s, "run_agent") || seen.get(s.id) === true,
+};
+
+// -- the web, in the Findings topic ------------------------------------------------------------
+
+/**
+ * The web findings of the agents' current runs, for the Findings topic's "Web" group: the
+ * page's address and title, the name it was matched to and whether that is the insured,
+ * and "nothing found" as such. Hidden as any outside finding is.
+ */
+export function WebFindingsCard({ submission: s, can }: PanelProps) {
+  const queryClient = useQueryClient();
+  const view = useQuery({ queryKey: ["agent", s.id], queryFn: () => loadAgent(s.id) });
+  const [hiding, setHiding] = useState<string | null>(null);
+  const hide = useMutation({
+    mutationFn: ({ id, hidden, reason }: { id: string; hidden: boolean; reason: string }) =>
+      api.hideFinding(s.id, id, hidden, reason),
+    onSuccess: () => {
+      setHiding(null);
+      void queryClient.invalidateQueries({ queryKey: ["agent", s.id] });
+    },
+  });
+  const current = (view.data?.agents ?? []).flatMap((a) => a.runs.filter((r) => r.is_current));
+  const found = current.flatMap((r) => r.web_findings);
+  const answers = current.flatMap((r) => r.web_answers);
+  if (!view.data || (found.length === 0 && answers.length === 0)) return null;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Web</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <p className="text-xs text-faint">Found by the underwriter agent's web search. Never a fact.</p>
+        <ul className="space-y-3 text-sm">
+          {found.map((w) => (
+            <li key={w.id} className={cn("space-y-1", w.hidden && "text-muted-foreground")}>
+              <p>
+                {w.url ? (
+                  <a className="text-link underline" href={w.url} target="_blank" rel="noreferrer noopener">
+                    {w.title ?? w.url}
+                  </a>
+                ) : (
+                  <Unknown />
+                )}
+                {w.hidden && <Tag className="ml-2">Hidden</Tag>}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {w.url} · matched to {w.matched_name ?? "no name"}
+                {w.matched_is_insured ? " (the insured)" : " (not the insured)"}
+              </p>
+              {w.evidence !== "verified" && (
+                <Marked kind="waiting" className="text-xs">
+                  Source not found{w.why ? `: ${w.why}` : ""}: counts for nothing
+                </Marked>
+              )}
+              <p className="measure">{w.statement}</p>
+              {w.hidden && <p className="text-xs">Hidden: {w.hidden_reason}</p>}
+              {can("hide_finding") && hiding !== w.id && (
+                <Button variant="ghost" size="sm" onClick={() => setHiding(w.id)}>
+                  {w.hidden ? "Show again" : "Hide: not this insured"}
+                </Button>
+              )}
+              {hiding === w.id && (
+                <ReasonForm
+                  label={w.hidden ? "Why show it again" : "Why hide this finding"}
+                  confirm={w.hidden ? "Show" : "Hide"}
+                  pending={hide.isPending}
+                  onSubmit={(reason) => hide.mutate({ id: w.id, hidden: !w.hidden, reason })}
+                  onCancel={() => setHiding(null)}
+                />
+              )}
+            </li>
+          ))}
+          {answers.map((a, i) => (
+            <li key={`answer-${i}`} className="text-muted-foreground">
+              {a.words}
+            </li>
+          ))}
+        </ul>
+        {hide.error && (
+          <Notice kind="failed" role="alert">
+            {hide.error.message}
+          </Notice>
+        )}
+      </CardContent>
+    </Card>
+  );
+}

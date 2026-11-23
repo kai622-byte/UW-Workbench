@@ -20,6 +20,7 @@ import { BackLink, byKey, type OverviewCard, type PanelProps, type Topic } from 
 import { PROPERTY_CARD, PROPERTY_TOPICS } from "./property";
 import { RISK_TOPICS, WAITING_CARD } from "./risk";
 import { WaitingLine } from "./risk/waiting";
+import { AGENT_TOPIC } from "./agent";
 import { DRAFTS_TOPIC } from "./drafts";
 import { EXPOSURE_TOPIC } from "./exposure";
 import { NAMED_INSUREDS_TOPIC } from "./named-insureds";
@@ -81,6 +82,7 @@ const TOPICS: Topic[] = byKey([
   ...RISK_TOPICS, // m2d: loss runs, findings, workplace safety
   EXPOSURE_TOPIC, // m5d: the Exposure topic, in the place of the display-only one above
   DRAFTS_TOPIC, // m5d: what is missing, the prepared ask and drafts to copy
+  AGENT_TOPIC, // m5l: the underwriter agents' runs and findings
   ...HANDOFF_TOPICS, // m2e: endorsements and the hand-off, outcomes
   {
     key: "files",

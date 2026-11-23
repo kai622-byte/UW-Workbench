@@ -255,16 +255,22 @@ def upload(client: TestClient, sign_in: Callable[[str], dict[str, str]]) -> Call
 
 
 @pytest.fixture
-def agent_replay(monkeypatch: pytest.MonkeyPatch) -> Callable[..., Any]:
+def agent_replay(db: Session, monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[..., Any]]:
     """Install the replay stand-in as the agents' platform (depth contract 17, A18): it
     replays a file of `evals/recordings/agent/`, answering each recorded tool call with
-    the real tools. No test reaches the platform."""
+    the real tools, and a run is worked at once on the test's session, which is never
+    open while the platform is awaited. No test reaches the platform."""
     from app.agent import work
-    from uw_evals.agent_replay import ReplayRunner
+    from uw_evals.agent_replay import InlineAgents, ReplayRunner, Sessions
+
+    sessions = Sessions(db)
 
     def install(recording: str, **options: Any) -> ReplayRunner:
+        options.setdefault("on_platform", sessions.closed)
         runner = ReplayRunner(recording, **options)
         monkeypatch.setattr(work, "get_runner", lambda: runner)
+        app.dependency_overrides[work.get_scheduler] = lambda: InlineAgents(sessions)
         return runner
 
-    return install
+    yield install
+    app.dependency_overrides.pop(work.get_scheduler, None)

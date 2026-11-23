@@ -60,7 +60,8 @@ def steps(
             state, reason = "not_done", NEVER_CALLED if finished else ENDED_FIRST
         elif refused:
             state, reason = "not_done", REFUSED
-        elif not finished and number == at:
+        elif not finished and number == at and number != 1:
+            # The run ended while at this step. Step 1 has one tool: answered, it is done.
             state, reason = "not_done", ENDED_FIRST
         else:
             state, reason = "done", None

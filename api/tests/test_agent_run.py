@@ -7,11 +7,9 @@ with no model. None reaches the platform. The helpers here are used by the other
 
 from __future__ import annotations
 
-import hashlib
 import uuid
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
-from datetime import UTC, date, datetime, timedelta
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -22,210 +20,28 @@ from app.enums import (
     AgentKind,
     AgentRunStatus,
     ConfigKind,
-    DocumentType,
     Evidence,
     OutsideSource,
     RoleKey,
     Stage,
-    VersionOrigin,
     VersionStatus,
 )
-from app.main import app
 from app.models import (
     ActivityEvent,
     AgentDefinition,
     AgentFinding,
     AgentRun,
-    Broker,
     ConfigVersion,
-    Document,
-    DocumentPage,
-    Insured,
     OutsideDataResult,
     OutsideFinding,
-    SkillFile,
     Submission,
     User,
 )
 from app.storage import get_store
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
-
-APPLICATION = """Commercial auto application
-Applicant: Harbor Line Freight LLC
-Mailing address: 400 Pier Road, Galveston, TX
-Number of power units: 14
-Radius of operation: 200 miles"""
-
-SCHEDULE = "Vehicle schedule\n" + "\n".join(
-    f"{n}. 2022 Tractor  VIN 00TEST{n:05d}" for n in range(1, 20)
-) + "\nTotal vehicles scheduled: 19"
-
-
-# -- helpers ----------------------------------------------------------------------------------
-
-
-def org_of(db: Session) -> uuid.UUID:
-    return db.scalars(select(Broker.organisation_id).limit(1)).one()
-
-
-def skill_files(db: Session, *, number: int | None = None) -> ConfigVersion:
-    """An approved version of the skill files with one skill for each agent; the one
-    approved already where there is one, unless a fresh one is asked for."""
-    org = org_of(db)
-    held = db.scalar(
-        select(ConfigVersion).where(
-            ConfigVersion.organisation_id == org,
-            ConfigVersion.kind == ConfigKind.SKILL_FILES,
-            ConfigVersion.status == VersionStatus.APPROVED,
-        )
-    )
-    if held is not None and number is None:
-        return held
-    if held is not None:
-        held.status = VersionStatus.SUPERSEDED
-        db.flush()
-    last = db.scalar(
-        select(func.max(ConfigVersion.number)).where(
-            ConfigVersion.organisation_id == org, ConfigVersion.kind == ConfigKind.SKILL_FILES
-        )
-    )
-    version = ConfigVersion(
-        organisation_id=org,
-        kind=ConfigKind.SKILL_FILES,
-        number=(last or 0) + 1,
-        status=VersionStatus.APPROVED,
-        origin=VersionOrigin.UPLOAD,
-        approved_at=datetime.now(UTC),
-    )
-    db.add(version)
-    db.flush()
-    for agent in AgentKind:
-        for path, content in (
-            (
-                "SKILL.md",
-                "---\nname: recording-findings\ndescription: Open before the first "
-                "record_finding.\n---\n\n# Recording findings\n\nSet two sources side by side.\n",
-            ),
-        ):
-            db.add(
-                SkillFile(
-                    organisation_id=org,
-                    version_id=version.id,
-                    agent=agent,
-                    skill="recording-findings",
-                    path=path,
-                    content=content,
-                    sha256=hashlib.sha256(content.encode()).hexdigest(),
-                )
-            )
-    db.flush()
-    return version
-
-
-def replay_submission(
-    db: Session,
-    *,
-    lines: tuple[str, ...] = ("general_liability", "commercial_auto"),
-    stage: Stage = Stage.TRIAGED,
-) -> Submission:
-    """The two-page submission the recordings are written for: D1 the application (14
-    power units), D2 the vehicle schedule (19)."""
-    broker = db.scalars(select(Broker).order_by(Broker.name).limit(1)).one()
-    insured = Insured(
-        organisation_id=broker.organisation_id,
-        legal_name=f"Harbor Line Freight LLC {uuid.uuid4().hex[:4]}",
-        sic_code="4213",
-        state="TX",
-    )
-    db.add(insured)
-    db.flush()
-    submission = Submission(
-        organisation_id=broker.organisation_id,
-        reference=f"T-{uuid.uuid4().hex[:8]}",
-        insured_id=insured.id,
-        broker_id=broker.id,
-        lines=list(lines),
-        effective_date=date(2027, 1, 1),
-        stage=stage,
-        received_at=datetime(2026, 11, 1, tzinfo=UTC),
-        requested_coverage={},
-    )
-    db.add(submission)
-    db.flush()
-    for n, (name, kind, text) in enumerate(
-        (
-            ("application.pdf", DocumentType.APPLICATION, APPLICATION),
-            ("vehicle-schedule.pdf", DocumentType.VEHICLE_SCHEDULE, SCHEDULE),
-        )
-    ):
-        document = Document(
-            organisation_id=submission.organisation_id,
-            submission_id=submission.id,
-            type=kind,
-            filename=name,
-            content_type="application/pdf",
-            storage_key=f"test/{uuid.uuid4()}/{name}",
-            size_bytes=len(text),
-            sha256=hashlib.sha256(text.encode()).hexdigest(),
-            page_count=1,
-            created_at=datetime(2026, 11, 1, 10, n, tzinfo=UTC),
-        )
-        db.add(document)
-        db.flush()
-        db.add(
-            DocumentPage(
-                organisation_id=submission.organisation_id,
-                document_id=document.id,
-                page_number=1,
-                text=text,
-            )
-        )
-    db.flush()
-    db.refresh(submission)
-    return submission
-
-
-class Sessions:
-    """The test's own session, handed to the work as if it were new each time, counting
-    how many are open (none may be while the platform is awaited)."""
-
-    def __init__(self, db: Session) -> None:
-        self.db = db
-        self.open = 0
-
-    @contextmanager
-    def __call__(self) -> Iterator[Session]:
-        self.open += 1
-        try:
-            yield self.db
-        except Exception:
-            self.db.rollback()
-            raise
-        finally:
-            self.open -= 1
-
-    def closed(self) -> None:
-        assert self.open == 0, "a database session is open while the platform is awaited"
-
-
-class InlineAgents:
-    """Runs an agent at once, on the test's session, instead of after the response."""
-
-    def __init__(self, sessions: Sessions) -> None:
-        self.sessions = sessions
-
-    def run(self, run_id: uuid.UUID) -> None:
-        work.execute(run_id, work.get_runner(), self.sessions)
-
-
-@pytest.fixture
-def sessions(db: Session) -> Iterator[Sessions]:
-    found = Sessions(db)
-    app.dependency_overrides[work.get_scheduler] = lambda: InlineAgents(found)
-    yield found
-    app.dependency_overrides.pop(work.get_scheduler, None)
+from uw_evals.agent_replay import replay_submission, skill_files
 
 
 def person(db: Session, role: RoleKey) -> User:
@@ -263,12 +79,11 @@ def test_a_whole_run_on_the_recording(
     db: Session,
     client: TestClient,
     sign_in: Callable[[str], dict[str, str]],
-    sessions: Sessions,
     agent_replay: Callable[..., Any],
 ) -> None:
     skill_files(db)
     submission = replay_submission(db, lines=("commercial_auto",))
-    runner = agent_replay("main.json", on_platform=sessions.closed)
+    runner = agent_replay("main.json")
     response = start(client, sign_in, submission)
     assert response.status_code == 202, response.text
 
@@ -292,7 +107,11 @@ def test_a_whole_run_on_the_recording(
     assert len(runner.defined) == 1
 
     found = list(
-        db.scalars(select(AgentFinding).where(AgentFinding.run_id == run.id).order_by(AgentFinding.created_at))
+        db.scalars(
+            select(AgentFinding)
+            .where(AgentFinding.run_id == run.id)
+            .order_by(AgentFinding.created_at)
+        )
     )
     assert [f.evidence for f in found] == [Evidence.VERIFIED, Evidence.NOT_FOUND, Evidence.VERIFIED]
     assert [side["value"] for side in found[0].sides] == [14, 19]
@@ -315,8 +134,520 @@ def test_a_whole_run_on_the_recording(
     assert b"agent.custom_tool_use" in stored and b"Power units: 19" in stored
 
     actions = set(
-        db.scalars(
-            select(ActivityEvent.action).where(ActivityEvent.submission_id == submission.id)
-        )
+        db.scalars(select(ActivityEvent.action).where(ActivityEvent.submission_id == submission.id))
     )
     assert {"agent.run_started", "agent.finding_recorded", "agent.run_finished"} <= actions
+
+
+# -- A2: who starts what, and the refusals ---------------------------------------------------
+
+
+def _no_approved_skills(db: Session) -> None:
+    for version in db.scalars(
+        select(ConfigVersion).where(
+            ConfigVersion.kind == ConfigKind.SKILL_FILES,
+            ConfigVersion.status == VersionStatus.APPROVED,
+        )
+    ):
+        version.status = VersionStatus.SUPERSEDED
+    db.flush()
+
+
+def test_a_run_is_refused_without_approved_skill_files(
+    db: Session, client: TestClient, sign_in: Callable[[str], dict[str, str]], agent_replay: Any
+) -> None:
+    _no_approved_skills(db)
+    agent_replay("main.json")
+    submission = replay_submission(db)
+    response = start(client, sign_in, submission)
+    assert response.status_code == 409
+    assert "No version of the skill files is approved" in response.json()["detail"]
+    assert runs(db, submission) == []
+
+
+def test_a_run_is_refused_without_a_model(
+    db: Session, client: TestClient, sign_in: Callable[[str], dict[str, str]]
+) -> None:
+    skill_files(db)
+    submission = replay_submission(db)
+    response = start(client, sign_in, submission)
+    assert response.status_code == 409
+    assert "No model is configured" in response.json()["detail"]
+    assert runs(db, submission) == []
+
+
+def test_a_second_run_of_a_working_agent_is_refused(
+    db: Session, client: TestClient, sign_in: Callable[[str], dict[str, str]], agent_replay: Any
+) -> None:
+    skill_files(db)
+    agent_replay("main.json")
+    submission = replay_submission(db, lines=("commercial_auto",))
+    db.add(
+        AgentRun(
+            organisation_id=submission.organisation_id,
+            submission_id=submission.id,
+            agent=AgentKind.CASUALTY,
+            skill_version_id=skill_files(db).id,
+            requested_by_user_id=person(db, RoleKey.UNDERWRITER).id,
+            run_cap=Decimal("3.00"),
+            steps={},
+        )
+    )
+    db.flush()
+    response = start(client, sign_in, submission)
+    assert response.status_code == 409
+    assert "already working" in response.json()["detail"]
+
+
+def test_a_named_agent_with_no_line_of_its_kind_is_refused(
+    db: Session, client: TestClient, sign_in: Callable[[str], dict[str, str]], agent_replay: Any
+) -> None:
+    skill_files(db)
+    agent_replay("main.json")
+    submission = replay_submission(db, lines=("commercial_auto",))
+    response = start(client, sign_in, submission, agent="property")
+    assert response.status_code == 409
+    assert "no line the property agent works on" in response.json()["detail"]
+
+
+def test_both_agents_start_each_on_its_own_lines(
+    db: Session, client: TestClient, sign_in: Callable[[str], dict[str, str]], agent_replay: Any
+) -> None:
+    skill_files(db)
+    agent_replay("cap.json")
+    submission = replay_submission(db, lines=("property", "commercial_auto"))
+    response = start(client, sign_in, submission)
+    assert response.status_code == 202, response.text
+    found = runs(db, submission)
+    assert sorted(str(r.agent) for r in found) == ["casualty", "property"]
+    assert work.first_message(submission, AgentKind.PROPERTY).endswith(
+        "Your lines: property. Begin with list_skills."
+    )
+    assert "commercial_auto" in work.first_message(submission, AgentKind.CASUALTY)
+
+
+def test_where_one_agent_works_the_other_starts_and_the_answer_says_why(
+    db: Session, client: TestClient, sign_in: Callable[[str], dict[str, str]], agent_replay: Any
+) -> None:
+    skill_files(db)
+    agent_replay("cap.json")
+    submission = replay_submission(db, lines=("property", "commercial_auto"))
+    db.add(
+        AgentRun(
+            organisation_id=submission.organisation_id,
+            submission_id=submission.id,
+            agent=AgentKind.PROPERTY,
+            skill_version_id=skill_files(db).id,
+            requested_by_user_id=person(db, RoleKey.UNDERWRITER).id,
+            run_cap=Decimal("3.00"),
+            steps={},
+        )
+    )
+    db.flush()
+    response = start(client, sign_in, submission)
+    assert response.status_code == 202
+    assert response.json()["not_started"] == [
+        {"agent": "property", "reason": "The property agent is already working on this submission"}
+    ]
+
+
+def test_the_action_is_offered_while_triaged_or_in_review(
+    db: Session, client: TestClient, sign_in: Callable[[str], dict[str, str]]
+) -> None:
+    for stage, offered in ((Stage.TRIAGED, True), (Stage.IN_REVIEW, True), (Stage.CLEARED, False)):
+        submission = replay_submission(db, stage=stage)
+        detail = client.get(f"/api/submissions/{submission.id}", headers=sign_in("priya")).json()
+        names = {a["name"] for a in detail["allowed_actions"] if a["allowed"]}
+        assert ("run_agent" in names) is offered
+        assert ("hide_agent_finding" in names) is offered
+
+
+# -- A11: the endings ------------------------------------------------------------------------
+
+
+def test_the_stop_at_a_cap_keeps_what_was_written(
+    db: Session, client: TestClient, sign_in: Callable[[str], dict[str, str]], agent_replay: Any
+) -> None:
+    skill_files(db)
+    agent_replay("cap.json")
+    submission = replay_submission(db, lines=("commercial_auto",))
+    start(client, sign_in, submission)
+    [run] = runs(db, submission)
+    assert run.status == AgentRunStatus.STOPPED_AT_CAP
+    assert run.list_cost == Decimal("0.11")
+    assert "cap" in (run.failure or "")
+    kept = db.scalars(select(AgentFinding).where(AgentFinding.run_id == run.id)).all()
+    assert len(kept) == 1 and kept[0].evidence == Evidence.VERIFIED
+    assert run.steps["4"]["state"] == "not_done"
+    assert run.steps["2"]["state"] == "not_done"  # it was at step 2 when the cap came
+    actions = set(
+        db.scalars(select(ActivityEvent.action).where(ActivityEvent.subject_id == run.id))
+    )
+    assert "agent.run_stopped_at_cap" in actions
+
+
+def test_an_error_ends_the_run_failed_in_words(
+    db: Session, client: TestClient, sign_in: Callable[[str], dict[str, str]], agent_replay: Any
+) -> None:
+    skill_files(db)
+    agent_replay("error.json")
+    submission = replay_submission(db, lines=("commercial_auto",))
+    start(client, sign_in, submission)
+    [run] = runs(db, submission)
+    assert run.status == AgentRunStatus.FAILED
+    assert run.failure == "The session stopped (retries_exhausted): The model is overloaded"
+    assert run.steps["1"]["state"] == "done"
+    assert run.steps["2"]["state"] == "not_done"
+
+
+def test_a_tool_call_is_run_once_though_its_send_is_tried_twice(
+    db: Session, client: TestClient, sign_in: Callable[[str], dict[str, str]], agent_replay: Any
+) -> None:
+    skill_files(db)
+    runner = agent_replay("cap.json", send_failures=2)
+    submission = replay_submission(db, lines=("commercial_auto",))
+    start(client, sign_in, submission)
+    assert len(runner.calls_run) == len(set(runner.calls_run))
+    [run] = runs(db, submission)
+    assert len(db.scalars(select(AgentFinding).where(AgentFinding.run_id == run.id)).all()) == 1
+
+
+def test_a_run_left_working_is_failed_and_not_resumed(
+    db: Session, client: TestClient, sign_in: Callable[[str], dict[str, str]], agent_replay: Any
+) -> None:
+    skill_files(db)
+    runner = agent_replay("main.json")
+    submission = replay_submission(db, lines=("commercial_auto",))
+    left = AgentRun(
+        organisation_id=submission.organisation_id,
+        submission_id=submission.id,
+        agent=AgentKind.CASUALTY,
+        skill_version_id=skill_files(db).id,
+        requested_by_user_id=person(db, RoleKey.UNDERWRITER).id,
+        run_cap=Decimal("3.00"),
+        steps={},
+        requested_at=datetime.now(UTC) - timedelta(minutes=6),
+    )
+    db.add(left)
+    db.flush()
+    assert start(client, sign_in, submission).status_code == 202
+    db.refresh(left)
+    assert left.status == AgentRunStatus.FAILED
+    assert left.failure == work.LEFT_WORKING
+    assert len(runs(db, submission)) == 2  # a new run, not the old one resumed
+    assert len(runner.defined) <= 1
+
+
+# -- A10: the definition at the platform -------------------------------------------------------
+
+
+def test_a_changed_definition_is_given_to_the_platform_and_an_unchanged_one_is_not(
+    db: Session,
+    client: TestClient,
+    sign_in: Callable[[str], dict[str, str]],
+    agent_replay: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.agent import definition
+
+    skill_files(db)
+    runner = agent_replay("cap.json")
+    first = replay_submission(db, lines=("commercial_auto",))
+    start(client, sign_in, first)
+    second = replay_submission(db, lines=("commercial_auto",))
+    start(client, sign_in, second)
+    assert len(runner.defined) == 1  # unchanged: the platform is not asked again
+    [one] = runs(db, first)
+    [two] = runs(db, second)
+    assert one.definition_id == two.definition_id
+
+    monkeypatch.setattr(definition, "DEFINITION_VERSION", "agent-definition-test")
+    third = replay_submission(db, lines=("commercial_auto",))
+    start(client, sign_in, third)
+    assert len(runner.defined) == 2
+    assert runner.defined[1][1] is not None  # updated, not made again
+    [three] = runs(db, third)
+    rows = {
+        r.id: r.status
+        for r in db.scalars(
+            select(AgentDefinition).where(
+                AgentDefinition.id.in_([one.definition_id, three.definition_id])
+            )
+        )
+    }
+    assert rows[one.definition_id] == AgentDefinitionStatus.SUPERSEDED
+    assert rows[three.definition_id] == AgentDefinitionStatus.CURRENT
+
+
+def test_a_failure_to_define_fails_the_run(
+    db: Session, client: TestClient, sign_in: Callable[[str], dict[str, str]], agent_replay: Any
+) -> None:
+    skill_files(db)
+    agent_replay("main.json", define_fails="The platform could not be given the agent: refused")
+    submission = replay_submission(db, lines=("commercial_auto",))
+    start(client, sign_in, submission)
+    [run] = runs(db, submission)
+    assert run.status == AgentRunStatus.FAILED
+    assert run.definition_id is None
+    assert "could not be given the agent" in (run.failure or "")
+
+
+# -- A9: the skill files a run started under ------------------------------------------------
+
+
+def test_a_version_approved_while_a_run_works_applies_from_the_next_run(
+    db: Session, client: TestClient, sign_in: Callable[[str], dict[str, str]], agent_replay: Any
+) -> None:
+    first_version = skill_files(db)
+    agent_replay("cap.json")
+    submission = replay_submission(db, lines=("commercial_auto",))
+    start(client, sign_in, submission)
+    second_version = skill_files(db, number=1)
+    start(client, sign_in, submission)
+    first, second = runs(db, submission)
+    assert first.skill_version_id == first_version.id
+    assert second.skill_version_id == second_version.id
+
+
+# -- A16, A17: current findings, out of date, hidden, feedback ------------------------------------
+
+
+def test_a_later_finished_run_retires_the_earlier_runs_findings(
+    db: Session, client: TestClient, sign_in: Callable[[str], dict[str, str]], agent_replay: Any
+) -> None:
+    from app.outside import web
+
+    skill_files(db)
+    agent_replay("main.json")
+    submission = replay_submission(db, lines=("commercial_auto",))
+    start(client, sign_in, submission)
+    [first] = runs(db, submission)
+    agent_replay("cap.json")
+    start(client, sign_in, submission)  # stopped at its cap: retires nothing
+    first_findings = db.scalars(select(AgentFinding).where(AgentFinding.run_id == first.id)).all()
+    assert all(f.is_current for f in first_findings)
+    assert first.web_result_id in web.current_result_ids(db, submission.id)
+    agent_replay("main.json")
+    start(client, sign_in, submission)  # finished: retires both earlier runs'
+    db.expire_all()
+    assert not any(f.is_current for f in first_findings)
+    assert first.web_result_id not in web.current_result_ids(db, submission.id)
+    assert len(first_findings) == 3  # kept
+
+
+def test_a_changed_fact_marks_a_finding_out_of_date(db: Session) -> None:
+    from app.agent import findings
+    from app.decisions import FactChange
+    from app.models import Fact
+
+    submission = replay_submission(db, lines=("commercial_auto",))
+    fact = db.scalars(select(Fact).limit(1)).one()
+    run = AgentRun(
+        organisation_id=submission.organisation_id,
+        submission_id=submission.id,
+        agent=AgentKind.CASUALTY,
+        skill_version_id=skill_files(db).id,
+        requested_by_user_id=person(db, RoleKey.UNDERWRITER).id,
+        run_cap=Decimal("3.00"),
+        steps={},
+    )
+    db.add(run)
+    db.flush()
+    finding = AgentFinding(
+        organisation_id=submission.organisation_id,
+        run_id=run.id,
+        submission_id=submission.id,
+        kind="disagreement",
+        sides=[
+            {"label": "Held", "value": 1, "source": {"kind": "fact", "record_id": str(fact.id)}}
+        ],
+        statement="x",
+        evidence=Evidence.VERIFIED,
+    )
+    db.add(finding)
+    fact.submission_id = submission.id
+    db.flush()
+    findings.on_facts(
+        db,
+        submission,
+        [FactChange(fact.subject_type, fact.subject_id, fact.field, None, 2, fact.status, True)],
+    )
+    assert finding.stale_since is not None
+
+
+def test_a_finding_is_hidden_and_shown_with_a_reason_and_takes_feedback(
+    db: Session, client: TestClient, sign_in: Callable[[str], dict[str, str]], agent_replay: Any
+) -> None:
+    skill_files(db)
+    agent_replay("cap.json")
+    submission = replay_submission(db, lines=("commercial_auto",))
+    start(client, sign_in, submission)
+    [run] = runs(db, submission)
+    [finding] = db.scalars(select(AgentFinding).where(AgentFinding.run_id == run.id))
+    url = f"/api/submissions/{submission.id}/agent/findings/{finding.id}/hide"
+    headers = sign_in("priya")
+    assert client.post(url, headers=headers, json={"hidden": True, "reason": ""}).status_code == 409
+    shown = client.post(url, headers=headers, json={"hidden": True, "reason": "Another entity"})
+    assert shown.status_code == 200
+    assert shown.json()["agents"][0]["runs"][0]["findings"][0]["hidden_reason"] == "Another entity"
+    assert (
+        client.post(url, headers=headers, json={"hidden": False, "reason": ""}).status_code == 200
+    )
+    actions = list(
+        db.scalars(select(ActivityEvent.action).where(ActivityEvent.subject_id == finding.id))
+    )
+    assert "agent.finding_hidden" in actions and "agent.finding_shown" in actions
+    given = client.put(
+        "/api/feedback",
+        headers=headers,
+        json={"subject_type": "agent_finding", "subject_id": str(finding.id), "verdict": "down"},
+    )
+    assert given.status_code == 200, given.text
+    view = client.get(f"/api/submissions/{submission.id}/agent", headers=headers).json()
+    assert view["agents"][0]["runs"][0]["findings"][0]["my_feedback"] == "down"
+
+
+def test_a_web_finding_is_hidden_while_triaged_and_no_other_is(
+    db: Session, client: TestClient, sign_in: Callable[[str], dict[str, str]], agent_replay: Any
+) -> None:
+    skill_files(db)
+    agent_replay("main.json")
+    submission = replay_submission(db, lines=("commercial_auto",))
+    start(client, sign_in, submission)
+    [run] = runs(db, submission)
+    [web_finding] = db.scalars(
+        select(OutsideFinding).where(OutsideFinding.result_id == run.web_result_id)
+    )
+    other_result = OutsideDataResult(
+        organisation_id=submission.organisation_id,
+        submission_id=submission.id,
+        insured_id=submission.insured_id,
+        source=OutsideSource.WORKPLACE_SAFETY,
+        connector="workplace-safety-stand-in",
+        status="returned",
+        payload={},
+        synthetic=True,
+    )
+    db.add(other_result)
+    db.flush()
+    other = OutsideFinding(
+        organisation_id=submission.organisation_id,
+        result_id=other_result.id,
+        kind="inspection",
+        summary="An inspection",
+        details={},
+    )
+    db.add(other)
+    db.flush()
+    headers = sign_in("priya")
+    base = f"/api/submissions/{submission.id}/outside/findings"
+    hidden = client.post(
+        f"{base}/{web_finding.id}/hide",
+        headers=headers,
+        json={"hidden": True, "reason": "Not this insured"},
+    )
+    assert hidden.status_code == 200, hidden.text
+    refused = client.post(
+        f"{base}/{other.id}/hide", headers=headers, json={"hidden": True, "reason": "x"}
+    )
+    assert refused.status_code == 409
+
+
+# -- A19: deleting the email ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("platform_answers", [True, False])
+def test_deleting_the_email_takes_the_runs_and_asks_the_platform(
+    db: Session,
+    client: TestClient,
+    sign_in: Callable[[str], dict[str, str]],
+    agent_replay: Any,
+    platform_answers: bool,
+) -> None:
+    from app.intake.deletion import delete_email
+    from app.models import EmailSubmission, InboundEmail
+
+    skill_files(db)
+    runner = agent_replay("main.json", forget_fails=not platform_answers)
+    submission = replay_submission(db, lines=("commercial_auto",))
+    email = InboundEmail(
+        organisation_id=submission.organisation_id,
+        source="upload",
+        sender="broker@broker.example",
+        subject="Harbor Line Freight",
+        body="Please quote.",
+        received_at=datetime(2026, 11, 1, tzinfo=UTC),
+        storage_key=f"{submission.organisation_id}/emails/{uuid.uuid4()}/message.eml",
+        size_bytes=10,
+        sha256="0" * 64,
+        status="processed",
+    )
+    db.add(email)
+    db.flush()
+    db.add(
+        EmailSubmission(
+            organisation_id=submission.organisation_id,
+            inbound_email_id=email.id,
+            submission_id=submission.id,
+            role="origin",
+        )
+    )
+    db.flush()
+    start(client, sign_in, submission)
+    [run] = runs(db, submission)
+    key, session_id, result_id, run_id = (
+        run.record_key,
+        run.remote_session_id,
+        run.web_result_id,
+        run.id,
+    )
+    submission_id = submission.id
+    keys = delete_email(db, email, person(db, RoleKey.UNDERWRITER), "sent to us by mistake")
+    db.flush()
+    assert key in keys
+    assert runner.forgotten == [session_id]
+    assert db.get(AgentRun, run_id) is None
+    assert db.get(OutsideDataResult, result_id) is None
+    assert not db.scalars(
+        select(AgentFinding).where(AgentFinding.submission_id == submission.id)
+    ).all()
+
+
+# -- the steps -----------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("calls", "working", "finished", "states"),
+    [
+        ([], True, False, ["not_started", "not_started", "not_started"]),
+        ([("get_standing", 1)], True, False, ["working", "not_started", "not_started"]),
+        ([("get_standing", 1), ("read_page", 2)], True, False, ["done", "working", "not_started"]),
+        (
+            [("get_standing", 1), ("read_page", 2), ("get_playbook_flags", 4)],
+            False,
+            True,
+            ["done", "done", "done"],
+        ),
+        ([("get_standing", 1)], False, True, ["done", "not_done", "not_done"]),
+        ([("get_standing", 1), ("read_page", 2)], False, False, ["done", "not_done", "not_done"]),
+        ([("list_skills", None)], False, True, ["not_done", "not_done", "not_done"]),
+    ],
+)
+def test_the_steps_follow_the_tools_called(
+    calls: list[tuple[str, int | None]], working: bool, finished: bool, states: list[str]
+) -> None:
+    from app.agent import steps
+    from app.agent.ledger import Call
+
+    now = datetime.now(UTC)
+    out = steps.steps([Call(n, s, None, now) for n, s in calls], working=working, finished=finished)
+    assert [out[k]["state"] for k in ("1", "2", "4")] == states
+
+
+def test_a_refused_tool_leaves_its_step_not_done() -> None:
+    from app.agent import steps
+    from app.agent.ledger import Call
+
+    now = datetime.now(UTC)
+    out = steps.steps([Call("get_standing", 1, "Not available", now)], working=False, finished=True)
+    assert out["1"] == {"title": steps.TITLES[1], "state": "not_done", "reason": steps.REFUSED}

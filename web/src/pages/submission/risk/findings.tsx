@@ -10,6 +10,7 @@ import { type FiredRule } from "@/lib/api";
 import { TIER_MARK } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
+import { WebFindingsCard } from "../agent";
 import type { PanelProps } from "../shared";
 import { loadFindings } from "./pieces";
 import { WaitingControl } from "./waiting";
@@ -179,6 +180,7 @@ export function FindingsPanel(props: PanelProps) {
           </p>
         </CardContent>
       </Card>
+      <WebFindingsCard {...props} />
       </div>
     </div>
   );

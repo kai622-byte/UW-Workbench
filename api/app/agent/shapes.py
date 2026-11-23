@@ -289,7 +289,18 @@ def view(db: Session, user: User, submission: Submission) -> AgentViewOut:
         f.hidden_by_user_id for f in found if f.hidden_by_user_id
     }
     people = {pid: user_summary(db, pid, org) for pid in people_ids}
-    current_results = set(web.current_result_ids(db, submission.id))
+    # A run's findings stop being current only when a later run of the same agent
+    # finished (A16, amendment point 2).
+    current_runs = {
+        run.id
+        for run in runs
+        if not any(
+            other.agent == run.agent
+            and other.requested_at > run.requested_at
+            and other.status == AgentRunStatus.FINISHED
+            for other in runs
+        )
+    }
     sections: dict[AgentKind, AgentSectionOut] = {}
     for kind in kinds.agents_for(submission.lines):
         sections[kind] = AgentSectionOut(
@@ -304,7 +315,7 @@ def view(db: Session, user: User, submission: Submission) -> AgentViewOut:
             section = sections[run.agent] = AgentSectionOut(
                 agent=run.agent, label=kinds.WORDS[run.agent].capitalize(), lines=[], runs=[]
             )
-        section.runs.append(_run_out(db, run, found, mine, people, current_results))
+        section.runs.append(_run_out(db, run, found, mine, people, run.id in current_runs))
     return AgentViewOut(
         agents=list(sections.values()),
         has_runs=bool(runs),
@@ -318,7 +329,7 @@ def _run_out(
     found: list[AgentFinding],
     mine: dict[uuid.UUID, Verdict],
     people: dict[uuid.UUID, UserSummary | None],
-    current_results: set[uuid.UUID],
+    is_current: bool,
 ) -> RunOut:
     version = db.get(ConfigVersion, run.skill_version_id)
     definition = db.get(AgentDefinition, run.definition_id) if run.definition_id else None
@@ -361,9 +372,7 @@ def _run_out(
             "web": definition.web_enabled,
             "platform_version": definition.remote_agent_version,
         },
-        is_current=any(f.is_current for f in mine_findings)
-        if mine_findings
-        else (run.web_result_id in current_results if run.web_result_id else True),
+        is_current=is_current,
         findings=[finding_out(f, mine, people) for f in mine_findings],
         web_findings=[_web_out(f) for f in web_findings],
         web_answers=[
