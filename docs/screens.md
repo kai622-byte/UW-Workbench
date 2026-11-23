@@ -432,6 +432,63 @@ Where the team's files stand                                  (only for a person
 - **An earlier day** shows what stood that day; a brief written before this was built says "not written that day" under the two new headings.
 - **On a file,** the Drafts panel shows "part of a follow-up to (the contact) covering N files" with the same text and Copy, and "a follow-up to (the contact) was last copied (the date)" above the template list.
 
+### Hazard and crime grades from public sources (depth contract 16)
+
+Approved by the owner on 22 and 23 November 2026 (plan section 14, point 31). Lane `m5k-hazards`. The topic of section 6 says where its grades came from. With the stand-in it looks as it does today. With the public sources:
+
+```
+Hazard and crime grades      Public sources: FEMA National Risk Index, by census tract · fetched 23 Nov 09:20   [Refresh]
+ Flood  High  ▂▂▇▅      Hail  Low      Lightning  Low      Tornado  Moderate      Storm surge  Very low: does not apply here
+ Earthquake  Very low    Wildfire  unknown
+ Burglary, theft, vandalism, robbery, assault   unknown (no public source)
+
+ ▸ Premises 1   matched to 2 PARK AVE, NEW YORK, NY, 10016
+     Flood zone X, not a special flood hazard area · Ground elevation 58 ft · Seismic design values SDS 0.29, SD1 0.06
+ ▸ Premises 2   not graded: address not found
+```
+
+- **Where it came from** stands where "Synthetic" stood: the sources, "by census tract", and the time. A grade from the Index describes the tract a premises lies in, not the building.
+- **Each premises** shows the address that was matched, so a person sees what was graded. A premises that was not found says why and has no grade.
+- **Unknown is said and counted**, as everywhere: a hazard the Index does not rate, and every crime grade. "Does not apply here" is the Index's own statement and reads as very low.
+- **The flood zone, the elevation and the seismic values** sit under their premises as findings, with their source. No rule reads them.
+- **While a fetch runs** the topic shows `Working`. If a service did not answer, the topic shows the last answer that returned and a `Notice kind="failed"` naming the service and the time of the try.
+
+### The underwriter agent (depth contract 17, a draft)
+
+Approved by the owner on 22 and 23 November 2026 in what the agents may do (plan section 14, points 23 to 33); the records and actions are a draft (depth contract section 17). Lane `m5l-agent`, after the contract step.
+
+```
+Underwriter agent                                              [Run the casualty agent]     m5l-agent
+ Casualty agent · run 23 Nov 10:42 by H. Osei · finished in 6 min · cost $3.10 of a $10.00 cap
+ skill files version 2 · instructions 1 · claude-opus-5-5
+
+  1  Where the submission stands          (done)
+  2  Investigate and reconcile            (done)     7 findings · 3 from the web · 1 source not found
+  3  Fill gaps from outside data          Not available yet
+  4  Flags against the playbook           (done)     2 flags spotted, not yet confirmed
+  5  Recommend the next step              Not available yet
+  6  Schedule modification criteria       ( switch, drawn disabled )   Not available yet
+
+ Findings                                                               [Kind ▾] [Line ▾]
+  ▸ Values that disagree      Vehicles: the application says 14 (page 2); the vehicle schedule lists 19 (page 1)
+       ┌ Written by AI ────────────────────────────────────────────────────────────────┐
+       │ The schedule lists five more units than the application states.                │   [thumbs] [Hide]
+       └────────────────────────────────────────────────────────────────────────────────┘
+  ▸ Against the web           The business's own site lists a location at … ; the schedule of premises does not
+  ▸ Changed since last term   Payroll: 4.2M last term, 6.9M now
+  ▸ Premium, as the submission reports it     Underlying auto policy: 48,000 on the application (page 3); 52,500 on the declarations page (page 1)
+  Source not found (1)        kept, and counts for nothing
+```
+
+- **The topic** is in the submission file's list as "Underwriter agent". It is greyed until a run exists, and the action is shown only when the API allows it.
+- **A run** shows who started it, how long it took, what it cost against its cap, and the versions it ran under. While it works, the step it is at shows `Working`. A run that failed, or stopped at its cap, is a `Notice kind="failed"` with the reason; what it wrote before that stays.
+- **The three placeholder steps** are listed on every run and say "Not available yet". The switch for schedule modification is drawn in the disabled colours. None does anything or shows a result.
+- **A finding** is worded by code from its sides, each side leading to its page, fact or source. The agent's own sentence sits under it inside `WrittenByAI`, with feedback and Hide. A finding whose source was not found is listed apart.
+- **A premium** on a finding always carries the words "as the submission reports it". No indicated or quoted figure appears here.
+- **Where the rest shows.** A web finding is also in the Findings topic with the other outside findings, under "Web", with the page's address and the name it was matched to. A spotted flag is in the Triage topic and the Score card, as any flag from the playbook. The conflicts card is unchanged.
+- **A simulated submission** says "Simulated" in the file's header and on its queue row.
+- **In the configuration owner's view**, "Skill files" sits beside the playbook: the two agents' skills as a draft to read, the lines that hold a figure listed for the reader, Submit; in Approvals, approve or return. After approval the view says whether the version was released to the platform. The agent's settings (the cap on a run, the web switch) are on the same page.
+
 ## What the requirements document asked for that is not on any screen
 
 | Asked for | Where it stands |
