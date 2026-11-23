@@ -588,9 +588,9 @@ def test_every_number_the_check_matched_is_set_apart_where_it_stands() -> None:
 def test_a_record_named_by_number_stays_plain_only_when_a_cited_label_names_it() -> None:
     sources = summary.Sources()
     count = sources.add("F", "fact", "Vehicle group 2: count", "5 (proposed)")
-    labels = [count.label]
+    labels = [(count.label, count.text)]
 
-    def marked(text: str, labels: list[str]) -> list[str]:
+    def marked(text: str, labels: list[tuple[str, str]]) -> list[str]:
         return [text[n["start"] : n["end"]] for n in summary.numbers(text, labels)]
 
     assert marked("Vehicle group 2 has 5 vehicles.", labels) == ["5"]
@@ -598,6 +598,9 @@ def test_a_record_named_by_number_stays_plain_only_when_a_cited_label_names_it()
     # drops a sentence whose figure no cited source holds).
     assert marked("Vehicle group 2 has 5 vehicles.", []) == ["2", "5"]
     # A comma after a figure ends the clause, not the figure; a scale word is part of it.
+    # A code cited in digits alone is a reference, not a quantity: it stays plain (K10).
+    naics = [("Insured: NAICS code", "722511 (proposed)"), ("Insured: annual revenue", "$722,511")]
+    assert marked("The NAICS code is 722511 and revenue is $722,511.", naics) == ["$722,511"]
     assert marked("Sales were $4.6 million, and payroll 1,200,000, in all.", []) == [
         "$4.6 million",
         "1,200,000",

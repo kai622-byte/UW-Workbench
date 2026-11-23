@@ -17,6 +17,7 @@ from app.config import get_settings
 from app.enums import (
     EvaluationKind,
     EvaluationTrigger,
+    FactStatus,
     Line,
     OutcomeKind,
     OutcomeSource,
@@ -27,8 +28,10 @@ from app.enums import (
 )
 from app.key_figures import KeyFigureOut, KeyFiguresOut, days_to_effective, key_figures
 from app.models import (
+    Building,
     ConfigVersion,
     Exposure,
+    Fact,
     Organisation,
     Outcome,
     Rule,
@@ -37,6 +40,7 @@ from app.models import (
     Submission,
     User,
 )
+from app.property.values import insured_values
 from app.risk import exposure
 from app.risk.grid import loss_grid
 from app.rules.evaluate import current_evaluation
@@ -181,16 +185,21 @@ def test_each_figure_equals_the_figure_its_topic_gives(
             ] or (not present and _value(line.exposure[0]) is None)
         elif line.line == Line.PROPERTY:
             assert view.property is not None
-            assert line.exposure[0].amounts[0] == view.property.insured_value
+            # As the Insured values topic sums it, which the figure opens.
+            summed = insured_values(submission).measures["total"].sum
+            amount = line.exposure[0].amounts[0]
+            assert (amount.value, amount.unknown) == (summed.value, summed.unknown)
+            assert amount.known == (summed.at_least if summed.given else None)
             assert line.exposure[0].note is not None
             assert line.exposure[0].note.startswith(f"{view.property.premises} premises")
         else:
             held = next(x for x in view.lines if x.line == line.line)
-            measured = [f for f in line.exposure if f.key != "commercial_auto.power_units"]
+            measured = [f for f in line.exposure if ".exposure." in f.key]
             assert [f.amounts[0] for f in measured] == [t.total for t in held.totals]
             if line.line == Line.COMMERCIAL_AUTO:
                 assert view.vehicles is not None
-                assert found["commercial_auto.power_units"].amounts[0] == view.vehicles.power_units
+                units = found["commercial_auto.vehicles.power_units"].amounts[0]
+                assert units == view.vehicles.power_units
 
 
 _ASKED = {
@@ -255,8 +264,8 @@ def test_a_total_with_a_row_missing_is_at_least_with_the_count(db: Session) -> N
     figure = next(
         f
         for k, f in found.items()
-        if k.startswith(f"general_liability.{row.measure}")
-        and (row.class_code is None or row.measure != "each" or k.endswith(row.class_code))
+        if k.startswith(f"general_liability.exposure.{row.measure}")
+        and (row.measure != "each" or f".{row.class_code}" in k)
     )
     amount = figure.amounts[0]
     assert amount.value is None
@@ -369,17 +378,26 @@ def test_no_premium_reaches_the_answer(client: TestClient, sign_in: SignIn, db: 
 
 def test_a_removed_row_counts_for_nothing(db: Session) -> None:
     submission = _with(db, Line.PROPERTY)
-    buildings = [b for loc in submission.locations for b in loc.buildings if b.removed_at is None]
-    before = _figures(key_figures(db, submission))["property.insured_value"]
-    gone = buildings[0]
+    location = next(loc for loc in submission.locations if loc.removed_at is None)
+    # A building of the submission's with every value known, so the sum moves by it.
+    values = (Decimal("1000000"), Decimal("200000"), Decimal("50000"))
+    gone = Building(
+        organisation_id=submission.organisation_id,
+        location_id=location.id,
+        number=99,
+        building_value=values[0],
+        contents_value=values[1],
+        business_income_value=values[2],
+    )
+    db.add(gone)
+    db.flush()
+    db.refresh(location)
+    before = _figures(key_figures(db, submission))["property.insured_value"].amounts[0]
     _remove(gone)
     db.flush()
     after = _figures(key_figures(db, submission))["property.insured_value"]
-    assert after.amounts[0] == exposure.view(db, submission).property.insured_value  # type: ignore[union-attr]
-    if before.amounts[0].value is not None and gone.total_insured_value is not None:
-        expected = before.amounts[0].value - gone.total_insured_value
-        assert after.amounts[0].value == (expected if len(buildings) > 1 else None)
-    assert after.note != before.note
+    assert before.known is not None and after.amounts[0].known == before.known - sum(values)
+    assert after.amounts[0].rows == before.rows - 1
 
 
 # -- out of line (K9) ----------------------------------------------------------------------
@@ -488,6 +506,7 @@ def test_a_figure_a_fired_caution_rule_read_is_out_of_line_and_others_are_not(
     )  # nor a rule that could not be evaluated
     # Neither figure that counts from the effective date is marked by the days from receipt.
     assert found["days_to_effective"].out_of_line is None
+    assert found["years_in_business"].out_of_line is None
 
 
 def test_an_adverse_rule_outranks_a_caution_rule_on_the_same_figure(db: Session) -> None:
@@ -506,13 +525,43 @@ def test_an_adverse_rule_outranks_a_caution_rule_on_the_same_figure(db: Session)
 
 
 def test_a_figure_resting_on_an_unconfirmed_value_says_so(db: Session) -> None:
+    submission = _with_facts(db)
+    fact = db.scalars(
+        select(Fact).where(
+            Fact.submission_id == submission.id,
+            Fact.subject_type == "insured",
+            Fact.field == "annual_revenue",
+        )
+    ).one()
+    fact.status = FactStatus.PROPOSED
+    db.flush()
+    assert _figures(key_figures(db, submission))["annual_revenue"].unconfirmed is True
+    reviewer = db.scalars(
+        select(User.id).where(User.organisation_id == submission.organisation_id)
+    ).first()
+    fact.status = FactStatus.CONFIRMED
+    fact.reviewed_by_user_id = reviewer
+    fact.reviewed_at = datetime.now(UTC)
+    db.flush()
+    assert _figures(key_figures(db, submission))["annual_revenue"].unconfirmed is False
+
+
+def test_the_effective_date_today_and_the_head_counts_a_pair_once(db: Session) -> None:
     submission = _with(db, Line.GENERAL_LIABILITY)
+    submission.effective_date = clock.today(db, submission.organisation_id)
+    coverage = dict(submission.requested_coverage)
+    coverage["general_liability"] = {
+        **(coverage.get("general_liability") or {}),
+        "each_occurrence": None,
+        "general_aggregate": None,
+    }
+    submission.requested_coverage = coverage
+    db.flush()
     found = _figures(key_figures(db, submission))
-    reader = Reader(db, submission, None)
-    status = reader.fact("insured", submission.insured.id, "annual_revenue")
-    assert found["annual_revenue"].unconfirmed == (
-        bool(status) and status[0]["status"] == "proposed"
-    )
+    assert _value(found["days_to_effective"]) == 0
+    assert found["days_to_effective"].label == "to the effective date: it is today"
+    # Each occurrence and aggregate both unknown read "unknown" once, and count once.
+    assert found["general_liability.asked_for"].unknown == 1
 
 
 def test_the_brief_and_the_card_count_the_days_alike(db: Session) -> None:
@@ -520,10 +569,8 @@ def test_the_brief_and_the_card_count_the_days_alike(db: Session) -> None:
 
     submission = _with(db, Line.GENERAL_LIABILITY)
     today = clock.today(db, submission.organisation_id)
-    days, words = _effective(db, submission, today)
-    assert days == days_to_effective(db, submission)
-    assert (
-        words.startswith("effective in")
-        or words.startswith("effective today")
-        or ("passed" in words)
-    )
+    submission.effective_date = today + timedelta(days=7)
+    db.flush()
+    assert _effective(db, submission, today) == (7, "effective in 7 days")
+    assert days_to_effective(db, submission, today) == 7
+    assert _value(_figures(key_figures(db, submission))["days_to_effective"]) == 7

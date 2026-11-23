@@ -141,6 +141,14 @@ describe("a sentence's numbers (depth contract 19, K10 and K11)", () => {
     expect(document.body).toHaveTextContent(text);
   });
 
+  it("counts positions in characters, so a character outside the basic plane does not shift them", () => {
+    const text = "\u{1F3E2} Sales were 4,600,000.";
+    // In characters (code points), as the API counts: the emoji is one.
+    const start = Array.from(text).indexOf("4");
+    render(<SentenceText sentence={{ text, cites: [], numbers: [{ start, end: start + 9 }] }} />);
+    expect(marked()).toEqual(["4,600,000"]);
+  });
+
   it("a sentence with no positions held is drawn as it is", () => {
     const sentence = { text: "Paid $12,500.", cites: [] } as unknown as Parameters<typeof SentenceText>[0]["sentence"];
     render(<SentenceText sentence={sentence} />);

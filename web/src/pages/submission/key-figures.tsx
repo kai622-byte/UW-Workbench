@@ -21,15 +21,19 @@ import { Card, CardBleed, CardContent, CardHeader, CardTitle } from "@/component
 import { AiMark, HotNumber, Notice, Tag, Working } from "@/components/ui/marks";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, type AmountSum, type KeyFigure, type KeyFigureUnit, type KeyFigures } from "@/lib/api";
-import { formatMoney, formatNumber, plural } from "@/lib/format";
+import { plural } from "@/lib/format";
 import { TIER_MARK } from "@/lib/status";
 import { topicSearch } from "@/lib/url-state";
 
+import { formatMeasure } from "./risk/rows";
 import type { OverviewCard, PanelProps } from "./shared";
 
 const keyFiguresQuery = (id: string) => ({
   queryKey: ["key-figures", id],
   queryFn: () => api.keyFigures(id),
+  // Read again whenever the overview is drawn again: a value confirmed or a row removed
+  // on a topic changes the figures.
+  staleTime: 0,
 });
 
 // The answers a figure is read from. When one of them is read again after a change (a
@@ -38,36 +42,32 @@ const READ_FROM = new Set(["submission", "triage", "exposure", "losses", "proper
 
 function useReadAgainWithItsSources(id: string) {
   const queryClient = useQueryClient();
-  useEffect(
-    () =>
-      queryClient.getQueryCache().subscribe((event) => {
-        if (event.type !== "updated" || event.action.type !== "success") return;
-        const [kind, of] = event.query.queryKey as [string, unknown];
-        // Only a read again, not the first read of the page.
-        if (of !== id || !READ_FROM.has(kind) || event.query.state.dataUpdateCount < 2) return;
-        void queryClient.invalidateQueries({ queryKey: ["key-figures", id] });
-      }),
-    [queryClient, id],
-  );
+  useEffect(() => {
+    // Several answers are read again together after one change: the card once for all.
+    let pending: ReturnType<typeof setTimeout> | undefined;
+    const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
+      if (event.type !== "updated" || event.action.type !== "success") return;
+      const [kind, of] = event.query.queryKey as [string, unknown];
+      // Only a read again, not the first read of the page.
+      if (of !== id || !READ_FROM.has(kind) || event.query.state.dataUpdateCount < 2) return;
+      clearTimeout(pending);
+      pending = setTimeout(
+        () => void queryClient.invalidateQueries({ queryKey: ["key-figures", id] }, { cancelRefetch: false }),
+        250,
+      );
+    });
+    return () => {
+      clearTimeout(pending);
+      unsubscribe();
+    };
+  }, [queryClient, id]);
 }
 
-/** An amount in its unit's words. */
+/** An amount in its unit's words: the Exposure topic's own for its measures. */
 function formatAmount(value: string, unit: KeyFigureUnit): string {
-  const n = Number(value);
-  switch (unit) {
-    case "money":
-      return formatMoney(value);
-    case "area":
-      return `${formatNumber(value)} sq ft`;
-    case "distance":
-      return `${formatNumber(value)} miles`;
-    case "days":
-      return plural(n, "day");
-    case "years":
-      return plural(n, "year");
-    case "count":
-      return formatNumber(value);
-  }
+  if (unit === "days") return plural(Number(value), "day");
+  if (unit === "years") return plural(Number(value), "year");
+  return formatMeasure(value, unit);
 }
 
 /** Nothing known: no value and no known part. */
@@ -132,13 +132,14 @@ export function Figure({
     <div className="min-w-0" data-figure={figure.key}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <Link to={`/submissions/${submissionId}${topicSearch(figure.topic)}`} className="type-metric hover:underline">
-          {figure.out_of_line ? (
+          {unknown ? (
+            // Unknown stays unknown, in the faint ink, even when a rule read it.
+            <span className="text-faint">unknown</span>
+          ) : figure.out_of_line ? (
             <>
               <HotNumber>{pieces.join(" / ")}</HotNumber>
               {mark}
             </>
-          ) : unknown ? (
-            <span className="text-faint">unknown</span>
           ) : (
             amounts
           )}

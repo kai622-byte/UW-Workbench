@@ -68,21 +68,24 @@ function sourceLink(submissionId: string, source: SummarySource): string {
  * not numbers to the check and stay plain. Emphasis a model wrote of its own is plain text.
  */
 export function SentenceText({ sentence }: { sentence: SummarySentence }) {
-  const { text } = sentence;
+  // The API counts positions in characters (code points), not UTF-16 units: a character
+  // outside the basic plane before a number must not shift it.
+  const chars = Array.from(sentence.text);
+  const slice = (from: number, to?: number) => chars.slice(from, to).join("");
   const parts: ReactNode[] = [];
   let at = 0;
   for (const { start, end } of sentence.numbers ?? []) {
     // Positions out of order or outside the text are not drawn (never a guess).
-    if (start < at || end > text.length || start >= end) continue;
-    parts.push(text.slice(at, start));
+    if (start < at || end > chars.length || start >= end) continue;
+    parts.push(slice(at, start));
     parts.push(
       <span key={start} className="type-figure">
-        {text.slice(start, end)}
+        {slice(start, end)}
       </span>,
     );
     at = end;
   }
-  parts.push(text.slice(at));
+  parts.push(slice(at));
   return <span>{parts}</span>;
 }
 

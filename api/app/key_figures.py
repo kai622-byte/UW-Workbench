@@ -40,6 +40,7 @@ from app.enums import (
     RuleSubject,
 )
 from app.models import ConfigVersion, Rule, RuleResult, Submission
+from app.property import values as property_values
 from app.risk import exposure
 from app.risk.grid import loss_grid
 from app.risk.schemas import AmountOut, MeasureTotalOut
@@ -110,8 +111,10 @@ class KeyFigureOut(BaseModel):
 
     @property
     def unknown(self) -> int:
-        """Amounts with nothing known: each reads "unknown" and is counted (K5)."""
-        return sum(1 for a in self.amounts if a.value is None and a.known is None)
+        """How many times the figure reads "unknown" (K5): once when nothing of it is
+        known (a pair drawn as one "unknown"), else once for each amount unknown."""
+        missing = [a for a in self.amounts if a.value is None and a.known is None]
+        return 1 if missing and len(missing) == len(self.amounts) else len(missing)
 
 
 class KeyLineOut(BaseModel):
@@ -126,7 +129,7 @@ class KeyFiguresOut(BaseModel):
     as_of: date
     submission: list[KeyFigureOut]
     lines: list[KeyLineOut]
-    # How many figures read "unknown" (K5).
+    # How many times the card reads "unknown" (K5).
     unknown: int
     losses_basis: str = LOSSES_BASIS
 
@@ -207,9 +210,7 @@ class _Figures:
     # -- out of line (K9) ------------------------------------------------------------
 
     @staticmethod
-    def _fired(
-        db: Session, submission: Submission
-    ) -> list[tuple[Rule, RuleResult, set[FactKey], str]]:
+    def _fired(db: Session, submission: Submission) -> list[tuple[Rule, set[FactKey], str]]:
         """The rules that fired Caution or Adverse on the current appetite evaluation, the
         worse first, each with the values it read and its plain words."""
         evaluation = current_evaluation(db, submission, EvaluationKind.APPETITE_RULES)
@@ -237,7 +238,7 @@ class _Figures:
                 (str(f["subject_type"]), str(f["subject_id"]), str(f["field"]))
                 for f in result.facts_read or []
             }
-            rows.append((rule, result, read, word_rule(vocab, rule)))
+            rows.append((rule, read, word_rule(vocab, rule)))
         return rows
 
     def _out_of_line(self, keys: set[FactKey]) -> OutOfLineOut | None:
@@ -245,7 +246,7 @@ class _Figures:
         # business, the days from receipt): it is not a value a figure rests on here, so a
         # rule on the days from receipt marks nothing of the card (K3a).
         keys = {k for k in keys if k[2] != "effective_date"}
-        for rule, _result, read, words in self.rules:
+        for rule, read, words in self.rules:
             if keys & read:
                 return OutOfLineOut(
                     tier=RuleOutcome(rule.outcome).value,
@@ -354,7 +355,7 @@ class _Figures:
             ]
             found.append(
                 self.figure(
-                    "commercial_auto.power_units",
+                    "commercial_auto.vehicles.power_units",
                     "power units",
                     "count",
                     [view.vehicles.power_units],
@@ -397,6 +398,9 @@ class _Figures:
                 for loc in measures.present(s.locations)
                 for b in measures.present(loc.buildings)
             ]
+            # As the Insured values topic sums it, which the figure opens: a building with a
+            # value missing still gives its known parts to "at least" (decision P31).
+            total = property_values.sum_of((b for _, b in buildings), "total")
             rests_on = [
                 f
                 for _, b in buildings
@@ -409,7 +413,14 @@ class _Figures:
                     "property.insured_value",
                     "insured value",
                     "money",
-                    [held.insured_value if held else _nothing()],
+                    [
+                        AmountOut(
+                            value=total.value,
+                            known=total.at_least if total.given else None,
+                            unknown=total.unknown,
+                            rows=len(buildings),
+                        )
+                    ],
                     TOPIC_INSURED_VALUES,
                     rests_on,
                     note=f"{_plural(held.premises if held else 0, 'premises', 'premises')}, "
@@ -428,10 +439,11 @@ class _Figures:
             if total.class_code:
                 words = f"{words}, class {total.class_code}"
             unit: Unit = total.kind if total.kind in ("money", "area", "distance") else "count"
+            # One key for each total: a measure, and for `each` its class and what it counts.
+            parts = [line.value, "exposure", str(total.measure), total.class_code, total.unit_label]
             found.append(
                 self.figure(
-                    f"{line.value}.{total.measure}"
-                    + (f".{total.class_code}" if total.class_code else ""),
+                    ".".join(x for x in parts if x),
                     words,
                     unit,
                     [total.total],

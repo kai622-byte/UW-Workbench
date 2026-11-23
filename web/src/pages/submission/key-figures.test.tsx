@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -58,7 +58,7 @@ const answer: KeyFigures = {
       label: "Commercial auto",
       asked_for: [figure("commercial_auto.asked_for", "liability limit", [one(null)])],
       exposure: [
-        figure("commercial_auto.power_units", "power units", [one("23")], {
+        figure("commercial_auto.vehicles.power_units", "power units", [one("23")], {
           unit: "count",
           topic: "liability_classes",
           out_of_line: {
@@ -84,10 +84,10 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(answer), { status: 200 })));
 });
 
-function renderCard() {
+function renderCard(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   const Card = KEY_FIGURES_CARD.card;
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <MemoryRouter>
         <Card submission={submission} can={() => false} onChanged={vi.fn()} />
       </MemoryRouter>
@@ -130,7 +130,7 @@ describe("the key figures card", () => {
   it("draws a figure a fired rule read as the out-of-line number with the tier's word, opening the rule", async () => {
     renderCard();
     await screen.findByText("41 days");
-    const hot = cell("commercial_auto.power_units");
+    const hot = cell("commercial_auto.vehicles.power_units");
     expect(hot.querySelector("[data-hot]")).toHaveTextContent("23");
     const rule = within(hot).getByRole("link", { name: /Caution: Fleets/ });
     expect(rule).toHaveAttribute("href", "/submissions/s1?topic=triage#rule-r1");
@@ -146,5 +146,48 @@ describe("the key figures card", () => {
     expect(cell("days_to_effective").querySelector('[data-mark="ai"]')).toBeNull();
     // An unknown figure carries no mark: nothing is given to confirm.
     expect(cell("years_in_business").querySelector('[data-mark="ai"]')).toBeNull();
+  });
+});
+
+describe("the card's own reading", () => {
+  it("draws an unknown figure a rule read as unknown, in the faint ink, with the rule beside it", async () => {
+    const hot = answer.lines[1]!.exposure[0]!;
+    const saved = hot.amounts;
+    hot.amounts = [one(null)];
+    renderCard();
+    await screen.findByText("41 days");
+    const figure = cell("commercial_auto.vehicles.power_units");
+    expect(figure.querySelector("[data-hot]")).toBeNull();
+    expect(within(figure).getByText("unknown")).toHaveClass("text-faint");
+    expect(within(figure).getByRole("link", { name: /Caution: Fleets/ })).toBeInTheDocument();
+    hot.amounts = saved;
+  });
+
+  it("is read again when an answer it is read from is read again after a change", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderCard(client);
+    await screen.findByText("41 days");
+    const calls = () => vi.mocked(fetch).mock.calls.filter(([u]) => String(u).endsWith("/key-figures")).length;
+    const before = calls();
+    // The file's own answer, read for the first time: not a change.
+    await act(async () => {
+      client.setQueryData(["submission", "s1"], { id: "s1" });
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(calls()).toBe(before);
+    // Read again (a value confirmed, a row removed): the card follows, once.
+    await act(async () => {
+      client.setQueryData(["submission", "s1"], { id: "s1", version: 2 });
+      client.setQueryData(["triage", "s1"], { score: null });
+      client.setQueryData(["triage", "s1"], { score: 1 });
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(300);
+    });
+    await vi.waitFor(() => expect(calls()).toBe(before + 1));
+    vi.useRealTimers();
   });
 });

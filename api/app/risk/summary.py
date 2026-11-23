@@ -672,15 +672,31 @@ def _read(text: str, names: set[str]) -> _Reading:
     return _Reading(written, months, references, rest)
 
 
-def numbers(text: str, labels: Iterable[str]) -> list[dict[str, int]]:
+# A cited value that is a code, not a quantity (a class, NAICS or SIC code, a ZIP code, a
+# street number): written in digits alone, it is a reference to K10 and stays plain.
+_CODE_LABEL = re.compile(r"\b(?:code|zip|postal|street)\b", re.IGNORECASE)
+
+
+def numbers(text: str, cited: Iterable[tuple[str, str]]) -> list[dict[str, int]]:
     """Where each number the check reads stands in a kept sentence as shown (K10, K11):
     its figures in digits and its numbers in words, each as the start and end of its
-    characters in `text`. `labels` are the labels of the sources it cites, which say
-    which records it names by number. Dates, months, the fixed period, references and
-    named records are not numbers to the check, so are not here. Every number in a kept
-    sentence passed the check; a sentence with one that did not was dropped."""
-    rest = _read(text, _names(labels)).rest
-    found = [(start, end) for _, start, end in _figure_matches(rest)]
+    characters in `text`, counted in code points (Python's own indices). `cited` is the
+    label and text of each source it cites: the labels say which records it names by
+    number, and a cited code written in digits alone stays plain. Dates, months, the
+    fixed period, references and named records are not numbers to the check, so are not
+    here. Every number in a kept sentence passed the check; a sentence with one that did
+    not was dropped."""
+    cited = list(cited)
+    codes = {
+        digits
+        for label, value in cited
+        if _CODE_LABEL.search(label)
+        for digits in re.findall(r"\d+", value)
+    }
+    rest = _read(text, _names(label for label, _ in cited)).rest
+    found = [
+        (start, end) for _, start, end in _figure_matches(rest) if text[start:end] not in codes
+    ]
     found += [m.span(1) for m in _WORD.finditer(rest)]
     return [{"start": start, "end": end} for start, end in sorted(found)]
 
@@ -695,8 +711,12 @@ def with_numbers(sections: dict[str, Any]) -> dict[str, Any]:
         out = []
         for sentence in sentences or []:
             if "numbers" not in sentence:
-                labels = [sources[c]["label"] for c in sentence.get("cites") or [] if c in sources]
-                sentence = {**sentence, "numbers": numbers(str(sentence.get("text") or ""), labels)}
+                cited = [
+                    (str(sources[c]["label"]), str(sources[c]["text"]))
+                    for c in sentence.get("cites") or []
+                    if c in sources
+                ]
+                sentence = {**sentence, "numbers": numbers(str(sentence.get("text") or ""), cited)}
             out.append(sentence)
         return out
 
@@ -776,9 +796,9 @@ def check(data: dict[str, Any], submission: Submission, sources: Sources) -> Che
             cites = list(dict.fromkeys(str(c).strip().strip("[]") for c in sentence["cites"]))
             cited.update(cites)
             shown = clean_text(str(sentence["text"]))
-            labels = [sources.items[c].label for c in cites]
+            cited_sources = [(sources.items[c].label, sources.items[c].text) for c in cites]
             # Where each number stands in the sentence as shown, for the screen (K10, K11).
-            result.append({"text": shown, "cites": cites, "numbers": numbers(shown, labels)})
+            result.append({"text": shown, "cites": cites, "numbers": numbers(shown, cited_sources)})
             kept += 1
         return result
 
