@@ -59,6 +59,14 @@ export function SkillFilesPanel() {
   const canEdit = user?.permissions.includes("config:edit") ?? false;
   const versions = useQuery({ queryKey: ["config", "skill-files"], queryFn: api.skillVersions });
   const current = chosen(versions.data ?? [], url.get("version"));
+  const queryClient = useQueryClient();
+  const send = useMutation({
+    mutationFn: (file: File) => api.uploadSkillFiles(file),
+    onSuccess: (uploaded) => {
+      void queryClient.invalidateQueries({ queryKey: ["config"] });
+      url.update({ version: uploaded.id, file: "" });
+    },
+  });
 
   return (
     <div className="space-y-6">
@@ -78,13 +86,18 @@ export function SkillFilesPanel() {
               ))}
             </NativeSelect>
           )}
-          {canEdit && <UploadSkillFiles onUploaded={(id) => url.update({ version: id, file: "" })} />}
+          {canEdit && <UploadSkillFiles sending={send.isPending} onFile={(file) => send.mutate(file)} />}
         </div>
         <p className="measure text-muted-foreground">
           What the two underwriter agents read: how an underwriter works a file, one skill a folder of Markdown. A
           version reaches the agents only once it is approved, and a run keeps the version it started under. Upload a
           zip holding the folders <code>casualty/</code> and <code>property/</code>.
         </p>
+        {send.error && (
+          <Notice kind="failed" role="alert" className="whitespace-pre-line">
+            {send.error.message}
+          </Notice>
+        )}
         {versions.isError && (
           <Notice kind="failed" role="alert">
             Could not load the skill files: {versions.error.message}
@@ -100,18 +113,10 @@ export function SkillFilesPanel() {
   );
 }
 
-function UploadSkillFiles({ onUploaded }: { onUploaded: (versionId: string) => void }) {
-  const queryClient = useQueryClient();
+function UploadSkillFiles({ sending, onFile }: { sending: boolean; onFile: (file: File) => void }) {
   const input = useRef<HTMLInputElement>(null);
-  const send = useMutation({
-    mutationFn: (file: File) => api.uploadSkillFiles(file),
-    onSuccess: (uploaded) => {
-      void queryClient.invalidateQueries({ queryKey: ["config"] });
-      onUploaded(uploaded.id);
-    },
-  });
   return (
-    <span className="ml-auto inline-flex flex-col items-end gap-1">
+    <span className="ml-auto">
       <input
         ref={input}
         type="file"
@@ -120,19 +125,14 @@ function UploadSkillFiles({ onUploaded }: { onUploaded: (versionId: string) => v
         className="sr-only"
         onChange={(event) => {
           const file = event.target.files?.[0];
-          if (file) send.mutate(file);
+          if (file) onFile(file);
           event.target.value = "";
         }}
       />
-      <Button variant="outline" size="sm" disabled={send.isPending} onClick={() => input.current?.click()}>
+      <Button variant="outline" size="sm" disabled={sending} onClick={() => input.current?.click()}>
         <Upload aria-hidden />
-        {send.isPending ? "Uploading…" : "Upload skill files"}
+        {sending ? "Uploading…" : "Upload skill files"}
       </Button>
-      {send.error && (
-        <Notice kind="failed" role="alert" className="max-w-xl whitespace-pre-line">
-          {send.error.message}
-        </Notice>
-      )}
     </span>
   );
 }
