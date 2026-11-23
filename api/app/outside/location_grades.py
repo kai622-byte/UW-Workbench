@@ -276,6 +276,21 @@ def premises_to_ask(submission: Submission) -> list[public_hazards.Premises]:
     ]
 
 
+PREMISES_CHANGED = "the premises changed while the public sources were asked; refresh to ask again"
+
+
+def _changed_while_asked(submission: Submission, entries: list[dict[str, Any]]) -> bool:
+    """Whether a premises was added, removed or given another address after the request
+    read them: the answer is for the premises as they were."""
+    asked = {
+        int(e["number"]): tuple(str(e.get(part) or "") for part in ADDRESS_PARTS) for e in entries
+    }
+    now = {
+        p.number: (p.street, p.city, p.state, p.postal_code) for p in premises_to_ask(submission)
+    }
+    return asked != now
+
+
 def store_public(
     db: Session,
     submission: Submission,
@@ -292,6 +307,10 @@ def store_public(
     - None found: the stand-in answers, labelled synthetic, and says no address was found.
     """
     entries = answer.get("locations", [])
+    if not answer.get("failed") and _changed_while_asked(submission, entries):
+        # Graded as they stand now, they would carry an answer the services never gave.
+        answer = {**answer, "failed": [{"premises": None, "service": "public_sources",
+                                         "reason": PREMISES_CHANGED}]}  # fmt: skip
     if not answer.get("failed") and not any(public_hazards.found(e) for e in entries):
         result = SOURCE.fetch(db, submission, user)
         result.requested_at = asked_at

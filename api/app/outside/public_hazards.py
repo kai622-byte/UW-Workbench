@@ -167,9 +167,15 @@ def _client(transport: Transport) -> httpx.Client:
     )
 
 
-def _get(client: httpx.Client, service: str, url: str, params: dict[str, str]) -> dict[str, Any]:
+Check = Callable[[dict[str, Any]], bool]
+
+
+def _get(
+    client: httpx.Client, service: str, url: str, params: dict[str, str], holds: Check
+) -> dict[str, Any]:
     """The service's answer as JSON. A failure to connect, a status other than success,
-    an empty body, an answer that is not JSON or an ArcGIS error is asked once more."""
+    an empty body, an answer that is not JSON, an ArcGIS error or an answer without what
+    was asked for (`holds`) is asked once more."""
     reason = "no answer"
     for _ in range(TRIES):
         try:
@@ -195,6 +201,9 @@ def _get(client: httpx.Client, service: str, url: str, params: dict[str, str]) -
             message = body["error"].get("message") if isinstance(body["error"], dict) else None
             reason = f"answered with an error ({str(message or 'no message')[:REASON_LENGTH]})"
             continue
+        if not holds(body):
+            reason = "answered without what was asked for"
+            continue
         return body
     raise ServiceFailed(service, reason)
 
@@ -208,6 +217,10 @@ def _geocode(client: httpx.Client, premises: Premises) -> list[dict[str, Any]]:
         "geocoder",
         GEOCODER,
         {"address": premises.one_line(), "benchmark": "Public_AR_Current", "format": "json"},
+        lambda b: (
+            isinstance(b.get("result"), dict)
+            and isinstance(b["result"].get("addressMatches"), list)
+        ),
     )
     try:
         matches = body["result"]["addressMatches"]
@@ -234,6 +247,10 @@ def _point(latitude: float, longitude: float) -> dict[str, str]:
     }
 
 
+def _has_features(body: dict[str, Any]) -> bool:
+    return isinstance(body.get("features"), list)
+
+
 def _features(body: dict[str, Any], service: str) -> list[dict[str, Any]]:
     features = body.get("features")
     if not isinstance(features, list):
@@ -248,7 +265,9 @@ def _features(body: dict[str, Any], service: str) -> list[dict[str, Any]]:
 def _index(client: httpx.Client, latitude: float, longitude: float) -> dict[str, Any] | None:
     """The tract's attributes, or None when the Index has no tract at the point. All its
     fields are asked for: it refuses a list naming a field an earlier release had."""
-    body = _get(client, "index", INDEX, {**_point(latitude, longitude), "outFields": "*"})
+    body = _get(
+        client, "index", INDEX, {**_point(latitude, longitude), "outFields": "*"}, _has_features
+    )
     tracts = _features(body, "index")
     return tracts[0] if tracts else None
 
@@ -262,6 +281,7 @@ def _flood_zone(client: httpx.Client, latitude: float, longitude: float) -> dict
         "flood_zone",
         FLOOD,
         {**_point(latitude, longitude), "outFields": ",".join(FLOOD_FIELDS)},
+        _has_features,
     )
     zones = _features(body, "flood_zone")
     # No polygon at the point: FEMA has not mapped it. Never read as minimal (H10).
@@ -280,9 +300,8 @@ def _elevation(client: httpx.Client, latitude: float, longitude: float) -> dict[
             "units": "Feet",
             "includeDate": "false",
         },
+        lambda b: "value" in b,
     )
-    if "value" not in body:
-        raise ServiceFailed("elevation", "answered with no value")
     return {"value": body["value"], "units": "Feet", "resolution": body.get("resolution")}
 
 
@@ -301,13 +320,11 @@ def _seismic(client: httpx.Client, latitude: float, longitude: float) -> dict[st
             "siteClass": "Default",
             "title": "workbench",
         },
+        lambda b: (
+            isinstance(b.get("response"), dict) and isinstance(b["response"].get("data"), dict)
+        ),
     )
-    try:
-        data = body["response"]["data"]
-    except (KeyError, TypeError):
-        raise ServiceFailed("seismic_design", "answered with no design values") from None
-    if not isinstance(data, dict):
-        raise ServiceFailed("seismic_design", "answered with no design values")
+    data = body["response"]["data"]
     request = body.get("request")
     reference = request.get("referenceDocument") if isinstance(request, dict) else None
     return {

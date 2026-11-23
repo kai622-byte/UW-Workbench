@@ -898,3 +898,35 @@ def test_an_address_corrected_under_the_stand_in_is_graded_again_with_the_settin
     )
     again = grades.latest(landmarks.db, landmarks.submission)
     assert again is not None and again.id != first.id and again.synthetic
+
+
+def test_an_answer_without_what_was_asked_for_is_asked_again() -> None:
+    class HalfEmpty(Replay):
+        def handle_request(self, request: httpx.Request) -> httpx.Response:
+            service = public_hazards._service_of(request.url)
+            if service == "seismic_design" and self.asked[service] == 0:
+                self.asked[service] += 1
+                return httpx.Response(200, json={"request": {}})
+            return super().handle_request(request)
+
+    replay = HalfEmpty()
+    entry = public_hazards.ask([public_hazards.Premises(1, *WHITE_HOUSE)], replay)["locations"][0]
+    assert replay.asked["seismic_design"] == 2
+    assert entry["findings"]["seismic_design"]["sds"] == 0.13
+
+
+def test_premises_changed_while_they_were_asked_store_a_failed_try(
+    landmarks: Book, person: Person, live: None
+) -> None:
+    user = person(RoleKey.UNDERWRITER)
+    asked = grades.ask(landmarks.db, landmarks.submission, user)
+    assert asked is not None
+    answer = public_hazards.ask(location_grades.premises_to_ask(landmarks.submission), Replay())
+    # A person corrects premises 3 while the services are being asked.
+    _place(landmarks, 3, ("1 Other St", "Tampa", "FL", "33602"))
+    result = grades.store(
+        landmarks.db, landmarks.submission, user, answer, asked.id, datetime.now(UTC)
+    )
+    assert result.status == OutsideStatus.FAILED and _grades_of(landmarks, result) == {}
+    topic = grades.grades(landmarks.db, landmarks.submission)
+    assert not topic.working and topic.last_failed is not None

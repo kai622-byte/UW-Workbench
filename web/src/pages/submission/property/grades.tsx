@@ -104,6 +104,9 @@ function PublicPremisesRow({ premises: p }: { premises: PremisesGrades }) {
         )}
       </p>
       <p className="text-xs text-faint">As entered: {p.address}</p>
+      {p.matched_address && p.not_graded_reason && (
+        <p className="text-xs text-muted-foreground">Not graded: {p.not_graded_reason}</p>
+      )}
       {p.matched_address && unknown.length > 0 && (
         <p className="text-xs text-muted-foreground">
           {unknown.map(([subject, words]) => `${SUBJECT_WORD[subject] ?? label(subject)} unknown (${words})`).join(" · ")}
