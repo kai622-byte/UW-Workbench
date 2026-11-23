@@ -36,14 +36,21 @@ def real_today(db: Session, organisation: Organisation | uuid.UUID) -> date:
 
 
 def override(db: Session, organisation: Organisation | uuid.UUID) -> date | None:
-    """The date an administrator set, when setting it is allowed here."""
+    """The date an administrator set, when setting it is allowed here and the real date
+    has not reached it. Today only moves forward: once real time passes a set date, the
+    real date is today again, and a step or window never counts from a day gone by."""
     if not get_settings().allow_set_date:
         return None
-    return _organisation(db, organisation).today_override
+    org = _organisation(db, organisation)
+    day = org.today_override
+    if day is None or day <= real_today(db, org):
+        return None
+    return day
 
 
 def today(db: Session, organisation: Organisation | uuid.UUID) -> date:
-    """The organisation's today: the date set on a review link, else the real date."""
+    """The organisation's today: the date set on a review link while the real date has
+    not reached it, else the real date."""
     return override(db, organisation) or real_today(db, organisation)
 
 

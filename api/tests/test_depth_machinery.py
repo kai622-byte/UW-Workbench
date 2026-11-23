@@ -453,6 +453,31 @@ def test_with_the_setting_off_the_route_is_refused_and_an_override_ignored(
     assert client.get("/api/clock", headers=sign_in("priya")).json()["can_set"] is False
 
 
+def test_a_set_date_the_real_date_has_passed_gives_way_to_the_real_date(
+    client: TestClient, sign_in: SignIn, db: Session, settable: None
+) -> None:
+    organisation = _organisation(db)
+    real = clock.real_today(db, organisation)
+    organisation.today_override = real - timedelta(days=3)
+    db.flush()
+    assert clock.today(db, organisation) == real
+    assert clock.now(db, organisation).astimezone(clock.zone(db, organisation)).date() == real
+    # Moving forward counts from the real date, not from the day gone by.
+    response = client.post(
+        "/api/clock",
+        headers=sign_in("rowan"),
+        json={"today": real.isoformat()},
+    )
+    assert response.status_code == 409
+    response = client.post(
+        "/api/clock",
+        headers=sign_in("rowan"),
+        json={"today": (real + timedelta(days=1)).isoformat()},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["today"] == (real + timedelta(days=1)).isoformat()
+
+
 def test_moving_today_moves_the_windows_and_runs_the_tick_for_each_day(
     client: TestClient, sign_in: SignIn, db: Session, settable: None
 ) -> None:
