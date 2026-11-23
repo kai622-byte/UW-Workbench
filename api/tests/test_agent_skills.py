@@ -29,9 +29,11 @@ from app.models import (
 )
 from app.rules import versions
 from app.seed.agent import SKILLS
+from app.seed.context import SeedContext
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
+from uw_synth import Dataset
 
 Person = Callable[[RoleKey], User]
 SignIn = Callable[[str], dict[str, str]]
@@ -62,6 +64,28 @@ def _refused(files: dict[str, bytes]) -> list[str]:
     with pytest.raises(skills.SkillsRefused) as refused:
         skills.read_tree(files)
     return refused.value.problems
+
+
+def _without_skill_files(db: Session) -> None:
+    """Take every version of the skill files away, in the test's own transaction: a test
+    of the seed's step starts from where the step starts. (The contract's migration test
+    also takes them away from the shared database, for the tests that run after it.)"""
+    ids = list(
+        db.scalars(select(ConfigVersion.id).where(ConfigVersion.kind == ConfigKind.SKILL_FILES))
+    )
+    db.execute(delete(Approval).where(Approval.version_id.in_(ids)))
+    db.execute(delete(ConfigVersion).where(ConfigVersion.id.in_(ids)))
+    db.flush()
+
+
+def _seeded(db: Session) -> ConfigVersion:
+    """The seed's approved version, loaded here if a test before this one took it away."""
+    from app.seed.agent import add_if_missing
+
+    add_if_missing(db)
+    found = _approved(db)
+    assert found is not None
+    return found
 
 
 def _approved(db: Session) -> ConfigVersion | None:
@@ -291,8 +315,7 @@ def test_the_person_who_submitted_cannot_approve_and_a_second_approval_retires_t
 ) -> None:
     owner = person(RoleKey.CONFIGURATION_OWNER)
     approver = person(RoleKey.CONFIGURATION_APPROVER)
-    seeded = _approved(db)
-    assert seeded is not None
+    seeded = _seeded(db)
     version = skills.load(db, owner, _tree(), origin=VersionOrigin.UPLOAD, source="test")
     approval.submit(db, owner, version)
     with pytest.raises(approval.ApprovalRefused, match="someone else"):
@@ -395,7 +418,14 @@ def test_a_page_is_cut_between_lines_and_a_long_line_within_it() -> None:
 # -- the seed --------------------------------------------------------------------------
 
 
-def test_the_seed_leaves_one_approved_version_and_no_run(db: Session) -> None:
+def test_the_seed_leaves_one_approved_version_and_no_run(db: Session, dataset: Dataset) -> None:
+    from app.seed import agent as step
+
+    _without_skill_files(db)
+    organisation = db.scalars(select(Organisation)).one()
+    users = {u.name: u for u in db.scalars(select(User))}
+    step.run(SeedContext(db, organisation, users, dataset))
+    db.flush()
     versions = db.scalars(
         select(ConfigVersion).where(ConfigVersion.kind == ConfigKind.SKILL_FILES)
     ).all()
@@ -409,12 +439,10 @@ def test_the_seed_leaves_one_approved_version_and_no_run(db: Session) -> None:
 def test_a_database_seeded_before_the_step_gets_the_skill_files_once(db: Session) -> None:
     from app.seed.agent import add_if_missing
 
-    assert add_if_missing(db) == []  # the seed loaded them
+    _seeded(db)
+    assert add_if_missing(db) == []  # one is there
     held = select(ConfigVersion.id).where(ConfigVersion.kind == ConfigKind.SKILL_FILES)
-    ids = list(db.scalars(held))
-    db.execute(delete(Approval).where(Approval.version_id.in_(ids)))
-    db.execute(delete(ConfigVersion).where(ConfigVersion.id.in_(ids)))
-    db.flush()
+    _without_skill_files(db)
 
     assert add_if_missing(db) == [db.scalars(select(Organisation)).one().name]
     approved = _approved(db)
