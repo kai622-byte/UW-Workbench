@@ -148,6 +148,39 @@ def test_the_cases_are_not_in_the_generated_book() -> None:
     assert CASES_FILE.name == "real-business-cases.json"
 
 
+# -- the sender is a broker contact the seed knows ----------------------------------------
+# Intake stops an uploaded email at "unknown sender" unless `_match_sender`
+# (api/app/intake/pipeline.py) finds a producer whose email equals the sender, lowercased, or
+# else a broker whose email_domain is the sender's domain. The seed's brokers and producers are
+# those of `generate(seed=..., as_of=..., count=...)` with the defaults of `python -m app.seed`
+# (api/app/seed/__main__.py: --seed 20261114, --count 50, --as-of today); synth tests do not
+# import the api, so they are repeated here. The brokers are drawn first, before as_of is read.
+SEED_SEED = 20261114
+SEED_COUNT = 50
+
+
+def test_every_case_is_sent_by_a_producer_the_seed_knows() -> None:
+    seeded = generate(seed=SEED_SEED, count=SEED_COUNT).brokers
+    producers = {p.email.lower(): (b, p) for b in seeded for p in b.producers}
+    brokers = {b.id: b for b in CASES.brokers}
+    for s in CASES.submissions:
+        sender = s.email.sender.lower()
+        assert sender in producers, f"{s.reference}: {sender} is not a seeded producer"
+        seeded_broker, seeded_producer = producers[sender]
+        broker = brokers[s.broker_id]
+        producer = next(p for p in broker.producers if p.id == s.producer_id)
+        # The submission names the broker and producer intake will match the sender to.
+        assert (broker.name, broker.email_domain) == (
+            seeded_broker.name,
+            seeded_broker.email_domain,
+        ), s.reference
+        assert (producer.name, producer.email.lower()) == (
+            seeded_producer.name,
+            sender,
+        ), s.reference
+        assert sender.rpartition("@")[2] == seeded_broker.email_domain.lower()
+
+
 # -- rendered ---------------------------------------------------------------------------------
 
 EMAILS = render_cases()
