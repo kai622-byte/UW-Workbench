@@ -1,0 +1,117 @@
+event: response.created
+data: {"type":"response.created","response":{"id":"resp_test1","object":"response","created_at":1795433512,"status":"in_progress","access_programs":null,"background":false,"completed_at":null,"content_filters":null,"error":null,"frequency_penalty":0.0,"incomplete_details":null,"instructions":"You classify documents attached to commercial insurance submissions. You are given a file name and the text of its first pages or sheets. Choose one type:\n\n- application: the insured's application for coverage: who they are, what they do, what coverage they want.\n- statement_of_values: a schedule of locations and buildings with their insured values.\n- loss_run: a carrier's report of past claims, with paid and reserved amounts.\n- named_insured_schedule: a list of the organisations to be named on the policy (the insured's subsidiaries, affiliates and trading names), with how each is related.\n- vehicle_schedule: a list of vehicles by identification number (VIN), with model years.\n- broker_of_record_letter: a letter from the insured appointing a broker as its broker of record, on the insured's letterhead and signed.\n- other: anything else (photos, brochures, financial statements, cover letters).\n\nJudge by the content, not the file name. Give your confidence from 0 to 1 and one sentence of reason.","max_output_tokens":26000,"max_tool_calls":null,"model":"gpt-5-mini","moderation":null,"output":[],"parallel_tool_calls":true,"presence_penalty":0.0,"previous_response_id":null,"prompt_cache_key":"document.classify:document-classify-2","prompt_cache_retention":"in_memory","reasoning":{"context":"current_turn","effort":"high","mode":"standard","summary":null},"safety_identifier":null,"service_tier":"auto","store":false,"temperature":1.0,"text":{"format":{"type":"json_schema","description":null,"name":"document_classify","schema":{"type":"object","properties":{"type":{"type":"string","enum":["application","statement_of_values","loss_run","named_insured_schedule","vehicle_schedule","broker_of_record_letter","other"]},"confidence":{"type":"number"},"reason":{"type":"string"}},"required":["type","confidence","reason"],"additionalProperties":false},"strict":true},"verbosity":"medium"},"tool_choice":"auto","tool_usage":{"image_gen":{"input_tokens":0,"input_tokens_details":{"image_tokens":0,"text_tokens":0},"output_tokens":0,"output_tokens_details":{"image_tokens":0,"text_tokens":0},"total_tokens":0},"web_search":{"num_requests":0}},"tools":[],"top_logprobs":0,"top_p":1.0,"truncation":"disabled","usage":null,"user":null,"metadata":{}},"sequence_number":0}
+
+event: response.in_progress
+data: {"type":"response.in_progress","response":{"id":"resp_test1","object":"response","created_at":1795433512,"status":"in_progress","access_programs":null,"background":false,"completed_at":null,"content_filters":null,"error":null,"frequency_penalty":0.0,"incomplete_details":null,"instructions":"You classify documents attached to commercial insurance submissions. You are given a file name and the text of its first pages or sheets. Choose one type:\n\n- application: the insured's application for coverage: who they are, what they do, what coverage they want.\n- statement_of_values: a schedule of locations and buildings with their insured values.\n- loss_run: a carrier's report of past claims, with paid and reserved amounts.\n- named_insured_schedule: a list of the organisations to be named on the policy (the insured's subsidiaries, affiliates and trading names), with how each is related.\n- vehicle_schedule: a list of vehicles by identification number (VIN), with model years.\n- broker_of_record_letter: a letter from the insured appointing a broker as its broker of record, on the insured's letterhead and signed.\n- other: anything else (photos, brochures, financial statements, cover letters).\n\nJudge by the content, not the file name. Give your confidence from 0 to 1 and one sentence of reason.","max_output_tokens":26000,"max_tool_calls":null,"model":"gpt-5-mini","moderation":null,"output":[],"parallel_tool_calls":true,"presence_penalty":0.0,"previous_response_id":null,"prompt_cache_key":"document.classify:document-classify-2","prompt_cache_retention":"in_memory","reasoning":{"context":"current_turn","effort":"high","mode":"standard","summary":null},"safety_identifier":null,"service_tier":"auto","store":false,"temperature":1.0,"text":{"format":{"type":"json_schema","description":null,"name":"document_classify","schema":{"type":"object","properties":{"type":{"type":"string","enum":["application","statement_of_values","loss_run","named_insured_schedule","vehicle_schedule","broker_of_record_letter","other"]},"confidence":{"type":"number"},"reason":{"type":"string"}},"required":["type","confidence","reason"],"additionalProperties":false},"strict":true},"verbosity":"medium"},"tool_choice":"auto","tool_usage":{"image_gen":{"input_tokens":0,"input_tokens_details":{"image_tokens":0,"text_tokens":0},"output_tokens":0,"output_tokens_details":{"image_tokens":0,"text_tokens":0},"total_tokens":0},"web_search":{"num_requests":0}},"tools":[],"top_logprobs":0,"top_p":1.0,"truncation":"disabled","usage":null,"user":null,"metadata":{}},"sequence_number":1}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","item":{"id":"rs_test1","type":"reasoning","content":[],"encrypted_content":null,"summary":[]},"output_index":0,"sequence_number":2}
+
+event: response.output_item.done
+data: {"type":"response.output_item.done","item":{"id":"rs_test1","type":"reasoning","content":[],"encrypted_content":null,"summary":[]},"output_index":0,"sequence_number":3}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","item":{"id":"msg_test1","type":"message","status":"in_progress","content":[],"role":"assistant"},"output_index":1,"sequence_number":4}
+
+event: response.content_part.added
+data: {"type":"response.content_part.added","content_index":0,"item_id":"msg_test1","output_index":1,"part":{"type":"output_text","annotations":[],"logprobs":[],"text":""},"sequence_number":5}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":"{\"","item_id":"msg_test1","logprobs":[],"obfuscation":"5rUIrZm9pV2DLN","output_index":1,"sequence_number":6}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":"type","item_id":"msg_test1","logprobs":[],"obfuscation":"ry4FcoGl3GZb","output_index":1,"sequence_number":7}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":"\":\"","item_id":"msg_test1","logprobs":[],"obfuscation":"ucJG5PQSidPQN","output_index":1,"sequence_number":8}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":"application","item_id":"msg_test1","logprobs":[],"obfuscation":"HMiMl","output_index":1,"sequence_number":9}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":"\",\"","item_id":"msg_test1","logprobs":[],"obfuscation":"BiT4tbnXWlGiu","output_index":1,"sequence_number":10}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":"confidence","item_id":"msg_test1","logprobs":[],"obfuscation":"r8vSjS","output_index":1,"sequence_number":11}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":"\":","item_id":"msg_test1","logprobs":[],"obfuscation":"fWe6X3vKxqEKBH","output_index":1,"sequence_number":12}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":"0","item_id":"msg_test1","logprobs":[],"obfuscation":"uuiOAmCmKG7dFtS","output_index":1,"sequence_number":13}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":".","item_id":"msg_test1","logprobs":[],"obfuscation":"JJuhvK1OHAema8z","output_index":1,"sequence_number":14}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":"99","item_id":"msg_test1","logprobs":[],"obfuscation":"Nl8WZEm5g9sllV","output_index":1,"sequence_number":15}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":",\"","item_id":"msg_test1","logprobs":[],"obfuscation":"axqrzT5pkcSSYC","output_index":1,"sequence_number":16}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":"reason","item_id":"msg_test1","logprobs":[],"obfuscation":"4fnArg68Tk","output_index":1,"sequence_number":17}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":"\":\"","item_id":"msg_test1","logprobs":[],"obfuscation":"6HmDBSL9wPOhz","output_index":1,"sequence_number":18}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":"This","item_id":"msg_test1","logprobs":[],"obfuscation":"Q1hMPxrwEiMP","output_index":1,"sequence_number":19}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":" is","item_id":"msg_test1","logprobs":[],"obfuscation":"JewPvs9KEvynv","output_index":1,"sequence_number":20}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":" a","item_id":"msg_test1","logprobs":[],"obfuscation":"7gN5pjrR4FssJ8","output_index":1,"sequence_number":21}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":" commercial insurance","item_id":"msg_test1","logprobs":[],"obfuscation":"h8ZOrdY4mWI","output_index":1,"sequence_number":22}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":" application containing","item_id":"msg_test1","logprobs":[],"obfuscation":"pz5iern3V","output_index":1,"sequence_number":23}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":" the applicant","item_id":"msg_test1","logprobs":[],"obfuscation":"zA","output_index":1,"sequence_number":24}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":"'s details","item_id":"msg_test1","logprobs":[],"obfuscation":"Xyj4kl","output_index":1,"sequence_number":25}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":", nature","item_id":"msg_test1","logprobs":[],"obfuscation":"KjBuaw1H","output_index":1,"sequence_number":26}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":" of business","item_id":"msg_test1","logprobs":[],"obfuscation":"kveB","output_index":1,"sequence_number":27}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":", requested","item_id":"msg_test1","logprobs":[],"obfuscation":"I3A99","output_index":1,"sequence_number":28}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":" coverage lines and","item_id":"msg_test1","logprobs":[],"obfuscation":"dpqqYhzzMXNiX","output_index":1,"sequence_number":29}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":" limits, exposures","item_id":"msg_test1","logprobs":[],"obfuscation":"BhWfdkxztq14p9","output_index":1,"sequence_number":30}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":" (sales/pay","item_id":"msg_test1","logprobs":[],"obfuscation":"y0DhQ","output_index":1,"sequence_number":31}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":"roll), and","item_id":"msg_test1","logprobs":[],"obfuscation":"tSIoM5","output_index":1,"sequence_number":32}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":" signature block.\"","item_id":"msg_test1","logprobs":[],"obfuscation":"pPiEJ32Heg7o95","output_index":1,"sequence_number":33}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":"}","item_id":"msg_test1","logprobs":[],"obfuscation":"hBVLueWJAZzhSKf","output_index":1,"sequence_number":34}
+
+event: response.output_text.done
+data: {"type":"response.output_text.done","content_index":0,"item_id":"msg_test1","logprobs":[],"output_index":1,"sequence_number":35,"text":"{\"type\":\"application\",\"confidence\":0.99,\"reason\":\"This is a commercial insurance application containing the applicant's details, nature of business, requested coverage lines and limits, exposures (sales/payroll), and signature block.\"}"}
+
+event: response.content_part.done
+data: {"type":"response.content_part.done","content_index":0,"item_id":"msg_test1","output_index":1,"part":{"type":"output_text","annotations":[],"logprobs":[],"text":"{\"type\":\"application\",\"confidence\":0.99,\"reason\":\"This is a commercial insurance application containing the applicant's details, nature of business, requested coverage lines and limits, exposures (sales/payroll), and signature block.\"}"},"sequence_number":36}
+
+event: response.output_item.done
+data: {"type":"response.output_item.done","item":{"id":"msg_test1","type":"message","status":"completed","content":[{"type":"output_text","annotations":[],"logprobs":[],"text":"{\"type\":\"application\",\"confidence\":0.99,\"reason\":\"This is a commercial insurance application containing the applicant's details, nature of business, requested coverage lines and limits, exposures (sales/payroll), and signature block.\"}"}],"role":"assistant"},"output_index":1,"sequence_number":37}
+
+event: response.completed
+data: {"type":"response.completed","response":{"id":"resp_test1","object":"response","created_at":1795433512,"status":"completed","access_programs":null,"background":false,"completed_at":1795433514,"content_filters":[{"blocked":false,"source_type":"prompt","content_filter_raw":[],"content_filter_results":{"hate":{"filtered":false,"severity":"safe"},"sexual":{"filtered":false,"severity":"safe"},"violence":{"filtered":false,"severity":"safe"},"self_harm":{"filtered":false,"severity":"safe"},"jailbreak":{"detected":false,"filtered":false}},"content_filter_offsets":{"start_offset":0,"end_offset":4879,"check_offset":0}},{"blocked":false,"source_type":"completion","content_filter_raw":[],"content_filter_results":{"protected_material_code":{"detected":false,"filtered":false},"protected_material_text":{"detected":false,"filtered":false},"hate":{"filtered":false,"severity":"safe"},"sexual":{"filtered":false,"severity":"safe"},"violence":{"filtered":false,"severity":"safe"},"self_harm":{"filtered":false,"severity":"safe"}},"content_filter_offsets":{"start_offset":0,"end_offset":1240,"check_offset":0}}],"error":null,"frequency_penalty":0.0,"incomplete_details":null,"instructions":"You classify documents attached to commercial insurance submissions. You are given a file name and the text of its first pages or sheets. Choose one type:\n\n- application: the insured's application for coverage: who they are, what they do, what coverage they want.\n- statement_of_values: a schedule of locations and buildings with their insured values.\n- loss_run: a carrier's report of past claims, with paid and reserved amounts.\n- named_insured_schedule: a list of the organisations to be named on the policy (the insured's subsidiaries, affiliates and trading names), with how each is related.\n- vehicle_schedule: a list of vehicles by identification number (VIN), with model years.\n- broker_of_record_letter: a letter from the insured appointing a broker as its broker of record, on the insured's letterhead and signed.\n- other: anything else (photos, brochures, financial statements, cover letters).\n\nJudge by the content, not the file name. Give your confidence from 0 to 1 and one sentence of reason.","max_output_tokens":26000,"max_tool_calls":null,"model":"gpt-5-mini","moderation":null,"output":[{"id":"rs_test1","type":"reasoning","content":[],"encrypted_content":null,"summary":[]},{"id":"msg_test1","type":"message","status":"completed","content":[{"type":"output_text","annotations":[],"logprobs":[],"text":"{\"type\":\"application\",\"confidence\":0.99,\"reason\":\"This is a commercial insurance application containing the applicant's details, nature of business, requested coverage lines and limits, exposures (sales/payroll), and signature block.\"}"}],"role":"assistant"}],"parallel_tool_calls":true,"presence_penalty":0.0,"previous_response_id":null,"prompt_cache_key":"document.classify:document-classify-2","prompt_cache_retention":"in_memory","reasoning":{"context":"current_turn","effort":"high","mode":"standard","summary":null},"safety_identifier":null,"service_tier":"default","store":false,"temperature":1.0,"text":{"format":{"type":"json_schema","description":null,"name":"document_classify","schema":{"type":"object","properties":{"type":{"type":"string","enum":["application","statement_of_values","loss_run","named_insured_schedule","vehicle_schedule","broker_of_record_letter","other"]},"confidence":{"type":"number"},"reason":{"type":"string"}},"required":["type","confidence","reason"],"additionalProperties":false},"strict":true},"verbosity":"medium"},"tool_choice":"auto","tool_usage":{"image_gen":{"input_tokens":0,"input_tokens_details":{"image_tokens":0,"text_tokens":0},"output_tokens":0,"output_tokens_details":{"image_tokens":0,"text_tokens":0},"total_tokens":0},"web_search":{"num_requests":0}},"tools":[],"top_logprobs":0,"top_p":1.0,"truncation":"disabled","usage":{"input_tokens":1223,"input_tokens_details":{"cache_write_tokens":0,"cached_tokens":0},"output_tokens":259,"output_tokens_details":{"reasoning_tokens":192},"total_tokens":1482},"user":null,"metadata":{}},"sequence_number":38}
+

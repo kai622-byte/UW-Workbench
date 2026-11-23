@@ -1,0 +1,19 @@
+{
+  "data": {
+    "confidence": 0.99,
+    "reason": "The PDF is a commercial insurance application form\u2014titled 'Commercial Insurance Application'\u2014with applicant details, business info, coverage requested, payroll/exposure breakdowns, premises and a signature line.",
+    "type": "application"
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "document-classify-2",
+  "route": "foundry-gpt",
+  "task": "document.classify",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 1032,
+    "output_tokens": 295,
+    "reasoning_tokens": 192
+  }
+}

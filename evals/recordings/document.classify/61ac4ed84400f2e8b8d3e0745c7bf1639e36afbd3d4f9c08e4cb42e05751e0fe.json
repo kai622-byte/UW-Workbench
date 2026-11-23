@@ -1,0 +1,19 @@
+{
+  "data": {
+    "confidence": 0.99,
+    "reason": "The document is explicitly titled \"Schedule of Named Insureds\" and lists entities, their relation to the first named insured, state and FEIN information.",
+    "type": "named_insured_schedule"
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "document-classify-2",
+  "route": "foundry-gpt",
+  "task": "document.classify",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 635,
+    "output_tokens": 261,
+    "reasoning_tokens": 192
+  }
+}

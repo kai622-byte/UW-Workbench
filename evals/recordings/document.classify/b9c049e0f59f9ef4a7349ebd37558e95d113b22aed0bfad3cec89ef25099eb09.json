@@ -1,0 +1,19 @@
+{
+  "data": {
+    "confidence": 0.98,
+    "reason": "Titled 'Schedule of Vehicles' and lists 14 vehicles with year, make, model, VIN and vehicle type for Larchmere Implement Co Co.",
+    "type": "vehicle_schedule"
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "document-classify-2",
+  "route": "foundry-gpt",
+  "task": "document.classify",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 745,
+    "output_tokens": 261,
+    "reasoning_tokens": 192
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "data": {
+    "confidence": 0.99,
+    "reason": "The file lists claims with claim numbers, loss/report dates, status, descriptions and paid/reserve/incurred amounts, which is a carrier loss run report.",
+    "type": "loss_run"
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "document-classify-2",
+  "route": "foundry-gpt",
+  "task": "document.classify",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 1207,
+    "output_tokens": 347,
+    "reasoning_tokens": 256
+  }
+}

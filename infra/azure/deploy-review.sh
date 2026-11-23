@@ -7,6 +7,7 @@
 #   infra/azure/deploy-review.sh main <commit SHA>         # the standing link for main
 #   infra/azure/deploy-review.sh m2a <commit SHA>          # a lane's link
 #   infra/azure/deploy-review.sh m2a-verify <commit SHA>   # its throwaway test twin
+#   infra/azure/deploy-review.sh bgfoundry <commit SHA>    # a background lane's link
 #
 # Each link is one Container App (nginx and the API) with its own database and
 # document folder. A link is gated: Azure's sign-in layer in front of both containers
@@ -25,14 +26,14 @@
 # The gate's settings are written by this script on every push, with the app's own.
 set -euo pipefail
 
-LINK="${1:?usage: deploy-review.sh <main | m2a | m2a-verify> <commit SHA>}"
+LINK="${1:?usage: deploy-review.sh <main | m2a | bgfoundry | m2a-verify> <commit SHA>}"
 SHA="${2:?usage: deploy-review.sh <link> <commit SHA>}"
 : "${AZURE_RESOURCE_GROUP:?}" "${AZURE_REGISTRY:?}" "${AZURE_CONTAINERAPPS_ENV_ID:?}"
 : "${AZURE_POSTGRES_SERVER:?}" "${AZURE_KEY_VAULT:?}" "${AZURE_APPS_IDENTITY:?}"
 : "${AZURE_STORAGE_ACCOUNT:?}"
 
-if ! [[ "$LINK" =~ ^(main|m[0-9]+[a-z]?)(-verify)?$ ]]; then
-  echo "A link is main or a lane code (m2a, m10b), optionally with -verify; not '$LINK'." >&2
+if ! [[ "$LINK" =~ ^(main|m[0-9]+[a-z]?|bg[a-z0-9]{1,8})(-verify)?$ ]]; then
+  echo "A link is main, a lane code (m2a, m10b) or a background lane's (bgfoundry), optionally with -verify; not '$LINK'." >&2
   exit 1
 fi
 TWIN=false
@@ -51,6 +52,39 @@ fail() {
   echo "$*" >&2
   exit 1
 }
+kv_secret() {
+  az keyvault secret show --vault-name "$AZURE_KEY_VAULT" -n "$1" --query value -o tsv 2>/dev/null || true
+}
+
+# A link named in REVIEW_FOUNDRY_LINKS (empty unless set) reaches the model through
+# Microsoft Foundry (docs/lanes/bg-foundry-route.md D11): its route, deployment, address
+# and the Foundry key (read below), and no Anthropic key. Never a test twin. A link asked
+# to run on Foundry with something missing is not built, so it is never published on
+# another route; the settings and the key are checked here, before anything is built or
+# created.
+FOUNDRY=false
+MODEL_ROUTE=""
+MODEL_NAME=""
+FOUNDRY_URL_NAME=""
+FOUNDRY_URL=""
+FOUNDRY_API_KEY=""
+if [ "$TWIN" = false ] && [[ " ${REVIEW_FOUNDRY_LINKS:-} " == *" $LINK "* ]]; then
+  FOUNDRY=true
+  [[ " ${REVIEW_MODEL_KEY_LINKS:-main} " == *" $LINK "* ]] ||
+    fail "$LINK is in REVIEW_FOUNDRY_LINKS but not in REVIEW_MODEL_KEY_LINKS; add it there, or take it out of REVIEW_FOUNDRY_LINKS."
+  MODEL_ROUTE="${REVIEW_FOUNDRY_ROUTE:-}"
+  case "$MODEL_ROUTE" in
+    foundry-gpt) FOUNDRY_URL_NAME=FOUNDRY_OPENAI_BASE_URL FOUNDRY_URL="${FOUNDRY_OPENAI_BASE_URL:-}" ;;
+    foundry-claude) FOUNDRY_URL_NAME=FOUNDRY_ANTHROPIC_BASE_URL FOUNDRY_URL="${FOUNDRY_ANTHROPIC_BASE_URL:-}" ;;
+    *) fail "REVIEW_FOUNDRY_ROUTE is foundry-gpt or foundry-claude for $LINK, not '$MODEL_ROUTE'." ;;
+  esac
+  [ -n "$FOUNDRY_URL" ] || fail "The repository variable $FOUNDRY_URL_NAME is not set; $LINK is not built."
+  MODEL_NAME="${REVIEW_FOUNDRY_MODEL:-}"
+  [ -n "$MODEL_NAME" ] || fail "REVIEW_FOUNDRY_MODEL (the deployment's name) is not set; $LINK is not built."
+  FOUNDRY_API_KEY=$(kv_secret foundry-api-key)
+  [ -n "$FOUNDRY_API_KEY" ] || fail "Key Vault has no foundry-api-key; $LINK is not built."
+  echo "::add-mask::$FOUNDRY_API_KEY"
+fi
 
 az extension add --name containerapp --upgrade --only-show-errors >/dev/null
 
@@ -82,9 +116,6 @@ PG_HOST=$(az postgres flexible-server show -g "$RG" -n "$AZURE_POSTGRES_SERVER" 
   --query fullyQualifiedDomainName -o tsv)
 PG_USER=$(az postgres flexible-server show -g "$RG" -n "$AZURE_POSTGRES_SERVER" \
   --query administratorLogin -o tsv)
-kv_secret() {
-  az keyvault secret show --vault-name "$AZURE_KEY_VAULT" -n "$1" --query value -o tsv 2>/dev/null || true
-}
 PG_PASSWORD=$(kv_secret postgres-admin-password)
 echo "::add-mask::$PG_PASSWORD"
 DATABASE_URL="postgresql+psycopg://${PG_USER}:${PG_PASSWORD}@${PG_HOST}:5432/${DB}?sslmode=require"
@@ -101,15 +132,17 @@ fi
 # The model key goes only to the links named in REVIEW_MODEL_KEY_LINKS (main unless set
 # otherwise; a lane's work order says whether its link needs it), never to a test twin:
 # automated browser tests must not call (or pay for) a real model.
+# A link on a Foundry route gets the Foundry key instead (one route, one key).
 ANTHROPIC_API_KEY=""
-if [ "$TWIN" = false ] && [[ " ${REVIEW_MODEL_KEY_LINKS:-main} " == *" $LINK "* ]]; then
+if [ "$TWIN" = false ] && [ "$FOUNDRY" = false ] &&
+  [[ " ${REVIEW_MODEL_KEY_LINKS:-main} " == *" $LINK "* ]]; then
   ANTHROPIC_API_KEY=$(kv_secret anthropic-api-key)
 fi
 if [ -n "$ANTHROPIC_API_KEY" ]; then echo "::add-mask::$ANTHROPIC_API_KEY"; fi
 # Only main takes in the sample broker emails, on its first start, and only with the
 # model key, so they are read rather than left waiting.
 SAMPLE_INBOX=false
-if [ "$LINK" = main ] && [ -n "$ANTHROPIC_API_KEY" ]; then SAMPLE_INBOX=true; fi
+if [ "$LINK" = main ] && [ -n "$ANTHROPIC_API_KEY$FOUNDRY_API_KEY" ]; then SAMPLE_INBOX=true; fi
 # The central mailbox (setup-mailbox.sh) is watched by one link only, so two links never
 # take the same email. Never by a test twin.
 MAILBOX=""
@@ -208,6 +241,8 @@ write_spec() {
     --arg storageUrl "$STORAGE_URL" --arg documents "$DOCUMENTS" \
     --arg sampleInbox "$SAMPLE_INBOX" --arg mailbox "$MAILBOX" \
     --arg suffix "$SUFFIX" --arg runnerIp "$RUNNER_IP" \
+    --arg foundryKey "$FOUNDRY_API_KEY" --arg modelRoute "$MODEL_ROUTE" --arg modelName "$MODEL_NAME" \
+    --arg foundryUrlName "$FOUNDRY_URL_NAME" --arg foundryUrl "$FOUNDRY_URL" \
     --argjson restricted "$1" --arg traffic "$2" '
   {
     location: $location,
@@ -232,6 +267,7 @@ write_spec() {
           { name: "database-url", value: $databaseUrl },
           { name: "session-secret", value: $sessionSecret }
         ] + (if $anthropicKey == "" then [] else [ { name: "anthropic-api-key", value: $anthropicKey } ] end)
+          + (if $foundryKey == "" then [] else [ { name: "foundry-api-key", value: $foundryKey } ] end)
           # Read by the gate (authConfigs/current, written below).
           + (if $gateSecret == "" then [] else [ { name: "gate-client-secret", value: $gateSecret } ] end))
       },
@@ -269,6 +305,13 @@ write_spec() {
               # contract DP17). Never set anywhere else, so it is off at work.
               { name: "ALLOW_SET_DATE", value: "true" }
             ] + (if $anthropicKey == "" then [] else [ { name: "ANTHROPIC_API_KEY", secretRef: "anthropic-api-key" } ] end)
+              # The Foundry route, only for a link named in REVIEW_FOUNDRY_LINKS.
+              + (if $foundryKey == "" then [] else [
+                  { name: "MODEL_ROUTE", value: $modelRoute },
+                  { name: "MODEL_NAME", value: $modelName },
+                  { name: $foundryUrlName, value: $foundryUrl },
+                  { name: "FOUNDRY_API_KEY", secretRef: "foundry-api-key" }
+                ] end)
               # The app only shows the mailbox and its last check; the job reads it.
               + (if $mailbox == "" then [] else [ { name: "INTAKE_MAILBOX", value: $mailbox } ] end))
           }
@@ -480,7 +523,9 @@ if [ -n "$MAILBOX" ]; then
     --arg apiImage "$API_IMAGE" --arg databaseUrl "$DATABASE_URL" \
     --arg anthropicKey "$ANTHROPIC_API_KEY" --arg graphSecret "$GRAPH_SECRET" \
     --arg storageUrl "$STORAGE_URL" --arg documents "$DOCUMENTS" --arg mailbox "$MAILBOX" \
-    --arg tenant "$GRAPH_TENANT_ID" --arg client "$GRAPH_CLIENT_ID" '
+    --arg tenant "$GRAPH_TENANT_ID" --arg client "$GRAPH_CLIENT_ID" \
+    --arg foundryKey "$FOUNDRY_API_KEY" --arg modelRoute "$MODEL_ROUTE" --arg modelName "$MODEL_NAME" \
+    --arg foundryUrlName "$FOUNDRY_URL_NAME" --arg foundryUrl "$FOUNDRY_URL" '
   {
     location: $location,
     identity: { type: "UserAssigned", userAssignedIdentities: { ($identity): {} } },
@@ -496,7 +541,8 @@ if [ -n "$MAILBOX" ]; then
         secrets: ([
           { name: "database-url", value: $databaseUrl },
           { name: "graph-client-secret", value: $graphSecret }
-        ] + (if $anthropicKey == "" then [] else [ { name: "anthropic-api-key", value: $anthropicKey } ] end))
+        ] + (if $anthropicKey == "" then [] else [ { name: "anthropic-api-key", value: $anthropicKey } ] end)
+          + (if $foundryKey == "" then [] else [ { name: "foundry-api-key", value: $foundryKey } ] end))
       },
       template: {
         containers: [ {
@@ -513,7 +559,13 @@ if [ -n "$MAILBOX" ]; then
             { name: "GRAPH_TENANT_ID", value: $tenant },
             { name: "GRAPH_CLIENT_ID", value: $client },
             { name: "GRAPH_CLIENT_SECRET", secretRef: "graph-client-secret" }
-          ] + (if $anthropicKey == "" then [] else [ { name: "ANTHROPIC_API_KEY", secretRef: "anthropic-api-key" } ] end))
+          ] + (if $anthropicKey == "" then [] else [ { name: "ANTHROPIC_API_KEY", secretRef: "anthropic-api-key" } ] end)
+            + (if $foundryKey == "" then [] else [
+                { name: "MODEL_ROUTE", value: $modelRoute },
+                { name: "MODEL_NAME", value: $modelName },
+                { name: $foundryUrlName, value: $foundryUrl },
+                { name: "FOUNDRY_API_KEY", secretRef: "foundry-api-key" }
+              ] end))
         } ]
       }
     }
@@ -575,7 +627,9 @@ if [ "$TWIN" = false ]; then
 fi
 if [ -n "${GITHUB_OUTPUT:-}" ]; then echo "url=$URL" >>"$GITHUB_OUTPUT"; fi
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ "$TWIN" = false ]; then
-  if [ "${MODEL:-}" = "configured" ]; then
+  if [ "${MODEL:-}" = "configured" ] && [ -n "$MODEL_ROUTE" ]; then
+    READING="Reads broker emails and documents with $MODEL_NAME through Microsoft Foundry (route $MODEL_ROUTE)."
+  elif [ "${MODEL:-}" = "configured" ]; then
     READING="Reads broker emails and documents with the language model."
     if [ "$SAMPLE_INBOX" = true ]; then
       READING="$READING The sample emails are read on its first start, which takes several minutes; refresh the Intake page to watch."

@@ -1,0 +1,19 @@
+{
+  "data": {
+    "confidence": 0.98,
+    "reason": "Contains a carrier loss run listing claim numbers, dates, loss descriptions, amounts paid and outstanding reserves for the insured \u2014 a report of past claims.",
+    "type": "loss_run"
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "document-classify-2",
+  "route": "foundry-gpt",
+  "task": "document.classify",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 654,
+    "output_tokens": 230,
+    "reasoning_tokens": 128
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "data": {
+    "confidence": 0.99,
+    "reason": "Document is a Loss Run Report listing claim numbers, dates of loss/report, status, and paid/reserve/incurred amounts for multiple policy periods.",
+    "type": "loss_run"
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "document-classify-2",
+  "route": "foundry-gpt",
+  "task": "document.classify",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 1196,
+    "output_tokens": 361,
+    "reasoning_tokens": 256
+  }
+}

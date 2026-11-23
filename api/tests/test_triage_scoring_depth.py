@@ -580,6 +580,45 @@ def test_the_assistant_proposes_no_new_factor(db: Session, person: Person) -> No
     assert kept == {}
 
 
+def test_the_assistants_tier_points_are_a_list_both_model_routes_take(
+    db: Session, person: Person
+) -> None:
+    from app import llm
+    from app.triage import assistant
+    from app.triage import settings as score_settings
+
+    # A map with open keys fits neither GPT's strict mode nor Anthropic's rules.
+    assert llm.schema_misfits(assistant.SCHEMA, "foundry-gpt") == []
+    assert llm.schema_misfits(assistant.SCHEMA, "anthropic") == []
+    owner = person(RoleKey.CONFIGURATION_OWNER)
+    version = assistant.start(db, owner)
+    current = score_settings.current(db, owner.organisation_id)
+    tiers = sorted(current.tier_points) if current else sorted(score_settings.FIRST["tier_points"])
+
+    def propose(points: Any) -> dict[str, Any]:
+        return assistant._settings(db, owner, version, {"tier_points": points})
+
+    # A tier given twice, or one the settings do not hold, is refused with its reason.
+    twice = propose([{"tier": tiers[0], "points": 50}, {"tier": tiers[0], "points": 60}])
+    assert twice == {"settings_problem": f"tier {tiers[0]} given more than once"}
+    unknown = propose([*({"tier": t, "points": 10} for t in tiers), {"tier": "9z", "points": 5}])
+    assert unknown == {"settings_problem": "tier 9z: not a tier the score settings hold"}
+    # The list replaces the tiers the settings hold, so one left out is refused too.
+    left_out = propose([{"tier": t, "points": 10} for t in tiers[1:]])
+    assert left_out == {"settings_problem": f"tier {tiers[0]} left out"}
+    assert score_settings.draft_version(db, owner.organisation_id) is None
+
+    # Every tier with its points is kept as the map the settings hold.
+    kept = propose([{"tier": t, "points": 70 - n} for n, t in enumerate(tiers)])
+    assert "settings_problem" not in kept, kept
+    draft = score_settings.draft_version(db, owner.organisation_id)
+    assert draft is not None
+    held = score_settings.settings_of(db, draft)
+    assert held is not None and held.tier_points == {
+        t: Decimal(70 - n) for n, t in enumerate(tiers)
+    }
+
+
 def test_a_score_with_no_playbook_reads_the_approved_one_when_a_flag_arrives(
     db: Session, person: Person
 ) -> None:

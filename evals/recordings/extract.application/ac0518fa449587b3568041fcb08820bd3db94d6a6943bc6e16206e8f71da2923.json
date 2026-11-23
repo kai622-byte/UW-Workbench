@@ -1,0 +1,466 @@
+{
+  "data": {
+    "values": [
+      {
+        "confidence": 0.99,
+        "field": "insured.legal_name",
+        "page": 1,
+        "quote": "Harrowgate Residential Holdings Ltd.",
+        "value": "Harrowgate Residential Holdings Ltd."
+      },
+      {
+        "confidence": 0.99,
+        "field": "insured.tax_id",
+        "page": 1,
+        "quote": "00-9294082",
+        "value": "00-9294082"
+      },
+      {
+        "confidence": 0.99,
+        "field": "insured.street",
+        "page": 1,
+        "quote": "6455 Market Ave",
+        "value": "6455 Market Ave"
+      },
+      {
+        "confidence": 0.99,
+        "field": "insured.city",
+        "page": 1,
+        "quote": "Duluth",
+        "value": "Duluth"
+      },
+      {
+        "confidence": 0.99,
+        "field": "insured.state",
+        "page": 1,
+        "quote": "MN",
+        "value": "MN"
+      },
+      {
+        "confidence": 0.99,
+        "field": "insured.postal_code",
+        "page": 1,
+        "quote": "55802",
+        "value": "55802"
+      },
+      {
+        "confidence": 0.99,
+        "field": "insured.industry_description",
+        "page": 1,
+        "quote": "Lessors of residential buildings and dwellings",
+        "value": "Lessors of residential buildings and dwellings"
+      },
+      {
+        "confidence": 0.99,
+        "field": "insured.industry_code",
+        "page": 1,
+        "quote": "531110",
+        "value": "531110"
+      },
+      {
+        "confidence": 0.99,
+        "field": "insured.sic_code",
+        "page": 1,
+        "quote": "6517",
+        "value": "6517"
+      },
+      {
+        "confidence": 0.99,
+        "field": "insured.year_established",
+        "page": 1,
+        "quote": "1967",
+        "value": "1967"
+      },
+      {
+        "confidence": 0.99,
+        "field": "insured.annual_revenue",
+        "page": 1,
+        "quote": "3,373,000.00",
+        "value": "3373000.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "insured.annual_payroll",
+        "page": 1,
+        "quote": "204,000.00",
+        "value": "204000.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "insured.employees",
+        "page": 1,
+        "quote": "4",
+        "value": "4"
+      },
+      {
+        "confidence": 0.99,
+        "field": "submission.lines",
+        "page": 1,
+        "quote": "General Liability, Excess Liability",
+        "value": "general_liability, excess"
+      },
+      {
+        "confidence": 0.99,
+        "field": "submission.effective_date",
+        "page": 1,
+        "quote": "01/01/2027",
+        "value": "2027-01-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "submission.expiration_date",
+        "page": 1,
+        "quote": "01/01/2028",
+        "value": "2028-01-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "submission.prior_carrier",
+        "page": 1,
+        "quote": "Thistledown Mutual",
+        "value": "Thistledown Mutual"
+      },
+      {
+        "confidence": 0.99,
+        "field": "coverage.general_liability.each_occurrence",
+        "page": 1,
+        "quote": "1,000,000.00",
+        "value": "1000000.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "coverage.general_liability.general_aggregate",
+        "page": 1,
+        "quote": "2,000,000.00",
+        "value": "2000000.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "coverage.general_liability.products_aggregate",
+        "page": 1,
+        "quote": "2,000,000.00",
+        "value": "2000000.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "coverage.general_liability.deductible",
+        "page": 1,
+        "quote": "0.00",
+        "value": "0.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "coverage.general_liability.governing_state",
+        "page": 1,
+        "quote": "MN",
+        "value": "MN"
+      },
+      {
+        "confidence": 0.99,
+        "field": "coverage.excess.governing_state",
+        "page": 1,
+        "quote": "OK",
+        "value": "OK"
+      },
+      {
+        "confidence": 0.99,
+        "field": "coverage.excess.limit",
+        "page": 1,
+        "quote": "5,000,000.00",
+        "value": "5000000.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "coverage.excess.attachment_point",
+        "page": 1,
+        "quote": "1,000,000.00",
+        "value": "1000000.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "locations[0].number",
+        "page": 1,
+        "quote": "1",
+        "value": "1"
+      },
+      {
+        "confidence": 0.99,
+        "field": "locations[0].street",
+        "page": 1,
+        "quote": "6455 Market Ave",
+        "value": "6455 Market Ave"
+      },
+      {
+        "confidence": 0.99,
+        "field": "locations[0].city",
+        "page": 1,
+        "quote": "Duluth",
+        "value": "Duluth"
+      },
+      {
+        "confidence": 0.99,
+        "field": "locations[0].state",
+        "page": 1,
+        "quote": "MN",
+        "value": "MN"
+      },
+      {
+        "confidence": 0.99,
+        "field": "locations[0].postal_code",
+        "page": 1,
+        "quote": "55802",
+        "value": "55802"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposures[0].line",
+        "page": 2,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposures[0].class_code",
+        "page": 2,
+        "quote": "GL-6410",
+        "value": "GL-6410"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposures[0].class_description",
+        "page": 2,
+        "quote": "Apartment buildings, lessor's risk",
+        "value": "Apartment buildings, lessor's risk"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposures[0].measure",
+        "page": 2,
+        "quote": "Area (sq ft)",
+        "value": "area"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposures[0].amount",
+        "page": 2,
+        "quote": "214,100",
+        "value": "214100"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposures[1].line",
+        "page": 2,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposures[1].measure",
+        "page": 2,
+        "quote": "Living units",
+        "value": "units"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposures[1].amount",
+        "page": 2,
+        "quote": "204",
+        "value": "204"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[0].line",
+        "page": 2,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[0].measure",
+        "page": 2,
+        "quote": "Area (sq ft)",
+        "value": "area"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[0].period_start",
+        "page": 2,
+        "quote": "01/01/2024",
+        "value": "2024-01-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[0].period_end",
+        "page": 2,
+        "quote": "01/01/2025",
+        "value": "2025-01-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[0].amount",
+        "page": 2,
+        "quote": "214,100",
+        "value": "214100"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[0].kind",
+        "page": 2,
+        "quote": "Estimated",
+        "value": "estimated"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[1].line",
+        "page": 2,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[1].measure",
+        "page": 2,
+        "quote": "Area (sq ft)",
+        "value": "area"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[1].period_start",
+        "page": 2,
+        "quote": "01/01/2026",
+        "value": "2026-01-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[1].period_end",
+        "page": 2,
+        "quote": "01/01/2027",
+        "value": "2027-01-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[1].amount",
+        "page": 2,
+        "quote": "214,100",
+        "value": "214100"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[1].kind",
+        "page": 2,
+        "quote": "Estimated",
+        "value": "estimated"
+      },
+      {
+        "confidence": 0.99,
+        "field": "underlying[0].line",
+        "page": 2,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.99,
+        "field": "underlying[0].carrier",
+        "page": 2,
+        "quote": "Thistledown Mutual",
+        "value": "Thistledown Mutual"
+      },
+      {
+        "confidence": 0.99,
+        "field": "underlying[0].period_start",
+        "page": 2,
+        "quote": "01/01/2027",
+        "value": "2027-01-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "underlying[0].period_end",
+        "page": 2,
+        "quote": "01/01/2028",
+        "value": "2028-01-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "underlying[0].limit_each",
+        "page": 2,
+        "quote": "1,000,000.00",
+        "value": "1000000.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "underlying[0].limit_aggregate",
+        "page": 2,
+        "quote": "2,000,000.00",
+        "value": "2000000.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "underlying[0].premium",
+        "page": 2,
+        "quote": "22,500.00",
+        "value": "22500.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "named_insureds[0].name",
+        "page": 1,
+        "quote": "Harrowgate Residential Holdings Ltd.",
+        "value": "Harrowgate Residential Holdings Ltd."
+      },
+      {
+        "confidence": 0.99,
+        "field": "named_insureds[0].relation",
+        "page": 1,
+        "quote": "First named insured",
+        "value": "first_named"
+      },
+      {
+        "confidence": 0.99,
+        "field": "named_insureds[0].operations",
+        "page": 1,
+        "quote": "Lessors of residential buildings and dwellings",
+        "value": "Lessors of residential buildings and dwellings"
+      },
+      {
+        "confidence": 0.99,
+        "field": "named_insureds[0].state",
+        "page": 1,
+        "quote": "MN",
+        "value": "MN"
+      },
+      {
+        "confidence": 0.99,
+        "field": "named_insureds[0].tax_id",
+        "page": 1,
+        "quote": "00-9294082",
+        "value": "00-9294082"
+      },
+      {
+        "confidence": 0.99,
+        "field": "broker.office",
+        "page": 1,
+        "quote": "Des Moines",
+        "value": "Des Moines"
+      },
+      {
+        "confidence": 0.99,
+        "field": "broker.retailer",
+        "page": 1,
+        "quote": "Lodestar Row Insurance Agency",
+        "value": "Lodestar Row Insurance Agency"
+      }
+    ]
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "application-3",
+  "route": "foundry-gpt",
+  "task": "extract.application",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 1664,
+    "input_tokens": 853,
+    "output_tokens": 12667,
+    "reasoning_tokens": 10496
+  }
+}

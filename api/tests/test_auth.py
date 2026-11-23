@@ -19,6 +19,7 @@ def test_health(client: TestClient) -> None:
         "database": "ok",
         "storage": "local",
         "model": "not_configured",
+        "model_route": "anthropic",
     }
 
 

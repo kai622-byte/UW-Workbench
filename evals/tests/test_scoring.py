@@ -7,6 +7,11 @@ built-in provider's plumbing work. It says nothing about extraction quality.
 
 from __future__ import annotations
 
+import os
+
+# A workspace .env naming a Foundry route (and its deployment) cannot reach these tests.
+os.environ.update(MODEL_ROUTE="anthropic", MODEL_NAME="claude-opus-5-5", MODEL_EFFORT="high")
+
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any

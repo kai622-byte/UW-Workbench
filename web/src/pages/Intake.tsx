@@ -130,7 +130,7 @@ export function IntakePage() {
               </Marked>
             ) : (
               <span className="text-muted-foreground">
-                Model {config.data.model_name}
+                Model {config.data.model_name}, route {config.data.model_route}
                 {config.data.model === "replay" && " (recorded responses only)"}
               </span>
             )}

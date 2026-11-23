@@ -1,0 +1,291 @@
+{
+  "data": {
+    "values": [
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[0].name",
+        "page": 1,
+        "quote": "Oxbow Reach Auto Sales LLC",
+        "value": "Oxbow Reach Auto Sales LLC"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[0].relation",
+        "page": 1,
+        "quote": "First named insured",
+        "value": "first_named"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[0].operations",
+        "page": 1,
+        "quote": "New car dealers",
+        "value": "New car dealers"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[0].state",
+        "page": 1,
+        "quote": "LA",
+        "value": "LA"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[0].tax_id",
+        "page": 1,
+        "quote": "00-9374733",
+        "value": "00-9374733"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[1].name",
+        "page": 1,
+        "quote": "Oxbow Reach Auto Sales Management Co.",
+        "value": "Oxbow Reach Auto Sales Management Co."
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[1].relation",
+        "page": 1,
+        "quote": "Subsidiary",
+        "value": "subsidiary"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[1].operations",
+        "page": 1,
+        "quote": "Employs the staff of the group",
+        "value": "Employs the staff of the group"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[1].state",
+        "page": 1,
+        "quote": "LA",
+        "value": "LA"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[1].tax_id",
+        "page": 1,
+        "quote": "00-7566136",
+        "value": "00-7566136"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[2].name",
+        "page": 1,
+        "quote": "Oxbow Reach Auto Sales Leasing Inc.",
+        "value": "Oxbow Reach Auto Sales Leasing Inc."
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[2].relation",
+        "page": 1,
+        "quote": "Subsidiary",
+        "value": "subsidiary"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[2].operations",
+        "page": 1,
+        "quote": "Manages the group's properties",
+        "value": "Manages the group's properties"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[2].state",
+        "page": 1,
+        "quote": "LA",
+        "value": "LA"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[2].tax_id",
+        "page": 1,
+        "quote": "00-6295682",
+        "value": "00-6295682"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[3].name",
+        "page": 1,
+        "quote": "Oxbow Reach Auto Sales Operations LLC",
+        "value": "Oxbow Reach Auto Sales Operations LLC"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[3].relation",
+        "page": 1,
+        "quote": "Subsidiary",
+        "value": "subsidiary"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[3].operations",
+        "page": 1,
+        "quote": "Runs the second location",
+        "value": "Runs the second location"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[3].state",
+        "page": 1,
+        "quote": "LA",
+        "value": "LA"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[3].tax_id",
+        "page": 1,
+        "quote": "00-6403561",
+        "value": "00-6403561"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[4].name",
+        "page": 1,
+        "quote": "Oxbow Studio",
+        "value": "Oxbow Studio"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[4].relation",
+        "page": 1,
+        "quote": "Trading name",
+        "value": "trading_name"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[4].operations",
+        "page": 1,
+        "quote": "Trades under this name; a name the first named insured trades under",
+        "value": "Trades under this name; a name the first named insured trades under"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[4].state",
+        "page": 1,
+        "quote": "LA",
+        "value": "LA"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[5].name",
+        "page": 1,
+        "quote": "Oxbow Reach Auto Sales Properties LLC",
+        "value": "Oxbow Reach Auto Sales Properties LLC"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[5].relation",
+        "page": 1,
+        "quote": "Subsidiary",
+        "value": "subsidiary"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[5].operations",
+        "page": 1,
+        "quote": "Leases equipment to the first named insured; a subsidiary of a subsidiary",
+        "value": "Leases equipment to the first named insured; a subsidiary of a subsidiary"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[5].state",
+        "page": 1,
+        "quote": "LA",
+        "value": "LA"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[5].tax_id",
+        "page": 1,
+        "quote": "00-4403487",
+        "value": "00-4403487"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[6].name",
+        "page": 1,
+        "quote": "Fairweather Family Partners Inc.",
+        "value": "Fairweather Family Partners Inc."
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[6].relation",
+        "page": 1,
+        "quote": "Affiliate",
+        "value": "affiliate"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[6].operations",
+        "page": 1,
+        "quote": "Common ownership with the first named insured",
+        "value": "Common ownership with the first named insured"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[6].state",
+        "page": 1,
+        "quote": "CO",
+        "value": "CO"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[6].tax_id",
+        "page": 1,
+        "quote": "00-7395983",
+        "value": "00-7395983"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[7].name",
+        "page": 1,
+        "quote": "Oxbow Reach Auto Sales Staffing LLC",
+        "value": "Oxbow Reach Auto Sales Staffing LLC"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[7].relation",
+        "page": 1,
+        "quote": "Subsidiary",
+        "value": "subsidiary"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[7].operations",
+        "page": 1,
+        "quote": "Leases equipment to the first named insured",
+        "value": "Leases equipment to the first named insured"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[7].state",
+        "page": 1,
+        "quote": "LA",
+        "value": "LA"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[7].tax_id",
+        "page": 1,
+        "quote": "00-2014051",
+        "value": "00-2014051"
+      }
+    ]
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "named-insureds-1",
+  "route": "foundry-gpt",
+  "task": "extract.named_insured_schedule",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 973,
+    "output_tokens": 5385,
+    "reasoning_tokens": 3904
+  }
+}

@@ -224,4 +224,5 @@ def intake_config(db: Session, user: User) -> IntakeConfig:
         ],
         model=llm.status(),
         model_name=get_settings().model_name,
+        model_route=llm.route(),
     )

@@ -62,9 +62,23 @@ class Settings(BaseSettings):
     local_storage_dir: str = str(ROOT / ".local" / "documents")
 
     # Language model (plan section 9). The key is the owner's own and is never committed.
+    # The route (`docs/lanes/bg-foundry-route.md`, D1 and D2): Anthropic's API, or Claude or
+    # a GPT model through Microsoft Foundry. Anthropic unless this names another; no route
+    # ever stands in for another. Any other word stops the API at start.
+    model_route: Literal["anthropic", "foundry-claude", "foundry-gpt"] = "anthropic"
     anthropic_api_key: str = ""
+    # The Foundry resource's key, for either Foundry route, and the address each route
+    # calls: https://<resource>.openai.azure.com/openai/v1 for foundry-gpt,
+    # https://<resource>.services.ai.azure.com/anthropic for foundry-claude.
+    foundry_api_key: str = ""
+    foundry_openai_base_url: str = ""
+    foundry_anthropic_base_url: str = ""
+    # What the route calls: an Anthropic model, or a Foundry deployment's name. On
+    # foundry-gpt it must be set outright: a deployment's name belongs to its resource.
     model_name: str = "claude-opus-5-5"
-    model_effort: Literal["low", "medium", "high", "xhigh", "max"] = "high"
+    # Passed as it is: a GPT deployment such as gpt-5-mini takes minimal, low, medium and
+    # high; Claude takes low to max. A value the route's model refuses is the API's error.
+    model_effort: Literal["minimal", "low", "medium", "high", "xhigh", "max"] = "high"
     # "live" calls the API. "replay" answers only from recorded responses, for tests and
     # CI. "record" calls the API and saves each response for later replay.
     model_mode: Literal["live", "replay", "record"] = "live"

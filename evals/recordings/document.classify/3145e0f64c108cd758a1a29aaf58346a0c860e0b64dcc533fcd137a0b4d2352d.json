@@ -1,0 +1,19 @@
+{
+  "data": {
+    "confidence": 0.99,
+    "reason": "This is a claims experience report listing claim numbers, occurrence dates, net paid amounts, outstanding reserves and total incurred values for the insured \u2014 i.e., a loss run.",
+    "type": "loss_run"
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "document-classify-2",
+  "route": "foundry-gpt",
+  "task": "document.classify",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 1342,
+    "output_tokens": 438,
+    "reasoning_tokens": 320
+  }
+}

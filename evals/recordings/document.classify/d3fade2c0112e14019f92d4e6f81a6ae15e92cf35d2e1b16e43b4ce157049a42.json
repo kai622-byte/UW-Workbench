@@ -1,0 +1,19 @@
+{
+  "data": {
+    "confidence": 0.98,
+    "reason": "Titled 'LOSS RUN' and lists carrier/insured, claim number, dates, loss description, Total Paid, O/S Reserve, and Total Incurred \u2014 a standard claims loss history report.",
+    "type": "loss_run"
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "document-classify-2",
+  "route": "foundry-gpt",
+  "task": "document.classify",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 429,
+    "output_tokens": 319,
+    "reasoning_tokens": 192
+  }
+}

@@ -12,6 +12,8 @@ The depth pass (plan Step 5) has the same shape: `m5-contract.md` for the depth 
 
 `bg-review-pack.md` is a background lane (plan section 11, "Background lanes"), not a stage's: the review pack IT reads the repository with, asked for by the owner on 23 November 2026. Its branch has no `m<digit>` prefix, so it gets no review link; it changes no product code, and its documents are written on the planning model and its CI half on the coding model.
 
+`bg-foundry-route.md` is a background lane (plan section 11, "Background lanes"), not a stage's: the second model route, Claude and a GPT model through Microsoft Foundry, asked for by the owner on 23 November 2026. It has no contract step; its work order declares its settings and its one dependency, and waits for the owner's approval before any code.
+
 A work order is changed only on `main`, by the owner or a contract step. A lane that finds its work order wrong or the contract missing something says so in its report and does not work around it.
 
 `m5k-hazards.md` is a small lane on the property stage's outside source: hazard grades from public sources, with the flood zone, elevation and seismic values beside them (depth contract section 16, approved by the owner in outline on 22 and 23 November 2026). No contract code: it adds no record, permission or migration. The owner answered the four points at the end of that section on 23 November 2026. The underwriter agents (depth contract section 17, approved the same day) get their work order, `m5l-agent.md`, with their contract's code, after its trial.

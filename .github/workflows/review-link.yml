@@ -3,7 +3,8 @@ name: Review link
 # Publishes the workbench as a gated link on Azure (plan section 11, Step 1). main has a
 # standing link, rebuilt on every push. A lane's branch (m2a-clearance, or
 # kai622-byte/m2a-clearance as Conductor names it) gets its own link, named by its lane
-# code (m2a), only when the owner asks for one: run this workflow by hand on the branch
+# code (m2a; a background lane's bg-foundry-route gives bgfoundry), only when the owner
+# asks for one: run this workflow by hand on the branch
 # (gh workflow run review-link.yml --ref <branch>). A lane is reviewed on the stack in its
 # Conductor workspace (the Run button); a build here takes about half an hour. Deleting
 # the branch removes its link, if it has one, with its database, document folder and any
@@ -34,6 +35,13 @@ env:
   # Which links get the model key, by name; main unless set. A lane's work order says
   # whether its link needs it. The key itself is read from Key Vault by deploy-review.sh.
   REVIEW_MODEL_KEY_LINKS: ${{ vars.REVIEW_MODEL_KEY_LINKS || 'main' }}
+  # Which of those reach the model through Microsoft Foundry, empty unless set, and with
+  # what (docs/lanes/bg-foundry-route.md D11). The Foundry key is read from Key Vault.
+  REVIEW_FOUNDRY_LINKS: ${{ vars.REVIEW_FOUNDRY_LINKS }}
+  REVIEW_FOUNDRY_ROUTE: ${{ vars.REVIEW_FOUNDRY_ROUTE }}
+  REVIEW_FOUNDRY_MODEL: ${{ vars.REVIEW_FOUNDRY_MODEL }}
+  FOUNDRY_OPENAI_BASE_URL: ${{ vars.FOUNDRY_OPENAI_BASE_URL }}
+  FOUNDRY_ANTHROPIC_BASE_URL: ${{ vars.FOUNDRY_ANTHROPIC_BASE_URL }}
   # The central submissions mailbox (infra/azure/setup-mailbox.sh); empty until set up.
   # Names only: the mailbox's secret is read from Key Vault by deploy-review.sh.
   INTAKE_MAILBOX: ${{ vars.INTAKE_MAILBOX }}
@@ -53,12 +61,16 @@ jobs:
         env:
           BRANCH: ${{ github.event_name == 'delete' && github.event.ref || github.ref_name }}
         run: |
-          # main -> main; m2a-clearance or kai622-byte/m2a-clearance -> m2a. Other
+          # main -> main; m2a-clearance or kai622-byte/m2a-clearance -> m2a; a background
+          # lane's bg-foundry-route or kai622-byte/bg-foundry-route -> bgfoundry (a word of
+          # at most 8 letters and digits, so every Azure name stays within its limit). Other
           # branches have no link.
           if [ "$BRANCH" = main ]; then
             link=main
           else
-            link=$(printf '%s' "$BRANCH" | sed -nE 's#^([^/]+/)?(m[0-9]+[a-z]?)(-.*)?$#\2#p')
+            link=$(printf '%s' "$BRANCH" | sed -nE \
+              -e 's#^([^/]+/)?(m[0-9]+[a-z]?)(-.*)?$#\2#p' \
+              -e 's#^([^/]+/)?bg-([a-z0-9]{1,8})(-.*)?$#bg\2#p')
           fi
           echo "Branch $BRANCH: link '${link:-none}'."
           echo "link=$link" >>"$GITHUB_OUTPUT"

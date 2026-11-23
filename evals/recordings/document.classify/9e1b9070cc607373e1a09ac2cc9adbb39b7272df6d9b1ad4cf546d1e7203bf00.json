@@ -1,0 +1,19 @@
+{
+  "data": {
+    "confidence": 0.99,
+    "reason": "Document is titled 'LOSS RUN' and contains a table of claim numbers, dates, coverage, loss descriptions, amounts paid, reserves and total incurred \u2014 a carrier report of past claims.",
+    "type": "loss_run"
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "document-classify-2",
+  "route": "foundry-gpt",
+  "task": "document.classify",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 437,
+    "output_tokens": 358,
+    "reasoning_tokens": 256
+  }
+}

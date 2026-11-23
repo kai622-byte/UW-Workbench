@@ -1,0 +1,19 @@
+{
+  "data": {
+    "confidence": 0.95,
+    "reason": "The document is an insurance application containing named insured details, description of operations, coverage requested, policy periods, premises schedule and exposures, which matches an application for commercial insurance.",
+    "type": "application"
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "document-classify-2",
+  "route": "foundry-gpt",
+  "task": "document.classify",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 965,
+    "output_tokens": 312,
+    "reasoning_tokens": 192
+  }
+}

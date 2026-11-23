@@ -24,9 +24,11 @@ The classes in `api/app/llm.py` that answer a model call, read from the module.
 
 | Class | What it does |
 |---|---|
-| `api/app/llm.py` (`AnthropicModelClient`) | Calls Claude through Anthropic's API with the key in `ANTHROPIC_API_KEY`. The only class that reaches a model, and the only place a model SDK is imported. |
-| `api/app/llm.py` (`NoModelClient`) | Stands in when no key is configured: every call raises `ModelUnavailable`, and the work that needed a model waits for a person. It never invents an answer. |
-| `api/app/llm.py` (`RecordedModelClient`) | Answers from saved responses (`MODEL_MODE=replay`: tests and CI, no key, no call). With `MODEL_MODE=record` it also calls the live client and saves each new answer. |
+| `api/app/llm.py` (`AnthropicModelClient`) | Calls Claude through Anthropic's API with the key in `ANTHROPIC_API_KEY`: the route `anthropic`, the default (`MODEL_ROUTE`). It and the two Foundry clients below are the only classes that reach a model, and `api/app/llm.py` is the only place a model SDK is imported. |
+| `api/app/llm.py` (`FoundryClaudeClient`) | Calls Claude through Microsoft Foundry (`MODEL_ROUTE=foundry-claude`) with the key in `FOUNDRY_API_KEY`, at the resource's address in `FOUNDRY_ANTHROPIC_BASE_URL`, the deployment named in `MODEL_NAME`. The same request as the Anthropic route without the server-side fallback, which Foundry does not offer (`api/app/llm.py`, `claude_request`). Built and tested against a stand-in; first run live at work (`docs/lanes/bg-foundry-route.md`, "First run at work"). |
+| `api/app/llm.py` (`FoundryGptClient`) | Calls a GPT deployment through Microsoft Foundry's OpenAI v1 address (`MODEL_ROUTE=foundry-gpt`, `FOUNDRY_OPENAI_BASE_URL`, the deployment named in `MODEL_NAME`) with the Responses API and the key in `FOUNDRY_API_KEY`. The schema is sent in strict mode and a schema or PDF the route cannot take is refused before anything is sent (`api/app/llm.py`, `schema_misfits`); each request asks the service not to keep the response (`store: false`). |
+| `api/app/llm.py` (`NoModelClient`) | Stands in when the chosen route lacks a setting (its key, its address, its deployment): every call raises `ModelUnavailable` naming the setting, and the work that needed a model waits for a person. It never invents an answer, and no route stands in for another. |
+| `api/app/llm.py` (`RecordedModelClient`) | Answers from saved responses (`MODEL_MODE=replay`: tests and CI, no key, no call). With `MODEL_MODE=record` it also calls the live client and saves each new answer, and each answer that could not be used (refused, cut off). A recording belongs to the route and effort it was made on and is never replayed on another. |
 
 ## The routes
 
@@ -35,7 +37,8 @@ Where a model call can go.
 | Route | Status | Client | Note |
 |---|---|---|---|
 | Anthropic API | Built | `AnthropicModelClient` | The only route today. The key is the owner's own: in `.env` on a laptop, and for a review link read from Key Vault at deploy time by `infra/azure/deploy-review.sh` (`anthropic-api-key`), only for the links named in `REVIEW_MODEL_KEY_LINKS`. A test twin never gets it. |
-| Microsoft Foundry (Claude or a GPT model) | In progress, lane `bg-foundry-route` | None yet | Not built. Plan section 9 names it as the second route, chosen by configuration, and it is the route the company is expected to approve (plan section 13). This row is replaced when the lane merges: the test fails on the new client class until it is. |
+| Microsoft Foundry, Claude | Built | `FoundryClaudeClient` | Chosen by `MODEL_ROUTE=foundry-claude`, off by default; never a fallback for another route. Not yet run live: the owner's resource has no Claude deployment, so its first live run is at work (`docs/lanes/bg-foundry-route.md`, "First run at work"). The key is read from Key Vault (`foundry-api-key`), never written to a file. It is the route the company is expected to approve (plan section 13). |
+| Microsoft Foundry, a GPT model | Built | `FoundryGptClient` | Chosen by `MODEL_ROUTE=foundry-gpt` with the deployment in `MODEL_NAME` (gpt-5-mini on the owner's resource), off by default; never a fallback for another route. Measured on synthetic documents on 23 November 2026; its recordings replay with the route set (`make eval`, a report of its own). A review link gets it only when named in `REVIEW_FOUNDRY_LINKS` (`infra/azure/deploy-review.sh`), with the Foundry key from Key Vault and no Anthropic key. |
 
 ## The tasks
 
@@ -59,7 +62,7 @@ Where a model call can go.
 | `guide.reply`, playbook | `playbook-reply-2` | `api/app/guide/prompts.py` (`playbook_reply_system`) | `api/app/guide/chat.py` (`reply`) |
 | `playbook.draft` | `playbook-draft-1` | `api/app/guide/prompts.py` (`playbook_draft_system`) | `api/app/guide/drafting.py` (`request`) |
 | `playbook.spot` | `playbook-spot-1` | `api/app/guide/prompts.py` (`spot_system`) | `api/app/guide/spotting.py` (`read`) |
-| `triage.assistant` | `triage-assistant-1` | `api/app/triage/assistant.py` (`system`) | `api/app/triage/assistant.py` (`reply`) |
+| `triage.assistant` | `triage-assistant-2` | `api/app/triage/assistant.py` (`system`) | `api/app/triage/assistant.py` (`reply`) |
 | `submission-summary` | `summary-3` | `api/app/risk/prompts.py` (`SYSTEM`) | `api/app/risk/summary.py` (`write`) |
 | `draft.follow_up` | `follow-up-1` | `api/app/risk/drafts.py` (`SYSTEM`) | `api/app/risk/drafts.py` (`_model_wording`) |
 | `suggestion.restate` | `suggestion-restate-1` | `api/app/suggestions/prompts.py` (`SYSTEM`) | `api/app/suggestions/__init__.py` (`restate`) |
@@ -228,7 +231,7 @@ Reads a submission's documents for what the approved playbook says to look for, 
 
 The triage design assistant: in a chat on a draft of the appetite rules, proposes rules and score settings from a plain instruction, then replays the draft over the closed history.
 
-- **Prompt:** `api/app/triage/assistant.py` (`system`), version `triage-assistant-1`, read from `api/app/triage/assistant.py` (`PROMPT_VERSION`).
+- **Prompt:** `api/app/triage/assistant.py` (`system`), version `triage-assistant-2`, read from `api/app/triage/assistant.py` (`PROMPT_VERSION`).
 - **Called from:** `api/app/triage/assistant.py` (`reply`).
 - **What is sent:** The score settings, the draft's rules and the appetite guide's passages behind them, the counts of the last replay, the conversation, the person's message, and up to five files the person attached to it (a PDF whole, a text file's first 60,000 characters). No submission is sent by the code; a file a person attaches may hold anything.
 - **What checks the answer:** Proposed rules are stored undecided, as the chat's are. Proposed score settings become a draft version, which applies only after it is submitted and approved by a second person; settings the format refuses are reported and not kept (`api/app/triage/assistant.py`, `settings_problem`). The replay that follows is code, not the model.
@@ -271,6 +274,6 @@ Restates a person's suggestion about the workbench in the workbench's own words 
 ## What this page cannot say
 
 - **What the provider does with what it is sent** (how long it keeps a request, who may read it, where it is processed) is a matter of the provider's terms and the company's agreement with it, not of this code. It is to be settled at work, with the approval to use a model on insured and claimant data (plan section 14, open question 6).
-- **The model that answered may not be the model configured.** The request allows the provider to answer with another model when the first declines (`api/app/llm.py`, `fallbacks`). The reply carries the name of the model that answered, and the tasks that record a model record that name; the built-in reader records the configured name instead (see its rows).
-- **Recording mode writes answers to disk.** With `MODEL_MODE=record` every answer is saved under `evals/recordings`, keyed by task, prompt version, model and the whole request (`api/app/llm.py`, `request_key`). The recordings in the repository are of synthetic documents. The mode is for synthetic data only: switched on at work it would write insured data into a folder meant for the repository.
+- **The model that answered may not be the model configured.** On the Anthropic route the request allows the provider to answer with another model when the first declines (`api/app/llm.py`, `claude_request`); the Foundry routes do not. The reply carries the name of the model that answered, and the tasks that record a model record that name; the built-in reader records the configured name instead (see its rows).
+- **Recording mode writes answers to disk.** With `MODEL_MODE=record` every answer is saved under `evals/recordings`, keyed by task, prompt version, model, route, effort and the whole request (`api/app/llm.py`, `request_key`). The recordings in the repository are of synthetic documents. The mode is for synthetic data only: switched on at work it would write insured data into a folder meant for the repository.
 - **Accuracy.** This page says what checks an answer, not how often the answer is right. Accuracy per field is measured by `make eval` from recorded responses and published in each CI run's summary; it is measured on synthetic documents only (plan section 13).

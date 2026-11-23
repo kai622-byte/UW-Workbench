@@ -403,7 +403,8 @@ def to_markdown(drafted: DraftingScore, spotted: SpottingScore) -> str:
         "## Drafting the playbook",
         "",
         f"The owner's invented playbook drafted passage by passage (prompt "
-        f"`{prompts.PLAYBOOK_DRAFT_VERSION}`, model `{settings.model_name}`, mode "
+        f"`{prompts.PLAYBOOK_DRAFT_VERSION}`, route `{settings.model_route}`, model "
+        f"`{settings.model_name}`, effort `{settings.model_effort}`, mode "
         f"`{settings.model_mode}`), against its answer key: each passage drafted as the right "
         "kind, and each rule testing the same record, line and conditions to the same outcome.",
         "",

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
@@ -19,6 +20,7 @@ from uw_evals.dataset import TestSet, stored
 from uw_evals.scoring import DocumentScore, FieldScore, not_measured, score_document
 
 _HASH = re.compile(r" \([0-9a-f]{12}\)")
+FAILED = "The provider failed: "
 
 KIND_LABELS = {
     "application": "Application",
@@ -37,7 +39,10 @@ class StepScore:
     total: int = 0
     correct: int = 0
     not_measured: int = 0
+    # Asked, but the model gave no usable answer (refused, cut off): counted as not correct.
+    failed: int = 0
     reason: str | None = None
+    failed_reasons: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -66,7 +71,7 @@ def run_provider(test_set: TestSet, name: str) -> list[DocumentScore]:
             score = score_document(
                 document, ExtractionResult(provider=name, version="failed", values=[])
             )
-            score.reason = f"The provider failed: {type(exc).__name__}: {exc}"
+            score.reason = f"{FAILED}{type(exc).__name__}: {exc}"
             score.provider_version = None
             scores.append(score)
             continue
@@ -84,6 +89,10 @@ def run_steps(test_set: TestSet) -> list[StepScore]:
         except llm.ModelUnavailable as exc:
             classify.not_measured += 1
             classify.reason = str(exc)
+            continue
+        except llm.ModelError as exc:
+            classify.failed += 1
+            classify.failed_reasons.append(str(exc))
             continue
         confident = answer["confidence"] >= reading.CLASSIFY_MIN_CONFIDENCE
         classify.correct += int(confident and answer["type"] == document.kind)
@@ -111,6 +120,10 @@ def run_steps(test_set: TestSet) -> list[StepScore]:
             emails.not_measured += 1
             emails.reason = str(exc)
             continue
+        except llm.ModelError as exc:
+            emails.failed += 1
+            emails.failed_reasons.append(str(exc))
+            continue
         expected = EmailKind(email.expected)
         if expected == EmailKind.FOLLOW_UP:
             # With no open submissions listed, a follow-up cannot be told from a new one.
@@ -131,7 +144,9 @@ def build(test_set: TestSet, providers: list[str], *, steps: bool = True) -> Rep
             "as_of": test_set.dataset.as_of.isoformat(),
             "submissions": len(test_set.dataset.submissions),
             "documents": len(test_set.documents),
+            "model_route": settings.model_route,
             "model": settings.model_name,
+            "model_effort": settings.model_effort,
             "model_mode": settings.model_mode,
             "model_status": llm.status(),
         }
@@ -144,6 +159,15 @@ def build(test_set: TestSet, providers: list[str], *, steps: bool = True) -> Rep
 
 
 # -- output ------------------------------------------------------------------------
+
+
+def _counted(reasons: Sequence[str | None]) -> str:
+    """How many, then each distinct reason with its count."""
+    counts: dict[str, int] = {}
+    for reason in reasons:
+        text = _HASH.sub("", (reason or "").removeprefix(FAILED))
+        counts[text] = counts.get(text, 0) + 1
+    return f"{len(reasons)}. " + "; ".join(f"{text} ({n})" for text, n in counts.items())
 
 
 def _percent(score: FieldScore) -> str:
@@ -168,7 +192,10 @@ def _field_order(kind: str) -> list[str]:
 def to_markdown(report: Report) -> str:
     meta = report.meta
     out = [
-        "# Extraction accuracy report",
+        # One route per report (docs/lanes/bg-foundry-route.md D10): never a mixed figure.
+        f"# Extraction accuracy report: route `{meta.get('model_route', 'unknown')}`, model "
+        f"`{meta['model']}`, effort `{meta.get('model_effort', 'unknown')}`, "
+        f"mode `{meta['model_mode']}`",
         "",
         f"Test set: {meta['documents']} synthetic documents from {meta['submissions']} "
         f"submissions (generator {meta['generator_version']}, seed {meta['seed']}, "
@@ -217,10 +244,35 @@ def to_markdown(report: Report) -> str:
             "## Not measured",
             "",
             "A document is not measured when the provider could not run on it. In replay "
-            "mode that means no recorded model response exists for it yet: run "
-            "`make eval-record` with `ANTHROPIC_API_KEY` set to record them.",
+            "mode that means no recorded model response exists for it yet on this route: "
+            "run `make eval-record` with the route's key set to record them.",
             "",
             *unmeasured,
+        ]
+
+    # What the model was asked but gave no usable answer to (refused, cut off, failed):
+    # counted against accuracy, and listed here per task with its reasons.
+    failures: list[str] = []
+    for name, scores in report.providers.items():
+        for kind, label in KIND_LABELS.items():
+            failed = [
+                s.reason
+                for s in scores
+                if s.kind == kind and s.measured and (s.reason or "").startswith(FAILED)
+            ]
+            if failed:
+                failures.append(f"- {name}, {label.lower()}: {_counted(failed)}")
+    for step in report.steps:
+        if step.failed_reasons:
+            failures.append(f"- {step.name}: {_counted(step.failed_reasons)}")
+    if failures:
+        out += [
+            "",
+            "## No usable answer",
+            "",
+            "Asked, but the model's answer could not be used: counted as not correct.",
+            "",
+            *failures,
         ]
 
     if report.steps:

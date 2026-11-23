@@ -1,0 +1,19 @@
+{
+  "data": {
+    "confidence": 0.99,
+    "reason": "Contains a table of claim numbers, loss/report dates, line of business and paid/reserve/incurred amounts\u2014consistent with an insurer loss run report.",
+    "type": "loss_run"
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "document-classify-2",
+  "route": "foundry-gpt",
+  "task": "document.classify",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 773,
+    "output_tokens": 370,
+    "reasoning_tokens": 256
+  }
+}

@@ -1,0 +1,85 @@
+{
+  "data": {
+    "cells": [
+      {
+        "cell": "B2",
+        "field": "loss_run.carrier",
+        "sheet": "Loss Detail"
+      },
+      {
+        "cell": "B3",
+        "field": "loss_run.insured_name",
+        "sheet": "Loss Detail"
+      },
+      {
+        "cell": "B4",
+        "field": "loss_run.valuation_date",
+        "sheet": "Loss Detail"
+      }
+    ],
+    "tables": [
+      {
+        "columns": [
+          {
+            "column": "A",
+            "field": "claim_number"
+          },
+          {
+            "column": "B",
+            "field": "policy_period_start"
+          },
+          {
+            "column": "C",
+            "field": "policy_period_end"
+          },
+          {
+            "column": "D",
+            "field": "line"
+          },
+          {
+            "column": "E",
+            "field": "date_of_loss"
+          },
+          {
+            "column": "F",
+            "field": "date_reported"
+          },
+          {
+            "column": "G",
+            "field": "status"
+          },
+          {
+            "column": "H",
+            "field": "description"
+          },
+          {
+            "column": "I",
+            "field": "paid"
+          },
+          {
+            "column": "J",
+            "field": "reserved"
+          },
+          {
+            "column": "K",
+            "field": "total_incurred"
+          }
+        ],
+        "header_row": 6,
+        "sheet": "Loss Detail"
+      }
+    ]
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "sheet-map-3",
+  "route": "foundry-gpt",
+  "task": "spreadsheet.map",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 788,
+    "output_tokens": 1773,
+    "reasoning_tokens": 1408
+  }
+}

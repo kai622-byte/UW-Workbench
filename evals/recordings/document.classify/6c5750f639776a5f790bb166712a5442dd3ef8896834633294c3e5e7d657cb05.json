@@ -1,0 +1,19 @@
+{
+  "data": {
+    "confidence": 0.99,
+    "reason": "The sheet is titled 'SCHEDULE OF NAMED INSUREDS' and lists the first named insured plus subsidiaries, trading names and related entities with relationships, FEINs, states and operations, which matches a named insured schedule.",
+    "type": "named_insured_schedule"
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "document-classify-2",
+  "route": "foundry-gpt",
+  "task": "document.classify",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 603,
+    "output_tokens": 358,
+    "reasoning_tokens": 256
+  }
+}

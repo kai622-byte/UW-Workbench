@@ -1,0 +1,557 @@
+{
+  "data": {
+    "values": [
+      {
+        "confidence": 0.98,
+        "field": "insured.legal_name",
+        "page": 1,
+        "quote": "Ashgrove Investments Group LLC",
+        "value": "Ashgrove Investments Group LLC"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.tax_id",
+        "page": 1,
+        "quote": "00-4763259",
+        "value": "00-4763259"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.street",
+        "page": 1,
+        "quote": "3657 Granary Blvd",
+        "value": "3657 Granary Blvd"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.city",
+        "page": 1,
+        "quote": "Tulsa",
+        "value": "Tulsa"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.state",
+        "page": 1,
+        "quote": "OK",
+        "value": "OK"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.postal_code",
+        "page": 1,
+        "quote": "74103",
+        "value": "74103"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.industry_description",
+        "page": 1,
+        "quote": "Investment banking and securities intermediation",
+        "value": "Investment banking and securities intermediation"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.industry_code",
+        "page": 1,
+        "quote": "523150",
+        "value": "523150"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.sic_code",
+        "page": 1,
+        "quote": "7787",
+        "value": "7787"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.year_established",
+        "page": 1,
+        "quote": "1971",
+        "value": "1971"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.annual_revenue",
+        "page": 1,
+        "quote": "2,026,000.00",
+        "value": "2026000.00"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.annual_payroll",
+        "page": 1,
+        "quote": "1,094,000.00",
+        "value": "1094000.00"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.employees",
+        "page": 1,
+        "quote": "19",
+        "value": "19"
+      },
+      {
+        "confidence": 0.95,
+        "field": "submission.lines",
+        "page": 1,
+        "quote": "General Liability, Excess Liability",
+        "value": "general_liability, excess"
+      },
+      {
+        "confidence": 0.98,
+        "field": "submission.effective_date",
+        "page": 1,
+        "quote": "01/12/2027",
+        "value": "2027-01-12"
+      },
+      {
+        "confidence": 0.98,
+        "field": "submission.expiration_date",
+        "page": 1,
+        "quote": "01/12/2028",
+        "value": "2028-01-12"
+      },
+      {
+        "confidence": 0.98,
+        "field": "submission.prior_carrier",
+        "page": 1,
+        "quote": "Windlass Specialty",
+        "value": "Windlass Specialty"
+      },
+      {
+        "confidence": 0.98,
+        "field": "coverage.general_liability.each_occurrence",
+        "page": 1,
+        "quote": "1,000,000.00",
+        "value": "1000000.00"
+      },
+      {
+        "confidence": 0.98,
+        "field": "coverage.general_liability.general_aggregate",
+        "page": 1,
+        "quote": "2,000,000.00",
+        "value": "2000000.00"
+      },
+      {
+        "confidence": 0.98,
+        "field": "coverage.general_liability.products_aggregate",
+        "page": 1,
+        "quote": "2,000,000.00",
+        "value": "2000000.00"
+      },
+      {
+        "confidence": 0.98,
+        "field": "coverage.general_liability.deductible",
+        "page": 1,
+        "quote": "1,000.00",
+        "value": "1000.00"
+      },
+      {
+        "confidence": 0.98,
+        "field": "coverage.general_liability.governing_state",
+        "page": 1,
+        "quote": "OK",
+        "value": "OK"
+      },
+      {
+        "confidence": 0.98,
+        "field": "coverage.excess.governing_state",
+        "page": 1,
+        "quote": "OK",
+        "value": "OK"
+      },
+      {
+        "confidence": 0.98,
+        "field": "coverage.excess.limit",
+        "page": 1,
+        "quote": "1,000,000.00",
+        "value": "1000000.00"
+      },
+      {
+        "confidence": 0.98,
+        "field": "coverage.excess.attachment_point",
+        "page": 1,
+        "quote": "1,000,000.00",
+        "value": "1000000.00"
+      },
+      {
+        "confidence": 0.98,
+        "field": "broker.office",
+        "page": 1,
+        "quote": "Pensacola",
+        "value": "Pensacola"
+      },
+      {
+        "confidence": 0.98,
+        "field": "locations[0].number",
+        "page": 1,
+        "quote": "1",
+        "value": "1"
+      },
+      {
+        "confidence": 0.98,
+        "field": "locations[0].street",
+        "page": 1,
+        "quote": "3657 Granary Blvd",
+        "value": "3657 Granary Blvd"
+      },
+      {
+        "confidence": 0.98,
+        "field": "locations[0].city",
+        "page": 1,
+        "quote": "Tulsa",
+        "value": "Tulsa"
+      },
+      {
+        "confidence": 0.98,
+        "field": "locations[0].state",
+        "page": 1,
+        "quote": "OK",
+        "value": "OK"
+      },
+      {
+        "confidence": 0.98,
+        "field": "locations[0].postal_code",
+        "page": 1,
+        "quote": "74103",
+        "value": "74103"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposures[0].line",
+        "page": 2,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposures[0].class_code",
+        "page": 2,
+        "quote": "GL-7120",
+        "value": "GL-7120"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposures[0].class_description",
+        "page": 2,
+        "quote": "Securities brokers' offices",
+        "value": "Securities brokers' offices"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposures[0].measure",
+        "page": 2,
+        "quote": "Area (sq ft)",
+        "value": "area"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposures[0].amount",
+        "page": 2,
+        "quote": "6,300",
+        "value": "6300"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[0].line",
+        "page": 2,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[0].measure",
+        "page": 2,
+        "quote": "Area (sq ft)",
+        "value": "area"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[0].period_start",
+        "page": 2,
+        "quote": "01/12/2022",
+        "value": "2022-01-12"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[0].period_end",
+        "page": 2,
+        "quote": "01/12/2023",
+        "value": "2023-01-12"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[0].amount",
+        "page": 2,
+        "quote": "6,300",
+        "value": "6300"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[0].kind",
+        "page": 2,
+        "quote": "Not stated",
+        "value": "not_stated"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[1].line",
+        "page": 2,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[1].measure",
+        "page": 2,
+        "quote": "Area (sq ft)",
+        "value": "area"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[1].period_start",
+        "page": 2,
+        "quote": "01/12/2023",
+        "value": "2023-01-12"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[1].period_end",
+        "page": 2,
+        "quote": "01/12/2024",
+        "value": "2024-01-12"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[1].amount",
+        "page": 2,
+        "quote": "6,300",
+        "value": "6300"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[1].kind",
+        "page": 2,
+        "quote": "Not stated",
+        "value": "not_stated"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[2].line",
+        "page": 2,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[2].measure",
+        "page": 2,
+        "quote": "Area (sq ft)",
+        "value": "area"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[2].period_start",
+        "page": 2,
+        "quote": "01/12/2024",
+        "value": "2024-01-12"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[2].period_end",
+        "page": 2,
+        "quote": "01/12/2025",
+        "value": "2025-01-12"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[2].amount",
+        "page": 2,
+        "quote": "6,300",
+        "value": "6300"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[2].kind",
+        "page": 2,
+        "quote": "Estimated",
+        "value": "estimated"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[3].line",
+        "page": 2,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[3].measure",
+        "page": 2,
+        "quote": "Area (sq ft)",
+        "value": "area"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[3].period_start",
+        "page": 2,
+        "quote": "01/12/2025",
+        "value": "2025-01-12"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[3].period_end",
+        "page": 2,
+        "quote": "01/12/2026",
+        "value": "2026-01-12"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[3].amount",
+        "page": 2,
+        "quote": "6,300",
+        "value": "6300"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[3].kind",
+        "page": 2,
+        "quote": "Not stated",
+        "value": "not_stated"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[4].line",
+        "page": 2,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[4].measure",
+        "page": 2,
+        "quote": "Area (sq ft)",
+        "value": "area"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[4].period_start",
+        "page": 2,
+        "quote": "01/12/2026",
+        "value": "2026-01-12"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[4].period_end",
+        "page": 2,
+        "quote": "01/12/2027",
+        "value": "2027-01-12"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[4].amount",
+        "page": 2,
+        "quote": "6,300",
+        "value": "6300"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[4].kind",
+        "page": 2,
+        "quote": "Estimated",
+        "value": "estimated"
+      },
+      {
+        "confidence": 0.98,
+        "field": "underlying[0].line",
+        "page": 2,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.98,
+        "field": "underlying[0].carrier",
+        "page": 2,
+        "quote": "Windlass Specialty",
+        "value": "Windlass Specialty"
+      },
+      {
+        "confidence": 0.98,
+        "field": "underlying[0].period_start",
+        "page": 2,
+        "quote": "01/12/2027",
+        "value": "2027-01-12"
+      },
+      {
+        "confidence": 0.98,
+        "field": "underlying[0].period_end",
+        "page": 2,
+        "quote": "01/12/2028",
+        "value": "2028-01-12"
+      },
+      {
+        "confidence": 0.98,
+        "field": "underlying[0].limit_each",
+        "page": 2,
+        "quote": "1,000,000.00",
+        "value": "1000000.00"
+      },
+      {
+        "confidence": 0.98,
+        "field": "underlying[0].limit_aggregate",
+        "page": 2,
+        "quote": "2,000,000.00",
+        "value": "2000000.00"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[0].name",
+        "page": 1,
+        "quote": "Ashgrove Investments Group LLC",
+        "value": "Ashgrove Investments Group LLC"
+      },
+      {
+        "confidence": 0.95,
+        "field": "named_insureds[0].relation",
+        "page": 1,
+        "quote": "First named insured",
+        "value": "first_named"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[0].operations",
+        "page": 1,
+        "quote": "Investment banking and securities intermediation",
+        "value": "Investment banking and securities intermediation"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[0].state",
+        "page": 1,
+        "quote": "OK",
+        "value": "OK"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[0].tax_id",
+        "page": 1,
+        "quote": "00-4763259",
+        "value": "00-4763259"
+      }
+    ]
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "application-3",
+  "route": "foundry-gpt",
+  "task": "extract.application",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 1664,
+    "input_tokens": 898,
+    "output_tokens": 11154,
+    "reasoning_tokens": 8576
+  }
+}

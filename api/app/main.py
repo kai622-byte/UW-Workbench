@@ -126,6 +126,7 @@ def create_app() -> FastAPI:
             database=database,
             storage=storage.status(),
             model=llm.status(),
+            model_route=llm.route(),
         )
 
     api.include_router(auth.router)

@@ -69,6 +69,7 @@ beforeEach(() => {
     ],
     model: "configured",
     model_name: "claude-opus-5-5",
+    model_route: "anthropic",
     mailbox: null,
   };
   permissions = me.permissions;
@@ -149,6 +150,12 @@ describe("IntakePage", () => {
     // Which provider reads each kind of document is stated, slot by slot.
     expect(screen.getByText("Submission documents read by")).toBeInTheDocument();
     expect(screen.getByText("the in-house reader")).toBeInTheDocument();
+  });
+
+  it("names the model and the route it is reached by", async () => {
+    config = { ...config, model_name: "gpt-5-mini", model_route: "foundry-gpt" };
+    renderIntake();
+    expect(await screen.findByText("Model gpt-5-mini, route foundry-gpt")).toBeInTheDocument();
   });
 
   it("says plainly when no language model is configured", async () => {

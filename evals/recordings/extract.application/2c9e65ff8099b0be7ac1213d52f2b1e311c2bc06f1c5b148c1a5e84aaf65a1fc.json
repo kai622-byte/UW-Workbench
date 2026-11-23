@@ -1,0 +1,788 @@
+{
+  "data": {
+    "values": [
+      {
+        "confidence": 0.99,
+        "field": "insured.legal_name",
+        "page": 1,
+        "quote": "Emberton Climate Services LLC",
+        "value": "Emberton Climate Services LLC"
+      },
+      {
+        "confidence": 0.99,
+        "field": "insured.dba",
+        "page": 1,
+        "quote": "Emberton's",
+        "value": "Emberton's"
+      },
+      {
+        "confidence": 0.99,
+        "field": "insured.tax_id",
+        "page": 1,
+        "quote": "00-1661795",
+        "value": "00-1661795"
+      },
+      {
+        "confidence": 0.99,
+        "field": "insured.street",
+        "page": 1,
+        "quote": "6981 Juniper St",
+        "value": "6981 Juniper St"
+      },
+      {
+        "confidence": 0.99,
+        "field": "insured.city",
+        "page": 1,
+        "quote": "Fort Collins",
+        "value": "Fort Collins"
+      },
+      {
+        "confidence": 0.99,
+        "field": "insured.state",
+        "page": 1,
+        "quote": "CO",
+        "value": "CO"
+      },
+      {
+        "confidence": 0.99,
+        "field": "insured.postal_code",
+        "page": 1,
+        "quote": "80524",
+        "value": "80524"
+      },
+      {
+        "confidence": 0.99,
+        "field": "insured.industry_description",
+        "page": 1,
+        "quote": "Plumbing, heating and air-conditioning contractors",
+        "value": "Plumbing, heating and air-conditioning contractors"
+      },
+      {
+        "confidence": 0.99,
+        "field": "insured.industry_code",
+        "page": 1,
+        "quote": "238220",
+        "value": "238220"
+      },
+      {
+        "confidence": 0.99,
+        "field": "insured.sic_code",
+        "page": 1,
+        "quote": "7834",
+        "value": "7834"
+      },
+      {
+        "confidence": 0.99,
+        "field": "insured.year_established",
+        "page": 1,
+        "quote": "2011",
+        "value": "2011"
+      },
+      {
+        "confidence": 0.99,
+        "field": "insured.annual_revenue",
+        "page": 1,
+        "quote": "9,060,000.00",
+        "value": "9060000.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "insured.annual_payroll",
+        "page": 1,
+        "quote": "2,427,000.00",
+        "value": "2427000.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "insured.employees",
+        "page": 1,
+        "quote": "54",
+        "value": "54"
+      },
+      {
+        "confidence": 0.99,
+        "field": "submission.lines",
+        "page": 1,
+        "quote": "General Liability, Excess Liability, Property",
+        "value": "general_liability,excess,property"
+      },
+      {
+        "confidence": 0.99,
+        "field": "submission.effective_date",
+        "page": 1,
+        "quote": "01/01/2027",
+        "value": "2027-01-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "submission.expiration_date",
+        "page": 1,
+        "quote": "01/01/2028",
+        "value": "2028-01-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "submission.prior_carrier",
+        "page": 1,
+        "quote": "Thistledown Mutual",
+        "value": "Thistledown Mutual"
+      },
+      {
+        "confidence": 0.99,
+        "field": "coverage.property.governing_state",
+        "page": 1,
+        "quote": "CO",
+        "value": "CO"
+      },
+      {
+        "confidence": 0.99,
+        "field": "coverage.property.deductible",
+        "page": 1,
+        "quote": "5,000.00",
+        "value": "5000.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "coverage.property.valuation",
+        "page": 1,
+        "quote": "Replacement cost",
+        "value": "replacement_cost"
+      },
+      {
+        "confidence": 0.99,
+        "field": "coverage.general_liability.each_occurrence",
+        "page": 1,
+        "quote": "2,000,000.00",
+        "value": "2000000.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "coverage.general_liability.general_aggregate",
+        "page": 1,
+        "quote": "4,000,000.00",
+        "value": "4000000.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "coverage.general_liability.products_aggregate",
+        "page": 1,
+        "quote": "4,000,000.00",
+        "value": "4000000.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "coverage.general_liability.deductible",
+        "page": 1,
+        "quote": "1,000.00",
+        "value": "1000.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "coverage.general_liability.governing_state",
+        "page": 1,
+        "quote": "CO",
+        "value": "CO"
+      },
+      {
+        "confidence": 0.99,
+        "field": "coverage.excess.governing_state",
+        "page": 1,
+        "quote": "CO",
+        "value": "CO"
+      },
+      {
+        "confidence": 0.99,
+        "field": "coverage.excess.limit",
+        "page": 1,
+        "quote": "25,000,000.00",
+        "value": "25000000.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "coverage.excess.attachment_point",
+        "page": 1,
+        "quote": "7,000,000.00",
+        "value": "7000000.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "locations[0].number",
+        "page": 2,
+        "quote": "1",
+        "value": "1"
+      },
+      {
+        "confidence": 0.99,
+        "field": "locations[0].street",
+        "page": 2,
+        "quote": "6981 Juniper St",
+        "value": "6981 Juniper St"
+      },
+      {
+        "confidence": 0.99,
+        "field": "locations[0].city",
+        "page": 2,
+        "quote": "Fort Collins",
+        "value": "Fort Collins"
+      },
+      {
+        "confidence": 0.99,
+        "field": "locations[0].state",
+        "page": 2,
+        "quote": "CO",
+        "value": "CO"
+      },
+      {
+        "confidence": 0.99,
+        "field": "locations[0].postal_code",
+        "page": 2,
+        "quote": "80524",
+        "value": "80524"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposures[0].line",
+        "page": 2,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposures[0].class_code",
+        "page": 2,
+        "quote": "GL-5210",
+        "value": "GL-5210"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposures[0].class_description",
+        "page": 2,
+        "quote": "Heating and air conditioning installation",
+        "value": "Heating and air conditioning installation"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposures[0].measure",
+        "page": 2,
+        "quote": "Payroll",
+        "value": "payroll"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposures[0].amount",
+        "page": 2,
+        "quote": "2,427,000.00",
+        "value": "2427000.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposures[1].line",
+        "page": 2,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposures[1].measure",
+        "page": 2,
+        "quote": "Subcontracted cost",
+        "value": "subcontracted_cost"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposures[1].amount",
+        "page": 2,
+        "quote": "1,141,000.00",
+        "value": "1141000.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[0].line",
+        "page": 2,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[0].measure",
+        "page": 2,
+        "quote": "Payroll",
+        "value": "payroll"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[0].period_start",
+        "page": 2,
+        "quote": "01/01/2024",
+        "value": "2024-01-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[0].period_end",
+        "page": 2,
+        "quote": "01/01/2025",
+        "value": "2025-01-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[0].amount",
+        "page": 2,
+        "quote": "2,572,000.00",
+        "value": "2572000.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[0].kind",
+        "page": 2,
+        "quote": "Audited",
+        "value": "audited"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[1].line",
+        "page": 2,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[1].measure",
+        "page": 2,
+        "quote": "Payroll",
+        "value": "payroll"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[1].period_start",
+        "page": 2,
+        "quote": "01/01/2025",
+        "value": "2025-01-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[1].period_end",
+        "page": 2,
+        "quote": "01/01/2026",
+        "value": "2026-01-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[1].amount",
+        "page": 2,
+        "quote": "2,417,000.00",
+        "value": "2417000.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[1].kind",
+        "page": 2,
+        "quote": "Audited",
+        "value": "audited"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[2].line",
+        "page": 2,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[2].measure",
+        "page": 2,
+        "quote": "Payroll",
+        "value": "payroll"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[2].period_start",
+        "page": 2,
+        "quote": "01/01/2026",
+        "value": "2026-01-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[2].period_end",
+        "page": 2,
+        "quote": "01/01/2027",
+        "value": "2027-01-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[2].amount",
+        "page": 2,
+        "quote": "2,518,000.00",
+        "value": "2518000.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[2].kind",
+        "page": 2,
+        "quote": "Estimated",
+        "value": "estimated"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[3].line",
+        "page": 2,
+        "quote": "Property",
+        "value": "property"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[3].measure",
+        "page": 2,
+        "quote": "Insured value",
+        "value": "insured_value"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[3].period_start",
+        "page": 2,
+        "quote": "01/01/2022",
+        "value": "2022-01-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[3].period_end",
+        "page": 2,
+        "quote": "01/01/2023",
+        "value": "2023-01-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[3].amount",
+        "page": 2,
+        "quote": "9,640,000.00",
+        "value": "9640000.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[3].kind",
+        "page": 2,
+        "quote": "Not stated",
+        "value": "not_stated"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[4].line",
+        "page": 2,
+        "quote": "Property",
+        "value": "property"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[4].measure",
+        "page": 2,
+        "quote": "Insured value",
+        "value": "insured_value"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[4].period_start",
+        "page": 2,
+        "quote": "01/01/2023",
+        "value": "2023-01-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[4].period_end",
+        "page": 2,
+        "quote": "01/01/2024",
+        "value": "2024-01-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[4].amount",
+        "page": 2,
+        "quote": "9,837,000.00",
+        "value": "9837000.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[4].kind",
+        "page": 2,
+        "quote": "Audited",
+        "value": "audited"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[5].line",
+        "page": 2,
+        "quote": "Property",
+        "value": "property"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[5].measure",
+        "page": 2,
+        "quote": "Insured value",
+        "value": "insured_value"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[5].period_start",
+        "page": 2,
+        "quote": "01/01/2024",
+        "value": "2024-01-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[5].period_end",
+        "page": 2,
+        "quote": "01/01/2025",
+        "value": "2025-01-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[5].amount",
+        "page": 2,
+        "quote": "10,100,000.00",
+        "value": "10100000.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[5].kind",
+        "page": 2,
+        "quote": "Audited",
+        "value": "audited"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[6].line",
+        "page": 2,
+        "quote": "Property",
+        "value": "property"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[6].measure",
+        "page": 2,
+        "quote": "Insured value",
+        "value": "insured_value"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[6].period_start",
+        "page": 2,
+        "quote": "01/01/2025",
+        "value": "2025-01-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[6].period_end",
+        "page": 2,
+        "quote": "01/01/2026",
+        "value": "2026-01-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[6].amount",
+        "page": 2,
+        "quote": "10,473,000.00",
+        "value": "10473000.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[6].kind",
+        "page": 2,
+        "quote": "Not stated",
+        "value": "not_stated"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[7].line",
+        "page": 2,
+        "quote": "Property",
+        "value": "property"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[7].measure",
+        "page": 2,
+        "quote": "Insured value",
+        "value": "insured_value"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[7].period_start",
+        "page": 2,
+        "quote": "01/01/2026",
+        "value": "2026-01-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[7].period_end",
+        "page": 2,
+        "quote": "01/01/2027",
+        "value": "2027-01-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[7].amount",
+        "page": 2,
+        "quote": "10,821,000.00",
+        "value": "10821000.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "exposure_periods[7].kind",
+        "page": 2,
+        "quote": "Estimated",
+        "value": "estimated"
+      },
+      {
+        "confidence": 0.99,
+        "field": "underlying[0].line",
+        "page": 2,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.99,
+        "field": "underlying[0].carrier",
+        "page": 2,
+        "quote": "Thistledown Mutual",
+        "value": "Thistledown Mutual"
+      },
+      {
+        "confidence": 0.99,
+        "field": "underlying[0].period_start",
+        "page": 2,
+        "quote": "11/01/2026",
+        "value": "2026-11-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "underlying[0].period_end",
+        "page": 2,
+        "quote": "11/01/2027",
+        "value": "2027-11-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "underlying[0].limit_each",
+        "page": 2,
+        "quote": "2,000,000.00",
+        "value": "2000000.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "underlying[0].limit_aggregate",
+        "page": 2,
+        "quote": "4,000,000.00",
+        "value": "4000000.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "underlying[0].premium",
+        "page": 2,
+        "quote": "34,200.00",
+        "value": "34200.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "underlying[1].line",
+        "page": 2,
+        "quote": "Excess Liability",
+        "value": "excess"
+      },
+      {
+        "confidence": 0.99,
+        "field": "underlying[1].carrier",
+        "page": 2,
+        "quote": "Windlass Specialty",
+        "value": "Windlass Specialty"
+      },
+      {
+        "confidence": 0.99,
+        "field": "underlying[1].period_start",
+        "page": 2,
+        "quote": "11/01/2026",
+        "value": "2026-11-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "underlying[1].period_end",
+        "page": 2,
+        "quote": "11/01/2027",
+        "value": "2027-11-01"
+      },
+      {
+        "confidence": 0.99,
+        "field": "underlying[1].limit_each",
+        "page": 2,
+        "quote": "5,000,000.00",
+        "value": "5000000.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "underlying[1].limit_aggregate",
+        "page": 2,
+        "quote": "5,000,000.00",
+        "value": "5000000.00"
+      },
+      {
+        "confidence": 0.99,
+        "field": "underlying[1].description",
+        "page": 2,
+        "quote": "Lead excess layer of $5,000,000 over the policies above",
+        "value": "Lead excess layer of $5,000,000 over the policies above"
+      },
+      {
+        "confidence": 0.99,
+        "field": "named_insureds[0].name",
+        "page": 1,
+        "quote": "Emberton Climate Services LLC",
+        "value": "Emberton Climate Services LLC"
+      },
+      {
+        "confidence": 0.99,
+        "field": "named_insureds[0].relation",
+        "page": 1,
+        "quote": "First named insured",
+        "value": "first_named"
+      },
+      {
+        "confidence": 0.99,
+        "field": "named_insureds[0].operations",
+        "page": 1,
+        "quote": "Plumbing, heating and air-conditioning contractors",
+        "value": "Plumbing, heating and air-conditioning contractors"
+      },
+      {
+        "confidence": 0.99,
+        "field": "named_insureds[0].state",
+        "page": 1,
+        "quote": "CO",
+        "value": "CO"
+      },
+      {
+        "confidence": 0.99,
+        "field": "named_insureds[0].tax_id",
+        "page": 1,
+        "quote": "00-1661795",
+        "value": "00-1661795"
+      },
+      {
+        "confidence": 0.99,
+        "field": "broker.office",
+        "page": 1,
+        "quote": "Grand Rapids",
+        "value": "Grand Rapids"
+      }
+    ]
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "application-3",
+  "route": "foundry-gpt",
+  "task": "extract.application",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 1664,
+    "input_tokens": 1124,
+    "output_tokens": 12657,
+    "reasoning_tokens": 8832
+  }
+}

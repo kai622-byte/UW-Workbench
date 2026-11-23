@@ -1,0 +1,88 @@
+{
+  "data": {
+    "values": [
+      {
+        "confidence": 0.98,
+        "field": "insured.legal_name",
+        "page": 1,
+        "quote": "Redfern Hollow Equipment Rental LLC",
+        "value": "Redfern Hollow Equipment Rental LLC"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.tax_id",
+        "page": 1,
+        "quote": "00-4924731",
+        "value": "00-4924731"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.street",
+        "page": 1,
+        "quote": "1508 Quarry Rd",
+        "value": "1508 Quarry Rd"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.city",
+        "page": 1,
+        "quote": "Reno",
+        "value": "Reno"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.state",
+        "page": 1,
+        "quote": "NV",
+        "value": "NV"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.postal_code",
+        "page": 1,
+        "quote": "89501",
+        "value": "89501"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.industry_description",
+        "page": 1,
+        "quote": "General rental centers",
+        "value": "General rental centers"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.industry_code",
+        "page": 1,
+        "quote": "532310",
+        "value": "532310"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.sic_code",
+        "page": 1,
+        "quote": "6017",
+        "value": "6017"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.year_established",
+        "page": 1,
+        "quote": "1996",
+        "value": "]}]}\u0438\u0442\u0435\u043b\u044c\u0441\u0442\u0432\u043e }]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}"
+      }
+    ]
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "application-3",
+  "route": "foundry-gpt",
+  "task": "extract.application",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 1664,
+    "input_tokens": 820,
+    "output_tokens": 8123,
+    "reasoning_tokens": 7680
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "data": {
+    "confidence": 0.99,
+    "reason": "Tabular schedule of location(s) with address, occupancy, construction details and insured values (building, contents, business income, TIV), which matches a statement of values.",
+    "type": "statement_of_values"
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "document-classify-2",
+  "route": "foundry-gpt",
+  "task": "document.classify",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 430,
+    "output_tokens": 399,
+    "reasoning_tokens": 320
+  }
+}

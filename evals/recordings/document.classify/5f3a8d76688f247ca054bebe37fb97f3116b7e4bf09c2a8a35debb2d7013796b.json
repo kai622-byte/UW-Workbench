@@ -1,0 +1,19 @@
+{
+  "data": {
+    "confidence": 0.98,
+    "reason": "The file contains claim records with claim numbers, policy effective/expiration, dates of loss/report, status, descriptions, and paid/reserve/incurred amounts\u2014characteristic of a carrier loss run.",
+    "type": "loss_run"
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "document-classify-2",
+  "route": "foundry-gpt",
+  "task": "document.classify",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 607,
+    "output_tokens": 301,
+    "reasoning_tokens": 192
+  }
+}

@@ -45,6 +45,11 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       MODEL_NAME: ${MODEL_NAME:-claude-opus-5-5}
       MODEL_MODE: ${MODEL_MODE:-live}
+      # The route to the model: anthropic unless set (docs/lanes/bg-foundry-route.md).
+      MODEL_ROUTE: ${MODEL_ROUTE:-anthropic}
+      FOUNDRY_API_KEY: ${FOUNDRY_API_KEY:-}
+      FOUNDRY_OPENAI_BASE_URL: ${FOUNDRY_OPENAI_BASE_URL:-}
+      FOUNDRY_ANTHROPIC_BASE_URL: ${FOUNDRY_ANTHROPIC_BASE_URL:-}
       # Which function fills each extraction slot: builtin or in-house.
       EXTRACTION_PROVIDER_SUBMISSION_DOCUMENTS: ${EXTRACTION_PROVIDER_SUBMISSION_DOCUMENTS:-builtin}
       EXTRACTION_PROVIDER_LOSS_RUNS: ${EXTRACTION_PROVIDER_LOSS_RUNS:-builtin}

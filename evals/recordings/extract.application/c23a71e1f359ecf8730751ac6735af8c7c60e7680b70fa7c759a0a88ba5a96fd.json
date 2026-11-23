@@ -1,0 +1,620 @@
+{
+  "data": {
+    "values": [
+      {
+        "confidence": 0.98,
+        "field": "insured.legal_name",
+        "page": 1,
+        "quote": "Foxglove Machinery Corp.",
+        "value": "Foxglove Machinery Corp."
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.tax_id",
+        "page": 1,
+        "quote": "00-7187603",
+        "value": "00-7187603"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.street",
+        "page": 1,
+        "quote": "3897 Alder St",
+        "value": "3897 Alder St"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.city",
+        "page": 1,
+        "quote": "Fresno",
+        "value": "Fresno"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.state",
+        "page": 1,
+        "quote": "CA",
+        "value": "CA"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.postal_code",
+        "page": 1,
+        "quote": "93721",
+        "value": "93721"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.industry_description",
+        "page": 1,
+        "quote": "Construction and mining machinery wholesalers",
+        "value": "Construction and mining machinery wholesalers"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.industry_code",
+        "page": 1,
+        "quote": "423810",
+        "value": "423810"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.sic_code",
+        "page": 1,
+        "quote": "0723",
+        "value": "0723"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.year_established",
+        "page": 1,
+        "quote": "2010",
+        "value": "2010"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.annual_revenue",
+        "page": 1,
+        "quote": "4,295,000.00",
+        "value": "4295000.00"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.annual_payroll",
+        "page": 1,
+        "quote": "726,000.00",
+        "value": "726000.00"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.employees",
+        "page": 1,
+        "quote": "18",
+        "value": "18"
+      },
+      {
+        "confidence": 0.97,
+        "field": "submission.lines",
+        "page": 1,
+        "quote": "General Liability, Commercial Auto",
+        "value": "general_liability, commercial_auto"
+      },
+      {
+        "confidence": 0.98,
+        "field": "submission.effective_date",
+        "page": 1,
+        "quote": "02/01/2027",
+        "value": "2027-02-01"
+      },
+      {
+        "confidence": 0.98,
+        "field": "submission.expiration_date",
+        "page": 1,
+        "quote": "02/01/2028",
+        "value": "2028-02-01"
+      },
+      {
+        "confidence": 0.98,
+        "field": "submission.prior_carrier",
+        "page": 1,
+        "quote": "Greyfriars Indemnity",
+        "value": "Greyfriars Indemnity"
+      },
+      {
+        "confidence": 0.98,
+        "field": "coverage.general_liability.each_occurrence",
+        "page": 1,
+        "quote": "1,000,000.00",
+        "value": "1000000.00"
+      },
+      {
+        "confidence": 0.98,
+        "field": "coverage.general_liability.general_aggregate",
+        "page": 1,
+        "quote": "2,000,000.00",
+        "value": "2000000.00"
+      },
+      {
+        "confidence": 0.98,
+        "field": "coverage.general_liability.products_aggregate",
+        "page": 1,
+        "quote": "2,000,000.00",
+        "value": "2000000.00"
+      },
+      {
+        "confidence": 0.98,
+        "field": "coverage.general_liability.deductible",
+        "page": 1,
+        "quote": "0.00",
+        "value": "0.00"
+      },
+      {
+        "confidence": 0.98,
+        "field": "coverage.general_liability.governing_state",
+        "page": 1,
+        "quote": "NY",
+        "value": "NY"
+      },
+      {
+        "confidence": 0.95,
+        "field": "broker.office",
+        "page": 1,
+        "quote": "Toledo",
+        "value": "Toledo"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[0].name",
+        "page": 1,
+        "quote": "Foxglove Machinery Corp.",
+        "value": "Foxglove Machinery Corp."
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[0].relation",
+        "page": 1,
+        "quote": "First named insured",
+        "value": "first_named"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[0].operations",
+        "page": 1,
+        "quote": "Construction and mining machinery wholesalers",
+        "value": "Construction and mining machinery wholesalers"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[0].state",
+        "page": 1,
+        "quote": "CA",
+        "value": "CA"
+      },
+      {
+        "confidence": 0.98,
+        "field": "named_insureds[0].tax_id",
+        "page": 1,
+        "quote": "00-7187603",
+        "value": "00-7187603"
+      },
+      {
+        "confidence": 0.98,
+        "field": "locations[0].number",
+        "page": 1,
+        "quote": "1",
+        "value": "1"
+      },
+      {
+        "confidence": 0.98,
+        "field": "locations[0].street",
+        "page": 1,
+        "quote": "3897 Alder St",
+        "value": "3897 Alder St"
+      },
+      {
+        "confidence": 0.98,
+        "field": "locations[0].city",
+        "page": 1,
+        "quote": "Fresno",
+        "value": "Fresno"
+      },
+      {
+        "confidence": 0.98,
+        "field": "locations[0].state",
+        "page": 1,
+        "quote": "CA",
+        "value": "CA"
+      },
+      {
+        "confidence": 0.98,
+        "field": "locations[0].postal_code",
+        "page": 1,
+        "quote": "93721",
+        "value": "93721"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposures[0].line",
+        "page": 1,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposures[0].class_code",
+        "page": 1,
+        "quote": "GL-9310",
+        "value": "GL-9310"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposures[0].class_description",
+        "page": 1,
+        "quote": "Machinery and equipment dealers",
+        "value": "Machinery and equipment dealers"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[0].measure",
+        "page": 1,
+        "quote": "Gross sales",
+        "value": "sales"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposures[0].amount",
+        "page": 1,
+        "quote": "12,941,000.00",
+        "value": "12941000.00"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposures[1].line",
+        "page": 1,
+        "quote": "Commercial Auto",
+        "value": "commercial_auto"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[1].measure",
+        "page": 1,
+        "quote": "Drivers",
+        "value": "drivers"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposures[1].amount",
+        "page": 1,
+        "quote": "17",
+        "value": "17"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposures[2].line",
+        "page": 2,
+        "quote": "Commercial Auto",
+        "value": "commercial_auto"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[2].measure",
+        "page": 2,
+        "quote": "Cost of hire",
+        "value": "cost_of_hire"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposures[2].amount",
+        "page": 2,
+        "quote": "112,000.00",
+        "value": "112000.00"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[0].line",
+        "page": 2,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposure_periods[0].measure",
+        "page": 2,
+        "quote": "Gross sales",
+        "value": "sales"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[0].period_start",
+        "page": 2,
+        "quote": "02/01/2022",
+        "value": "2022-02-01"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[0].period_end",
+        "page": 2,
+        "quote": "02/01/2023",
+        "value": "2023-02-01"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[0].amount",
+        "page": 2,
+        "quote": "8,657,000.00",
+        "value": "8657000.00"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[0].kind",
+        "page": 2,
+        "quote": "Audited",
+        "value": "audited"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[1].line",
+        "page": 2,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposure_periods[1].measure",
+        "page": 2,
+        "quote": "Gross sales",
+        "value": "sales"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[1].period_start",
+        "page": 2,
+        "quote": "02/01/2023",
+        "value": "2023-02-01"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[1].period_end",
+        "page": 2,
+        "quote": "02/01/2024",
+        "value": "2024-02-01"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[1].amount",
+        "page": 2,
+        "quote": "9,504,000.00",
+        "value": "9504000.00"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[1].kind",
+        "page": 2,
+        "quote": "Not stated",
+        "value": "not_stated"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[2].line",
+        "page": 2,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposure_periods[2].measure",
+        "page": 2,
+        "quote": "Gross sales",
+        "value": "sales"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[2].period_start",
+        "page": 2,
+        "quote": "02/01/2024",
+        "value": "2024-02-01"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[2].period_end",
+        "page": 2,
+        "quote": "02/01/2025",
+        "value": "2025-02-01"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[2].amount",
+        "page": 2,
+        "quote": "10,364,000.00",
+        "value": "10364000.00"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[2].kind",
+        "page": 2,
+        "quote": "Audited",
+        "value": "audited"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[3].line",
+        "page": 2,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposure_periods[3].measure",
+        "page": 2,
+        "quote": "Gross sales",
+        "value": "sales"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[3].period_start",
+        "page": 2,
+        "quote": "02/01/2025",
+        "value": "2025-02-01"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[3].period_end",
+        "page": 2,
+        "quote": "02/01/2026",
+        "value": "2026-02-01"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[3].amount",
+        "page": 2,
+        "quote": "11,088,000.00",
+        "value": "11088000.00"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[3].kind",
+        "page": 2,
+        "quote": "Audited",
+        "value": "audited"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[4].line",
+        "page": 2,
+        "quote": "Commercial Auto",
+        "value": "commercial_auto"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposure_periods[4].measure",
+        "page": 2,
+        "quote": "Power units",
+        "value": "power_units"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[4].period_start",
+        "page": 2,
+        "quote": "02/01/2024",
+        "value": "2024-02-01"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[4].period_end",
+        "page": 2,
+        "quote": "02/01/2025",
+        "value": "2025-02-01"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[4].amount",
+        "page": 2,
+        "quote": "11",
+        "value": "11"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[4].kind",
+        "page": 2,
+        "quote": "Estimated",
+        "value": "estimated"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[5].line",
+        "page": 2,
+        "quote": "Commercial Auto",
+        "value": "commercial_auto"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposure_periods[5].measure",
+        "page": 2,
+        "quote": "Power units",
+        "value": "power_units"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[5].period_start",
+        "page": 2,
+        "quote": "02/01/2025",
+        "value": "2025-02-01"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[5].period_end",
+        "page": 2,
+        "quote": "02/01/2026",
+        "value": "2026-02-01"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[5].amount",
+        "page": 2,
+        "quote": "12",
+        "value": "12"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[5].kind",
+        "page": 2,
+        "quote": "Not stated",
+        "value": "not_stated"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[6].line",
+        "page": 2,
+        "quote": "Commercial Auto",
+        "value": "commercial_auto"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposure_periods[6].measure",
+        "page": 2,
+        "quote": "Power units",
+        "value": "power_units"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[6].period_start",
+        "page": 2,
+        "quote": "02/01/2026",
+        "value": "2026-02-01"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[6].period_end",
+        "page": 2,
+        "quote": "02/01/2027",
+        "value": "2027-02-01"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[6].amount",
+        "page": 2,
+        "quote": "11",
+        "value": "11"
+      },
+      {
+        "confidence": 0.98,
+        "field": "exposure_periods[6].kind",
+        "page": 2,
+        "quote": "Estimated",
+        "value": "estimated"
+      }
+    ]
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "application-3",
+  "route": "foundry-gpt",
+  "task": "extract.application",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 1664,
+    "input_tokens": 886,
+    "output_tokens": 13029,
+    "reasoning_tokens": 10176
+  }
+}

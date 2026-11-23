@@ -58,7 +58,7 @@ from app.triage import settings as score_settings
 log = logging.getLogger(__name__)
 
 TASK = "triage.assistant"
-PROMPT_VERSION = "triage-assistant-1"
+PROMPT_VERSION = "triage-assistant-2"
 STARTED = "assistant.started"
 MAX_FILES = 5
 MAX_FILE_BYTES = 10 * 1024 * 1024
@@ -233,9 +233,15 @@ SETTINGS_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
         **{k: {"type": ["number", "null"]} for k in score_settings.NUMBERS},
+        # A list, not a map: neither vendor's structured output takes a map with open keys.
         "tier_points": {
-            "type": ["object", "null"],
-            "additionalProperties": {"type": "number"},
+            "type": ["array", "null"],
+            "items": {
+                "type": "object",
+                "properties": {"tier": {"type": "string"}, "points": {"type": "number"}},
+                "required": ["tier", "points"],
+                "additionalProperties": False,
+            },
         },
     },
     "required": list(_SETTINGS_KEYS),
@@ -269,9 +275,10 @@ profitability (points per tier of the profitability table) and the broker's hit 
 (adjusted toward the book average with k extra quotes, left out below a minimum number of \
 quotes). You may propose new values for the numbers the score settings hold, and only \
 those: {", ".join(score_settings.NUMBERS)}, and tier_points (points per profitability \
-tier). Give null for a number you leave as it is, and null for tier_points unless you \
-change them. Never propose a new factor, a new weight or a formula. The workbench never \
-rates: never use or propose a premium, rate or price.
+tier, as a list of each tier with its points). Give null for a number you leave as it is, \
+and null for tier_points unless you change them; when you change them, list every tier the \
+settings hold, each once, with its points. Never propose a new factor, a new weight or a \
+formula. The workbench never rates: never use or propose a premium, rate or price.
 
 When a value a rule tests is not supplied on a submission, the rule cannot be evaluated \
 there and a person is told what is missing; it is never treated as false or as zero.
@@ -354,6 +361,23 @@ def _own_settings(db: Session, version: ConfigVersion) -> set[str]:
     }
 
 
+def _tier_points(proposed: Any) -> tuple[dict[str, Any], str | None]:
+    """The model's list of tiers and their points as the map the settings hold, or why
+    not: a tier given twice is refused, never merged."""
+    if not isinstance(proposed, list) or not all(isinstance(i, dict) for i in proposed):
+        return {}, "tier points did not come as a list of tiers and points"
+    tiers: dict[str, Any] = {}
+    twice: set[str] = set()
+    for item in proposed:
+        tier = str(item.get("tier", "")).strip()
+        if tier in tiers:
+            twice.add(tier)
+        tiers[tier] = item.get("points")
+    if twice:
+        return {}, f"tier {', '.join(sorted(twice))} given more than once"
+    return tiers, None
+
+
 def _settings(
     db: Session, user: User, version: ConfigVersion, proposed: dict[str, Any] | None
 ) -> dict[str, Any]:
@@ -365,6 +389,10 @@ def _settings(
     changes = {k: v for k, v in proposed.items() if k in _SETTINGS_KEYS and v is not None}
     if not changes:
         return {}
+    if "tier_points" in changes:
+        changes["tier_points"], problem = _tier_points(changes["tier_points"])
+        if problem:
+            return {"settings_problem": problem}
     waiting = score_settings.draft_version(db, org)
     if waiting is not None and str(waiting.id) not in _own_settings(db, version):
         # A person's own draft is theirs: the model's numbers never overwrite it.
@@ -377,6 +405,16 @@ def _settings(
     values: dict[str, Any] = (
         {n: getattr(base, n) for n in _SETTINGS_KEYS} if base else dict(score_settings.FIRST)
     )
+    if "tier_points" in changes:
+        given, held = set(changes["tier_points"]), set(values["tier_points"])
+        if given - held:
+            return {
+                "settings_problem": f"tier {', '.join(sorted(given - held))}: not a tier the "
+                "score settings hold"
+            }
+        if held - given:
+            # The list replaces the tiers the settings hold: one left out would lose its points.
+            return {"settings_problem": f"tier {', '.join(sorted(held - given))} left out"}
     for key, value in changes.items():
         values[key] = (
             {str(t): Decimal(str(p)) for t, p in value.items()}

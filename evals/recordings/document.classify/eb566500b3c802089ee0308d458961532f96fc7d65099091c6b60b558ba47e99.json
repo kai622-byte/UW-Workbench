@@ -1,0 +1,19 @@
+{
+  "data": {
+    "confidence": 0.99,
+    "reason": "The document is a Claims Experience Report listing policies, claim numbers, occurrence dates, and paid/reserved amounts\u2014i.e., a carrier loss run.",
+    "type": "loss_run"
+  },
+  "effort": "high",
+  "model": "gpt-5-mini",
+  "prompt_version": "document-classify-2",
+  "route": "foundry-gpt",
+  "task": "document.classify",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 982,
+    "output_tokens": 322,
+    "reasoning_tokens": 256
+  }
+}
