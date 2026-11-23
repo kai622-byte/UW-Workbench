@@ -1,0 +1,17 @@
+{
+  "data": {
+    "confidence": 0.97,
+    "kind": "unrelated",
+    "reason": "This is a broker newsletter-style notice about office hours and staffing that says there is nothing to action, and it names no insured and asks for no terms.",
+    "submissions": []
+  },
+  "model": "claude-opus-5-5",
+  "prompt_version": "email-read-4",
+  "task": "email.read",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 1327,
+    "input_tokens": 197,
+    "output_tokens": 79
+  }
+}
