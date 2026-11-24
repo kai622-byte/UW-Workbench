@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { assignTo, everyonesQueue, fileId, fileStage, PLANTED_CLAIM_INSURED, signIn, topic } from "./helpers";
+import { assignTo, everyonesQueue, fileId, fileStage, plantedClaimFile, signIn, topic } from "./helpers";
 
 /*
  * The hand-off on the seeded book (lane m2e-handoff): the seed's hand-off step approved
@@ -39,12 +39,9 @@ async function openOwnInReview(page: Page) {
   const rows = page.getByRole("table", { name: /Work queue/ }).locator("tbody tr");
   await expect(rows.first()).toBeVisible();
   // Not the planted claim's file: the playbook test reads it.
-  const hrefs = await rows.evaluateAll(
-    (trs, planted) =>
-      trs
-        .filter((tr) => !(tr.textContent ?? "").includes(planted))
-        .map((tr) => tr.querySelector("a[href^='/submissions/']")?.getAttribute("href") ?? null),
-    PLANTED_CLAIM_INSURED,
+  named.add(`/submissions/${(await plantedClaimFile(page)).id}`);
+  const hrefs = await rows.evaluateAll((trs) =>
+    trs.map((tr) => tr.querySelector("a[href^='/submissions/']")?.getAttribute("href") ?? null),
   );
   const own = hrefs.filter((href) => href && !named.has(href) && !named.has(href.split("?")[0] ?? null)).at(-1);
   expect(own, "a submission in review that no clearance flag names").toBeTruthy();

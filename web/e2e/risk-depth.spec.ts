@@ -10,9 +10,11 @@ import { everyonesQueue, signIn } from "./helpers";
  */
 
 /** The last submission in review, opened: other files' tests take the first, and the
- * version guard would refuse one of two changes made at once to the same file. */
-async function openInReview(page: Page, topicKey: string) {
-  await page.goto(everyonesQueue("tab=in_review"));
+ * version guard would refuse one of two changes made at once to the same file. `filter`
+ * narrows the queue first, for a topic only some lines have: which file is last depends
+ * on the day the book was seeded and on what other specs moved. */
+async function openInReview(page: Page, topicKey: string, filter = "") {
+  await page.goto(everyonesQueue(`tab=in_review${filter}`));
   const links = page.getByRole("table", { name: /Work queue/ }).getByRole("link");
   await expect(links.first()).toBeVisible();
   const href = await links.last().getAttribute("href");
@@ -25,7 +27,8 @@ const stamp = () => Date.now().toString(36);
 
 test("the Exposure topic removes a row with a reason and restores it", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
-  await openInReview(page, "liability_classes");
+  // A property-only file has no exposure rows to remove: take one with general liability.
+  await openInReview(page, "liability_classes", "&line=general_liability");
   const region = page.getByRole("region", { name: "Exposure" });
   await expect(region.getByRole("heading", { name: "Exposure", exact: true })).toBeVisible();
   await expect(region.getByText(/each measure apart/)).toBeVisible();
