@@ -36,6 +36,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (email: string) => {
       const result = await api.devLogin(email);
       session.set(result.access_token);
+      // Start clean: a session that ran out leaves the last person's data cached, and
+      // the next person must not see it while their own loads.
+      queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== "me" });
       queryClient.setQueryData(["me"], result.user);
     },
     [queryClient],

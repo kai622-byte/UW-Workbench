@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { useNavigate } from "react-router";
 
 import { Notice, Working } from "@/components/ui/marks";
 import { api, type DevUser } from "@/lib/api";
@@ -7,6 +8,7 @@ import { useAuth } from "@/lib/auth";
 
 export function SignInPage() {
   const { signIn } = useAuth();
+  const navigate = useNavigate();
   const users = useQuery({ queryKey: ["dev-users"], queryFn: api.devUsers });
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(null);
@@ -14,6 +16,11 @@ export function SignInPage() {
   async function choose(user: DevUser) {
     setError(null);
     setPending(user.email);
+    // Whoever signs in starts on their home page (the work queue, or the brief for a role
+    // that reads no submissions), never on the page the last person left open: signing
+    // out keeps the address. Moved now, while this screen still shows, so the old page
+    // never renders for the new person.
+    navigate("/", { replace: true });
     try {
       await signIn(user.email);
     } catch (cause) {
