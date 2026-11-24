@@ -186,6 +186,8 @@ export interface SummarySections {
   sources: Record<string, SummarySource>;
   dropped: number;
   dropped_reasons: string[];
+  /** Kept within each part's limit (K12); false for a summary kept before the limits. */
+  limited: boolean;
   /** Set when the scheduled work wrote it again after a cited value changed (m5d-risk). */
   rewritten?: { after: string; by: string };
 }

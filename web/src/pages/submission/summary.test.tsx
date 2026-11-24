@@ -52,6 +52,7 @@ const written: SummaryView = {
       },
       dropped: 1,
       dropped_reasons: ["cites X1, which is not a source"],
+      limited: true,
     },
   },
 };
@@ -98,6 +99,14 @@ describe("the summary card", () => {
     await user.click(screen.getAllByRole("button", { name: "1 source" })[0]!);
     expect(screen.getByRole("link", { name: "Lines requested" })).toHaveAttribute("href", "/submissions/s1/review");
     expect(screen.getByRole("button", { name: "Write it again" })).toBeInTheDocument();
+    expect(screen.getByText(/only up to each part's limit; 1 sentence was dropped/)).toBeInTheDocument();
+  });
+
+  it("does not say a summary kept before the limits was kept within them (K12)", async () => {
+    answer = { ...written, summary: { ...written.summary!, sections: { ...written.summary!.sections, limited: false } } };
+    renderCard(["write_summary"]);
+    expect(await screen.findByText(/its figures equal theirs; 1 sentence was dropped\. It recommends nothing\./)).toBeInTheDocument();
+    expect(screen.queryByText(/each part's limit/)).not.toBeInTheDocument();
   });
 
   it("with no model configured says so and shows nothing else", async () => {

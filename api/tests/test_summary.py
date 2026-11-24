@@ -801,3 +801,29 @@ def test_a_summary_kept_under_summary_3_stays_until_a_person_writes_it_again(
     assert model.asked == []
     assert summary.current(db, submission) is earlier
     assert earlier.prompt_version == "summary-3"
+
+
+def test_only_a_summary_kept_within_the_limits_is_said_to_be(
+    db: Session, client: TestClient, sign_in: SignIn
+) -> None:
+    submission, _, claim = _with_claim(db)
+    found = re.search(r"paid (\$[\d,]*\d)", claim.text)
+    assert found is not None
+    written = summary.write(
+        db,
+        submission,
+        client=Constructed(_answer({"text": f"A claim was paid {found[1]}.", "cites": [claim.id]})),
+    )
+    # Read from the prompt it was written under, so a summary-4 summary kept before this
+    # was read says so too; nothing is stored for it.
+    assert "limited" not in written.sections
+    url = f"/api/submissions/{submission.id}/summary"
+    shown = client.get(url, headers=sign_in("priya")).json()["summary"]
+    assert shown["prompt_version"] == "summary-4"
+    assert shown["sections"]["limited"] is True
+    # One kept before the limits (K12) was kept under none: the screen must not say it was.
+    written.prompt_version = "summary-3"
+    db.flush()
+    shown = client.get(url, headers=sign_in("priya")).json()["summary"]
+    assert shown["sections"]["limited"] is False
+    assert "limited" not in written.sections
