@@ -140,16 +140,25 @@ def _ratio(top: Decimal | int | None, bottom: Decimal | int | None,
 # -- where a row was read --------------------------------------------------------------
 
 
+ClassCache = dict[tuple[uuid.UUID, str, str | None, str], "ClassInfoOut | None"]
+"""What the current class tables say of a (organisation, line, state, code), kept for one
+read: the portfolio views the whole book's rows with one, so a code is looked up once."""
+
+
 @dataclass
 class _Lookup:
-    """The facts, documents and people a submission's rows were read from."""
+    """The facts, documents and people a submission's rows were read from, and the class
+    tables' answers so far."""
 
     facts: dict[tuple[str, uuid.UUID], dict[str, Fact]]
     documents: dict[uuid.UUID, Document]
     people: dict[uuid.UUID, str]
+    classes: ClassCache
 
     @classmethod
-    def load(cls, db: Session, submission: Submission) -> _Lookup:
+    def load(
+        cls, db: Session, submission: Submission, classes: ClassCache | None = None
+    ) -> _Lookup:
         by_row: dict[tuple[str, uuid.UUID], dict[str, Fact]] = defaultdict(dict)
         for fact in db.scalars(
             select(Fact).where(
@@ -167,7 +176,7 @@ class _Lookup:
             (f.source_user_id for row in by_row.values() for f in row.values()),
             submission.organisation_id,
         )
-        return cls(by_row, documents, people)
+        return cls(by_row, documents, people, {} if classes is None else classes)
 
     def row(self, subject: str, row_id: uuid.UUID) -> dict[str, Fact]:
         return self.facts.get((subject, row_id), {})
@@ -218,13 +227,26 @@ def source_of(fact: Fact | None, documents: dict[uuid.UUID, Document],
 # -- class tables --------------------------------------------------------------------------
 
 
-def class_info(db: Session, submission: Submission, row: Exposure) -> ClassInfoOut | None:
-    """What the current class table for the row's line and state says of its code."""
+def class_info(
+    db: Session, submission: Submission, row: Exposure, cache: ClassCache | None = None
+) -> ClassInfoOut | None:
+    """What the current class table for the row's line and state says of its code, from
+    `cache` when this read has asked already."""
     if row.class_code is None:
         return None
-    table, found = class_row_for(
-        db, submission.organisation_id, str(row.line), row.state, row.class_code
-    )
+    key = (submission.organisation_id, str(row.line), row.state, row.class_code)
+    if cache is not None and key in cache:
+        return cache[key]
+    info = _class_info(db, *key)
+    if cache is not None:
+        cache[key] = info
+    return info
+
+
+def _class_info(
+    db: Session, organisation_id: uuid.UUID, line: str, state: str | None, code: str
+) -> ClassInfoOut:
+    table, found = class_row_for(db, organisation_id, line, state, code)
     if table is None:
         return ClassInfoOut(table=None, in_table=False)
     if found is None:
@@ -240,11 +262,10 @@ def class_info(db: Session, submission: Submission, row: Exposure) -> ClassInfoO
     )
 
 
-def _class_checks(db: Session, submission: Submission, row: Exposure, lookup: _Lookup) -> list[str]:
-    """The check's findings on a row, against the class table current now (a table loaded
-    since the row was read changes them), with any other flag its facts carry."""
+def _class_checks(row: Exposure, info: ClassInfoOut | None, lookup: _Lookup) -> list[str]:
+    """The check's findings on a row, against the class table current now (`info`: a table
+    loaded since the row was read changes them), with any other flag its facts carry."""
     found: list[str] = []
-    info = class_info(db, submission, row)
     if info is not None and info.table is not None:
         if not info.in_table:
             found.append(f"Class {row.class_code} is not in the class table {info.table}")
@@ -436,8 +457,8 @@ def _line_out(
             kind=kind_of(e.measure),
             unit_label=e.unit_label,
             amount=e.amount,
-            class_info=class_info(db, submission, e),
-            checks=_class_checks(db, submission, e, lookup),
+            class_info=info,
+            checks=_class_checks(e, info, lookup),
             source=lookup.source("exposure", e.id, ("amount", "measure", "class_code")),
             removed_at=e.removed_at,
             removed_reason=e.removed_reason,
@@ -446,6 +467,7 @@ def _line_out(
             rows,
             key=lambda e: (e.removed_at is not None, e.measure, e.class_code or "", e.state or ""),
         )
+        for info in [class_info(db, submission, e, lookup.classes)]
     ]
     unknown_classes = len({e.class_code for e in present if e.class_code and e.amount is None})
     classes = len({e.class_code for e in present if e.class_code})
@@ -730,9 +752,10 @@ def _lines(submission: Submission) -> list[Line]:
     return [Line(x) for x in wanted if x != Line.PROPERTY.value or x in submission.lines]
 
 
-def view(db: Session, submission: Submission) -> ExposureViewOut:
-    """The Exposure topic for `submission`."""
-    lookup = _Lookup.load(db, submission)
+def view(db: Session, submission: Submission, classes: ClassCache | None = None) -> ExposureViewOut:
+    """The Exposure topic for `submission`. `classes` keeps the class tables' answers
+    across views made in one read (the portfolio's whole book)."""
+    lookup = _Lookup.load(db, submission, classes)
     effective = submission.effective_date or clock.today(db, submission.organisation_id)
     premises = {loc.id: f"Premises {loc.number}" for loc in submission.locations}
     auto = Line.COMMERCIAL_AUTO.value in submission.lines or bool(submission.vehicle_groups)

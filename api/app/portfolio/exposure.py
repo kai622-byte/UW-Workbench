@@ -32,7 +32,7 @@ from sqlalchemy import ColumnElement, exists, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app import clock, measures
-from app.enums import Line
+from app.enums import GradeSubject, Line
 from app.models import Building, Exposure, Location, Submission, Vehicle, VehicleGroup
 from app.portfolio import filters
 from app.portfolio.book import Entry, read
@@ -50,6 +50,7 @@ from app.portfolio.schemas import (
 )
 from app.property import grades as property_grades
 from app.property import values as property_values
+from app.property.schemas import GradeValue
 from app.risk import exposure as topic
 from app.risk.schemas import AmountOut
 from app.rules.values import LINE_LABELS
@@ -171,14 +172,22 @@ def _unit(class_code: str | None, unit_label: str | None) -> str:
     return f"{class_code or ''}|{unit_label or ''}"
 
 
-def held(db: Session, submission: Submission, entry: Entry) -> Held:
+def held(
+    db: Session,
+    submission: Submission,
+    entry: Entry,
+    by_grade: dict[GradeSubject, list[GradeValue]] | None,
+    classes: topic.ClassCache,
+) -> Held:
     """`submission`'s exposure by measure, every part of it from the Exposure topic's
-    figures and property's, the book's cuts (industry type, quarter) from `entry`."""
+    figures and property's, the book's cuts (industry type, quarter) from `entry`.
+    `by_grade` is `property_grades.insured_value_by_grade`'s answer for it, read for the
+    whole book at once; `classes` is the class tables' answers kept across the book."""
     out = Held()
     # The topic's view only where there are exposure rows: vehicles and buildings are read
     # through the same shared functions the topic reads them with (`app.measures`,
     # `app.property`), so the history's thousands of rows are not each viewed whole.
-    view = topic.view(db, submission) if submission.exposures else None
+    view = topic.view(db, submission, classes) if submission.exposures else None
     industry = (entry.industry.key, entry.industry.name) if entry.industry else (UNKNOWN, "unknown")
     quarter = _quarter(entry.effective_date)
 
@@ -301,8 +310,7 @@ def held(db: Session, submission: Submission, entry: Entry) -> Held:
                     ("year_built", decade, decade),
                 ):  # fmt: skip
                     out.add(INSURED_VALUE, dim, part or UNKNOWN, label or "unknown", value)
-            by_grade = property_grades.insured_value_by_grade(db, submission)
-            for subject, graded in by_grade.items():
+            for subject, graded in (by_grade or {}).items():
                 for g in graded:
                     grade = str(g.grade) if g.grade else UNKNOWN
                     amount = AmountOut(
@@ -353,12 +361,19 @@ def held_all(
         )
         .options(
             selectinload(Submission.exposures),
+            selectinload(Submission.exposure_periods),
+            selectinload(Submission.underlying_policies),
             selectinload(Submission.vehicle_groups),
             selectinload(Submission.vehicles),
             selectinload(Submission.locations).selectinload(Location.buildings),
         )
     ).all()
-    return {s.id: held(db, s, by_id[s.id]) for s in found}
+    # Per-file lookups are made once for the book: a round trip each would grow with it.
+    grades = property_grades.insured_value_by_grade_all(
+        db, organisation_id, [s for s in found if Line.PROPERTY.value in s.lines]
+    )
+    classes: topic.ClassCache = {}
+    return {s.id: held(db, s, by_id[s.id], grades.get(s.id), classes) for s in found}
 
 
 # -- the book --------------------------------------------------------------------------------
