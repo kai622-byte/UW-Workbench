@@ -42,6 +42,19 @@ from app.workflow.moves import Move
 
 ACTOR = "summary"
 SECTIONS = ("exposure", "financials", "claims", "flags")
+# How many sentences each part keeps (depth contract 19, K12): the opening three, a line's
+# exposure and financials two each, its claims three. Flags and what is missing have no
+# limit: each is a thing to look at. A sentence past its part's limit is dropped after the
+# checks, in order, and counted as a dropped sentence is. Starting numbers, for the owner
+# to judge on the example file.
+LIMITS: dict[str, int | None] = {
+    "opening": 3,
+    "exposure": 2,
+    "financials": 2,
+    "claims": 3,
+    "flags": None,
+    "missing": None,
+}
 
 # -- how values are written in the sources -----------------------------------------------
 
@@ -793,13 +806,18 @@ def check(data: dict[str, Any], submission: Submission, sources: Sources) -> Che
     reasons: list[str] = []
     cited: set[str] = set()
 
-    def keep(sentences: Any) -> list[dict[str, Any]]:
+    def keep(sentences: Any, part: str) -> list[dict[str, Any]]:
         nonlocal kept
-        result = []
+        result: list[dict[str, Any]] = []
+        limit = LIMITS[part]
         for sentence in sentences or []:
             reason = why_dropped(sentence, sources)
             if reason is not None:
                 reasons.append(reason)
+                continue
+            if limit is not None and len(result) >= limit:
+                # Passed its checks, but its part already holds as many as it may (K12).
+                reasons.append(f"past the limit of {limit} sentences for the {part}")
                 continue
             cites = list(dict.fromkeys(str(c).strip().strip("[]") for c in sentence["cites"]))
             cited.update(cites)
@@ -810,7 +828,7 @@ def check(data: dict[str, Any], submission: Submission, sources: Sources) -> Che
             kept += 1
         return result
 
-    opening = keep(data.get("opening"))
+    opening = keep(data.get("opening"), "opening")
     lines: list[dict[str, Any]] = []
     requested = set(submission.lines)
     for entry in data.get("lines") or []:
@@ -822,8 +840,8 @@ def check(data: dict[str, Any], submission: Submission, sources: Sources) -> Che
             count = sum(len(entry.get(s) or []) for s in SECTIONS)
             reasons += ["names a line that was not requested"] * count
             continue
-        lines.append({"line": line, **{s: keep(entry.get(s)) for s in SECTIONS}})
-    missing = keep(data.get("missing"))
+        lines.append({"line": line, **{s: keep(entry.get(s), s) for s in SECTIONS}})
+    missing = keep(data.get("missing"), "missing")
     order = [x.value for x in Line]
     lines.sort(key=lambda e: order.index(str(e["line"])))
     return Checked(

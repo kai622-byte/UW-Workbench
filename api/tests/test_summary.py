@@ -398,6 +398,14 @@ def _recorded() -> llm.ModelClient:
     return llm.RecordedModelClient(RECORDINGS, settings.model_name, live)
 
 
+def _every(sections: dict[str, Any]) -> list[dict[str, Any]]:
+    return (
+        sections["opening"]
+        + sections["missing"]
+        + [s for line in sections["lines"] for key in summary.SECTIONS for s in line[key]]
+    )
+
+
 @pytest.mark.parametrize("position", [0, 1])
 def test_a_recorded_summary_replays_and_passes_its_checks(db: Session, position: int) -> None:
     submission = db.scalars(
@@ -408,11 +416,7 @@ def test_a_recorded_summary_replays_and_passes_its_checks(db: Session, position:
     sections = written.sections
     assert sections["opening"], sections
     sources = summary.gather(db, submission)
-    every = (
-        sections["opening"]
-        + sections["missing"]
-        + [s for line in sections["lines"] for key in summary.SECTIONS for s in line[key]]
-    )
+    every = _every(sections)
     for sentence in every:
         assert summary.why_dropped(sentence, sources) is None
     assert set(sections["sources"]) == {c for s in every for c in s["cites"]}
@@ -643,3 +647,126 @@ def test_a_summary_kept_before_the_positions_were_held_is_marked_on_reading(
     # The stored summary is left as it was: marking it is a reading.
     db.refresh(written)
     assert "numbers" not in written.sections["opening"][0]
+
+
+# -- the summary says less (m5m-key-figures Part 2, depth contract 19, K12) -----------------
+
+
+def test_a_sentence_past_its_part_limit_is_dropped_and_counted(db: Session) -> None:
+    submission, sources, claim = _with_claim(db)
+    found = re.search(r"paid (\$[\d,]*\d)", claim.text)
+    assert found is not None
+    line = next(iter(submission.lines))
+    one = {"text": f"A claim was paid {found[1]}.", "cites": [claim.id]}
+    bad = {"text": "It cites nothing real.", "cites": ["X9"]}
+    data = _answer(
+        bad,
+        *[one] * 4,
+        lines=[
+            {
+                "line": line,
+                "exposure": [one] * 3,
+                "financials": [one] * 2,
+                "claims": [one] * 5,
+                "flags": [one] * 4,
+            }
+        ],
+        missing=[one] * 5,
+    )
+    checked = summary.check(data, submission, sources)
+    sections = checked.sections
+    # The opening three, a line's exposure and financials two each, its claims three; flags
+    # and what is missing have no limit (K12).
+    assert len(sections["opening"]) == 3
+    kept = sections["lines"][0]
+    assert [len(kept[s]) for s in summary.SECTIONS] == [2, 2, 3, 4]
+    assert len(sections["missing"]) == 5
+    # Dropped after the checks, in order, and counted as a sentence that fails one is.
+    reasons = sections["dropped_reasons"]
+    assert reasons[0] == "cites X9, which is not a source"
+    assert reasons.count("past the limit of 3 sentences for the opening") == 1
+    assert reasons.count("past the limit of 2 sentences for the exposure") == 1
+    assert reasons.count("past the limit of 3 sentences for the claims") == 2
+    assert checked.dropped == len(reasons) == 5
+    assert checked.kept == 3 + 2 + 2 + 3 + 4 + 5
+
+
+# The example the owner judges Part 2 on: a file asking for general liability, excess and
+# property (the owner's was Ironvale Builders Group LLC, triaged in the seed and moved to
+# review by its underwriter), and the one such file the seed puts in review.
+EXAMPLES = ["Ironvale Builders Group LLC", "Yarrowdale Assurance Partners LLC"]
+
+
+@pytest.mark.parametrize("insured", EXAMPLES)
+def test_the_recorded_example_says_less(db: Session, insured: str) -> None:
+    from app.models import Insured
+    from app.workflow import triage as triage_actions
+
+    submission = db.scalars(
+        select(Submission)
+        .join(Insured)
+        .where(
+            Insured.legal_name == insured,
+            Submission.stage.in_((Stage.TRIAGED, Stage.IN_REVIEW)),
+        )
+    ).one()
+    if submission.stage == Stage.TRIAGED:
+        priya = db.scalars(select(User).where(User.name == "Priya Venkataraman")).one()
+        triage_actions.move_to_review(db, submission, priya, None)
+        db.flush()
+    written = summary.write(db, submission, client=_recorded())
+    sections = written.sections
+    assert written.prompt_version == "summary-4"
+    sources = summary.gather(db, submission)
+    every = _every(sections)
+    # Every kept sentence still passes its checks and leads to its sources.
+    for sentence in every:
+        assert summary.why_dropped(sentence, sources) is None
+        assert sentence["cites"]
+    assert len(sections["opening"]) <= 3
+    # The opening names the lines and the effective date, not the limits.
+    coverage = submission.requested_coverage or {}
+    limits = {
+        summary.money(value)
+        for line in coverage.values()
+        for key, value in (line or {}).items()
+        if key in ("each_occurrence", "general_aggregate", "limit", "liability_limit")
+        and value not in (None, "")
+    }
+    opening = " ".join(s["text"] for s in sections["opening"])
+    assert not [x for x in limits if x in opening], opening
+    # No sentence gives a building's values one by one.
+    for location in submission.locations:
+        for building in location.buildings:
+            values = [
+                summary.money(v)
+                for v in (
+                    building.building_value,
+                    building.contents_value,
+                    building.business_income_value,
+                )
+                if v is not None
+            ]
+            for sentence in every:
+                assert sum(v in sentence["text"] for v in values) < 2, sentence["text"]
+
+
+def test_a_summary_kept_under_summary_3_stays_until_a_person_writes_it_again(
+    db: Session, client: TestClient, sign_in: SignIn
+) -> None:
+    submission, _, claim = _with_claim(db)
+    found = re.search(r"paid (\$[\d,]*\d)", claim.text)
+    assert found is not None
+    earlier = summary.write(
+        db,
+        submission,
+        client=Constructed(_answer({"text": f"A claim was paid {found[1]}.", "cites": [claim.id]})),
+    )
+    earlier.prompt_version = "summary-3"
+    db.flush()
+    # Reading it, and the scheduled work's pass over stale summaries, leave it as it is:
+    # nothing rewrites the book unseen (K12).
+    response = client.get(f"/api/submissions/{submission.id}/summary", headers=sign_in("priya"))
+    assert response.json()["summary"]["prompt_version"] == "summary-3"
+    assert summary.mark_if_changed(db, submission) is False
+    assert summary.current(db, submission) is earlier

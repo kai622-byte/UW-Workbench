@@ -1,0 +1,148 @@
+{
+  "data": {
+    "lines": [
+      {
+        "claims": [
+          {
+            "cites": [
+              "C4",
+              "C7",
+              "C8",
+              "C9",
+              "C11",
+              "C12",
+              "C13",
+              "C15"
+            ],
+            "text": "8 claims are trips over uneven patio paving."
+          },
+          {
+            "cites": [
+              "C2",
+              "C3",
+              "C5",
+              "C14"
+            ],
+            "text": "4 claims are customers burned by a hot plate, and one of them, STO-21-51496, was reopened with $14,500 still reserved."
+          },
+          {
+            "cites": [
+              "C1",
+              "C6"
+            ],
+            "text": "Claim STO-25-51552, an alleged foodborne illness with date of loss 14 November 2026, is open with $11,800 reserved, and an earlier foodborne illness claim, STO-23-82314, closed at $71,900 incurred."
+          }
+        ],
+        "exposure": [],
+        "financials": [
+          {
+            "cites": [
+              "S3"
+            ],
+            "text": "General liability profitability is tier 2."
+          },
+          {
+            "cites": [
+              "F10"
+            ],
+            "text": "The deductible asked for is $0."
+          }
+        ],
+        "flags": [
+          {
+            "cites": [
+              "O1",
+              "O2"
+            ],
+            "text": "Workplace safety inspections matched to Bellhaven Kitchen Inc. found 2 serious violations with penalties of $8,400 on 25 March 2025 and 1 other than serious violation with penalties of $450 on 21 May 2026, both closed."
+          },
+          {
+            "cites": [
+              "O3"
+            ],
+            "text": "A 24 July 2022 inspection with 1 serious violation and penalties of $4,200 was matched only to a similar name, Bellhaven Kitchen Services LLC."
+          }
+        ],
+        "line": "General liability"
+      },
+      {
+        "claims": [],
+        "exposure": [],
+        "financials": [
+          {
+            "cites": [
+              "R3",
+              "S4"
+            ],
+            "text": "The appetite rule found excess Attractive: Preferred, and excess profitability is tier 1."
+          }
+        ],
+        "flags": [],
+        "line": "Excess"
+      }
+    ],
+    "missing": [
+      {
+        "cites": [
+          "M1",
+          "F4"
+        ],
+        "text": "The SIC code 8819 is proposed and not confirmed."
+      },
+      {
+        "cites": [
+          "M2"
+        ],
+        "text": "The application has not been received for either line asked for."
+      },
+      {
+        "cites": [
+          "M3"
+        ],
+        "text": "The schedule of named insureds, or the broker's list of them, has not been received."
+      },
+      {
+        "cites": [
+          "S5"
+        ],
+        "text": "The bind rate for Hollowell Insurance Agency rests on fewer than 10 quotes, which the source says is not enough history."
+      }
+    ],
+    "opening": [
+      {
+        "cites": [
+          "F44",
+          "F45",
+          "F47"
+        ],
+        "text": "Bellhaven Kitchen Inc. is a full-service restaurant business in TN."
+      },
+      {
+        "cites": [
+          "F1",
+          "F6"
+        ],
+        "text": "It requests general liability and excess effective 27 December 2026."
+      },
+      {
+        "cites": [
+          "S1",
+          "R3",
+          "R2"
+        ],
+        "text": "Triage scored it 62, tier attractive, and the appetite rule found excess Attractive: Preferred, while the general liability rule returned Note: N/A for this class."
+      }
+    ]
+  },
+  "effort": "high",
+  "model": "claude-opus-5-5",
+  "prompt_version": "summary-4",
+  "route": "anthropic",
+  "task": "submission-summary",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 2163,
+    "input_tokens": 3226,
+    "output_tokens": 3609
+  }
+}
