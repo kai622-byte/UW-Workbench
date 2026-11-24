@@ -206,13 +206,16 @@ def _link(source: dict[str, Any]) -> dict[str, Any]:
     if kind == "page" and source.get("document_id"):
         return {"link": {"document_id": source["document_id"], "page": source.get("page")}}
     if kind == "fact":
-        return {"link": {"topic": "facts", "fact_id": source.get("record_id")}}
+        if source.get("document_id"):
+            # The page the fact was read from; a fact a person entered has none.
+            return {"link": {"document_id": source["document_id"], "page": source.get("page")}}
+        return {"link": {"topic": "overview"}}
     if kind in ("outside", "web"):
         return {"link": {"topic": "findings"}}
     if kind == "grade":
         return {"link": {"topic": "grades"}}
     if kind == "loss":
-        return {"link": {"topic": "losses"}}
+        return {"link": {"topic": "loss_runs"}}
     if kind == "earlier":
         return {"link": {"topic": "clearance"}}
     return {}
@@ -322,6 +325,11 @@ def view(db: Session, user: User, submission: Submission) -> AgentViewOut:
     )
 
 
+def _own(record: Any, organisation_id: uuid.UUID) -> Any:
+    """The record if it is the organisation's, else None: never another's."""
+    return record if record is not None and record.organisation_id == organisation_id else None
+
+
 def _run_out(
     db: Session,
     run: AgentRun,
@@ -330,17 +338,28 @@ def _run_out(
     people: dict[uuid.UUID, UserSummary | None],
     is_current: bool,
 ) -> RunOut:
-    version = db.get(ConfigVersion, run.skill_version_id)
-    definition = db.get(AgentDefinition, run.definition_id) if run.definition_id else None
+    org = run.organisation_id
+    # Each record the run points to, inside the run's organisation only.
+    version = _own(db.get(ConfigVersion, run.skill_version_id), org)
+    definition = (
+        _own(db.get(AgentDefinition, run.definition_id), org) if run.definition_id else None
+    )
     web_findings: list[OutsideFinding] = []
     answers: list[dict[str, Any]] = []
     searches = 0
-    if run.web_result_id is not None:
-        result = db.get(OutsideDataResult, run.web_result_id)
+    result = (
+        _own(db.get(OutsideDataResult, run.web_result_id), org)
+        if run.web_result_id is not None
+        else None
+    )
+    if result is not None and result.submission_id == run.submission_id:
         web_findings = list(
             db.scalars(
                 select(OutsideFinding)
-                .where(OutsideFinding.result_id == run.web_result_id)
+                .where(
+                    OutsideFinding.organisation_id == org,
+                    OutsideFinding.result_id == result.id,
+                )
                 .order_by(OutsideFinding.id)
             )
         )

@@ -58,9 +58,11 @@ def run_agent(
         db.commit()  # a run left working that was failed on the way stays failed
         raise conflict(exc) from None
     db.commit()
-    scheduler.run([run.id for run in started.runs])
+    # The answer is made before the work is scheduled: work scheduled for a response that
+    # then fails is never run, and its runs would wait for the reaper.
     shown = shapes.view(db, user, submission)
     shown.not_started = [{"agent": str(kind), "reason": words} for kind, words in started.refused]
+    scheduler.run([run.id for run in started.runs])
     return shown
 
 

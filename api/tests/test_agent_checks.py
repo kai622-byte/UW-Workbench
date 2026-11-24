@@ -368,3 +368,33 @@ def test_a_flag_on_a_web_finding_checks_against_the_words_on_its_page_alone() ->
     # Any other outside finding is checked as before, on its summary and details.
     other = OutsideFinding(kind="flood", summary="Flood zone AE", details={"zone": "AE"})
     assert spotting._verified(other, "Flood zone AE") == Evidence.VERIFIED
+
+
+def test_a_side_citing_a_losss_paid_figure_and_date_is_stored_as_json(db: Session) -> None:
+    """The loss tool gives the ledger decimals and dates; a side citing them is stored in
+    JSON, money as a string (never a float) and a date as an ISO date."""
+    from datetime import date
+
+    ledger = Ledger()
+    ref = ledger.issue(
+        "loss",
+        "claim:1",
+        "Claim C-1",
+        value={"paid": Decimal("12500.00"), "date_of_loss": date(2025, 3, 4)},
+    )
+    paid = check(db, ledger, reference=ref, part="paid")
+    when = check(db, ledger, reference=ref, part="date_of_loss")
+    assert paid.evidence == when.evidence == Evidence.VERIFIED
+    stored = [paid.stored(), when.stored()]
+    json.dumps(stored)  # what the JSONB column is given
+    assert [s["value"] for s in stored] == ["12500.00", "2025-03-04"]
+
+
+def test_a_side_leads_to_a_topic_that_exists_or_to_its_page() -> None:
+    from app.agent import shapes
+
+    assert shapes._link({"kind": "loss"}) == {"link": {"topic": "loss_runs"}}
+    assert shapes._link({"kind": "fact", "document_id": "d-1", "page": 2}) == {
+        "link": {"document_id": "d-1", "page": 2}
+    }
+    assert shapes._link({"kind": "fact"}) == {"link": {"topic": "overview"}}

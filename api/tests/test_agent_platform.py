@@ -162,3 +162,31 @@ def test_the_event_reader_reads_the_live_runs_events() -> None:
     assert len(searches) == 4 and sum(len(s.results) for s in searches) == 4
     [read] = [e for e in taken if isinstance(e, PageRead)]
     assert read.text is None and "url_not_in_prior_context" in (read.error or "")
+
+
+def test_a_session_is_opened_without_the_clients_retries() -> None:
+    """The platform takes no idempotency key: a retry after a lost answer would open a
+    second session with a cap of its own, so opening one is tried once."""
+    from types import SimpleNamespace
+
+    from app.llm import AgentPlatform
+
+    platform = AgentPlatform("sk-test-not-a-key")
+    asked: list[int] = []
+    opened = SimpleNamespace(id="sesn_1", model_dump=lambda **_: {"id": "sesn_1"})
+
+    def with_options(*, max_retries: int) -> object:
+        asked.append(max_retries)
+        create = lambda **_: opened  # noqa: E731
+        return SimpleNamespace(beta=SimpleNamespace(sessions=SimpleNamespace(create=create)))
+
+    platform._client = SimpleNamespace(with_options=with_options)
+    platform.create_session(
+        agent_id="agent_1",
+        agent_version=1,
+        environment_id="env_1",
+        cap_cents="300",
+        title="SUB-1: casualty agent",
+        first_message="Begin.",
+    )
+    assert asked == [0]

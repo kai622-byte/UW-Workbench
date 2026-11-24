@@ -974,7 +974,10 @@ class AgentPlatform:
         return self._plain(
             self._call(
                 "open a session",
-                lambda: self._client.beta.sessions.create(
+                # Never retried by the client: the platform takes no idempotency key, so a
+                # retry after a lost answer would open a second session with a cap of its
+                # own. A session that could not be opened is said; a person runs it again.
+                lambda: self._client.with_options(max_retries=0).beta.sessions.create(
                     agent={"type": "agent", "id": agent_id, "version": agent_version},
                     environment_id=environment_id,
                     title=title,

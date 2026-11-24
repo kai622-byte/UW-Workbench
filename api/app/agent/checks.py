@@ -15,7 +15,7 @@ import hashlib
 import re
 import uuid
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -50,11 +50,25 @@ class Side:
     def stored(self) -> dict[str, Any]:
         return {
             "label": self.label,
-            "value": self.value,
+            "value": _plain(self.value),
             "source": self.source,
             "evidence": str(self.evidence),
             **({"why": self.why} if self.why else {}),
         }
+
+
+def _plain(value: Any) -> Any:
+    """A value as JSON holds it: money and other decimals as strings (never floats), dates
+    as ISO dates, so a side citing a loss's paid figure or date of loss can be stored."""
+    if isinstance(value, Decimal):
+        return str(value)
+    if isinstance(value, (date, datetime)):
+        return value.isoformat()
+    if isinstance(value, dict):
+        return {str(k): _plain(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_plain(v) for v in value]
+    return value
 
 
 def weakest(evidences: list[Evidence]) -> Evidence:
@@ -237,6 +251,10 @@ def _from_reference(
         if fact.value != held:
             source["changed_since_read"] = True
         source["status"] = str(fact.status)
+        if fact.document_id is not None:
+            # Where the screen leads: the page the fact was read from.
+            source["document_id"] = str(fact.document_id)
+            source["page"] = fact.page
     if isinstance(held, dict):
         key = str(part or "").strip()
         if key not in held:
