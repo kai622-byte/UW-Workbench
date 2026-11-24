@@ -1,0 +1,497 @@
+{
+  "mark": "scripted",
+  "about": "A search the platform refused (as the trial's limited networking with no sites listed refused every search) and a page reading that failed: nothing found is refused, not reached is kept. Written by hand in the shapes the SDK's types give.",
+  "platform": {
+    "agent_id": "agent_9QV132M2P6bPFm294KvSyzAz",
+    "environment_id": "env_9QV132M2P6bPFm294KvSyzAz",
+    "session_id": "sesn_9QV132M2P6bPFm294KvSyzAz"
+  },
+  "events": [
+    {
+      "id": "sevt_PrWrkTijP5mKDvHPvcwHW8ie",
+      "processed_at": "2026-11-23T15:10:01.037Z",
+      "type": "user.message",
+      "content": [
+        {
+          "type": "text",
+          "text": "Submission T-REPLAY. Your lines: general_liability, commercial_auto. Begin with list_skills."
+        }
+      ]
+    },
+    {
+      "id": "sevt_ps6G1GZ5RBxSbzggWx0Wi5C6",
+      "processed_at": "2026-11-23T15:10:02.074Z",
+      "type": "session.status_running"
+    },
+    {
+      "id": "sevt_3H5hXhvSH5TyYdc2jAQk18dv",
+      "processed_at": "2026-11-23T15:10:03.111Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "sevt_KsfJvBfKzbcXKV2TVr52fNtB",
+      "processed_at": "2026-11-23T15:10:04.148Z",
+      "type": "agent.thinking"
+    },
+    {
+      "id": "sevt_zAVMQGvMhcFv8gGEgiiCZgcz",
+      "processed_at": "2026-11-23T15:10:05.185Z",
+      "type": "span.model_request_end",
+      "is_error": false,
+      "model_request_start_id": "sevt_3H5hXhvSH5TyYdc2jAQk18dv",
+      "model_usage": {
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 6100,
+        "input_tokens": 2300,
+        "output_tokens": 420
+      }
+    },
+    {
+      "id": "sevt_oG61NRpFfzz837YT80z97x77",
+      "processed_at": "2026-11-23T15:10:06.222Z",
+      "type": "agent.custom_tool_use",
+      "name": "list_skills",
+      "input": {},
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_MwD9wPSqVMsY8HC19r464JB1",
+      "processed_at": "2026-11-23T15:10:07.259Z",
+      "type": "session.status_idle",
+      "stop_reason": {
+        "type": "requires_action",
+        "event_ids": [
+          "sevt_oG61NRpFfzz837YT80z97x77"
+        ]
+      },
+      "stop_details": null
+    },
+    {
+      "id": "sevt_aSMX3d6mNxXbwPD0Efs38P5C",
+      "processed_at": "2026-11-23T15:10:08.296Z",
+      "type": "user.custom_tool_result",
+      "custom_tool_use_id": "sevt_oG61NRpFfzz837YT80z97x77",
+      "content": [
+        {
+          "type": "text",
+          "text": "(the workbench's answer; replayed from the real tools)"
+        }
+      ],
+      "is_error": false
+    },
+    {
+      "id": "sevt_2TzYDCCJBwwKZkrM0NNRQFuA",
+      "processed_at": "2026-11-23T15:10:09.333Z",
+      "type": "session.status_running"
+    },
+    {
+      "id": "sevt_rWBwSj0QXGyxHy8Wu569dVoK",
+      "processed_at": "2026-11-23T15:10:10.370Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "sevt_4y3KFTxWDK47E5rBCqr54hR9",
+      "processed_at": "2026-11-23T15:10:11.407Z",
+      "type": "agent.thinking"
+    },
+    {
+      "id": "sevt_0dRKzFWVBNDugiiu5nRjofi1",
+      "processed_at": "2026-11-23T15:10:12.444Z",
+      "type": "span.model_request_end",
+      "is_error": false,
+      "model_request_start_id": "sevt_rWBwSj0QXGyxHy8Wu569dVoK",
+      "model_usage": {
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 6100,
+        "input_tokens": 2300,
+        "output_tokens": 420
+      }
+    },
+    {
+      "id": "sevt_eSeW1duMojxKoC559mdD6S8Y",
+      "processed_at": "2026-11-23T15:10:13.481Z",
+      "type": "agent.custom_tool_use",
+      "name": "get_standing",
+      "input": {},
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_EZQ75mSujJ1WCCTc44vZ7RHD",
+      "processed_at": "2026-11-23T15:10:14.518Z",
+      "type": "session.status_idle",
+      "stop_reason": {
+        "type": "requires_action",
+        "event_ids": [
+          "sevt_eSeW1duMojxKoC559mdD6S8Y"
+        ]
+      },
+      "stop_details": null
+    },
+    {
+      "id": "sevt_eEfJp9TZef062EVrcgsoryfN",
+      "processed_at": "2026-11-23T15:10:15.555Z",
+      "type": "user.custom_tool_result",
+      "custom_tool_use_id": "sevt_eSeW1duMojxKoC559mdD6S8Y",
+      "content": [
+        {
+          "type": "text",
+          "text": "(the workbench's answer; replayed from the real tools)"
+        }
+      ],
+      "is_error": false
+    },
+    {
+      "id": "sevt_ebHQ8vo5M7aXDdDnvEN0Y4ZR",
+      "processed_at": "2026-11-23T15:10:16.592Z",
+      "type": "session.status_running"
+    },
+    {
+      "id": "sevt_d17Sc2QJ54kS95VTiRfTQSsw",
+      "processed_at": "2026-11-23T15:10:17.629Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "sevt_fcMSsH5C4vi4T7btWmCcKPHQ",
+      "processed_at": "2026-11-23T15:10:18.666Z",
+      "type": "agent.thinking"
+    },
+    {
+      "id": "sevt_S9CPrCdwFRtk138u5oRX7FRs",
+      "processed_at": "2026-11-23T15:10:19.703Z",
+      "type": "span.model_request_end",
+      "is_error": false,
+      "model_request_start_id": "sevt_d17Sc2QJ54kS95VTiRfTQSsw",
+      "model_usage": {
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 6100,
+        "input_tokens": 2300,
+        "output_tokens": 420
+      }
+    },
+    {
+      "id": "sevt_Rva89tMhvMhekHsv0iwgSa5X",
+      "processed_at": "2026-11-23T15:10:20.740Z",
+      "type": "agent.tool_use",
+      "name": "web_search",
+      "input": {
+        "query": "Harbor Line Freight LLC Galveston"
+      },
+      "evaluated_permission": "allow",
+      "evaluation": {
+        "type": "always_allow"
+      },
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_9Y3sENxsGseuStJWWSZzDDg5",
+      "processed_at": "2026-11-23T15:10:21.777Z",
+      "type": "agent.tool_result",
+      "tool_use_id": "sevt_Rva89tMhvMhekHsv0iwgSa5X",
+      "content": [
+        {
+          "type": "text",
+          "text": "The search returned no results: no host is allowed for this tool"
+        }
+      ],
+      "is_error": true
+    },
+    {
+      "id": "sevt_z1QSuryHszQtsvMRf9CP7GFS",
+      "processed_at": "2026-11-23T15:10:22.814Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "sevt_SEGXuQC9PnhpEPGPwKbqJHPz",
+      "processed_at": "2026-11-23T15:10:23.851Z",
+      "type": "agent.thinking"
+    },
+    {
+      "id": "sevt_SGP72hjbSmDEGFjq5AtK8tpa",
+      "processed_at": "2026-11-23T15:10:24.888Z",
+      "type": "span.model_request_end",
+      "is_error": false,
+      "model_request_start_id": "sevt_z1QSuryHszQtsvMRf9CP7GFS",
+      "model_usage": {
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 6100,
+        "input_tokens": 2300,
+        "output_tokens": 420
+      }
+    },
+    {
+      "id": "sevt_3Y4MuRf1Mc7wpjQ4DaGV22oT",
+      "processed_at": "2026-11-23T15:10:25.925Z",
+      "type": "agent.custom_tool_use",
+      "name": "record_web_finding",
+      "input": {
+        "outcome": "nothing_found",
+        "question": "Is the insured on the carrier registry?"
+      },
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_iT30NEHi4Me9sHNMXxS4fi94",
+      "processed_at": "2026-11-23T15:10:26.962Z",
+      "type": "session.status_idle",
+      "stop_reason": {
+        "type": "requires_action",
+        "event_ids": [
+          "sevt_3Y4MuRf1Mc7wpjQ4DaGV22oT"
+        ]
+      },
+      "stop_details": null
+    },
+    {
+      "id": "sevt_TSYp8TwGA246tZ6TPtX21XgN",
+      "processed_at": "2026-11-23T15:10:27.999Z",
+      "type": "user.custom_tool_result",
+      "custom_tool_use_id": "sevt_3Y4MuRf1Mc7wpjQ4DaGV22oT",
+      "content": [
+        {
+          "type": "text",
+          "text": "(the workbench's answer; replayed from the real tools)"
+        }
+      ],
+      "is_error": false
+    },
+    {
+      "id": "sevt_Hx1PkfBT9VPg9kxB2CQCKK9G",
+      "processed_at": "2026-11-23T15:10:28.036Z",
+      "type": "session.status_running"
+    },
+    {
+      "id": "sevt_vPH2eJShwJdcxsGhwoPAEPAK",
+      "processed_at": "2026-11-23T15:10:29.073Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "sevt_0JS648v1pz8C8J6B2Jx02BVH",
+      "processed_at": "2026-11-23T15:10:30.110Z",
+      "type": "agent.thinking"
+    },
+    {
+      "id": "sevt_gAyD8zCW0f0BQ0d6Mu7guZki",
+      "processed_at": "2026-11-23T15:10:31.147Z",
+      "type": "span.model_request_end",
+      "is_error": false,
+      "model_request_start_id": "sevt_vPH2eJShwJdcxsGhwoPAEPAK",
+      "model_usage": {
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 6100,
+        "input_tokens": 2300,
+        "output_tokens": 420
+      }
+    },
+    {
+      "id": "sevt_S1th4Fybr10F5CEDiANNhxJR",
+      "processed_at": "2026-11-23T15:10:32.184Z",
+      "type": "agent.tool_use",
+      "name": "web_fetch",
+      "input": {
+        "url": "https://carrier-registry.example/carriers/harbor-line-freight"
+      },
+      "evaluated_permission": "allow",
+      "evaluation": {
+        "type": "always_allow"
+      },
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_BdGFTbeSjpkY5Ymp018Y28Nr",
+      "processed_at": "2026-11-23T15:10:33.221Z",
+      "type": "agent.tool_result",
+      "tool_use_id": "sevt_S1th4Fybr10F5CEDiANNhxJR",
+      "content": [
+        {
+          "type": "text",
+          "text": "url_not_allowed"
+        }
+      ],
+      "is_error": true
+    },
+    {
+      "id": "sevt_6BeHHAV61251Jq8M1Gncb1XG",
+      "processed_at": "2026-11-23T15:10:34.258Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "sevt_1Yp7DwC8XDpBtoW6qYMVBGBH",
+      "processed_at": "2026-11-23T15:10:35.295Z",
+      "type": "agent.thinking"
+    },
+    {
+      "id": "sevt_ZrXmDDNQJhkNjXJ32DMEHW4V",
+      "processed_at": "2026-11-23T15:10:36.332Z",
+      "type": "span.model_request_end",
+      "is_error": false,
+      "model_request_start_id": "sevt_6BeHHAV61251Jq8M1Gncb1XG",
+      "model_usage": {
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 6100,
+        "input_tokens": 2300,
+        "output_tokens": 420
+      }
+    },
+    {
+      "id": "sevt_WjSSeM2uRQ3PPo4fVDXgoYTy",
+      "processed_at": "2026-11-23T15:10:37.369Z",
+      "type": "agent.custom_tool_use",
+      "name": "record_web_finding",
+      "input": {
+        "outcome": "not_reached",
+        "question": "Is the insured on the carrier registry?",
+        "url": "https://carrier-registry.example/carriers/harbor-line-freight"
+      },
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_f9sSR3FY5w8awXvPG9AfP7dY",
+      "processed_at": "2026-11-23T15:10:38.406Z",
+      "type": "session.status_idle",
+      "stop_reason": {
+        "type": "requires_action",
+        "event_ids": [
+          "sevt_WjSSeM2uRQ3PPo4fVDXgoYTy"
+        ]
+      },
+      "stop_details": null
+    },
+    {
+      "id": "sevt_irWq0xTAeE6AMf3qMGzJ8Cs6",
+      "processed_at": "2026-11-23T15:10:39.443Z",
+      "type": "user.custom_tool_result",
+      "custom_tool_use_id": "sevt_WjSSeM2uRQ3PPo4fVDXgoYTy",
+      "content": [
+        {
+          "type": "text",
+          "text": "(the workbench's answer; replayed from the real tools)"
+        }
+      ],
+      "is_error": false
+    },
+    {
+      "id": "sevt_1sqv3hJ5ynSxBytMkje5tYra",
+      "processed_at": "2026-11-23T15:10:40.480Z",
+      "type": "session.status_running"
+    },
+    {
+      "id": "sevt_JnNQsdMn7YbuemvPpS0v40Yh",
+      "processed_at": "2026-11-23T15:10:41.517Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "sevt_WaWtS3yKQ596pY680e5MS932",
+      "processed_at": "2026-11-23T15:10:42.554Z",
+      "type": "agent.thinking"
+    },
+    {
+      "id": "sevt_85ii2WmwcXRuS2Rn42w8Bm2d",
+      "processed_at": "2026-11-23T15:10:43.591Z",
+      "type": "span.model_request_end",
+      "is_error": false,
+      "model_request_start_id": "sevt_JnNQsdMn7YbuemvPpS0v40Yh",
+      "model_usage": {
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 6100,
+        "input_tokens": 2300,
+        "output_tokens": 420
+      }
+    },
+    {
+      "id": "sevt_QhjY3otBef1Wdm7uXeTdqYSB",
+      "processed_at": "2026-11-23T15:10:44.628Z",
+      "type": "agent.custom_tool_use",
+      "name": "get_playbook_flags",
+      "input": {},
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_0pMxfm1nKExgowJWyPoKQd4g",
+      "processed_at": "2026-11-23T15:10:45.665Z",
+      "type": "session.status_idle",
+      "stop_reason": {
+        "type": "requires_action",
+        "event_ids": [
+          "sevt_QhjY3otBef1Wdm7uXeTdqYSB"
+        ]
+      },
+      "stop_details": null
+    },
+    {
+      "id": "sevt_shmRTHrB6SdpJQp4HgnfNcPa",
+      "processed_at": "2026-11-23T15:10:46.702Z",
+      "type": "user.custom_tool_result",
+      "custom_tool_use_id": "sevt_QhjY3otBef1Wdm7uXeTdqYSB",
+      "content": [
+        {
+          "type": "text",
+          "text": "(the workbench's answer; replayed from the real tools)"
+        }
+      ],
+      "is_error": false
+    },
+    {
+      "id": "sevt_w0QKvd96Vd22gs1P7PAFoYQK",
+      "processed_at": "2026-11-23T15:10:47.739Z",
+      "type": "session.status_running"
+    },
+    {
+      "id": "sevt_4Qpy2z4r4Wpfz68MwhzKyCwK",
+      "processed_at": "2026-11-23T15:10:48.776Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "sevt_gGZGhmPRfKZtVJK7tvoMoNSo",
+      "processed_at": "2026-11-23T15:10:49.813Z",
+      "type": "agent.thinking"
+    },
+    {
+      "id": "sevt_ofQB2npbPonsrAnmh4vRCrER",
+      "processed_at": "2026-11-23T15:10:50.850Z",
+      "type": "span.model_request_end",
+      "is_error": false,
+      "model_request_start_id": "sevt_4Qpy2z4r4Wpfz68MwhzKyCwK",
+      "model_usage": {
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 6100,
+        "input_tokens": 2300,
+        "output_tokens": 40
+      }
+    },
+    {
+      "id": "sevt_C9Hmq1C0wKuzNctZzv28ahJR",
+      "processed_at": "2026-11-23T15:10:51.887Z",
+      "type": "session.usage",
+      "usage": {
+        "active_seconds": 96.4,
+        "input_tokens": 41200,
+        "output_tokens": 6900,
+        "cache_read_input_tokens": 183000,
+        "list_cost": {
+          "amount": "4",
+          "currency": "USD"
+        },
+        "server_tool_use": {
+          "web_search_requests": 1,
+          "web_fetch_requests": 0
+        }
+      },
+      "budget": {
+        "type": "limit",
+        "max_list_cost": {
+          "amount": "300",
+          "currency": "USD"
+        }
+      }
+    },
+    {
+      "id": "sevt_CG4Z3iQBHYMC9WVk4d90E8KV",
+      "processed_at": "2026-11-23T15:10:52.924Z",
+      "type": "session.status_idle",
+      "stop_reason": {
+        "type": "end_turn"
+      },
+      "stop_details": null
+    }
+  ]
+}

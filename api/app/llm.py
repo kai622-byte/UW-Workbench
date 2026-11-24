@@ -870,3 +870,175 @@ def status() -> str:
     if settings.model_mode == "replay":
         return "replay"
     return "not_configured" if missing_settings(settings) else "configured"
+
+
+# -- the underwriter agents' platform (depth contract 17: A10, A11, A18, A19) ---------------
+#
+# Managed Agents, through Anthropic's own API: it is not offered on Foundry (plan point
+# 29), and no route stands in for another. These are thin calls that return plain data;
+# everything else of a run lives in `app/agent/`. Shapes from the Managed Agents
+# reference and the SDK's own types (`anthropic` 2.8.0, `client.beta.agents`,
+# `.environments`, `.sessions`, `.sessions.events`).
+
+
+class AgentPlatformError(ModelError):
+    """The platform answered with an error, or could not be reached. Words for a person."""
+
+
+class AgentPlatform:
+    """The calls a run of an underwriter agent needs, each returning plain data."""
+
+    def __init__(self, api_key: str) -> None:
+        import anthropic
+
+        self._anthropic = anthropic
+        # Each call answers within a minute or fails, well inside a run's five minutes.
+        self._client: Any = anthropic.Anthropic(api_key=api_key, timeout=60.0, max_retries=2)
+
+    def _call(self, what: str, call: Any) -> Any:
+        anthropic = self._anthropic
+        try:
+            return call()
+        except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as exc:
+            raise AgentPlatformError(f"The Anthropic API rejected the key: {exc.message}") from exc
+        except anthropic.APIStatusError as exc:
+            raise AgentPlatformError(
+                f"The Anthropic API refused to {what} ({exc.status_code}): {exc.message}"
+            ) from exc
+        except anthropic.APIConnectionError as exc:
+            raise AgentPlatformError(f"The Anthropic API could not be reached to {what}") from exc
+
+    @staticmethod
+    def _plain(value: Any) -> dict[str, Any]:
+        # `to_dict()` keeps datetimes; JSON mode writes them as text.
+        return dict(value.model_dump(mode="json"))
+
+    def create_agent(
+        self, *, name: str, model: str, effort: str, system: str, tools: list[dict[str, Any]]
+    ) -> dict[str, Any]:
+        return self._plain(
+            self._call(
+                "make the agent",
+                lambda: self._client.beta.agents.create(
+                    name=name, model={"id": model, "effort": effort}, system=system, tools=tools
+                ),
+            )
+        )
+
+    def update_agent(
+        self,
+        agent_id: str,
+        *,
+        model: str,
+        effort: str,
+        system: str,
+        tools: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        # No `version`: the workbench owns the agent, and an unchanged definition returns
+        # the version there is.
+        return self._plain(
+            self._call(
+                "update the agent",
+                lambda: self._client.beta.agents.update(
+                    agent_id,
+                    model={"id": model, "effort": effort},
+                    system=system,
+                    tools=tools,
+                    skills=[],
+                ),
+            )
+        )
+
+    def create_environment(self, *, name: str) -> dict[str, Any]:
+        # The platform's default kind with open networking (A10): with limited networking
+        # and no sites listed, every web search is refused.
+        return self._plain(
+            self._call(
+                "make the environment",
+                lambda: self._client.beta.environments.create(
+                    name=name, config={"type": "cloud", "networking": {"type": "unrestricted"}}
+                ),
+            )
+        )
+
+    def create_session(
+        self,
+        *,
+        agent_id: str,
+        agent_version: int,
+        environment_id: str,
+        cap_cents: str,
+        title: str,
+        first_message: str,
+    ) -> dict[str, Any]:
+        return self._plain(
+            self._call(
+                "open a session",
+                # Never retried by the client: the platform takes no idempotency key, so a
+                # retry after a lost answer would open a second session with a cap of its
+                # own. A session that could not be opened is said; a person runs it again.
+                lambda: self._client.with_options(max_retries=0).beta.sessions.create(
+                    agent={"type": "agent", "id": agent_id, "version": agent_version},
+                    environment_id=environment_id,
+                    title=title,
+                    budget={
+                        "type": "limit",
+                        "max_list_cost": {"amount": cap_cents, "currency": "USD"},
+                    },
+                    initial_events=[
+                        {
+                            "type": "user.message",
+                            "content": [{"type": "text", "text": first_message}],
+                        }
+                    ],
+                ),
+            )
+        )
+
+    def list_events(self, session_id: str, *, since: str | None = None) -> list[dict[str, Any]]:
+        """A session's events in the order processed, from `since` (an event's
+        `processed_at`, inclusive) when given. The SDK follows the pages."""
+        kwargs: dict[str, Any] = {"order": "asc"}
+        if since:
+            kwargs["created_at_gte"] = since
+        events: list[dict[str, Any]] = self._call(
+            "list the session's events",
+            lambda: [
+                self._plain(event)
+                for event in self._client.beta.sessions.events.list(session_id, **kwargs)
+            ],
+        )
+        return events
+
+    def send_events(self, session_id: str, events: list[dict[str, Any]]) -> None:
+        self._call(
+            "send to the session",
+            lambda: self._client.beta.sessions.events.send(session_id, events=events),
+        )
+
+    def retrieve_session(self, session_id: str) -> dict[str, Any]:
+        return self._plain(
+            self._call("read the session", lambda: self._client.beta.sessions.retrieve(session_id))
+        )
+
+    def delete_session(self, session_id: str) -> None:
+        self._call("delete the session", lambda: self._client.beta.sessions.delete(session_id))
+
+
+def agent_platform() -> AgentPlatform:
+    """The platform the agents run on, or `ModelUnavailable` saying why there is none: a
+    run needs Anthropic's own route, live mode and a key. Recordings stand in only in
+    tests, through `app.agent.runner`, never here."""
+    settings = get_settings()
+    if settings.model_route != ANTHROPIC:
+        raise ModelUnavailable(
+            f"The underwriter agents run only on Anthropic's own route; this workbench uses "
+            f"{settings.model_route}, which does not offer Managed Agents"
+        )
+    if settings.model_mode != "live":
+        raise ModelUnavailable(
+            f"The underwriter agents need the live model; MODEL_MODE is {settings.model_mode}"
+        )
+    if not settings.anthropic_api_key:
+        raise ModelUnavailable("No model is configured for the agents (set ANTHROPIC_API_KEY)")
+    return AgentPlatform(settings.anthropic_api_key)

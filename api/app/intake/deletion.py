@@ -27,6 +27,7 @@ from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.orm import Session
 
 from app import activity, decisions
+from app.agent import forgetting as agent_forgetting
 from app.auth.permissions import Permission, has_permission
 from app.enums import EmailLinkRole, EmailStatus
 from app.followups import forgetting
@@ -205,6 +206,7 @@ def delete_email(db: Session, email: InboundEmail, user: User, reason: str) -> l
 
     # Follow-ups that name a deleted file lose it, before its rows go (m5j-brief).
     forgetting.forget(db, email.organisation_id, opened)
+    keys += agent_forgetting.forget(db, email.organisation_id, opened)  # depth contract A19
     # Database cascades remove each submission's records, facts, documents and runs.
     insured_ids = {s.insured_id for s in removal.opened}
     db.execute(delete(Fact).where(Fact.document_id.in_(own_documents)))

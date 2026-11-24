@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app import activity, decisions, llm
@@ -121,6 +121,19 @@ def findings(db: Session, submission: Submission) -> list[OutsideFinding]:
             OutsideDataResult.id == grades.id,
         )
     )
+    # The web's (depth contract 17, A15): only those of a run that is still current, and
+    # only those whose words were found on the page read; a source not found counts for
+    # nothing. Never an agent's own findings.
+    from app.outside import web  # the agent lane's
+
+    current_web = web.current_result_ids(db, submission.id)
+    webs = or_(
+        OutsideDataResult.source != OutsideSource.WEB,
+        and_(
+            OutsideDataResult.id.in_(current_web),
+            OutsideFinding.details["evidence"].astext == Evidence.VERIFIED.value,
+        ),
+    )
     return list(
         db.scalars(
             select(OutsideFinding)
@@ -131,6 +144,7 @@ def findings(db: Session, submission: Submission) -> list[OutsideFinding]:
                 OutsideFinding.hidden.is_(False),
                 OutsideDataResult.source != OutsideSource.SANCTIONS,  # m5a: for clearance only
                 hazards,
+                webs,
             )
             .order_by(OutsideFinding.id)
         )
@@ -216,7 +230,12 @@ def _last_failure(db: Session, submission: Submission) -> ActivityEvent | None:
 
 
 def _verified(found: OutsideFinding, quote: str) -> Evidence:
-    said = " ".join([found.summary, *(str(v) for v in (found.details or {}).values())])
+    if found.kind == "web":
+        # Only the words checked on its page; never the agent's sentence, its title or its
+        # question (depth contract 17, A15).
+        said = _words_of(found) if (found.details or {}).get("quote") else ""
+    else:
+        said = " ".join([found.summary, *(str(v) for v in (found.details or {}).values())])
     return Evidence.VERIFIED if _squash(quote) in _squash(said) else Evidence.NOT_FOUND
 
 
@@ -242,6 +261,15 @@ def _pieces(text: str) -> list[str]:
 
 def _say(text: str) -> str:
     return " ".join(str(text or "").split())
+
+
+def _words_of(finding: OutsideFinding) -> str:
+    """What a finding says, as read: for a web finding the words checked on its page, never
+    the agent's own sentence (depth contract 17, A15)."""
+    details = finding.details if isinstance(finding.details, dict) else {}
+    if finding.kind == "web" and details.get("quote"):
+        return str(details["quote"])
+    return finding.summary
 
 
 def read(
@@ -293,7 +321,9 @@ def read(
                 [(ref, x.note.text) for ref, x in look_refs.items()],
                 batch,
                 # The findings go with the first request only.
-                [(ref, _say(f.summary)) for ref, f in finding_refs.items()] if number == 0 else [],
+                [(ref, _say(_words_of(f))) for ref, f in finding_refs.items()]
+                if number == 0
+                else [],
             )
             replies.append(
                 (client or llm.get_client()).structured(
@@ -535,28 +565,63 @@ def _reconcile(
                 and flag.outside_finding_id not in findings_shown
             )
         ):
-            flag.is_current = False
             retired += 1
             why = (
                 "it was read under another playbook version"
                 if flag.version_id != version.id
                 else "its passage no longer applies to the submission"
                 if flag.passage_id not in passages
-                else "its source is no longer shown"
+                else SOURCE_GONE
             )
-            activity.record(
-                db,
-                organisation_id=submission.organisation_id,
-                action=RETIRED,
-                subject_type="spotted_flag",
-                subject_id=flag.id,
-                submission_id=submission.id,
-                summary=f"A flag from the playbook no longer counts, as {why}: {flag.statement}",
-                actor_type=ActorType.SYSTEM,
-                actor_label=ACTOR,
-                details={"version_id": str(version.id), "reason": why},
-            )
+            _retire(db, submission, flag, why, version.id)
     db.flush()
+    return retired
+
+
+SOURCE_GONE = "its source is no longer shown"
+
+
+def _retire(
+    db: Session, submission: Submission, flag: SpottedFlag, why: str, version_id: uuid.UUID
+) -> None:
+    """A flag stops counting, said in the activity log; its decision is kept with it."""
+    flag.is_current = False
+    activity.record(
+        db,
+        organisation_id=submission.organisation_id,
+        action=RETIRED,
+        subject_type="spotted_flag",
+        subject_id=flag.id,
+        submission_id=submission.id,
+        summary=f"A flag from the playbook no longer counts, as {why}: {flag.statement}",
+        actor_type=ActorType.SYSTEM,
+        actor_label=ACTOR,
+        details={"version_id": str(version_id), "reason": why},
+    )
+
+
+def drop_unshown(db: Session, submission: Submission, user: User | None = None) -> int:
+    """With no reading and no model (the owner, 24 November 2026): a current flag that
+    rests on an outside finding the reading no longer reads (hidden by a person, a web
+    finding of a run no longer current, words that did not check) stops counting, and the
+    submission is scored again. Code alone; nothing is read again. Returns how many."""
+    db.flush()
+    shown = {f.id for f in findings(db, submission)}
+    retired = 0
+    for flag in db.scalars(
+        select(SpottedFlag).where(
+            SpottedFlag.organisation_id == submission.organisation_id,
+            SpottedFlag.submission_id == submission.id,
+            SpottedFlag.is_current.is_(True),
+            SpottedFlag.outside_finding_id.is_not(None),
+        )
+    ):
+        if flag.outside_finding_id not in shown:
+            _retire(db, submission, flag, SOURCE_GONE, flag.version_id)
+            retired += 1
+    if retired:
+        db.flush()
+        rescore(db, submission, user)
     return retired
 
 

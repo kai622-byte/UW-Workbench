@@ -1,0 +1,170 @@
+{
+  "mark": "scripted",
+  "about": "A run that failed: the model was overloaded and the platform's retries ran out after two tools were called. Written by hand in the shapes the SDK's types give.",
+  "platform": {
+    "agent_id": "agent_Z0Re98gntS16nMJSv17tjW8d",
+    "environment_id": "env_Z0Re98gntS16nMJSv17tjW8d",
+    "session_id": "sesn_Z0Re98gntS16nMJSv17tjW8d"
+  },
+  "events": [
+    {
+      "id": "sevt_9VKpcDy7WhGDKVzzoEAd80C5",
+      "processed_at": "2026-11-23T15:10:01.037Z",
+      "type": "user.message",
+      "content": [
+        {
+          "type": "text",
+          "text": "Submission T-REPLAY. Your lines: general_liability, commercial_auto. Begin with list_skills."
+        }
+      ]
+    },
+    {
+      "id": "sevt_9HYAmPgzQvevFRwKyt5E7vsS",
+      "processed_at": "2026-11-23T15:10:02.074Z",
+      "type": "session.status_running"
+    },
+    {
+      "id": "sevt_38k90wc9t2JuhMZmn6Eaq76Z",
+      "processed_at": "2026-11-23T15:10:03.111Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "sevt_eq9cyYAVVJ8kKFZPSSJmmB2z",
+      "processed_at": "2026-11-23T15:10:04.148Z",
+      "type": "agent.thinking"
+    },
+    {
+      "id": "sevt_G4kB4E3R8avckHPFZ9dDJJKq",
+      "processed_at": "2026-11-23T15:10:05.185Z",
+      "type": "span.model_request_end",
+      "is_error": false,
+      "model_request_start_id": "sevt_38k90wc9t2JuhMZmn6Eaq76Z",
+      "model_usage": {
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 6100,
+        "input_tokens": 2300,
+        "output_tokens": 420
+      }
+    },
+    {
+      "id": "sevt_WRT4zSbK44acsPWGe5iurwpB",
+      "processed_at": "2026-11-23T15:10:06.222Z",
+      "type": "agent.custom_tool_use",
+      "name": "list_skills",
+      "input": {},
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_vXvk0NKqAeE4z3ydGH8PBuE7",
+      "processed_at": "2026-11-23T15:10:07.259Z",
+      "type": "session.status_idle",
+      "stop_reason": {
+        "type": "requires_action",
+        "event_ids": [
+          "sevt_WRT4zSbK44acsPWGe5iurwpB"
+        ]
+      },
+      "stop_details": null
+    },
+    {
+      "id": "sevt_9HZCFjtqwMJWJ2zTAZCvQfHS",
+      "processed_at": "2026-11-23T15:10:08.296Z",
+      "type": "user.custom_tool_result",
+      "custom_tool_use_id": "sevt_WRT4zSbK44acsPWGe5iurwpB",
+      "content": [
+        {
+          "type": "text",
+          "text": "(the workbench's answer; replayed from the real tools)"
+        }
+      ],
+      "is_error": false
+    },
+    {
+      "id": "sevt_PRKkeRKdu7GwvX8XxahrtTRh",
+      "processed_at": "2026-11-23T15:10:09.333Z",
+      "type": "session.status_running"
+    },
+    {
+      "id": "sevt_ApxMrozX2sVV27zfYEPbB8s8",
+      "processed_at": "2026-11-23T15:10:10.370Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "sevt_1uFnRrzHRxpvkiDiSW8q9Aud",
+      "processed_at": "2026-11-23T15:10:11.407Z",
+      "type": "agent.thinking"
+    },
+    {
+      "id": "sevt_rau8CaPo9KyAg1JVtZgpw7D6",
+      "processed_at": "2026-11-23T15:10:12.444Z",
+      "type": "span.model_request_end",
+      "is_error": false,
+      "model_request_start_id": "sevt_ApxMrozX2sVV27zfYEPbB8s8",
+      "model_usage": {
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 6100,
+        "input_tokens": 2300,
+        "output_tokens": 420
+      }
+    },
+    {
+      "id": "sevt_geybYf2dzWyHR41Fn9VcSnGM",
+      "processed_at": "2026-11-23T15:10:13.481Z",
+      "type": "agent.custom_tool_use",
+      "name": "get_standing",
+      "input": {},
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_vyyA12PRSpZKo1yCfSMRNTtv",
+      "processed_at": "2026-11-23T15:10:14.518Z",
+      "type": "session.status_idle",
+      "stop_reason": {
+        "type": "requires_action",
+        "event_ids": [
+          "sevt_geybYf2dzWyHR41Fn9VcSnGM"
+        ]
+      },
+      "stop_details": null
+    },
+    {
+      "id": "sevt_i5PNkPJoJpP181c9KSR44Y4Q",
+      "processed_at": "2026-11-23T15:10:15.555Z",
+      "type": "user.custom_tool_result",
+      "custom_tool_use_id": "sevt_geybYf2dzWyHR41Fn9VcSnGM",
+      "content": [
+        {
+          "type": "text",
+          "text": "(the workbench's answer; replayed from the real tools)"
+        }
+      ],
+      "is_error": false
+    },
+    {
+      "id": "sevt_xajffCsS1GWer9bXfWkfZVAT",
+      "processed_at": "2026-11-23T15:10:16.592Z",
+      "type": "session.status_running"
+    },
+    {
+      "id": "sevt_c3nDXP6xV0Ve8QzcHtdd0Amh",
+      "processed_at": "2026-11-23T15:10:17.629Z",
+      "type": "session.error",
+      "error": {
+        "type": "model_overloaded_error",
+        "message": "The model is overloaded",
+        "retry_status": {
+          "type": "exhausted"
+        }
+      }
+    },
+    {
+      "id": "sevt_Kbm7fEtQMBwwjNV3DZ2pdhex",
+      "processed_at": "2026-11-23T15:10:18.666Z",
+      "type": "session.status_idle",
+      "stop_reason": {
+        "type": "retries_exhausted"
+      },
+      "stop_details": null
+    }
+  ]
+}

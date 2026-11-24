@@ -35,6 +35,7 @@ FACT_LISTENERS: tuple[str, ...] = (
     "app.risk.ask:on_facts",  # a changed value may bring what an ask item asked for (m5d)
     "app.guide.spotting:on_facts",  # a document was read in review: read for the playbook
     "app.property.grades:on_facts",  # a premises' address changed: its grades are fetched again
+    "app.agent.findings:on_facts",  # a fact an agent's finding cites changed: out of date
 )
 
 DECISION_LABELS = {

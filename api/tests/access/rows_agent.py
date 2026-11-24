@@ -1,7 +1,9 @@
 """Who may do what: the underwriter agents' skill files and settings (lane `m5l-agent`;
 depth contract section 17). Read under `config:read`; a draft uploaded and the settings
 changed under `config:edit`. Submitting, approving and returning a version are the rows
-of `rows_config.py`."""
+of `rows_config.py`. The run (second pull request): reading the runs is every reader's;
+starting a run and hiding or showing a finding of the agent's is `agent:run`, granted to
+the underwriter, the underwriting assistant and the manager."""
 
 from app.auth.permissions import Permission as P
 from app.enums import RoleKey as R
@@ -13,6 +15,9 @@ READERS = {
     R.CONFIGURATION_APPROVER,
 }
 EDITORS = {R.CONFIGURATION_OWNER}
+EVERYONE = set(R) - {R.TECHNICAL_LEAD}
+RUNNERS = {R.UNDERWRITER, R.UNDERWRITING_ASSISTANT, R.UNDERWRITING_MANAGER}
+AGENT = "/api/submissions/{submission_id}/agent"
 
 # method, path, permission (or "public", "signed in"), roles, (action, needs a person)
 ROWS = [
@@ -21,4 +26,13 @@ ROWS = [
     ("GET", "/api/agent/skill-files/{version_id}", P.CONFIG_READ, READERS),
     ("GET", "/api/agent/settings", P.CONFIG_READ, READERS),
     ("PUT", "/api/agent/settings", P.CONFIG_EDIT, EDITORS),
+    ("GET", AGENT, P.SUBMISSION_READ, EVERYONE),
+    ("POST", f"{AGENT}/runs", P.AGENT_RUN, RUNNERS, ("run_agent", True)),
+    (
+        "POST",
+        f"{AGENT}/findings/{{finding_id}}/hide",
+        P.AGENT_RUN,
+        RUNNERS,
+        ("hide_agent_finding", True),
+    ),
 ]

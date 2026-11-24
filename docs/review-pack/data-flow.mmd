@@ -20,6 +20,8 @@ graph LR
   subgraph models["Model routes"]
     anthropic["Anthropic API: built"]
     foundry["Microsoft Foundry: in progress"]
+    agents["Anthropic Managed Agents: the underwriter agents' sessions"]
+    websearch["Web search and page reading, run on the provider's side"]
   end
   entra["Entra ID sign-in inside the app: not built"]
 
@@ -35,3 +37,5 @@ graph LR
   api -->|"10 emails, documents, facts"| anthropic
   api -.->|"11 not built yet"| foundry
   person -.->|"12 not built yet"| entra
+  api -->|"13 a run's first message, each tool's answer"| agents
+  agents -->|"14 searches and page readings"| websearch

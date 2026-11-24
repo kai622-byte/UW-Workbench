@@ -1,0 +1,447 @@
+{
+  "mark": "scripted",
+  "about": "A run stopped at a cap of 10 cents, at 11 cents, after one finding was written: the trial saw the stop arrive as the thread going idle, the session's usage, and the session idle with budget_reached. Written by hand in those shapes.",
+  "platform": {
+    "agent_id": "agent_C4DwHF3TbeCu7RKi8DgJKt1m",
+    "environment_id": "env_C4DwHF3TbeCu7RKi8DgJKt1m",
+    "session_id": "sesn_C4DwHF3TbeCu7RKi8DgJKt1m"
+  },
+  "events": [
+    {
+      "id": "sevt_GeoqhdGBBJRaGokerJjaRbCV",
+      "processed_at": "2026-11-23T15:10:01.037Z",
+      "type": "user.message",
+      "content": [
+        {
+          "type": "text",
+          "text": "Submission T-REPLAY. Your lines: general_liability, commercial_auto. Begin with list_skills."
+        }
+      ]
+    },
+    {
+      "id": "sevt_iS5kEc7G5TkQAN1Dkm7h1KsQ",
+      "processed_at": "2026-11-23T15:10:02.074Z",
+      "type": "session.status_running"
+    },
+    {
+      "id": "sevt_J9NBmVpgVaN850VJKWrtfG5G",
+      "processed_at": "2026-11-23T15:10:03.111Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "sevt_WSKHe87yE6Cgang9TRuKWYpk",
+      "processed_at": "2026-11-23T15:10:04.148Z",
+      "type": "agent.thinking"
+    },
+    {
+      "id": "sevt_CX5ZZvEpEuqPTko07t3YjRCE",
+      "processed_at": "2026-11-23T15:10:05.185Z",
+      "type": "span.model_request_end",
+      "is_error": false,
+      "model_request_start_id": "sevt_J9NBmVpgVaN850VJKWrtfG5G",
+      "model_usage": {
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 6100,
+        "input_tokens": 2300,
+        "output_tokens": 420
+      }
+    },
+    {
+      "id": "sevt_fuCC82ByNPMohZBVntoD1CMn",
+      "processed_at": "2026-11-23T15:10:06.222Z",
+      "type": "agent.custom_tool_use",
+      "name": "list_skills",
+      "input": {},
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_49qA36gKkuaYEC5kxkGTwGRZ",
+      "processed_at": "2026-11-23T15:10:07.259Z",
+      "type": "session.status_idle",
+      "stop_reason": {
+        "type": "requires_action",
+        "event_ids": [
+          "sevt_fuCC82ByNPMohZBVntoD1CMn"
+        ]
+      },
+      "stop_details": null
+    },
+    {
+      "id": "sevt_RhfCZSs3eX7Ns54nNMJeFPKB",
+      "processed_at": "2026-11-23T15:10:08.296Z",
+      "type": "user.custom_tool_result",
+      "custom_tool_use_id": "sevt_fuCC82ByNPMohZBVntoD1CMn",
+      "content": [
+        {
+          "type": "text",
+          "text": "(the workbench's answer; replayed from the real tools)"
+        }
+      ],
+      "is_error": false
+    },
+    {
+      "id": "sevt_oKaJS4FtCNY5isnf2sEKXnf6",
+      "processed_at": "2026-11-23T15:10:09.333Z",
+      "type": "session.status_running"
+    },
+    {
+      "id": "sevt_MwWzqgJFn2bx5a9VZ6tuNCM8",
+      "processed_at": "2026-11-23T15:10:10.370Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "sevt_3Ngx6gsVyKX7NjKNKJNt2RZQ",
+      "processed_at": "2026-11-23T15:10:11.407Z",
+      "type": "agent.thinking"
+    },
+    {
+      "id": "sevt_WQRTKibQDZ3g0BHhs9emb90n",
+      "processed_at": "2026-11-23T15:10:12.444Z",
+      "type": "span.model_request_end",
+      "is_error": false,
+      "model_request_start_id": "sevt_MwWzqgJFn2bx5a9VZ6tuNCM8",
+      "model_usage": {
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 6100,
+        "input_tokens": 2300,
+        "output_tokens": 420
+      }
+    },
+    {
+      "id": "sevt_QsShKDbVV7R7CBC65SGCH0nk",
+      "processed_at": "2026-11-23T15:10:13.481Z",
+      "type": "agent.custom_tool_use",
+      "name": "get_standing",
+      "input": {},
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_Ba8JNxCQACBQ93dkEy1Ca4Na",
+      "processed_at": "2026-11-23T15:10:14.518Z",
+      "type": "session.status_idle",
+      "stop_reason": {
+        "type": "requires_action",
+        "event_ids": [
+          "sevt_QsShKDbVV7R7CBC65SGCH0nk"
+        ]
+      },
+      "stop_details": null
+    },
+    {
+      "id": "sevt_nZwWnu9kgeuJygpWFn2TTJ1c",
+      "processed_at": "2026-11-23T15:10:15.555Z",
+      "type": "user.custom_tool_result",
+      "custom_tool_use_id": "sevt_QsShKDbVV7R7CBC65SGCH0nk",
+      "content": [
+        {
+          "type": "text",
+          "text": "(the workbench's answer; replayed from the real tools)"
+        }
+      ],
+      "is_error": false
+    },
+    {
+      "id": "sevt_4kVxVD9gkeQc6kk4inmHRpan",
+      "processed_at": "2026-11-23T15:10:16.592Z",
+      "type": "session.status_running"
+    },
+    {
+      "id": "sevt_sDKN4cST4Sv5Nx0cT6bqHimx",
+      "processed_at": "2026-11-23T15:10:17.629Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "sevt_KVXaVxXTaRXuqZQvnhGkh6Gc",
+      "processed_at": "2026-11-23T15:10:18.666Z",
+      "type": "agent.thinking"
+    },
+    {
+      "id": "sevt_HhbN4p4mB3h9Am4pYe0y4eFo",
+      "processed_at": "2026-11-23T15:10:19.703Z",
+      "type": "span.model_request_end",
+      "is_error": false,
+      "model_request_start_id": "sevt_sDKN4cST4Sv5Nx0cT6bqHimx",
+      "model_usage": {
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 6100,
+        "input_tokens": 2300,
+        "output_tokens": 420
+      }
+    },
+    {
+      "id": "sevt_4ciRYz6P6EewGG3ZgoZbnTbP",
+      "processed_at": "2026-11-23T15:10:20.740Z",
+      "type": "agent.custom_tool_use",
+      "name": "list_documents",
+      "input": {},
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_JwE71FPqCM4ZSZNEBkTCsScc",
+      "processed_at": "2026-11-23T15:10:21.777Z",
+      "type": "session.status_idle",
+      "stop_reason": {
+        "type": "requires_action",
+        "event_ids": [
+          "sevt_4ciRYz6P6EewGG3ZgoZbnTbP"
+        ]
+      },
+      "stop_details": null
+    },
+    {
+      "id": "sevt_PbWyjSc0dKdM2Adm3YHJ0jrb",
+      "processed_at": "2026-11-23T15:10:22.814Z",
+      "type": "user.custom_tool_result",
+      "custom_tool_use_id": "sevt_4ciRYz6P6EewGG3ZgoZbnTbP",
+      "content": [
+        {
+          "type": "text",
+          "text": "(the workbench's answer; replayed from the real tools)"
+        }
+      ],
+      "is_error": false
+    },
+    {
+      "id": "sevt_5xheHqAQYEVgPHG1gsuGWf2u",
+      "processed_at": "2026-11-23T15:10:23.851Z",
+      "type": "session.status_running"
+    },
+    {
+      "id": "sevt_0hTJovFPSaddD3N37pBw9yiV",
+      "processed_at": "2026-11-23T15:10:24.888Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "sevt_jQBneFmqeNCxjHZyvpjy5zGP",
+      "processed_at": "2026-11-23T15:10:25.925Z",
+      "type": "agent.thinking"
+    },
+    {
+      "id": "sevt_PBkTtBTCBZ4WiTTmfwHw5Scn",
+      "processed_at": "2026-11-23T15:10:26.962Z",
+      "type": "span.model_request_end",
+      "is_error": false,
+      "model_request_start_id": "sevt_0hTJovFPSaddD3N37pBw9yiV",
+      "model_usage": {
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 6100,
+        "input_tokens": 2300,
+        "output_tokens": 420
+      }
+    },
+    {
+      "id": "sevt_TYQaCvtY90QarXPVCBHTQgq5",
+      "processed_at": "2026-11-23T15:10:27.999Z",
+      "type": "agent.custom_tool_use",
+      "name": "read_page",
+      "input": {
+        "document": "D1",
+        "page": 1
+      },
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_pebxHE9H20qb15KeGu9jwvn0",
+      "processed_at": "2026-11-23T15:10:28.036Z",
+      "type": "agent.custom_tool_use",
+      "name": "read_page",
+      "input": {
+        "document": "D2",
+        "page": 1
+      },
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_bqfVwJMAuJeZGFw6faJawA1r",
+      "processed_at": "2026-11-23T15:10:29.073Z",
+      "type": "session.status_idle",
+      "stop_reason": {
+        "type": "requires_action",
+        "event_ids": [
+          "sevt_TYQaCvtY90QarXPVCBHTQgq5",
+          "sevt_pebxHE9H20qb15KeGu9jwvn0"
+        ]
+      },
+      "stop_details": null
+    },
+    {
+      "id": "sevt_A9KWbeCoQKqSSD4nNNTdn8T2",
+      "processed_at": "2026-11-23T15:10:30.110Z",
+      "type": "user.custom_tool_result",
+      "custom_tool_use_id": "sevt_TYQaCvtY90QarXPVCBHTQgq5",
+      "content": [
+        {
+          "type": "text",
+          "text": "(the workbench's answer; replayed from the real tools)"
+        }
+      ],
+      "is_error": false
+    },
+    {
+      "id": "sevt_NEbyBzPeNopqdsXt8YX3biFf",
+      "processed_at": "2026-11-23T15:10:31.147Z",
+      "type": "user.custom_tool_result",
+      "custom_tool_use_id": "sevt_pebxHE9H20qb15KeGu9jwvn0",
+      "content": [
+        {
+          "type": "text",
+          "text": "(the workbench's answer; replayed from the real tools)"
+        }
+      ],
+      "is_error": false
+    },
+    {
+      "id": "sevt_VAjsmTp9Ze7JPrvyjS9MXmbm",
+      "processed_at": "2026-11-23T15:10:32.184Z",
+      "type": "session.status_running"
+    },
+    {
+      "id": "sevt_3rg46R4EvTsk0SMQV2BMiDpv",
+      "processed_at": "2026-11-23T15:10:33.221Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "sevt_BMquBtHZ4i13EY3cMRPdVDVu",
+      "processed_at": "2026-11-23T15:10:34.258Z",
+      "type": "agent.thinking"
+    },
+    {
+      "id": "sevt_PN9r1ry9n3kmB0BB9b3cAXtP",
+      "processed_at": "2026-11-23T15:10:35.295Z",
+      "type": "span.model_request_end",
+      "is_error": false,
+      "model_request_start_id": "sevt_3rg46R4EvTsk0SMQV2BMiDpv",
+      "model_usage": {
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 6100,
+        "input_tokens": 2300,
+        "output_tokens": 420
+      }
+    },
+    {
+      "id": "sevt_QzTBQ4ZFwnaMDSg6TZDACsuJ",
+      "processed_at": "2026-11-23T15:10:36.332Z",
+      "type": "agent.custom_tool_use",
+      "name": "record_finding",
+      "input": {
+        "kind": "disagreement",
+        "line": "commercial_auto",
+        "sides": [
+          {
+            "label": "Application",
+            "value": 14,
+            "document": "D1",
+            "page": 1,
+            "quote": "Number of power units: 14"
+          },
+          {
+            "label": "Vehicle schedule",
+            "value": 19,
+            "document": "D2",
+            "page": 1,
+            "quote": "Total vehicles scheduled: 19"
+          }
+        ],
+        "statement": "The application states 14 power units; the vehicle schedule lists 19."
+      },
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_HByC3mc1Ki5yTo23c3vbxauR",
+      "processed_at": "2026-11-23T15:10:37.369Z",
+      "type": "session.status_idle",
+      "stop_reason": {
+        "type": "requires_action",
+        "event_ids": [
+          "sevt_QzTBQ4ZFwnaMDSg6TZDACsuJ"
+        ]
+      },
+      "stop_details": null
+    },
+    {
+      "id": "sevt_q6TcnMDkozZaMq8dx8dXx4JP",
+      "processed_at": "2026-11-23T15:10:38.406Z",
+      "type": "user.custom_tool_result",
+      "custom_tool_use_id": "sevt_QzTBQ4ZFwnaMDSg6TZDACsuJ",
+      "content": [
+        {
+          "type": "text",
+          "text": "(the workbench's answer; replayed from the real tools)"
+        }
+      ],
+      "is_error": false
+    },
+    {
+      "id": "sevt_2qyBeegPgGNcma0ZK7YCbnJo",
+      "processed_at": "2026-11-23T15:10:39.443Z",
+      "type": "session.status_running"
+    },
+    {
+      "id": "sevt_x68M8iaFv5847haA0STtbsaY",
+      "processed_at": "2026-11-23T15:10:40.480Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "sevt_iJAHTGx3ysfStJc2kxZndJaE",
+      "processed_at": "2026-11-23T15:10:41.517Z",
+      "type": "agent.thinking"
+    },
+    {
+      "id": "sevt_w2wPSc4MfGaYSDq9hYa72h9V",
+      "processed_at": "2026-11-23T15:10:42.554Z",
+      "type": "span.model_request_end",
+      "is_error": false,
+      "model_request_start_id": "sevt_x68M8iaFv5847haA0STtbsaY",
+      "model_usage": {
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 6100,
+        "input_tokens": 2300,
+        "output_tokens": 900
+      }
+    },
+    {
+      "id": "sevt_T4Qyi0Cc8Zm3EH8Fm1ih7PNn",
+      "processed_at": "2026-11-23T15:10:43.591Z",
+      "type": "session.thread_status_idle",
+      "stop_reason": {
+        "type": "budget_reached"
+      },
+      "session_thread_id": null
+    },
+    {
+      "id": "sevt_PiQXCyCo99guuvAcxi4abrED",
+      "processed_at": "2026-11-23T15:10:44.628Z",
+      "type": "session.usage",
+      "usage": {
+        "active_seconds": 96.4,
+        "input_tokens": 41200,
+        "output_tokens": 6900,
+        "cache_read_input_tokens": 183000,
+        "list_cost": {
+          "amount": "11",
+          "currency": "USD"
+        },
+        "server_tool_use": {
+          "web_search_requests": 1,
+          "web_fetch_requests": 0
+        }
+      },
+      "budget": {
+        "type": "limit",
+        "max_list_cost": {
+          "amount": "10",
+          "currency": "USD"
+        }
+      }
+    },
+    {
+      "id": "sevt_kmYD53TYEB4101a2zVkzznJo",
+      "processed_at": "2026-11-23T15:10:45.665Z",
+      "type": "session.status_idle",
+      "stop_reason": {
+        "type": "budget_reached"
+      },
+      "stop_details": null
+    }
+  ]
+}
