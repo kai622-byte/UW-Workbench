@@ -230,7 +230,12 @@ def _last_failure(db: Session, submission: Submission) -> ActivityEvent | None:
 
 
 def _verified(found: OutsideFinding, quote: str) -> Evidence:
-    said = " ".join([found.summary, *(str(v) for v in (found.details or {}).values())])
+    if found.kind == "web":
+        # Only the words checked on its page; never the agent's sentence, its title or its
+        # question (depth contract 17, A15).
+        said = _words_of(found) if (found.details or {}).get("quote") else ""
+    else:
+        said = " ".join([found.summary, *(str(v) for v in (found.details or {}).values())])
     return Evidence.VERIFIED if _squash(quote) in _squash(said) else Evidence.NOT_FOUND
 
 

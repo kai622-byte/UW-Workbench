@@ -21,21 +21,30 @@ log = logging.getLogger(__name__)
 def forget(
     db: Session, organisation_id: uuid.UUID, submission_ids: Iterable[uuid.UUID]
 ) -> list[str]:
-    """The stored records' keys of the runs on these submissions, to delete after commit."""
+    """The stored records' keys of the runs on these submissions, to delete after commit.
+
+    The rows are locked first: a run that is closing (its record stored, its key not yet
+    committed) ends before they are read. Each run's record is also looked for under its
+    fixed key, so a record whose key was never written goes too. A run still working
+    deletes its own session when it finds its row gone (`work.execute`)."""
+    from app.agent.work import record_key_for  # work imports what imports this module
+
     ids = list(submission_ids)
     if not ids:
         return []
     runs = db.execute(
-        select(AgentRun.record_key, AgentRun.remote_session_id).where(
-            AgentRun.organisation_id == organisation_id, AgentRun.submission_id.in_(ids)
-        )
+        select(AgentRun.id, AgentRun.record_key, AgentRun.remote_session_id)
+        .where(AgentRun.organisation_id == organisation_id, AgentRun.submission_id.in_(ids))
+        .with_for_update()
     ).all()
-    sessions = [session for _, session in runs if session]
+    sessions = [session for _, _, session in runs if session]
     if sessions:
         # After the commit, holding no transaction: a rolled-back deletion deletes no
         # session, and no lock waits on the platform.
         event.listen(db, "after_commit", lambda _db: _delete_sessions(sessions), once=True)
-    return [key for key, _ in runs if key]
+    keys = {record_key_for(organisation_id, run_id) for run_id, _, _ in runs}
+    keys |= {key for _, key, _ in runs if key}
+    return sorted(keys)
 
 
 def _delete_sessions(sessions: list[str]) -> None:

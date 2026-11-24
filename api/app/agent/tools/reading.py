@@ -10,6 +10,7 @@ from typing import Any
 from sqlalchemy import select
 
 from app import decisions
+from app.agent import checks
 from app.agent.tools.base import (
     PAGE,
     PAGE_ITEMS,
@@ -272,7 +273,7 @@ def get_facts(ctx: ToolContext, args: dict[str, Any]) -> str:
                 "flags": fact.flags,
                 **(
                     {"premium": "as the submission reports it"}
-                    if field == "underlying_policy.premium"
+                    if field == checks.PREMIUM_FIELD
                     else {}
                 ),
             }
@@ -501,6 +502,7 @@ def get_outside_findings(ctx: ToolContext, args: dict[str, Any]) -> str:
                     value=hazard.summary,
                     synthetic=held.synthetic,
                     source=held.source_name,
+                    hidden=bool(hazard.hidden),
                 )
                 items.append(
                     {

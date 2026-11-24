@@ -892,7 +892,7 @@ def test_a_record_storage_cannot_keep_is_said_on_the_run(
     [run] = runs(db, submission)
     assert run.status == AgentRunStatus.STOPPED_AT_CAP
     assert run.record_key is None
-    assert "Its record of events could not be stored." in (run.failure or "")
+    assert run.failure == "The run reached its cap. Its record of events could not be stored."
 
 
 def test_a_run_on_a_casualty_case_checks_its_public_record(
@@ -927,3 +927,169 @@ def test_a_run_on_a_casualty_case_checks_its_public_record(
     assert finding.kind == "outside_discrepancy" and finding.evidence == Evidence.VERIFIED
     assert [side["value"] for side in finding.sides] == ["Power units: 84. Drivers: 97.", 71]
     assert finding.sides[1]["source"]["email"] is True
+
+
+# -- a run that may write no more (second review) ------------------------------------------
+
+
+def _at_first_event(runner: Any, then: Callable[[], None]) -> None:
+    """Calls `then` once, at the first point the run awaits the platform after it starts
+    (before the session is opened)."""
+    done: list[bool] = []
+
+    def hook() -> None:
+        if runner.caps and not done:
+            done.append(True)
+            then()
+
+    runner.on_platform = hook
+
+
+def test_a_session_opened_as_the_email_is_deleted_is_deleted_too(
+    db: Session, client: TestClient, sign_in: Callable[[str], dict[str, str]], agent_replay: Any
+) -> None:
+    """A19: the run's row went with its submission before the session id was written to
+    it; the run itself asks the platform to delete the session."""
+    from sqlalchemy import delete
+    from uw_evals.agent_replay import load
+
+    skill_files(db)
+    runner = agent_replay("main.json")
+    submission = replay_submission(db, lines=("commercial_auto",))
+    submission_id = submission.id
+
+    # What the deletion's cascade does to the run, committed as the deletion is, at the
+    # moment the session is opened.
+    def deleted() -> None:
+        db.execute(delete(AgentRun).where(AgentRun.submission_id == submission_id))
+        db.commit()
+
+    _at_first_event(runner, deleted)
+    start(client, sign_in, submission)
+    assert db.scalars(select(AgentRun).where(AgentRun.submission_id == submission_id)).all() == []
+    assert runner.forgotten == [load("main.json")["platform"]["session_id"]]
+    assert runner.calls_run == []  # no tool ran for a submission that is gone
+
+
+def test_a_run_failed_while_it_worked_writes_nothing_more(
+    db: Session, client: TestClient, sign_in: Callable[[str], dict[str, str]], agent_replay: Any
+) -> None:
+    """The reaper failed it: its later tool calls are refused and the reaper's words stay.
+    (The live runner then interrupts the session; the replay stand-in has none to.)"""
+    skill_files(db)
+    runner = agent_replay("main.json")
+    submission = replay_submission(db, lines=("commercial_auto",))
+
+    def reaped() -> None:
+        [run] = runs(db, submission)
+        run.status = AgentRunStatus.FAILED
+        run.failure = work.LEFT_WORKING
+        run.finished_at = datetime.now(UTC)
+        db.flush()
+
+    _at_first_event(runner, reaped)
+    start(client, sign_in, submission)
+    [run] = runs(db, submission)
+    assert run.status == AgentRunStatus.FAILED and run.failure == work.LEFT_WORKING
+    assert not db.scalars(select(AgentFinding).where(AgentFinding.run_id == run.id)).all()
+    assert run.record_key  # what it had is kept all the same
+    assert runner.forgotten == []  # its row is there: the session is the email's to delete
+
+
+def test_a_run_whose_submission_left_review_while_it_worked_writes_nothing_more(
+    db: Session, client: TestClient, sign_in: Callable[[str], dict[str, str]], agent_replay: Any
+) -> None:
+    skill_files(db)
+    runner = agent_replay("main.json")
+    submission = replay_submission(db, lines=("commercial_auto",))
+
+    def declined() -> None:
+        submission.stage = Stage.DECLINED
+        db.flush()
+
+    _at_first_event(runner, declined)
+    start(client, sign_in, submission)
+    [run] = runs(db, submission)
+    assert run.status == AgentRunStatus.FAILED
+    assert run.failure == work.LEFT_STAGES
+    assert not db.scalars(select(AgentFinding).where(AgentFinding.run_id == run.id)).all()
+
+
+def test_a_deletion_finds_a_runs_record_by_its_fixed_key(db: Session) -> None:
+    """A run whose record was stored but whose key was never committed (its close failed,
+    or the deletion overlapped it) is found by the key its run fixes."""
+    from app.agent import forgetting
+
+    submission = replay_submission(db, lines=("commercial_auto",))
+    run = AgentRun(
+        organisation_id=submission.organisation_id,
+        submission_id=submission.id,
+        agent=AgentKind.CASUALTY,
+        skill_version_id=skill_files(db).id,
+        requested_by_user_id=person(db, RoleKey.UNDERWRITER).id,
+        status=AgentRunStatus.FAILED,
+        failure=work.CLOSE_FAILED,
+        finished_at=datetime.now(UTC),
+        run_cap=Decimal("3.00"),
+        steps={},
+        requested_at=datetime.now(UTC),
+    )
+    db.add(run)
+    db.flush()
+    assert run.record_key is None
+    keys = forgetting.forget(db, submission.organisation_id, [submission.id])
+    assert keys == [work.record_key_for(submission.organisation_id, run.id)]
+
+
+def test_the_playbook_reading_is_started_once_in_a_run(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Each reading is a model call on the workbench's key, outside the run's cap."""
+    import json
+
+    from app.agent import tools
+    from app.agent.ledger import Ledger
+    from app.agent.tools.base import ToolContext
+    from app.guide import playbook, spotting
+
+    submission = replay_submission(db, lines=("commercial_auto",))
+    if playbook.current(db, submission.organisation_id) is None:
+        pytest.skip("the seed holds no approved playbook")
+    underwriter = person(db, RoleKey.UNDERWRITER)
+    run = AgentRun(
+        organisation_id=submission.organisation_id,
+        submission_id=submission.id,
+        agent=AgentKind.CASUALTY,
+        skill_version_id=skill_files(db).id,
+        requested_by_user_id=underwriter.id,
+        status=AgentRunStatus.WORKING,
+        run_cap=Decimal("3.00"),
+        steps={},
+        requested_at=datetime.now(UTC),
+    )
+    db.add(run)
+    db.flush()
+    ledger = Ledger()
+    ledger.called("start_playbook_reading", 4)  # it was started once already
+    ctx = ToolContext(
+        db=db,
+        run_id=run.id,
+        organisation_id=run.organisation_id,
+        submission_id=submission.id,
+        user_id=underwriter.id,
+        agent=run.agent,
+        skill_version_id=run.skill_version_id,
+        web_enabled=True,
+        ledger=ledger,
+        model="claude-opus-5-5",
+    )
+
+    def no_second_reading(*_: Any, **__: Any) -> None:
+        raise AssertionError("a second reading was started in one run")
+
+    monkeypatch.setattr(spotting, "read", no_second_reading)
+    answer = tools.call(ctx, "start_playbook_reading", {})
+    assert not answer.is_error, answer.text
+    assert json.loads(answer.text)["reading"] == (
+        "not started: it was started once in this run already"
+    )

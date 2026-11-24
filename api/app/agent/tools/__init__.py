@@ -9,14 +9,11 @@ draft; asks an outside source; or returns a recorded outcome.
 
 from __future__ import annotations
 
-import logging
 from dataclasses import dataclass
 from typing import Any
 
 from app.agent.tools import playbook, reading, recording, skills
 from app.agent.tools.base import NOT_AVAILABLE, Refused, Tool, ToolContext
-
-log = logging.getLogger(__name__)
 
 # The tools whose refusal means their step's work did not happen.
 DECISIVE = ("start_playbook_reading",)

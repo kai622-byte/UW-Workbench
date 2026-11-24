@@ -278,3 +278,93 @@ def test_a_web_finding_counts_on_a_side_only_where_its_words_checked(
 def test_a_web_address_is_http_or_https(db: Session) -> None:
     with pytest.raises(web.Refused):
         web.record(db, _run(db), _searched(Ledger()), found(url="ftp://carrier-registry.example/x"))
+
+
+def test_a_side_citing_a_hazard_finding_a_person_hid_does_not_check(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A hidden finding counts for nothing, whatever source it came from: the hazard
+    findings of the property grades are issued hidden as the others are."""
+    import uuid
+    from types import SimpleNamespace
+
+    from app.agent import tools
+    from app.agent.tools import reading
+    from app.agent.tools.base import ToolContext
+
+    submission = replay_submission(db)
+    underwriter = next(u for u in db.scalars(select(User)) if RoleKey.UNDERWRITER in u.role_keys)
+    run = AgentRun(
+        organisation_id=submission.organisation_id,
+        submission_id=submission.id,
+        agent=AgentKind.PROPERTY,
+        skill_version_id=skill_files(db).id,
+        requested_by_user_id=underwriter.id,
+        status=AgentRunStatus.WORKING,
+        run_cap=Decimal("3.00"),
+        steps={},
+    )
+    db.add(run)
+    db.flush()
+    hazard = SimpleNamespace(
+        id=uuid.uuid4(), summary="Flood zone AE", kind="flood", source=None, hidden=True
+    )
+    premises = SimpleNamespace(
+        number=1, location_id=uuid.uuid4(), grades={}, unknown={}, findings=[hazard]
+    )
+    monkeypatch.setattr(
+        reading,
+        "grades",
+        lambda *_: SimpleNamespace(
+            has_property=True,
+            status="returned",
+            source_name="Public hazards",
+            synthetic=True,
+            by_premises=[premises],
+        ),
+    )
+    ledger = Ledger()
+    ctx = ToolContext(
+        db=db,
+        run_id=run.id,
+        organisation_id=run.organisation_id,
+        submission_id=submission.id,
+        user_id=underwriter.id,
+        agent=run.agent,
+        skill_version_id=run.skill_version_id,
+        web_enabled=False,
+        ledger=ledger,
+        model="claude-opus-5-5",
+    )
+    answer = tools.call(ctx, "get_outside_findings", {"page": 1})
+    [item] = [i for i in json.loads(answer.text)["items"] if i.get("summary") == "Flood zone AE"]
+    assert item["hidden"] is True
+    found = check(db, ledger, reference=item["finding"])
+    assert found.evidence == Evidence.NOT_FOUND
+    assert "hidden by a person" in (found.why or "")
+
+
+def test_a_flag_on_a_web_finding_checks_against_the_words_on_its_page_alone() -> None:
+    """A15: a flag rests on words on a page, never on the agent's own sentence, title or
+    question, which sit beside the checked words on the same finding."""
+    from app.guide import spotting
+    from app.models import OutsideFinding
+
+    found = OutsideFinding(
+        kind="web",
+        summary="The site says the fleet has 40 power units.",
+        details={
+            "quote": "Power units: 19",
+            "evidence": "verified",
+            "title_given": "Fleet of 40 trucks",
+            "question": "How many power units?",
+        },
+    )
+    assert spotting._verified(found, "Power units: 19") == Evidence.VERIFIED
+    assert spotting._verified(found, "the fleet has 40 power units") == Evidence.NOT_FOUND
+    assert spotting._verified(found, "Fleet of 40 trucks") == Evidence.NOT_FOUND
+    no_quote = OutsideFinding(kind="web", summary="Power units: 19", details={})
+    assert spotting._verified(no_quote, "Power units: 19") == Evidence.NOT_FOUND
+    # Any other outside finding is checked as before, on its summary and details.
+    other = OutsideFinding(kind="flood", summary="Flood zone AE", details={"zone": "AE"})
+    assert spotting._verified(other, "Flood zone AE") == Evidence.VERIFIED

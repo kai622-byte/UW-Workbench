@@ -142,7 +142,7 @@ class Follower:
         if stop == "end_turn":
             return Ending("finished")
         if stop == "budget_reached":
-            return Ending("stopped_at_cap", "The run reached its cap; what it wrote before is kept")
+            return Ending("stopped_at_cap", "The run reached its cap")
         if stop == "requires_action":
             return None
         if stop == "refusal":

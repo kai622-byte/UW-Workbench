@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FeedbackControl } from "@/components/ui/feedback";
 import { NativeSelect } from "@/components/ui/native-select";
-import { Marked, Notice, Tag, Working } from "@/components/ui/marks";
+import { AiMark, Marked, Notice, Tag, Working } from "@/components/ui/marks";
 import { Failed, Loading, Unknown } from "@/components/ui/states";
 import { Switch } from "@/components/ui/switch";
 import { WrittenByAI } from "@/components/ui/written-by-ai";
@@ -154,7 +154,8 @@ function SideItem({ side, submissionId }: { side: AgentSide; submissionId: strin
   const link = side.source.link;
   return (
     <li className="space-y-1">
-      <span className="font-medium">{side.label}</span>: {shown(side.value)}{" "}
+      {/* The label is the agent's own words; the value is the source's as code read it. */}
+      <span className="font-medium">{side.label}</span> <AiMark />: {shown(side.value)}{" "}
       <span className="text-xs text-muted-foreground">
         (
         {link?.document_id ? (
@@ -304,7 +305,7 @@ function Findings({
   return (
     <section className="space-y-3" aria-label="Findings">
       <div className="flex flex-wrap items-center gap-3">
-        <h4 className="type-subheading">Findings</h4>
+        <h3 className="type-subheading">Findings</h3>
         <NativeSelect aria-label="Kind" value={kind} onChange={(e) => setKind(e.target.value)}>
           <option value="">Every kind</option>
           {kinds.map((k) => (
@@ -325,17 +326,19 @@ function Findings({
       {counted.length > 0 && <ul>{counted.map(item)}</ul>}
       {(run.web_findings.length > 0 || run.web_answers.length > 0) && (
         <div className="space-y-1">
-          <h5 className="type-label">From the web</h5>
+          <h4 className="type-label">From the web</h4>
           <ul className="space-y-2 text-sm">
             {run.web_findings.map((w) => (
-              <li key={w.id} className="space-y-1">
+              <li key={w.id} className={cn("space-y-1", w.hidden && "text-muted-foreground")}>
                 <p>
                   <PageLink url={w.url} title={w.title} evidence={w.evidence} />{" "}
+                  {w.hidden && <Tag className="mr-1">Hidden</Tag>}
                   <span className="text-xs text-muted-foreground">
                     about {w.matched_name ?? <Unknown />}
-                    {w.matched_is_insured ? ", the insured" : ", not the insured"}
+                    {w.matched_is_insured ? ", the insured" : ", not the insured"} <AiMark />
                   </span>
                 </p>
+                {w.hidden && <p className="text-xs">Hidden: {w.hidden_reason ?? <Unknown />}</p>}
                 {w.quote && <p className="text-xs text-muted-foreground">“{w.quote}”</p>}
                 {w.evidence !== "verified" && (
                   <Marked kind="waiting" className="text-xs">
@@ -353,7 +356,7 @@ function Findings({
       )}
       {apart.length > 0 && (
         <div className="space-y-1">
-          <h5 className="type-label">Source not found ({apart.length})</h5>
+          <h4 className="type-label">Source not found ({apart.length})</h4>
           <p className="text-xs text-faint">Kept, and counts for nothing.</p>
           <ul>{apart.map(item)}</ul>
         </div>
@@ -380,14 +383,35 @@ function RunMeta({ run }: { run: AgentRun }) {
   );
 }
 
+/** A sentence ending in one full stop, whether or not the API's words end in one. */
+const sentence = (words: string) => words.replace(/[.\s]+$/, "") + ".";
+
+/**
+ * What went wrong with a run, in the API's words: a run that failed or stopped at its cap,
+ * and also a finished run whose record of events could not be stored, which is never
+ * silent. Only the latest run's notice is announced; an earlier one is read when opened.
+ */
+function RunNotice({ run, latest }: { run: AgentRun; latest: boolean }) {
+  const ended = run.status === "failed" || run.status === "stopped_at_cap";
+  if (!ended && !run.failure) return null;
+  return (
+    <Notice kind="failed" role={latest ? "alert" : undefined}>
+      {sentence(run.failure ?? STATUS_WORDS[run.status])}
+      {ended && " What it wrote before is kept."}
+    </Notice>
+  );
+}
+
 function RunCard({
   run,
+  latest = false,
   submissionId,
   canHide,
   canGiveFeedback,
   onChanged,
 }: {
   run: AgentRun;
+  latest?: boolean;
   submissionId: string;
   canHide: boolean;
   canGiveFeedback: boolean;
@@ -399,11 +423,7 @@ function RunCard({
         {run.status === "working" ? <Working>Working</Working> : <span className="type-label">{STATUS_WORDS[run.status]}</span>}
       </div>
       <RunMeta run={run} />
-      {(run.status === "failed" || run.status === "stopped_at_cap") && (
-        <Notice kind="failed" role="alert">
-          {run.failure ?? STATUS_WORDS[run.status]}. What it wrote before is kept.
-        </Notice>
-      )}
+      <RunNotice run={run} latest={latest} />
       <Steps run={run} />
       <Findings run={run} submissionId={submissionId} canHide={canHide} canGiveFeedback={canGiveFeedback} onChanged={onChanged} />
     </div>
@@ -445,7 +465,7 @@ function SectionCard({
       </CardHeader>
       <CardContent className="space-y-4">
         {latest ? (
-          <RunCard run={latest} submissionId={submissionId} canHide={canHide} canGiveFeedback={canGiveFeedback} onChanged={onChanged} />
+          <RunCard run={latest} latest submissionId={submissionId} canHide={canHide} canGiveFeedback={canGiveFeedback} onChanged={onChanged} />
         ) : (
           <p className="text-muted-foreground">Not run yet.</p>
         )}
@@ -583,8 +603,9 @@ export function WebFindingsCard({ submission: s, can }: PanelProps) {
                 {w.hidden && <Tag className="ml-2">Hidden</Tag>}
               </p>
               <p className="text-xs text-muted-foreground">
-                {w.url} · matched to {w.matched_name ?? <Unknown />}
-                {w.matched_is_insured ? " (the insured)" : " (not the insured)"}
+                {/* With no title the link already reads as its address. */}
+                {w.title && w.url ? `${w.url} · ` : ""}matched to {w.matched_name ?? <Unknown />}
+                {w.matched_is_insured ? " (the insured)" : " (not the insured)"} <AiMark />
               </p>
               {w.evidence !== "verified" && (
                 <Marked kind="waiting" className="text-xs">

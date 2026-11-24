@@ -185,13 +185,22 @@ describe("the Underwriter agent topic", () => {
 
   it.each([
     ["failed", "The session stopped (retries_exhausted): The model is overloaded"],
-    ["stopped_at_cap", "The run reached its cap; what it wrote before is kept"],
+    ["stopped_at_cap", "The run reached its cap"],
   ] as const)("a run %s is a failed notice with its reason, and what it wrote is kept", async (status, failure) => {
     answer = { ...answer, has_runs: true, agents: [{ ...answer.agents[0]!, runs: [run({ status, failure })] }] };
     renderPanel();
     const notice = await screen.findByRole("alert");
     expect(notice).toHaveTextContent(failure);
+    expect(notice.textContent!.match(/kept/g)).toHaveLength(1);
     expect(screen.getByRole("region", { name: "Findings" })).toBeInTheDocument();
+  });
+
+  it("says so on a finished run whose record of events could not be stored, with one full stop", async () => {
+    const failure = "Its record of events could not be stored.";
+    answer = { ...answer, has_runs: true, agents: [{ ...answer.agents[0]!, runs: [run({ status: "finished", failure })] }] };
+    renderPanel();
+    const notice = await screen.findByRole("alert");
+    expect(notice.textContent).toBe(failure);
   });
 });
 

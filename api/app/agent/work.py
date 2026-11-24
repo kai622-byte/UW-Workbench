@@ -76,6 +76,7 @@ from app.models import (
 )
 from app.outside import web
 from app.storage import get_store
+from app.workflow import agent as agent_actions
 
 log = logging.getLogger(__name__)
 
@@ -87,6 +88,9 @@ REAP_AFTER = RUN_LIMIT + timedelta(minutes=1)
 # A run's record is written once; storage that does not answer is asked again.
 STORE_ATTEMPTS = 3
 LEFT_WORKING = "The workbench stopped while this run was working. Run it again."
+CLOSE_FAILED = "The run could not be closed; its steps and record of events may be lost"
+RECORD_NOT_STORED = "Its record of events could not be stored."
+LEFT_STAGES = "The submission left triage and review while the run worked"
 NO_SKILLS = "No version of the skill files is approved yet"
 ALREADY = "{agent} is already working on this submission"
 NO_LINE = "The submission has no line {agent} works on"
@@ -258,6 +262,14 @@ class _Run:
     raw: list[dict[str, Any]] = field(default_factory=list)
     answers: dict[str, dict[str, Any]] = field(default_factory=dict)
     cost: Decimal | None = None
+    # Known as soon as the platform opens it, before it is written to the row: a run whose
+    # row is gone (its email deleted) still has its session deleted (A19).
+    session_id: str | None = None
+
+
+class _Ended(Exception):
+    """The run may write no more: its row is gone, it is no longer working, or its
+    submission left the stages a run works in. The session is interrupted."""
 
 
 def run_in_new_session(run_id: uuid.UUID) -> None:
@@ -295,15 +307,51 @@ def execute(run_id: uuid.UUID, runner: Runner, sessions: Sessions = new_session)
             take=lambda event: _take(sessions, state, event),
             deadline=deadline,
         )
+    except _Ended as exc:
+        log.warning("the agent run %s ended early: %s", run_id, exc)
+        ending = Ending("failed", str(exc))
     except Exception as exc:
         log.exception("the agent run %s failed", run_id)
         ending = Ending("failed", f"The run stopped unexpectedly ({type(exc).__name__})")
-    with sessions() as db:
-        # Locked: the reaper and this end never both close the run.
-        run = db.get(AgentRun, run_id, with_for_update=True, populate_existing=True)
-        if run is not None:
-            _end(db, run, ending, state)
-            db.commit()
+    try:
+        with sessions() as db:
+            # Locked: the reaper and this end never both close the run.
+            run = db.get(AgentRun, run_id, with_for_update=True, populate_existing=True)
+            gone = run is None
+            if run is not None:
+                _end(db, run, ending, state)
+                db.commit()
+    except Exception:
+        log.exception("closing the agent run %s failed", run_id)
+        gone = _close_failed(sessions, run_id)
+    if gone:
+        # Its email was deleted while it worked: the session goes too (A19).
+        _forget(runner, ending.session_id or (state.session_id if state else None))
+
+
+def _close_failed(sessions: Sessions, run_id: uuid.UUID) -> bool:
+    """The close itself failed: the run is failed in words, never left working for the
+    reaper to misname. Its stored record, if any, is found by its key (`record_key_for`).
+    True only when the run's row is known to be gone."""
+    try:
+        with sessions() as db:
+            run = db.get(AgentRun, run_id, with_for_update=True, populate_existing=True)
+            if run is not None and run.status == AgentRunStatus.WORKING:
+                _end(db, run, Ending("failed", CLOSE_FAILED), None)
+                db.commit()
+            return run is None
+    except Exception:
+        log.exception("failing the agent run %s failed too", run_id)
+        return False  # not known to be gone: its session is kept
+
+
+def _forget(runner: Runner, session_id: str | None) -> None:
+    if not session_id:
+        return
+    try:
+        runner.forget(session_id)
+    except Exception as exc:
+        log.warning("the platform did not delete session %s: %s", session_id, exc)
 
 
 def _prepare(run_id: uuid.UUID, sessions: Sessions) -> tuple[Any, ...]:
@@ -358,9 +406,16 @@ def _cap(sessions: Sessions, run_id: uuid.UUID) -> Decimal:
         return db.get_one(AgentRun, run_id).run_cap
 
 
-# One definition at a time in this process: a run that waited finds the one just made.
-# The platform is awaited while it is held, but no database session is.
-_DEFINING = threading.Lock()
+# One definition at a time for each organisation in this process (its agents share one
+# environment): a run that waited finds the one just made. The platform is awaited while
+# it is held, but no database session is; another organisation never waits on it.
+_DEFINING: dict[uuid.UUID, threading.Lock] = {}
+_DEFINING_GUARD = threading.Lock()
+
+
+def _defining(organisation_id: uuid.UUID) -> threading.Lock:
+    with _DEFINING_GUARD:
+        return _DEFINING.setdefault(organisation_id, threading.Lock())
 
 
 def _define(
@@ -368,7 +423,7 @@ def _define(
 ) -> Remote | None:
     """The platform's agent as defined: the one held if it matches, else given to the
     platform, creating or updating it, with the organisation's one environment."""
-    with _DEFINING:
+    with _defining(state.organisation_id):
         with sessions() as db:
             held = list(
                 db.scalars(
@@ -505,11 +560,16 @@ def _context(db: Session, state: _Run) -> ToolContext:
 
 
 def _answer(sessions: Sessions, state: _Run, call: ToolCall) -> ToolAnswer:
-    """One tool call in a session of its own, committed; the run's steps follow it."""
+    """One tool call in a session of its own, committed; the run's steps follow it. A run
+    that may write no more is ended here, and its session interrupted (`_Ended`).
+
+    The run's row is locked first, before anything the tool touches: every agent
+    transaction (this, the close, a deletion's `forgetting.forget`) takes the run before
+    the submission, so none of them waits on another in the opposite order."""
     try:
         with sessions() as db:
+            run = _still_working(db, state)
             answer = tools.call(_context(db, state), call.name, call.input)
-            run = db.get_one(AgentRun, state.id)
             run.steps = steps.steps(
                 state.ledger.calls,
                 working=True,
@@ -517,6 +577,8 @@ def _answer(sessions: Sessions, state: _Run, call: ToolCall) -> ToolAnswer:
                 counts=_counts(db, run, state.ledger),
             )
             db.commit()
+    except _Ended:
+        raise
     except Exception as exc:
         log.exception("the tool %s failed in run %s", call.name, state.id)
         state.ledger.called(
@@ -529,12 +591,31 @@ def _answer(sessions: Sessions, state: _Run, call: ToolCall) -> ToolAnswer:
     return ToolAnswer(answer.text, answer.is_error)
 
 
+def _still_working(db: Session, state: _Run) -> AgentRun:
+    """The run's row, locked. A reaped or failed run writes nothing more, nor one whose
+    submission was deleted, declined, withdrawn or handed off while it worked (run only
+    while triaged or in review, section 3)."""
+    run = db.get(AgentRun, state.id, with_for_update=True, populate_existing=True)
+    if run is None:
+        raise _Ended("The run's submission was deleted")
+    if run.status != AgentRunStatus.WORKING:
+        raise _Ended("The run had already ended")
+    stage = db.scalar(select(Submission.stage).where(Submission.id == state.submission_id))
+    if stage not in agent_actions.STAGES:
+        raise _Ended(LEFT_STAGES)
+    return run
+
+
 def _take(sessions: Sessions, state: _Run, event: Event) -> None:
     if isinstance(event, Raw):
         state.raw.append(event.event)
     elif isinstance(event, SessionOpened):
+        state.session_id = event.session_id
         with sessions() as db:
-            db.get_one(AgentRun, state.id).remote_session_id = event.session_id
+            run = db.get(AgentRun, state.id)
+            if run is None:
+                raise _Ended("The run's submission was deleted")
+            run.remote_session_id = event.session_id
             db.commit()
     elif isinstance(event, Search):
         state.ledger.searched(event.id, event.query, event.results, event.at, event.error)
@@ -603,9 +684,8 @@ def _end(db: Session, run: AgentRun, ending: Ending, state: _Run | None) -> None
         run.record_key = _store(run, state, ending)
         if run.record_key is None:
             # Said on the run, never silent: its events could not be kept (A19).
-            run.failure = " ".join(
-                filter(None, [run.failure, "Its record of events could not be stored."])
-            )
+            said = (run.failure or "").rstrip(". ")
+            run.failure = (said + ". " if said else "") + RECORD_NOT_STORED
     else:
         run.steps = steps.steps([], working=False, finished=False)
     if not ended_here:
@@ -621,9 +701,15 @@ def _end(db: Session, run: AgentRun, ending: Ending, state: _Run | None) -> None
     )
 
 
+def record_key_for(organisation_id: uuid.UUID, run_id: uuid.UUID) -> str:
+    """Where a run's record is stored: fixed by the run, so a deletion finds it even
+    before `record_key` is written, or when the close that would write it failed."""
+    return f"{organisation_id}/agent-runs/{run_id}/events.json"
+
+
 def _store(run: AgentRun, state: _Run, ending: Ending) -> str | None:
     """Every raw event and what each tool returned, written once (A19)."""
-    key = f"{run.organisation_id}/agent-runs/{run.id}/events.json"
+    key = record_key_for(run.organisation_id, run.id)
     record = {
         "run_id": str(run.id),
         "agent": str(run.agent),
@@ -643,7 +729,8 @@ def _store(run: AgentRun, state: _Run, ending: Ending) -> str | None:
             return key
         except Exception:
             log.exception("storing the record of run %s failed (try %d)", run.id, attempt + 1)
-            time.sleep(2**attempt)
+            if attempt + 1 < STORE_ATTEMPTS:
+                time.sleep(2**attempt)
     return None
 
 

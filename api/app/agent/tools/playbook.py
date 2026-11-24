@@ -30,7 +30,12 @@ def start_playbook_reading(ctx: ToolContext, args: dict[str, Any]) -> str:
     if submission.stage not in spotting.READ_STAGES:
         raise Refused("Only a submission triaged or in review is read")
     last = spotting.last_reading(ctx.db, submission)
-    already = (
+    # Once in a run: each reading is a model call on the workbench's key, outside the
+    # run's cap, so a run that records more and asks again is not read again.
+    read_in_this_run = any(
+        c.name == "start_playbook_reading" and c.refused is None for c in ctx.ledger.calls
+    )
+    already = read_in_this_run or (
         last is not None
         and (last.details or {}).get("version_id") == str(current.id)
         and spotting.version_to_read_again(ctx.db, submission) is None
@@ -54,6 +59,8 @@ def start_playbook_reading(ctx: ToolContext, args: dict[str, Any]) -> str:
         {
             "reading": "started"
             if started
+            else "not started: it was started once in this run already"
+            if read_in_this_run
             else "not started: the file was read under this "
             "playbook and nothing it reads has changed since",
             "flags": flag_items(ctx, shown),
