@@ -25,7 +25,7 @@ from app.enums import (
     Stage,
     VersionStatus,
 )
-from app.guide import chat, playbook, spotting, upload
+from app.guide import chat, playbook, spotting, upload, walkthrough
 from app.main import app
 from app.models import (
     ActivityEvent,
@@ -512,6 +512,24 @@ def test_a_new_approved_version_does_not_rewrite_earlier_flags(
     assert len(newer) == 1 and newer[0].status == SpottedFlagStatus.RECORDED
     with pytest.raises(spotting.NotDecidable):
         spotting.decide(db, person(RoleKey.UNDERWRITER), flag, confirm=False, reason="x")
+
+
+def test_rules_loaded_from_a_file_say_so_in_the_walk_through(
+    db: Session, person: Callable[[RoleKey], User]
+) -> None:
+    owner = person(RoleKey.CONFIGURATION_OWNER)
+    version = upload.upload(
+        db, owner, PLAYBOOK.name, None, PLAYBOOK.read_bytes(), ConfigKind.PLAYBOOK
+    )
+    playbook.load_expected(db, owner, version, PLAYBOOK_FLAGS.read_bytes(), PLAYBOOK_FLAGS.name)
+    db.flush()
+    out = walkthrough.build(db, version)
+    rules = [r for s in out.steps for r in s.rules] + [
+        r for s in out.steps for p in s.passages for r in p.rules
+    ]
+    # Not "added by hand": nobody wrote them on this screen.
+    assert rules and {r.change for r in rules} == {"loaded"}
+    assert out.counts.new == len(rules)
 
 
 def test_reading_again_refuses_without_a_model(
