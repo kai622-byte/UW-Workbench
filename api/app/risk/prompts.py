@@ -6,7 +6,11 @@ from __future__ import annotations
 from typing import Any
 
 TASK = "submission-summary"
-PROMPT_VERSION = "summary-3"
+# summary-4 (depth contract 19, K12): the summary says less, now that the Key figures card
+# carries the figures: no limits in the opening, no row's amounts one by one, no sentence
+# that only restates a figure of the card. The limits on how many sentences are in code too
+# (`app.risk.summary.LIMITS`).
+PROMPT_VERSION = "summary-4"
 
 SYSTEM = """\
 You write the opening summary of a commercial insurance submission for an underwriter.
@@ -18,14 +22,31 @@ of the carrier's appetite rules, flags a model spotted for the playbook (each sa
 whether a person has confirmed it), the loss history by line and policy year, the claims,
 findings from outside data, and a list of what is missing.
 
+Beside your summary the underwriter already sees a card of key figures: the days to the
+effective date, the years in business and the annual revenue; and for each line the
+limits asked for, each measure's total for the term (for commercial auto the power units,
+for excess the underlying limits, for property the total insured value with its premises
+and buildings), and the claims and amount incurred over the five policy years. Your
+summary says what the card cannot: what stands out, what disagrees, what is missing.
+
 Write:
-- "opening": two or three sentences. Who the insured is, what is requested (lines,
-  limits, effective date), and the strongest signal for or against the submission as
-  the sources state it (a rule result, the loss history, an outside finding).
+- "opening": at most three sentences. Who the insured is, the lines requested and the
+  effective date (not the limits), and the strongest signal for or against the
+  submission as the sources state it (a rule result, the loss history, an outside
+  finding).
 - "lines": for each requested line, short sentences under "exposure", "financials",
-  "claims" and "flags". Leave a list empty when the sources say nothing for it.
+  "claims" and "flags": at most two under exposure, two under financials and three under
+  claims; flags as many as there are. Leave a list empty when there is nothing to say
+  that the card does not already show.
 - "missing": sentences that say plainly what is missing or unknown, from the list of
   what is missing and from any value marked unknown.
+
+What not to write:
+- No sentence that gives a row's amounts one by one: not each building's values, not
+  each class's payroll or sales, not each policy year's losses.
+- No sentence that only restates a figure of the card. Write such a figure only where
+  two sources disagree on it, it changed since the last term, an appetite rule or a flag
+  rests on it, or part of it is unknown, and then say which.
 
 Rules you must follow:
 - Every sentence cites, in "cites", the identifiers of every source it rests on. A

@@ -1,0 +1,259 @@
+{
+  "data": {
+    "lines": [
+      {
+        "claims": [
+          {
+            "cites": [
+              "C1"
+            ],
+            "text": "Claim STO-26-53027, a guest who slipped in a bathtub on 14 March 2026, is open with $17,500 paid and $81,600 reserved."
+          },
+          {
+            "cites": [
+              "C2"
+            ],
+            "text": "The other claim, STO-24-69404, was guest property stolen from a room and is closed at $4,700."
+          }
+        ],
+        "exposure": [
+          {
+            "cites": [
+              "F79",
+              "F81",
+              "F82"
+            ],
+            "text": "The count of 36 under general liability is measured in holes."
+          },
+          {
+            "cites": [
+              "F123",
+              "F126",
+              "F12"
+            ],
+            "text": "Named insured Zephyr Ridge Links of Baton Rouge LLC is listed in MI, while the governing state is OR."
+          }
+        ],
+        "financials": [
+          {
+            "cites": [
+              "F9"
+            ],
+            "text": "The general liability deductible is $0."
+          }
+        ],
+        "flags": [
+          {
+            "cites": [
+              "R2"
+            ],
+            "text": "The appetite rule notes general liability as N/A for this class."
+          },
+          {
+            "cites": [
+              "S3"
+            ],
+            "text": "General liability profitability is tier 1."
+          }
+        ],
+        "line": "General liability"
+      },
+      {
+        "claims": [
+          {
+            "cites": [
+              "C4",
+              "C5",
+              "C6"
+            ],
+            "text": "All 3 auto claims are closed with no reserves."
+          },
+          {
+            "cites": [
+              "C4",
+              "C5"
+            ],
+            "text": "Claims STO-24-91682 and STO-23-33700 were both side-swipes on the highway while changing lanes."
+          },
+          {
+            "cites": [
+              "C6",
+              "F175",
+              "F180"
+            ],
+            "text": "Claim STO-22-85432 involved a delivery van striking a fence post, while both vehicle groups are listed as private passenger."
+          }
+        ],
+        "exposure": [
+          {
+            "cites": [
+              "F128",
+              "F129",
+              "F131",
+              "F172",
+              "F177"
+            ],
+            "text": "Zephyr Ridge Links of Boise LLC, which owns the group's vehicles, is listed in WA, while both vehicle groups are garaged in OR."
+          },
+          {
+            "cites": [
+              "F176",
+              "F178",
+              "F180"
+            ],
+            "text": "Vehicle group 2, with 5 private passenger vehicles, has a long distance radius."
+          }
+        ],
+        "financials": [],
+        "flags": [
+          {
+            "cites": [
+              "R3"
+            ],
+            "text": "The appetite rule notes commercial auto as Considered."
+          },
+          {
+            "cites": [
+              "S4"
+            ],
+            "text": "Commercial auto profitability is tier 1."
+          }
+        ],
+        "line": "Commercial auto"
+      },
+      {
+        "claims": [
+          {
+            "cites": [
+              "C3",
+              "C7"
+            ],
+            "text": "Both claims, STO-24-98593 and STO-22-61330, were an employee cutting a hand on equipment, and both are closed."
+          }
+        ],
+        "exposure": [
+          {
+            "cites": [
+              "E5",
+              "F197",
+              "F226"
+            ],
+            "text": "Employees total at least 26, with 2 amounts unknown for classes WC-0120 and WC-0710."
+          }
+        ],
+        "financials": [],
+        "flags": [
+          {
+            "cites": [
+              "R4"
+            ],
+            "text": "The appetite rule rates workers compensation Attractive: Preferred."
+          },
+          {
+            "cites": [
+              "S5"
+            ],
+            "text": "Workers compensation profitability is tier 1."
+          },
+          {
+            "cites": [
+              "O1"
+            ],
+            "text": "A planned workplace safety inspection matched to Zephyr Ridge Links LLC on 16 October 2026 found no violations and is still open."
+          },
+          {
+            "cites": [
+              "O2"
+            ],
+            "text": "A 1 July 2025 inspection with 2 other than serious violations and penalties of $1,800 matched ZEPHYR RIDGE LINKS OF THE SOUTH LLC, a similar name not among the named insureds."
+          }
+        ],
+        "line": "Workers compensation"
+      }
+    ],
+    "missing": [
+      {
+        "cites": [
+          "M2"
+        ],
+        "text": "The application has not been received for any line."
+      },
+      {
+        "cites": [
+          "M1",
+          "F4"
+        ],
+        "text": "The SIC code 4753 is proposed and not confirmed."
+      },
+      {
+        "cites": [
+          "E5",
+          "F197",
+          "F226"
+        ],
+        "text": "Employee counts for workers compensation classes WC-0120 and WC-0710 are unknown."
+      },
+      {
+        "cites": [
+          "F87",
+          "F91",
+          "F99"
+        ],
+        "text": "No tax ID is given for Drummond Associates Co., Lindqvist Investments Co. or Zephyr Ridge Links Employee Benefit Trust."
+      },
+      {
+        "cites": [
+          "S6"
+        ],
+        "text": "The likelihood to bind figure rests on fewer than 10 quotes, which the source says is not enough history."
+      }
+    ],
+    "opening": [
+      {
+        "cites": [
+          "F113",
+          "F114",
+          "F116",
+          "F110",
+          "F105",
+          "F120",
+          "F125",
+          "F130",
+          "F89",
+          "F93",
+          "F101",
+          "F97",
+          "F135",
+          "F139"
+        ],
+        "text": "Zephyr Ridge Links LLC is an Oregon golf course and country club operator, with a parent, subsidiaries, affiliates, a benefit trust and trading names among its named insureds."
+      },
+      {
+        "cites": [
+          "F1",
+          "F6"
+        ],
+        "text": "It asks for general liability, commercial auto and workers compensation effective 1 January 2027."
+      },
+      {
+        "cites": [
+          "S1",
+          "R4",
+          "C1"
+        ],
+        "text": "Triage scores it 71 in the attractive tier and the appetite rule rates workers compensation Attractive: Preferred, but general liability carries an open claim with $81,600 reserved."
+      }
+    ]
+  },
+  "effort": "high",
+  "model": "claude-opus-5-5",
+  "prompt_version": "summary-4",
+  "route": "anthropic",
+  "task": "submission-summary",
+  "usage": {
+    "cache_creation_input_tokens": 2163,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 8938,
+    "output_tokens": 4435
+  }
+}
