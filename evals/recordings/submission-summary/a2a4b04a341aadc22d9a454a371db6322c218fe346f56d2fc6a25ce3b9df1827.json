@@ -1,0 +1,244 @@
+{
+  "data": {
+    "lines": [
+      {
+        "claims": [
+          {
+            "cites": [
+              "C1"
+            ],
+            "text": "Claim STO-26-11920 is open: a visitor slipped on an icy walkway on 23 May 2026, with $1,600 paid, $2,800 reserved and $4,400 incurred."
+          },
+          {
+            "cites": [
+              "L5",
+              "L6"
+            ],
+            "text": "This claim is listed for the policy year from 1 January 2026, but no loss run covers that year or any other."
+          }
+        ],
+        "exposure": [
+          {
+            "cites": [
+              "F26",
+              "F11",
+              "F101",
+              "F21",
+              "F29"
+            ],
+            "text": "The governing state for general liability is given as MO, while the insured, the location and the other two lines are in NM."
+          }
+        ],
+        "financials": [
+          {
+            "cites": [
+              "F23",
+              "S3"
+            ],
+            "text": "The general liability deductible is $0 and the line's profitability is tier 1."
+          }
+        ],
+        "flags": [
+          {
+            "cites": [
+              "R2"
+            ],
+            "text": "The appetite rule for general liability found Note: N/A for this class."
+          },
+          {
+            "cites": [
+              "O1"
+            ],
+            "text": "A workplace safety inspection search found no match for the insured."
+          }
+        ],
+        "line": "General liability"
+      },
+      {
+        "claims": [
+          {
+            "cites": [
+              "L12",
+              "M17"
+            ],
+            "text": "No loss run covers excess for any of the five policy years, and excess loss runs were not received."
+          }
+        ],
+        "exposure": [
+          {
+            "cites": [
+              "F20",
+              "F41"
+            ],
+            "text": "The excess attaches at $6,000,000, and the underlying described includes a lead excess layer of $5,000,000."
+          },
+          {
+            "cites": [
+              "F90",
+              "F80",
+              "F91",
+              "F81",
+              "F18"
+            ],
+            "text": "Two policy periods in the sources run from 2026-11-01 to 2027-11-01, while the requested term ends 1 January 2028."
+          }
+        ],
+        "financials": [
+          {
+            "cites": [
+              "S4"
+            ],
+            "text": "Excess profitability is tier 1."
+          }
+        ],
+        "flags": [
+          {
+            "cites": [
+              "R3"
+            ],
+            "text": "The appetite rule for excess found Note: N/A for this class."
+          }
+        ],
+        "line": "Excess"
+      },
+      {
+        "claims": [
+          {
+            "cites": [
+              "L18",
+              "M18"
+            ],
+            "text": "No loss run covers property for any of the five policy years, and property loss runs were not received."
+          }
+        ],
+        "exposure": [
+          {
+            "cites": [
+              "F102",
+              "F105",
+              "F110",
+              "F108",
+              "F113"
+            ],
+            "text": "The one building at 3479 Depot Blvd is masonry non combustible, sprinklered, protection class 2, built in 2010."
+          }
+        ],
+        "financials": [
+          {
+            "cites": [
+              "F30",
+              "F28",
+              "S5"
+            ],
+            "text": "Property is valued at replacement cost with a $2,500 deductible, and profitability is tier 1."
+          }
+        ],
+        "flags": [
+          {
+            "cites": [
+              "R4"
+            ],
+            "text": "The appetite rule for property found Attractive: Preferred."
+          }
+        ],
+        "line": "Property"
+      }
+    ],
+    "missing": [
+      {
+        "cites": [
+          "M1",
+          "M2",
+          "M3",
+          "M4",
+          "M5"
+        ],
+        "text": "General liability loss runs are missing for 2022 through 2026."
+      },
+      {
+        "cites": [
+          "M6",
+          "M7",
+          "M8",
+          "M9",
+          "M10",
+          "M17"
+        ],
+        "text": "Excess loss runs are missing for 2022 through 2026 and were not received."
+      },
+      {
+        "cites": [
+          "M11",
+          "M12",
+          "M13",
+          "M14",
+          "M15",
+          "M18"
+        ],
+        "text": "Property loss runs are missing for 2022 through 2026 and were not received."
+      },
+      {
+        "cites": [
+          "M16",
+          "F10"
+        ],
+        "text": "The SIC code 9328 is proposed and not confirmed."
+      },
+      {
+        "cites": [
+          "M19"
+        ],
+        "text": "The schedule of named insureds, or the broker's list of them, was not received."
+      },
+      {
+        "cites": [
+          "S6",
+          "F16"
+        ],
+        "text": "The likelihood-to-bind figure is for Kingsmere Commercial Insurance Services, not the named retailer Lodestar Row Insurance Agency, and rests on fewer than 10 quotes."
+      }
+    ],
+    "opening": [
+      {
+        "cites": [
+          "F8",
+          "F7",
+          "F4",
+          "F11",
+          "F1",
+          "F17"
+        ],
+        "text": "Yarrowdale Assurance Partners LLC is an insurance agency and brokerage in Albuquerque, NM, requesting general liability, excess and property effective 1 January 2027."
+      },
+      {
+        "cites": [
+          "S1",
+          "R4",
+          "R2",
+          "R3",
+          "R1"
+        ],
+        "text": "Triage scored the submission 71, tier attractive, and the appetite rules found property Attractive: Preferred, general liability and excess Note: N/A for this class, with commentary to refer for assessment."
+      },
+      {
+        "cites": [
+          "L6",
+          "L12",
+          "L18"
+        ],
+        "text": "No loss run covers any line for any of the five policy years before 1 January 2027."
+      }
+    ]
+  },
+  "effort": "high",
+  "model": "claude-opus-5-5",
+  "prompt_version": "summary-4",
+  "route": "anthropic",
+  "task": "submission-summary",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 2163,
+    "input_tokens": 4105,
+    "output_tokens": 3882
+  }
+}

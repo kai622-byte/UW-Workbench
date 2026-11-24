@@ -147,11 +147,7 @@ InsuredValuesPanel.queries = (id: string) => [valuesQuery(id)];
 
 export function InsuredValuesCard({ submission: s }: PanelProps) {
   const found = useQuery(gradesQuery(s.id));
-  // A premises or building a person removed counts for nothing (DP12).
-  const premises = s.locations.filter((l) => !l.removed_at);
-  const buildings = premises.reduce((n, l) => n + l.buildings.filter((b) => !b.removed_at).length, 0);
   const high = found.data?.high_perils ?? [];
-  const total = useQuery(valuesQuery(s.id)).data?.measures?.total.sum;
   return (
     <Card>
       <CardHeader className="flex flex-row items-baseline justify-between gap-2">
@@ -160,23 +156,9 @@ export function InsuredValuesCard({ submission: s }: PanelProps) {
           Open
         </Link>
       </CardHeader>
+      {/* The total, with its premises and buildings, is on the Key figures card (depth
+          contract 19, K8): this card names the hazards. */}
       <CardContent className="space-y-1">
-        {s.total_insured_value !== null ? (
-          <p className="type-metric">{formatMoney(s.total_insured_value)}</p>
-        ) : (
-          <>
-            <p className="type-metric text-faint">unknown</p>
-            {/* The topic's own sum knows whether anything was given ("at least $0"). */}
-            {(total ? total.given > 0 : Number(s.known_insured_value) > 0) && (
-              <Marked kind="waiting" className="text-muted-foreground">
-                At least {formatMoney(s.known_insured_value)}: some values were not given
-              </Marked>
-            )}
-          </>
-        )}
-        <p className="text-muted-foreground">
-          {plural(premises.length, "premises", "premises")}, {plural(buildings, "building")}
-        </p>
         {found.data?.fetched_at ? (
           high.length > 0 ? (
             <ul className="text-muted-foreground">
@@ -202,4 +184,4 @@ export function InsuredValuesCard({ submission: s }: PanelProps) {
     </Card>
   );
 }
-InsuredValuesCard.queries = (id: string) => [gradesQuery(id), valuesQuery(id)];
+InsuredValuesCard.queries = (id: string) => [gradesQuery(id)];

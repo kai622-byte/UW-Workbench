@@ -7,7 +7,7 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 
 import { Button } from "@/components/ui/button";
@@ -61,6 +61,34 @@ function sourceLink(submissionId: string, source: SummarySource): string {
   }
 }
 
+/**
+ * A sentence's text with every number the API's check matched to a cited source set apart
+ * in the figure role (depth contract 19, K10 and K11): the positions come with the
+ * sentence; the screen never looks for numbers itself. Dates, names and references are
+ * not numbers to the check and stay plain. Emphasis a model wrote of its own is plain text.
+ */
+export function SentenceText({ sentence }: { sentence: SummarySentence }) {
+  // The API counts positions in characters (code points), not UTF-16 units: a character
+  // outside the basic plane before a number must not shift it.
+  const chars = Array.from(sentence.text);
+  const slice = (from: number, to?: number) => chars.slice(from, to).join("");
+  const parts: ReactNode[] = [];
+  let at = 0;
+  for (const { start, end } of sentence.numbers ?? []) {
+    // Positions out of order or outside the text are not drawn (never a guess).
+    if (start < at || end > chars.length || start >= end) continue;
+    parts.push(slice(at, start));
+    parts.push(
+      <span key={start} className="type-figure">
+        {slice(start, end)}
+      </span>,
+    );
+    at = end;
+  }
+  parts.push(slice(at));
+  return <span>{parts}</span>;
+}
+
 function Sentence({
   sentence,
   sources,
@@ -74,7 +102,7 @@ function Sentence({
   const cited = sentence.cites.map((id) => [id, sources[id]] as const).filter(([, s]) => s);
   return (
     <li>
-      <span>{sentence.text}</span>{" "}
+      <SentenceText sentence={sentence} />{" "}
       <button
         type="button"
         className="link text-xs text-muted-foreground"
@@ -242,7 +270,8 @@ function SummaryCard({ submission: s, can }: PanelProps) {
             </WrittenByAI>
             <p className="text-xs text-faint">
               {data.requested_by ? `Asked for by ${data.requested_by}.` : "Written on entering review."} Each
-              sentence was kept only if its sources exist and its figures equal theirs
+              sentence was kept only if its sources exist and its figures equal theirs, and only up to each
+              part&apos;s limit
               {sections.dropped > 0
                 ? `; ${sections.dropped} sentence${sections.dropped === 1 ? " was" : "s were"} dropped`
                 : ""}

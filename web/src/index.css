@@ -121,6 +121,7 @@
   --type-body: 400 13px/20px var(--font-sans);         /* T2 */
   --type-label: 500 12px/16px var(--font-sans);        /* T3 */
   --type-meta: 400 12px/16px var(--font-sans);         /* T4 */
+  --type-figure: 600 13px/20px var(--font-sans);       /* T1, tabular-nums; ours, not the owner's (23 Nov): a number set apart in running text */
 }
 
 /*
@@ -399,6 +400,16 @@
   font-size: 12px;
   line-height: 16px;
   color: var(--text-quaternary);
+}
+/* A number set apart in running text (the summary's sentences, depth contract 19, K10):
+   the body's size and line height, in the first ink at 600, tabular, so the figure stands
+   out by ink and weight while the words round it stay the body role. */
+@utility type-figure {
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
 }
 
 /* A readable measure for prose (a paragraph, the summary, the brief): about 85 characters. */

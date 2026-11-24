@@ -29,6 +29,7 @@ from app.routers import (
     handoff,
     ingestion,
     intake,
+    key_figures,  # m5m-key-figures
     operations,
     playbook,
     portfolio,
@@ -154,6 +155,7 @@ def create_app() -> FastAPI:
     api.include_router(followups.router)  # m5j-brief
     api.include_router(suggestions.router)
     api.include_router(agent_config.router)  # m5l-agent: the skill files, the agent's settings
+    api.include_router(key_figures.router)  # m5m-key-figures: the overview's key figures
     app.include_router(api)
     return app
 

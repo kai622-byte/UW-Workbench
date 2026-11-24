@@ -8,7 +8,7 @@ import os
 import re
 import uuid
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -398,6 +398,15 @@ def _recorded() -> llm.ModelClient:
     return llm.RecordedModelClient(RECORDINGS, settings.model_name, live)
 
 
+def _every(sections: dict[str, Any]) -> list[dict[str, Any]]:
+    found: list[dict[str, Any]] = (
+        sections["opening"]
+        + sections["missing"]
+        + [s for line in sections["lines"] for key in summary.SECTIONS for s in line[key]]
+    )
+    return found
+
+
 @pytest.mark.parametrize("position", [0, 1])
 def test_a_recorded_summary_replays_and_passes_its_checks(db: Session, position: int) -> None:
     submission = db.scalars(
@@ -408,11 +417,7 @@ def test_a_recorded_summary_replays_and_passes_its_checks(db: Session, position:
     sections = written.sections
     assert sections["opening"], sections
     sources = summary.gather(db, submission)
-    every = (
-        sections["opening"]
-        + sections["missing"]
-        + [s for line in sections["lines"] for key in summary.SECTIONS for s in line[key]]
-    )
+    every = _every(sections)
     for sentence in every:
         assert summary.why_dropped(sentence, sources) is None
     assert set(sections["sources"]) == {c for s in every for c in s["cites"]}
@@ -527,3 +532,272 @@ def test_a_vehicle_named_in_a_sentence_must_be_the_one_it_cites() -> None:
     assert not kept("Vehicle 3C6UR5CL2KG000002 is a 2015 model.", [a.id])  # the other one
     assert not kept("Vehicle 9ZZZZ9ZZZZZ999999 is a 2015 model.", [a.id])  # no such vehicle
     assert kept("Vehicle 3C6UR5CL2KG000002 is a 2020 model.", [b.id])
+
+
+# -- the numbers set apart in a sentence (m5m-key-figures, depth contract 19, K10 and K11) ----
+
+
+def _shown(sentence: dict[str, Any]) -> list[str]:
+    """The numbers of a kept sentence, as the screen slices them out of its text."""
+    return [sentence["text"][n["start"] : n["end"]] for n in sentence["numbers"]]
+
+
+def test_every_number_the_check_matched_is_set_apart_where_it_stands() -> None:
+    sources = summary.Sources()
+    building = sources.add(
+        "F",
+        "fact",
+        "Location 1, building 1: year built",
+        "1962 (proposed)",
+    )
+    stories = sources.add("F", "fact", "Location 1, building 1: stories", "4 (proposed)")
+    area = sources.add("F", "fact", "Location 1, building 1: square feet", "104200 (proposed)")
+    claim = sources.add(
+        "C",
+        "claim",
+        "Claim AB-21-00017",
+        "general liability, date of loss 14 March 2024, open, paid $12,500, reserved -$1,234",
+    )
+    score = sources.add("S", "score", "Triage", "score 52, tier adverse")
+    data = _answer(
+        {
+            "text": "Location 1, building 1 [F1] was built in 1962, has 4 stories and"
+            " 104200 square feet.",
+            "cites": [building.id, stories.id, area.id],
+        },
+        {
+            "text": "Claim AB-21-00017, with a loss on 14 March 2024, was paid $12,500 and"
+            " reserved -$1,234 over the five policy years.",
+            "cites": [claim.id],
+        },
+        {
+            "text": "Triage gave a score of 52, tier adverse, on one claim.",
+            "cites": [score.id, claim.id],
+        },
+    )
+    submission = type("S", (), {"lines": []})()
+    checked = summary.check(data, submission, sources)
+    opening = checked.sections["opening"]
+    assert checked.dropped == 0, checked.sections["dropped_reasons"]
+    # Positions are in the text as shown, with the identifier the model wrote taken out.
+    assert "[F1]" not in opening[0]["text"]
+    assert _shown(opening[0]) == ["1962", "4", "104200"]
+    # A date, a reference and the fixed period stay plain; a sign and a dollar go with it.
+    assert _shown(opening[1]) == ["$12,500", "-$1,234"]
+    # A number in words is set apart too.
+    assert _shown(opening[2]) == ["52", "one"]
+    for sentence in opening:
+        assert sentence["numbers"] == sorted(sentence["numbers"], key=lambda n: n["start"])
+
+
+def test_a_record_named_by_number_stays_plain_only_when_a_cited_label_names_it() -> None:
+    sources = summary.Sources()
+    count = sources.add("F", "fact", "Vehicle group 2: count", "5 (proposed)")
+    labels = [(count.label, count.text)]
+
+    def marked(text: str, labels: list[tuple[str, str]]) -> list[str]:
+        return [text[n["start"] : n["end"]] for n in summary.numbers(text, labels)]
+
+    assert marked("Vehicle group 2 has 5 vehicles.", labels) == ["5"]
+    # Named by no cited label, the record's number is read as a figure (and the check
+    # drops a sentence whose figure no cited source holds).
+    assert marked("Vehicle group 2 has 5 vehicles.", []) == ["2", "5"]
+    # A comma after a figure ends the clause, not the figure; a scale word is part of it.
+    # A year that is only a cited date's year is a date and stays plain; a year that is a
+    # cited value (a year built) is a number and stands out (K10).
+    dated = [("Claim AB-1", "date of loss 14 March 2024, paid $1,200"), ("Year built", "1962")]
+    assert marked("A loss in 2024 was paid $1,200; it was built in 1962.", dated) == [
+        "$1,200",
+        "1962",
+    ]
+    # A code cited in digits alone is a reference, not a quantity: it stays plain (K10).
+    naics = [("Insured: NAICS code", "722511 (proposed)"), ("Insured: annual revenue", "$722,511")]
+    assert marked("The NAICS code is 722511 and revenue is $722,511.", naics) == ["$722,511"]
+    assert marked("Sales were $4.6 million, and payroll 1,200,000, in all.", []) == [
+        "$4.6 million",
+        "1,200,000",
+    ]
+
+
+def test_a_summary_kept_before_the_positions_were_held_is_marked_on_reading(
+    db: Session, client: TestClient, sign_in: SignIn
+) -> None:
+    submission, _, claim = _with_claim(db)
+    found = re.search(r"paid (\$[\d,]*\d)", claim.text)
+    assert found is not None
+    written = summary.write(
+        db,
+        submission,
+        client=Constructed(
+            _answer({"text": f"One claim was paid {found[1]}.", "cites": [claim.id]})
+        ),
+    )
+    # As a summary kept before: no positions held with its sentences.
+    written.sections = {
+        **written.sections,
+        "opening": [
+            {k: v for k, v in s.items() if k != "numbers"} for s in written.sections["opening"]
+        ],
+    }
+    db.flush()
+    response = client.get(f"/api/submissions/{submission.id}/summary", headers=sign_in("dexter"))
+    assert response.status_code == 200, response.text
+    sentence = response.json()["summary"]["sections"]["opening"][0]
+    # "One" is a number in words, matched to the one claim the sentence cites.
+    assert _shown(sentence) == ["One", found[1]]
+    # The stored summary is left as it was: marking it is a reading.
+    db.refresh(written)
+    assert "numbers" not in written.sections["opening"][0]
+
+
+# -- the summary says less (m5m-key-figures Part 2, depth contract 19, K12) -----------------
+
+
+def test_a_sentence_past_its_part_limit_is_dropped_and_counted(db: Session) -> None:
+    submission, sources, claim = _with_claim(db)
+    found = re.search(r"paid (\$[\d,]*\d)", claim.text)
+    assert found is not None
+    line = next(iter(submission.lines))
+    one = {"text": f"A claim was paid {found[1]}.", "cites": [claim.id]}
+    bad = {"text": "It cites nothing real.", "cites": ["X9"]}
+    data = _answer(
+        bad,
+        *[one] * 4,
+        lines=[
+            {
+                "line": line,
+                "exposure": [one] * 3,
+                "financials": [one] * 2,
+                "claims": [one] * 5,
+                "flags": [one] * 4,
+            }
+        ],
+        missing=[one] * 5,
+    )
+    checked = summary.check(data, submission, sources)
+    sections = checked.sections
+    # The opening three, a line's exposure and financials two each, its claims three; flags
+    # and what is missing have no limit (K12).
+    assert len(sections["opening"]) == 3
+    kept = sections["lines"][0]
+    assert [len(kept[s]) for s in summary.SECTIONS] == [2, 2, 3, 4]
+    assert len(sections["missing"]) == 5
+    # Dropped after the checks, in order, and counted as a sentence that fails one is.
+    reasons = sections["dropped_reasons"]
+    assert reasons[0] == "cites X9, which is not a source"
+    words = summary._line(line).lower()
+    assert reasons.count("past the limit of 3 sentences for the opening") == 1
+    assert reasons.count(f"past the limit of 2 sentences for the exposure of {words}") == 1
+    assert reasons.count(f"past the limit of 3 sentences for the claims of {words}") == 2
+    assert checked.dropped == len(reasons) == 5
+    assert checked.kept == 3 + 2 + 2 + 3 + 4 + 5
+
+    # A line named twice is one line under one limit: its parts do not get two.
+    again = summary.check(
+        _answer(
+            one,
+            lines=[
+                {"line": line, "exposure": [one] * 2, "financials": [], "claims": [], "flags": []}
+            ]
+            * 2,
+        ),
+        submission,
+        sources,
+    )
+    assert len(again.sections["lines"]) == 1
+    assert len(again.sections["lines"][0]["exposure"]) == 2
+    assert again.dropped == 2
+
+
+# The example the owner judges Part 2 on: a file asking for general liability, excess and
+# property (the owner's was Ironvale Builders Group LLC, triaged in the seed and moved to
+# review by its underwriter), and the one such file the seed puts in review.
+EXAMPLES = ["Ironvale Builders Group LLC", "Yarrowdale Assurance Partners LLC"]
+
+
+@pytest.mark.parametrize("insured", EXAMPLES)
+def test_the_recorded_example_says_less(db: Session, insured: str) -> None:
+    from app.models import Insured
+    from app.workflow import triage as triage_actions
+
+    submission = db.scalars(
+        select(Submission)
+        .join(Insured)
+        .where(
+            Insured.legal_name == insured,
+            Submission.stage.in_((Stage.TRIAGED, Stage.IN_REVIEW)),
+        )
+    ).one()
+    if submission.stage == Stage.TRIAGED:
+        priya = db.scalars(select(User).where(User.name == "Priya Venkataraman")).one()
+        triage_actions.move_to_review(db, submission, priya, None)
+        db.flush()
+    written = summary.write(db, submission, client=_recorded())
+    sections = written.sections
+    assert written.prompt_version == "summary-4"
+    sources = summary.gather(db, submission)
+    every = _every(sections)
+    # Every kept sentence still passes its checks and leads to its sources.
+    for sentence in every:
+        assert summary.why_dropped(sentence, sources) is None
+        assert sentence["cites"]
+    assert len(sections["opening"]) <= 3
+    # The opening names the lines and the effective date, not the limits.
+    from app.enums import Line
+    from app.key_figures import ASKED_FOR
+
+    coverage = submission.requested_coverage or {}
+    limits = {
+        Decimal(str(value))
+        for line, pairs in ASKED_FOR.items()
+        if line != Line.PROPERTY  # property asks no limit, only its deductible
+        for key, _ in pairs
+        if (value := (coverage.get(line.value) or {}).get(key)) not in (None, "")
+    }
+    # Compared by value, as the check reads a figure ("$1,000,000", "$1 million", "1M").
+    said = {f.value for s in sections["opening"] for f in summary.figures(s["text"])}
+    assert not limits & said, sections["opening"]
+    # No sentence gives a building's values one by one.
+    for location in submission.locations:
+        for building in location.buildings:
+            values = {
+                Decimal(v)
+                for v in (
+                    building.building_value,
+                    building.contents_value,
+                    building.business_income_value,
+                )
+                if v is not None
+            }
+            for sentence in every:
+                stated = {f.value for f in summary.figures(sentence["text"])}
+                assert len(values & stated) < 2, sentence["text"]
+
+
+def test_a_summary_kept_under_summary_3_stays_until_a_person_writes_it_again(
+    db: Session, client: TestClient, sign_in: SignIn, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    submission, _, claim = _with_claim(db)
+    found = re.search(r"paid (\$[\d,]*\d)", claim.text)
+    assert found is not None
+    earlier = summary.write(
+        db,
+        submission,
+        client=Constructed(_answer({"text": f"A claim was paid {found[1]}.", "cites": [claim.id]})),
+    )
+    earlier.prompt_version = "summary-3"
+    db.flush()
+    # Reading it, and the scheduled work's pass over stale summaries, leave it as it is:
+    # nothing rewrites the book unseen (K12).
+    response = client.get(f"/api/submissions/{submission.id}/summary", headers=sign_in("priya"))
+    assert response.json()["summary"]["prompt_version"] == "summary-3"
+    assert summary.mark_if_changed(db, submission) is False
+    model = Constructed(_answer())
+    monkeypatch.setattr(llm, "get_client", lambda: model)
+    from app.models import Organisation
+
+    organisation = db.get_one(Organisation, submission.organisation_id)
+    summary.rewrite_stale(db, organisation, date.today())
+    assert model.asked == []
+    assert summary.current(db, submission) is earlier
+    assert earlier.prompt_version == "summary-3"

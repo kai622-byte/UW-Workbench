@@ -129,6 +129,29 @@ describe("design rules in the source", () => {
   });
 });
 
+// -- the type roles ------------------------------------------------------------------
+
+/** The declarations of a type role's utility in index.css. */
+function role(name: string): Record<string, string> {
+  const body = atRuleBody(CSS, `@utility ${name} {`);
+  return Object.fromEntries([...body.matchAll(/([\w-]+):\s*([^;]+);/g)].map(([, k = "", v = ""]) => [k, v.trim()]));
+}
+
+describe("the type roles (AGENTS.md, Web)", () => {
+  // Depth contract 19, K10: a number set apart in running text stands out by ink and
+  // weight alone, so it keeps the body's size and line height and never moves the line.
+  it("type-figure is the body's size and line height, in the first ink at 600, tabular", () => {
+    const figure = role("type-figure");
+    const body = role("type-body");
+    expect(figure["font-size"]).toBe(body["font-size"]);
+    expect(figure["line-height"]).toBe(body["line-height"]);
+    expect(figure["font-weight"]).toBe("600");
+    expect(figure["font-variant-numeric"]).toBe("tabular-nums");
+    expect(figure["color"]).toBe("var(--text-primary)");
+    expect(body["color"]).not.toBe(figure["color"]);
+  });
+});
+
 // -- reduced motion -------------------------------------------------------------------
 
 /** The body of the at-rule that starts with `head`, braces balanced. */

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
@@ -41,6 +42,19 @@ from app.workflow.moves import Move
 
 ACTOR = "summary"
 SECTIONS = ("exposure", "financials", "claims", "flags")
+# How many sentences each part keeps (depth contract 19, K12): the opening three, a line's
+# exposure and financials two each, its claims three. Flags and what is missing have no
+# limit: each is a thing to look at. A sentence past its part's limit is dropped after the
+# checks, in order, and counted as a dropped sentence is. Starting numbers, for the owner
+# to judge on the example file.
+LIMITS: dict[str, int | None] = {
+    "opening": 3,
+    "exposure": 2,
+    "financials": 2,
+    "claims": 3,
+    "flags": None,
+    "missing": None,
+}
 
 # -- how values are written in the sources -----------------------------------------------
 
@@ -533,9 +547,17 @@ class Figure:
     tolerance: Decimal
 
 
-def figures(text: str) -> list[Figure]:
+def _blank(match: re.Match[str]) -> str:
+    """What a match is taken out with: spaces of its own length, so every position in the
+    rest is its position in the sentence (K11)."""
+    return " " * len(match.group(0))
+
+
+def _figure_matches(text: str) -> list[tuple[Figure, int, int]]:
+    """Each figure in `text` with where it starts and ends: from its minus sign or dollar
+    sign to its last digit or its scale word ("million", "M")."""
     found = []
-    clean = _IDS.sub(" ", text)
+    clean = _IDS.sub(_blank, text)
     for match in _FIGURE.finditer(clean):
         digits = match.group(1).rstrip(",").replace(",", "")
         try:
@@ -552,8 +574,15 @@ def figures(text: str) -> list[Figure]:
             at < 2 or clean[at - 2].isspace() or clean[at - 2] == "("
         ):
             value = -value
-        found.append(Figure(value, Decimal(0)))
+            at -= 1
+        # A comma after the digits ends the clause, not the figure.
+        end = match.end() if match.group(2) else match.start(1) + len(match.group(1).rstrip(","))
+        found.append((Figure(value, Decimal(0)), at, end))
     return found
+
+
+def figures(text: str) -> list[Figure]:
+    return [figure for figure, _, _ in _figure_matches(text)]
 
 
 def _month(name: str) -> int:
@@ -569,7 +598,7 @@ def _dates(text: str) -> tuple[set[date], str]:
             found.add(date(y, m, d))
         except ValueError:
             return match.group(0)  # not a date after all: left for the figure check
-        return " "
+        return _blank(match)
 
     text = _DATE_ISO.sub(lambda m: take(m, int(m[1]), int(m[2]), int(m[3])), text)
     text = _DATE_DMY.sub(lambda m: take(m, int(m[3]), _month(m[2]), int(m[1])), text)
@@ -591,7 +620,7 @@ def _references(text: str) -> tuple[set[str], str]:
         if not any(ch.isdigit() for ch in match.group(0)):
             return match.group(0)
         found.add(match.group(0).lower())
-        return " "
+        return _blank(match)
 
     return found, _CODE.sub(take, _REFERENCE.sub(take, text))
 
@@ -622,12 +651,105 @@ def _cited(sources: Sources, cites: list[str]) -> _Cited:
         values += [f.value for f in figures(rest)]
     claims = sum(1 for c in cites if sources.items[c].kind == "claim")
     counts = {Decimal(claims)} if claims else set()
-    names = {
-        " ".join(m[0].lower().split())
-        for c in cites
-        for m in _NAMED.finditer(sources.items[c].label)
-    }
+    names = _names(sources.items[c].label for c in cites)
     return _Cited(dates, references, names, values, counts)
+
+
+def _names(labels: Iterable[str]) -> set[str]:
+    """The records named by number in the labels of the sources a sentence cites."""
+    return {" ".join(m[0].lower().split()) for label in labels for m in _NAMED.finditer(label)}
+
+
+@dataclass
+class _Reading:
+    """A sentence as the check reads it. `rest` is the sentence with every date, month,
+    the fixed period, reference and record named by number blanked out, at the same
+    length, so what is left are its numbers, each where it stands in the sentence."""
+
+    dates: set[date]
+    months: list[re.Match[str]]
+    references: set[str]
+    rest: str
+
+
+def _read(text: str, names: set[str]) -> _Reading:
+    rest = _IDS.sub(_blank, text)
+    written, rest = _dates(rest)
+    months = list(_MONTH_YEAR.finditer(rest))
+    rest = _MONTH_YEAR.sub(_blank, rest)
+    rest = _PERIOD.sub(_blank, rest)
+    references, rest = _references(rest)
+    rest = _NAMED.sub(
+        lambda m: _blank(m) if " ".join(m[0].lower().split()) in names else m[0], rest
+    )
+    return _Reading(written, months, references, rest)
+
+
+# A cited value that is a code, not a quantity (a class, NAICS or SIC code, a ZIP code, a
+# street number): written in digits alone, it is a reference to K10 and stays plain.
+_CODE_LABEL = re.compile(r"\b(?:code|zip|postal|street)\b", re.IGNORECASE)
+
+
+def numbers(text: str, cited: Iterable[tuple[str, str]]) -> list[dict[str, int]]:
+    """Where each number the check reads stands in a kept sentence as shown (K10, K11):
+    its figures in digits and its numbers in words, each as the start and end of its
+    characters in `text`, counted in code points (Python's own indices). `cited` is the
+    label and text of each source it cites: the labels say which records it names by
+    number, and a cited code written in digits alone stays plain. Dates, months, the
+    fixed period, references and named records are not numbers to the check, so are not
+    here. Every number in a kept sentence passed the check; a sentence with one that did
+    not was dropped."""
+    cited = list(cited)
+    codes = {
+        digits
+        for label, value in cited
+        if _CODE_LABEL.search(label)
+        for digits in re.findall(r"\d+", value)
+    }
+    held = Sources()
+    ids = [held.add("S", "fact", label, value).id for label, value in cited]
+    vouched = _cited(held, ids)
+    years = {Decimal(d.year) for d in vouched.dates}
+    rest = _read(text, vouched.names).rest
+    found = [
+        (start, end)
+        for figure, start, end in _figure_matches(rest)
+        if text[start:end] not in codes
+        # A year the check let through only as a cited date's year is a date: plain.
+        and (figure.value in vouched.values or figure.value not in years)
+    ]
+    found += [m.span(1) for m in _WORD.finditer(rest)]
+    return [{"start": start, "end": end} for start, end in sorted(found)]
+
+
+def with_numbers(sections: dict[str, Any]) -> dict[str, Any]:
+    """A summary's sections with the numbers of every sentence: as kept, or worked out
+    on reading for a summary kept before they were held (K11). A copy; the stored
+    sections are left as they are."""
+    sources = sections.get("sources") or {}
+
+    def marked(sentences: Any) -> list[dict[str, Any]]:
+        out = []
+        for sentence in sentences or []:
+            if "numbers" not in sentence:
+                cited = [
+                    (str(sources[c]["label"]), str(sources[c]["text"]))
+                    for c in sentence.get("cites") or []
+                    if c in sources
+                ]
+                sentence = {**sentence, "numbers": numbers(str(sentence.get("text") or ""), cited)}
+            out.append(sentence)
+        return out
+
+    return {
+        **sections,
+        "opening": marked(sections.get("opening")),
+        "lines": [
+            {**line, **{s: marked(line.get(s)) for s in SECTIONS}}
+            for line in sections.get("lines") or []
+        ],
+        "missing": marked(sections.get("missing")),
+    }
 
 
 def why_dropped(sentence: dict[str, Any], sources: Sources) -> str | None:
@@ -645,22 +767,16 @@ def why_dropped(sentence: dict[str, Any], sources: Sources) -> str | None:
     if unresolved:
         return f"cites {', '.join(unresolved)}, which is not a source"
     cited = _cited(sources, cites)
-    rest = _IDS.sub(" ", text)
-    written, rest = _dates(rest)
-    for day_ in sorted(written - cited.dates):
+    reading = _read(text, cited.names)
+    for day_ in sorted(reading.dates - cited.dates):
         return f"the date {day_.isoformat()} is not in a cited source"
-    for match in _MONTH_YEAR.finditer(rest):
+    for match in reading.months:
         month = _month(match[1])
         if not any(d.month == month and d.year == int(match[2]) for d in cited.dates):
             return f"the month {match[0]} is not in a cited source"
-    rest = _MONTH_YEAR.sub(" ", rest)
-    rest = _PERIOD.sub(" ", rest)
-    references, rest = _references(rest)
-    for reference in sorted(references - cited.references):
+    for reference in sorted(reading.references - cited.references):
         return f"the reference {reference.upper()} is not in a cited source"
-    rest = _NAMED.sub(
-        lambda m: " " if " ".join(m[0].lower().split()) in cited.names else m[0], rest
-    )
+    rest = reading.rest
     years = {Decimal(d.year) for d in cited.dates}
     for figure in figures(rest):
         if figure.value in cited.values or figure.value in years or figure.value in cited.counts:
@@ -690,22 +806,35 @@ def check(data: dict[str, Any], submission: Submission, sources: Sources) -> Che
     reasons: list[str] = []
     cited: set[str] = set()
 
-    def keep(sentences: Any) -> list[dict[str, Any]]:
+    def keep(
+        sentences: Any, part: str, result: list[dict[str, Any]] | None = None, on: str = ""
+    ) -> list[dict[str, Any]]:
+        """The sentences of one part that pass their checks, up to the part's limit, added
+        to `result` (a line's part may come in more than one entry; it keeps one limit)."""
         nonlocal kept
-        result = []
+        result = [] if result is None else result
+        limit = LIMITS[part]
         for sentence in sentences or []:
             reason = why_dropped(sentence, sources)
             if reason is not None:
                 reasons.append(reason)
                 continue
+            if limit is not None and len(result) >= limit:
+                # Passed its checks, but its part already holds as many as it may (K12).
+                where = f"the {part}" + (f" of {on}" if on else "")
+                reasons.append(f"past the limit of {limit} sentences for {where}")
+                continue
             cites = list(dict.fromkeys(str(c).strip().strip("[]") for c in sentence["cites"]))
             cited.update(cites)
-            result.append({"text": clean_text(str(sentence["text"])), "cites": cites})
+            shown = clean_text(str(sentence["text"]))
+            cited_sources = [(sources.items[c].label, sources.items[c].text) for c in cites]
+            # Where each number stands in the sentence as shown, for the screen (K10, K11).
+            result.append({"text": shown, "cites": cites, "numbers": numbers(shown, cited_sources)})
             kept += 1
         return result
 
-    opening = keep(data.get("opening"))
-    lines: list[dict[str, Any]] = []
+    opening = keep(data.get("opening"), "opening")
+    by_line: dict[str, dict[str, Any]] = {}
     requested = set(submission.lines)
     for entry in data.get("lines") or []:
         line = str(entry.get("line") or "").strip().lower().replace(" ", "_")
@@ -716,8 +845,12 @@ def check(data: dict[str, Any], submission: Submission, sources: Sources) -> Che
             count = sum(len(entry.get(s) or []) for s in SECTIONS)
             reasons += ["names a line that was not requested"] * count
             continue
-        lines.append({"line": line, **{s: keep(entry.get(s)) for s in SECTIONS}})
-    missing = keep(data.get("missing"))
+        # A line named twice is one line, under one limit for each of its parts (K12).
+        held = by_line.setdefault(line, {"line": line, **{s: [] for s in SECTIONS}})
+        for s in SECTIONS:
+            keep(entry.get(s), s, held[s], _line(line).lower())
+    lines = list(by_line.values())
+    missing = keep(data.get("missing"), "missing")
     order = [x.value for x in Line]
     lines.sort(key=lambda e: order.index(str(e["line"])))
     return Checked(
@@ -807,7 +940,7 @@ def write(
         submission_id=submission.id,
         summary=(
             f"Summary written by {reply.model}: {checked.kept} sentences kept,"
-            f" {checked.dropped} dropped by the checks"
+            f" {checked.dropped} dropped by the checks or past a part's limit"
         ),
         user=user,
         actor_type=None if user else ActorType.MODEL,

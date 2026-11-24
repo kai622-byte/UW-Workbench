@@ -1,0 +1,226 @@
+{
+  "data": {
+    "lines": [
+      {
+        "claims": [
+          {
+            "cites": [
+              "L1",
+              "L6",
+              "M1"
+            ],
+            "text": "No loss run covers the policy year from 1 January 2022, so the 5 claims listed do not span all five years."
+          },
+          {
+            "cites": [
+              "C1",
+              "C4"
+            ],
+            "text": "Claim ORC-26-74338 is open with $1,400 reserved, and claim ORC-24-57256 was reopened with $100 reserved."
+          },
+          {
+            "cites": [
+              "C1",
+              "C4",
+              "C5",
+              "C6"
+            ],
+            "text": "Causes repeat: a truck driver fell from a dock plate in ORC-23-76036 and ORC-26-74338, and a visitor tripped over a pallet in ORC-23-17383 and ORC-24-57256."
+          }
+        ],
+        "exposure": [
+          {
+            "cites": [
+              "F67",
+              "F68",
+              "F69",
+              "F70",
+              "F71",
+              "F73"
+            ],
+            "text": "The subcontracted cost row carries no class code, while the payroll row is class GL-5010."
+          }
+        ],
+        "financials": [
+          {
+            "cites": [
+              "F10"
+            ],
+            "text": "The deductible asked for is $2,500."
+          },
+          {
+            "cites": [
+              "S3"
+            ],
+            "text": "Profitability is tier 2."
+          }
+        ],
+        "flags": [
+          {
+            "cites": [
+              "R2"
+            ],
+            "text": "The appetite rule found general liability Note: Considered."
+          }
+        ],
+        "line": "General liability"
+      },
+      {
+        "claims": [],
+        "exposure": [],
+        "financials": [
+          {
+            "cites": [
+              "S4"
+            ],
+            "text": "Profitability is tier 2."
+          }
+        ],
+        "flags": [
+          {
+            "cites": [
+              "R3"
+            ],
+            "text": "The appetite rule found excess Adverse: Undesirable."
+          }
+        ],
+        "line": "Excess"
+      },
+      {
+        "claims": [
+          {
+            "cites": [
+              "C2"
+            ],
+            "text": "Claim ORC-26-99451 is open with $6,600 reserved."
+          },
+          {
+            "cites": [
+              "C2",
+              "C7"
+            ],
+            "text": "Both property claims, ORC-22-64455 and ORC-26-99451, are a forklift striking racking with stock collapse."
+          }
+        ],
+        "exposure": [
+          {
+            "cites": [
+              "F76",
+              "F78",
+              "F79",
+              "F80",
+              "F81",
+              "F84"
+            ],
+            "text": "The one building is a general merchandise warehouse built in 1962, masonry non combustible, not sprinklered, with a 2013 roof and protection class 3."
+          },
+          {
+            "cites": [
+              "F17"
+            ],
+            "text": "Valuation is actual cash value."
+          }
+        ],
+        "financials": [
+          {
+            "cites": [
+              "F15"
+            ],
+            "text": "The deductible asked for is $25,000."
+          },
+          {
+            "cites": [
+              "S5"
+            ],
+            "text": "Profitability is tier 1."
+          }
+        ],
+        "flags": [
+          {
+            "cites": [
+              "R4"
+            ],
+            "text": "The appetite rule found property Attractive: Preferred."
+          }
+        ],
+        "line": "Property"
+      }
+    ],
+    "missing": [
+      {
+        "cites": [
+          "M1",
+          "L1"
+        ],
+        "text": "No general liability loss run covers 2022."
+      },
+      {
+        "cites": [
+          "M2",
+          "F4"
+        ],
+        "text": "The SIC code 7025 is proposed and not confirmed."
+      },
+      {
+        "cites": [
+          "M3"
+        ],
+        "text": "The application has not been received for any line."
+      },
+      {
+        "cites": [
+          "M4"
+        ],
+        "text": "The property statement of values has not been received."
+      },
+      {
+        "cites": [
+          "M5"
+        ],
+        "text": "No schedule of named insureds or broker's list of them has been received."
+      },
+      {
+        "cites": [
+          "S6"
+        ],
+        "text": "Likelihood to bind rests on fewer than 10 quotes, which the source says is not enough history."
+      }
+    ],
+    "opening": [
+      {
+        "cites": [
+          "F85",
+          "F86",
+          "F88"
+        ],
+        "text": "Ironvale Builders Group LLC is an Ohio company in commercial and institutional building construction."
+      },
+      {
+        "cites": [
+          "F1",
+          "F6"
+        ],
+        "text": "It asks for general liability, excess and property effective 1 January 2027."
+      },
+      {
+        "cites": [
+          "S1",
+          "R3",
+          "R4"
+        ],
+        "text": "Triage scored the submission 52 in the adverse tier, and the appetite rules found excess Adverse: Undesirable while property is Attractive: Preferred."
+      }
+    ]
+  },
+  "effort": "high",
+  "model": "claude-opus-5-5",
+  "prompt_version": "summary-4",
+  "route": "anthropic",
+  "task": "submission-summary",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 2163,
+    "input_tokens": 3626,
+    "output_tokens": 2905
+  }
+}

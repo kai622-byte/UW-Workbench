@@ -63,7 +63,7 @@ Where a model call can go.
 | `playbook.draft` | `playbook-draft-1` | `api/app/guide/prompts.py` (`playbook_draft_system`) | `api/app/guide/drafting.py` (`request`) |
 | `playbook.spot` | `playbook-spot-1` | `api/app/guide/prompts.py` (`spot_system`) | `api/app/guide/spotting.py` (`read`) |
 | `triage.assistant` | `triage-assistant-2` | `api/app/triage/assistant.py` (`system`) | `api/app/triage/assistant.py` (`reply`) |
-| `submission-summary` | `summary-3` | `api/app/risk/prompts.py` (`SYSTEM`) | `api/app/risk/summary.py` (`write`) |
+| `submission-summary` | `summary-4` | `api/app/risk/prompts.py` (`SYSTEM`) | `api/app/risk/summary.py` (`write`) |
 | `draft.follow_up` | `follow-up-1` | `api/app/risk/drafts.py` (`SYSTEM`) | `api/app/risk/drafts.py` (`_model_wording`) |
 | `suggestion.restate` | `suggestion-restate-1` | `api/app/suggestions/prompts.py` (`SYSTEM`) | `api/app/suggestions/__init__.py` (`restate`) |
 
@@ -241,10 +241,10 @@ The triage design assistant: in a chat on a draft of the appetite rules, propose
 
 Writes the summary of a submission when it enters review, again when a person asks, and from the scheduled work when a value it cited changed (`api/app/tick/__init__.py`, `rewrite_stale`): an opening, then exposure, financials, claims and flags for each line.
 
-- **Prompt:** `api/app/risk/prompts.py` (`SYSTEM`), version `summary-3`, read from `api/app/risk/prompts.py` (`PROMPT_VERSION`).
+- **Prompt:** `api/app/risk/prompts.py` (`SYSTEM`), version `summary-4`, read from `api/app/risk/prompts.py` (`PROMPT_VERSION`).
 - **Called from:** `api/app/risk/summary.py` (`write`).
 - **What is sent:** The submission's facts, rule results, claims and outside findings as text, each with an identifier to cite (`api/app/risk/summary.py`, `gather`). No document is sent.
-- **What checks the answer:** Code keeps a sentence only if every source it cites exists and every figure and date in it equals a cited value (`api/app/risk/summary.py`, `why_dropped`); with no opening sentence left, nothing is kept. The model is never asked for a recommendation. On screen the text sits inside the written-by-AI label with the model and the time, and a person can mark it up or down.
+- **What checks the answer:** Code keeps a sentence only if every source it cites exists and every figure and date in it equals a cited value (`api/app/risk/summary.py`, `why_dropped`), and only up to each part's limit, in order: the opening three sentences, a line's exposure and financials two each, its claims three (`LIMITS`, depth contract 19, K12); with no opening sentence left, nothing is kept. The model is never asked for a recommendation. On screen the text sits inside the written-by-AI label with the model and the time, and a person can mark it up or down.
 - **Where the model and the prompt version are recorded:** The summary keeps the model that answered and the prompt version, and the activity log says how many sentences were kept and dropped, and why (`api/app/risk/summary.py`, `summary.written`).
 
 ### `draft.follow_up`

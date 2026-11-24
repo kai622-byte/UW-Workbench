@@ -36,6 +36,7 @@ from app.enums import EventActor, EventKind, RoleKey, Stage, WaitingParty
 from app.followups import contact as contacts
 from app.followups import numbers, records, steps, switch
 from app.followups.job import STAGES, blocked_until, ordinal
+from app.key_figures import days_to_effective  # m5m-key-figures (K3a)
 from app.models import (
     Brief,
     Event,
@@ -161,11 +162,12 @@ class Context:
     zone: ZoneInfo
 
 
-def _effective(submission: Submission, as_of: date) -> tuple[int | None, str]:
-    day = submission.effective_date
-    if day is None:
+def _effective(db: Session, submission: Submission, as_of: date) -> tuple[int | None, str]:
+    # Counted from the tick's day, as the overview's key figure counts from today: one
+    # function for both (depth contract 19, K3a).
+    days = days_to_effective(db, submission, as_of)
+    if days is None:
         return None, "effective date unknown"
-    days = (day - as_of).days
     if days > 0:
         return days, f"effective in {_days(days)}"
     if days == 0:
@@ -285,7 +287,7 @@ def file_entry(
         words = unanswered_words(settings.follow_up_limit)
         marks.append({"kind": "follow_ups_unanswered", "text": words})
 
-    days_to, effective_words = _effective(submission, as_of)
+    days_to, effective_words = _effective(db, submission, as_of)
     if days_to is None:
         unknown.append("effective_date")
     elif submission.stage != Stage.READY_FOR_RATING and days_to <= settings.effective_soon_days:
