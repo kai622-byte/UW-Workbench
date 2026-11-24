@@ -56,6 +56,15 @@ LIMITS: dict[str, int | None] = {
     "flags": None,
     "missing": None,
 }
+# The limits came with summary-4. A summary kept under an earlier prompt stays until a
+# person writes it again (K12) and was kept under no limit: the screen must not say it was.
+BEFORE_LIMITS = frozenset({"summary-1", "summary-2", "summary-3"})
+
+
+def kept_within_limits(prompt_version: str) -> bool:
+    """Whether a summary written under this prompt was kept within `LIMITS`."""
+    return prompt_version not in BEFORE_LIMITS
+
 
 # -- how values are written in the sources -----------------------------------------------
 

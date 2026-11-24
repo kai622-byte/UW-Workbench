@@ -196,7 +196,11 @@ def summary_out(db: Session, user: User, submission: Submission) -> SummaryViewO
     shown = SummaryOut.model_validate(found)
     # Where each number stands in each sentence; worked out on reading for a summary kept
     # before the positions were held (depth contract 19, K11).
-    shown = shown.model_copy(update={"sections": summaries.with_numbers(found.sections or {})})
+    # And whether it was kept within each part's limit, from the prompt it was written
+    # under (K12): one kept before the limits was not.
+    sections = summaries.with_numbers(found.sections or {})
+    sections["limited"] = summaries.kept_within_limits(found.prompt_version)
+    shown = shown.model_copy(update={"sections": sections})
     return SummaryViewOut(
         model_configured=configured,
         summary=shown,

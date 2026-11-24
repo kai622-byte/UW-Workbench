@@ -270,8 +270,8 @@ function SummaryCard({ submission: s, can }: PanelProps) {
             </WrittenByAI>
             <p className="text-xs text-faint">
               {data.requested_by ? `Asked for by ${data.requested_by}.` : "Written on entering review."} Each
-              sentence was kept only if its sources exist and its figures equal theirs, and only up to each
-              part&apos;s limit
+              sentence was kept only if its sources exist and its figures equal theirs
+              {sections.limited ? ", and only up to each part's limit" : ""}
               {sections.dropped > 0
                 ? `; ${sections.dropped} sentence${sections.dropped === 1 ? " was" : "s were"} dropped`
                 : ""}
