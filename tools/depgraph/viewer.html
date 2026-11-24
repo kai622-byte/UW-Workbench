@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dependency graph</title>
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --ink: #1b2430; --muted: #64707f; --line: #d9dee5;
+  --edge: #a3adba; --bad: #c0262d; --dep: #1d6fd8; --rev: #d97706; --ok: #16794c;
+  --c-api: #0f766e; --c-migrations: #64748b; --c-synth: #b45309; --c-web: #6d28d9;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f141b; --panel: #171e27; --ink: #e6ebf1; --muted: #93a0b0; --line: #2a3441;
+    --edge: #556273; --bad: #ff6b72; --dep: #5aa2ff; --rev: #f5a524; --ok: #4cc38a;
+    --c-api: #2dd4bf; --c-migrations: #94a3b8; --c-synth: #fbbf24; --c-web: #a78bfa;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.45 system-ui, sans-serif; height: 100vh; display: flex; flex-direction: column; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+header h1 { font-size: 15px; margin: 0 6px 0 0; }
+header label { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); cursor: pointer; }
+header input[type=search] { width: 190px; padding: 5px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font: inherit; }
+header button { padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font: inherit; cursor: pointer; }
+.swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 360px; }
+#graph { overflow: auto; position: relative; }
+#hint { position: sticky; left: 0; top: 0; padding: 8px 16px 0; color: var(--muted); font-size: 12px; z-index: 1; }
+aside { overflow: auto; background: var(--panel); border-left: 1px solid var(--line); padding: 4px 16px 24px; }
+aside h2 { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 18px 0 6px; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.stat { border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; }
+.stat b { display: block; font-size: 18px; line-height: 1.2; }
+.stat span { color: var(--muted); font-size: 11px; }
+.stat.bad b { color: var(--bad); } .stat.good b { color: var(--ok); }
+ul { list-style: none; padding: 0; margin: 0; }
+li.row { display: flex; justify-content: space-between; gap: 10px; padding: 3px 6px; margin: 0 -6px; border-radius: 5px; cursor: pointer; }
+li.row:hover { background: var(--bg); }
+li.row .n { color: var(--muted); font-variant-numeric: tabular-nums; }
+code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.finding { border-left: 3px solid var(--bad); padding: 4px 0 4px 10px; margin: 8px 0; cursor: pointer; }
+.finding small { display: block; color: var(--muted); }
+.good-text { color: var(--ok); }
+.muted { color: var(--muted); }
+.chip { display: inline-block; padding: 0 6px; margin: 1px 3px 1px 0; border: 1px solid var(--line); border-radius: 10px; font-size: 11px; color: var(--muted); }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 6px 0; }
+dt { color: var(--muted); } dd { margin: 0; }
+#detail { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-top: 12px; }
+#detail h3 { margin: 0 0 4px; font-size: 13px; word-break: break-all; }
+
+svg text { font: 11.5px ui-monospace, SFMono-Regular, Menlo, monospace; fill: var(--ink); pointer-events: none; }
+.node rect.box { fill: var(--panel); stroke: var(--line); }
+.node rect.stripe { rx: 0; }
+.node { cursor: pointer; outline: none; }
+.node:focus-visible rect.box { stroke: var(--dep); stroke-width: 2; }
+.node.test rect.box { stroke-dasharray: 3 3; }
+.node.test text { fill: var(--muted); }
+.edge { fill: none; stroke: var(--edge); stroke-width: 1; opacity: .55; }
+.edge.type { stroke-dasharray: 2 3; }
+.edge.lazy { stroke-dasharray: 6 3; }
+.edge.cycle, .edge.bad { stroke: var(--bad); stroke-width: 2; opacity: 1; }
+.edge.bad { stroke-dasharray: 5 3; }
+.focusing .node { opacity: .28; } .focusing .edge { opacity: .07; }
+.focusing .node.sel, .focusing .node.dep, .focusing .node.rev, .focusing .node.hit { opacity: 1; }
+.focusing .node.sel rect.box { stroke: var(--ink); stroke-width: 2; }
+.focusing .node.dep rect.box { stroke: var(--dep); stroke-width: 1.6; }
+.focusing .node.rev rect.box { stroke: var(--rev); stroke-width: 1.6; }
+.focusing .edge.dep { stroke: var(--dep); opacity: .95; stroke-width: 1.6; }
+.focusing .edge.rev { stroke: var(--rev); opacity: .95; stroke-width: 1.6; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--muted); font-size: 12px; margin-top: 8px; }
+.legend i { display: inline-block; width: 18px; border-top: 2px solid var(--edge); vertical-align: middle; margin-right: 5px; }
+@media (max-width: 900px) { main { grid-template-columns: 1fr; grid-template-rows: 60vh auto; } aside { border-left: 0; border-top: 1px solid var(--line); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Dependency graph</h1>
+  <input id="q" type="search" placeholder="Find a module" aria-label="Find a module">
+  <span id="areas"></span>
+  <label><input type="checkbox" id="tests"> Tests</label>
+  <label><input type="checkbox" id="type" checked> Type-only imports</label>
+  <label><input type="checkbox" id="lazy" checked> Lazy imports</label>
+  <button id="fit" type="button">Fit to width</button>
+  <button id="clear" type="button">Clear selection</button>
+</header>
+<main>
+  <section id="graph"><div id="hint">Modules on the left import the modules on their right. Hover to preview, click to pin.</div><svg id="svg" role="img" aria-label="Module dependency graph"></svg></section>
+  <aside id="side"></aside>
+</main>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+(() => {
+const D = JSON.parse(document.getElementById('data').textContent);
+const NS = 'http://www.w3.org/2000/svg';
+const NODE_W = 214, NODE_H = 22, COL_GAP = 92, ROW_GAP = 8, PAD = 20;
+const AREA_ORDER = ['api', 'migrations', 'synth', 'web', 'api-tests', 'synth-tests', 'web-tests'];
+const AREA_NAME = { api: 'API', migrations: 'Migrations', synth: 'Generator', web: 'Web app' };
+const base = a => a.replace(/-tests$/, '');
+
+function h(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) if (kid != null) e.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  return e;
+}
+function s(tag, attrs, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v);
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+const byId = new Map(D.nodes.map(n => [n.id, n]));
+const present = AREA_ORDER.filter(a => !a.endsWith('-tests') && D.nodes.some(n => n.area === a));
+const cycleEdge = new Set();
+for (const c of D.cycles) {
+  const m = new Set(c);
+  for (const e of D.edges) if (m.has(e.s) && m.has(e.t)) cycleEdge.add(e.s + '>' + e.t);
+}
+const badEdge = new Set(D.violations.filter(v => v.kind !== 'package').map(v => v.source + '>' + v.target));
+const st = { areas: new Set(present), tests: false, type: true, lazy: true, q: '', pinned: null, hover: null, fit: false };
+
+let pos = new Map(), nodeEls = new Map(), edgeEls = [], fwd = new Map(), rev = new Map(), size = [0, 0];
+const svg = document.getElementById('svg');
+const graph = document.getElementById('graph');
+
+function render() {
+  const nodes = D.nodes.filter(n => st.areas.has(base(n.area)) && (st.tests || !n.test));
+  const vis = new Set(nodes.map(n => n.id));
+  const layers = [...new Set(nodes.map(n => n.layer))].sort((a, b) => a - b);
+  const col = new Map(layers.map((l, i) => [l, i]));
+  const cols = layers.map(() => []);
+  for (const n of nodes) cols[col.get(n.layer)].push(n);
+  pos = new Map();
+  let rows = 0;
+  cols.forEach((list, ci) => {
+    list.sort((a, b) => AREA_ORDER.indexOf(a.area) - AREA_ORDER.indexOf(b.area) || a.label.localeCompare(b.label));
+    list.forEach((n, ri) => pos.set(n.id, { x: PAD + ci * (NODE_W + COL_GAP), y: PAD + ri * (NODE_H + ROW_GAP), c: ci }));
+    rows = Math.max(rows, list.length);
+  });
+  size = [PAD * 2 + Math.max(1, cols.length) * NODE_W + Math.max(0, cols.length - 1) * COL_GAP, PAD * 2 + rows * (NODE_H + ROW_GAP)];
+
+  const edges = D.edges.filter(e => vis.has(e.s) && vis.has(e.t) && (st.type || e.kind !== 'type') && (st.lazy || e.kind !== 'lazy'));
+  fwd = new Map(nodes.map(n => [n.id, []])); rev = new Map(nodes.map(n => [n.id, []]));
+  for (const e of edges) { fwd.get(e.s).push(e.t); rev.get(e.t).push(e.s); }
+
+  svg.replaceChildren();
+  svg.setAttribute('viewBox', `0 0 ${size[0]} ${size[1]}`);
+  applySize();
+  const eg = s('g'), ng = s('g');
+  edgeEls = [];
+  for (const e of edges) {
+    const a = pos.get(e.s), b = pos.get(e.t), key = e.s + '>' + e.t;
+    const y1 = a.y + NODE_H / 2, y2 = b.y + NODE_H / 2;
+    let d;
+    if (a.c === b.c) { const x = a.x + NODE_W; d = `M${x} ${y1} C${x + 46} ${y1} ${x + 46} ${y2} ${x} ${y2}`; }
+    else if (b.c > a.c) { const x1 = a.x + NODE_W, x2 = b.x, dx = Math.max(40, (x2 - x1) / 2); d = `M${x1} ${y1} C${x1 + dx} ${y1} ${x2 - dx} ${y2} ${x2} ${y2}`; }
+    else { const x1 = a.x, x2 = b.x + NODE_W; d = `M${x1} ${y1} C${x1 - 60} ${y1} ${x2 + 60} ${y2} ${x2} ${y2}`; }
+    const cls = ['edge', e.kind, cycleEdge.has(key) ? 'cycle' : '', badEdge.has(key) ? 'bad' : ''].join(' ');
+    const el = s('path', { d, class: cls });
+    eg.append(el);
+    edgeEls.push({ el, s: e.s, t: e.t });
+  }
+  nodeEls = new Map();
+  for (const n of nodes) {
+    const p = pos.get(n.id);
+    const g = s('g', { class: 'node' + (n.test ? ' test' : ''), transform: `translate(${p.x} ${p.y})`, tabindex: 0, role: 'button', 'aria-label': n.id });
+    g.append(s('title', {}, `${n.id}\n${n.lines} lines · imported by ${n.fanIn} · imports ${n.fanOut}`));
+    g.append(s('rect', { class: 'box', width: NODE_W, height: NODE_H, rx: 4 }));
+    g.append(s('rect', { class: 'stripe', width: 5, height: NODE_H, rx: 2, fill: `var(--c-${base(n.area)})` }));
+    const label = n.label.length > 30 ? n.label.slice(0, 13) + '…' + n.label.slice(-16) : n.label;
+    g.append(s('text', { x: 13, y: 15 }, label));
+    g.addEventListener('mouseenter', () => { st.hover = n.id; focus(); });
+    g.addEventListener('mouseleave', () => { st.hover = null; focus(); });
+    g.addEventListener('click', ev => { ev.stopPropagation(); st.pinned = st.pinned === n.id ? null : n.id; focus(); });
+    g.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); st.pinned = st.pinned === n.id ? null : n.id; focus(); } });
+    ng.append(g);
+    nodeEls.set(n.id, g);
+  }
+  svg.append(eg, ng);
+  if (st.pinned && !vis.has(st.pinned)) st.pinned = null;
+  focus();
+}
+
+function applySize() {
+  if (st.fit) { svg.style.width = '100%'; svg.style.height = 'auto'; }
+  else { svg.style.width = size[0] + 'px'; svg.style.height = size[1] + 'px'; }
+}
+
+function closure(start, adj) {
+  const seen = new Set([start]), queue = [start];
+  while (queue.length) for (const n of adj.get(queue.shift()) || []) if (!seen.has(n)) { seen.add(n); queue.push(n); }
+  seen.delete(start);
+  return seen;
+}
+
+function focus() {
+  const f = st.hover ?? st.pinned;
+  const q = st.q.trim().toLowerCase();
+  const hits = q ? new Set(D.nodes.filter(n => n.id.toLowerCase().includes(q)).map(n => n.id)) : null;
+  let deps = new Set(), revs = new Set();
+  if (f && fwd.has(f)) { deps = closure(f, fwd); revs = closure(f, rev); }
+  graph.classList.toggle('focusing', Boolean(f && fwd.has(f)) || Boolean(hits));
+  for (const [id, g] of nodeEls) {
+    g.classList.toggle('sel', id === f);
+    g.classList.toggle('dep', deps.has(id));
+    g.classList.toggle('rev', revs.has(id));
+    g.classList.toggle('hit', !f && hits !== null && hits.has(id));
+  }
+  for (const e of edgeEls) {
+    e.el.classList.toggle('dep', Boolean(f) && (e.s === f || deps.has(e.s)) && deps.has(e.t));
+    e.el.classList.toggle('rev', Boolean(f) && (e.t === f || revs.has(e.t)) && revs.has(e.s));
+  }
+  showDetail(f && byId.has(f) ? byId.get(f) : null, deps, revs);
+}
+
+function reveal(id) {
+  const n = byId.get(id);
+  if (!n) return;
+  if (n.test) { st.tests = true; document.getElementById('tests').checked = true; }
+  st.areas.add(base(n.area)); syncAreas();
+  st.pinned = id;
+  render();
+  const p = pos.get(id);
+  if (p && !st.fit) graph.scrollTo({ left: Math.max(0, p.x - 80), top: Math.max(0, p.y - 120), behavior: 'smooth' });
+}
+
+const side = document.getElementById('side');
+const detail = h('div', { id: 'detail', hidden: '' });
+function row(id, right) { return h('li', { class: 'row', onclick: () => reveal(id) }, h('span', { class: 'mono' }, byId.get(id)?.label ?? id), h('span', { class: 'n' }, right ?? '')); }
+
+function showDetail(n, deps, revs) {
+  detail.replaceChildren();
+  detail.hidden = !n;
+  if (!n) return;
+  const imports = D.edges.filter(e => e.s === n.id), importers = D.edges.filter(e => e.t === n.id);
+  detail.append(
+    h('h3', { class: 'mono' }, n.id),
+    h('dl', {},
+      h('dt', {}, 'Area'), h('dd', {}, AREA_NAME[base(n.area)] + (n.test ? ' (tests)' : '')),
+      h('dt', {}, 'Size'), h('dd', {}, `${n.lines} lines`),
+      h('dt', {}, 'Imported by'), h('dd', {}, `${plural(n.fanIn, 'module')}, ${n.dependents} counting indirect`),
+      h('dt', {}, 'Imports'), h('dd', {}, `${plural(n.fanOut, 'module')}, ${n.dependencies} counting indirect`),
+      h('dt', {}, 'Instability'), h('dd', {}, n.instability == null ? 'not connected' : `${n.instability} (0 = others rely on it, 1 = easy to change)`)),
+    importers.length ? h('h2', {}, 'Imported by') : null,
+    h('ul', {}, importers.map(e => row(e.s, e.kind === 'runtime' ? '' : e.kind))),
+    imports.length ? h('h2', {}, 'Imports') : null,
+    h('ul', {}, imports.map(e => row(e.t, e.kind === 'runtime' ? '' : e.kind))),
+    n.external.length ? h('h2', {}, 'Third-party') : null,
+    h('div', {}, n.external.map(p => h('span', { class: 'chip' }, p))));
+}
+
+function buildSide() {
+  const bad = D.violations.length, cyc = D.cycles.length;
+  side.append(
+    h('h2', {}, 'Summary'),
+    h('div', { class: 'stats' },
+      stat(D.nodes.length, 'modules'), stat(D.edges.length, 'imports'), stat(Math.max(0, D.chain.length - 1), 'hops, longest chain'),
+      stat(cyc, 'import-time cycles', cyc ? 'bad' : 'good'), stat(bad, 'rule violations', bad ? 'bad' : 'good'), stat(D.unreferenced.length, 'unreferenced')),
+    detail,
+    h('h2', {}, 'Rule violations'));
+  if (!bad) side.append(h('p', { class: 'good-text' }, `None. ${D.rules.length} rules checked.`));
+  for (const v of D.violations) side.append(h('div', { class: 'finding', onclick: () => reveal(v.source) }, h('b', {}, v.rule), h('div', { class: 'mono' }, `${byId.get(v.source).label} → ${byId.has(v.target) ? byId.get(v.target).label : v.target}`), h('small', {}, v.why)));
+  side.append(h('h2', {}, 'Cycles'));
+  if (!cyc && !D.softCycles.length) side.append(h('p', { class: 'good-text' }, 'None.'));
+  for (const c of D.cycles) side.append(h('div', { class: 'finding', onclick: () => reveal(c[0]) }, h('b', {}, 'Breaks at import time'), h('div', { class: 'mono' }, c.map(i => byId.get(i).label).join(' ↔ '))));
+  for (const c of D.softCycles) side.append(h('div', { class: 'finding', onclick: () => reveal(c[0]) }, h('b', {}, 'Only through lazy or type-only imports'), h('div', { class: 'mono' }, c.map(i => byId.get(i).label).join(' ↔ '))));
+
+  const prod = D.nodes.filter(n => !n.test);
+  side.append(h('h2', {}, 'Most imported by others'), h('ul', {}, [...prod].sort((a, b) => b.fanIn - a.fanIn || a.id.localeCompare(b.id)).slice(0, 8).map(n => row(n.id, n.fanIn))));
+  side.append(h('h2', {}, 'Imports the most'), h('ul', {}, [...prod].sort((a, b) => b.fanOut - a.fanOut || a.id.localeCompare(b.id)).slice(0, 8).map(n => row(n.id, n.fanOut))));
+  side.append(h('h2', {}, 'Reaches the furthest'), h('ul', {}, [...prod].sort((a, b) => b.dependencies - a.dependencies || a.id.localeCompare(b.id)).slice(0, 5).map(n => row(n.id, n.dependencies))));
+  if (D.chain.length) side.append(h('h2', {}, `Longest chain (${D.chain.length - 1} hops)`), h('ul', {}, D.chain.map((id, i) => row(id, i ? '↳' : ''))));
+  if (D.unreferenced.length) side.append(h('h2', {}, 'Unreferenced modules'), h('ul', {}, D.unreferenced.map(id => row(id))));
+
+  const pk = new Map();
+  for (const n of D.nodes) for (const p of n.external) { const e = pk.get(p) || { n: 0, areas: new Set() }; e.n++; e.areas.add(base(n.area)); pk.set(p, e); }
+  side.append(h('h2', {}, 'Third-party packages'), h('ul', {}, [...pk].sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0])).map(([name, e]) => h('li', { class: 'row', style: 'cursor:default' }, h('span', { class: 'mono' }, name), h('span', { class: 'n' }, `${e.n} · ${[...e.areas].map(a => AREA_NAME[a]).join(', ')}`)))));
+  side.append(h('h2', {}, 'Rules checked'), h('ul', {}, D.rules.map(r => h('li', { style: 'margin:6px 0' }, h('b', {}, r.name), h('div', { class: 'muted' }, r.why)))));
+  if (D.warnings.length) side.append(h('h2', {}, 'Warnings'), h('ul', {}, D.warnings.map(w => h('li', {}, w))));
+  side.append(h('div', { class: 'legend' }, h('span', {}, h('i'), 'import at load time'), h('span', {}, h('i', { style: 'border-top-style:dashed' }), 'inside a function'), h('span', {}, h('i', { style: 'border-top-style:dotted' }), 'type-checking only'), h('span', { style: 'color:var(--dep)' }, 'blue: what it depends on'), h('span', { style: 'color:var(--rev)' }, 'orange: what depends on it')));
+}
+function plural(n, word) { return `${n} ${word}${n === 1 ? '' : 's'}`; }
+function stat(n, label, tone) { return h('div', { class: 'stat ' + (tone || '') }, h('b', {}, n), h('span', {}, label)); }
+
+function syncAreas() { for (const a of present) document.getElementById('area-' + a).checked = st.areas.has(a); }
+const areasEl = document.getElementById('areas');
+for (const a of present) {
+  const box = h('input', { type: 'checkbox', id: 'area-' + a, checked: '' });
+  box.addEventListener('change', () => { box.checked ? st.areas.add(a) : st.areas.delete(a); render(); });
+  areasEl.append(h('label', {}, box, h('span', { class: 'swatch', style: `background:var(--c-${a})` }), AREA_NAME[a]));
+}
+for (const [id, key] of [['tests', 'tests'], ['type', 'type'], ['lazy', 'lazy']]) document.getElementById(id).addEventListener('change', ev => { st[key] = ev.target.checked; render(); });
+document.getElementById('q').addEventListener('input', ev => { st.q = ev.target.value; focus(); });
+document.getElementById('fit').addEventListener('click', ev => { st.fit = !st.fit; ev.target.textContent = st.fit ? 'Natural size' : 'Fit to width'; applySize(); });
+document.getElementById('clear').addEventListener('click', () => { st.pinned = null; st.q = ''; document.getElementById('q').value = ''; focus(); });
+svg.addEventListener('click', () => { st.pinned = null; focus(); });
+
+buildSide();
+render();
+})();
+</script>
+</body>
+</html>

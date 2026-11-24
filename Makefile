@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help up down reset install services api web seed reseed lint typecheck test check fmt
+.PHONY: help up down reset install services api web seed reseed lint typecheck test check fmt deps
 
 help: ## List the commands
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
@@ -52,6 +52,9 @@ test: ## Run all tests (needs PostgreSQL: make services)
 	cd web && pnpm test
 
 check: lint typecheck test ## Lint, type-check and test
+
+deps: ## Dependency graph: print the report, write .local/depgraph.html, fail on cycles or rule violations
+	uv run python -m tools.depgraph --html .local/depgraph.html --check
 
 fmt: ## Format Python code
 	uv run ruff format .

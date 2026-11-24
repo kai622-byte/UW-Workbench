@@ -35,12 +35,15 @@ ignore = ["B008"]  # FastAPI's Depends() in argument defaults
 python_version = "3.13"
 strict = true
 plugins = ["pydantic.mypy"]
-files = ["api/app", "api/tests", "api/migrations", "synth/uw_synth", "synth/tests"]
+files = [
+    "api/app", "api/tests", "api/migrations", "synth/uw_synth", "synth/tests", "tools",
+]
 
 [[tool.mypy.overrides]]
 module = ["geoalchemy2.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
-testpaths = ["api/tests", "synth/tests"]
+testpaths = ["api/tests", "synth/tests", "tools/depgraph/tests"]
+pythonpath = ["."]
 addopts = "-q --import-mode=importlib"

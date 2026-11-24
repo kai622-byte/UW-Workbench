@@ -11,6 +11,7 @@ make services               # only PostgreSQL and Azurite (scripts/local-postgre
 make seed | make reseed     # migrate + seed if empty | wipe and seed again
 make api | make web         # run API / web app on the host
 make check                  # lint + typecheck + test for Python and web (what CI runs)
+make deps                   # dependency graph report + .local/depgraph.html; fails on import cycles or rule violations
 make fmt                    # ruff format and autofix
 cd api && uv run alembic revision --autogenerate -m "..."   # new migration; then read and edit it
 cd api && uv run alembic check                              # models and migrations agree
@@ -44,6 +45,9 @@ Python tests need PostgreSQL with PostGIS on localhost:5432 and use the `workben
 - Synthetic only. Invented businesses and people, `.example` email domains, `00-` tax IDs, 555-01xx phone numbers. Liability class codes (`GL-nnnn`) are our own, not bureau codes.
 - `uw_synth.generate(seed, as_of, count)` must stay deterministic: no clock, no global random state. `synth/` describes the outside world; `api/app/seed.py` adds workbench state (stage, assignment, history).
 - Do not reproduce ACORD forms or any vendor's screens, names or wording.
+
+**Dependencies**
+- `tools/depgraph` reads every Python and TypeScript import and enforces the layering rules in `RULES` (`tools/depgraph/analyze.py`). It runs as part of `pytest`, so a cycle or a forbidden import fails CI. When you add a layer, a module that must stay isolated, or a package that may only be used in one place, add a rule there rather than relying on memory.
 
 **General**
 - Do not fake features from later milestones (scores, bands, prices). Leave them out until they are real.

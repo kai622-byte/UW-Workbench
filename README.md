@@ -86,12 +86,21 @@ make test
 
 The Python tests need PostgreSQL running (`make services`). They use a separate `workbench_test` database and never touch development data. GitHub Actions runs the same checks on every push and pull request.
 
+## Dependency graph
+
+```sh
+make deps        # prints a report and writes .local/depgraph.html
+```
+
+Open `.local/depgraph.html` in a browser for an interactive map of how the Python and TypeScript modules import each other: hover a module to see what it depends on (blue) and what depends on it (orange), click to pin, search, and show or hide tests and type-only imports. The same analysis fails the test run on an import cycle or on a breach of the layering rules listed in `tools/depgraph/analyze.py` (for example, a database model importing a route, or a UI primitive importing a page).
+
 ## Layout
 
 ```
 api/        FastAPI service: models, migrations, sign-in, permissions, seeding
 web/        React application
 synth/      Synthetic data generator
+tools/      Developer tools (the dependency graph analyzer)
 docs/       The plan and the research
 ```
 
