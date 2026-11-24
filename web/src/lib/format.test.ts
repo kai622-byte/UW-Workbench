@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatAsReported, formatDate, formatDuration, formatMoney, label, lineCode, plural } from "@/lib/format";
+import { formatAsReported, formatDate, formatDuration, formatMoney, formatValue, label, lineCode, plural } from "@/lib/format";
 
 describe("formatDuration", () => {
   const now = new Date("2026-11-16T12:00:00Z");
@@ -26,9 +26,22 @@ describe("formatDate", () => {
 });
 
 describe("formatMoney and label", () => {
-  it("formats whole dollars", () => {
-    expect(formatMoney("1250000.00")).toBe("$1,250,000");
+  it("formats whole dollars under a million", () => {
+    expect(formatMoney("950000.00")).toBe("$950,000");
+    expect(formatMoney("999999")).toBe("$999,999");
     expect(formatMoney(null)).toBe("-");
+  });
+  it("writes a million or more in millions, not with all the zeros", () => {
+    expect(formatMoney("1000000.00")).toBe("$1M");
+    expect(formatMoney("1250000.00")).toBe("$1.25M");
+    expect(formatMoney("14375000")).toBe("$14.375M");
+    expect(formatMoney("1234567")).toBe("$1.235M");
+    expect(formatMoney("-2000000")).toBe("-$2M");
+    expect(formatMoney("2500000000")).toBe("$2.5B");
+    expect(formatMoney("999999999")).toBe("$1B");
+  });
+  it("shows a fact's money in full, for a person to check against its document", () => {
+    expect(formatValue("1234567", "money")).toBe("$1,234,567");
   });
   it("labels known and unknown values", () => {
     expect(label("general_liability")).toBe("General liability");

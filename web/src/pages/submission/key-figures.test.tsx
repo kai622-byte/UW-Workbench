@@ -113,8 +113,8 @@ describe("the key figures card", () => {
     renderCard();
     expect(await screen.findByText("41 days")).toBeInTheDocument();
     expect(cell("days_to_effective")).toHaveTextContent("41 daysto the effective date");
-    expect(cell("annual_revenue")).toHaveTextContent("$4,600,000");
-    expect(cell("general_liability.asked_for")).toHaveTextContent("$1,000,000 / $2,000,000");
+    expect(cell("annual_revenue")).toHaveTextContent("$4.6M");
+    expect(cell("general_liability.asked_for")).toHaveTextContent("$1M / $2M");
     // The losses' column names them; the cell says the counts.
     expect(cell("general_liability.losses")).toHaveTextContent("$60,0003 claims, 1 open");
     const table = screen.getByRole("table", { name: "Key figures by line" });
@@ -135,7 +135,7 @@ describe("the key figures card", () => {
     expect(cell("commercial_auto.asked_for")).toHaveTextContent("unknownliability limit");
     expect(cell("commercial_auto.losses")).toHaveTextContent("unknown2 years with no loss run");
     // A total with a row missing is "at least", with how many are unknown.
-    expect(cell("general_liability.payroll")).toHaveTextContent("at least $1,200,000payroll, 1 unknown");
+    expect(cell("general_liability.payroll")).toHaveTextContent("at least $1.2Mpayroll, 1 unknown");
   });
 
   it("draws a figure a fired rule read as the out-of-line number with the tier's word, opening the rule", async () => {

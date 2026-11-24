@@ -32,6 +32,7 @@ from app.decisions import FactChange
 from app.enums import ActorType, FactStatus, Line, OutsideSource, Stage
 from app.extraction import fields
 from app.models import Fact, OutsideFinding, Submission, SubmissionSummary, User
+from app.money_words import in_millions
 from app.risk import findings as risk_findings
 from app.risk import outside
 from app.risk.grid import loss_grid
@@ -722,22 +723,51 @@ def numbers(text: str, cited: Iterable[tuple[str, str]]) -> list[dict[str, int]]
     return [{"start": start, "end": end} for start, end in sorted(found)]
 
 
+_MONEY = re.compile(r"([-\u2212]?)\$(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?")
+
+
+def in_millions_text(text: str, cited: Iterable[tuple[str, str]]) -> str:
+    """`text` with each amount of a million or more that the check reads as a figure
+    written in millions ("$1,250,000" as "$1.25M"; the owner, 23 November 2026), as the
+    screens write money. Only an exact shortening, so the sentence says the same figure
+    as its source; one that would round, or with a scale word already, is left as it is.
+    The check reads "$1.25M" as the same value, so the sentence stays a kept one."""
+    out, at = [], 0
+    for span in numbers(text, cited):
+        start, end = span["start"], span["end"]
+        found = _MONEY.fullmatch(text, start, end)
+        if found is None:
+            continue
+        amount = Decimal(found[2].replace(",", "") + (f".{found[3]}" if found[3] else ""))
+        # Under a billion only (`in_millions`): the check reads no "B" ("$1.2B"), and a
+        # figure it cannot read back is not one to write.
+        short = in_millions(amount)
+        if short is None:
+            continue
+        out += [text[at:start], found[1], short]
+        at = end
+    return "".join(out) + text[at:] if out else text
+
+
 def with_numbers(sections: dict[str, Any]) -> dict[str, Any]:
     """A summary's sections with the numbers of every sentence: as kept, or worked out
-    on reading for a summary kept before they were held (K11). A copy; the stored
+    on reading for a summary kept before they were held (K11), and each amount of a
+    million or more written in millions (`in_millions_text`). A copy; the stored
     sections are left as they are."""
     sources = sections.get("sources") or {}
 
     def marked(sentences: Any) -> list[dict[str, Any]]:
         out = []
         for sentence in sentences or []:
-            if "numbers" not in sentence:
-                cited = [
-                    (str(sources[c]["label"]), str(sources[c]["text"]))
-                    for c in sentence.get("cites") or []
-                    if c in sources
-                ]
-                sentence = {**sentence, "numbers": numbers(str(sentence.get("text") or ""), cited)}
+            cited = [
+                (str(sources[c]["label"]), str(sources[c]["text"]))
+                for c in sentence.get("cites") or []
+                if c in sources
+            ]
+            text = str(sentence.get("text") or "")
+            short = in_millions_text(text, cited)
+            if short != text or "numbers" not in sentence:
+                sentence = {**sentence, "text": short, "numbers": numbers(short, cited)}
             out.append(sentence)
         return out
 

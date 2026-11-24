@@ -105,7 +105,7 @@ def test_each_outcome(outcome: RuleOutcome, applies_to: RuleSubject, expected: s
         ),
         (
             {"field": "annual_revenue", "is": "greater_than", "value": "5000000"},
-            "the annual revenue is more than $5,000,000",
+            "the annual revenue is more than $5M",
         ),
         ({"field": "employees", "is": "less_than", "value": "10"}, "the employees is less than 10"),
         ({"field": "sic_code", "is": "is_missing", "value": None}, "the SIC code is missing"),
