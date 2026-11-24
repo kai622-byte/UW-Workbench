@@ -222,7 +222,7 @@ describe("the submission file", () => {
   it("opens the topic the address names", async () => {
     renderFile("/submissions/s1?topic=coverages");
     const region = await screen.findByRole("region", { name: "Coverages" });
-    expect(region).toHaveTextContent("$1,000,000 each occurrence");
+    expect(region).toHaveTextContent("$1M each occurrence");
     expect(region).toHaveTextContent("General liability · governing state GA");
   });
 });
@@ -266,7 +266,7 @@ describe("insured values", () => {
     expect(card).not.toHaveTextContent("$");
     expect(card).not.toHaveTextContent(/premises, \d+ building/);
     const figures = (await screen.findByRole("heading", { name: "Key figures" })).closest("section")!;
-    expect(await within(figures).findByText(/at least \$2,500,000/)).toBeInTheDocument();
+    expect(await within(figures).findByText(/at least \$2.5M/)).toBeInTheDocument();
     expect(figures).toHaveTextContent("insured value, 1 unknown, 1 premises, 2 buildings");
     Object.assign(submission, { lines: ["general_liability"], known_insured_value: "0" });
   });

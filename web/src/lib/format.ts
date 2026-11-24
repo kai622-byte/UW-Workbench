@@ -47,9 +47,27 @@ const money = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 0,
 });
 
+const scaled = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 3,
+});
+
+/**
+ * Money as a person reads it: a million or more in millions, not with all the zeros
+ * ("$5M", "$1.25M", "$14.375M", "$2.5B"; the owner, 23 November 2026), to three places of
+ * millions; less in whole dollars ("$950,000"). The API words money the same way
+ * (`app/money_words.py`). A value a person checks against its document is shown in full
+ * (`formatValue`), and a premium as reported never goes through here (`formatAsReported`).
+ */
 export function formatMoney(value: string | number | null | undefined): string {
   if (value === null || value === undefined || value === "") return "-";
-  return money.format(Number(value));
+  const n = Number(value);
+  if (Math.abs(n) < 1_000_000) return money.format(n);
+  // Billions once three places of millions round to a thousand: "$1B", not "$1,000M".
+  if (Math.abs(Math.round(n / 1_000)) >= 1_000_000) return `${scaled.format(n / 1_000_000_000)}B`;
+  return `${scaled.format(n / 1_000_000)}M`;
 }
 
 /** A premium as reported: the digits as entered, grouped in thousands, never rounded. */
@@ -147,7 +165,8 @@ export function formatValue(
   if (value === null || value === undefined || value === "") return "-";
   if (Array.isArray(value)) return value.map((item) => label(item)).join(", ");
   if (typeof value === "boolean") return value ? "Yes" : "No";
-  if (type === "money") return formatMoney(value);
+  // In full: the person compares it with the document it was read from.
+  if (type === "money") return money.format(Number(value));
   if (type === "date") return formatDate(String(value));
   if (type === "choice") return label(String(value));
   return String(value);

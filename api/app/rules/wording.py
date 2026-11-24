@@ -12,6 +12,7 @@ from decimal import Decimal
 from typing import Any
 
 from app.enums import Line, RuleOutcome, RuleSubject
+from app.money_words import dollars
 from app.rules.catalogue import COMPARISON_WORDS, SUBJECT_LINE
 from app.rules.values import LINE_LABELS, words
 from app.rules.vocabulary import Vocabulary
@@ -45,12 +46,6 @@ def _label(text: str) -> str:
     return text[:1].lower() + text[1:]
 
 
-def _money(value: Decimal) -> str:
-    if value == value.to_integral_value():
-        return f"${value:,.0f}"
-    return f"${value:,.2f}"
-
-
 def value_words(vocab: Vocabulary, field_key: str, value: Any) -> str:
     found = vocab.fields.get(field_key)
     kind = found.kind if found else "text"
@@ -61,7 +56,7 @@ def value_words(vocab: Vocabulary, field_key: str, value: Any) -> str:
     if field_key == "line" and str(value) in LINE_LABELS:
         return line_words(str(value))
     if kind == "money":
-        return _money(Decimal(str(value)))
+        return dollars(Decimal(str(value)))
     if kind == "number":
         # Without separators: a year built of 1950 reads as 1950.
         number = Decimal(str(value))
