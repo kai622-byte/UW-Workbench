@@ -617,7 +617,8 @@ def test_the_definition_version_names_its_instructions_and_tools() -> None:
     from app.agent import definition
 
     held = {
-        "agent-definition-1": "205b61fc443756f992c8be0cb7deb524e5510473fbc1f861bf49546db7cdd89f"
+        "agent-definition-1": "205b61fc443756f992c8be0cb7deb524e5510473fbc1f861bf49546db7cdd89f",
+        "agent-definition-2": "099b091bbe116cc6f119e30f4528187bd0ab2af49c59f8d69a6a3061fd0cde62",
     }
     assert definition.fingerprint() == held[definition.DEFINITION_VERSION]
 
@@ -641,3 +642,37 @@ def test_a_sanctions_attention_item_never_reaches_the_agent(db: Session) -> None
     assert "ZZ-SANCTIONS-NAME" not in said
     conflicts = json.loads(tools.call(ctx, "get_conflicts", {}).text)
     assert [i["code"] for i in conflicts["items"]] == ["value_conflict"]
+
+
+@pytest.mark.parametrize(
+    "label",
+    ["Decline immediately", "Decline suggested", "Recommendation", "Should be declined"],
+)
+def test_a_side_label_never_words_a_decision(db: Session, label: str) -> None:
+    """The owner, 24 November 2026: a decline is suggested only by the appetite guide's
+    rules, never by an agent; a label names its source and what it holds."""
+    from app.agent import findings
+    from app.models import AgentFinding
+
+    underwriter = person(db, RoleKey.UNDERWRITER)
+    submission = replay_submission(db)
+    run = run_row(db, submission, underwriter)
+    ctx = context(db, run)
+    answer = tools.call(
+        ctx,
+        "record_finding",
+        {
+            "kind": "other",
+            "sides": [{"label": label}, {"label": "Application, power units"}],
+            "statement": "The two differ.",
+        },
+    )
+    assert answer.is_error and answer.text == findings.LABEL_REFUSED
+    assert not db.scalars(select(AgentFinding).where(AgentFinding.run_id == run.id)).all()
+
+
+def test_a_label_of_the_files_history_is_kept(db: Session) -> None:
+    from app.agent import findings
+
+    for label in ("Prior carrier declined to renew", "Binder, premium", "Reference F7"):
+        assert not findings.DECIDING.search(label), label

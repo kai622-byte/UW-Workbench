@@ -4,6 +4,7 @@ out of date when a fact they cite changes, hidden and shown by a person (depth c
 
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import UTC, datetime
 from typing import Any
@@ -16,6 +17,21 @@ from app.agent import checks
 from app.agent.ledger import Ledger
 from app.enums import ActorType, AgentFindingKind, AgentRunStatus, Line
 from app.models import AgentFinding, AgentRun, Fact, Submission, User
+
+# A side's label names its source and what it holds; it never words a decision or a
+# step to take (the owner, 24 November 2026): a decline is suggested only by the appetite
+# guide's rules. "Declined" in the past, as a fact about the file's history, is allowed.
+MAX_LABEL = 120
+DECIDING = re.compile(
+    r"\b(?:recommend\w*|suggest\w*|decline|accept|reject|approve|refer|"
+    r"do not (?:write|quote|bind|accept|renew)|"
+    r"should (?:not )?(?:be )?(?:declined|accepted|written|referred|bound|renewed))\b",
+    re.IGNORECASE,
+)
+LABEL_REFUSED = (
+    "A side's label names its source and what it holds, in a few plain words, never a "
+    "decision or a step to take: a decline is suggested only by the appetite guide's rules"
+)
 
 
 class Refused(ValueError):
@@ -49,6 +65,10 @@ def record(
         raise Refused("A finding needs one sentence")
     if not isinstance(raw_sides, list) or len(raw_sides) < 2:
         raise Refused("A finding sets two or more sides against each other")
+    for side in raw_sides:
+        label = str((side.get("label") if isinstance(side, dict) else "") or "")
+        if len(label) > MAX_LABEL or DECIDING.search(label):
+            raise Refused(LABEL_REFUSED)
     sides = [
         checks.check_side(db, run.organisation_id, ledger, side if isinstance(side, dict) else {})
         for side in raw_sides

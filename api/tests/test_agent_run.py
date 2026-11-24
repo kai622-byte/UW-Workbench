@@ -334,7 +334,7 @@ def test_a_run_left_working_is_failed_and_not_resumed(
         requested_by_user_id=person(db, RoleKey.UNDERWRITER).id,
         run_cap=Decimal("3.00"),
         steps={},
-        requested_at=datetime.now(UTC) - timedelta(minutes=6),
+        requested_at=datetime.now(UTC) - work.REAP_AFTER - timedelta(minutes=1),
     )
     db.add(left)
     db.flush()
@@ -863,7 +863,7 @@ def test_reading_the_topic_fails_a_run_left_working(
         requested_by_user_id=person(db, RoleKey.UNDERWRITER).id,
         run_cap=Decimal("3.00"),
         steps={},
-        requested_at=datetime.now(UTC) - timedelta(minutes=7),
+        requested_at=datetime.now(UTC) - work.REAP_AFTER - timedelta(minutes=2),
     )
     db.add(left)
     db.flush()
@@ -1093,3 +1093,131 @@ def test_the_playbook_reading_is_started_once_in_a_run(
     assert json.loads(answer.text)["reading"] == (
         "not started: it was started once in this run already"
     )
+
+
+# -- the owner's rulings of 24 November 2026 ------------------------------------------------
+
+
+def _flag_on(db: Session, submission: Submission, finding: OutsideFinding) -> Any:
+    """A current playbook flag that rests on `finding`, as a reading would store it."""
+    from app.guide import playbook
+    from app.models import GuidePassage, SpottedFlag
+
+    version = playbook.current(db, submission.organisation_id)
+    if version is None:
+        pytest.skip("the seed holds no approved playbook")
+    passage = db.scalars(select(GuidePassage).where(GuidePassage.version_id == version.id)).first()
+    assert passage is not None
+    flag = SpottedFlag(
+        organisation_id=submission.organisation_id,
+        submission_id=submission.id,
+        version_id=version.id,
+        passage_id=passage.id,
+        outside_finding_id=finding.id,
+        quote="Power units: 19",
+        evidence=Evidence.VERIFIED,
+        statement="Something the playbook says to look for",
+        model="stand-in",
+        prompt_version="playbook-spot-1",
+        is_current=True,
+    )
+    db.add(flag)
+    db.flush()
+    return flag
+
+
+def _no_model(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """Any model call fails the test; the rescores are counted."""
+    from app import llm
+    from app.guide import spotting
+
+    def no_call(*_: Any, **__: Any) -> None:
+        raise AssertionError("a flag was reconciled with a model call")
+
+    monkeypatch.setattr(llm, "get_client", no_call)
+    rescored: list[int] = []
+    monkeypatch.setattr(spotting, "rescore", lambda *_a, **_k: rescored.append(1))
+    return rescored
+
+
+def test_hiding_a_web_finding_retires_its_flag_and_scores_again_by_code(
+    db: Session,
+    client: TestClient,
+    sign_in: Callable[[str], dict[str, str]],
+    agent_replay: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.guide import spotting
+
+    skill_files(db)
+    agent_replay("main.json")
+    submission = replay_submission(db, lines=("commercial_auto",))
+    start(client, sign_in, submission)
+    [run] = runs(db, submission)
+    [web_finding] = db.scalars(
+        select(OutsideFinding).where(OutsideFinding.result_id == run.web_result_id)
+    )
+    flag = _flag_on(db, submission, web_finding)
+    rescored = _no_model(monkeypatch)
+    hidden = client.post(
+        f"/api/submissions/{submission.id}/outside/findings/{web_finding.id}/hide",
+        headers=sign_in("priya"),
+        json={"hidden": True, "reason": "Not this insured"},
+    )
+    assert hidden.status_code == 200, hidden.text
+    db.refresh(flag)
+    assert flag.is_current is False
+    assert rescored == [1]
+    retired = db.scalars(
+        select(ActivityEvent).where(
+            ActivityEvent.action == spotting.RETIRED, ActivityEvent.subject_id == flag.id
+        )
+    ).one()
+    assert retired.details["reason"] == spotting.SOURCE_GONE
+
+
+def test_a_later_finished_run_retires_the_flags_on_the_earlier_runs_web_findings(
+    db: Session,
+    client: TestClient,
+    sign_in: Callable[[str], dict[str, str]],
+    agent_replay: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    skill_files(db)
+    agent_replay("main.json")
+    submission = replay_submission(db, lines=("commercial_auto",))
+    start(client, sign_in, submission)
+    [first] = runs(db, submission)
+    [web_finding] = db.scalars(
+        select(OutsideFinding).where(OutsideFinding.result_id == first.web_result_id)
+    )
+    flag = _flag_on(db, submission, web_finding)
+    rescored = _no_model(monkeypatch)
+    agent_replay("main.json")
+    start(client, sign_in, submission)
+    second = runs(db, submission)[-1]
+    assert second.status == AgentRunStatus.FINISHED, second.failure
+    db.refresh(flag)
+    assert flag.is_current is False
+    assert rescored  # scored again, by code
+
+
+def test_a_run_ten_minutes_old_is_left_working_by_the_reaper(db: Session) -> None:
+    """A platform call begun before the five minutes may run three more: the reaper waits
+    five minutes past the limit (amendment point 12)."""
+    submission = replay_submission(db, lines=("commercial_auto",))
+    inside = AgentRun(
+        organisation_id=submission.organisation_id,
+        submission_id=submission.id,
+        agent=AgentKind.CASUALTY,
+        skill_version_id=skill_files(db).id,
+        requested_by_user_id=person(db, RoleKey.UNDERWRITER).id,
+        run_cap=Decimal("3.00"),
+        steps={},
+        requested_at=datetime.now(UTC) - timedelta(minutes=8),
+    )
+    db.add(inside)
+    db.flush()
+    assert work.RUN_LIMIT + timedelta(minutes=5) == work.REAP_AFTER
+    assert work.reap(db, submission.organisation_id) == 0
+    assert inside.status == AgentRunStatus.WORKING

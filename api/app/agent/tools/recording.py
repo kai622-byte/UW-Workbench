@@ -72,7 +72,12 @@ def record_web_finding(ctx: ToolContext, args: dict[str, Any]) -> str:
 _SIDE = {
     "type": "object",
     "properties": {
-        "label": {"type": "string", "description": "What this side is, in a few words"},
+        "label": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "Its source and what it holds, in a few plain words; never a "
+            "decision or a step to take",
+        },
         "value": {"description": "The value this side shows, as its source prints it"},
         "document": {"type": "string", "description": "A document's reference (D2) for a quote"},
         "page": {"type": "integer", "minimum": 1},

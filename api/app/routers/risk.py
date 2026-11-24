@@ -12,6 +12,7 @@ from app import llm
 from app.auth.deps import DbSession, require
 from app.auth.permissions import Permission
 from app.enums import ClassTableSource, Line, OutsideSource, Stage
+from app.guide import spotting
 from app.models import ClassTable, User
 from app.outside import web
 from app.risk import (
@@ -303,6 +304,10 @@ def hide_finding(
     except outside.Refused as exc:
         raise conflict(exc) from None
     db.flush()
+    if body.hidden:
+        # A flag that rested on it stops counting and the score follows, by code alone
+        # (the owner, 24 November 2026). Shown again, it counts after the next reading.
+        spotting.drop_unshown(db, submission, user)
     summaries.mark_if_changed(db, submission)
     return shapes.workplace_safety_out(db, user, submission)
 

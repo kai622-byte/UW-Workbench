@@ -10,7 +10,7 @@ each tool call opens one, runs, commits and closes.
 
 Every raw event is kept and written once through `app.storage` when the run ends,
 however it ends. A run has five minutes (amendment point 4); a `working` run started
-more than five minutes ago was left by a stopped workbench and is marked failed, at
+more than ten minutes ago was left by a stopped workbench and is marked failed, at
 start-up and whenever a run is asked for. It is not resumed; nothing retries by itself.
 """
 
@@ -82,9 +82,11 @@ log = logging.getLogger(__name__)
 
 # Amendment point 4: a constant in code, not a setting.
 RUN_LIMIT = timedelta(minutes=5)
-# A run's own work ends it at five minutes; the reaper waits a little longer, so that it
-# never fails a run that is ending on its own.
-REAP_AFTER = RUN_LIMIT + timedelta(minutes=1)
+# A run's own work ends it at five minutes, but a platform call begun before then may
+# take up to three more (a minute, tried three times) and its close a little longer: the
+# reaper waits five minutes past the limit, so it never fails a run that is ending on its
+# own (the owner, 24 November 2026; amendment point 12).
+REAP_AFTER = RUN_LIMIT + timedelta(minutes=5)
 # A run's record is written once; storage that does not answer is asked again.
 STORE_ATTEMPTS = 3
 LEFT_WORKING = "The workbench stopped while this run was working. Run it again."
@@ -210,7 +212,7 @@ def working(db: Session, submission_id: uuid.UUID, agent: AgentKind) -> AgentRun
 
 
 def reap(db: Session, organisation_id: uuid.UUID | None = None) -> int:
-    """Mark failed every `working` run started more than five minutes ago: no run may
+    """Mark failed every `working` run started more than ten minutes ago: no run may
     work longer, so it was left by a workbench that stopped. Not resumed."""
     cutoff = datetime.now(UTC) - REAP_AFTER
     query = select(AgentRun).where(
@@ -691,6 +693,12 @@ def _end(db: Session, run: AgentRun, ending: Ending, state: _Run | None) -> None
     if not ended_here:
         return  # failed already, as left working; its record is kept all the same
     findings.retire_earlier(db, run)
+    if run.status == AgentRunStatus.FINISHED:
+        # The earlier runs' web findings stop being read: a flag that rested on one stops
+        # counting and the score follows, by code alone (the owner, 24 November 2026).
+        from app.guide import spotting  # the playbook's lane
+
+        spotting.drop_unshown(db, db.get_one(Submission, run.submission_id))
     _log_end(
         db,
         run,
