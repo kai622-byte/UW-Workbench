@@ -147,6 +147,7 @@ def _run(
     user: User,
     agent: AgentKind = AgentKind.CASUALTY,
     status: AgentRunStatus = AgentRunStatus.WORKING,
+    defined: bool = True,
 ) -> AgentRun:
     skills = db.scalar(
         select(ConfigVersion).where(
@@ -154,18 +155,23 @@ def _run(
             ConfigVersion.status == VersionStatus.APPROVED,
         )
     ) or _version(db, VersionStatus.APPROVED)
-    definition = db.scalar(
-        select(AgentDefinition).where(
-            AgentDefinition.agent == agent,
-            AgentDefinition.status == AgentDefinitionStatus.CURRENT,
+    definition = (
+        db.scalar(
+            select(AgentDefinition).where(
+                AgentDefinition.agent == agent,
+                AgentDefinition.status == AgentDefinitionStatus.CURRENT,
+            )
         )
-    ) or _definition(db, agent)
+        or _definition(db, agent)
+        if defined
+        else None
+    )
     run = AgentRun(
         organisation_id=submission.organisation_id,
         submission_id=submission.id,
         agent=agent,
         skill_version_id=skills.id,
-        definition_id=definition.id,
+        definition_id=definition.id if definition else None,
         requested_by_user_id=user.id,
         status=status,
         run_cap=Decimal("3.00"),
@@ -279,6 +285,27 @@ def test_a_run_says_why_it_failed_and_when_it_ended(db: Session, person: Person)
         run.finished_at = datetime.now(UTC)  # still working
         with pytest.raises(IntegrityError):
             db.flush()
+
+
+def test_a_run_names_its_definition_once_it_ran_unless_it_failed_before(
+    db: Session, person: Person
+) -> None:
+    """Amendment point 11: the endpoint commits the run before the work gives the platform
+    the definition, so a working run may name none; one that failed there names none
+    either; one that ended otherwise must."""
+    submission = _submission(db)
+    run = _run(db, submission, person(RoleKey.UNDERWRITER), defined=False)
+    assert run.definition_id is None
+    with db.begin_nested():
+        run.status = AgentRunStatus.FINISHED
+        run.finished_at = datetime.now(UTC)
+        with pytest.raises(IntegrityError):
+            db.flush()  # finished, and no definition named
+    db.refresh(run)
+    run.status = AgentRunStatus.FAILED
+    run.finished_at = datetime.now(UTC)
+    run.failure = "The platform could not be given the definition"
+    db.flush()
 
 
 def test_one_definition_is_current_for_an_agent_and_earlier_ones_are_kept(db: Session) -> None:
