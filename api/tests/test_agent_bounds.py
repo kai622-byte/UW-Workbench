@@ -649,7 +649,7 @@ def test_a_sanctions_attention_item_never_reaches_the_agent(db: Session) -> None
     ["Decline immediately", "Decline suggested", "Recommendation", "Should be declined"],
 )
 def test_a_side_label_never_words_a_decision(db: Session, label: str) -> None:
-    """The owner, 24 November 2026: a decline is suggested only by the appetite guide's
+    """a decline is suggested only by the appetite guide's
     rules, never by an agent; a label names its source and what it holds."""
     from app.agent import findings
     from app.models import AgentFinding

@@ -2,7 +2,7 @@
 
 A tab groups stages. "Waiting on broker" holds open submissions a person has marked
 as waiting; while marked, a submission shows there and not in its stage's tab.
-A tab for quoted submissions arrives with outcomes (`m2e-handoff`): one line in `TABS`.
+A tab for quoted submissions arrives with outcomes: one line in `TABS`.
 """
 
 from __future__ import annotations

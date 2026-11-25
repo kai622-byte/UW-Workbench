@@ -57,7 +57,7 @@ class User(Base, IdMixin, TenantMixin, TimestampMixin):
     name: Mapped[str] = mapped_column(String(200))
     title: Mapped[str | None] = mapped_column(String(200))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    # Subject claim from the identity provider once OpenID Connect replaces the dev login (M8).
+    # Subject claim from the identity provider.
     external_subject: Mapped[str | None] = mapped_column(String(255), unique=True)
     # Light, dark or whatever the device is set to; follows the person to any device.
     theme: Mapped[Theme] = mapped_column(

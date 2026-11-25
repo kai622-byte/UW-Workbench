@@ -1,5 +1,5 @@
 /**
- * A submission's key figures (`m5m-key-figures`, depth contract 19): the card on the
+ * A submission's key figures (depth contract 19): the card on the
  * overview. Every figure, its words and whether it is out of line come from the API.
  */
 

@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { assignTo, everyonesQueue, fileId, signIn } from "./helpers";
 
 /*
- * Triage on the seeded book (lane m2c-triage): the seed's triage step scored every
+ * Triage on the seeded book: the seed's triage step scored every
  * cleared submission. "To work" is ranked by priority with the score and tier on each
  * row and its reasons on hover; a submission's Triage topic explains the score in two
  * parts; a person declines one whose decline is suggested, with a reason.

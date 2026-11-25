@@ -1,5 +1,5 @@
-"""Follow-ups to a broker's contact, the tick's numbers (depth contract 15, routes; lane
-`m5j-brief`) and the switch for file status and follow-ups (depth contract 18).
+"""Follow-ups to a broker's contact, the tick's numbers (depth contract 15, routes) and
+the switch for file status and follow-ups (depth contract 18).
 
 A follow-up is read and copied only by the person it was written for: anyone else's
 answers 404, as another organisation's record does. Copying is all the workbench knows

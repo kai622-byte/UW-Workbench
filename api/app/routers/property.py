@@ -1,4 +1,4 @@
-"""Property (contract section 3, `m2i-property`, `m5i-property`): insured values,
+"""Property (contract section 3): insured values,
 construction and protection, the premises schedule, and the hazard and crime grades.
 Premises and buildings are added, removed and restored through the shared rows
 (`app.routers.rows`, depth contract DP12)."""

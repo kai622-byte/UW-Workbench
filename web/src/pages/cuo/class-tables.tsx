@@ -1,5 +1,5 @@
 /**
- * The class tables panel of the CUO view (`m5d-risk`; exposure research 6.2): each load of
+ * The class tables panel of the CUO view (exposure research 6.2): each load of
  * a class table for a line and its states, the current ones first, with its classes, and a
  * form to load one from a CSV file. A load replaces the current table for its line and
  * states and is logged; it needs no approval, and moves no score. Our own tables at home.

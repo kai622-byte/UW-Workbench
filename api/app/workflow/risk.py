@@ -1,5 +1,5 @@
-"""Actions in risk analysis (contract section 3, `m2d-risk`; depth contract section 3,
-`m5d-risk`): ask an outside source and hide one of its findings; say who the file waits
+"""Actions in risk analysis (contract section 3; depth contract section 3): ask an outside
+source and hide one of its findings; say who the file waits
 on, for what and by when, or clear it; exclude a claim or include it again; add a claim
 by hand; have the summary written again; write a draft for the broker and copy it.
 

@@ -1,5 +1,5 @@
 """Triage: a submission's score explained, the decisions at triage, re-scoring, the score
-settings and the profitability table (contract section 3, `m2c-triage`)."""
+settings and the profitability table (contract section 3)."""
 
 from __future__ import annotations
 

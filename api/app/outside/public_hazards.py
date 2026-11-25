@@ -1,5 +1,5 @@
 """Hazard grades from public sources: the connector `public-hazards` (depth contract
-section 16, lane `m5k-hazards`).
+section 16).
 
 The only code that calls these services. For each premises with a complete address:
 
@@ -76,7 +76,7 @@ SERVICES: dict[str, str] = {
 FINDING_KINDS = ("flood_zone", "elevation", "seismic_design")
 
 # Which of the Index's hazards feeds which grade (H6). Flood is inland flooding: the
-# current release has no riverine flooding (the owner, 23 November 2026). The Index's
+# current release has no riverine flooding. The Index's
 # other hazards stay in the answer and feed no grade.
 HAZARD_CODES: dict[GradeSubject, str] = {
     GradeSubject.FLOOD: "IFLD",
@@ -391,7 +391,7 @@ GRADE_ORDER: tuple[Grade, ...] = (
 
 def _grade(entry: dict[str, Any], tracts: list[dict[str, dict[str, Any]]]) -> None:
     """Each hazard's grade from the tract's rating. On a tract boundary, the higher of
-    the tracts' grades (the owner, 23 November 2026); unknown if any tract gives none, so
+    the tracts' grades; unknown if any tract gives none, so
     a grade is never lower than a tract at the point might be."""
     grades: dict[str, str] = {}
     unknown: dict[str, str] = {}

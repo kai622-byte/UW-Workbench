@@ -11,7 +11,7 @@ random state. Every result it stores is marked synthetic and shown that way.
 A real source replaces `_grade_location` and keeps the rest: the answer as received is
 stored unchanged in `payload`, and each grade becomes a `location_grade` row.
 
-Who answers (depth contract section 16, lane `m5k-hazards`): with `LIVE_HAZARD_GRADES` off,
+Who answers (depth contract section 16): with `LIVE_HAZARD_GRADES` off,
 the stand-in, as above. With it on, the public services (`app.outside.public_hazards`),
 asked in the background; `store_public` stores what they answered. If no premises was
 found, the stand-in answers instead, labelled synthetic, with a line saying so (H4).

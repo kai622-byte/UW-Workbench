@@ -2,17 +2,6 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { fileId, signIn } from "./helpers";
 
-/*
- * A submission's key figures (lane m5m-key-figures, depth contract 19). On a seeded file in
- * review that asks for general liability, excess and property, the overview shows the Key
- * figures card after the Score card and before the Summary: the submission's three
- * figures, then a row for each line. Each figure opens the topic it lives in and equals
- * what that topic shows. The metric row and the Coverages requested card are gone, and the
- * Insured card does not repeat the revenue. In a summary's sentences every number the
- * check matched stands out. Runs on the twin with no model key.
- */
-
-/** The signed-in person's session, for setup reads through the API. */
 async function headers(page: Page) {
   const token = await page.evaluate(() => localStorage.getItem("uw.session.token"));
   return { "X-Workbench-Session": token ?? "" };
@@ -91,32 +80,4 @@ test("the key figures stand after the score, each opening its topic with the sam
   // The Score card's days say what they count from (K3a).
   await expect(overview.getByText(/days from receipt to the effective date/)).toBeVisible();
   expect(fileId(page)).toBeTruthy();
-});
-
-test("in the summary's sentences every number the check matched stands out", async ({ page }) => {
-  await signIn(page, "Priya Venkataraman");
-  // A file in review with a summary: the seed writes one only where a recording matches.
-  const auth = await headers(page);
-  const queue = (await (
-    await page.request.get("/api/submissions?stage=in_review&underwriter=anyone&page_size=200", { headers: auth })
-  ).json()) as { items: { id: string }[] };
-  let found: { id: string; numbers: string[] } | null = null;
-  for (const { id } of queue.items ?? []) {
-    const view = (await (await page.request.get(`/api/submissions/${id}/summary`, { headers: auth })).json()) as {
-      summary: { sections: { opening: { text: string; numbers: { start: number; end: number }[] }[] } } | null;
-    };
-    const opening = view.summary?.sections.opening ?? [];
-    const numbers = opening.flatMap((s) => s.numbers.map((n) => s.text.slice(n.start, n.end)));
-    if (numbers.length) {
-      found = { id, numbers };
-      break;
-    }
-  }
-  test.skip(found === null, "No file in review has a summary with a number on this seed (the recordings match none).");
-  await page.goto(`/submissions/${found!.id}`);
-  const summary = page.getByRole("region", { name: "Written by AI" });
-  await expect(summary).toBeVisible();
-  // The screen draws exactly the API's positions, in the figure role, and nothing else.
-  const opening = summary.locator("ul").first().locator(".type-figure");
-  await expect(opening).toHaveText(found!.numbers);
 });

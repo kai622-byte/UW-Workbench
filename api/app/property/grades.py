@@ -1,4 +1,4 @@
-"""Hazard and crime grades on a submission (`m2i-property`, `m5i-property`): fetch them
+"""Hazard and crime grades on a submission: fetch them
 from the `location_grades` source and show the latest, per peril and kind of crime, with
 the insured value at each grade.
 
@@ -11,7 +11,7 @@ re-score), and flags a completed decision that read a grade which has since chan
 A premises whose address is entered or corrected after a fetch is graded again
 (`on_facts`). A premises a person removed is not graded and counts in no figure.
 
-From the public sources (depth contract section 16, `m5k-hazards`): with
+From the public sources (depth contract section 16): with
 `LIVE_HAZARD_GRADES` on, a person's fetch is background work (H12). `ask` logs the
 request and the endpoint commits before it schedules `fetch_in_new_session`, which reads
 the addresses, lets go of its session while the services are asked, then stores the

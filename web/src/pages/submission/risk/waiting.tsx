@@ -1,5 +1,5 @@
 /**
- * Who the file waits on, for what and by when (`m5d-risk`; depth contract 4.2): one control
+ * Who the file waits on, for what and by when (depth contract 4.2): one control
  * that sets it or clears it, and the line the file's header shows. "Waiting on broker"
  * stays the queue's tab for party broker. The workbench sends nothing: the person asks in
  * their own mail.

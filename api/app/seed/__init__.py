@@ -33,9 +33,9 @@ STEPS = (
     "risk",  # workplace safety for the book in review, one waiting on the broker, summaries
     "property",  # hazard and crime grades for the property submissions in review
     "playbook",  # the expected playbook approved; the book in review read from recordings
-    "agent",  # the underwriter agents' skill files approved; no run (m5l-agent)
+    "agent",  # the underwriter agents' skill files approved; no run
     "handoff",  # the endorsement rules approved, recommendations, hand-offs, outcomes
-    "brief",  # a second missing-information draft at one contact; the brief's jobs (m5j)
+    "brief",  # a second missing-information draft at one contact; the brief's jobs
     "portfolio",  # a few targets for the year, set by the CUO
 )
 

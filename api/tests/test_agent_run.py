@@ -1,4 +1,4 @@
-"""The underwriter agents' run (depth contract 17; lane m5l-agent, second pull request).
+"""The underwriter agents' run (depth contract 17).
 
 Every test runs on recordings (`evals/recordings/agent/`, through the replay stand-in) or
 with no model. None reaches the platform. The helpers here are used by the other

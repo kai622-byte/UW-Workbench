@@ -10,6 +10,7 @@ import { ResolveForm } from "./clearance";
 
 const brief = (id: string, reference: string, broker: string): SubmissionBrief => ({
   id,
+  version: 8,
   reference,
   insured_name: "Zephyr Ridge Links LLC",
   broker_name: broker,
@@ -48,7 +49,7 @@ const item: ClearanceItem = {
   can_resolve: true,
 };
 
-const fetched: { url: string; body: unknown }[] = [];
+const fetched: { url: string; version: string | null; body: unknown }[] = [];
 
 beforeEach(() => {
   fetched.length = 0;
@@ -56,7 +57,7 @@ beforeEach(() => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      fetched.push({ url: String(input), body: init?.body ? JSON.parse(String(init.body)) : null });
+      fetched.push({ url: String(input), version: new Headers(init?.headers).get("X-Submission-Version"), body: init?.body ? JSON.parse(String(init.body)) : null });
       return new Response(JSON.stringify({ id: "s1", stage: "cleared" }), { status: 200 });
     }),
   );
@@ -82,6 +83,7 @@ describe("resolving a clearance flag", () => {
     expect(fetched).toEqual([
       {
         url: "/api/submissions/s1/clearance/f1/resolve",
+        version: "8",
         body: { resolution: "this_one_proceeds", reason: "Broker of record letter" },
       },
     ]);

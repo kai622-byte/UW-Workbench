@@ -1,4 +1,4 @@
-"""The premises schedule (`m2i-property`): one row per premises with its insured value
+"""The premises schedule: one row per premises with its insured value
 and parts, filtered by state, city, sprinklered and a value range, sorted, and paged.
 
 Filtering and sorting are done here, not in the web app. A premises whose total is

@@ -1,5 +1,5 @@
 /**
- * Outcome imports (`m5e-handoff`; depth contract DP8): outcomes from another system, in
+ * Outcome imports (depth contract DP8): outcomes from another system, in
  * the workbench's own layout (docs/contracts/outcome-import.md). A person who may load
  * them loads a CSV file; its matched rows land as outcomes, through the same rules as a
  * person's; the rows that match no submission, or more than one, or that the rules refuse,

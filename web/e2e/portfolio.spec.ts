@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { signIn } from "./helpers";
 
 /*
- * The portfolio on the seeded book (lane m2g-portfolio): the views behind one filter
+ * The portfolio on the seeded book: the views behind one filter
  * bar, one count followed through to the work queue, and a target set by the CUO.
  */
 

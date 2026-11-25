@@ -1,4 +1,4 @@
-"""The Exposure and Named insureds topics, class tables and the factor table (`m5d-risk`)."""
+"""The Exposure and Named insureds topics, class tables and the factor table."""
 
 from __future__ import annotations
 

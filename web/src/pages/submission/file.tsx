@@ -16,7 +16,6 @@ import { attentionMark } from "@/lib/status";
 
 import { Field, type OverviewCard, type PanelProps } from "./shared";
 
-/** The address the insured gave, or "Not yet read". */
 export function address(s: SubmissionDetail): string | null {
   const i = s.insured;
   if (!i.street && !i.city) return null;

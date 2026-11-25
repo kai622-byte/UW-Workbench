@@ -204,7 +204,7 @@ def delete_email(db: Session, email: InboundEmail, user: User, reason: str) -> l
     for submission in kept:
         _remove_documents(db, submission, own_documents, filenames)
 
-    # Follow-ups that name a deleted file lose it, before its rows go (m5j-brief).
+    # Follow-ups that name a deleted file lose it, before its rows go.
     forgetting.forget(db, email.organisation_id, opened)
     keys += agent_forgetting.forget(db, email.organisation_id, opened)  # depth contract A19
     # Database cascades remove each submission's records, facts, documents and runs.

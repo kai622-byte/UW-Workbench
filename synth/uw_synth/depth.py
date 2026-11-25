@@ -754,8 +754,8 @@ def _vehicles(submission: Submission, rng: random.Random) -> list[Vehicle]:
     return vehicles
 
 
-# Makes and models by the kind of vehicle: real makers' names (the owner, 22 November
-# 2026), nothing read from or written into the invented identification number.
+# Makes and models by the kind of vehicle: real makers' names, nothing read from or
+# written into the invented identification number.
 _MAKES: dict[str, tuple[tuple[str, str], ...]] = {
     "private_passenger": (
         ("Ford", "Explorer"), ("Toyota", "Camry"), ("Honda", "Accord"),

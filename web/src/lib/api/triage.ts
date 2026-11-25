@@ -1,5 +1,5 @@
 /**
- * Triage's calls (`m2c-triage`): a submission's score explained, the decisions at
+ * Triage's calls: a submission's score explained, the decisions at
  * triage, re-scoring, the score settings and the profitability table. Shapes only these
  * routes return live here; the shared ones (`Score`, `Reason`, `HitRatio`,
  * `ScoreSettings`) are in `./contract.ts`.

@@ -1,8 +1,8 @@
 /**
  * Producers: brokers, their offices and their producers, on the shared table:
  * submissions, quoted, bound and the rates, each defined in words, with the indications
- * counted on their own beside the quotes (`m5g-portfolio`). A broker's hit ratio is triage's own
- * (`m2c-triage`), over its 24 months whatever the period here, with "not enough history"
+ * counted on their own beside the quotes. A broker's hit ratio is triage's own,
+ * over its 24 months whatever the period here, with "not enough history"
  * below the minimum number of quotes.
  */
 

@@ -1,5 +1,5 @@
 /**
- * The clearance settings panel of the CUO view (m5a-clearance; whole-path 10.3, B5): the
+ * The clearance settings panel of the CUO view (whole-path 10.3, B5): the
  * numbers of clearance, changed by the configuration owner. A change is logged and needs
  * no approval (A-P7), and clearance reads it from the next time it runs.
  */

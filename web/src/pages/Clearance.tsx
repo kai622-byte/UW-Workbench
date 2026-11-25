@@ -91,6 +91,7 @@ function NotQualifyingWhy({ row }: { row: ClearanceRow }) {
       {row.can_clear ? (
         <ClearWithoutMinimumForm
           submissionId={row.submission.id}
+          version={row.submission.version}
           onCleared={() => {
             void queryClient.invalidateQueries({ queryKey: ["clearance"] });
             void queryClient.invalidateQueries({ queryKey: ["submission"] });
@@ -129,7 +130,7 @@ function RevokeHere({ row }: { row: ClearanceRow }) {
           name="Revoke the clearance"
           button="Revoke the clearance"
           placeholder="Why the clearance no longer holds"
-          act={(reason) => api.revokeClearance(row.submission.id, reason)}
+          act={(reason) => api.revokeClearance(row.submission.id, reason, row.submission.version)}
           onDone={refresh}
         />
       ) : (
@@ -144,7 +145,7 @@ function MatchHere({ row }: { row: ClearanceRow }) {
   if (!row.match) return <Unknown />;
   return (
     <div className="max-w-md">
-      <SanctionsMatchView submissionId={row.submission.id} match={row.match} canDecide={row.can_decide} onDone={refresh} />
+      <SanctionsMatchView submissionId={row.submission.id} version={row.submission.version} match={row.match} canDecide={row.can_decide} onDone={refresh} />
     </div>
   );
 }

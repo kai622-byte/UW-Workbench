@@ -1,4 +1,4 @@
-"""Money in words (the owner, 23 November 2026): a million or more in millions, exactly."""
+"""Money in words: a million or more in millions, exactly."""
 
 from decimal import Decimal
 from typing import Any

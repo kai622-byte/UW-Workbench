@@ -5,13 +5,13 @@ import { expect, test, type Page } from "@playwright/test";
 import { everyonesQueue, fileId, signIn } from "./helpers";
 
 /*
- * Property on the seeded book (lane m2i-property): the seed's property step fetched the
+ * Property on the seeded book: the seed's property step fetched the
  * hazard and crime grades for each property submission in review. Such a submission
  * shows its insured values, how its buildings spread, its premises with their buildings,
  * and the grades, labelled synthetic. A submission with no property line shows the
  * property topics greyed. Runs on the twin with no model key.
  *
- * The depth pass (lane m5i-property): a premises added by hand, removed with a reason
+ * The depth pass: a premises added by hand, removed with a reason
  * (struck through, out of every count) and restored; and a rule on a premises' grade,
  * written in the configuration owner's view and approved, firing on the premises with
  * that grade after a re-score.

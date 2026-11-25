@@ -1,5 +1,5 @@
 /**
- * The tick's numbers, a panel of the configuration owner's view (lane m5j-brief; depth
+ * The tick's numbers, a panel of the configuration owner's view (depth
  * contract 4.2 and 15): when a follow-up to a broker's contact is prepared and how often,
  * how many, when a file says nothing has moved or that it is effective soon, when a quote
  * with no outcome is listed, and the brief's hour. A change is logged and needs no

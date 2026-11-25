@@ -171,7 +171,7 @@ class Vehicle(Model):
 
     vin: str  # 17 characters, with a valid check digit unless planted otherwise
     model_year: int
-    # Real makers' names, chosen by the generator (the owner, 22 November 2026); the
+    # Real makers' names, chosen by the generator; the
     # identification number stays invented. A model is left blank now and then.
     make: str | None = None
     model: str | None = None
@@ -322,7 +322,7 @@ class Submission(Model):
     named_insureds: list[NamedInsured] = []  # the first is the insured
     # Whether the package carries a schedule of named insureds (a third of submissions).
     named_insured_schedule: bool = False
-    # What clearance should find (contract, m2a-clearance): a renewal of a bound history
+    # What clearance should find (contract): a renewal of a bound history
     # submission, or the same insured as another open submission, from the same broker
     # (a duplicate) or another (a competing broker).
     planted: (

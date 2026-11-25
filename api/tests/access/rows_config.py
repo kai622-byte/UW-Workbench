@@ -1,4 +1,4 @@
-"""Who may do what: the CUO view, versions, approval and added fields (`m2b-rules`)."""
+"""Who may do what: the CUO view, versions, approval and added fields."""
 
 from app.auth.permissions import Permission as P
 from app.enums import RoleKey as R

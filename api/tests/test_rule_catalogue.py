@@ -85,8 +85,6 @@ def test_the_industry_type_comes_from_the_sic_code_only(db: Session) -> None:
 
 
 def open_submission(db: Session, stage: Stage | None = None, index: int = 0) -> Submission:
-    """One of the seeded open book's submissions (which stop at "extracted"), moved to
-    `stage` for a test that needs a later one."""
     found = db.scalars(
         select(Submission)
         .where(Submission.reference.startswith("SUB-"), Submission.stage == Stage.EXTRACTED)

@@ -3,7 +3,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { assignTo, fileStage, signIn, topic } from "./helpers";
 
 /*
- * Ingestion as one replaceable stage (lane m2f-ingestion). The administrator creates a
+ * Ingestion as one replaceable stage. The administrator creates a
  * sender and copies its key, shown once; an outside product delivers with it. A fresh
  * delivery in each of the five lines lands, is cleared and triaged by the listeners,
  * is reviewed and is handed off ready for rating, like a submission that came by email.

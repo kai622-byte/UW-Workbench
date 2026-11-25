@@ -1,5 +1,5 @@
 /**
- * The assignment rules panel of the CUO view (`m5c-triage`, depth contract DP7): the
+ * The assignment rules panel of the CUO view (depth contract DP7): the
  * underwriting manager's ordered list. When a submission with no underwriter is triaged,
  * the first active rule that matches assigns it, to one underwriter or a team taken in
  * turn, and the file says which rule. A manager can always reassign. Changes are logged

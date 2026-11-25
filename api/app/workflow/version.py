@@ -13,10 +13,6 @@ version already counts (`app.activity.record`).
 
 The header is read once per request by `read_expected_version`, a dependency of the
 whole API, into a context variable, so no route has to pass it along.
-
-A changing request that sends no header is let through for now: the web client sends it
-from every screen that shows a submission file, but screens that act on a submission
-without showing its file (the email screen's documents) do not yet hold its version.
 """
 
 from __future__ import annotations
@@ -55,7 +51,9 @@ _expected: ContextVar[Expected | None] = ContextVar("expected_submission_version
 class FileChanged(Exception):
     """The submission has changed since the screen was drawn."""
 
-    def __init__(self, submission: Submission, expected: int, current: int | None = None) -> None:
+    def __init__(
+        self, submission: Submission, expected: int | None, current: int | None = None
+    ) -> None:
         super().__init__(FILE_CHANGED_MESSAGE)
         self.submission_id = submission.id
         self.expected = expected
@@ -78,7 +76,7 @@ async def read_expected_version(request: Request) -> None:
 def check(submission: Submission) -> None:
     """Refuse with `FileChanged` when this request expected another version."""
     expected = _expected.get()
-    if expected is None or expected.version is None or submission.id in expected.passed:
+    if expected is None or submission.id in expected.passed:
         return
     # Compared under a row lock held to the end of the request's transaction, so two
     # requests drawn from the same version cannot both pass: the second waits, then sees

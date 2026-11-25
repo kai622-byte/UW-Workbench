@@ -1,4 +1,4 @@
-"""A submission's key figures (depth contract 19; lane `m5m-key-figures`): one reading
+"""A submission's key figures (depth contract 19): one reading
 route for the card on the overview."""
 
 from __future__ import annotations

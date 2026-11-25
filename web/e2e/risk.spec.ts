@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { everyonesQueue, signIn } from "./helpers";
 
 /*
- * Risk analysis on the seeded book (lane m2d-risk): the seed's triage step moved part of
+ * Risk analysis on the seeded book: the seed's triage step moved part of
  * the book on to review and the risk step looked up workplace safety for it. A
  * submission in review shows its loss runs by line and policy year and its claims; a
  * person excludes a claim with a reason and includes it again; the Findings topic says

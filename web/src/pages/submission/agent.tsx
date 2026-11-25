@@ -1,5 +1,5 @@
 /**
- * The Underwriter agent topic (lane m5l-agent; docs/screens.md section 12, depth contract
+ * The Underwriter agent topic (docs/screens.md section 12, depth contract
  * section 17): for each agent the lines call for, its latest run and its earlier ones,
  * the six steps, and what the run found. A finding is worded by code from its sides; the
  * agent's own sentence sits under it as written by AI. The run is offered only as the API

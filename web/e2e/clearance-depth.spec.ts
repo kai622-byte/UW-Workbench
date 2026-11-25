@@ -1,15 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { signIn } from "./helpers";
-
-/*
- * Clearance in depth (lane m5a-clearance) on the seeded book: a broker of record letter is
- * recorded and takes effect when "today" moves on five business days, which lets the new
- * broker proceed; a clearance is escalated by an underwriter and revoked by a person who
- * may revoke one; and a possible sanctions match is decided by a person. Moving today
- * needs the setting ALLOW_SET_DATE, which only a review link switches on
- * (deploy-review.sh); elsewhere the letter test is skipped before it records anything.
- */
+import { sessionOf, signIn } from "./helpers";
 
 async function api<T>(page: Page, path: string, init?: { method: string; body: unknown }): Promise<T> {
   return page.evaluate(
@@ -29,17 +20,6 @@ async function api<T>(page: Page, path: string, init?: { method: string; body: u
   );
 }
 
-/** Move the organisation's today to `day`, as the administrator, through the API. */
-async function moveToday(page: Page, day: string) {
-  const login = await page.request.post("/api/auth/dev-login", {
-    data: { email: "rowan.castellane@quillfeather.example" },
-  });
-  expect(login.ok(), await login.text()).toBeTruthy();
-  const token = ((await login.json()) as { access_token: string }).access_token;
-  const moved = await page.request.post("/api/clock", { headers: { "X-Workbench-Session": token }, data: { today: day } });
-  expect(moved.ok(), await moved.text()).toBeTruthy();
-}
-
 interface Row {
   submission: { id: string; insured_name: string };
   item: { finding: { kind: string } } | null;
@@ -47,8 +27,11 @@ interface Row {
 
 test("a broker of record letter is recorded and takes effect when today moves on", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
-  const clock = await api<{ can_set: boolean }>(page, "/clock");
-  test.skip(!clock.can_set, "ALLOW_SET_DATE is off here: only a review link can move today forward");
+  const adminHeaders = await sessionOf(page, "Rowan Castellane");
+  const clock = await page.request.get("/api/clock", { headers: adminHeaders });
+  expect(clock.ok(), await clock.text()).toBeTruthy();
+  const { today, can_set } = await clock.json() as { today: string; can_set: boolean };
+  test.skip(!can_set, "This stack has the review clock disabled");
   // The competing broker's file that carries a letter nobody has recorded (generator 0.6.1).
   const queue = await api<{ items: Row[] }>(page, "/clearance?tab=waiting&page_size=200");
   let id = "";
@@ -61,7 +44,6 @@ test("a broker of record letter is recorded and takes effect when today moves on
     }
   }
   expect(id, "a file with an unrecorded broker of record letter").not.toBe("");
-  const { today } = await api<{ today: string }>(page, "/clock");
 
   await page.goto(`/submissions/${id}?topic=clearance`);
   const form = page.getByRole("form", { name: "Record a broker of record letter" });
@@ -81,7 +63,10 @@ test("a broker of record letter is recorded and takes effect when today moves on
   // Five business days on, the daily run makes it effective.
   const letter = (await api<{ letters: { on_this_file: boolean; effective_on: string }[] }>(page, `/submissions/${id}/clearance`))
     .letters.find((l) => l.on_this_file)!;
-  await moveToday(page, letter.effective_on);
+  const moved = await page.request.post("/api/clock", {
+    headers: adminHeaders, data: { today: letter.effective_on },
+  });
+  expect(moved.ok(), await moved.text()).toBeTruthy();
   await page.reload();
   await expect(page.getByRole("list", { name: "Letters" }).getByText(/^Effective since /)).toBeVisible();
   const ready = page.getByRole("list", { name: "Open flags" }).getByRole("listitem").filter({ hasText: "Competing broker" });

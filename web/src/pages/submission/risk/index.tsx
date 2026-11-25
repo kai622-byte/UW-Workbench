@@ -1,5 +1,5 @@
 /**
- * Risk analysis in the submission file (`m2d-risk`, docs/screens.md sections 3 and 5):
+ * Risk analysis in the submission file (docs/screens.md sections 3 and 5):
  * the Loss runs topic (the grid of line by policy year, the claims table beside the
  * loss run each claim was read from), the Findings topic (what the rules found, notes,
  * what is missing, documents that have not arrived, waiting on the broker), and the

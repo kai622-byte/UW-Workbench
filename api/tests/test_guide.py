@@ -1,4 +1,4 @@
-"""The appetite guide uploaded (`m2h-appetite-upload`): passages by code, rules drafted
+"""The appetite guide uploaded: passages by code, rules drafted
 by the answer-key stand-in and checked like loaded ones, what changed since the current
 version, the walk-through, and submitting only once everything is decided."""
 
@@ -478,7 +478,7 @@ def test_a_note_citing_no_passage_says_so_and_a_changed_description_is_a_change(
     assert change["change"] == "changed" and change["description"].endswith("→ Something else")
 
 
-# -- the clarification chat (second half) ---------------------------------------------------
+# -- the clarification chat ---------------------------------------------------
 
 
 def _thread(client: TestClient, sign_in: SignIn, version_id: str) -> dict[str, Any]:

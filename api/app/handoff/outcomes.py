@@ -10,7 +10,7 @@ note and, if the person has it, the premium exactly as the rating system reporte
   figure is read by no rule and no score.
 - Quoted leaves the submission open; bound, lost and withdrawn end it. Recording bound or
   lost creates the quoted outcome if none exists; a withdrawal with no quote is not one,
-  and neither is lost after an indication with no quote (the owner, 22 November 2026).
+  and neither is lost after an indication with no quote.
 - A quoted or bound outcome may carry a premium for each line, as reported. A line
   without one is unknown; the lines are never summed into the outcome's premium nor split
   from it. A later figure from the system of record takes a line's place, and the log
@@ -440,7 +440,7 @@ def land(
         )
     created: list[Outcome] = []
     # Bound needs a quote; so does lost, unless an indication is what was lost: lost after
-    # an indication with no quote is not a quote (the owner, 22 November 2026).
+    # an indication with no quote is not a quote.
     needs_quote = kind == OutcomeKind.BOUND or (kind == OutcomeKind.LOST and indicated is None)
     if quoted is None and needs_quote:
         created.append(

@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./helpers";
 
 /*
- * Clearance on the seeded book (lane m2a-clearance): the generator plants a competing
+ * Clearance on the seeded book: the generator plants a competing
  * broker (and, from generator 0.6.0, a wholesale case for a different retailer), which
  * wait on a person in the clearance queue. Resolving one with "The other proceeds" ends
  * this submission as blocked and leaves the other as it was. Letting this one proceed

@@ -1,5 +1,5 @@
 /**
- * Follow-ups to a broker's contact and the tick's numbers (lane m5j-brief; depth
+ * Follow-ups to a broker's contact and the tick's numbers (depth
  * contract 15), and the switch for file status and follow-ups (depth contract 18). A
  * follow-up is read and copied only by the person it was written for. Nothing is sent:
  * copying is all the workbench knows of one.

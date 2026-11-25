@@ -1,5 +1,5 @@
-"""Actions on the flags a model spotted for the playbook (depth contract section 3,
-`m5h-playbook`): confirm one, or dismiss it with a reason, while the submission is
+"""Actions on the flags a model spotted for the playbook (depth contract section 3):
+confirm one, or dismiss it with a reason, while the submission is
 triaged or in review. Either writes the event and scores again; neither declines or
 moves anything.
 """

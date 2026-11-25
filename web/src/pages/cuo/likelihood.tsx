@@ -1,5 +1,5 @@
 /**
- * The likelihood to bind panel of the CUO view (`m5c-triage`, depth contract D6, DP15):
+ * The likelihood to bind panel of the CUO view (depth contract D6, DP15):
  * the likelihood model in versions (load a fitted model file as a draft, submit it; the
  * head of the profit centre approves it in Approvals), and the hit ratio by broker, by
  * office and by industry type, each with its counts. The score reads the broker's (plan

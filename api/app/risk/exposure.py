@@ -5,7 +5,7 @@ its total and its parts, and every worked-out figure, from `exposure`, `exposure
 One module, so the topic, the Renewal topic and the portfolio say the same thing. Every
 figure is worked out here and never stored.
 
-- **Unlike measures are never added** (the owner, 18 November 2026). A total is of one
+- **Unlike measures are never added**. A total is of one
   measure on one line; `each` is totalled only inside one class.
 - **A total is known only when every row has its amount**, else it is "at least" the
   known part with the count of unknowns (contract decision P31).
@@ -798,7 +798,7 @@ def view(db: Session, submission: Submission, classes: ClassCache | None = None)
 
 def renewal_changes(db: Session, submission: Submission) -> list[MeasureChangeOut]:
     """Each measure compared with the earlier term, by line, class, state and measure
-    (exposure research 6.8): for the Renewal topic (`m5a-clearance`). Empty when the
+    (exposure research 6.8): for the Renewal topic. Empty when the
     submission renews no submission the workbench holds."""
     if submission.renewal_of_submission_id is None:
         return []

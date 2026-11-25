@@ -1,4 +1,4 @@
-"""Losses developed and trended (`m5d-risk`; exposure research 6.7, decisions E7 and E8)."""
+"""Losses developed and trended (exposure research 6.7, decisions E7 and E8)."""
 
 from __future__ import annotations
 

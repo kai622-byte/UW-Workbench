@@ -1,4 +1,4 @@
-"""The appetite guide as uploaded (`m2h-appetite-upload`): the file stored unchanged, its
+"""The appetite guide as uploaded: the file stored unchanged, its
 passages, the rules a model drafts from them, what changed since the current version,
 and the walk-through in which the CUO decides each one.
 

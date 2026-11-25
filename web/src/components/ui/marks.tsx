@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
  * The only place the exception signals are drawn (src/design-rules.test.ts checks it):
  * the chip colours, the row tints and the out-of-guideline ink. Each kind has its own
  * stroked icon shape and always words beside it, so colour is
- * never the only signal (the owner, 20 November 2026):
+ * never the only signal:
  *
  *   done      pass       check
  *   waiting   refer      triangle with !        waits on the reader
@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
  *   held      fail       octagon with x         the words say what is held
  *   progress  no signal  ring in the link ink  (activity, not a status)
  *
- * One signal mode (the owner, 21 November 2026): pass is the green chip, refer an
+ * One signal mode: pass is the green chip, refer an
  * outlined amber tint, fail a solid block. Exception tints, behind a row or a notice,
  * are warm: cream for refer, pale pink for held and failed; a notice's rule and icon
  * carry its signal's ink. Its words stay in the text inks.
@@ -70,7 +70,7 @@ export function MarkIcon({
 const SPARKLE = "M8 1.5l1.6 4.9 4.9 1.6-4.9 1.6L8 14.5 6.4 9.6 1.5 8l4.9-1.6z";
 
 /**
- * The AI mark (the owner, 21 November 2026): a value the workbench's reader or a model
+ * The AI mark: a value the workbench's reader or a model
  * gave, that no person has confirmed. It stands as the default, with this small symbol
  * in the refer ink beside it in place of a chip; hovering or a screen reader says what
  * it means. A value a person confirmed or corrected has none.

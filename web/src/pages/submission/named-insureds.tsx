@@ -1,5 +1,5 @@
 /**
- * The Named insureds topic (`m5d-risk`; docs/screens.md section 12): every organisation the
+ * The Named insureds topic (docs/screens.md section 12): every organisation the
  * submission asks to cover, under the first named insured, each with how it is related,
  * its operations and where that was read. With no list supplied it says "not supplied",
  * and the missing-document check asks for it. A person adds or removes one here; a

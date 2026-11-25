@@ -1,5 +1,5 @@
 /**
- * The portfolio (`m2g-portfolio`, `m5g-portfolio`): its views behind one filter bar, and
+ * The portfolio: its views behind one filter bar, and
  * the CUO's targets. Every count comes with `queue`, the work-queue filters beyond the bar's that
  * open exactly the submissions it counted.
  */
@@ -39,7 +39,7 @@ export interface Ratio {
   whole: number;
 }
 
-/** Indications counted on their own: never a quote (`m5g-portfolio`). */
+/** Indications counted on their own: never a quote. */
 export interface Indications {
   indicated: PortfolioCount;
   indicated_quoted: PortfolioCount;

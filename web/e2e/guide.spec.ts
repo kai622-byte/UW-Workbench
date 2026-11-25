@@ -5,7 +5,7 @@ import { expect, test } from "@playwright/test";
 import { signIn } from "./helpers";
 
 /*
- * The appetite guide uploaded (`m2h-appetite-upload`), on the test twin, which never has a
+ * The appetite guide uploaded, on the test twin, which never has a
  * model key: the configuration owner uploads the guide as a PDF, is told the rules could
  * not be drafted, and walks through its passages anyway: marks one as needing no rule and
  * adds a rule by hand from another. Then the draft is discarded, so a second run starts

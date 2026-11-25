@@ -1,5 +1,5 @@
 /**
- * Premium as reported (exposure research 6.10; `m5g-portfolio`): the premium of each line
+ * Premium as reported (exposure research 6.10): the premium of each line
  * of a bound or a quoted outcome, exactly as reported, by line, state and industry type,
  * with how many outcomes lack the line's premium. With a measure chosen, the share of
  * exposure beside the share of premium on the same cut, and the premium for a unit of

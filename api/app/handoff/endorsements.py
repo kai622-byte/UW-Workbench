@@ -1,6 +1,6 @@
 """Endorsement recommendations and the underwriter's selection (contract P12).
 
-On entering in review the approved endorsement rules run through `m2b-rules`' evaluator,
+On entering in review the approved endorsement rules run through the rule evaluator,
 and each `recommend` rule that fired gives one `endorsement_selection` row on its line,
 selected as recommended and pointing at its rule result. A recommendation is advice: a
 person adds or removes an endorsement on a line with a reason, logged. A person may ask
@@ -451,7 +451,7 @@ def selected_set(db: Session, submission: Submission) -> dict[str, list[str]]:
     return {
         line: sorted(codes, key=code_order)
         for line, codes in sorted(result.items())
-        # A dropped line leaves the endorsement set and the hand-off (DP10, m5c-triage).
+        # A dropped line leaves the endorsement set and the hand-off (DP10).
         if line in (submission.lines or []) and line not in submission.dropped
     }
 

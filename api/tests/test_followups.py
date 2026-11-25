@@ -1,4 +1,4 @@
-"""Paced follow-ups to a broker's contact (lane `m5j-brief`; depth contract 15, F7, F8,
+"""Paced follow-ups to a broker's contact (depth contract 15, F7, F8,
 F10): which items are due and at which step, the contact, one follow-up per underwriter
 and contact, the week, copying, and a deleted email. Nothing is ever sent."""
 

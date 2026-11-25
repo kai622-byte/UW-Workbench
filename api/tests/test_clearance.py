@@ -1,6 +1,6 @@
 """Clearance: matching the insured, duplicates, competing brokers, resolving flags,
 clearing a submission with nothing to flag, the same insured's earlier submissions,
-the renewal mark and the earlier values beside the new ones (lane `m2a-clearance`)."""
+the renewal mark and the earlier values beside the new ones."""
 
 from __future__ import annotations
 
@@ -543,7 +543,7 @@ def test_a_received_submission_is_not_cleared(db: Session, book: Book) -> None:
 
 
 def test_the_seed_finds_what_the_generator_planted(db: Session, dataset: Dataset) -> None:
-    # Wholesale chains (whole-path B4, m5a-clearance): the same retailer through a second
+    # Wholesale chains (whole-path B4): the same retailer through a second
     # wholesaler is flagged as such; a different retailer is a competing broker.
     expected = {
         "duplicate": "duplicate",
@@ -569,7 +569,7 @@ def test_the_seed_finds_what_the_generator_planted(db: Session, dataset: Dataset
         renewal = by_id[source.planted_with]
         assert found[frozenset((source.id, renewal.id))] == "competing_broker"
         assert found[frozenset((source.id, renewal.planted_with))] == "competing_broker"
-    # The submission received too early is held (generator 0.6.1, m5a-clearance).
+    # The submission received too early is held (generator 0.6.1).
     too_early = [s for s in dataset.submissions if s.planted == "too_early"]
     assert len(too_early) == 1
     assert found[frozenset((too_early[0].id, None))] == "too_early"
@@ -1034,7 +1034,7 @@ def test_a_flag_cannot_be_resolved_once_ready_for_rating(
     assert _resolve(client, sign_in("priya"), later, "carry_on").status_code == 409
 
 
-# == the depth lane (m5a-clearance): whole-path 10.3, Part B, and sanctions screening =====
+# == the depth lane: whole-path 10.3, Part B, and sanctions screening =====
 
 DAY = date(2026, 11, 19)  # a Thursday
 
@@ -1744,7 +1744,7 @@ def test_clearance_writes_its_items_in_the_brief(
     assert lapsing.reference not in listed
 
 
-# -- review fixes (m5a-clearance) -------------------------------------------------------
+# -- review fixes -------------------------------------------------------
 
 
 def test_hiding_a_sanctions_match_elsewhere_does_not_lift_the_hold(
@@ -1855,7 +1855,7 @@ def test_sanctions_findings_are_not_read_for_the_playbook(db: Session, book: Boo
     assert spotting.findings(db, submission) == []
 
 
-# -- Codex round 1 (m5a-clearance) ------------------------------------------------------
+# -- Codex round 1 ------------------------------------------------------
 
 
 def test_deciding_a_match_is_offered_only_when_there_is_one(db: Session, book: Book) -> None:

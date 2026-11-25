@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { everyonesQueue, signIn } from "./helpers";
 
 /*
- * The risk stage's depth (lane m5d-risk) on the seeded book: the Exposure topic with a row
+ * The risk stage's depth on the seeded book: the Exposure topic with a row
  * removed and restored, a named insured added (and removed again), the developed and
  * trended view of the loss runs, and a draft for the broker written and copied. Nothing
  * is sent. Runs on the twin with no model key: nothing here asks a model.

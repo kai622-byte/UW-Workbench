@@ -3,9 +3,9 @@ cut by state, class, class group, hazard group, industry type and quarter of the
 effective date; the fleet's make-up; insured value by place, building and grade.
 
 This module works out no exposure figure of its own. A submission's totals and rows come
-from the Exposure topic's function (`app.risk.exposure.view`, `m5d-risk`), its premises
-and buildings from property's (`app.property.values.placed`, `app.property.grades`,
-`m5i-property`), and every sum is `amount_of`, so "at least" and "unknown" are counted the
+from the Exposure topic's function (`app.risk.exposure.view`), its premises
+and buildings from property's (`app.property.values.placed`, `app.property.grades`), and
+every sum is `amount_of`, so "at least" and "unknown" are counted the
 way the topic counts them. What is added here is only the book: the same measure of the
 same line, added across submissions.
 

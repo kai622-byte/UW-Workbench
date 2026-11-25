@@ -16,6 +16,7 @@ class SubmissionBrief(BaseModel):
     """A submission as clearance shows it beside another."""
 
     id: uuid.UUID
+    version: int
     reference: str
     insured_name: str
     broker_name: str

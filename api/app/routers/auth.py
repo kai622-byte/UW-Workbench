@@ -1,9 +1,4 @@
-"""Sign-in. The development login lives here and nowhere else.
-
-M8 adds OpenID Connect (Microsoft Entra ID) beside it: an endpoint that validates the identity
-provider's ID token, finds the user by `external_subject`, and issues the same
-session token. Nothing downstream of `issue_token` changes.
-"""
+"""Development sign-in and session issuance."""
 
 from __future__ import annotations
 

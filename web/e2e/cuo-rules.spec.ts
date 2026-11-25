@@ -5,7 +5,7 @@ import { expect, test } from "@playwright/test";
 import { signIn } from "./helpers";
 
 /*
- * The appetite rules end to end (`m2b-rules`): the configuration owner loads the
+ * The appetite rules end to end: the configuration owner loads the
  * expected rules file, adds a rule by hand, confirms everything and submits; the head of
  * the profit centre approves, and it becomes the current version. Role titles are data,
  * so the test finds the view by its pattern, not by a title.

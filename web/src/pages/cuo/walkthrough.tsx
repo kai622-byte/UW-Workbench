@@ -1,5 +1,5 @@
 /**
- * The walk-through of an uploaded guide's draft (`m2h-appetite-upload`; docs/screens.md,
+ * The walk-through of an uploaded guide's draft (docs/screens.md,
  * section 8): one step per group of the file (a row of the grid, or the text under a
  * heading), in the file's order. Each step shows the passages as they are in the file,
  * then each rule drafted from them in plain words, to confirm, edit or reject.

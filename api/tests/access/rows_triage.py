@@ -1,5 +1,5 @@
 """Who may do what: triage, its decisions, re-scoring, the score settings and the
-profitability table (`m2c-triage`)."""
+profitability table."""
 
 from app.auth.permissions import Permission as P
 from app.enums import RoleKey as R

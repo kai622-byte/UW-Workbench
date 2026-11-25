@@ -1,5 +1,5 @@
 /**
- * The appetite guide's and the playbook's calls (`m2h-appetite-upload`, `m5h-playbook`):
+ * The appetite guide's and the playbook's calls:
  * upload a guide or a playbook as a new draft, its walk-through, marking a passage as
  * needing no rule, keeping a rule the new one dropped, drafting again, and the file as
  * uploaded. The rules themselves are decided and edited through `./config.ts`. Also the

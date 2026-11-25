@@ -1,7 +1,7 @@
-"""Who may do what: the underwriter agents' skill files and settings (lane `m5l-agent`;
-depth contract section 17). Read under `config:read`; a draft uploaded and the settings
+"""Who may do what: the underwriter agents' skill files and settings (depth contract
+section 17). Read under `config:read`; a draft uploaded and the settings
 changed under `config:edit`. Submitting, approving and returning a version are the rows
-of `rows_config.py`. The run (second pull request): reading the runs is every reader's;
+of `rows_config.py`. Reading the runs is every reader's;
 starting a run and hiding or showing a finding of the agent's is `agent:run`, granted to
 the underwriter, the underwriting assistant and the manager."""
 

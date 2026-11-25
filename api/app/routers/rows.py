@@ -1,6 +1,4 @@
-"""Rows added, removed and restored by hand (depth contract DP12): one set of routes for
-every kind, `app.rows` behind them. The lanes draw the rows (`m5d-risk`, `m5i-property`)
-and read them back through their own topics."""
+"""Routes for adding, removing and restoring rows through app.rows (depth contract DP12)."""
 
 from __future__ import annotations
 

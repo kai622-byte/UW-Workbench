@@ -1,7 +1,7 @@
-"""Indications as a metric of their own (the owner, 22 November 2026; `m5g-portfolio`).
+"""Indications as a metric of their own.
 
-The count of submissions indicated (a recorded outcome of the kind `indicated`,
-`m5e-handoff`) and the ratios between indications and quotes: indicated to quoted (the
+The count of submissions indicated (a recorded outcome of the kind `indicated`) and the
+ratios between indications and quotes: indicated to quoted (the
 share of indications that became a quote), indicated to bound, and quoted per indication.
 An indication is never a quote: the quote rate, the bind rate and the hit ratio stay on
 quoted outcomes. These are reporting figures only; no rule, score, weight or likelihood

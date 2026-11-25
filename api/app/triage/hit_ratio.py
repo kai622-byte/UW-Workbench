@@ -1,5 +1,4 @@
-"""A broker's hit ratio (plan section 9b). `m2c-triage` owns the calculation;
-`m2g-portfolio` reads it through `hit_ratio` and `book`.
+"""A broker's hit ratio (plan section 9b). Portfolio reads it through `hit_ratio` and `book`.
 
 Quotes bound divided by quotes issued, per broker, over the 24 months before a day. A
 submission counts as quoted when it has a quoted outcome in that window, and as bound
@@ -82,7 +81,7 @@ def window(as_of: date, months: int | None = None) -> tuple[date, date]:
 
 
 # A record is grouped by the broker (section 9b, what the score reads), the broker's
-# office or the industry type (m5c-triage, shown with their own counts).
+# office or the industry type (shown with their own counts).
 def _key(organisation_id: uuid.UUID, by: str, version_id: uuid.UUID | None):  # type: ignore[no-untyped-def]
     if by == "broker":
         return Submission.broker_id

@@ -1,4 +1,4 @@
-"""Triage's depth (`m5c-triage`): assignment rules, dropping a line, the queue's new
+"""Triage's depth: assignment rules, dropping a line, the queue's new
 columns, and the hit ratio by office and by industry type."""
 
 from __future__ import annotations

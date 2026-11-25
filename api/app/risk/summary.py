@@ -155,7 +155,7 @@ def _subject_labels(submission: Submission) -> dict[uuid.UUID, str]:
     # on every run (depth contract 14).
     for vehicle in submission.vehicles:
         labels[vehicle.id] = f"Vehicle {vehicle.vin}"
-    for named in submission.named_insureds:  # m5d-risk
+    for named in submission.named_insureds:
         labels[named.id] = f"Named insured {named.name}"
     return labels
 
@@ -181,7 +181,7 @@ def _removed_rows(submission: Submission) -> set[uuid.UUID]:
 
 
 def _depth_sources(db: Session, submission: Submission, found: Sources) -> None:
-    """m5d-risk: each line's total of each measure (never added across measures), and the
+    """Each line's total of each measure (never added across measures), and the
     flags a model spotted for the playbook that a person has not dismissed."""
     from app.models import SpottedFlag
     from app.risk import exposure
@@ -647,7 +647,7 @@ def write_for_seed(db: Session, submission: Submission) -> SubmissionSummary | N
         return None
 
 
-# -- the tick: summaries a changed value made stale (m5d-risk) -----------------------------
+# -- the tick: summaries a changed value made stale -----------------------------
 
 
 def rewrite_stale(db: Session, organisation: Any, as_of: Any) -> dict[str, int]:

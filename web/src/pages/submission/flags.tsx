@@ -1,5 +1,5 @@
 /**
- * Flags from the playbook (`m5h-playbook`; docs/screens.md, "Flags from the playbook"):
+ * Flags from the playbook (docs/screens.md, "Flags from the playbook"):
  * what a model spotted in the submission's documents for the playbook's "look for"
  * passages, inside "Written by AI", with the page and the words it rests on. A flag
  * counts from the moment it is recorded and says it is not yet confirmed; a person

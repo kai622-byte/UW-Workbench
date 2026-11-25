@@ -1,5 +1,5 @@
 /**
- * Property's calls (`m2i-property`, `m5i-property`): insured values and their parts, how
+ * Property's calls: insured values and their parts, how
  * the buildings spread, the premises schedule, the hazard and crime grades with the
  * insured value at each grade. Premises and buildings are added, removed and restored
  * through the shared rows (`./rows.ts`, depth contract DP12); the forms' shapes are here. Shapes only these

@@ -1,4 +1,4 @@
-"""The operations views (`m5g-portfolio`, part 3; depth contract section 5): times between
+"""The operations views (part 3; depth contract section 5): times between
 milestones from a table of events, waiting on the broker taken out, an unknown milestone
 counted as unknown and never as zero; every figure opens its submissions."""
 

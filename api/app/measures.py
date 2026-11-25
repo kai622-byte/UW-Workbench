@@ -7,7 +7,7 @@ The rule catalogue names each as the `supplier` of its field. Every function ans
 `Worked`: the value, or None when it cannot be known (missing is not zero), and the
 records it rests on. A removed record (depth contract DP12) counts for nothing.
 
-**Unlike measures are never added** (the owner, 18 November 2026): a total is of one measure
+**Unlike measures are never added**: a total is of one measure
 on one line. A total is known only when every row behind it has its amount; otherwise
 it says how many were unknown, for a screen to show "at least".
 """

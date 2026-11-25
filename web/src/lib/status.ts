@@ -58,7 +58,7 @@ export function runMark(run: Pick<ExtractionRun, "status">): MarkKind {
 }
 
 /**
- * A tier (`m2c-triage`, docs/screens.md), drawn as a chip: Adverse is held (the fail
+ * A tier (docs/screens.md), drawn as a chip: Adverse is held (the fail
  * signal, the octagon), Caution waits on the reader (the refer signal, the triangle),
  * Attractive is pass (the green chip and check), Note is a
  * neutral chip.

@@ -152,7 +152,7 @@ class LikelihoodOut(BaseModel):
     until: date
     days_to_effective_date: int | None
     hit_ratio: HitRatioOut
-    # The broker's, the office's and the industry type's records (m5c-triage).
+    # The broker's, the office's and the industry type's records.
     records: list[GroupRecordOut] = []
     # The likelihood model the score used or tried, with each input and its value (D6).
     model: dict[str, object] | None = None

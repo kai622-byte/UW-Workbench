@@ -1,4 +1,4 @@
-"""Who may do what: senders, their keys and deliveries (`m2f-ingestion`).
+"""Who may do what: senders, their keys and deliveries.
 
 The delivery route takes no session: an outside product calls it with a sender's key.
 No key, a wrong key and a revoked key are tested in `test_ingestion_access.py`.

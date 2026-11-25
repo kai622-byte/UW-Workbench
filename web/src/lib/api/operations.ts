@@ -1,5 +1,5 @@
 /**
- * The Operations page (`m5g-portfolio`; depth contract section 5): the time from received
+ * The Operations page (depth contract section 5): the time from received
  * to each milestone, waiting on the broker apart, and the quote and bind ratios beside,
  * for the portfolio's filters. Every figure opens the submissions behind it.
  */

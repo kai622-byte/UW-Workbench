@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "test:recorded-summary": "playwright test --config recorded-e2e/playwright.config.ts",
     "test:bombadil": "mkdir -p bombadil/out && bombadil browser test --headless --exit-on-violation --width 1440 --height 900 --time-limit \"${BOMBADIL_TIME_LIMIT:-5m}\" --output-path bombadil/out/trace.bin --output-path-overwrite \"${E2E_BASE_URL:-http://localhost:5173}\" bombadil/workbench.ts"
   },
   "dependencies": {

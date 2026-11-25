@@ -1,4 +1,4 @@
-"""The underwriter agent topic's routes (depth contract 17; lane `m5l-agent`): read the
+"""The underwriter agent topic's routes (depth contract 17): read the
 runs and findings, start a run, hide or show a finding of the agent's."""
 
 from __future__ import annotations

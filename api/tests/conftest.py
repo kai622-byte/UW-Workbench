@@ -45,6 +45,7 @@ os.environ["LIVE_HAZARD_GRADES"] = "false"  # no test asks a public service (dep
 os.environ["EXTRACTION_PROVIDER_SUBMISSION_DOCUMENTS"] = "builtin"
 os.environ["EXTRACTION_PROVIDER_LOSS_RUNS"] = "builtin"
 
+import httpx
 import pytest
 from alembic import command
 from app import llm
@@ -54,8 +55,9 @@ from app.enums import RoleKey
 from app.intake import pipeline
 from app.intake.jobs import get_scheduler
 from app.main import app
-from app.models import Document, InboundEmail, Submission, User
+from app.models import Document, Fact, InboundEmail, Submission, User
 from app.seed import EMAIL_DOMAIN, _alembic_config, seed
+from app.workflow.version import VERSION_HEADER
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
@@ -143,16 +145,62 @@ class InlineScheduler:
 
 
 @pytest.fixture
-def client(db: Session) -> Iterator[TestClient]:
+def api_dependencies(db: Session) -> Iterator[None]:
     def override() -> Iterator[Session]:
         yield db
         db.flush()
 
     app.dependency_overrides[get_db] = override
     app.dependency_overrides[get_scheduler] = lambda: InlineScheduler(db)
+    try:
+        yield
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def raw_client(api_dependencies: None) -> Iterator[TestClient]:
     with TestClient(app) as test_client:
         yield test_client
-    app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def client(api_dependencies: None, db: Session) -> Iterator[TestClient]:
+    """Act on the fixture's current submission unless the test supplies an older version.
+    Tests of the wire protocol use raw_client to send exactly their own headers."""
+
+    def add_version(request: httpx.Request) -> None:
+        if (
+            request.method not in {"POST", "PUT", "PATCH", "DELETE"}
+            or VERSION_HEADER in request.headers
+        ):
+            return
+        parts = request.url.path.strip("/").split("/")
+        if (
+            len(parts) < 3
+            or parts[0] != "api"
+            or parts[1] not in {"submissions", "facts", "documents"}
+        ):
+            return
+        try:
+            subject_id = uuid.UUID(parts[2])
+        except ValueError:
+            return
+        lookup = select(Submission.version)
+        if parts[1] == "submissions":
+            lookup = lookup.where(Submission.id == subject_id)
+        else:
+            record = Fact if parts[1] == "facts" else Document
+            lookup = lookup.join(record, record.submission_id == Submission.id).where(
+                record.id == subject_id
+            )
+        version = db.scalar(lookup)
+        if version is not None:
+            request.headers[VERSION_HEADER] = str(version)
+
+    with TestClient(app) as test_client:
+        test_client.event_hooks["request"].append(add_version)
+        yield test_client
 
 
 def email(first_name: str) -> str:

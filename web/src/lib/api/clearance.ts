@@ -1,7 +1,7 @@
 /**
  * Clearance: the queue of flags, a submission's flags and earlier submissions, the renewal;
  * broker of record letters, escalation and revocation, sanctions matches and the clearance
- * settings (m5a-clearance).
+ * settings.
  */
 
 import { post, queryString, request } from "./client";
@@ -15,6 +15,7 @@ export type ClearanceResolution =
 /** A submission as clearance shows it beside another. */
 export interface SubmissionBrief {
   id: string;
+  version: number;
   reference: string;
   insured_name: string;
   broker_name: string;
@@ -217,10 +218,10 @@ export const clearanceApi = {
   clearanceQueue: (query: ClearanceQuery) =>
     request<ClearancePage>(`/clearance${queryString(query)}`),
   clearance: (id: string) => request<SubmissionClearance>(`/submissions/${id}/clearance`),
-  resolveClearance: (id: string, findingId: string, resolution: ClearanceResolution, reason: string) =>
-    post<SubmissionDetail>(`/submissions/${id}/clearance/${findingId}/resolve`, { resolution, reason }),
-  clearWithoutMinimum: (id: string, reason: string) =>
-    post<SubmissionDetail>(`/submissions/${id}/clearance/clear-without-minimum`, { reason }),
+  resolveClearance: (id: string, findingId: string, resolution: ClearanceResolution, reason: string, version: number) =>
+    post<SubmissionDetail>(`/submissions/${id}/clearance/${findingId}/resolve`, { resolution, reason }, version),
+  clearWithoutMinimum: (id: string, reason: string, version: number) =>
+    post<SubmissionDetail>(`/submissions/${id}/clearance/clear-without-minimum`, { reason }, version),
   renewal: (id: string) => request<Renewal>(`/submissions/${id}/renewal`),
   recordLetter: (id: string, body: LetterInput) =>
     post<SubmissionDetail>(`/submissions/${id}/clearance/letters`, body),
@@ -230,13 +231,13 @@ export const clearanceApi = {
     post<SubmissionDetail>(`/submissions/${id}/clearance/letters/${letterId}/rescind`, body),
   escalateClearance: (id: string, reason: string) =>
     post<SubmissionDetail>(`/submissions/${id}/clearance/escalate`, { reason }),
-  revokeClearance: (id: string, reason: string) =>
-    post<SubmissionDetail>(`/submissions/${id}/clearance/revoke`, { reason }),
-  resolveSanctions: (id: string, findingId: string, resolution: SanctionsResolution, reason: string) =>
+  revokeClearance: (id: string, reason: string, version: number) =>
+    post<SubmissionDetail>(`/submissions/${id}/clearance/revoke`, { reason }, version),
+  resolveSanctions: (id: string, findingId: string, resolution: SanctionsResolution, reason: string, version: number) =>
     post<SubmissionDetail>(`/submissions/${id}/clearance/sanctions/${findingId}/resolve`, {
       resolution,
       reason,
-    }),
+    }, version),
   clearanceSettings: () => request<ClearanceSettings>(`/clearance/settings`),
   setClearanceSettings: (body: Partial<Record<string, number>>) =>
     request<ClearanceSettings>(`/clearance/settings`, { method: "PUT", body: JSON.stringify(body) }),

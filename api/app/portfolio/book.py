@@ -57,7 +57,7 @@ class Entry:
     score_state: ScoreState | None
     quoted: bool
     bound: bool
-    # A recorded outcome of the kind "indicated" (m5e-handoff): never a quote.
+    # A recorded outcome of the kind "indicated": never a quote.
     indicated: bool
     synthetic: bool
     reached: set[Stage]

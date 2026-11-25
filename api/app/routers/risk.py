@@ -1,4 +1,4 @@
-"""Risk analysis (contract section 3, `m2d-risk`): the loss runs and their claims, the
+"""Risk analysis (contract section 3): the loss runs and their claims, the
 findings and what is missing, waiting on the broker, and outside data."""
 
 from __future__ import annotations
@@ -154,7 +154,7 @@ def findings(db: DbSession, user: Reader, submission_id: uuid.UUID) -> FindingsO
     return shapes.findings_out(db, submission)
 
 
-# -- waiting on, the prepared ask and drafts (m5d-risk) -------------------------------------
+# -- waiting on, the prepared ask and drafts -------------------------------------
 
 
 @router.get(f"{SUBMISSION}/waiting-on")
@@ -305,8 +305,8 @@ def hide_finding(
         raise conflict(exc) from None
     db.flush()
     if body.hidden:
-        # A flag that rested on it stops counting and the score follows, by code alone
-        # (the owner, 24 November 2026). Shown again, it counts after the next reading.
+        # A flag that rested on it stops counting and the score follows, by code alone.
+        # Shown again, it counts after the next reading.
         spotting.drop_unshown(db, submission, user)
     summaries.mark_if_changed(db, submission)
     return shapes.workplace_safety_out(db, user, submission)
@@ -338,7 +338,7 @@ def write_summary(db: DbSession, user: Writer, submission_id: uuid.UUID) -> Summ
     return shapes.summary_out(db, user, submission)
 
 
-# -- exposure and named insureds (m5d-risk) ----------------------------------------------
+# -- exposure and named insureds ----------------------------------------------
 
 
 @router.get(f"{SUBMISSION}/exposure")

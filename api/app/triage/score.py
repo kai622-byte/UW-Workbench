@@ -820,7 +820,7 @@ def _records(
     broker: hr.HitRatio,
 ) -> list[dict[str, Any]]:
     """The submission's broker's, office's and industry type's hit ratio, each with its
-    own counts (m5c-triage). Only the broker's reaches the score (plan section 9b) until
+    own counts. Only the broker's reaches the score (plan section 9b) until
     a likelihood model is approved."""
     org = submission.organisation_id
     out: list[dict[str, Any]] = [
@@ -913,7 +913,7 @@ def _passages_of(
 
 def _signature(rule: Rule) -> str:
     """Two passages holding the same rule (the same record, line, conditions and
-    outcome) count it once (contract section 6, the owner, 19 November 2026)."""
+    outcome) count it once (contract section 6)."""
     import json
 
     return json.dumps(

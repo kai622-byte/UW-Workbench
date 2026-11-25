@@ -1,4 +1,4 @@
-"""The Operations page's route (`m5g-portfolio`; depth contract section 5): the times
+"""The Operations page's route (depth contract section 5): the times
 between milestones and the ratios beside them, read with `operations:read`. The view by
 named underwriter is a filter on it, open to the same roles."""
 

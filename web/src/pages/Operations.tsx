@@ -1,5 +1,5 @@
 /**
- * Operations (`m5g-portfolio`; depth contract section 5; docs/screens.md section 12): for
+ * Operations (depth contract section 5; docs/screens.md section 12): for
  * the chosen period, the working days from received to extracted, cleared, triaged, in
  * review, completed, quoted and closed, as medians and the middle half, with time waiting
  * on the broker taken out and shown apart; by line, industry type, tier, broker, office,

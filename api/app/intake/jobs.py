@@ -1,10 +1,9 @@
 """Run intake work after the request that started it has answered.
 
-For now this is an in-process background task with its own database session.
+Each in-process task opens its own database session.
 Each step of the pipeline records what it has done, so work interrupted by a
 restart is picked up by retrying the email. Email from the central mailbox is
-worked by the scheduled mailbox check (`app.intake.poll`) the same way. A durable
-queue can replace both if volume demands it (plan section 6).
+worked by the scheduled mailbox check (`app.intake.poll`) the same way.
 """
 
 from __future__ import annotations

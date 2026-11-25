@@ -1,4 +1,4 @@
-"""The CUO view's routes (`m2b-rules`): versions of the rules, their rules and notes, a
+"""The CUO view's routes: versions of the rules, their rules and notes, a
 rule by hand, submitting and approving, added fields (contract section 3, P16, P17).
 
 Reading needs `config:read`; changing a draft, loading a file, submitting and the added

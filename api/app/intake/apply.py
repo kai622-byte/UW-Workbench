@@ -800,7 +800,7 @@ def _vehicle_list(w: _Writer, values: list[CheckedValue]) -> None:
         for name in ("make", "model"):
             if name in item:
                 w.write(vehicle, "vehicle", name, name, item[name])
-        # Next year's models are sold before their model year (the owner, 20 November 2026).
+        # Next year's models are sold before their model year.
         from_vin = vin.model_year(number, effective.year + 1)
         if from_vin is None:
             w.result.findings.append(

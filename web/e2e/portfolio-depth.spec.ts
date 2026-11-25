@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { signIn } from "./helpers";
 
 /*
- * The portfolio's depth (lane m5g-portfolio): "Over time" narrowed to one underwriter, an
+ * The portfolio's depth: "Over time" narrowed to one underwriter, an
  * exposure view with its map, offices, and the Operations page opening the submissions
  * behind one figure. Every figure followed lands on the same count in the queue.
  */

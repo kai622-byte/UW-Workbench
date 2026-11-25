@@ -62,10 +62,10 @@ Overview.queries = (id: string) => OVERVIEW_CARDS.flatMap((c) => c.card.queries?
 const TOPICS: Topic[] = byKey([
   { key: "overview", label: "Overview", content: Overview },
   { key: "insured", label: "Insured", content: InsuredTopic },
-  NAMED_INSUREDS_TOPIC, // m5d: every organisation under the first named insured
+  NAMED_INSUREDS_TOPIC, // every organisation under the first named insured
   { key: "coverages", label: "Coverages", content: CoveragesTopic },
-  ...CLEARANCE_TOPICS, // m2a: insured with its other submissions, clearance, renewal
-  TRIAGE_TOPIC, // m2c: the score explained, the decisions at triage
+  ...CLEARANCE_TOPICS, // insured with its other submissions, clearance, renewal
+  TRIAGE_TOPIC, // the score explained, the decisions at triage
   {
     key: "vehicles",
     label: "Vehicles",
@@ -78,12 +78,12 @@ const TOPICS: Topic[] = byKey([
     content: ExposuresPanel,
     hasData: (s) => s.exposures.length > 0,
   },
-  ...PROPERTY_TOPICS, // m2i: premises, insured values, construction, grades
-  ...RISK_TOPICS, // m2d: loss runs, findings, workplace safety
-  EXPOSURE_TOPIC, // m5d: the Exposure topic, in the place of the display-only one above
-  DRAFTS_TOPIC, // m5d: what is missing, the prepared ask and drafts to copy
-  AGENT_TOPIC, // m5l: the underwriter agents' runs and findings
-  ...HANDOFF_TOPICS, // m2e: endorsements and the hand-off, outcomes
+  ...PROPERTY_TOPICS, // premises, insured values, construction, grades
+  ...RISK_TOPICS, // loss runs, findings, workplace safety
+  EXPOSURE_TOPIC, // the Exposure topic, in the place of the display-only one above
+  DRAFTS_TOPIC, // what is missing, the prepared ask and drafts to copy
+  AGENT_TOPIC, // the underwriter agents' runs and findings
+  ...HANDOFF_TOPICS, // endorsements and the hand-off, outcomes
   {
     key: "files",
     label: "Files",
@@ -228,7 +228,7 @@ export function SubmissionPage() {
             {assignment.controls(s, can)}
           </div>
         </div>
-        <WaitingLine submission={s} /> {/* m5d: who the file waits on, for what, by when */}
+        <WaitingLine submission={s} /> {/* who the file waits on, for what, by when */}
         {actionError && (
           <Notice kind="failed" role="alert">
             {actionError.message}

@@ -1,4 +1,4 @@
-"""An amount of money in words a person reads (the owner, 23 November 2026): a million or
+"""An amount of money in words a person reads: a million or
 more in millions ("$5M", "$1.25M", "$14.375M"), not with all the zeros, the same as the
 screens' `formatMoney`. Only an exact shortening is written: an amount that needs more
 than three places of millions keeps its digits, since a sentence worded from it must

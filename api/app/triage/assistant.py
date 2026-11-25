@@ -1,4 +1,4 @@
-"""The triage design assistant (plan Step 5, `m5c-triage`).
+"""The triage design assistant (plan Step 5).
 
 In the CUO view, the CUO or the head of the profit centre discusses what triage should
 rest on, and may upload supporting files. The conversation is a `config_thread` on a

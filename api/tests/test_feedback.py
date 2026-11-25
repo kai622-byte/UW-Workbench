@@ -73,8 +73,6 @@ def test_a_submission_has_one_current_score(db: Session) -> None:
 
 
 def open_submission(db: Session, stage: Stage | None = None, index: int = 0) -> Submission:
-    """One of the seeded open book's submissions (which stop at "extracted"), moved to
-    `stage` for a test that needs a later one."""
     found = db.scalars(
         select(Submission)
         .where(Submission.reference.startswith("SUB-"), Submission.stage == Stage.EXTRACTED)

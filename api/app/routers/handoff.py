@@ -1,9 +1,9 @@
-"""The hand-off (`m2e-handoff`): a submission's endorsements and outcomes, adjusting the
+"""The hand-off: a submission's endorsements and outcomes, adjusting the
 endorsements, the hand-off ready for rating, recording outcomes, the endorsement
 catalogue and the endorsement rules as a grid for the CUO view.
 
 Loading, deciding, submitting and approving an endorsement rules version go through
-`m2b-rules`' routes (`/api/config/versions/...`), with `kind=endorsement_rules`."""
+the configuration routes (`/api/config/versions/...`), with `kind=endorsement_rules`."""
 
 from __future__ import annotations
 

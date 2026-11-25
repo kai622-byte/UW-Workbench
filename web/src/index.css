@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /*
- * The theme (the owner, 20 November 2026). Every colour on every screen comes from here
+ * The theme. Every colour on every screen comes from here
  * (src/design-rules.test.ts fails the build otherwise). It replaces the monochrome and
  * Ciel palettes.
  *
@@ -140,7 +140,7 @@
   --radius-pill: 999px;
   --border-width: 1px;
   --topbar-height: 52px;
-  /* Not applied (the owner, 21 November 2026): the page fills the screen's width, with
+  /* Not applied: the page fills the screen's width, with
      24px side padding, on a 14-inch laptop and a wide monitor alike. */
   --content-max: 1440px;
   --nav-width: 220px;
@@ -148,7 +148,7 @@
 }
 
 /*
- * The exception signals: one mode (the owner, 21 November 2026). Exception rows and
+ * The exception signals: one mode. Exception rows and
  * notices take the standard warm tints, cream for refer and pale pink for fail; a
  * notice's rule and icon carry the signal's ink. The fail and refer chips take the
  * stronger colours of the owner's color-vision-safe blocks, otherwise retired (a solid
@@ -458,8 +458,7 @@
   }
 }
 
-/* With "reduce motion" set on the device, nothing moves. The one exception
-   (the owner, 23 November 2026): the three dots of `Working`
+/* With "reduce motion" set on the device, nothing moves. The three dots of `Working`
    (data-working-dot; the progress ring stays still) stay in place and fade in
    turn, so work in progress still reads as alive. They are left out of the
    blanket rule so their inline delays (the turn) still apply, and only the

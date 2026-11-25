@@ -31,7 +31,7 @@ import { cn } from "@/lib/utils";
 import { cutWords } from "./portfolio/cuts";
 import { ReasonLists, ScoreWords, STATE_WORDS, TIER_WORDS, TierWords, wholeScore } from "./submission/triage";
 
-/** Filters a portfolio count brings with it (`m2g-portfolio`); shown in words, cleared
+/** Filters a portfolio count brings with it; shown in words, cleared
  * with the others. */
 const PORTFOLIO_KEYS = [
   "effective_from", "effective_to", "producer", "segment", "state", "triaged", "open",
@@ -261,7 +261,7 @@ const columns = helper.columns([
 ]);
 
 /** Columns the queue opens without; each is still in the column chooser. An underwriter
- * also sees the office the work came from (the owner, 21 November 2026). */
+ * also sees the office the work came from. */
 const HIDDEN_BY_DEFAULT = ["office", "underwriter", "time_in_stage"];
 const HIDDEN_FOR_UNDERWRITERS = ["underwriter", "time_in_stage"];
 /** `underwriter` in the address when an underwriter chooses everyone's work over their own. */
@@ -436,7 +436,7 @@ export function WorkQueuePage() {
   // Any change of filter starts again from the first page.
   const filter = (changes: Record<string, string>) => update({ ...changes, page: "" });
 
-  // An underwriter's queue opens on their own work (the owner, 21 November 2026). Who is an
+  // An underwriter's queue opens on their own work. Who is an
   // underwriter is the API's to say: the queue's filters list them.
   const filters = useQuery({ queryKey: ["queue-filters"], queryFn: api.queueFilters });
   const isUnderwriter = Boolean(user && filters.data?.underwriters.some((u) => u.id === user.id));

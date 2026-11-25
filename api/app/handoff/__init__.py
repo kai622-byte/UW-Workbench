@@ -1,4 +1,4 @@
-"""The hand-off ready for rating (`m2e-handoff`): endorsement recommendations and the
+"""The hand-off ready for rating: endorsement recommendations and the
 underwriter's selection, the hand-off itself, and the outcomes recorded after it.
 
 - `endorsements.py`: the approved endorsement rules run on entering in review; a person
@@ -6,7 +6,7 @@ underwriter's selection, the hand-off itself, and the outcomes recorded after it
 - `handoff.py`: a person hands the submission off as ready for rating, logged.
 - `outcomes.py`: indicated, quoted, bound, lost or withdrawn, with the premium as
   reported, a time where given and a premium for each line; one function lands a
-  person's outcome and an imported row alike (`m5e-handoff`).
+  person's outcome and an imported row alike.
 - `snapshot.py`: what was known when a quote was recorded (DP14).
 - `indication.py`: the indication draft, written by code around the typed figure (DP2).
 - `imports.py`: the outcome import in the published layout (DP8).

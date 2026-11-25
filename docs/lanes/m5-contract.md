@@ -54,7 +54,7 @@ Tables that belong to Part 3 are not created here.
 
 **The version guard**
 - `submission.version` rises by one in `activity.record` whenever an event or an activity entry names the submission, so nothing has to remember to raise it.
-- Every submission response carries `version`. Every changing route on a submission takes `expected_version` (a header, `X-Submission-Version`); `workflow.ensure_allowed` compares it and answers 409 with the code `file_changed` when it has moved. A request without the header is refused the same way once the web client sends it everywhere; routes without a submission are untouched.
+- Every submission response carries `version`. Every changing route on a submission takes `expected_version` (a header, `X-Submission-Version`); `workflow.ensure_allowed` compares it and answers 409 with the code `file_changed` when it has moved. A request without the header is refused the same way; routes without a submission are untouched.
 - Web: the client (`web/src/lib/api/client.ts`) sends the header from the cached submission, and on `file_changed` shows a `Notice kind="waiting"`, "This file has changed since you opened it. It has been reloaded: check it and try again.", and refetches. One place, not one per screen.
 
 **Waiting on**
@@ -97,7 +97,7 @@ The review link and what to click; screenshots under `.context/`; test results; 
 Choices made while building, for the owner to confirm or change:
 
 - **Follow-up work does not raise the version.** What a listener does after a committed change (triage after clearance, the rules and endorsements on entering review) writes its events but does not raise the version again: it follows from a change the version already counts. Raising it refused the very person whose action started it a moment later (the hand-off and delivery browser tests showed it). Stage-dependent actions are still refused by their stage checks.
-- **A change without the header still passes.** The email screen's document actions do not hold the file's version yet; the client sends it from every screen that shows a file. Refusing requests without it waits until every caller sends it.
+- **The version guard is enforced.** Guarded writes from an open file or a queue row carry the version displayed there. A missing or stale version returns 409 and the client reloads the affected view.
 - **The version is compared under a row lock**, so two requests drawn from the same version cannot both pass.
 - **Opening a file does not raise the version** (it changes nothing in the file); it writes `file_opened` only.
 - **An outcome's event takes the outcome's date**, not the moment it was entered; an ending from ready for rating is counted from its outcome, not from the stage change.

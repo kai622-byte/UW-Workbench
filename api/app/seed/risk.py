@@ -1,5 +1,5 @@
 """Seed step: risk analysis on the seeded book, by this lane's own code (contract
-section 3; work order `m5d-risk`).
+section 3).
 
 1. The synthetic factor table is loaded by the pricing actuary, as a person would load it
    (`app.risk.factors.load`), labelled synthetic. The class tables arrive with the book

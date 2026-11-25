@@ -1,4 +1,4 @@
-"""The configuration owner's routes for the underwriter agents (lane `m5l-agent`; depth
+"""The configuration owner's routes for the underwriter agents (depth
 contract section 17, A7 to A9, A11, A14): the versions of the skill files, one version
 with its skills, files and figure lines, uploading a draft, and the agent's settings.
 

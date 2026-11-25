@@ -14,7 +14,7 @@ the reason the person logs:
   The draft then sits inside "Written by AI". The tick writes follow-ups by code only.
 - `decline`: states only the reason the person logged, nothing of the workbench's own.
 
-The `indication` template is `m5e-handoff`'s.
+The indication template lives in `app.handoff.indication`.
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ TEMPLATES = (
     DraftTemplate.MISSING_NAMED_INSUREDS,
     DraftTemplate.FOLLOW_UP,
     DraftTemplate.DECLINE,
-    DraftTemplate.INDICATION,  # m5e-handoff: written by `app.handoff.indication`
+    DraftTemplate.INDICATION,  # written by `app.handoff.indication`
 )
 TEMPLATE_WORDS = {
     DraftTemplate.MISSING_INFORMATION: "Missing information",
@@ -271,7 +271,7 @@ def write(
     template = DraftTemplate(template)
     if template not in TEMPLATES:
         raise Refused("That template is not written here")
-    if template == DraftTemplate.INDICATION:  # m5e-handoff's: a person's, with the figure
+    if template == DraftTemplate.INDICATION:  # a person's, with the figure
         from app.handoff import indication
 
         if user is None:

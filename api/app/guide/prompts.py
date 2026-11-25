@@ -234,7 +234,7 @@ DRAFT_SCHEMA: dict[str, Any] = {
 }
 
 
-# -- the clarification chat (second half) ---------------------------------------------------
+# -- the clarification chat ---------------------------------------------------
 
 ASK_TASK = "guide.ask"
 ASK_VERSION = "guide-ask-1"

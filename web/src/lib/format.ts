@@ -56,7 +56,7 @@ const scaled = new Intl.NumberFormat("en-US", {
 
 /**
  * Money as a person reads it: a million or more in millions, not with all the zeros
- * ("$5M", "$1.25M", "$14.375M", "$2.5B"; the owner, 23 November 2026), to three places of
+ * ("$5M", "$1.25M", "$14.375M", "$2.5B"), to three places of
  * millions; less in whole dollars ("$950,000"). The API words money the same way
  * (`app/money_words.py`). A value a person checks against its document is shown in full
  * (`formatValue`), and a premium as reported never goes through here (`formatAsReported`).

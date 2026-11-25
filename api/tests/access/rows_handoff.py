@@ -1,6 +1,5 @@
 """Who may do what: the hand-off, its endorsements and outcomes, the endorsement
-catalogue and the endorsement rules grid (`m2e-handoff`), and the outcome import
-(`m5e-handoff`)."""
+catalogue and the endorsement rules grid, and the outcome import."""
 
 from app.auth.permissions import Permission as P
 from app.enums import RoleKey as R

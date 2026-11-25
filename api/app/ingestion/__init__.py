@@ -1,4 +1,4 @@
-"""Ingestion as one replaceable stage (plan section 9a, lane `m2f-ingestion`).
+"""Ingestion as one replaceable stage (plan section 9a).
 
 An outside ingestion product delivers a submission as structured data, in the published
 shape (`DeliveryIn`, `docs/contracts/delivery.md`), to `POST /api/ingestion/deliveries`,

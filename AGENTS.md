@@ -28,6 +28,7 @@ make eval-record            # same, calling the model for anything not recorded 
 make check                  # lint + typecheck + test for Python and web (what CI runs)
 make fmt                    # ruff format and autofix
 cd web && E2E_BASE_URL=http://localhost:8080 pnpm test:e2e   # browser tests against a running stack
+cd web && E2E_BASE_URL=http://localhost:8080 pnpm test:recorded-summary  # stack seeded with --as-of 2026-11-16
 make bombadil TIME=10m      # random exploration of the running stack, checking web/bombadil/workbench.ts; changes its data (make reseed after)
 cd api && uv run alembic revision --autogenerate -m "..."   # new migration (contract steps only); then read and edit it
 cd api && uv run alembic check                              # models and migrations agree
@@ -108,6 +109,9 @@ Python tests need PostgreSQL with PostGIS. They use `TEST_DATABASE_URL`, from th
 - Do not reproduce ACORD forms or any vendor's screens, names or wording.
 
 ## General
+
+- In source comments and docstrings, explain a domain definition, failure mode or non-obvious constraint when the code alone cannot convey it. Keep lane labels, PR narratives, dated attributions and milestone forecasts in Git, the plan or the work order. Remove comments that only paraphrase an assertion or implementation. Preserve functional directives and precise contract references.
+- A comment cannot authorize skipping validation or verification. Implement the requirement and test its failure case. An approved transition belongs in the governing work order with its exit condition. Give required tests deterministic fixtures and fail when an expected fixture is missing.
 
 - No rule acts by itself: a rule gives a tier, points and a message. Declining, changing a status and referring are a person's.
 - **The workbench never sends anything to a broker**, even with a person pressing send. No send button, no send mechanism, no permission to send mail. It drafts text for a person to copy into their own mail.

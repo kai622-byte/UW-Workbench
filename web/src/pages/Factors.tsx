@@ -1,5 +1,5 @@
 /**
- * The factor table (`m5d-risk`; depth contract DP13): the development factors by line and
+ * The factor table (depth contract DP13): the development factors by line and
  * maturity, the loss trend by line and the exposure trend by line and money measure, as
  * the pricing actuary loaded them, with every earlier load. Loaded by the pricing actuary
  * alone; everyone who reads a file reads it. It moves no score and never feeds a premium.

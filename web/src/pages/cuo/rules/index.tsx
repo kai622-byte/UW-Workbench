@@ -1,5 +1,5 @@
 /**
- * The appetite rules panel (docs/screens.md, section 8; `m2b-rules`): versions of the
+ * The appetite rules panel (docs/screens.md, section 8): versions of the
  * appetite rules, loading a rules file, the rules table, a rule by hand in a draft,
  * deciding rules and notes, and submitting a draft for approval.
  *
