@@ -1,0 +1,79 @@
+name: Bombadil
+
+# Property-based exploration of the whole stack (web/bombadil/workbench.ts): the stack is
+# built and seeded with Docker Compose on the runner, with no model key and the hazard
+# services off, and Bombadil clicks through it at random, stopping at the first property
+# that fails. Nightly on main, on a pull request that changes the spec or this workflow,
+# or by hand on any branch:
+#   gh workflow run bombadil.yml --ref <branch> -f time-limit=20m
+on:
+  pull_request:
+    paths:
+      - web/bombadil/**
+      - .github/workflows/bombadil.yml
+  schedule:
+    - cron: "0 4 * * *"
+  workflow_dispatch:
+    inputs:
+      time-limit:
+        description: How long to explore (s, m or h)
+        default: 10m
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bombadil-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  explore:
+    name: Explore the stack
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: Install Bombadil (web/package.json)
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+      - name: Build, seed and start the stack
+        run: |
+          docker compose up --build --detach --wait
+          # The web app has no health check of its own: wait until it serves the API through
+          # its proxy, which also means the seed has finished.
+          for _ in $(seq 60); do
+            curl -sf -o /dev/null http://localhost:5173/api/health && exit 0
+            sleep 2
+          done
+          echo "::error::The web app did not answer on :5173"
+          exit 1
+      - name: Explore
+        working-directory: web
+        env:
+          E2E_BASE_URL: http://localhost:5173
+          BOMBADIL_TIME_LIMIT: ${{ inputs.time-limit || '10m' }}
+        # The runner's Chrome cannot use its own sandbox here.
+        run: pnpm test:bombadil --no-sandbox
+      - name: Stack logs
+        if: ${{ !cancelled() }}
+        run: docker compose logs --no-color > compose.log 2>&1 || true
+      # The trace holds every state's screenshot: open it with
+      #   pnpm exec bombadil browser inspect trace.bin
+      # and replay it with the command the Explore step printed.
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: bombadil-trace
+          path: |
+            web/bombadil/out/
+            compose.log
+          retention-days: 7
+          if-no-files-found: ignore

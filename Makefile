@@ -8,7 +8,7 @@ WEB_PORT ?= $(or $(call dotenv,WEB_PORT),5173)
 # The model's route, as the API reads it; a Foundry route's report has a folder of its own.
 MODEL_ROUTE ?= $(or $(call dotenv,MODEL_ROUTE),anthropic)
 EVAL_OUT = evals/out$(if $(filter anthropic,$(MODEL_ROUTE)),,/$(MODEL_ROUTE))
-.PHONY: help up down reset install services api web seed reseed inbox real-inbox agent-cases deliver poll tick hazards-check eval eval-record lint typecheck test check fmt
+.PHONY: help up down reset install services api web seed reseed inbox real-inbox agent-cases deliver poll tick hazards-check eval eval-record bombadil lint typecheck test check fmt
 
 help: ## List the commands
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
@@ -73,6 +73,11 @@ eval: ## Accuracy per field, per provider, from recorded model responses, for on
 
 eval-record: ## Same, calling the model for anything not recorded yet (needs the route's key)
 	MODEL_MODE=record uv run uw-eval --out $(EVAL_OUT)
+
+# -- exploration -------------------------------------------------------------------
+
+bombadil: ## Explore the running stack at random for TIME (default 5m), checking web/bombadil/workbench.ts; changes its data, so make reseed after
+	cd web && E2E_BASE_URL=http://localhost:$(WEB_PORT) BOMBADIL_TIME_LIMIT=$(or $(TIME),5m) pnpm test:bombadil
 
 # -- checks (the same ones CI runs) ----------------------------------------------
 
