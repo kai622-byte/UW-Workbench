@@ -17,6 +17,7 @@ import {
   Pager,
   useDataTable,
 } from "@/components/DataTable";
+import { matchingRows } from "@/components/table-export";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Marked, Notice, Tag, Working } from "@/components/ui/marks";
@@ -135,18 +136,16 @@ export function ProfitabilityPanel() {
   const canLoad = user?.permissions.includes("config:edit") ?? false;
   const current = table.data?.load;
 
-  async function exportRows(): Promise<string[][]> {
-    const rows: ProfitabilityRow[] = [];
-    for (let next = 1; ; next++) {
-      const result = await api.profitability({ ...query, page: next, page_size: 500 });
-      rows.push(...result.items);
-      if (rows.length >= result.total || result.items.length === 0) break;
-    }
-    return [
-      ["line", "state", "industry_type", "tier", "note"],
-      ...rows.map((r) => [r.line, r.state, r.industry_type_key, r.tier, r.note ?? ""]),
-    ];
-  }
+  const exportRows = () =>
+    matchingRows({
+      pageSize: 500,
+      page: async (next, page_size) => {
+        const result = await api.profitability({ ...query, page: next, page_size });
+        return { rows: result.items, matching: result.total };
+      },
+      header: ["line", "state", "industry_type", "tier", "note"],
+      cells: (r) => [r.line, r.state, r.industry_type_key, r.tier, r.note ?? ""],
+    });
 
   return (
     <div className="space-y-4">

@@ -7,7 +7,7 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, KeyRound, Search } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Link } from "react-router";
 
 import {
@@ -19,6 +19,7 @@ import {
   SavedViews,
   useDataTable,
 } from "@/components/DataTable";
+import { matchingRows } from "@/components/table-export";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Marked, Notice, NoticeList, rowTint, Tag } from "@/components/ui/marks";
@@ -26,7 +27,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { api, type DeliveryQuery, type DeliveryRow, type Sender } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { DELIVERY_STATUS_MARK, findingMark } from "@/lib/status";
-import { useUrlState } from "@/lib/url-state";
+import { useUrlSearch, useUrlState } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 
 const PAGE_SIZE = 25;
@@ -271,23 +272,7 @@ function DeliveriesSection() {
   const url = useUrlState();
   const { get, update } = url;
   const page = Number(get("page")) || 1;
-  const q = get("q");
-  const [search, setSearch] = useState(q);
-  const [shownQ, setShownQ] = useState(q);
-  if (q !== shownQ) {
-    setShownQ(q);
-    setSearch(q);
-  }
-  const searchTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(searchTimer.current), []);
-  function onSearch(value: string) {
-    setSearch(value);
-    clearTimeout(searchTimer.current);
-    const replacedAt = url.replacements();
-    searchTimer.current = setTimeout(() => {
-      if (url.replacements() === replacedAt) update({ q: value.trim(), page: "" });
-    }, 250);
-  }
+  const { q, text: search, type: onSearch } = useUrlSearch(url);
 
   const query: DeliveryQuery = {
     status: get("status"),
@@ -371,16 +356,15 @@ function DeliveriesSection() {
   // A sender writes its own reference and product: a spreadsheet must not read them as formulas.
   const safe = (text: string) => (/^[=+\-@\t\r]/.test(text) ? `'${text}` : text);
 
-  async function exportRows(): Promise<string[][]> {
-    const all: DeliveryRow[] = [];
-    for (let next = 1; ; next++) {
-      const result = await api.deliveries({ ...query, page: next, page_size: 200 });
-      all.push(...result.items);
-      if (all.length >= result.total || result.items.length === 0) break;
-    }
-    return [
-      ["Received", "Sender's reference", "Sender", "Product", "Status", "Values", "Failed checks", "Findings", "Submission"],
-      ...all.map((r) => [
+  const exportRows = () =>
+    matchingRows({
+      pageSize: 200,
+      page: async (next, page_size) => {
+        const result = await api.deliveries({ ...query, page: next, page_size });
+        return { rows: result.items, matching: result.total };
+      },
+      header: ["Received", "Sender's reference", "Sender", "Product", "Status", "Values", "Failed checks", "Findings", "Submission"],
+      cells: (r) => [
         r.received_at,
         safe(r.external_id),
         safe(r.sender_name),
@@ -390,9 +374,8 @@ function DeliveriesSection() {
         String(problems(r)),
         String(r.findings.length),
         r.submission_reference ?? "",
-      ]),
-    ];
-  }
+      ],
+    });
 
   return (
     <section aria-labelledby="deliveries-heading" className="space-y-3">

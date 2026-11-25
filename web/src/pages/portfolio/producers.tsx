@@ -8,7 +8,6 @@
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
 
 import {
   ColumnChooser,
@@ -18,15 +17,15 @@ import {
   Pager,
   useDataTable,
 } from "@/components/DataTable";
+import { matchingRows } from "@/components/table-export";
 import { Input } from "@/components/ui/input";
 import { Unknown } from "@/components/ui/states";
 import { api, type PortfolioQuery, type ProducerQuery, type ProducerRow } from "@/lib/api";
-import type { useUrlState } from "@/lib/url-state";
+import { useUrlSearch, type UrlState } from "@/lib/url-state";
 
 import { percent } from "./filters";
 import { CountLink, PerIndication, Rate, RatioWords, SyntheticNote } from "./parts";
 
-type UrlState = ReturnType<typeof useUrlState>;
 const PAGE_SIZE = 25;
 const NO_ROWS: ProducerRow[] = [];
 
@@ -170,15 +169,9 @@ export function ProducersView({ bar, url }: { bar: PortfolioQuery; url: UrlState
   const of: Of = url.get("of") === "producers" ? "producers" : url.get("of") === "offices" ? "offices" : "brokers";
   const brokers = of === "brokers";
   const page = Math.max(1, Number(url.get("page")) || 1);
-  const q = url.get("q");
-  const [search, setSearch] = useState(q);
-  const [shownQ, setShownQ] = useState(q);
-  if (q !== shownQ) {
-    setShownQ(q);
-    setSearch(q);
-  }
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  // The page's own address state, the one its saved views replace: a view applied while
+  // a search waits wins.
+  const { q, text: search, type: onSearch } = useUrlSearch(url);
   const query: ProducerQuery = {
     q,
     sort: url.get("sort") || "submissions",
@@ -199,22 +192,21 @@ export function ProducersView({ bar, url }: { bar: PortfolioQuery; url: UrlState
     defaultSort: "submissions",
   });
 
-  async function exportRows(): Promise<string[][]> {
-    const rows: ProducerRow[] = [];
-    for (let next = 1; ; next++) {
-      const got = await load(bar, { ...query, page: next, page_size: 200 });
-      rows.push(...got.items);
-      if (rows.length >= got.total || got.items.length === 0) break;
-    }
-    const rate = (v: string | null) => (v === null ? "" : percent(v));
-    return [
-      [
+  const rate = (v: string | null) => (v === null ? "" : percent(v));
+  const exportRows = () =>
+    matchingRows({
+      pageSize: 200,
+      page: async (next, page_size) => {
+        const got = await load(bar, { ...query, page: next, page_size });
+        return { rows: got.items, matching: got.total };
+      },
+      header: [
         ONE_WORD[of], ...(brokers ? [] : ["Broker"]), "Submissions", "Quoted",
         "Bound", "Quote rate", "Bind rate", "Bound of submissions", "Indicated",
         "Indicated then quoted", "Indicated then bound",
         ...(brokers ? ["Hit ratio binds (24 months)", "Hit ratio quotes (24 months)", "Enough history"] : []),
       ], // prettier-ignore
-      ...rows.map((r) => [
+      cells: (r) => [
         r.name, ...(brokers ? [] : [r.broker.name]), String(r.submissions), String(r.quoted),
         String(r.bound), rate(r.quote_rate), rate(r.bind_rate), rate(r.bound_of_submissions),
         String(r.indications?.indicated.count ?? ""), String(r.indications?.indicated_quoted.count ?? ""),
@@ -222,9 +214,8 @@ export function ProducersView({ bar, url }: { bar: PortfolioQuery; url: UrlState
         ...(brokers && r.hit_ratio
           ? [String(r.hit_ratio.binds), String(r.hit_ratio.quotes), r.hit_ratio.enough_history ? "yes" : "no"]
           : brokers ? ["", "", ""] : []),
-      ]), // prettier-ignore
-    ];
-  }
+      ], // prettier-ignore
+    });
 
   return (
     <div className="space-y-4">
@@ -253,12 +244,7 @@ export function ProducersView({ bar, url }: { bar: PortfolioQuery; url: UrlState
             placeholder={brokers ? "Search brokers" : `Search ${of} or brokers`}
             className="pl-8"
             value={search}
-            onChange={(event) => {
-              const value = event.target.value;
-              setSearch(value);
-              clearTimeout(timer.current);
-              timer.current = setTimeout(() => url.update({ q: value.trim(), page: "" }), 250);
-            }}
+            onChange={(event) => onSearch(event.target.value)}
           />
         </div>
         <span className="ml-auto inline-flex flex-wrap items-center gap-2">

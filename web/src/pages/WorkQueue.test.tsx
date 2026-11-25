@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -496,6 +496,46 @@ describe("WorkQueuePage", () => {
     expect(lastQueueRequest().get("q")).toBeNull();
     expect(screen.getByRole("combobox", { name: "Broker" })).toHaveValue("");
     expect(screen.getByLabelText("Search insured or reference")).toHaveValue("");
+  });
+
+  it("lets a saved view applied mid-search win: the box shows the view's search, not what was typed", async () => {
+    views = [
+      { id: "v1", screen: "queue", name: "No search", state: { tab: "to_work", line: "property" }, created_at: "2026-11-22T09:00:00Z" },
+      { id: "v2", screen: "queue", name: "Insured 1", state: { tab: "to_work", q: "Insured 1" }, created_at: "2026-11-22T09:00:00Z" },
+    ];
+    renderQueue();
+    await screen.findByText("Insured 1 LLC");
+    await screen.findByRole("option", { name: "No search" });
+    const box = screen.getByLabelText("Search insured or reference");
+    const savedViews = screen.getByRole("combobox", { name: "Saved views" });
+
+    // Typed, and a view with no search applied before the box has written to the address.
+    fireEvent.change(box, { target: { value: "zz" } });
+    fireEvent.change(savedViews, { target: { value: "v1" } });
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await waitFor(() => expect(lastQueueRequest().get("line")).toBe("property"));
+    expect(lastQueueRequest().get("q")).toBeNull();
+    expect(box).toHaveValue("");
+
+    // The same with a view that has a search of its own.
+    fireEvent.change(box, { target: { value: "zz" } });
+    fireEvent.change(savedViews, { target: { value: "v2" } });
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await waitFor(() => expect(lastQueueRequest().get("q")).toBe("Insured 1"));
+    expect(box).toHaveValue("Insured 1");
+    const searched = requests.filter((url) => url.pathname === "/api/submissions").map((url) => url.searchParams.get("q"));
+    expect(searched).not.toContain("zz");
+  });
+
+  it("keeps the text as typed when its own search comes back from the address", async () => {
+    const user = userEvent.setup();
+    renderQueue();
+    await screen.findByText("Insured 1 LLC");
+    const box = screen.getByLabelText("Search insured or reference");
+    await user.type(box, "insured ");
+    await waitFor(() => expect(lastQueueRequest().get("q")).toBe("insured"));
+    // The space typed last is still there to go on from.
+    expect(box).toHaveValue("insured ");
   });
 
   it("offers an underwriter their own work and the unassigned pile", async () => {

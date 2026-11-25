@@ -6,7 +6,7 @@ from collections.abc import Callable
 from typing import Any
 
 from app.enums import ConfigKind, EvaluationTrigger, RuleResultKind, Stage, VersionStatus
-from app.models import ConfigVersion, RuleEvaluation, RuleResult, Submission
+from app.models import ConfigVersion, Rule, RuleEvaluation, RuleResult, Submission
 from app.rules.evaluate import evaluate
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -141,6 +141,49 @@ def test_the_rules_table_searches_filters_and_counts_firing(
     draft = _draft(client, sign_in("margarethe"))
     items = client.get(f"/api/config/versions/{draft}/rules", headers=reader).json()["items"]
     assert {r["fired_on"] for r in items} == {None}
+
+
+def test_rules_that_tie_in_the_sort_keep_the_versions_order_from_page_to_page(
+    client: TestClient, sign_in: SignIn, db: Session
+) -> None:
+    """An export reads the rules a page at a time. Rules with the same value in the sorted
+    column must come in one order on every request, or a rule changed between two pages
+    is written twice and another not at all."""
+    current = _current(db)
+    reader = sign_in("constance")
+
+    def listed(**params: Any) -> list[dict[str, Any]]:
+        response = client.get(
+            f"/api/config/versions/{current.id}/rules",
+            headers=reader,
+            params={"sort": "rule_set", "page_size": 500, **params},
+        )
+        assert response.status_code == 200, response.text
+        items: list[dict[str, Any]] = response.json()["items"]
+        return items
+
+    before = [r["id"] for r in listed()]
+    # A changed row is a new row to the database, which may hand it back in another place.
+    for rule in db.scalars(
+        select(Rule).where(Rule.version_id == current.id).order_by(Rule.ordinal).limit(3)
+    ):
+        rule.message = f"{rule.message} "
+    db.flush()
+    db.expire_all()
+
+    after = listed()
+    assert [r["id"] for r in after] == before
+    # The many rules of one set stand in the version's own order, whichever way the sort runs.
+    assert [(r["rule_set"], r["ordinal"]) for r in after] == sorted(
+        (r["rule_set"], r["ordinal"]) for r in after
+    )
+    down = listed(order="desc")
+    for rule_set in {r["rule_set"] for r in down}:
+        ordinals = [r["ordinal"] for r in down if r["rule_set"] == rule_set]
+        assert ordinals == sorted(ordinals)
+    # Two pages hold every rule once.
+    pages = listed(page_size=45) + listed(page_size=45, page=2)
+    assert sorted(r["id"] for r in pages) == sorted(before) and len(before) == 90
 
 
 def test_an_added_field_is_offered_to_rules_and_cannot_be_retired_in_use(

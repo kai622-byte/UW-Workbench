@@ -262,7 +262,11 @@ def rule_page(
     """A version's rules: search, filters, sorting and pages, each worded by code. For
     the current version, how many submissions each fired on."""
     vocab = vocabulary(db, user.organisation_id, version)
-    every = db.scalars(select(Rule).where(Rule.version_id == version.id)).all()
+    # In the version's own order, which the sort below keeps among rules it finds equal:
+    # a rule changed between two pages of an export still stands in one place.
+    every = db.scalars(
+        select(Rule).where(Rule.version_id == version.id).order_by(Rule.ordinal)
+    ).all()
     counts = (
         versions.fired_counts(db, version) if version.status == VersionStatus.APPROVED else None
     )

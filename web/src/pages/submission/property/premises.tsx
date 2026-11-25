@@ -18,6 +18,7 @@ import {
   SavedViews,
   useDataTable,
 } from "@/components/DataTable";
+import { matchingRows } from "@/components/table-export";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -265,22 +266,19 @@ export function PremisesPanel({ submission: s, can, onChanged }: PanelProps) {
     url,
     defaultSort: "total",
   });
-  async function exportRows(): Promise<string[][]> {
-    // Every matching premises, a page at a time.
-    const rows: PremisesRow[] = [];
-    for (let next = 1; ; next++) {
-      const part = await api.premises(s.id, { ...query, page: next, page_size: 500 });
-      rows.push(...part.rows);
-      if (part.rows.length === 0 || rows.length >= part.matched) break;
-    }
-    // Never blank: a known sum, "at least" what was given, or "unknown".
-    const money = (v: ValueSum) =>
-      v.value ?? (v.given > 0 ? `at least ${v.at_least}` : "unknown");
-    return [
-      ["Premises", "Street", "City", "State", "Postal code", "Insured value", "Building", "Contents",
+  // Never blank: a known sum, "at least" what was given, or "unknown".
+  const money = (v: ValueSum) => v.value ?? (v.given > 0 ? `at least ${v.at_least}` : "unknown");
+  const exportRows = () =>
+    matchingRows({
+      pageSize: 500,
+      page: async (next, page_size) => {
+        const part = await api.premises(s.id, { ...query, page: next, page_size });
+        return { rows: part.rows, matching: part.matched };
+      },
+      header: ["Premises", "Street", "City", "State", "Postal code", "Insured value", "Building", "Contents",
         "Business income", "Area (sq ft)", "Year built", "Stories", "Construction", "Sprinklered",
         "Buildings", "Removed"], // prettier-ignore
-      ...rows.map((r) => [
+      cells: (r) => [
         String(r.number),
         r.street,
         r.city,
@@ -297,9 +295,8 @@ export function PremisesPanel({ submission: s, can, onChanged }: PanelProps) {
         r.sprinklered,
         String(r.buildings.filter((b) => !b.removal).length),
         r.removal ? removalText(r.removal) : "",
-      ]),
-    ];
-  }
+      ],
+    });
 
   if (list.isError) return <Failed what="the premises" error={list.error} />;
   if (!list.data) return <Loading what="the premises" />;

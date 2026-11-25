@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Search, SlidersHorizontal, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router";
 
@@ -16,6 +16,7 @@ import {
   type StatedKey,
 } from "@/components/DataTable";
 import { StageBadge } from "@/components/StageBadge";
+import { matchingRows } from "@/components/table-export";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Marked, Notice, Tag, Working } from "@/components/ui/marks";
@@ -24,7 +25,7 @@ import { TabNav } from "@/components/ui/tab-nav";
 import { api, type QueueQuery, type QueueTab, type SubmissionListItem } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatDate, formatDuration, label, lineCode, plural } from "@/lib/format";
-import { useUrlState } from "@/lib/url-state";
+import { useUrlSearch, useUrlState } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 
 import { cutWords } from "./portfolio/cuts";
@@ -429,26 +430,9 @@ export function WorkQueuePage() {
   const chosenTab = get("tab") as QueueTab | "all" | "";
   const page = Math.max(1, Number(get("page")) || 1);
 
-  // The search box updates the address a moment after typing stops.
-  const q = get("q");
-  const [search, setSearch] = useState(q);
-  // A saved view or a cleared filter changes the address: show its search in the box.
-  const [shownQ, setShownQ] = useState(q);
-  if (q !== shownQ) {
-    setShownQ(q);
-    setSearch(q);
-  }
-  const searchTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(searchTimer.current), []);
-  function onSearch(value: string) {
-    setSearch(value);
-    clearTimeout(searchTimer.current);
-    // A saved view applied while typing wins: the pending search is then out of date.
-    const replacedAt = url.replacements();
-    searchTimer.current = setTimeout(() => {
-      if (url.replacements() === replacedAt) update({ q: value.trim(), page: "" });
-    }, 250);
-  }
+  // The search box updates the address a moment after typing stops; a saved view applied
+  // meanwhile wins, and a saved view or a cleared filter shows its search in the box.
+  const { q, text: search, type: onSearch, clear: clearSearch } = useUrlSearch(url);
   // Any change of filter starts again from the first page.
   const filter = (changes: Record<string, string>) => update({ ...changes, page: "" });
 
@@ -587,19 +571,18 @@ export function WorkQueuePage() {
   const allCount = tabs.data?.reduce((sum, t) => sum + t.count, 0);
   const portfolioFilters = PORTFOLIO_KEYS.filter((key) => get(key));
 
-  async function exportRows(): Promise<string[][]> {
-    const rows: SubmissionListItem[] = [];
-    for (let next = 1; ; next++) {
-      const result = await api.submissions({ ...query, page: next, page_size: 200 });
-      rows.push(...result.items);
-      if (rows.length >= result.total || result.items.length === 0) break;
-    }
-    return [
-      [
+  const exportRows = () =>
+    matchingRows({
+      pageSize: 200,
+      page: async (next, page_size) => {
+        const result = await api.submissions({ ...query, page: next, page_size });
+        return { rows: result.items, matching: result.total };
+      },
+      header: [
         "Score", "Tier", "Reference", "Insured", "Broker", "Office", "Lines", "Industry type",
         "SIC code", "Effective", "Stage", "Assigned to", "In stage since",
       ], // prettier-ignore
-      ...rows.map((r) => [
+      cells: (r) => [
         r.score_state === null
           ? ""
           : r.score_state === "scored"
@@ -617,9 +600,8 @@ export function WorkQueuePage() {
         r.stage_label,
         r.assigned_underwriter?.name ?? "",
         r.stage_entered_at,
-      ]),
-    ];
-  }
+      ],
+    });
 
   return (
     <div>
@@ -742,8 +724,7 @@ export function WorkQueuePage() {
             variant="ghost"
             size="sm"
             onClick={() => {
-              clearTimeout(searchTimer.current);
-              setSearch("");
+              clearSearch();
               filter(Object.fromEntries(FILTER_KEYS.map((key) => [key, ""])));
             }}
           >

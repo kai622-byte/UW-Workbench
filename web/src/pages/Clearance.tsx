@@ -8,7 +8,6 @@
 
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Search } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
 
 import {
   ColumnChooser,
@@ -19,13 +18,14 @@ import {
   SavedViews,
   useDataTable,
 } from "@/components/DataTable";
+import { matchingRows } from "@/components/table-export";
 import { Input } from "@/components/ui/input";
 import { Marked } from "@/components/ui/marks";
 import { Unknown } from "@/components/ui/states";
 import { TabNav } from "@/components/ui/tab-nav";
 import { api, type ClearanceQuery, type ClearanceRow, type ClearanceTab } from "@/lib/api";
 import { formatDate, formatDateTime, formatDuration, label, plural } from "@/lib/format";
-import { useUrlState } from "@/lib/url-state";
+import { useUrlSearch, useUrlState } from "@/lib/url-state";
 import {
   Brief,
   ClearWithoutMinimumForm,
@@ -314,23 +314,7 @@ export function ClearancePage() {
   const tab = (TABS.includes(get("tab") as ClearanceTab) ? get("tab") : "waiting") as ClearanceTab;
   const page = Math.max(1, Number(get("page")) || 1);
 
-  const q = get("q");
-  const [search, setSearch] = useState(q);
-  const [shownQ, setShownQ] = useState(q);
-  if (q !== shownQ) {
-    setShownQ(q);
-    setSearch(q);
-  }
-  const searchTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(searchTimer.current), []);
-  function onSearch(value: string) {
-    setSearch(value);
-    clearTimeout(searchTimer.current);
-    const replacedAt = url.replacements();
-    searchTimer.current = setTimeout(() => {
-      if (url.replacements() === replacedAt) update({ q: value.trim(), page: "" });
-    }, 250);
-  }
+  const { q, text: search, type: onSearch } = useUrlSearch(url);
 
   const query: ClearanceQuery = {
     tab,
@@ -354,16 +338,15 @@ export function ClearancePage() {
   const total = queue.data?.total;
   const tabLabel = queue.data?.tabs.find((t) => t.key === tab)?.label ?? "";
 
-  async function exportRows(): Promise<string[][]> {
-    const rows: ClearanceRow[] = [];
-    for (let next = 1; ; next++) {
-      const result = await api.clearanceQueue({ ...query, page: next, page_size: 200 });
-      rows.push(...result.items);
-      if (rows.length >= result.total || result.items.length === 0) break;
-    }
-    return [
-      ["Reference", "Insured", "Broker", "Lines", "Clashes with", "Why", "Resolution", "Reason", "By"],
-      ...rows.map((r) => [
+  const exportRows = () =>
+    matchingRows({
+      pageSize: 200,
+      page: async (next, page_size) => {
+        const result = await api.clearanceQueue({ ...query, page: next, page_size });
+        return { rows: result.items, matching: result.total };
+      },
+      header: ["Reference", "Insured", "Broker", "Lines", "Clashes with", "Why", "Resolution", "Reason", "By"],
+      cells: (r) => [
         r.submission.reference,
         r.submission.insured_name,
         r.submission.broker_name,
@@ -373,9 +356,8 @@ export function ClearancePage() {
         r.item?.resolution_label ?? "",
         r.item?.finding.reason ?? "",
         r.item?.finding.resolved_by?.name ?? r.cleared_by ?? "",
-      ]),
-    ];
-  }
+      ],
+    });
 
   return (
     <div>
