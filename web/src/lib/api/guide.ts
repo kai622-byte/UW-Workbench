@@ -33,7 +33,14 @@ export interface GuideDocument {
 }
 
 /** How a drafted rule stands against the version the draft is based on. */
-export type RuleChange = "new" | "changed" | "carried" | "kept" | "manual" | "clarified";
+export type RuleChange =
+  | "new"
+  | "changed"
+  | "carried"
+  | "kept"
+  | "manual"
+  | "clarified"
+  | "loaded";
 
 export interface RuleStep extends Rule {
   change: RuleChange;

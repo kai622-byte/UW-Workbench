@@ -35,6 +35,7 @@ const CHANGE_WORDS: Record<RuleStep["change"], string> = {
   carried: "Unchanged",
   kept: "Kept",
   manual: "Added by hand",
+  loaded: "Loaded from a file",
   clarified: "From the chat",
 };
 
