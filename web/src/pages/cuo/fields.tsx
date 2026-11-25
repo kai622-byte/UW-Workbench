@@ -1,5 +1,5 @@
 /**
- * Fields the CUO adds (contract P11; `m2b-rules`): a field rules can test that the
+ * Fields the CUO adds (contract P11): a field rules can test that the
  * catalogue does not hold. One value per submission or per line, given by a person or
  * an outside delivery. Adding, renaming and retiring are logged without approval.
  */

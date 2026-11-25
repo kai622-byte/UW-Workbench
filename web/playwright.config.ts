@@ -26,7 +26,7 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
       testIgnore: /(clearance-depth|brief|standing-switch)\.spec\.ts/,
     },
-    // The brief's follow-ups (m5j-brief) move today three weeks on, and read what the
+    // The brief's follow-ups move today three weeks on, and read what the
     // brief says on the day a follow-up is first ready: after the rest, before clearance's.
     {
       name: "follow-ups",
@@ -42,7 +42,7 @@ export default defineConfig({
       testMatch: /standing-switch\.spec\.ts/,
       dependencies: ["follow-ups"],
     },
-    // Tests that move "today" several days on (m5a-clearance) run after the rest, so the
+    // Tests that move "today" several days on run after the rest, so the
     // others never see the date jump under them.
     {
       name: "after the rest",

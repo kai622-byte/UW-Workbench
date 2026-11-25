@@ -4,7 +4,7 @@ approved through the same code (`app.guide.upload`, `walkthrough`, `chat`,
 `app.approval`), with the kind `playbook`.
 
 A playbook passage becomes one of three things: a rule that returns a flag or a comment
-(the evaluator runs it at triage, `m5c-triage`), a "look for" (`guide_note` of kind
+(the evaluator runs it at triage), a "look for" (`guide_note` of kind
 `look_for`) that a model reads a submission's documents for (`app.guide.spotting`), or a
 note. This module says which industry type and line a "look for" is about, and which
 "look for" passages a submission is read against.

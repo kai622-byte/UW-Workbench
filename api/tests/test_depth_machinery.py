@@ -134,13 +134,13 @@ NOT_ACTIONS = {
     "guide.reply", "outcome.id", "outside_finding.id", "profitability.csv", "rule.id",
     "rules.xlsx", "submission.effective_date",
     "submission.id", "submission.lines", "submission.prior_carrier", "suggestion.restate",
-    "playbook.draft", "playbook.spot",  # model tasks (m5h-playbook)
+    "playbook.draft", "playbook.spot",  # model tasks
     "triage.assistant",
-    "draft.follow_up", "factors.csv",  # a model task, a default filename (m5d-risk)
-    "class_table.id",  # a foreign key's target (m5d-risk)
-    "outcome_import.id",  # a foreign key's target (m5e-handoff)
-    "follow_up.id",  # a foreign key's target (m5j-brief)
-    "agent.custom_tool_use", "agent.tool_use", "agent.tool_result",  # the platform's events (m5l)
+    "draft.follow_up", "factors.csv",  # a model task, a default filename
+    "class_table.id",  # a foreign key's target
+    "outcome_import.id",  # a foreign key's target
+    "follow_up.id",  # a foreign key's target
+    "agent.custom_tool_use", "agent.tool_use", "agent.tool_result",  # the platform's events
 }  # fmt: skip
 
 
@@ -363,13 +363,20 @@ def test_a_stale_action_is_refused_and_changes_nothing(
     assert _note(client, headers, submission, current).status_code == 201
 
 
-def test_reading_is_never_refused_and_a_request_without_the_header_passes(
-    client: TestClient, sign_in: SignIn, db: Session
+def test_a_guarded_write_requires_the_displayed_version(
+    raw_client: TestClient, sign_in: SignIn, db: Session
 ) -> None:
     submission = _extracted(db)
-    headers = {**sign_in("priya"), "X-Submission-Version": "1"}
-    assert client.get(f"/api/submissions/{submission.id}", headers=headers).status_code == 200
-    assert _note(client, sign_in("priya"), submission, None).status_code == 201
+    headers = sign_in("priya")
+    read = raw_client.get(f"/api/submissions/{submission.id}", headers=headers)
+    assert read.status_code == 200
+    version = read.json()["version"]
+    for invalid in (None, "", "invalid"):
+        refused = _note(raw_client, headers, submission, invalid)
+        assert refused.status_code == 409
+        assert refused.json()["code"] == "file_changed"
+        assert refused.json()["version"] == version
+    assert _note(raw_client, headers, submission, version).status_code == 201
 
 
 def test_every_entry_naming_the_submission_raises_its_version(db: Session) -> None:
@@ -726,7 +733,7 @@ def test_the_technical_lead_reads_suggestions_and_feedback_and_no_submission(
 
 
 def test_the_account_holds_only_the_theme(client: TestClient, sign_in: SignIn) -> None:
-    # One set of colours (the owner, 21 November 2026): no palette and no signal mode.
+    # One set of colours: no palette and no signal mode.
     priya = sign_in("priya")
     me = client.get("/api/me", headers=priya).json()
     assert "palette" not in me and "signals" not in me

@@ -1,9 +1,5 @@
 import { expect, type Page } from "@playwright/test";
 
-/*
- * Steps the browser tests share.
- */
-
 /**
  * Sign in as a seeded person, by name, from the sign-in screen. A test that signs in as
  * more than one person passes `signOutFirst`, which clears the session before.
@@ -38,7 +34,7 @@ export function fileId(page: Page): string {
   return id;
 }
 
-async function sessionOf(page: Page, name: string) {
+export async function sessionOf(page: Page, name: string) {
   // The seeded people's addresses are their names, dotted, at the organisation's domain.
   const email = `${name.toLowerCase().replace(" ", ".")}@quillfeather.example`;
   const response = await page.request.post("/api/auth/dev-login", { data: { email } });
@@ -55,8 +51,12 @@ export async function assignTo(page: Page, submissionId: string, name: string, b
   const me = (await (await page.request.get("/api/me", { headers: await sessionOf(page, name) })).json()) as {
     id: string;
   };
+  const headers = await sessionOf(page, by);
+  const file = await page.request.get(`/api/submissions/${submissionId}`, { headers });
+  expect(file.ok(), await file.text()).toBeTruthy();
+  const { version } = await file.json();
   const response = await page.request.post(`/api/submissions/${submissionId}/assign`, {
-    headers: await sessionOf(page, by),
+    headers: { ...headers, "X-Submission-Version": String(version) },
     data: { underwriter_id: me.id },
   });
   expect(response.ok(), await response.text()).toBeTruthy();

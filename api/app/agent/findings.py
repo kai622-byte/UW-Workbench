@@ -19,7 +19,7 @@ from app.enums import ActorType, AgentFindingKind, AgentRunStatus, Line
 from app.models import AgentFinding, AgentRun, Fact, Submission, User
 
 # A side's label names its source and what it holds; it never words a decision or a
-# step to take (the owner, 24 November 2026): a decline is suggested only by the appetite
+# step to take: a decline is suggested only by the appetite
 # guide's rules. "Declined" in the past, as a fact about the file's history, is allowed.
 MAX_LABEL = 120
 DECIDING = re.compile(

@@ -118,7 +118,7 @@ def items_for(
                     continue
                 text = "The broker replied"
                 kind = "broker_replied"
-            elif event.kind == EventKind.FLAG_SPOTTED:  # m5h-playbook
+            elif event.kind == EventKind.FLAG_SPOTTED:
                 text = "A flag was spotted for the playbook, not yet confirmed"
                 kind = "flag_spotted"
             else:

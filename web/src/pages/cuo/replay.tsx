@@ -1,5 +1,5 @@
 /**
- * The replays panel of the CUO view (`m5c-triage`): run a chosen version of the appetite
+ * The replays panel of the CUO view: run a chosen version of the appetite
  * rules, the playbook, the score settings or the likelihood model over the open book or
  * the closed history, and see how tiers and order would differ, each row opening its
  * submission. A replay is never current and changes no score. Below, the weekly

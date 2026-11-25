@@ -1,5 +1,5 @@
 /**
- * Triage in the submission file (`m2c-triage`, docs/screens.md sections 3 and 4): the
+ * Triage in the submission file (docs/screens.md sections 3 and 4): the
  * Triage topic, with the score explained in two parts (appetite and book fit; likelihood
  * to bind), the decisions at triage, the missing values a person can give, and how the
  * score is worked out; and the score card on the overview. Every word about a rule or a

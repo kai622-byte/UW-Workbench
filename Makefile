@@ -82,6 +82,7 @@ bombadil: ## Explore the running stack at random for TIME (default 5m), checking
 # -- checks (the same ones CI runs) ----------------------------------------------
 
 lint: ## Lint Python and TypeScript
+	uv run python scripts/ci/comment-policy.py
 	uv run ruff check .
 	uv run ruff format --check .
 	cd web && pnpm lint

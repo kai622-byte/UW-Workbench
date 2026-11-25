@@ -1,4 +1,4 @@
-"""The playbook (`m5h-playbook`): its versions, uploaded, drafted, decided, submitted and
+"""The playbook: its versions, uploaded, drafted, decided, submitted and
 approved like the appetite guide; and the flags a model spots in a submission's documents,
 checked against their page and decided by a person.
 

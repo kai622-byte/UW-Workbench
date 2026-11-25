@@ -1,4 +1,4 @@
-"""The summary a model writes (`m2d-risk`, second half): its checks, when it is written
+"""The summary a model writes: its checks, when it is written
 and when it goes stale. No test calls a live model: constructed answers test the
 checks, and recorded responses replay a real one."""
 
@@ -534,7 +534,7 @@ def test_a_vehicle_named_in_a_sentence_must_be_the_one_it_cites() -> None:
     assert kept("Vehicle 3C6UR5CL2KG000002 is a 2020 model.", [b.id])
 
 
-# -- the numbers set apart in a sentence (m5m-key-figures, depth contract 19, K10 and K11) ----
+# -- the numbers set apart in a sentence (depth contract 19, K10 and K11) ----
 
 
 def _shown(sentence: dict[str, Any]) -> list[str]:
@@ -650,7 +650,7 @@ def test_a_summary_kept_before_the_positions_were_held_is_marked_on_reading(
     assert "numbers" not in written.sections["opening"][0]
 
 
-# -- the summary says less (m5m-key-figures Part 2, depth contract 19, K12) -----------------
+# -- the summary says less (depth contract 19, K12) -----------------
 
 
 def test_a_sentence_past_its_part_limit_is_dropped_and_counted(db: Session) -> None:

@@ -1,4 +1,4 @@
-"""Who may do what: the Operations page (`m5g-portfolio`; depth contract section 5). Its
+"""Who may do what: the Operations page (depth contract section 5). Its
 view by named underwriter is a filter on the route, so it is refused with it."""
 
 from app.auth.permissions import Permission as P

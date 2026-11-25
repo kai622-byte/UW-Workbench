@@ -1,9 +1,5 @@
-"""The underwriter agents' records (depth contract section 17).
-
-The contract's code declares them; lane `m5l-agent` reads and writes them. Nothing here
-is a fact: what an agent writes is a reading, checked by code, read by no rule, score or
-summary (A12, A13).
-"""
+"""Underwriter agent records (depth contract section 17). Findings are checked readings.
+No rule, score or summary consumes them (A12, A13)."""
 
 from __future__ import annotations
 

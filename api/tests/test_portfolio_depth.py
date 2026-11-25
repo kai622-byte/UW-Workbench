@@ -1,4 +1,4 @@
-"""The portfolio's depth (`m5g-portfolio`, part 1): targets against the share of the year
+"""The portfolio's depth (part 1): targets against the share of the year
 gone, "Over time", offices, and indications counted on their own; every count opens
 exactly its submissions in the work queue."""
 

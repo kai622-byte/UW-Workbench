@@ -1,4 +1,4 @@
-"""Risk analysis (`m2d-risk`, first half): the loss grid, the claims table and its
+"""Risk analysis: the loss grid, the claims table and its
 actions, findings and what is missing, waiting on the broker, and outside data."""
 
 from __future__ import annotations

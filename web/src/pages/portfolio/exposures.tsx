@@ -1,5 +1,5 @@
 /**
- * Exposures: each line's own measures (`exposure-book.tsx`, `m5g-portfolio`), premium as
+ * Exposures: each line's own measures (`exposure-book.tsx`), premium as
  * reported (`premium.tsx`), and the insured's own figures: a measure the reader picks, by
  * governing state and by industry type, as bars with a table beside them. It always says
  * how many submissions lack the measure; a submission with no state or no industry type

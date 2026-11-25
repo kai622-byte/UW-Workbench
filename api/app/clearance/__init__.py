@@ -1,5 +1,5 @@
 """Clearance: is this insured one the workbench already knows, is this a duplicate or a
-competing broker's submission, and is it a renewal (lane `m2a-clearance`).
+competing broker's submission, and is it a renewal.
 
 Deterministic code, no model. `matching` compares two insureds and says why; `engine`
 runs clearance on one submission (when it enters "extracted", again when the insured's

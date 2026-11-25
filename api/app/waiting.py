@@ -1,9 +1,4 @@
-"""Who a submission waits on, for what and by when (depth contract 4.2, `waiting_on`).
-
-The only writer of `waiting_on`. At most one row per submission is open. m2d-risk's
-"waiting on the broker" (`app.risk.waiting`) and intake's follow-up email call these with
-party `broker`; the fuller `set_waiting_on` action is the risk depth lane's.
-"""
+"""The writer of waiting_on (depth contract 4.2). At most one wait per submission is open."""
 
 from __future__ import annotations
 
@@ -16,7 +11,7 @@ from app import activity
 from app.enums import ActorType, WaitingEndedBy, WaitingParty
 from app.models import Submission, User, WaitingOn
 
-# The activity actions, by whether the party is the broker (m2d-risk's words) or not.
+# The activity actions, by whether the party is the broker or not.
 STARTED = {True: "submission.waiting_on_broker", False: "submission.waiting_on"}
 ENDED = {True: "submission.broker_replied", False: "submission.waiting_ended"}
 

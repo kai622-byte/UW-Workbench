@@ -27,18 +27,18 @@ log = logging.getLogger(__name__)
 
 JOBS: tuple[str, ...] = (
     "app.guide.spotting:read_changed",  # read again for the playbook where documents changed
-    "app.clearance.window:open_windows",  # clear what was too early, from its day (m5a)
-    "app.clearance.window:lapse_clearances",  # lapse clearances past cleared_until (m5a)
-    "app.clearance.letters:make_effective",  # letters past their rescission days (m5a)
-    "app.clearance.sanctions:screen_unscreened",  # names not yet screened (m5a)
+    "app.clearance.window:open_windows",  # clear what was too early, from its day
+    "app.clearance.window:lapse_clearances",  # lapse clearances past cleared_until
+    "app.clearance.letters:make_effective",  # letters past their rescission days
+    "app.clearance.sanctions:screen_unscreened",  # names not yet screened
     "app.tick.brief:write_briefs",  # each person's brief for the day
-    "app.clearance.brief:add_to_briefs",  # clearance's items in today's briefs (m5a)
+    "app.clearance.brief:add_to_briefs",  # clearance's items in today's briefs
     "app.triage.memo:refresh_stale",  # scores whose values changed, under their versions
-    "app.triage.memo:weekly_job",  # the weekly replay and calibration memo (m5c-triage)
-    "app.followups.job:follow_up_job",  # a follow-up per underwriter and contact (m5j-brief)
-    "app.risk.summary:rewrite_stale",  # summaries a changed value made stale, written again (m5d)
-    "app.handoff.no_outcome:no_outcome_job",  # quotes with no outcome, in the brief (m5e)
-    "app.tick.standing:standing_job",  # where the files stand, the last (m5j-brief)
+    "app.triage.memo:weekly_job",  # the weekly replay and calibration memo
+    "app.followups.job:follow_up_job",  # a follow-up per underwriter and contact
+    "app.risk.summary:rewrite_stale",  # summaries a changed value made stale, written again
+    "app.handoff.no_outcome:no_outcome_job",  # quotes with no outcome, in the brief
+    "app.tick.standing:standing_job",  # where the files stand, the last
 )
 
 Job = Callable[[Session, Organisation, date], dict[str, Any]]

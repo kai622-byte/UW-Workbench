@@ -1,5 +1,5 @@
 /**
- * The clearance depth pieces of the Clearance topic (m5a-clearance): how long the clearance
+ * The clearance depth pieces of the Clearance topic: how long the clearance
  * holds (cleared until, lapsed, revoked) with escalating and revoking it; the broker of
  * record letters with recording, rejecting and rescinding one; and sanctions screening with
  * a person's decision on a possible match. Every decision is the API's: a form is shown
@@ -134,7 +134,7 @@ export function ClearanceStatus({
           name="Revoke the clearance"
           button="Revoke the clearance"
           placeholder="Why the clearance no longer holds"
-          act={(reason) => api.revokeClearance(s.id, reason)}
+          act={(reason) => api.revokeClearance(s.id, reason, s.version)}
           onDone={onDone}
         />
       )}
@@ -430,10 +430,10 @@ export function LettersCard({
 
 // -- sanctions screening ---------------------------------------------------------------------
 
-function SanctionsDecision({ submissionId, match, onDone }: { submissionId: string; match: SanctionsMatch; onDone: Done }) {
+function SanctionsDecision({ submissionId, version, match, onDone }: { submissionId: string; version: number; match: SanctionsMatch; onDone: Done }) {
   const [reason, setReason] = useState("");
   const decide = useMutation({
-    mutationFn: (resolution: SanctionsResolution) => api.resolveSanctions(submissionId, match.id, resolution, reason.trim()),
+    mutationFn: (resolution: SanctionsResolution) => api.resolveSanctions(submissionId, match.id, resolution, reason.trim(), version),
     onSuccess: onDone,
   });
   return (
@@ -464,11 +464,13 @@ function SanctionsDecision({ submissionId, match, onDone }: { submissionId: stri
 
 export function SanctionsMatchView({
   submissionId,
+  version,
   match,
   canDecide,
   onDone,
 }: {
   submissionId: string;
+  version: number;
   match: SanctionsMatch;
   canDecide: boolean;
   onDone: Done;
@@ -501,7 +503,7 @@ export function SanctionsMatchView({
           {match.resolved_at ? `, ${formatDateTime(match.resolved_at)}` : ""}: {match.reason}
         </p>
       )}
-      {open && canDecide && <SanctionsDecision submissionId={submissionId} match={match} onDone={onDone} />}
+      {open && canDecide && <SanctionsDecision submissionId={submissionId} version={version} match={match} onDone={onDone} />}
     </div>
   );
 }
@@ -541,6 +543,7 @@ export function SanctionsCard({
               <li key={match.id}>
                 <SanctionsMatchView
                   submissionId={s.id}
+                  version={s.version}
                   match={match}
                   canDecide={can("resolve_sanctions_match")}
                   onDone={onDone}

@@ -1,5 +1,5 @@
 /**
- * Over time (docs/screens.md section 12; `m5g-portfolio`): the quote rate, the bind rate,
+ * Over time (docs/screens.md section 12): the quote rate, the bind rate,
  * the share Attractive and the submissions by month or by quarter of the effective date,
  * with the indications counted on their own beside the quotes. Choosing an underwriter
  * shows that person's series (the roles that read the portfolio may). Every point opens

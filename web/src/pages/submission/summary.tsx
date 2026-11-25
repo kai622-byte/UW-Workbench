@@ -1,5 +1,5 @@
 /**
- * The summary card at the top of the overview (`m2d-risk`, docs/screens.md section 3):
+ * The summary card at the top of the overview (docs/screens.md section 3):
  * text a model wrote, inside the "Written by AI" label with the model and the time.
  * Every sentence shown passed the API's checks (its sources exist and its figures equal
  * theirs) and opens the sources it cites. With no model configured it says so and shows
@@ -54,9 +54,9 @@ function sourceLink(submissionId: string, source: SummarySource): string {
       return `${file}?topic=workplace_safety`;
     case "missing":
       return `${file}?topic=findings`;
-    case "exposure": // m5d-risk
+    case "exposure":
       return `${file}?topic=liability_classes`;
-    case "flag": // m5d-risk: a flag a model spotted for the playbook
+    case "flag": // a flag a model spotted for the playbook
       return `${file}?topic=triage`;
   }
 }
@@ -258,7 +258,7 @@ function SummaryCard({ submission: s, can }: PanelProps) {
               </Notice>
             )}
             {sections.rewritten && (
-              // m5d-risk: written again by the scheduled work after a cited value changed; never silently.
+              // written again by the scheduled work after a cited value changed; never silently.
               <p className="text-xs text-faint">
                 Written again by the scheduled work: a value it cited changed ({formatDateTime(sections.rewritten.after)}).
               </p>

@@ -1,5 +1,5 @@
 /**
- * Property's topics in the submission file (`m2i-property`): Insured values,
+ * Property's topics in the submission file: Insured values,
  * Construction and protection, Premises, Hazard and crime grades, and the overview's
  * Insured values card. Every figure comes from the API; a value not given is "unknown"
  * and counted, never shown as zero.

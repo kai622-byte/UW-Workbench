@@ -122,7 +122,7 @@ def test_seeded_fact_status_follows_the_stage(db: Session) -> None:
         "triaged",
         "in_review",
         "declined",
-        "ready_for_rating",  # m2e-handoff: handed off, and some with outcomes
+        "ready_for_rating",  # handed off, and some with outcomes
         "bound",
         "lost",
         "withdrawn",

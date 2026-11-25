@@ -1,4 +1,4 @@
-"""The clarification chat on an uploaded guide's draft (`m2h-appetite-upload`, second half).
+"""The clarification chat on an uploaded guide's draft.
 
 After drafting, the model asks one question per passage it could not draft with
 confidence (`ask`). The CUO answers, asks back, or asks for a rule in their own words

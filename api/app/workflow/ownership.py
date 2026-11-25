@@ -1,4 +1,4 @@
-"""Whose submission it is (the owner, 21 November 2026; contract section 3).
+"""Whose submission it is (contract section 3).
 
 - **Assign to me** is open only to the underwriter who brought the submission in: the
   person who uploaded the email that started it, who forwarded it to the central
@@ -8,7 +8,7 @@
 - **Deciding** (moving on, declining, withdrawing, dropping a line, the endorsements and
   the hand-off) is open only to the underwriter it is assigned to, or to a person who
   can assign it.
-- **After the hand-off** (the owner, 22 November 2026): recording an outcome and drafting
+- **After the hand-off**: recording an outcome and drafting
   the indication follow the same rule for a person whose role decides hand-offs. A role
   that records outcomes without deciding hand-offs (one that supports the underwriters)
   records them on any file, as before.

@@ -85,7 +85,7 @@ RUN_LIMIT = timedelta(minutes=5)
 # A run's own work ends it at five minutes, but a platform call begun before then may
 # take up to three more (a minute, tried three times) and its close a little longer: the
 # reaper waits five minutes past the limit, so it never fails a run that is ending on its
-# own (the owner, 24 November 2026; amendment point 12).
+# own (amendment point 12).
 REAP_AFTER = RUN_LIMIT + timedelta(minutes=5)
 # A run's record is written once; storage that does not answer is asked again.
 STORE_ATTEMPTS = 3
@@ -695,7 +695,7 @@ def _end(db: Session, run: AgentRun, ending: Ending, state: _Run | None) -> None
     findings.retire_earlier(db, run)
     if run.status == AgentRunStatus.FINISHED:
         # The earlier runs' web findings stop being read: a flag that rested on one stops
-        # counting and the score follows, by code alone (the owner, 24 November 2026).
+        # counting and the score follows, by code alone.
         from app.guide import spotting  # the playbook's lane
 
         spotting.drop_unshown(db, db.get_one(Submission, run.submission_id))

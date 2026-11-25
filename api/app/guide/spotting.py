@@ -109,7 +109,7 @@ def findings(db: Session, submission: Submission) -> list[OutsideFinding]:
     """The submission's outside findings a person has not hidden. Of the hazard grades'
     findings (flood zone, elevation, seismic values; depth contract 16), only the last
     answer that returned is read: an earlier fetch's are for addresses or premises that
-    may since have changed, and would be read twice (the owner, 23 November 2026)."""
+    may since have changed, and would be read twice."""
     from app.property.grades import latest  # the property lane's; imported late
 
     grades = latest(db, submission)
@@ -142,7 +142,7 @@ def findings(db: Session, submission: Submission) -> list[OutsideFinding]:
                 OutsideFinding.organisation_id == submission.organisation_id,
                 OutsideDataResult.submission_id == submission.id,
                 OutsideFinding.hidden.is_(False),
-                OutsideDataResult.source != OutsideSource.SANCTIONS,  # m5a: for clearance only
+                OutsideDataResult.source != OutsideSource.SANCTIONS,  # for clearance only
                 hazards,
                 webs,
             )
@@ -601,7 +601,7 @@ def _retire(
 
 
 def drop_unshown(db: Session, submission: Submission, user: User | None = None) -> int:
-    """With no reading and no model (the owner, 24 November 2026): a current flag that
+    """With no reading and no model: a current flag that
     rests on an outside finding the reading no longer reads (hidden by a person, a web
     finding of a run no longer current, words that did not check) stops counting, and the
     submission is scored again. Code alone; nothing is read again. Returns how many."""
@@ -626,7 +626,7 @@ def drop_unshown(db: Session, submission: Submission, user: User | None = None) 
 
 
 def rescore(db: Session, submission: Submission, user: User | None = None) -> None:
-    """Score the submission again, so the flags count (`m5c-triage` counts them): one
+    """Score the submission again, so the flags count: one
     call, under the versions it was scored under."""
     from app.triage import run
 

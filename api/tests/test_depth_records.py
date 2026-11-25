@@ -815,7 +815,7 @@ def test_trucks_and_trailers_of_the_same_size_stay_two_groups(db: Session) -> No
 
 def test_next_years_model_reads_as_next_year() -> None:
     number = _make_vin("0ZXCUTAF", "V")  # V: 1997 or 2027
-    # The writer passes the year after the effective year (the owner, 20 November 2026).
+    # The writer passes the year after the effective year.
     assert vin.model_year(number, 2026 + 1) == 2027
     assert vin.model_year(number, 2025 + 1) == 1997
 

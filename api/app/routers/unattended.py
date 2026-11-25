@@ -1,9 +1,5 @@
-"""Time and the brief (depth contract, Part 1): the settable date on a review link, each
-person's brief, a person opening a file, and a file's events.
-
-The brief is a person's own: there is no route to read another's. The events are for
-tests and the owner until the portfolio's depth lane builds the operations views.
-"""
+"""The review clock, personal briefs, file openings and submission events.
+Each person can read only their own brief."""
 
 from __future__ import annotations
 

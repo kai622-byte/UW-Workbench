@@ -1,10 +1,5 @@
-"""Who the file waits on, for what and by when (depth contract 4.2, `waiting_on`; work order
-`m5d-risk`): `set_waiting_on` with a party, the thing and a date, or clearing it. It takes
-the place of m2d-risk's two marks, "waiting on the broker" and "replied"; "Waiting on
-broker" stays the queue's tab for party `broker`. A follow-up email from the broker still
-ends a wait on the broker by itself (`app.intake.pipeline`). The workbench sends nothing:
-the person asks in their own mail.
-"""
+"""Who the file waits on, for what and by when (depth contract 4.2).
+A broker's reply ends a wait on that broker through app.intake.pipeline."""
 
 from __future__ import annotations
 

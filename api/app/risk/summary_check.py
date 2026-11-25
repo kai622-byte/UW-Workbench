@@ -336,7 +336,7 @@ _MONEY = re.compile(r"([-\u2212]?)\$(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?")
 
 def in_millions_text(text: str, cited: Iterable[tuple[str, str]]) -> str:
     """`text` with each amount of a million or more that the check reads as a figure
-    written in millions ("$1,250,000" as "$1.25M"; the owner, 23 November 2026), as the
+    written in millions ("$1,250,000" as "$1.25M"), as the
     screens write money. Only an exact shortening, so the sentence says the same figure
     as its source; one that would round, or with a scale word already, is left as it is.
     The check reads "$1.25M" as the same value, so the sentence stays a kept one."""

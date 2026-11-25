@@ -1,6 +1,5 @@
 """Who may do what: clearance, its flags and the renewal mark; broker of record letters,
-escalating and revoking a clearance, sanctions matches and the clearance settings
-(m5a-clearance)."""
+escalating and revoking a clearance, sanctions matches and the clearance settings."""
 
 from datetime import date, timedelta
 
@@ -105,7 +104,7 @@ def PREPARE(db: Session) -> None:
     db.flush()
     engine.run(db, submission)
     assert not engine.qualifies(submission)
-    # And one clearance escalated, so `revoke_clearance` is offered (m5a-clearance).
+    # And one clearance escalated, so `revoke_clearance` is offered.
     held = db.scalars(
         select(Submission)
         .where(

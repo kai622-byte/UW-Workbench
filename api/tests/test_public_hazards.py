@@ -1,4 +1,4 @@
-"""Hazard grades from public sources (depth contract section 16, lane `m5k-hazards`).
+"""Hazard grades from public sources (depth contract section 16).
 
 Every test replays answers recorded from public landmarks (`fixtures/public_hazards/`,
 the White House and the Colorado State Capitol, 23 November 2026); a test fails if
@@ -932,7 +932,7 @@ def test_premises_changed_while_they_were_asked_store_a_failed_try(
     assert not topic.working and topic.last_failed is not None
 
 
-# -- the findings in the playbook reading, and hiding one (the owner, 23 November 2026) -----
+# -- the findings in the playbook reading, and hiding one -----
 
 
 def test_the_playbook_reading_takes_only_the_last_answers_hazard_findings(
@@ -982,7 +982,7 @@ def test_a_hazard_finding_hidden_with_a_reason_is_shown_hidden_and_left_out_of_t
     assert flood.id not in {f.id for f in spotting.findings(landmarks.db, landmarks.submission)}
 
 
-# -- on a boundary, the more severe is read (the owner, 23 November 2026) ----------------------
+# -- on a boundary, the more severe is read ----------------------
 
 
 class Boundary(Replay):

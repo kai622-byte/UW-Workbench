@@ -1,4 +1,4 @@
-"""Routes on the flags a model spotted for the playbook (`m5h-playbook`): read them,
+"""Routes on the flags a model spotted for the playbook: read them,
 confirm one, dismiss one with a reason, and ask for the submission to be read again
 under the current playbook.
 

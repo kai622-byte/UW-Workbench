@@ -1,5 +1,5 @@
 """Who may do what: risk analysis, its loss history, findings, waiting on the broker,
-outside data and the summary (`m2d-risk`)."""
+outside data and the summary."""
 
 from app.auth.permissions import Permission as P
 from app.enums import RoleKey as R
@@ -32,7 +32,7 @@ ROWS = [
         ("add_claim", True),
     ),
     ("GET", f"{SUBMISSION}/findings", READ, EVERYONE),
-    # m5d-risk: who the file waits on, the prepared ask and drafts to copy
+    # who the file waits on, the prepared ask and drafts to copy
     ("GET", f"{SUBMISSION}/waiting-on", READ, EVERYONE),
     ("POST", f"{SUBMISSION}/waiting-on", P.SUBMISSION_NOTE, NOTERS, ("set_waiting_on", True)),
     ("POST", f"{SUBMISSION}/waiting-on/clear", P.SUBMISSION_NOTE, NOTERS, ("set_waiting_on", True)),
@@ -76,7 +76,7 @@ ROWS = [
         REVIEWERS,
         ("write_summary", True),
     ),
-    # m5d-risk: exposure, named insureds, class tables and the factor table
+    # exposure, named insureds, class tables and the factor table
     ("GET", f"{SUBMISSION}/exposure", READ, EVERYONE),
     ("GET", f"{SUBMISSION}/losses/developed", READ, EVERYONE),
     ("GET", f"{SUBMISSION}/named-insureds", READ, EVERYONE),

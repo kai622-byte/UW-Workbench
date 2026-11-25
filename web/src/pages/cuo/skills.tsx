@@ -1,6 +1,6 @@
 /**
  * The skill files and the agent's settings, a panel of the configuration owner's view
- * (lane `m5l-agent`; depth contract section 17, A7 to A9, A11, A14). The two underwriter
+ * (depth contract section 17, A7 to A9, A11, A14). The two underwriter
  * agents' skills of the chosen version, each file shown as plain text; the lines that hold
  * a figure with a unit, worded by the API; uploading a zip as a draft; submitting it, and
  * for the approver, approving or returning it. Under it, the cap on a run and the web

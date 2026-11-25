@@ -1,5 +1,5 @@
 /**
- * Risk analysis's calls (`m2d-risk`): the loss runs and their claims, findings and what
+ * Risk analysis's calls: the loss runs and their claims, findings and what
  * is missing, waiting on the broker, workplace safety and the summary. Shapes only these
  * routes return live here; the shared ones (`LossGrid`, `MissingItem`,
  * `OutsideDataResult`, `OutsideFinding`, `Summary`) are in `./contract.ts`.
@@ -188,7 +188,7 @@ export interface SummarySections {
   dropped_reasons: string[];
   /** Kept within each part's limit (K12); false for a summary kept before the limits. */
   limited: boolean;
-  /** Set when the scheduled work wrote it again after a cited value changed (m5d-risk). */
+  /** Set when the scheduled work wrote it again after a cited value changed. */
   rewritten?: { after: string; by: string };
 }
 
@@ -200,7 +200,7 @@ export interface SummaryView {
   earlier: number;
 }
 
-// -- the Exposure and Named insureds topics, class tables, factors (m5d-risk) ----------------
+// -- the Exposure and Named insureds topics, class tables, factors ----------------
 
 /** A sum that may be "at least": `value` only when every row has its amount. */
 export interface AmountSum {

@@ -328,7 +328,7 @@ export interface QueueQuery {
   underwriter_id?: string;
   unassigned?: boolean;
   q?: string;
-  /** The portfolio's filters (`m2g-portfolio`), so a count there opens what it counted. */
+  /** The portfolio's filters, so a count there opens what it counted. */
   effective_from?: string;
   effective_to?: string;
   producer_id?: string;

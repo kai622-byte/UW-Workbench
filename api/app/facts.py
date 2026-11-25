@@ -5,8 +5,7 @@ give, a line's governing state, an added field's value. `add_record` adds a reco
 hand: a claim, a vehicle group, a policy period a loss run covers, and every row of
 depth contract DP12 (`app.rows`, which also removes and restores them). Both write the typed
 value and its fact together, the fact naming the person; a value that already exists
-is corrected on the review screen instead (`app.intake.review`). Functions only: the
-lanes give them routes (`m2c-triage`, `m2d-risk`).
+is corrected on the review screen instead (`app.intake.review`).
 """
 
 from __future__ import annotations

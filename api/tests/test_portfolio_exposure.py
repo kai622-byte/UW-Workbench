@@ -1,4 +1,4 @@
-"""The portfolio's exposure and premium views (`m5g-portfolio`, part 2): no unlike measures
+"""The portfolio's exposure and premium views (part 2): no unlike measures
 added, "unknown" on every cut, size bands suggested and kept, premium as reported without
 indicated figures; every count opens exactly its submissions."""
 

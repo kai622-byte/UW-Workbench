@@ -1,4 +1,4 @@
-"""The portfolio's routes (`m2g-portfolio`, `m5g-portfolio`): its views behind one filter
+"""The portfolio's routes: its views behind one filter
 bar, and the CUO's targets. Reading needs `portfolio:read`; setting a target needs `config:edit`."""
 
 from __future__ import annotations

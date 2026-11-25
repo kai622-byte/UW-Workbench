@@ -1,4 +1,4 @@
-"""The portfolio (`m2g-portfolio`): the flow, the mix, exposures, team and producer rates,
+"""The portfolio: the flow, the mix, exposures, team and producer rates,
 targets, premiums, and every count opening exactly its submissions in the work queue."""
 
 from __future__ import annotations

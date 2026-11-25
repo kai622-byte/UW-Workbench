@@ -59,7 +59,7 @@ export function RuleForm({
 }: {
   version: VersionDetail;
   rule: Omit<RuleRow, "fired_on"> | null;
-  /** The guide passage a new rule stands for (the walk-through, `m2h-appetite-upload`). */
+  /** The guide passage a new rule stands for (the walk-through). */
   passageId?: string | null;
   onDone: () => void;
 }) {

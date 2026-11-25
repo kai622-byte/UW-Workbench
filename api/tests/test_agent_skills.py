@@ -1,5 +1,5 @@
-"""The skill files as a kind of version (depth contract section 17, A7 to A9; lane
-`m5l-agent`, first pull request): loading a tree or a zip, every refusal naming its file,
+"""The skill files as a kind of version (depth contract section 17, A7 to A9): loading a
+tree or a zip, every refusal naming its file,
 the figure lines, approval by two people, the two functions the agent's tools call, the
 routes, and the seed."""
 

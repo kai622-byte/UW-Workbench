@@ -1,4 +1,4 @@
-"""The prepared ask and drafts to copy (`m5d-risk`): what is missing is asked, ticked off
+"""The prepared ask and drafts to copy: what is missing is asked, ticked off
 as it arrives, and drafted for a person to copy. Nothing is ever sent."""
 
 from __future__ import annotations

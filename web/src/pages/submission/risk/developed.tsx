@@ -1,5 +1,5 @@
 /**
- * The Loss runs topic's second view, "Developed and trended" (`m5d-risk`; exposure research
+ * The Loss runs topic's second view, "Developed and trended" (exposure research
  * 6.7, docs/screens.md section 12): each year's incurred losses with the development factor
  * for its age and the loss trend to the effective date, from the pricing actuary's current
  * factor load, which it names; set against the year's exposure where the periods agree

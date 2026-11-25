@@ -201,7 +201,7 @@ class Submission(Base, IdMixin, TenantMixin, TimestampMixin):
 
     @property
     def waiting_on_broker_since(self) -> datetime | None:
-        """When the file started waiting on the broker, if it does (m2d-risk's words)."""
+        """When the file started waiting on the broker, if it does."""
         waiting = self.waiting
         return waiting.since if waiting and waiting.party == WaitingParty.BROKER else None
 

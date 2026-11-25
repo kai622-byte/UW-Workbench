@@ -122,7 +122,7 @@ export function useTheme(): ThemeState {
 }
 
 /*
- * Retired settings (the owner, 20 and 21 November 2026): the palettes and the
+ * Retired settings: the palettes and the
  * color-vision-safe signal mode are gone; forget what this browser kept of them, once.
  */
 try {

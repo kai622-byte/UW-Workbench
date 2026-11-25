@@ -1,10 +1,10 @@
 /**
- * The hand-off in the submission file (`m2e-handoff`, docs/screens.md section 3): the
+ * The hand-off in the submission file (docs/screens.md section 3): the
  * Endorsements and hand-off topic (each requested line's endorsements, each with the
  * rule that recommended it or the person who added it; adding and removing with a
  * reason; running the recommendations again; the hand-off ready for rating) and the
  * Outcomes topic (indicated, quoted, bound, lost or withdrawn, with the premium as
- * reported, a premium for each line and what was known at the quote; `m5e-handoff`).
+ * reported, a premium for each line and what was known at the quote).
  * Every rule is worded by the API from the rule itself; every action is the API's to
  * allow. The premium is shown exactly as it was entered and never worked on.
  */

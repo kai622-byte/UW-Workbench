@@ -1,4 +1,4 @@
-"""Where the files stand (lane `m5j-brief`; depth contract 15, F2 to F6 and F9): the
+"""Where the files stand (depth contract 15, F2 to F6 and F9): the
 standing picture written with each brief, its three groups, nothing having moved, a wait
 past its date, an effective date coming close, the team's files, and the brief saying
 each new thing once."""

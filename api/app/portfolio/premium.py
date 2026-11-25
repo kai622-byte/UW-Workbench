@@ -1,6 +1,6 @@
 """Premium as reported (exposure research 6.10, last row; decision E15): the premium of each
 line of a bound or a quoted outcome, exactly as a person, an import or the system of record
-reported it (`outcome_line_premium`, `m5e-handoff`), by line, state and industry type.
+reported it (`outcome_line_premium`), by line, state and industry type.
 
 - **As reported, never worked out.** Each figure is a reported premium, or the reported
   premiums of one cut added together; nothing is estimated, split or adjusted, and a line

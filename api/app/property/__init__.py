@@ -1,4 +1,4 @@
-"""Property on a submission (`m2i-property`): insured values with their parts, how the
+"""Property on a submission: insured values with their parts, how the
 buildings spread across construction, age, occupancy and protection, the premises
 schedule, and the hazard and crime grades.
 

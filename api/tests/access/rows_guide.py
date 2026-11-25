@@ -1,4 +1,4 @@
-"""Who may do what: the appetite guide, uploaded and walked through (`m2h-appetite-upload`)."""
+"""Who may do what: the appetite guide, uploaded and walked through."""
 
 from app.auth.permissions import Permission as P
 from app.enums import RoleKey as R

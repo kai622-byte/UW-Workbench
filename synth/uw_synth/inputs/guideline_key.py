@@ -40,7 +40,7 @@ from typing import Literal
 
 Condition = tuple[str, str, str | int]
 
-# The line of referral, lowest first, by role key (the owner, 21 November 2026). An amount
+# The line of referral, lowest first, by role key. An amount
 # above the handler's letter goes up it a step at a time and stops at the first person whose
 # letter covers it; one signature is enough. Everyone on it holds a letter. The last step's
 # holds no limit, so the line always ends there. Only the last two roles change a letter,

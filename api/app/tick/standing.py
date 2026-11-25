@@ -36,7 +36,7 @@ from app.enums import EventActor, EventKind, RoleKey, Stage, WaitingParty
 from app.followups import contact as contacts
 from app.followups import numbers, records, steps, switch
 from app.followups.job import STAGES, blocked_until, ordinal
-from app.key_figures import days_to_effective  # m5m-key-figures (K3a)
+from app.key_figures import days_to_effective  # K3a
 from app.models import (
     Brief,
     Event,

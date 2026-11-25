@@ -5,7 +5,7 @@ import { expect, test } from "@playwright/test";
 import { plantedClaimFile, signIn, topic } from "./helpers";
 
 /*
- * The playbook (`m5h-playbook`), on the test twin, which never has a model key. The seed
+ * The playbook, on the test twin, which never has a model key. The seed
  * approved the expected playbook. The configuration owner uploads the playbook again, is
  * told it could not be drafted, and walks through it by hand: a rule that may only flag
  * or comment, written from a passage. The draft is then discarded, so a second run starts

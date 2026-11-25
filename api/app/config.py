@@ -49,7 +49,7 @@ class Settings(BaseSettings):
     # connection while the platform is awaited, but each tool call takes one.
     agent_threads: Annotated[int, Field(ge=1)] = 4
 
-    # "dev" enables the development login. M8 adds "oidc" (Microsoft Entra ID).
+    # "dev" enables the development login.
     auth_mode: Literal["dev"] = "dev"
     session_secret: str = "dev-only-secret-change-me-in-any-shared-environment"
     session_ttl_minutes: int = 12 * 60

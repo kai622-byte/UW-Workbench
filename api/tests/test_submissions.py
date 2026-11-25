@@ -16,7 +16,7 @@ SignIn = Callable[[str], dict[str, str]]
 
 # The open book: the 56 seeded submissions (50, the two wholesale cases generator 0.6.0
 # plants after them and the four clearance cases of 0.6.1) and the 5 the seed delivered
-# (`m2f-ingestion`, one in each line, numbered after them).
+# (one in each line, numbered after them).
 OPEN_BOOK = 61
 
 
@@ -46,8 +46,8 @@ def test_queue_lists_the_open_book(client: TestClient, sign_in: SignIn) -> None:
         "waiting_on_broker_since", "waiting_reason", "is_renewal", "simulated", "sic_code",
         "office", "industry_type", "industry_missing", "score", "score_state", "tier", "reasons",
     }  # fmt: skip
-    # Triage's seed step scored every cleared submission (`m2c-triage`); one not yet
-    # cleared has no score. The seed approves the expected appetite rules (`m2b-rules`),
+    # Triage's seed step scored every cleared submission; one not yet
+    # cleared has no score. The seed approves the expected appetite rules,
     # so each row has an industry type or says why it has none.
     rows = page["items"]
     for r in rows:

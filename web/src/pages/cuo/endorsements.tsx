@@ -1,8 +1,8 @@
 /**
- * The endorsement rules panel of the CUO view (`m2e-handoff`, docs/screens.md section 8):
+ * The endorsement rules panel of the CUO view (docs/screens.md section 8):
  * a version of the endorsement rules as a grid of industry type by line, each cell the
  * endorsements recommended there, by number (their titles are loaded at work). The CUO
- * loads a rules file, confirms its rules and submits it through `m2b-rules`' calls with
+ * loads a rules file, confirms its rules and submits it through the configuration API with
  * the kind `endorsement_rules`; the head of the profit centre approves it on the
  * Approvals page. A draft recommends nothing: only the approved version runs.
  */

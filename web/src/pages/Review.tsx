@@ -490,7 +490,7 @@ function DocumentBar(props: {
 
 /**
  * A value's state beside it. What a reader read stands as the default with the small AI
- * mark (the owner, 21 November 2026), not a chip to confirm; only an exception takes a
+ * mark, not a chip to confirm; only an exception takes a
  * chip: a source not found, no source, a check. A person's word takes a small check.
  */
 function StatusBadge({ fact }: { fact: Fact }) {

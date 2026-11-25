@@ -40,6 +40,19 @@ describe("the version guard", () => {
     ]);
   });
 
+  it("uses the queue row's explicit version and never borrows one from another file", async () => {
+    const close = openFile.open("s1");
+    openFile.saw("s1", 4);
+    try {
+      await post("/submissions/s1/assign", {}, 3);
+      await post("/submissions/s2/assign", {}, 8);
+      await post("/submissions/s2/notes", {});
+      expect(sent.map((s) => s.version)).toEqual(["3", "8", null]);
+    } finally {
+      close();
+    }
+  });
+
   it("takes the new version from an answer that is the open file", async () => {
     const close = openFile.open("s1");
     openFile.saw("s1", 4);
@@ -50,7 +63,7 @@ describe("the version guard", () => {
     close();
   });
 
-  it("sends no version after a change whose answer did not carry it, and asks for the file again", async () => {
+  it("keeps sending the displayed version until the refreshed file arrives", async () => {
     const close = openFile.open("s1");
     openFile.saw("s1", 4);
     const touched = vi.fn();
@@ -58,7 +71,7 @@ describe("the version guard", () => {
     await post("/facts/f1/confirm", {});
     expect(touched).toHaveBeenCalledWith("s1");
     await post("/facts/f2/confirm", {});
-    expect(sent.map((s) => s.version)).toEqual(["4", null]);
+    expect(sent.map((s) => s.version)).toEqual(["4", "4"]);
     stop();
     close();
   });
@@ -74,6 +87,7 @@ describe("the version guard", () => {
           detail: "This file has changed since you opened it. It has been reloaded: check it and try again.",
           code: FILE_CHANGED,
           version: 7,
+          submission_id: "s1",
         }),
         { status: 409 },
       );
@@ -82,8 +96,8 @@ describe("the version guard", () => {
     expect((error as ApiError).status).toBe(409);
     expect((error as ApiError).code).toBe(FILE_CHANGED);
     expect(changed).toHaveBeenCalledWith("s1");
-    // The next try sends the version the API gave.
-    expect(openFile.current).toEqual({ id: "s1", version: 7 });
+    // The screen still displays version 4 until it reloads.
+    expect(openFile.current).toEqual({ id: "s1", version: 4 });
     stop();
     close();
   });

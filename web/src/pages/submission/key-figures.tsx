@@ -1,5 +1,5 @@
 /**
- * The Key figures card on the overview (`m5m-key-figures`; depth contract 19, K5 to K9;
+ * The Key figures card on the overview (depth contract 19, K5 to K9;
  * docs/screens.md section 12): the figures that matter to triage and to the decision,
  * read before the summary's sentences. First the submission's own three, then one row
  * group for each line asked for: what was asked for, the exposure and the losses over

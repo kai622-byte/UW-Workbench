@@ -1,5 +1,4 @@
-"""Paced follow-ups to a broker's contact (depth contract 15, F7, F8 and F10; lane
-`m5j-brief`).
+"""Paced follow-ups to a broker's contact (depth contract 15, F7, F8 and F10).
 
 - `contact`: the contact of a submission, its producer, else its office, else its broker;
 - `steps`: which ask items are due and at which step, counted from the copies;

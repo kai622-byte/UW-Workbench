@@ -48,9 +48,9 @@ export function useFileChanged(): boolean {
   });
   useEffect(() => {
     const stopChanged = openFile.onChanged(() => refused());
-    const stopTouched = openFile.onTouched((id) => {
-      void queryClient.invalidateQueries({ queryKey: ["submission", id] });
-    });
+    const stopTouched = openFile.onTouched((id) =>
+      queryClient.invalidateQueries({ queryKey: ["submission", id] }),
+    );
     return () => {
       stopChanged();
       stopTouched();

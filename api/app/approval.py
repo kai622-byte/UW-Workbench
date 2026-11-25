@@ -6,8 +6,8 @@ makes it the current version and supersedes the one before; returning it, with a
 comment, makes it a draft again. One `approval` row per round; the person who submitted
 can never decide it (the database refuses that too). A model never submits or approves.
 
-This module is the one owner of approval: the score settings (`m2c-triage`) and the
-endorsement rules (`m2e-handoff`) call the same three functions.
+This module is the one owner of approval: the score settings and the
+endorsement rules call the same three functions.
 """
 
 from __future__ import annotations
@@ -76,7 +76,7 @@ def _skill_files_blockers(db: Session, version: ConfigVersion) -> list[str]:
 
 # What must hold before a version of each kind can be submitted.
 READY: dict[ConfigKind, Callable[[Session, ConfigVersion], list[str]]] = {
-    # An uploaded guide's draft also waits while the assistant is at work on it (m2h).
+    # An uploaded guide's draft also waits while the assistant is at work on it.
     ConfigKind.APPETITE_RULES: lambda db, v: versions.blockers(db, v) + guide_chat.blockers(db, v),
     ConfigKind.ENDORSEMENT_RULES: versions.blockers,
     ConfigKind.SCORE_SETTINGS: _score_settings_blockers,

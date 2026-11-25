@@ -1,6 +1,6 @@
 /**
  * Rows added, removed and restored by hand (depth contract DP12): one set of calls for
- * every kind of row. The lanes draw the rows (`m5d-risk`, `m5i-property`) and read them
+ * every kind of row. The lanes draw the rows and read them
  * back through their own topics; a call answers only the row's id and removal mark.
  */
 

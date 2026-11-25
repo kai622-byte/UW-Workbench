@@ -65,7 +65,8 @@ interface OpenFileState {
 let opened: OpenFileState | null = null;
 let openings = 0;
 const changedListeners = new Set<(submissionId: string) => void>();
-const touchedListeners = new Set<(submissionId: string) => void>();
+type RefreshFile = (submissionId: string) => Promise<void> | void;
+const touchedListeners = new Set<RefreshFile>();
 
 export const openFile = {
   /**
@@ -98,7 +99,7 @@ export const openFile = {
    * Called after a change went through whose answer did not carry the file's new
    * version: the file should be fetched again so the next change sends the right one.
    */
-  onTouched(listener: (submissionId: string) => void): () => void {
+  onTouched(listener: RefreshFile): () => void {
     touchedListeners.add(listener);
     return () => touchedListeners.delete(listener);
   },
@@ -125,16 +126,19 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   if (typeof init.body === "string")
     headers.set("Content-Type", "application/json");
   const changing = CHANGING.has((init.method ?? "GET").toUpperCase());
-  const file = opened;
-  if (changing && file?.version != null) headers.set(VERSION_HEADER, String(file.version));
+  const file = opened && (
+    path.startsWith(`/submissions/${opened.id}/`) || path.startsWith("/facts/") || path.startsWith("/documents/")
+  ) ? opened : null;
+  if (changing && !headers.has(VERSION_HEADER) && file?.version != null) {
+    headers.set(VERSION_HEADER, String(file.version));
+  }
   const response = await send(path, { ...init, headers });
   // 204 No Content (a deletion) has no body to read.
   const body = response.status === 204 ? undefined : ((await response.json()) as T);
   const noted = noteVersion(body);
   if (changing && file && opened?.id === file.id && !noted) {
-    // The change may have moved the file's version: send none until it is fetched again.
-    opened.version = null;
-    for (const listener of touchedListeners) listener(file.id);
+    // Further edits use the last displayed version until the refreshed file arrives.
+    await Promise.all(Array.from(touchedListeners, (refresh) => refresh(file.id)));
   }
   return body as T;
 }
@@ -145,12 +149,12 @@ async function send(path: string, init: RequestInit): Promise<Response> {
   if (!response.ok) {
     let message = response.statusText;
     let code: string | null = null;
-    let version: unknown = null;
+    let submissionId: unknown;
     try {
-      const body = (await response.json()) as { detail?: unknown; code?: unknown; version?: unknown };
+      const body = (await response.json()) as { detail?: unknown; code?: unknown; submission_id?: unknown };
       if (typeof body.detail === "string") message = body.detail;
       if (typeof body.code === "string") code = body.code;
-      version = body.version;
+      submissionId = body.submission_id;
     } catch {
       // not JSON; keep the status text
     }
@@ -158,10 +162,8 @@ async function send(path: string, init: RequestInit): Promise<Response> {
       session.clear();
       onUnauthorised?.();
     }
-    if (response.status === 409 && code === FILE_CHANGED && opened) {
-      const id = opened.id;
-      if (typeof version === "number") openFile.saw(id, version);
-      for (const listener of changedListeners) listener(id);
+    if (response.status === 409 && code === FILE_CHANGED && typeof submissionId === "string") {
+      for (const listener of changedListeners) listener(submissionId);
     }
     throw new ApiError(response.status, message, code);
   }
@@ -185,9 +187,10 @@ export async function download(path: string): Promise<ArrayBuffer> {
   return (await send(path, { headers })).arrayBuffer();
 }
 
-export function post<T>(path: string, body?: unknown): Promise<T> {
+export function post<T>(path: string, body?: unknown, version?: number): Promise<T> {
   return request<T>(path, {
     method: "POST",
+    headers: version === undefined ? undefined : { [VERSION_HEADER]: String(version) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 }

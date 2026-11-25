@@ -92,7 +92,7 @@ const submission: SubmissionDetail = {
 /** What the API answers for the file; a test may change it. */
 let shown: SubmissionDetail;
 
-// The Key figures card's answer (m5m-key-figures): the API's, drawn as it comes.
+// The Key figures card's answer: the API's, drawn as it comes.
 const amount = (value: string | null, known = value, unknown = 0) => ({ value, known, unknown, rows: 1 });
 const keyFigures = {
   as_of: "2026-11-23",
@@ -196,7 +196,7 @@ describe("the submission file", () => {
     renderFile();
     await screen.findByRole("heading", { name: "Larchmere Kitchen LLC" });
     const topics = screen.getByRole("navigation", { name: "Topics" });
-    // Premises stays open on general liability, to add the first one (m5i-property, depth
+    // Premises stays open on general liability, to add the first one (depth
     // contract 4.4); Insured values needs a property line.
     expect(screen.getByRole("button", { name: "Insured values" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Loss runs" })).toBeDisabled();

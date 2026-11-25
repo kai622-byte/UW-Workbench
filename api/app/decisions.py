@@ -32,7 +32,7 @@ FACT_LISTENERS: tuple[str, ...] = (
     "app.clearance.engine:on_facts",  # the insured's name, tax ID or address changed
     "app.triage.run:on_facts",  # a value triage read was entered, corrected or confirmed
     "app.risk.summary:on_facts",  # a value the summary cites changed: it is marked stale
-    "app.risk.ask:on_facts",  # a changed value may bring what an ask item asked for (m5d)
+    "app.risk.ask:on_facts",  # a changed value may bring what an ask item asked for
     "app.guide.spotting:on_facts",  # a document was read in review: read for the playbook
     "app.property.grades:on_facts",  # a premises' address changed: its grades are fetched again
     "app.agent.findings:on_facts",  # a fact an agent's finding cites changed: out of date
@@ -52,13 +52,13 @@ KEPT_ATTENTION = {
     "decision_may_not_hold",
     "listener_failed",
     "delivery_conflict",
-    "not_qualifying",  # m2a-clearance: what a submission lacks to be cleared
-    "sanctions_match",  # m5a-clearance: a possible or confirmed sanctions match
-    "triage_waiting",  # m2c-triage: no approved appetite rules or score settings yet
-    "endorsements_waiting",  # m2e-handoff: no approved endorsement rules yet
-    "endorsement_unplaced",  # m2e-handoff: a recommendation that names no line
-    "delivery_unreadable",  # m2f-ingestion: something a delivery sent that was not stored
-    # m5-contract: a broker's office or retailer that matched no single known one.
+    "not_qualifying",  # what a submission lacks to be cleared
+    "sanctions_match",  # a possible or confirmed sanctions match
+    "triage_waiting",  # no approved appetite rules or score settings yet
+    "endorsements_waiting",  # no approved endorsement rules yet
+    "endorsement_unplaced",  # a recommendation that names no line
+    "delivery_unreadable",  # something a delivery sent that was not stored
+    # a broker's office or retailer that matched no single known one.
     "office_not_matched",
     "retailer_not_matched",
 }

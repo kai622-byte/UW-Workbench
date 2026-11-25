@@ -1,4 +1,4 @@
-"""The rules table, a rule by hand, and fields the CUO adds (`m2b-rules`)."""
+"""The rules table, a rule by hand, and fields the CUO adds."""
 
 from __future__ import annotations
 

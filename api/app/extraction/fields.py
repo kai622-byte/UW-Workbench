@@ -363,7 +363,7 @@ BUILDINGS = Group(
     key=("location_number", "building_number"),
 )
 # Loss amounts may be negative where a recovery nets into paid; a negative is flagged
-# for data quality, never refused (the owner, 22 November 2026).
+# for data quality, never refused.
 _NETTED: dict[str, Any] = {"minimum": None, "flag_negative": True}
 
 LOSS_RUN = Group(

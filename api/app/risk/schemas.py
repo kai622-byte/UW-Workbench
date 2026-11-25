@@ -185,7 +185,7 @@ class DraftIn(BaseModel):
     template: DraftTemplate
     reason: str | None = Field(default=None, max_length=2000)
     worded_by_model: bool = False
-    # The figure typed from the rating system, for an indication (m5e-handoff).
+    # The figure typed from the rating system, for an indication.
     figure: Decimal | None = None
 
 
@@ -244,7 +244,7 @@ class SummaryViewOut(BaseModel):
     earlier: int = 0
 
 
-# -- the Exposure topic (m5d-risk; exposure research 6.4 and 6.8) ---------------------------
+# -- the Exposure topic (exposure research 6.4 and 6.8) ---------------------------
 
 
 class AmountOut(BaseModel):

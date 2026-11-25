@@ -1,7 +1,6 @@
 """The underwriter agents' contract code (depth contract section 17): the records and
 their constraints, the permission, approval of the skill files, the refusal of `web` as a
-source a person asks, feedback on an agent's finding, and a simulated submission (A20).
-Nothing here runs an agent: that is lane `m5l-agent`."""
+source a person asks, feedback on an agent's finding, and a simulated submission (A20)."""
 
 from __future__ import annotations
 

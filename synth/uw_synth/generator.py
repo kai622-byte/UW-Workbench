@@ -47,7 +47,7 @@ from uw_synth.vocab import IndustryProfile, SubIndustry
 # 0.3.0: the owner's 15 sub-industries and SIC codes, five lines with their triage fields,
 # vehicles, covered policy periods, planted clearance cases and a closed history.
 # 0.4.0: the closed history also carries each line's governing state and limits, premises
-# (with values on property) and vehicles, for the portfolio (m2g). The open book is unchanged.
+# (with values on property) and vehicles, for the portfolio. The open book is unchanged.
 # 0.5.0: loss runs give their policy periods by line in both PDF layouts (the one-block-
 # per-claim layout gained "Policies covered"), and two in three loss runs are PDFs.
 # 0.6.0: one claim in the seeded book carries planted text for the playbook's Habitational
@@ -723,7 +723,7 @@ class _Generator:
     def renewable(self, closed: list[ClosedSubmission]) -> list[ClosedSubmission]:
         """Two bound history submissions whose cover ends 4 and 7 weeks from now, made from
         the two oldest declined ones (outside the 24-month window, so the brokers' quote
-        counts are unchanged), so every dataset has renewals to find (m2a)."""
+        counts are unchanged), so every dataset has renewals to find."""
         window = self.as_of - timedelta(days=730)
         declined = sorted(
             (i for i, h in enumerate(closed) if h.ending == "declined" and h.received_on < window),
@@ -749,7 +749,7 @@ class _Generator:
 
 
 # Where the clearance cases are planted in the open book: the submission at the first
-# index repeats the insured of the submission at the second (contract, m2a-clearance).
+# index repeats the insured of the submission at the second (contract).
 _DUPLICATE = (9, 2)  # same broker
 _COMPETING = (13, 6)  # another broker
 _RENEWALS = (4, 17)  # renewals of bound history submissions

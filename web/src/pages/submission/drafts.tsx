@@ -1,5 +1,5 @@
 /**
- * Drafts for the broker and the prepared ask (`m5d-risk`; docs/screens.md section 12,
+ * Drafts for the broker and the prepared ask (docs/screens.md section 12,
  * design decision 17): what is missing, what was asked and when, each ticked off as it
  * arrives; a draft written by code from a template for a person to copy into their own
  * mail. **Nothing is sent**: there is no send button. The one working action is copy. The
@@ -187,7 +187,7 @@ function DraftView({ draft, s, can }: { draft: DraftInfo; s: SubmissionDetail; c
 }
 
 /**
- * The prepared follow-up that names this file (m5j-brief; depth contract 15): one text to
+ * The prepared follow-up that names this file (depth contract 15): one text to
  * the file's broker contact covering every file of yours there with things due, and when
  * the last follow-up to that contact was copied. It refuses nothing: a person may still
  * write a follow-up of their own below at any time, the switch off or on.
@@ -238,7 +238,7 @@ function DraftsTopic({ submission: s, can }: PanelProps) {
   const [template, setTemplate] = useState("missing_information");
   const [reason, setReason] = useState("");
   const [byModel, setByModel] = useState(false);
-  const [figure, setFigure] = useState(""); // an indication's, as typed (m5e-handoff)
+  const [figure, setFigure] = useState(""); // an indication's, as typed
   const write = useMutation({
     mutationFn: () =>
       api.writeDraft(s.id, template, {

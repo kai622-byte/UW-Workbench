@@ -1,4 +1,4 @@
-"""A submission's key figures (depth contract 19, K1 to K9; lane `m5m-key-figures`).
+"""A submission's key figures (depth contract 19, K1 to K9).
 
 The figures that matter to triage and to the decision, set apart in a card of their own on
 the overview: the submission's three (the days to the effective date, counted from today;
@@ -15,7 +15,7 @@ in business as the rules work it out (`app.rules.values`). No premium of any kin
 
 A figure is out of line (K9) when a rule that fired Caution or Adverse on the current
 appetite evaluation read a value the figure rests on (`rule_result.facts_read`). It carries
-the tier, the rule and the rule's own words as `m2b-rules` words them. Nothing here
+the tier, the rule and the rule's own words from the rule evaluator. Nothing here
 evaluates a rule: it reads the results.
 """
 
@@ -90,7 +90,7 @@ class OutOfLineOut(BaseModel):
     rule_id: uuid.UUID
     rule_name: str
     passage_id: uuid.UUID | None
-    # The rule in plain words, as `m2b-rules` words it (`app.rules.wording`).
+    # The rule in plain words, from `app.rules.wording`.
     words: str
 
 

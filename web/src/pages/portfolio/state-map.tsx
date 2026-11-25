@@ -1,6 +1,5 @@
 /**
- * The portfolio's map by state (`m5g-portfolio`): the shared map (`components/ui/map.tsx`,
- * `m5i-property`) with one place per state at the state's centre, worked out from the same
+ * The portfolio's map by state: the shared map (`components/ui/map.tsx`) with one place per state at the state's centre, worked out from the same
  * outlines the map draws, labelled with the state's figure. A part with no state is never
  * placed: it is counted under the map as "unknown".
  */

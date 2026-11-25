@@ -18,7 +18,7 @@ import { ApprovalsNavLabel } from "@/pages/Approvals";
 import { briefWaits, STANDING_SWITCH, useStandingSwitch, useTodaysBrief } from "@/pages/Brief";
 import { CuoNavLabel } from "@/pages/cuo";
 
-// Screens are added here as their lanes land (clearance, portfolio…), one line each. An
+// Main navigation. An
 // entry with a permission shows only to people whose roles hold it; one with `unless`
 // is left out for people who reach the same list another way (inside the configuration
 // owner's view).
@@ -33,12 +33,12 @@ const NAVIGATION: {
   { to: "/intake", label: "Intake", permission: "submission:read" },
   { to: "/clearance", label: "Clearance", permission: "submission:read" },
   { to: "/portfolio", label: "Portfolio", permission: "portfolio:read" },
-  { to: "/operations", label: "Operations", permission: "operations:read" }, // m5g
+  { to: "/operations", label: "Operations", permission: "operations:read" },
   { to: "/cuo", label: <CuoNavLabel />, permission: "config:read" },
   { to: "/approvals", label: <ApprovalsNavLabel />, permission: "config:approve" },
   { to: "/ingestion", label: "Ingestion", permission: "ingestion:manage" },
-  { to: "/factors", label: "Factors", permission: "factors:load" }, // m5d: the pricing actuary's
-  { to: "/outcome-imports", label: "Outcome imports", permission: "outcome:import" }, // m5e
+  { to: "/factors", label: "Factors", permission: "factors:load" }, // the pricing actuary's
+  { to: "/outcome-imports", label: "Outcome imports", permission: "outcome:import" },
   { to: "/feedback", label: "Feedback", permission: "feedback:read", unless: "config:read" },
   { to: "/suggestions", label: "Suggestions", permission: "suggestion:read", unless: "config:read" },
 ];

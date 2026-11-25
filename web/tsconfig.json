@@ -16,5 +16,5 @@
     "types": ["vite/client", "vitest/globals", "@testing-library/jest-dom", "node"],
     "paths": { "@/*": ["./src/*"] }
   },
-  "include": ["src", "e2e", "bombadil", "vite.config.ts", "playwright.config.ts"]
+  "include": ["src", "e2e", "recorded-e2e", "bombadil", "vite.config.ts", "playwright.config.ts"]
 }

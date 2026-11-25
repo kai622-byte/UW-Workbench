@@ -1,4 +1,4 @@
-"""Insured values and how the buildings spread (`m2i-property`).
+"""Insured values and how the buildings spread.
 
 Every sum follows contract decision P31. A building's total is known only when its
 building, contents and business income values are all given (a zero counts as given).

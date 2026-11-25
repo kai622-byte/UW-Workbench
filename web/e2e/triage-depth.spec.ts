@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { assignTo, everyonesQueue, fileId, signIn, topic } from "./helpers";
 
 /*
- * Triage's depth (lane m5c-triage) on the seeded book: the manager's assignment rules
+ * Triage's depth on the seeded book: the manager's assignment rules
  * assigned the triaged book, and the file says which rule; an underwriter drops a line
  * with a reason and restores it; the CUO reads the seeded replay.
  */

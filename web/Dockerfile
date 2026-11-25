@@ -1,4 +1,4 @@
-# Development server. A production build served as static files comes with M8.
+# Development server used by Compose.
 FROM node:22-slim
 
 RUN npm install --global pnpm@10.28.0

@@ -1,12 +1,4 @@
-/**
- * The underwriter agents' calls (lane `m5l-agent`; depth contract section 17). First pull
- * request: the skill files and the agent's settings, for the configuration owner's view.
- * Submitting, approving and returning a version use the calls every version uses
- * (`./config.ts`). Second: a submission's runs, their steps and findings, starting a run,
- * and hiding a finding of the agent's. The agent writes readings, never facts: what it
- * found is worded by code from its sides, and its own sentence is shown as written by a
- * model.
- */
+/** Underwriter agent settings, skill versions, runs and findings (depth contract section 17). */
 
 import { post, request } from "./client";
 import type { VersionDetail } from "./config";
@@ -64,7 +56,7 @@ export interface AgentSettings {
   can_edit: boolean;
 }
 
-// -- the run (second pull request) --------------------------------------------------------
+// -- the run --------------------------------------------------------
 
 export type AgentRunStatus = "working" | "finished" | "failed" | "stopped_at_cap";
 export type StepState = "not_started" | "working" | "done" | "not_done" | "not_available";

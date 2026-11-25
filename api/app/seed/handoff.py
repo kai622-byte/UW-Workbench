@@ -49,10 +49,10 @@ from app.workflow.core import Action
 
 # The first submissions in review stay there for a person to work (and for the risk
 # step's summaries); so do the one waiting on the broker and the one whose loss run holds
-# the playbook's planted claim (m5h-playbook). One of the rest is handed off for each
+# the playbook's planted claim. One of the rest is handed off for each
 # outcome below, keeping the last of them in review too.
 STAY_IN_REVIEW = 2
-# The note on the one handed off with no outcome, which a person indicates (m5e-handoff).
+# The note on the one handed off with no outcome, which a person indicates.
 READY_TO_INDICATE = "Ready for its indication"
 # Outcomes recorded on the first handed-off submissions, in this order.
 # None: no outcome, the one ready for its indication.
@@ -140,7 +140,7 @@ def run(context: SeedContext) -> None:
         for s in in_review[STAY_IN_REVIEW:]
         if s.waiting_on_broker_since is None and s.id not in planted
     ]
-    # m5a: a sanctions match (or a lapse) holds the hand-off, so the held are passed over
+    # a sanctions match (or a lapse) holds the hand-off, so the held are passed over
     # before counting, and every outcome below finds a submission.
     handed = [s for s in candidates[:-1] if not hand_off_held(s)][: len(OUTCOMES)]
     manager = context.holder(RoleKey.UNDERWRITING_MANAGER)

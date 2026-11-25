@@ -91,7 +91,7 @@ def _stage_changed(entry: ActivityEvent) -> list[Spec]:
 
 
 _OUTCOME_KINDS = {
-    "indicated": EventKind.INDICATED,  # m5e-handoff: it leaves the submission open
+    "indicated": EventKind.INDICATED,  # it leaves the submission open
     "quoted": EventKind.QUOTED,
     "bound": EventKind.BOUND,
     "lost": EventKind.LOST,
@@ -106,9 +106,9 @@ def _outcome(entry: ActivityEvent) -> list[Spec]:
         return []
     ending = Stage(kind.value) if kind in ENDING_KINDS else None
     when = _noon(entry.details.get("occurred_on"))
-    if entry.details.get("occurred_moment"):  # its time, where given (DP3; m5e-handoff)
+    if entry.details.get("occurred_moment"):  # its time, where given (DP3)
         when = datetime.fromisoformat(entry.details["occurred_moment"])
-    imported = entry.details.get("source") not in (None, OutcomeSource.PERSON.value)  # m5e
+    imported = entry.details.get("source") not in (None, OutcomeSource.PERSON.value)
     return [
         Spec(
             kind,
@@ -176,9 +176,9 @@ MAPPED: dict[str, Mapping] = {
     # Clearance
     "clearance.flag_raised": _measured(EventKind.CLEARANCE_FLAG_OPENED, finding_kind="kind"),
     "clearance.flag_resolved": EventKind.CLEARANCE_FLAG_RESOLVED,
-    "clearance.lapsed": EventKind.CLEARANCE_LAPSED,  # m5a-clearance
-    "clearance.revoked": EventKind.CLEARANCE_REVOKED,  # m5a-clearance
-    "sanctions.screened": EventKind.SANCTIONS_SCREENED,  # m5a-clearance
+    "clearance.lapsed": EventKind.CLEARANCE_LAPSED,
+    "clearance.revoked": EventKind.CLEARANCE_REVOKED,
+    "sanctions.screened": EventKind.SANCTIONS_SCREENED,
     # Triage
     "triage.scored": _measured(EventKind.SCORED, state="state", value="value", tier="tier"),
     "submission.assigned": _measured(EventKind.ASSIGNED, to_user_id="to_user_id"),
@@ -191,7 +191,7 @@ MAPPED: dict[str, Mapping] = {
     "submission.waiting_on": _waiting(EventKind.WAITING_STARTED),
     "submission.waiting_ended": _waiting(EventKind.WAITING_ENDED),
     "summary.written": EventKind.SUMMARY_WRITTEN,
-    "draft.copied": lambda entry: [  # m5d-risk; a follow-up's carries its step (m5j-brief)
+    "draft.copied": lambda entry: [  # a follow-up's carries its step
         Spec(
             EventKind.DRAFT_COPIED,
             measures={
@@ -199,7 +199,7 @@ MAPPED: dict[str, Mapping] = {
             },
         )
     ],
-    "ask.item_received": EventKind.ASK_ITEM_RECEIVED,  # m5d-risk
+    "ask.item_received": EventKind.ASK_ITEM_RECEIVED,
     "flag.spotted": EventKind.FLAG_SPOTTED,
     "flag.decided": EventKind.FLAG_DECIDED,
     "fact.confirmed": EventKind.VALUE_CONFIRMED,
@@ -214,12 +214,8 @@ MAPPED: dict[str, Mapping] = {
     "profitability.loaded": lambda entry: [
         Spec(EventKind.TABLE_LOADED, measures={"table": "profitability"})
     ],
-    "class_table.loaded": lambda entry: [  # m5d-risk
-        Spec(EventKind.TABLE_LOADED, measures={"table": "class"})
-    ],
-    "factors.loaded": lambda entry: [  # m5d-risk
-        Spec(EventKind.TABLE_LOADED, measures={"table": "factors"})
-    ],
+    "class_table.loaded": lambda entry: [Spec(EventKind.TABLE_LOADED, measures={"table": "class"})],
+    "factors.loaded": lambda entry: [Spec(EventKind.TABLE_LOADED, measures={"table": "factors"})],
 }
 
 # Actions that make no event: corrections of the record itself, configuration drafting,
@@ -227,7 +223,7 @@ MAPPED: dict[str, Mapping] = {
 NOT_EVENTS: frozenset[str] = frozenset(
     {
         # The underwriter agents (depth contract section 17, amendment point 5): a run is
-        # a reading, decides nothing and makes no event; its actions arrive with m5l-agent.
+        # a reading, decides nothing and makes no event.
         "agent.defined",
         "agent.finding_hidden",
         "agent.finding_recorded",
@@ -240,15 +236,15 @@ NOT_EVENTS: frozenset[str] = frozenset(
         "claim.excluded",
         "claim.included",
         "clearance.cleared_without_minimum",  # the stage change to cleared is the event
-        "clearance.escalated",  # m5a-clearance: listed for revoking; the revocation counts
-        "clearance.extended",  # m5a-clearance: a reply moved cleared_until
-        "clearance.letter_effective",  # m5a-clearance: letters, a record of their own
+        "clearance.escalated",  # listed for revoking; the revocation counts
+        "clearance.extended",  # a reply moved cleared_until
+        "clearance.letter_effective",  # letters, a record of their own
         "clearance.letter_recorded",
         "clearance.letter_rejected",
         "clearance.letter_rescinded",
-        "clearance.reply_after_lapse",  # m5a: a reply that could not take the insured back
-        "clearance.settings_changed",  # m5a-clearance: configuration, logged
-        "sanctions.resolved",  # m5a-clearance: a person's decision on an outside finding
+        "clearance.reply_after_lapse",  # a reply that could not take the insured back
+        "clearance.settings_changed",  # configuration, logged
+        "sanctions.resolved",  # a person's decision on an outside finding
         "clearance.flag_withdrawn",
         "clearance.same_insured_confirmed",
         "clearance.same_insured_matched",
@@ -284,30 +280,30 @@ NOT_EVENTS: frozenset[str] = frozenset(
         "handoff.endorsement_added",
         "handoff.endorsement_removed",
         "handoff.handed_off",  # the stage change to ready for rating is `completed`
-        "outcome.line_premium_reported",  # m5e-handoff: a figure, not a milestone
-        "outcome.line_premium_replaced",  # m5e-handoff
-        "outcome_import.loaded",  # m5e-handoff: each outcome it lands is its own event
-        "outcome_import.row_settled",  # m5e-handoff
-        "outcome_import.row_dismissed",  # m5e-handoff
+        "outcome.line_premium_reported",  # a figure, not a milestone
+        "outcome.line_premium_replaced",
+        "outcome_import.loaded",  # each outcome it lands is its own event
+        "outcome_import.row_settled",
+        "outcome_import.row_dismissed",
         "handoff.recommended",
         "handoff.waiting",
         "ingestion.key_issued",
         "ingestion.key_revoked",
         "ingestion.sender_created",
         "outside_data.requested",
-        "outside_data.asked",  # m5k-hazards: a request to the public sources; its answer is logged
+        "outside_data.asked",  # a request to the public sources; its answer is logged
         "outside_finding.hidden",
         "outside_finding.shown",
         "passage.decided",
-        "flag.retired",  # a flag stops counting after a reading (m5h-playbook)
+        "flag.retired",  # a flag stops counting after a reading
         "playbook.read",  # each flag it spots is its own event
         "playbook.read_failed",
         "portfolio.target_removed",
         "portfolio.target_set",
-        "draft.written",  # m5d-risk: a draft is text to copy; copying it is the event
-        "follow_up.prepared",  # m5j-brief: likewise a follow-up, written by the tick
-        "ask.item_not_needed",  # m5d-risk: no longer missing, with nothing received
-        "premises.position_cleared",  # m5i-property: a premises' address corrected
+        "draft.written",  # a draft is text to copy; copying it is the event
+        "follow_up.prepared",  # likewise a follow-up, written by the tick
+        "ask.item_not_needed",  # no longer missing, with nothing received
+        "premises.position_cleared",  # a premises' address corrected
         "record.added",
         "record.removed",  # DP12: a correction of the record itself
         "record.restored",
@@ -323,10 +319,10 @@ NOT_EVENTS: frozenset[str] = frozenset(
         "submission.renewal_cleared",
         "submission.renewal_marked",
         "submission.unassigned",
-        "submission.line_restored",  # m5c-triage: undoes a drop; the score is the event
-        "assignment.rules_changed",  # m5c-triage: the manager's list, logged
-        "replay.ran",  # m5c-triage: a replay is never current and changes no score
-        "assistant.started",  # m5c-triage: the design assistant's draft, a copy
+        "submission.line_restored",  # undoes a drop; the score is the event
+        "assignment.rules_changed",  # the manager's list, logged
+        "replay.ran",  # a replay is never current and changes no score
+        "assistant.started",  # the design assistant's draft, a copy
         "summary.not_written",
         "summary.stale",
         "triage.waiting",

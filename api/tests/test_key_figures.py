@@ -1,4 +1,4 @@
-"""A submission's key figures (`m5m-key-figures`, depth contract 19): each figure is the one
+"""A submission's key figures (depth contract 19): each figure is the one
 its own topic's code gives, missing is unknown and counted, no premium reaches the answer,
 and a figure is out of line only when a fired Caution or Adverse rule read a value it rests
 on."""

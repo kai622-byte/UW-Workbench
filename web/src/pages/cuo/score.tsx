@@ -1,8 +1,8 @@
 /**
- * The score settings panel of the CUO view (`m2c-triage`, docs/screens.md section 8):
+ * The score settings panel of the CUO view (docs/screens.md section 8):
  * the current numbers, a draft the CUO edits and submits, and re-scoring the open
- * submissions once a version is approved. Approval itself is the one approval step
- * (`m2b-rules`): the head of the profit centre approves on the Approvals page. A draft
+ * submissions once a version is approved. Approval itself is the one approval step.
+ * The head of the profit centre approves on the Approvals page. A draft
  * changes no score; an approved version changes scores when they are re-scored.
  */
 

@@ -1,5 +1,5 @@
 /**
- * Ingestion (`m2f-ingestion`): the senders an outside ingestion product delivers as, their
+ * Ingestion: the senders an outside ingestion product delivers as, their
  * keys (shown once, when issued), and the deliveries they made with what the checks
  * found. A delivery that waits for a person (its broker contact is not known) is placed
  * with a broker here and taken in again.

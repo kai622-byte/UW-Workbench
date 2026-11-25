@@ -7,9 +7,7 @@ leaves every total, every rule and every check (`app.measures.present`), as an e
 claim does. A correction of a value already held is the value review (`app.intake.review`),
 not this module.
 
-Functions only, called by the shared routes (`app.routers.rows`); the lanes draw them
-(`m5d-risk` for exposure, earlier years, underlying policies, vehicles and named insureds;
-`m5i-property` for premises and buildings). Each value added is a fact naming the person,
+Each value added through the shared routes (`app.routers.rows`) is a fact naming the person,
 written through `app.facts`; a removal and a restore are logged and tell the decisions and
 the lanes' listeners, as a changed value does (`app.decisions`).
 """

@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { assignTo, everyonesQueue, fileId, fileStage, plantedClaimFile, signIn, topic } from "./helpers";
 
 /*
- * The hand-off on the seeded book (lane m2e-handoff): the seed's hand-off step approved
+ * The hand-off on the seeded book: the seed's hand-off step approved
  * the endorsement rules and recommended endorsements on every submission in review. An
  * underwriter removes one and adds another, each with a reason, hands the submission
  * off ready for rating, then records it quoted and bound with the premium as reported.
@@ -23,7 +23,7 @@ async function openOwnInReview(page: Page) {
   const flagged = page.getByRole("table", { name: /^Clearance/ }).locator("tbody a[href^='/submissions/']");
   if (flags > 0) await expect(flagged.first()).toBeVisible();
   const named = new Set(await flagged.evaluateAll((links) => links.map((a) => a.getAttribute("href"))));
-  // A possible sanctions match holds the hand-off (m5a-clearance): skip those files too.
+  // A possible sanctions match holds the hand-off: skip those files too.
   await page.goto("/clearance?tab=sanctions");
   const sanctions = page.getByRole("button", { name: /^Sanctions \d+$/ });
   await expect(sanctions).toBeVisible();

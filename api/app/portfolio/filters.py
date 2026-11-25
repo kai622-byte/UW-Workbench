@@ -17,7 +17,7 @@ What the portfolio means by each:
   without a quote counts only as received.
 - **Outcome:** it has an outcome of that kind. Quoted means a quoted outcome, or a bound
   one (recording it creates the quote); a withdrawal without one is not a quote, and
-  neither is an indication (contract C10; the owner, 22 November 2026).
+  neither is an indication (contract C10).
 - **Office:** the submission's broker office, or its producer's when it names none.
 - **Cut:** a set the portfolio's own views define (`app.portfolio.cuts`), so a figure
   that no plain filter can open (an exposure part, a size band, a time on the Operations
@@ -160,7 +160,7 @@ def reached(stage_now: Stage, logged_to: set[str], has_outcome: bool) -> set[Sta
 
 # Recording bound creates the quoted outcome if none exists (contract C10), so it means the
 # submission was quoted. Lost does not: lost after an indication with no quote is not a
-# quote (m5e-handoff; the owner, 22 November 2026), and a lost that was quoted has its
+# quote, and a lost that was quoted has its
 # quoted outcome. A withdrawal alone is not a quote either.
 QUOTED_KINDS = (OutcomeKind.QUOTED, OutcomeKind.BOUND)
 

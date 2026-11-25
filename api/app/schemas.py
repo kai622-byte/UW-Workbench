@@ -228,13 +228,13 @@ class SubmissionListItem(Out):
     is_renewal: bool = False
     # A demonstration case that names a real business (depth contract A20). Read only.
     simulated: bool = False
-    # The insured's SIC code and the broker's office (m5c-triage: the queue's columns).
+    # The insured's SIC code and the broker's office (the queue's columns).
     sic_code: str | None = None
     office: BrokerOfficeOut | None = None
     # The industry type under the current appetite version, or why there is none.
     industry_type: IndustryOut | None = None
     industry_missing: str | None = None
-    # Empty until triage (`m2c-triage`) has scored the submission.
+    # Empty until triage has scored the submission.
     score: Decimal | None = None
     score_state: ScoreState | None = None
     tier: Tier | None = None
@@ -475,7 +475,7 @@ class QueueFilters(BaseModel):
     lines: list[Line]
     brokers: list[BrokerSummary]
     underwriters: list[UserSummary]
-    # Broker offices with submissions (m5c-triage), named with their broker.
+    # Broker offices with submissions, named with their broker.
     offices: list[BrokerOfficeOut] = []
 
 

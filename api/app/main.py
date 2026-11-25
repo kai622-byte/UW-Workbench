@@ -19,7 +19,7 @@ from app.db import get_engine
 from app.intake import startup as intake_startup
 from app.routers import (
     agent,
-    agent_config,  # m5l-agent
+    agent_config,
     auth,
     clearance,
     config,
@@ -31,7 +31,7 @@ from app.routers import (
     handoff,
     ingestion,
     intake,
-    key_figures,  # m5m-key-figures
+    key_figures,
     operations,
     playbook,
     portfolio,
@@ -112,6 +112,7 @@ def create_app() -> FastAPI:
                 "detail": version_guard.FILE_CHANGED_MESSAGE,
                 "code": version_guard.FILE_CHANGED,
                 "version": exc.current,
+                "submission_id": str(exc.submission_id),
             },
         )
 
@@ -155,11 +156,11 @@ def create_app() -> FastAPI:
     api.include_router(ingestion.router)
     api.include_router(property.router)
     api.include_router(unattended.router)
-    api.include_router(followups.router)  # m5j-brief
+    api.include_router(followups.router)
     api.include_router(suggestions.router)
-    api.include_router(agent_config.router)  # m5l-agent: the skill files, the agent's settings
-    api.include_router(key_figures.router)  # m5m-key-figures: the overview's key figures
-    api.include_router(agent.router)  # m5l-agent: the run
+    api.include_router(agent_config.router)  # the skill files, the agent's settings
+    api.include_router(key_figures.router)  # the overview's key figures
+    api.include_router(agent.router)  # the run
     app.include_router(api)
     return app
 

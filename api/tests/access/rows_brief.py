@@ -1,5 +1,5 @@
-"""Who may do what: follow-ups to a broker's contact and the tick's numbers (lane
-`m5j-brief`; depth contract 15), and the switch for file status and follow-ups (depth
+"""Who may do what: follow-ups to a broker's contact and the tick's numbers (depth
+contract 15), and the switch for file status and follow-ups (depth
 contract 18): read by every signed-in person, changed under `config:edit`. A follow-up
 is read and copied only by the person it was written for (`test_followups.py` checks
 that; the permission here is the gate)."""

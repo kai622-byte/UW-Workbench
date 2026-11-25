@@ -175,7 +175,7 @@ export function LossRunsPanel({ submission: s, can, onChanged }: PanelProps) {
     queryFn: () => api.losses(s.id, query),
   });
 
-  // The second view (m5d-risk): developed and trended, against the measures chosen.
+  // The second view: developed and trended, against the measures chosen.
   const view = get("view") === "developed" ? "developed" : "reported";
   const measures = Object.fromEntries(
     get("against")

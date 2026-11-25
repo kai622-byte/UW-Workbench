@@ -1,5 +1,5 @@
 /**
- * The hand-off's calls (`m2e-handoff`, `m5e-handoff`): a submission's endorsements and
+ * The hand-off's calls: a submission's endorsements and
  * outcomes, adjusting the endorsements, running the recommendations again, the hand-off
  * ready for rating, recording an outcome, the endorsement catalogue, the endorsement rules
  * grid, and the outcome import.

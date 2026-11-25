@@ -1,4 +1,4 @@
-"""The underwriter agents' actions (depth contract 17, section 3, lane `m5l-agent`): run
+"""The underwriter agents' actions (depth contract 17, section 3): run
 an agent, and hide or show one of its findings, while the submission is triaged or in
 review. Neither is a deciding action (section 11): running an agent decides nothing, like
 asking an outside source, so no refusal is added to `app/workflow/ownership.py`.

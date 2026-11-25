@@ -1,4 +1,4 @@
-"""The appetite guide's routes (`m2h-appetite-upload`): upload a guide as a new draft,
+"""The appetite guide's routes: upload a guide as a new draft,
 read its walk-through, mark a passage as needing no rule, keep a rule the new guide
 dropped, draft again after a failure, and fetch the file as uploaded.
 
@@ -201,7 +201,7 @@ def get_file(db: DbSession, user: Reader, document_id: uuid.UUID) -> Response:
     )
 
 
-# -- the clarification chat (second half) ---------------------------------------------------
+# -- the clarification chat ---------------------------------------------------
 
 
 @router.get("/versions/{version_id}/thread")

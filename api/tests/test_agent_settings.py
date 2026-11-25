@@ -1,5 +1,5 @@
-"""The agent's settings (depth contract section 17, A11 and A14; amendment point 7; lane
-`m5l-agent`): the defaults where no row was written; a change under `config:edit`, logged
+"""The agent's settings (depth contract section 17, A11 and A14; amendment point 7): the
+defaults where no row was written; a change under `config:edit`, logged
 with who made it and from what to what; the same value changes and logs nothing; a cap
 outside $0.10 to $25.00 is refused in words."""
 

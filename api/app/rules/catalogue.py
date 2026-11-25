@@ -3,7 +3,7 @@
 The evaluator, the rules-file loader, the drafting prompt and the plain wording of a
 rule all read this one list. Each field says what it is, its type, which records it
 belongs to, which lines it exists on, and the comparisons it takes. Reading a field's
-value is the evaluator's (`m2b-rules`); active added fields join at run time.
+value is the evaluator's; active added fields join at run time.
 """
 
 from __future__ import annotations
@@ -257,8 +257,8 @@ SUBJECT_LINE: dict[RuleSubject, Line] = {
     RuleSubject.UNDERLYING_POLICY: Line.EXCESS,
 }
 # The lines a rule on a record may name instead (depth contract 4.4): an exposure is of
-# the line the rule names; a location may be about general liability (the owner, 19
-# November 2026). A rule whose line is not requested is not applicable.
+# the line the rule names; a location may be about general liability. A rule whose line is
+# not requested is not applicable.
 SUBJECT_LINES: dict[RuleSubject, tuple[Line, ...]] = {
     RuleSubject.EXPOSURE: tuple(Line),
     RuleSubject.LOCATION: (Line.PROPERTY, Line.GENERAL_LIABILITY),

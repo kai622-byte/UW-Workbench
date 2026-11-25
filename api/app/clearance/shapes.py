@@ -72,6 +72,7 @@ def brief(submission: Submission) -> SubmissionBrief:
     """A submission in brief, as a flag or the queue shows it."""
     return SubmissionBrief(
         id=submission.id,
+        version=submission.version,
         reference=submission.reference,
         insured_name=submission.insured.legal_name,
         broker_name=submission.broker.name,

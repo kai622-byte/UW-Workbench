@@ -46,7 +46,7 @@ def main() -> None:
         if is_seeded(db):
             added = add_missing_people(db)
             db.commit()
-            skilled = add_skill_files_if_missing(db)  # m5l-agent
+            skilled = add_skill_files_if_missing(db)
             db.commit()
             if skilled:
                 print(f"Loaded and approved the agents' skill files for {', '.join(skilled)}.")

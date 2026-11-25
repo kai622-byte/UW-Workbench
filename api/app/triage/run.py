@@ -1,5 +1,5 @@
 """The triage run (contract section 3): on entering cleared, the current appetite rules
-run through `m2b-rules`' evaluator, the score is worked out and kept, the values it
+run through the rule evaluator, the score is worked out and kept, the values it
 rested on are recorded (`decision_basis`), and the submission moves to triaged.
 
 - When a fact a rule read changes, triage runs again under the versions the submission
@@ -262,7 +262,7 @@ def rerun_kept(
     db: Session, submission: Submission, user: User | None = None, as_of: date | None = None
 ) -> Score | None:
     """Score again under the versions of the current score: a fact changed, or a spotted
-    flag was recorded, confirmed or dismissed (`m5h-playbook` calls this once per decision)."""
+    flag was recorded, confirmed or dismissed (the playbook calls this once per decision)."""
     _lock(db, submission)
     if submission.stage not in SCORED_STAGES:
         return None

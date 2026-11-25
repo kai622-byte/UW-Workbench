@@ -250,7 +250,7 @@ def test_allowed_actions_match_the_rows(
         assert client.get("/api/submissions", headers=headers).status_code == 403
         return
     # Submissions assigned to the person signed in are left out: "Assign to me" is
-    # refused on those alone. Assignment rules (m5c-triage) assign the triaged book.
+    # refused on those alone. Assignment rules assign the triaged book.
     me = client.get("/api/me", headers=headers).json()["id"]
     items = [
         item

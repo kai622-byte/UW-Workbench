@@ -1,5 +1,5 @@
 /**
- * The profitability table panel of the CUO view (`m2c-triage`): read the current table,
+ * The profitability table panel of the CUO view: read the current table,
  * searched, filtered and sorted by the API, and load a new one from a CSV file. A load
  * replaces the table and is logged; it needs no approval (contract P16). The table holds
  * a tier label and a note per line, state and industry type, never a premium.

@@ -1,5 +1,5 @@
 /**
- * The portfolio targets panel of the CUO view (`m2g-portfolio`): a count of submissions or
+ * The portfolio targets panel of the CUO view: a count of submissions or
  * of bound policies per line, industry type or governing state, for a year. A change is
  * logged and needs no approval (contract P16). In counts, never premium.
  */

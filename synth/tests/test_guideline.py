@@ -370,7 +370,7 @@ def test_an_authority_check_compares_a_limit_or_a_value_never_a_premium() -> Non
         assert check.referred_up == LINE_OF_REFERRAL, locator
     assert len(set(LINE_OF_REFERRAL)) == len(LINE_OF_REFERRAL)
     assert set(LINE_OF_REFERRAL) <= ROLE_KEYS
-    # Nothing in the guideline asks for two signatures (the owner, 21 November 2026).
+    # Nothing in the guideline asks for two signatures.
     assert not [p.locator for p in passages() if "together" in p.text]
 
 
@@ -422,7 +422,7 @@ def test_every_person_holds_a_figure_for_each_authority_check_and_a_premium() ->
 
 
 def test_people_in_the_same_role_hold_different_letters() -> None:
-    """Authority is personal (the owner, 21 November 2026): the same role, different figures."""
+    """Authority is personal: the same role, different figures."""
     rows = authority_rows()
     letters: dict[str, set[frozenset[tuple[str, str, int | str]]]] = {}
     people: dict[str, set[str]] = {}

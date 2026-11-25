@@ -1,4 +1,4 @@
-"""Clearance on one submission (contract section 3, work order `m2a-clearance`).
+"""Clearance on one submission (contract section 3).
 
 `run` does what is missing, so it is safe to run again:
 

@@ -52,6 +52,7 @@ beforeEach(() => {
           JSON.stringify({
             detail: "This file has changed since you opened it. It has been reloaded: check it and try again.",
             code: FILE_CHANGED,
+            submission_id: "s1",
             version: 3,
           }),
           { status: 409 },

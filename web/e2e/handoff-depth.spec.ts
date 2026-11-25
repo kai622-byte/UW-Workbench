@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { everyonesQueue, signIn, topic } from "./helpers";
 
 /*
- * The depth hand-off (lane m5e-handoff). The seed's hand-off step hands one submission off
+ * The depth hand-off. The seed's hand-off step hands one submission off
  * with no outcome and the note "Ready for its indication": an underwriter drafts the
  * indication around the figure they got from the rating system, copies it, and records
  * it as indicated; nothing is sent and the submission stays open. A manager loads an

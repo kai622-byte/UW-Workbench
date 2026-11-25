@@ -1,8 +1,8 @@
 """Findings: what the appetite rules found, the guide's notes that need a person, what
-is missing, and which documents have not arrived (work order `m2d-risk`).
+is missing, and which documents have not arrived.
 
 The rule results are read as triage stored them with the current score
-(`score.factors`, `m2c-triage`) and the run of the rules behind it (`m2b-rules`). This
+(`score.factors`) and the run of the rules behind it. This
 module evaluates nothing.
 """
 
@@ -23,7 +23,7 @@ from app.rules.evaluate import current_evaluation
 from app.rules.values import LINE_LABELS
 from app.schemas import MissingItemOut
 
-# What a submission normally carries for each line it asks for (work order `m2d-risk`).
+# What a submission normally carries for each line it asks for.
 # The application and the loss runs for every line; a statement of values for property.
 EXPECTED_DOCUMENTS: dict[Line, tuple[DocumentType, ...]] = {
     Line.GENERAL_LIABILITY: (DocumentType.APPLICATION, DocumentType.LOSS_RUN),
@@ -182,7 +182,7 @@ def _missing_documents(db: Session, submission: Submission) -> list[MissingItemO
                     field=kind.value,
                 )
             )
-    # The list of named insureds, when none was supplied (m5d-risk; screens.md section 12).
+    # The list of named insureds, when none was supplied (screens.md section 12).
     from app.risk import named_insureds
 
     if lines and not named_insureds.supplied(db, submission):

@@ -210,7 +210,7 @@ def summary_out(db: Session, user: User, submission: Submission) -> SummaryViewO
     )
 
 
-# -- class tables and the factor table (m5d-risk) -------------------------------------------
+# -- class tables and the factor table -------------------------------------------
 
 
 def class_tables_out(db: Session, user: User) -> ClassTablesOut:
@@ -291,7 +291,7 @@ def factors_out(db: Session, user: User) -> FactorsOut:
     )
 
 
-# -- waiting on, the prepared ask and drafts (m5d-risk) -------------------------------------
+# -- waiting on, the prepared ask and drafts -------------------------------------
 
 
 def waiting_out(db: Session, submission: Submission) -> WaitingViewOut:

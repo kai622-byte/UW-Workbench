@@ -1,5 +1,5 @@
 /**
- * What waits for approval (docs/screens.md, section 9; `m2b-rules`). The approver
+ * What waits for approval (docs/screens.md, section 9). The approver
  * approves or returns each version with a comment; the person who submitted it sees
  * the list without the two buttons, since someone else must decide.
  */

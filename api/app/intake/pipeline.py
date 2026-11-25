@@ -383,7 +383,7 @@ def _link(db: Session, email: InboundEmail, submission: Submission, role: EmailL
     email.links.append(link)
     db.add(link)
     if role == EmailLinkRole.FOLLOW_UP:
-        clearance_window.on_reply(db, submission)  # any reply keeps the clearance (m5a)
+        clearance_window.on_reply(db, submission)  # any reply keeps the clearance
     if role == EmailLinkRole.FOLLOW_UP and submission.waiting_on_broker_since is not None:
         # The broker has answered: the submission goes back to its stage's tab.
         waiting.end_waiting(
@@ -736,7 +736,7 @@ def resolve_email(
 
 
 class AlreadyRead(Exception):
-    """A person set another type for a document that has been read (the owner, 19 Nov 2026)."""
+    """A person set another type for a document that has been read."""
 
 
 ALREADY_READ_MESSAGE = (

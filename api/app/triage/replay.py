@@ -1,4 +1,4 @@
-"""Replays (`m5c-triage`): a chosen version of the appetite rules, the playbook, the
+"""Replays: a chosen version of the appetite rules, the playbook, the
 score settings or the likelihood model, run over the open book or the closed history, to
 see how tiers and order would differ. A replay is never current and changes no score: it
 runs the evaluator's own rules in memory (`app.rules.evaluate.run_rule`) and keeps only

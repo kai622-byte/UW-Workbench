@@ -1,5 +1,5 @@
 /**
- * The triage design assistant panel of the CUO view (`m5c-triage`, plan Step 5): the CUO
+ * The triage design assistant panel of the CUO view (plan Step 5): the CUO
  * or the head of the profit centre discusses what triage should rest on, with supporting
  * files. The model proposes appetite rules and score settings numbers as a draft, each
  * reply shown with its replay over the closed history. The draft is decided, submitted

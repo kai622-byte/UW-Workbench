@@ -6,21 +6,8 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { signIn, topic } from "./helpers";
 
-/*
- * The underwriter agents (lane `m5l-agent`), on the test twin, which never has a model key.
- *
- * First pull request, the skill files' path the owner clicks: the configuration owner opens
- * "Skill files", where the seeded version is current; a zip holding a script is refused
- * and says why; the repository's skill files with one line that holds a figure load as a
- * draft that lists that line; the owner submits it and cannot approve it; the approver
- * opens it from Approvals and approves it. The cap on a run and the web switch are changed
- * and put back. Each run adds a version, so nothing here reads a list by its place: a
- * version is found by the number its upload answered with.
- *
- * Second pull request, the run, with no key: an underwriter opens a triaged submission;
- * the "Underwriter agent" topic offers the run, and the press is refused in words, with
- * nothing written. The submission is found through the API by its stage.
- */
+/* Runs on the test twin without a model key. Each upload creates a version, so
+ * the test opens the version returned by that upload. */
 
 const SKILLS = fileURLToPath(new URL("../../synth/uw_synth/inputs/skills", import.meta.url));
 const FIGURE = "A claim reserved over $250,000 is read with its notes.";

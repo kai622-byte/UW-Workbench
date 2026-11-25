@@ -7,11 +7,10 @@
  *   counts, with the value at the tip and its details on hover or focus.
  * - `ShareBar`: one whole split into a few parts, the share of each beside its name.
  * - `MeterBar`: an inline bar in a table, with an optional target line and an optional
- *   "expected by today" tick (`m5g-portfolio`).
+ *   "expected by today" tick.
  * - `LineChart`: one series over time, each point a link to what it counts; a period with
- *   nothing to show is a gap, never a zero (`m5g-portfolio`).
- * - `SpreadBar`: a median with the middle half around it, on a shared scale
- *   (`m5g-portfolio`).
+ *   nothing to show is a gap, never a zero.
+ * - `SpreadBar`: a median with the middle half around it, on a shared scale.
  * - `Legend`: the swatch and name of each colour in use. Identity is never colour alone.
  * - `MAP_INK`: the inks the shared map (`map.tsx`) draws with, so its colours too come
  *   from here alone.

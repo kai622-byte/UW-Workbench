@@ -1,5 +1,5 @@
 /**
- * The Exposure topic (`m5d-risk`; exposure research 6.8, docs/screens.md section 12): one
+ * The Exposure topic (exposure research 6.8, docs/screens.md section 12): one
  * row per line, each measure with its total and its source, a chart where the measure has
  * parts, the earlier years estimated or audited, the excess tower, the vehicles' ages, and
  * the catastrophe and crime grades with the insured value at each. Unlike measures are

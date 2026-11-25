@@ -203,7 +203,7 @@ def without_effective_date(
 
 def premiums(db: Session, organisation_id: uuid.UUID, entries: Iterable[Entry]) -> list[PremiumOut]:
     """Each premium an outcome recorded, as it was reported. Nothing is added up."""
-    # An indicated figure is not a reported premium (DP2; m5e-handoff): left out.
+    # An indicated figure is not a reported premium (DP2): left out.
     found = [
         (e, o)
         for e in entries

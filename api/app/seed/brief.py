@@ -1,4 +1,4 @@
-"""Seed step: where the files stand, and paced follow-ups (lane `m5j-brief`; depth
+"""Seed step: where the files stand, and paced follow-ups (depth
 contract 15).
 
 As the seeded underwriter, through the stage's own code: a missing-information draft on

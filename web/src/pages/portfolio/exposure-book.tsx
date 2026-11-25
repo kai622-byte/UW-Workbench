@@ -1,5 +1,5 @@
 /**
- * Exposures by measure (exposure research 6.10; `m5g-portfolio`): one measure of one line
+ * Exposures by measure (exposure research 6.10): one measure of one line
  * at a time, so unlike measures are never added. By state as a map beside ranked bars;
  * then by class, class group, hazard group, industry type, quarter, and for vehicles and
  * buildings their own cuts. Every cut shows its "unknown"; a total with a row lacking its

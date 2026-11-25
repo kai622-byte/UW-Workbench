@@ -1,4 +1,4 @@
-"""Who may do what: a submission's key figures (`m5m-key-figures`, depth contract 19)."""
+"""Who may do what: a submission's key figures (depth contract 19)."""
 
 from app.auth.permissions import Permission as P
 from app.enums import RoleKey as R

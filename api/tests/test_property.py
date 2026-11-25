@@ -1,4 +1,4 @@
-"""Property (`m2i-property`, `m5i-property`): insured values under decision P31, the
+"""Property: insured values under decision P31, the
 distributions, the premises schedule and its filters, and the hazard and crime grades
 with their stand-in; in the depth pass, premises and buildings added, removed and
 restored by a person (DP12), the roof's year and age, the new grades (DP11, E13), grades

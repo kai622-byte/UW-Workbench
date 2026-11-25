@@ -179,7 +179,7 @@ describe("with reduce motion set (AGENTS.md, Web, Motion)", () => {
     expect(reduced).not.toMatch(/data-mark="progress"/);
   });
 
-  // The owner, 23 November 2026: the Working dots stay in place and fade in turn.
+  // the Working dots stay in place and fade in turn.
   it("the progress dots keep an animation that only fades", () => {
     const dots = /\[data-working-dot\]\s*\{([^}]*)\}/.exec(reduced)?.[1] ?? "";
     const name = /animation-name:\s*([\w-]+)/.exec(dots)?.[1];

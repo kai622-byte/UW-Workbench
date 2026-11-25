@@ -1,5 +1,5 @@
-"""Triage's depth (`m5c-triage`), part 2: playbook flags in the score, the likelihood
-model, and replays. No live model: spotted flags are written here as `m5h-playbook`'s
+"""Triage's depth, part 2: playbook flags in the score, the likelihood
+model, and replays. No live model: spotted flags are written here as the playbook's
 reading would write them."""
 
 from __future__ import annotations

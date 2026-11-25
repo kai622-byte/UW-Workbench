@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
 /*
- * The brief's standing picture and paced follow-ups (lane m5j-brief; depth contract 15),
+ * The brief's standing picture and paced follow-ups (depth contract 15),
  * the path the owner clicks. The seed leaves the seeded underwriter two open files at one
  * broker contact with things asked today. Today moves on eight days: one follow-up to that
  * contact, covering both files, is ready; it is read in place and copied, and nothing is

@@ -1,4 +1,4 @@
-"""Ingestion as one replaceable stage (`m2f-ingestion`): the delivery route, sender keys,
+"""Ingestion as one replaceable stage: the delivery route, sender keys,
 landing through the same checks and writer, and the seed's deliveries."""
 
 from __future__ import annotations

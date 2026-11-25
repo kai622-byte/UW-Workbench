@@ -1,5 +1,5 @@
-"""Who may do what: the portfolio's views and the CUO's targets (`m2g-portfolio`,
-`m5g-portfolio`). A view by named underwriter is a filter on these routes, so it is
+"""Who may do what: the portfolio's views and the CUO's targets. A view by named
+underwriter is a filter on these routes, so it is
 refused with them to every role without the portfolio."""
 
 from app.auth.permissions import Permission as P

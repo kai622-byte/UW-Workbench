@@ -93,8 +93,8 @@ def test_the_open_book_stops_at_extracted(db: Session, dataset: Dataset) -> None
         Stage.LOST,
         Stage.WITHDRAWN,
     }
-    # Unassigned, unless triage's assignment rules assigned it (m5c-triage, DP7), or the
-    # manager assigned it to the underwriter who hands it off (m5e-handoff's seed step).
+    # Unassigned, unless triage's assignment rules assigned it (DP7), or the
+    # manager assigned it to the underwriter who hands it off.
     by_person = set(
         db.scalars(
             select(ActivityEvent.submission_id).where(
@@ -164,7 +164,7 @@ def test_the_closed_history_carries_its_outcomes(db: Session, dataset: Dataset) 
     quoted = sum(1 for h in dataset.history if h.quoted_on)
     assert Counter(o.kind for o in outcomes)[OutcomeKind.QUOTED] == quoted
     # No premium is invented: an outcome holds one only as the import reported it
-    # (m5e-handoff: the history's outcomes arrive through the outcome import).
+    # (the history's outcomes arrive through the outcome import).
     reported = {
         (row.reference, row.kind, row.occurred_on): row.premium for row in dataset.outcome_import
     }

@@ -77,7 +77,7 @@ export function ResolveForm({
   const [reason, setReason] = useState("");
   const resolve = useMutation({
     mutationFn: (choice: ClearanceChoice) =>
-      api.resolveClearance(item.submission.id, item.finding.id, choice.resolution, reason.trim()),
+      api.resolveClearance(item.submission.id, item.finding.id, choice.resolution, reason.trim(), item.submission.version),
     onSuccess: onResolved,
   });
   const ready = reason.trim().length > 0;
@@ -133,14 +133,16 @@ export function ResolveForm({
 /** Clear a submission that lacks the minimum, with the reason it needs. */
 export function ClearWithoutMinimumForm({
   submissionId,
+  version,
   onCleared,
 }: {
   submissionId: string;
+  version: number;
   onCleared: (updated: SubmissionDetail) => void;
 }) {
   const [reason, setReason] = useState("");
   const clear = useMutation({
-    mutationFn: () => api.clearWithoutMinimum(submissionId, reason.trim()),
+    mutationFn: () => api.clearWithoutMinimum(submissionId, reason.trim(), version),
     onSuccess: onCleared,
   });
   return (
@@ -294,7 +296,7 @@ function ClearanceTopic({ submission: s, can, onChanged }: PanelProps) {
             <div className="space-y-3 border-b pb-4">
               <Notice kind="waiting">{notQualifying.message}. It is cleared once these arrive.</Notice>
               {can("clear_without_minimum") && (
-                <ClearWithoutMinimumForm submissionId={s.id} onCleared={refresh} />
+                <ClearWithoutMinimumForm submissionId={s.id} version={s.version} onCleared={refresh} />
               )}
             </div>
           )}

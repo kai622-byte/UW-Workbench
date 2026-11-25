@@ -1,4 +1,4 @@
-"""The depth hand-off (`m5e-handoff`): the indication (DP2), a time on an outcome (DP3),
+"""The depth hand-off: the indication (DP2), a time on an outcome (DP3),
 premiums by line (D2), the record of what was known at the quote (DP14), the outcome
 import (DP8), the quote with no outcome in the brief (DP9), and the seed's history landed
 through the import."""
@@ -819,7 +819,7 @@ def test_bound_after_an_indication_still_brings_its_quote(
     assert kinds == [OutcomeKind.INDICATED, OutcomeKind.QUOTED, OutcomeKind.BOUND]
 
 
-# -- whose file it is (the owner, 22 November 2026) ----------------------------------------
+# -- whose file it is ----------------------------------------
 
 
 def test_another_underwriters_file_takes_no_outcome_and_no_indication(

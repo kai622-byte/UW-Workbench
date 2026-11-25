@@ -1,5 +1,5 @@
 /**
- * The portfolio (docs/screens.md, sections 10 and 12; `m2g-portfolio`, `m5g-portfolio`):
+ * The portfolio (docs/screens.md, sections 10 and 12):
  * one filter bar over its views. The bar and each view's own choices live in the address, so a view can be
  * bookmarked or saved by name. Every count opens the work queue with the same filters.
  */

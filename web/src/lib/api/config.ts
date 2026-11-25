@@ -1,5 +1,5 @@
 /**
- * The CUO view's calls (`m2b-rules`): versions of the rules, their rules and notes, a
+ * The CUO view's calls: versions of the rules, their rules and notes, a
  * rule by hand, submitting and approving, added fields. Shapes only these routes return
  * live here; the shared ones are in `./contract.ts`.
  */

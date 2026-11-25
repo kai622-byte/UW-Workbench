@@ -1,10 +1,10 @@
 /**
- * The appetite guide panel (`m2h-appetite-upload`; docs/screens.md, section 8): upload the
+ * The appetite guide panel (docs/screens.md, section 8): upload the
  * guide as a PDF or an Excel workbook, which makes a new draft of the appetite rules; the
  * model drafts its rules; what changed since the current version; the walk-through; and
  * submitting the draft for approval once everything is decided.
  *
- * The playbook panel (`m5h-playbook`, `./playbook.tsx`) is this same panel with the kind
+ * The playbook panel (`./playbook.tsx`) is this same panel with the kind
  * `playbook`: each passage drafted as a rule, a "look for" or a note.
  */
 

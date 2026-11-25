@@ -1,4 +1,4 @@
-"""Who may do what: the flags a model spotted for the playbook (`m5h-playbook`). The
+"""Who may do what: the flags a model spotted for the playbook. The
 playbook's own versions go through the guide's and the CUO view's routes (`rows_guide`,
 `rows_config`)."""
 

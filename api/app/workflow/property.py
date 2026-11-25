@@ -1,4 +1,4 @@
-"""Actions on property (contract section 3, `m2i-property`): fetch the hazard and crime
+"""Actions on property (contract section 3): fetch the hazard and crime
 grades for the premises, or fetch them again, on a submission with a property or a
 general liability line (a rule on a premises may be about either, depth contract 4.4).
 

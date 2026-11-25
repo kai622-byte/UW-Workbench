@@ -1,6 +1,5 @@
 /**
- * The assistant on an uploaded guide's draft (`m2h-appetite-upload`, second half;
- * docs/screens.md, section 8): its questions about the passages it could not draft with
+ * The assistant on an uploaded guide's draft (docs/screens.md, section 8): its questions about the passages it could not draft with
  * confidence, your answers and questions back, and rules asked for in your own words.
  * What it proposes arrives undecided and is decided here or in the walk-through. All it
  * writes sits inside `WrittenByAI`; the rules themselves are worded by the API.

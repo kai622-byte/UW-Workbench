@@ -1,5 +1,5 @@
 /**
- * Ingestion (`m2f-ingestion`): senders and their keys, and the deliveries outside
+ * Ingestion: senders and their keys, and the deliveries outside
  * products have made. The delivery route itself is called by those products with a
  * sender's key, never by the web app.
  */

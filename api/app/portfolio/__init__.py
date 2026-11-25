@@ -1,4 +1,4 @@
-"""The portfolio (`m2g-portfolio`): five views of the book behind one filter bar.
+"""The portfolio: five views of the book behind one filter bar.
 
 - `filters`: the filter bar, as SQL conditions the work queue shares, so every count
   opens exactly the submissions behind it.
