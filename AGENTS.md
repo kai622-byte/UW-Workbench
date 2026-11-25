@@ -28,6 +28,7 @@ make eval-record            # same, calling the model for anything not recorded 
 make check                  # lint + typecheck + test for Python and web (what CI runs)
 make fmt                    # ruff format and autofix
 cd web && E2E_BASE_URL=http://localhost:8080 pnpm test:e2e   # browser tests against a running stack
+make bombadil TIME=10m      # random exploration of the running stack, checking web/bombadil/workbench.ts; changes its data (make reseed after)
 cd api && uv run alembic revision --autogenerate -m "..."   # new migration (contract steps only); then read and edit it
 cd api && uv run alembic check                              # models and migrations agree
 ```

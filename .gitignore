@@ -13,3 +13,4 @@ synth/out/
 web/test-results/
 evals/out/
 web/playwright-report/
+web/bombadil/out/
