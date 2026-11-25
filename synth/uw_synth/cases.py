@@ -247,25 +247,14 @@ def render_agent_cases(cases: AgentCases | None = None) -> list[RenderedEmail]:
 
 
 def answer_key(cases: RealBusinessCases, emails: list[RenderedEmail]) -> list[dict[str, Any]]:
-    """The shape `uw-synth-docs` writes, with each case's planted and sources entries."""
+    """The shape `uw-synth-docs` writes (`RenderedEmail.answer_key_entry`), with each case's
+    planted and sources entries."""
     key = []
     for email in emails:
         (reference,) = email.submission_references
         key.append(
             {
-                "email": email.filename,
-                "expected": email.expected,
-                "submissions": email.submission_references,
-                "documents": [
-                    {
-                        "filename": d.filename,
-                        "kind": d.kind,
-                        "layout": d.layout,
-                        "submission": d.submission_reference,
-                        "labels": [label.model_dump() for label in d.labels],
-                    }
-                    for d in email.documents
-                ],
+                **email.answer_key_entry(),
                 "planted": [
                     p.model_dump(mode="json", exclude={"case"})
                     for p in cases.planted

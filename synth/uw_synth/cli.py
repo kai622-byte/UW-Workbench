@@ -98,22 +98,6 @@ def docs_main() -> None:
     answer_key = []
     for email in emails:
         (args.out / email.filename).write_bytes(email.data)
-        answer_key.append(
-            {
-                "email": email.filename,
-                "expected": email.expected,
-                "submissions": email.submission_references,
-                "documents": [
-                    {
-                        "filename": d.filename,
-                        "kind": d.kind,
-                        "layout": d.layout,
-                        "submission": d.submission_reference,
-                        "labels": [label.model_dump() for label in d.labels],
-                    }
-                    for d in email.documents
-                ],
-            }
-        )
+        answer_key.append(email.answer_key_entry())
     (args.out / "answer_key.json").write_text(json.dumps(answer_key, indent=2) + "\n")
     print(f"Wrote {len(emails)} emails and answer_key.json to {args.out}")
