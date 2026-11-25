@@ -95,8 +95,9 @@ def docs_main() -> None:
     dataset = generate(seed=args.seed, as_of=args.as_of, count=args.skip + args.count)
     emails = sample_inbox(dataset, args.skip)
     args.out.mkdir(parents=True, exist_ok=True)
+    answer_key = []
     for email in emails:
         (args.out / email.filename).write_bytes(email.data)
-    answer_key = [email.answer_key_entry() for email in emails]
+        answer_key.append(email.answer_key_entry())
     (args.out / "answer_key.json").write_text(json.dumps(answer_key, indent=2) + "\n")
     print(f"Wrote {len(emails)} emails and answer_key.json to {args.out}")
