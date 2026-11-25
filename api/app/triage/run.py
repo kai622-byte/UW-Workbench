@@ -261,7 +261,8 @@ def rescore_all(db: Session, organisation_id: uuid.UUID, user: User | None = Non
 def rerun_kept(
     db: Session, submission: Submission, user: User | None = None, as_of: date | None = None
 ) -> Score | None:
-    """Score again under the versions of the current score (a fact changed)."""
+    """Score again under the versions of the current score: a fact changed, or a spotted
+    flag was recorded, confirmed or dismissed (`m5h-playbook` calls this once per decision)."""
     _lock(db, submission)
     if submission.stage not in SCORED_STAGES:
         return None
@@ -299,12 +300,6 @@ def rerun_kept(
         playbook=playbook,
         bind_model=kept_model,
     )
-
-
-def rescore_for_flags(db: Session, submission: Submission, user: User | None = None) -> None:
-    """Score again after a spotted flag was recorded, confirmed or dismissed (`m5h-playbook`
-    calls this once per decision), under the versions the submission was scored under."""
-    rerun_kept(db, submission, user)
 
 
 # -- listeners ---------------------------------------------------------------------------
