@@ -232,16 +232,15 @@ def drafting_report(client: llm.ModelClient | None = None) -> DraftingScore:
     data = PLAYBOOK.read_bytes()
     split = passages.split(PLAYBOOK.name, None, data)
     vocab = _vocabulary()
-    # As `drafting.request` asks for a first playbook version: no examples, no added fields.
-    text = prompts.draft_text(drafting.references(split.passages), split.references, [])
     try:
-        reply = (client or llm.get_client()).structured(
-            task=prompts.PLAYBOOK_DRAFT_TASK,
-            prompt_version=prompts.PLAYBOOK_DRAFT_VERSION,
-            system=prompts.playbook_draft_system(drafting.industry_names(vocab)),
-            parts=[llm.Part.of_text(text)],
-            schema=prompts.PLAYBOOK_DRAFT_SCHEMA,
-            max_tokens=drafting.MAX_OUTPUT_TOKENS,
+        # The product's own request, as the upload asks for a first playbook version: no
+        # examples and no added fields, with the industry types of the owner's mapping.
+        reply = drafting.request(
+            split.passages,
+            split.references,
+            kind=ConfigKind.PLAYBOOK,
+            industries=drafting.industry_names(vocab),
+            client=client,
         )
     except (llm.ModelUnavailable, llm.ModelError) as exc:
         result.reason = str(exc)
