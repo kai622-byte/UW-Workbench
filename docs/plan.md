@@ -20,7 +20,7 @@ Three ideas from the research shape it:
 
 This is an original product in the same category as the vendors studied. It borrows ideas, not any vendor's screens, names or content.
 
-**Why it is built this way.** The owner is head of pricing and underwriting at a carrier. The carrier looked at buying a workbench and was deterred by the cost and by sending internal data to vendors. IT and the business leader have agreed to let the owner build one. It is built at home on synthetic data, with an invented carrier's appetite guide, and moves to the employer when it is complete, where the only coding tool is GitHub Copilot. So everything company-specific is data loaded after the move, ingestion is built to be replaced, and the rules for coding agents live in `AGENTS.md`, which Copilot reads.
+**Why it is built this way.** The owner is head of pricing and underwriting at a carrier. The carrier looked at buying a workbench and was deterred by the cost and by sending internal data to vendors. IT and the business leader have agreed to let the owner build one. It is built at home on synthetic data, with an invented carrier's appetite guide, and moves to the employer when it is complete, where the only coding tool is GitHub Copilot. So everything company-specific is data loaded after the move, ingestion is built to be replaced, and the rules for coding agents live in `AGENTS.md`, which Copilot reads. From 24 November 2026 the owner expects that Claude Code, Codex and Orca may be allowed at work as well, so the rules are written for any coding agent (section 12, "Preparing the move to work").
 
 ## 2. Scope
 
@@ -532,7 +532,7 @@ After Step 4, at most two at a time:
 |---|---|
 | Second model route (`bg-foundry-route`, work order `docs/lanes/bg-foundry-route.md`) | `app/llm.py` gains Claude and a GPT model through Microsoft Foundry, chosen by configuration. Its dependency (`openai`) is declared in the work order, which stands for a contract step here: added after rebasing, the lockfile regenerated, never merged by hand |
 | Review pack for IT | Data-flow diagram, threat model, software bill of materials in CI, secret scanning, model inventory, decision log (`docs/lanes/bg-review-pack.md`; the pack lives in `docs/review-pack/`) |
-| First-day-at-work runbook | Loading the real appetite guide, tables and sets; choosing the ingestion product; running the accuracy report on real documents; continuing with Copilot |
+| First-day-at-work runbook (`port-runbook`, work order `docs/lanes/port-runbook.md`) | Loading the real appetite guide, tables and sets; choosing the ingestion product; running the accuracy report on real documents; switching the model route to the company's Foundry; continuing with the coding tools allowed at work. Part of the preparation for the move (section 12) |
 
 ### How a lane runs
 
@@ -554,6 +554,57 @@ Which model does what (the owner's rule, 16 November 2026): planning and archite
 - Production readiness on Azure: sign-in with Entra ID in the app, tenant isolation, secrets in Key Vault, managed identities, personal data handling, backup, a model inventory.
 - The move to work: the repository is transferred; IT reviews it with the review pack; it is deployed in the company's tenant; an ingestion product is chosen; the company's appetite guide, tables and sets are loaded as data; Copilot continues from `AGENTS.md`.
 - Possible later, and the long-term picture in the owner's functional requirements: rating and quote options priced from the data already captured; forms and quote documents; rating inputs for each line read from submission documents by a tuned or bought reader; export to the policy system and a data warehouse; loss ratio in the portfolio, read from the carrier's system of record for premium and losses, which needs a connection to it and the rule on where a premium may be stored reopened; an agent that prepares a decision-ready file under the same permissions. Each would need the "never rates" decision reopened and content that is not the employer's.
+
+### Preparing the move to work (24 November 2026)
+
+The MVP was presented on 24 November 2026, and the owner expects the move within one to two weeks. This is the preparation, all of it done at home. The owner's answers behind it are in section 14.
+
+**Home and work.** Home is the owner's private repository on GitHub: its `main` branch, its review links and the owner's Azure subscription. Work is a new repository at the employer. "Stays at home" means it stays in that private repository on GitHub, as today; nothing here is kept only on a laptop.
+
+**Nothing is deleted from home.** A document that stops governing is moved to `docs/archive/`, never removed. The home tooling (Conductor, gstack, the review links) stays where it is and keeps working. Before the first part merges, `main` is tagged `mvp-2026-11-24`, as the demo of 18 November was tagged, so the workbench as it stood before the preparation can always be checked out again.
+
+**How the work copy is made.** Not by hand, and not in a second repository kept beside the first, which would drift from it. A script (`scripts/export-work.sh`, part `port-export`) writes the files of one commit of home `main` into an empty folder, leaves out a short list, and fails if anything personal is left in the result. The work repository starts from that folder. The script can be run again whenever home changes, so preparing the move costs home nothing.
+
+Decided:
+
+| Subject | Decision |
+|---|---|
+| History | The work repository starts as one commit under the owner's work identity. The 153 commits stay at home: they carry the owner's personal address, the real-business file and the names Conductor gives branches. The work copy holds a `PROVENANCE.md` written by the script: the home commit it came from, what was left out, and that coding agents wrote the code under the owner's direction with a second model reviewing each lane |
+| Left out of the work copy | `synth/uw_synth/inputs/real-business-cases.json` with its test (the "simulated" mark stays: the four agent cases use it); `.gstack/` and `scripts/gstack/`; the export script and its lists. `CLAUDE.md` is replaced by one that only imports `AGENTS.md` |
+| Travels | Everything else: the code, the contracts, the review pack, the archive, `.conductor/` and `scripts/conductor/` (the Run environment), `infra/azure/` and the review-link workflow, with the owner's account name and the name of the owner's other project taken out |
+| Review links | They stay at home on the owner's subscription, unchanged. The workflow runs only where the repository variable `REVIEW_LINKS` is `on`: home sets it; a new repository has it unset, so nothing fires there. At work IT can switch links on by setting it and the Azure variables to the company's subscription |
+| Rules for coding agents | The tools at work may be Copilot, Claude Code, Codex and Orca. So: one short root `AGENTS.md` (current rules only, no dates, about 1,500 words) and an area file each for `api/`, `web/` and `synth/`, read when an agent works there; each has a one-line `CLAUDE.md` beside it that imports it. No rule is dropped: the work order has every sentence of today's `AGENTS.md` accounted for |
+| What governs afterwards | The contracts, for records, fields, permissions and the rule format, whole and where they are. `docs/architecture.md`, new, for what the workbench is, the design decisions under their present numbers, and what is not built. `docs/screens.md` for the screens. The `AGENTS.md` files restate these as rules and decide nothing. This plan moves whole to `docs/archive/plan.md` and is frozen: it says when and why, and decides nothing. A decision made after the move changes `docs/architecture.md` and gets a dated line in `docs/changes.md` |
+| The threat model's open points | Points 3, 4, 5 and 6 are closed at home (`port-hardening`, `port-export`), with Dependabot alert 1. Points 1 and 2 stay listed: one needs a migration, the other new recordings with the model's key. Points 7 to 14 are production readiness in the company's tenant |
+| The model at work | Opus 5.5 on the company's Foundry, the `foundry-claude` route, which has never answered this code (`docs/lanes/bg-foundry-route.md`, "First run at work"). Managed Agents is not offered on Foundry, so the underwriter agents stay off at work until IT approves Anthropic's own service or the second implementation of the loop is built (depth contract 17, A18, A21) |
+| The dependency graph analyser | Not part of the plan (the owner). The branch `m0-foundations` that holds it is the owner's to delete |
+
+The parts, in order. Agent time is estimated from what past lanes took (`m2c-triage` about an hour and a half, `m5m-key-figures` about two and a half for both parts), not from the earlier estimates, which ran about four times high.
+
+| Part | Model | What it changes | Starts after | Agent time |
+|---|---|---|---|---|
+| 0. Settle `main` | The owner | Pull requests #123, #124 and #125 merged; `main` tagged `mvp-2026-11-24`; the questions for the employer sent (below) | Now | Minutes |
+| `port-hardening` | Opus 5.5 | Dependabot alert 1 (minimatch); the threat model's points 3, 4 and 6; the images of point 5 | Part 0 | 1.5 hours |
+| `port-docs` | Fable 5.2, then Opus 5.5 | `docs/architecture.md`, the short `AGENTS.md` and the area files (first pull request); the plan, the lane orders, the demos and the research moved to `docs/archive/` and every reference repointed (second) | Part 0 | 3.5 hours |
+| `port-runbook` | Fable 5.2, then Opus 5.5 | `docs/runbook-first-day.md`, with an audit of what company data can be loaded without the seed; then the gaps the owner approves | Part 0 | 1.5 hours, and the gaps |
+| `port-pack` | Fable 5.2 | The review pack brought up to `main`: the agents, the hazard sources and the Foundry route are built, not "approved and not built"; the closed points; the decisions since 23 November | `port-hardening`, `port-docs` | 2 hours |
+| `port-export` | Opus 5.5 | The export script, its lists and its check; the `REVIEW_LINKS` switch; actions named by commit (the rest of point 5); the owner's account name out of the scripts | `port-docs`; merges after `port-pack` | 2 hours |
+| `port-rehearsal` | Opus 5.5 | The export run for real into a fresh clone: `make check`, the stack, the browser tests, the runbook's steps, and five trap tasks given to each coding tool to see whether the short rules hold | All the others | 1.5 hours |
+| The hand-over | The owner | The work repository created and the one commit pushed | The rehearsal and the ownership statement | |
+
+Three rounds, at most three parts open: `port-hardening`, `port-docs` and `port-runbook` together; then `port-pack` and `port-export`; then the rehearsal. About twelve hours of agent time in all. The owner's reading sets the pace, as before: four to six working days from the first merge, inside the week or two.
+
+Where the owner decides:
+
+1. Now: this plan, and Part 0.
+2. `port-docs`, first pull request: reading `docs/architecture.md` and the new `AGENTS.md` files. It is the one long read of the preparation, and the only place a rule could be lost.
+3. `port-runbook`: which of the gaps it finds get code before the move.
+4. `port-hardening`: an export with a cell that begins with `=`, on the workspace's stack; after the merge, the `main` link rebuilding on the new images.
+5. `port-export`: setting `REVIEW_LINKS` to `on` at home before it merges, or the home links stop; and the list of what is left out.
+6. `port-pack`: the threat model's new rows on the agents.
+7. The rehearsal's result, and the hand-over.
+
+Waiting on the employer, asked in Part 0 because the answers take longest: the written statement on ownership (open question 9; only the hand-over waits for it); written approval for Opus 5.5 through Foundry on insured and claimant data (open question 6); which coding tools are allowed; where the repository will live; whether Anthropic's own service, the web search and the public hazard sources may be used with an insured's name or address.
 
 ## 13. Risks
 
@@ -636,10 +687,10 @@ Open questions:
 3. Where the SIC code comes from when a broker gives only NAICS or neither: the thin slice reads it from the application or a person enters it. Until then the submission needs information (contract, decision P6).
 4. Which ingestion products the company is likely to consider; check the published shape against one at work.
 5. How outcomes reach the workbench at work: recorded by underwriters, or imported from the CRM, whose export layout is unknown.
-6. Written approval from IT security for Claude or GPT through Foundry on insured and claimant data.
+6. Written approval from IT security for Claude or GPT through Foundry on insured and claimant data. Still open on 24 November 2026. The owner expects the company's Foundry to have Opus 5.5, so the route at work is `foundry-claude`; until the approval is written, only synthetic documents go to a model there (`docs/lanes/port-runbook.md`).
 7. How many hours a week the owner can review; it sets the number of open lanes and the dates.
 8. Whether the smallest review database server holds the `main` link, three lane links and their twins. Checked in Step 1: yes in normal use (Step 1, as built).
-9. A written statement from the employer on ownership before the repository is transferred. No step waits for it. The repository stays private until the build is complete.
+9. A written statement from the employer on ownership before the repository is transferred. No step waits for it. The repository stays private until the build is complete. On 24 November 2026 it has not been raised with the employer. From that day one step does wait for it: the hand-over itself (section 12, "Preparing the move to work"). Everything before the hand-over is done at home without it.
 
 10. Settled in the contract as proposed (decision P4: no "refer"; commentary is a comment). Was: whether a rule may return "refer" (sections 9b and 10). Referral for authority is out of scope, so "refer" at triage would be a different thing under the same name. Proposed: drop it, leaving decline, prefer and flag, unless the owner's appetite guide has a category that means "ask a manager before working this", in which case it is kept under another name. The owner decides in the contract review.
 
@@ -764,3 +815,5 @@ Decided by the owner on 23 November 2026 (the review pack for IT; section 11, "B
 Asked for by the owner on 23 November 2026 (the second model route; sections 7, 9 and 11, "Background lanes"; `docs/lanes/bg-foundry-route.md`, for the owner to approve before any code). Decided by the owner the same day: Anthropic stays the default route, and so the route of `main` and of every review link; the Foundry routes are chosen by setting only, off by default; `gpt-5-mini` is the GPT deployment to use when the GPT route is chosen. Open with the work order: the triage assistant's schema, whose open map of tier points neither vendor's structured output accepts as written (found while measuring the schemas, not checked live).
 
 Decided by the owner on 23 November 2026 (a submission's key figures, set apart; depth contract section 19; lane `m5m-key-figures`). The owner asked for the figures that matter to triage and to the decision to stand out, with the Summary card as the example: the score, the limits and the insured values sit inside dense paragraphs. Decided, in three parts. Out of the paragraphs: a "Key figures" card on the overview, after the Score card and before the Summary, with the submission's own three figures (the days to the effective date, the years in business, the insured's annual revenue) and, for each line, what was asked for, its exposure and its losses over five policy years; the list is fixed in code, each figure is read from the code that already owns it and none is worked out again, and none is a premium. The card takes the place of the metric row and the Coverages requested card, so the overview still shows nothing twice (the owner, 21 November 2026), and it uses no new colour. A key figure that a fired Caution or Adverse rule read is drawn as the out-of-line number, which no screen drew before. Inside the sentences: every number in the summary that the check matches to a source is drawn in a type role of its own (weight 600, the first ink), marked by that check and never by the model. And the summary says less: it stops reciting what the card shows, under limits on each heading, as prompt version `summary-4` with new recordings. Only the overview changes; the queue and the brief do not. No record, permission or migration: one small lane in two pull requests, the second of which needs the model's key once for the recordings. Three readings are the planner's and are listed at the end of the section for the owner to correct: the days count from today, not from receipt; dates stay plain in a sentence; and the limits on the summary are starting numbers.
+
+Decided by the owner on 24 November 2026 (preparing the move to work; section 12, "Preparing the move to work"; the work orders `docs/lanes/port-*.md`). The MVP was presented that day, and the move is expected in a week or two. Decided: the work repository starts from one snapshot commit, and the history stays at home; the demonstration cases that name real businesses do not go to work; the review links and the owner's Azure subscription stay at home, and the owner keeps the review links and the Run environment for testing, so the links are switched by a repository variable, not removed; the dependency graph analyser is not part of the plan; the threat model's points 3, 4, 5 and 6 are closed at home and the rest stay listed; the contracts stay the authority for records, fields, permissions and the rule format, a new `docs/architecture.md` describes the workbench as it stands, and this plan is archived whole; the home tooling stays on the home `main`, and the work copy is made from it by a script. Told by the owner: the employer's statement on ownership has not been discussed; the company's Foundry will have Opus 5.5; Claude Code, Codex and Orca may be allowed at work beside Copilot, so "Copilot only" (section 1) no longer holds and the rules are written for any coding agent. The owner asked whether the preparation should be done in a clone, so that the repository as it stands is kept. It is not: nothing is deleted from home, `main` is tagged before the first part, and the script makes the work copy from home whenever it is run.
