@@ -6,7 +6,7 @@
 
 import { useQueries } from "@tanstack/react-query";
 import { X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 
 import { Marked, Notice, Working } from "@/components/ui/marks";
@@ -110,11 +110,13 @@ export function FileTabs({ current, tabs }: { current: string; tabs: ReturnType<
     return id !== current && error instanceof ApiError && (error.status === 404 || error.status === 403);
   });
   const { close } = tabs;
+  const goneKey = gone.join(",");
+  const closeGone = useEffectEvent((ids: string[]) => {
+    for (const id of ids) close(id);
+  });
   useEffect(() => {
-    for (const id of gone) close(id);
-    // Close each once; `close` changes with every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gone.join(",")]);
+    if (goneKey) closeGone(goneKey.split(","));
+  }, [goneKey]);
 
   return (
     <nav aria-label="Open files" className="flex min-w-0 flex-wrap items-center gap-1">
