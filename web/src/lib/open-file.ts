@@ -4,7 +4,7 @@
  */
 
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useLocation } from "react-router";
 
 import { api, openFile } from "@/lib/api";
@@ -42,15 +42,12 @@ export function useFileChanged(): boolean {
   const queryClient = useQueryClient();
   const { pathname } = useLocation();
   const [refusedOn, setRefusedOn] = useState<string | null>(null);
-  const where = useRef(pathname);
+  const refused = useEffectEvent(() => {
+    setRefusedOn(pathname);
+    void queryClient.invalidateQueries();
+  });
   useEffect(() => {
-    where.current = pathname;
-  }, [pathname]);
-  useEffect(() => {
-    const stopChanged = openFile.onChanged(() => {
-      setRefusedOn(where.current);
-      void queryClient.invalidateQueries();
-    });
+    const stopChanged = openFile.onChanged(() => refused());
     const stopTouched = openFile.onTouched((id) => {
       void queryClient.invalidateQueries({ queryKey: ["submission", id] });
     });
