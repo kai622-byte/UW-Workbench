@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Search } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
 
 import { ColumnChooser, DataTable, ExportButton, Pager, SavedViews, useDataTable } from "@/components/DataTable";
@@ -15,7 +15,7 @@ import { Notice } from "@/components/ui/marks";
 import { Failed, Loading } from "@/components/ui/states";
 import { api, type Claim, type ClaimSort, type LossGridCell, type Losses } from "@/lib/api";
 import { formatDate, formatMoney, label, plural } from "@/lib/format";
-import { useUrlState } from "@/lib/url-state";
+import { useUrlSearch, useUrlState } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 
 import type { PanelProps } from "../shared";
@@ -163,7 +163,8 @@ export function LossRunsPanel({ submission: s, can, onChanged }: PanelProps) {
   const url = useUrlState();
   const { get, update } = url;
   const queryClient = useQueryClient();
-  const q = get("q");
+  // The box follows the address (a saved view shows its search), under this topic's keys.
+  const { q, text: search, type: onSearch } = useUrlSearch(url);
   const sortAsked = get("sort") as ClaimSort;
   const sort: ClaimSort = SORTS.includes(sortAsked) ? sortAsked : "date_of_loss";
   const order = get("order") === "asc" ? "asc" : "desc";
@@ -173,15 +174,6 @@ export function LossRunsPanel({ submission: s, can, onChanged }: PanelProps) {
     queryKey: ["losses", s.id, query],
     queryFn: () => api.losses(s.id, query),
   });
-
-  const [search, setSearch] = useState(q);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  function onSearch(value: string) {
-    setSearch(value);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => update({ q: value.trim(), page: "" }), 250);
-  }
 
   // The second view (m5d-risk): developed and trended, against the measures chosen.
   const view = get("view") === "developed" ? "developed" : "reported";

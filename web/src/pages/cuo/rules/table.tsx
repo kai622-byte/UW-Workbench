@@ -3,7 +3,7 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Search, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import {
   ColumnChooser,
@@ -29,7 +29,7 @@ import {
   type VersionDetail,
 } from "@/lib/api";
 import { label, plural } from "@/lib/format";
-import { useUrlState } from "@/lib/url-state";
+import { useUrlSearch, useUrlState } from "@/lib/url-state";
 
 import { RuleForm } from "./form";
 import { DecisionButtons, DecisionTag } from "./version";
@@ -153,23 +153,7 @@ export function RulesTable({ version, canEdit }: { version: VersionDetail; canEd
   const page = Math.max(1, Number(get("page")) || 1);
   const [editing, setEditing] = useState<RuleRow | "new" | null>(null);
 
-  const q = get("q");
-  const [search, setSearch] = useState(q);
-  const [shownQ, setShownQ] = useState(q);
-  if (q !== shownQ) {
-    setShownQ(q);
-    setSearch(q);
-  }
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  function onSearch(value: string) {
-    setSearch(value);
-    clearTimeout(timer.current);
-    const replacedAt = url.replacements();
-    timer.current = setTimeout(() => {
-      if (url.replacements() === replacedAt) update({ q: value.trim(), page: "" });
-    }, 250);
-  }
+  const { q, text: search, type: onSearch, clear: clearSearch } = useUrlSearch(url);
   const filter = (changes: Record<string, string>) => update({ ...changes, page: "" });
 
   const query: RuleQuery = {
@@ -274,8 +258,7 @@ export function RulesTable({ version, canEdit }: { version: VersionDetail; canEd
             variant="ghost"
             size="sm"
             onClick={() => {
-              clearTimeout(timer.current);
-              setSearch("");
+              clearSearch();
               filter(Object.fromEntries(FILTER_KEYS.map((key) => [key, ""])));
             }}
           >

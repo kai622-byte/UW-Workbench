@@ -8,7 +8,6 @@
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
 
 import {
   ColumnChooser,
@@ -22,12 +21,11 @@ import { matchingRows } from "@/components/table-export";
 import { Input } from "@/components/ui/input";
 import { Unknown } from "@/components/ui/states";
 import { api, type PortfolioQuery, type ProducerQuery, type ProducerRow } from "@/lib/api";
-import type { useUrlState } from "@/lib/url-state";
+import { useUrlSearch, type UrlState } from "@/lib/url-state";
 
 import { percent } from "./filters";
 import { CountLink, PerIndication, Rate, RatioWords, SyntheticNote } from "./parts";
 
-type UrlState = ReturnType<typeof useUrlState>;
 const PAGE_SIZE = 25;
 const NO_ROWS: ProducerRow[] = [];
 
@@ -171,15 +169,9 @@ export function ProducersView({ bar, url }: { bar: PortfolioQuery; url: UrlState
   const of: Of = url.get("of") === "producers" ? "producers" : url.get("of") === "offices" ? "offices" : "brokers";
   const brokers = of === "brokers";
   const page = Math.max(1, Number(url.get("page")) || 1);
-  const q = url.get("q");
-  const [search, setSearch] = useState(q);
-  const [shownQ, setShownQ] = useState(q);
-  if (q !== shownQ) {
-    setShownQ(q);
-    setSearch(q);
-  }
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  // The page's own address state, the one its saved views replace: a view applied while
+  // a search waits wins.
+  const { q, text: search, type: onSearch } = useUrlSearch(url);
   const query: ProducerQuery = {
     q,
     sort: url.get("sort") || "submissions",
@@ -252,12 +244,7 @@ export function ProducersView({ bar, url }: { bar: PortfolioQuery; url: UrlState
             placeholder={brokers ? "Search brokers" : `Search ${of} or brokers`}
             className="pl-8"
             value={search}
-            onChange={(event) => {
-              const value = event.target.value;
-              setSearch(value);
-              clearTimeout(timer.current);
-              timer.current = setTimeout(() => url.update({ q: value.trim(), page: "" }), 250);
-            }}
+            onChange={(event) => onSearch(event.target.value)}
           />
         </div>
         <span className="ml-auto inline-flex flex-wrap items-center gap-2">

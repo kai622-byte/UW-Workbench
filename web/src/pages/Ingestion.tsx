@@ -7,7 +7,7 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, KeyRound, Search } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Link } from "react-router";
 
 import {
@@ -27,7 +27,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { api, type DeliveryQuery, type DeliveryRow, type Sender } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { DELIVERY_STATUS_MARK, findingMark } from "@/lib/status";
-import { useUrlState } from "@/lib/url-state";
+import { useUrlSearch, useUrlState } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 
 const PAGE_SIZE = 25;
@@ -272,23 +272,7 @@ function DeliveriesSection() {
   const url = useUrlState();
   const { get, update } = url;
   const page = Number(get("page")) || 1;
-  const q = get("q");
-  const [search, setSearch] = useState(q);
-  const [shownQ, setShownQ] = useState(q);
-  if (q !== shownQ) {
-    setShownQ(q);
-    setSearch(q);
-  }
-  const searchTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(searchTimer.current), []);
-  function onSearch(value: string) {
-    setSearch(value);
-    clearTimeout(searchTimer.current);
-    const replacedAt = url.replacements();
-    searchTimer.current = setTimeout(() => {
-      if (url.replacements() === replacedAt) update({ q: value.trim(), page: "" });
-    }, 250);
-  }
+  const { q, text: search, type: onSearch } = useUrlSearch(url);
 
   const query: DeliveryQuery = {
     status: get("status"),
