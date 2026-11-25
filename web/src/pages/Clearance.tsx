@@ -19,6 +19,7 @@ import {
   SavedViews,
   useDataTable,
 } from "@/components/DataTable";
+import { matchingRows } from "@/components/table-export";
 import { Input } from "@/components/ui/input";
 import { Marked } from "@/components/ui/marks";
 import { Unknown } from "@/components/ui/states";
@@ -354,16 +355,15 @@ export function ClearancePage() {
   const total = queue.data?.total;
   const tabLabel = queue.data?.tabs.find((t) => t.key === tab)?.label ?? "";
 
-  async function exportRows(): Promise<string[][]> {
-    const rows: ClearanceRow[] = [];
-    for (let next = 1; ; next++) {
-      const result = await api.clearanceQueue({ ...query, page: next, page_size: 200 });
-      rows.push(...result.items);
-      if (rows.length >= result.total || result.items.length === 0) break;
-    }
-    return [
-      ["Reference", "Insured", "Broker", "Lines", "Clashes with", "Why", "Resolution", "Reason", "By"],
-      ...rows.map((r) => [
+  const exportRows = () =>
+    matchingRows({
+      pageSize: 200,
+      page: async (next, page_size) => {
+        const result = await api.clearanceQueue({ ...query, page: next, page_size });
+        return { rows: result.items, matching: result.total };
+      },
+      header: ["Reference", "Insured", "Broker", "Lines", "Clashes with", "Why", "Resolution", "Reason", "By"],
+      cells: (r) => [
         r.submission.reference,
         r.submission.insured_name,
         r.submission.broker_name,
@@ -373,9 +373,8 @@ export function ClearancePage() {
         r.item?.resolution_label ?? "",
         r.item?.finding.reason ?? "",
         r.item?.finding.resolved_by?.name ?? r.cleared_by ?? "",
-      ]),
-    ];
-  }
+      ],
+    });
 
   return (
     <div>

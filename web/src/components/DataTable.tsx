@@ -243,7 +243,7 @@ export function ExportButton({
   load,
 }: {
   filename: string;
-  /** The rows to write, first the header row. */
+  /** The rows to write, first the header row: `matchingRows` (`table-export.ts`) reads every page. */
   load: () => Promise<string[][]>;
 }) {
   const run = useMutation({

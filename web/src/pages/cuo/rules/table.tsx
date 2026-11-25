@@ -14,6 +14,7 @@ import {
   SavedViews,
   useDataTable,
 } from "@/components/DataTable";
+import { matchingRows } from "@/components/table-export";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Marked } from "@/components/ui/marks";
@@ -196,11 +197,15 @@ export function RulesTable({ version, canEdit }: { version: VersionDetail; canEd
   const filtered = FILTER_KEYS.some((key) => get(key));
   const total = rules.data?.total;
 
-  async function exportRows(): Promise<string[][]> {
-    const all = await api.rules(version.id, { ...query, page: 1, page_size: 500 });
-    return [
-      ["Name", "Set", "Line", "In plain words", "Result", "Points", "Decision", "Fired on"],
-      ...all.items.map((r) => [
+  const exportRows = () =>
+    matchingRows({
+      pageSize: 500,
+      page: async (next, page_size) => {
+        const result = await api.rules(version.id, { ...query, page: next, page_size });
+        return { rows: result.items, matching: result.total };
+      },
+      header: ["Name", "Set", "Line", "In plain words", "Result", "Points", "Decision", "Fired on"],
+      cells: (r) => [
         r.name,
         r.rule_set,
         r.line ? label(r.line) : "Any",
@@ -209,9 +214,8 @@ export function RulesTable({ version, canEdit }: { version: VersionDetail; canEd
         r.points ?? "",
         r.decision,
         r.fired_on === null ? "" : String(r.fired_on),
-      ]),
-    ];
-  }
+      ],
+    });
 
   return (
     <div className="space-y-3">

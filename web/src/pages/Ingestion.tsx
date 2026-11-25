@@ -19,6 +19,7 @@ import {
   SavedViews,
   useDataTable,
 } from "@/components/DataTable";
+import { matchingRows } from "@/components/table-export";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Marked, Notice, NoticeList, rowTint, Tag } from "@/components/ui/marks";
@@ -371,16 +372,15 @@ function DeliveriesSection() {
   // A sender writes its own reference and product: a spreadsheet must not read them as formulas.
   const safe = (text: string) => (/^[=+\-@\t\r]/.test(text) ? `'${text}` : text);
 
-  async function exportRows(): Promise<string[][]> {
-    const all: DeliveryRow[] = [];
-    for (let next = 1; ; next++) {
-      const result = await api.deliveries({ ...query, page: next, page_size: 200 });
-      all.push(...result.items);
-      if (all.length >= result.total || result.items.length === 0) break;
-    }
-    return [
-      ["Received", "Sender's reference", "Sender", "Product", "Status", "Values", "Failed checks", "Findings", "Submission"],
-      ...all.map((r) => [
+  const exportRows = () =>
+    matchingRows({
+      pageSize: 200,
+      page: async (next, page_size) => {
+        const result = await api.deliveries({ ...query, page: next, page_size });
+        return { rows: result.items, matching: result.total };
+      },
+      header: ["Received", "Sender's reference", "Sender", "Product", "Status", "Values", "Failed checks", "Findings", "Submission"],
+      cells: (r) => [
         r.received_at,
         safe(r.external_id),
         safe(r.sender_name),
@@ -390,9 +390,8 @@ function DeliveriesSection() {
         String(problems(r)),
         String(r.findings.length),
         r.submission_reference ?? "",
-      ]),
-    ];
-  }
+      ],
+    });
 
   return (
     <section aria-labelledby="deliveries-heading" className="space-y-3">

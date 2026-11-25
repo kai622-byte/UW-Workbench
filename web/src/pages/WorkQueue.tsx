@@ -16,6 +16,7 @@ import {
   type StatedKey,
 } from "@/components/DataTable";
 import { StageBadge } from "@/components/StageBadge";
+import { matchingRows } from "@/components/table-export";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Marked, Notice, Tag, Working } from "@/components/ui/marks";
@@ -587,19 +588,18 @@ export function WorkQueuePage() {
   const allCount = tabs.data?.reduce((sum, t) => sum + t.count, 0);
   const portfolioFilters = PORTFOLIO_KEYS.filter((key) => get(key));
 
-  async function exportRows(): Promise<string[][]> {
-    const rows: SubmissionListItem[] = [];
-    for (let next = 1; ; next++) {
-      const result = await api.submissions({ ...query, page: next, page_size: 200 });
-      rows.push(...result.items);
-      if (rows.length >= result.total || result.items.length === 0) break;
-    }
-    return [
-      [
+  const exportRows = () =>
+    matchingRows({
+      pageSize: 200,
+      page: async (next, page_size) => {
+        const result = await api.submissions({ ...query, page: next, page_size });
+        return { rows: result.items, matching: result.total };
+      },
+      header: [
         "Score", "Tier", "Reference", "Insured", "Broker", "Office", "Lines", "Industry type",
         "SIC code", "Effective", "Stage", "Assigned to", "In stage since",
       ], // prettier-ignore
-      ...rows.map((r) => [
+      cells: (r) => [
         r.score_state === null
           ? ""
           : r.score_state === "scored"
@@ -617,9 +617,8 @@ export function WorkQueuePage() {
         r.stage_label,
         r.assigned_underwriter?.name ?? "",
         r.stage_entered_at,
-      ]),
-    ];
-  }
+      ],
+    });
 
   return (
     <div>

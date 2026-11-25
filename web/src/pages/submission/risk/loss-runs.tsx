@@ -6,6 +6,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 
 import { ColumnChooser, DataTable, ExportButton, Pager, SavedViews, useDataTable } from "@/components/DataTable";
+import { matchingRows } from "@/components/table-export";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -221,18 +222,16 @@ export function LossRunsPanel({ submission: s, can, onChanged }: PanelProps) {
   });
   const chosen = losses.data?.claims.find((c) => c.id === selected) ?? null;
 
-  async function exportRows(): Promise<string[][]> {
-    // Every claim that matches, page by page.
-    const claims: Claim[] = [];
-    for (let next = 1; ; next++) {
-      const found = await api.losses(s.id, { ...query, page: next, page_size: 500 });
-      claims.push(...found.claims);
-      if (claims.length >= found.matched || found.claims.length === 0) break;
-    }
-    return [
-      ["Claim", "Line", "Date of loss", "Status", "Paid", "Reserved", "Incurred", "Description",
+  const exportRows = () =>
+    matchingRows({
+      pageSize: 500,
+      page: async (next, page_size) => {
+        const found = await api.losses(s.id, { ...query, page: next, page_size });
+        return { rows: found.claims, matching: found.matched };
+      },
+      header: ["Claim", "Line", "Date of loss", "Status", "Paid", "Reserved", "Incurred", "Description",
         "Source", "Excluded", "Reason"], // prettier-ignore
-      ...claims.map((c) => [
+      cells: (c) => [
         c.claim_number ?? "unknown",
         c.line ? label(c.line) : "unknown",
         c.date_of_loss ?? "unknown",
@@ -244,9 +243,8 @@ export function LossRunsPanel({ submission: s, can, onChanged }: PanelProps) {
         c.source.label,
         c.excluded ? "yes" : "no",
         c.excluded_reason ?? "",
-      ]),
-    ];
-  }
+      ],
+    });
 
   if (losses.isError) {
     return <Failed what="the loss runs" error={losses.error} />;
