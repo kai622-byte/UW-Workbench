@@ -138,7 +138,7 @@ def test_a_playbook_passage_counts_once_and_says_whether_confirmed(
     _flag(db, submission, playbook, second, status=SpottedFlagStatus.DISMISSED,
           decided_by=person(RoleKey.UNDERWRITER))  # fmt: skip
     _flag(db, submission, playbook, third, evidence=Evidence.NOT_FOUND)
-    run.rescore_for_flags(db, submission)
+    run.rerun_kept(db, submission)
     score = current_score(db, submission)
     assert score is not None
     flags = {f["passage"]["id"]: f for f in score.factors["playbook_flags"] if f["passage"]}
@@ -161,7 +161,7 @@ def test_a_playbook_passage_counts_once_and_says_whether_confirmed(
     flag.decided_by_user_id = underwriter.id
     flag.decided_at = func.now()
     db.flush()
-    run.rescore_for_flags(db, submission)
+    run.rerun_kept(db, submission)
     score = current_score(db, submission)
     assert score is not None
     assert any(f"confirmed by {underwriter.name}" in r["text"] for r in score.factors["reasons"])
@@ -633,7 +633,7 @@ def test_a_score_with_no_playbook_reads_the_approved_one_when_a_flag_arrives(
     playbook = current_version(db, submission.organisation_id, ConfigKind.PLAYBOOK)
     if playbook is None:
         playbook = _approved_playbook(db, person)
-    run.rescore_for_flags(db, submission)
+    run.rerun_kept(db, submission)
     after = current_score(db, submission)
     assert after is not None and after.playbook_version_id == playbook.id
 

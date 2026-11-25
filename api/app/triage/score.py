@@ -43,6 +43,7 @@ from app.enums import (
     Tier,
 )
 from app.models import (
+    BindModel,
     ConfigVersion,
     GuideNote,
     GuidePassage,
@@ -142,9 +143,9 @@ class Worked:
     bind_model_version_id: uuid.UUID | None = None
 
 
-def _missing_label(vocab: Vocabulary, key: str, industry: Industry | str) -> str:
+def _missing_label(vocab: Vocabulary, key: str, industry: Industry | Missing) -> str:
     if key in ("industry_type", "industry_segment") and isinstance(industry, str):
-        words = MISSING_WORDS[industry]  # type: ignore[index]
+        words = MISSING_WORDS[industry]
         return f"{vocab.fields[key].label} ({words[:1].lower()}{words[1:]})"
     if key in _RECORD_WORDS:
         return _RECORD_WORDS[key]
@@ -189,7 +190,7 @@ def work_out(
     *,
     as_of: date | None = None,
     playbook: Playbook | None = None,
-    bind_model: Any = None,
+    bind_model: tuple[ConfigVersion, BindModel] | None = None,
 ) -> Worked:
     """The score of `submission` from `evaluation` (a run of appetite rules) and
     `settings`, with everything behind it. Writes nothing."""
@@ -222,7 +223,7 @@ def work_out_from(
     *,
     as_of: date | None = None,
     playbook: Playbook | None = None,
-    bind_model: Any = None,
+    bind_model: tuple[ConfigVersion, BindModel] | None = None,
 ) -> Worked:
     """The score from the results of `version`'s appetite rules, kept or worked out in
     memory (a replay). Writes nothing."""
@@ -699,9 +700,9 @@ def work_out_from(
 def _model_part(
     db: Session,
     submission: Submission,
-    bind_model: Any,
+    bind_model: tuple[ConfigVersion, BindModel],
     reader: Reader,
-    industry: Industry | str,
+    industry: Industry | Missing,
     lines: list[Line],
     as_of: date,
     book_average: Decimal | None,
@@ -732,15 +733,16 @@ def _model_part(
         if key is None:
             reads[name] = bm.Read(None, f"no {by} to look up")
             continue
-        if book.ratio is None:
+        average = book.ratio
+        if average is None:
             reads[name] = bm.Read(None, "no quotes in the book to compare with")
             continue
         mine = counts.get(key, hr.Counts(0, 0))
-        if mine.quotes + k <= 0:
+        adjusted = hr.adjusted_ratio(mine, average, k)
+        if adjusted is None:
             reads[name] = bm.Read(None, "no quotes to work a ratio from")
             continue
-        adjusted = (Decimal(mine.binds) + k * book.ratio) / (Decimal(mine.quotes) + k)
-        points = ((adjusted - book.ratio) * 100).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        points = ((adjusted - average) * 100).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         reads[name] = bm.Read(
             float(points),
             behind={
@@ -748,7 +750,7 @@ def _model_part(
                 "quotes": mine.quotes,
                 "ratio": _s(mine.ratio),
                 "adjusted_ratio": str(adjusted.quantize(Decimal("0.0001"))),
-                "book_average": str(book.ratio.quantize(Decimal("0.0001"))),
+                "book_average": str(average.quantize(Decimal("0.0001"))),
                 "window_months": months,
                 "k": str(k),
             },
@@ -769,8 +771,8 @@ def _model_part(
         else bm.Read(None, "no broker")
     )
     if isinstance(industry, str):
-        reads["industry_segment"] = bm.Read(None, MISSING_WORDS[industry])  # type: ignore[index]
-        reads["industry_type"] = bm.Read(None, MISSING_WORDS[industry])  # type: ignore[index]
+        reads["industry_segment"] = bm.Read(None, MISSING_WORDS[industry])
+        reads["industry_type"] = bm.Read(None, MISSING_WORDS[industry])
     else:
         reads["industry_segment"] = bm.Read(industry.segment)
         reads["industry_type"] = bm.Read(industry.key)
@@ -811,7 +813,7 @@ GROUP_WORDS = {"broker": "Broker", "office": "Office", "industry_type": "Industr
 def _records(
     db: Session,
     submission: Submission,
-    industry: Industry | str,
+    industry: Industry | Missing,
     version: ConfigVersion,
     settings: Settings,
     as_of: date,

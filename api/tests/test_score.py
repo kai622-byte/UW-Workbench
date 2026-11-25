@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, date, datetime, timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation, localcontext
 from typing import Any
 
 import pytest
@@ -334,6 +334,70 @@ def test_below_the_minimum_the_record_is_not_enough_history(db: Session, book: B
     assert (record.binds, record.quotes, record.enough_history) == (5, 9, False)
     assert record.factor is None and record.level is None
     assert "Not enough history" in hr.record_words("Testbrook", record)
+
+
+# The adjusted ratio is worked out in one function (`hr.adjusted_ratio`), which the
+# broker's record, a group's record and the likelihood model's inputs all call.
+
+
+def test_the_adjusted_ratio_draws_a_record_toward_the_book_average() -> None:
+    average = Decimal("0.2")
+    adjusted = hr.adjusted_ratio(hr.Counts(7, 31), average, Decimal(10))
+    assert adjusted == (7 + 10 * average) / (31 + 10)
+    # With no quotes of its own a record sits at the book average; with k at zero it
+    # is the record's own ratio.
+    assert hr.adjusted_ratio(hr.Counts(0, 0), average, Decimal(10)) == average
+    assert hr.adjusted_ratio(hr.Counts(1, 4), average, Decimal(0)) == Decimal("0.25")
+
+
+def test_an_empty_book_gives_no_adjusted_ratio(db: Session) -> None:
+    # A book with no quotes has no average: there is nothing to draw a record toward,
+    # whatever its own counts, and missing is not zero.
+    assert hr.Counts(0, 0).ratio is None
+    assert hr.adjusted_ratio(hr.Counts(3, 12), None, Decimal(10)) is None
+    group = hr.record_of("office", hr.Counts(3, 12), hr.Counts(0, 0), Decimal(10), 10)
+    assert group.adjusted_ratio is None and not group.enough_history
+    assert group.factor is None and group.level is None
+    # The broker's record says the same, from counts handed in (no quote read).
+    broker_id = uuid.uuid4()
+    record = hr.hit_ratio(
+        db, uuid.uuid4(), broker_id, as_of=AS_OF, k=Decimal(10), min_quotes=10, counts={}
+    )
+    assert record.book_average is None and record.adjusted_ratio is None
+    assert not record.enough_history and record.factor is None and record.level is None
+    assert "No quotes in the book to compare with" in hr.record_words("Testbrook", record)
+
+
+def test_a_zero_denominator_gives_no_adjusted_ratio(db: Session) -> None:
+    # No quotes and k at zero: quotes + k is zero, so there is nothing to divide by.
+    average = Decimal("0.2")
+    assert hr.adjusted_ratio(hr.Counts(0, 0), average, Decimal(0)) is None
+    assert hr.adjusted_ratio(hr.Counts(0, 2), average, Decimal(-2)) is None
+    # A k that is not a number gives no ratio either, never a figure: with the decimal
+    # trap off every comparison with it is false, so the guard must not rest on "<= 0".
+    with localcontext() as context:
+        context.traps[InvalidOperation] = False
+        assert hr.adjusted_ratio(hr.Counts(1, 3), average, Decimal("NaN")) is None
+        group = hr.record_of("office", hr.Counts(1, 3), hr.Counts(1, 5), Decimal("NaN"), 0)
+        assert group.adjusted_ratio is None and not group.enough_history
+        assert group.factor is None and group.level is None
+    # Even with a minimum of no quotes, the record has no ratio and no factor.
+    group = hr.record_of("office", hr.Counts(0, 0), hr.Counts(1, 5), Decimal(0), 0)
+    assert group.adjusted_ratio is None and not group.enough_history
+    assert group.factor is None and group.level is None
+    broker_id, other = uuid.uuid4(), uuid.uuid4()
+    record = hr.hit_ratio(
+        db,
+        uuid.uuid4(),
+        broker_id,
+        as_of=AS_OF,
+        k=Decimal(0),
+        min_quotes=0,
+        counts={other: hr.Counts(1, 5)},
+    )
+    assert record.book_average == Decimal("0.2")
+    assert record.adjusted_ratio is None and not record.enough_history
+    assert record.factor is None and record.level is None
 
 
 # -- the factors ----------------------------------------------------------------------------
