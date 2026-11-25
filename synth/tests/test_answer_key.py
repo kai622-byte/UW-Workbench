@@ -71,6 +71,17 @@ def test_an_email_with_two_submissions_serializes_each_document_under_its_own() 
         assert document["labels"] and all(list(x) == LABEL_KEYS for x in document["labels"])
 
 
+def test_changing_an_entry_leaves_the_email_as_it_was() -> None:
+    # On a copy of its own, so that a failure here cannot reach the emails the other tests read.
+    email = COMBINED.model_copy(deep=True)
+    entry = email.answer_key_entry()
+    entry["submissions"].append("changed")
+    entry["documents"].clear()
+    assert email.submission_references == COMBINED.submission_references
+    assert len(email.documents) == len(COMBINED.documents)
+    assert email.answer_key_entry() == _by_hand(COMBINED)
+
+
 def test_an_email_that_is_not_a_submission_has_an_entry_with_no_submissions() -> None:
     unrelated = next(e for e in INBOX if e.expected == "unrelated")
     entry = unrelated.answer_key_entry()

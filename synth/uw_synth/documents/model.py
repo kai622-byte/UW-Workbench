@@ -127,11 +127,12 @@ class RenderedEmail(Model):
     def answer_key_entry(self) -> dict[str, Any]:
         """The email's entry in `answer_key.json`: the one place the entry is written.
         Every answer key is a list of these; a writer with more to say about an email (the
-        demonstration cases' planted details and sources) adds its own keys after these."""
+        demonstration cases' planted details and sources) adds its own keys after these.
+        The entry is the caller's to change: it shares no list with the email."""
         return {
             "email": self.filename,
             "expected": self.expected,
-            "submissions": self.submission_references,
+            "submissions": list(self.submission_references),
             "documents": [document.answer_key_entry() for document in self.documents],
         }
 
