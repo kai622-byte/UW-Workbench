@@ -18,6 +18,8 @@ CLAIM_TEXT = (
     "general liability, date of loss 14 March 2024, open, paid $12,500, reserved -$1,234,"
     " incurred $11,266"
 )
+# The minus sign a model may write in place of a hyphen.
+MINUS = "\N{MINUS SIGN}"
 
 
 def _dropped(text: str, sources: Sources, *cites: str) -> str | None:
@@ -61,19 +63,34 @@ def test_the_summary_keeps_each_check_under_its_name(name: str) -> None:
     assert getattr(summary, name) is getattr(summary_check, name)
 
 
-def test_the_checks_import_no_database_and_no_model() -> None:
+def test_the_checks_reach_for_no_database_session_and_no_model() -> None:
+    """What the module itself imports, wherever in the file. (The line labels it reads come
+    from `app.rules.values`, which loads the models: this is about what the checks reach
+    for, not about what is loaded.)"""
     assert summary_check.__file__ is not None
     tree = ast.parse(Path(summary_check.__file__).read_text())
-    # What the module loads when it is imported; a name for a type only is not loaded.
-    loaded: set[str] = set()
-    for node in tree.body:
+    # A name imported for a type only is never loaded, so that block is left out.
+    typing_only = {
+        id(inner)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.If) and ast.unparse(node.test) == "TYPE_CHECKING"
+        for inner in ast.walk(node)
+    }
+    imported: set[str] = set()
+    for node in ast.walk(tree):
+        if id(node) in typing_only:
+            continue
         if isinstance(node, ast.Import):
-            loaded.update(alias.name for alias in node.names)
+            imported.update(alias.name for alias in node.names)
         elif isinstance(node, ast.ImportFrom):
-            loaded.add(node.module or "")
-    assert loaded, "the module's imports were not read"
-    refused = ("sqlalchemy", "app.llm", "app.models", "app.activity", "app.risk.summary")
-    assert not {name for name in loaded if name in refused or name.startswith("sqlalchemy.")}
+            # `from app import llm` names `app.llm` as `from app.llm import x` does.
+            imported.add(node.module or "")
+            imported.update(f"{node.module}.{alias.name}" for alias in node.names)
+    assert {"re", "app.enums", "app.rules.values.LINE_LABELS"} <= imported
+    refused = ("sqlalchemy", "app.db", "app.llm", "app.models", "app.activity", "app.risk.summary")
+    assert not {
+        name for name in imported if any(name == r or name.startswith(f"{r}.") for r in refused)
+    }
 
 
 # -- the sources -------------------------------------------------------------------------------
@@ -165,7 +182,7 @@ def test_an_amount_keeps_its_sign_and_its_cents() -> None:
     claim = sources.add("C", "claim", "Claim AB-21-00017", CLAIM_TEXT)
     fee = sources.add("F", "fact", "Deductible", "$1,500.50 (confirmed)")
     assert _dropped("The claim is reserved at -$1,234.", sources, claim.id) is None
-    assert _dropped("The claim is reserved at −$1,234.", sources, claim.id) is None
+    assert _dropped(f"The claim is reserved at {MINUS}$1,234.", sources, claim.id) is None
     # The source holds the negative amount; the same digits without the sign are another.
     assert _dropped("The claim is reserved at $1,234.", sources, claim.id) == (
         "the figure 1234 is not in a cited source"
@@ -322,7 +339,7 @@ def test_a_number_is_marked_from_its_sign_or_dollar_to_its_last_digit_or_scale()
         {"start": 61, "end": 73},
     ]
     assert _marked(text, cited) == ["$12,500", "-$1,234", "$5M", "$4.6 million"]
-    assert _marked("Reserved −$1,234.", cited) == ["−$1,234"]
+    assert _marked(f"Reserved {MINUS}$1,234.", cited) == [f"{MINUS}$1,234"]
     # A minus sign opens a word or a bracket; a hyphen after a word is no sign.
     assert _marked("Reserved (-$1,234), paid-$12,500.", cited) == ["-$1,234", "$12,500"]
 
