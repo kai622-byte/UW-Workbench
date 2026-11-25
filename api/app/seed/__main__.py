@@ -9,6 +9,7 @@ from pathlib import Path
 from alembic import command
 from uw_synth import generate
 
+from app import storage
 from app.db import get_sessionmaker
 from app.seed import _alembic_config, is_seeded, seed
 from app.seed.agent import add_if_missing as add_skill_files_if_missing
@@ -37,6 +38,9 @@ def main() -> None:
     if args.reset:
         command.downgrade(_alembic_config(), "base")
     command.upgrade(_alembic_config(), "head")
+    # The seed stores files (a planted loss run) before the API has started, and the API's
+    # start is what creates the documents container: a fresh Azurite has none yet.
+    storage.ensure_container()
 
     with get_sessionmaker()() as db:
         if is_seeded(db):
