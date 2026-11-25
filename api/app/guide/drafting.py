@@ -90,12 +90,17 @@ def request(
     added: str = "",
     kind: ConfigKind = ConfigKind.APPETITE_RULES,
     industries: str = "",
+    *,
+    client: llm.ModelClient | None = None,
 ) -> llm.Reply:
     """Ask the model to draft the rules of a version of `kind` (the appetite rules or a
-    playbook). Raises `llm.ModelUnavailable` or `llm.ModelError`."""
+    playbook). The one place the request is put together: the upload asks the configured
+    model, and a measurement may hand in its own `client` to ask the same thing of it.
+    Raises `llm.ModelUnavailable` or `llm.ModelError`."""
     text = prompts.draft_text(references(passages), file_references, examples or [])
+    model = client or llm.get_client()
     if kind == ConfigKind.PLAYBOOK:
-        return llm.get_client().structured(
+        return model.structured(
             task=prompts.PLAYBOOK_DRAFT_TASK,
             prompt_version=prompts.PLAYBOOK_DRAFT_VERSION,
             system=prompts.playbook_draft_system(industries, added),
@@ -103,7 +108,7 @@ def request(
             schema=prompts.PLAYBOOK_DRAFT_SCHEMA,
             max_tokens=MAX_OUTPUT_TOKENS,
         )
-    return llm.get_client().structured(
+    return model.structured(
         task=prompts.DRAFT_TASK,
         prompt_version=prompts.DRAFT_VERSION,
         system=prompts.draft_system(added),
