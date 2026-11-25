@@ -98,9 +98,9 @@ def request(
     model, and a measurement may hand in its own `client` to ask the same thing of it.
     Raises `llm.ModelUnavailable` or `llm.ModelError`."""
     text = prompts.draft_text(references(passages), file_references, examples or [])
-    model = client or llm.get_client()
+    client = client or llm.get_client()
     if kind == ConfigKind.PLAYBOOK:
-        return model.structured(
+        return client.structured(
             task=prompts.PLAYBOOK_DRAFT_TASK,
             prompt_version=prompts.PLAYBOOK_DRAFT_VERSION,
             system=prompts.playbook_draft_system(industries, added),
@@ -108,7 +108,7 @@ def request(
             schema=prompts.PLAYBOOK_DRAFT_SCHEMA,
             max_tokens=MAX_OUTPUT_TOKENS,
         )
-    return model.structured(
+    return client.structured(
         task=prompts.DRAFT_TASK,
         prompt_version=prompts.DRAFT_VERSION,
         system=prompts.draft_system(added),

@@ -10,7 +10,6 @@ from typing import Any
 
 import pytest
 from app import llm
-from app.enums import ConfigKind
 from app.guide import drafting, passages, prompts
 from uw_evals import playbook
 from uw_evals.playbook import PlaybookAnswerKey
@@ -37,9 +36,9 @@ def test_the_drafting_report_asks_through_the_products_request_builder(
 
     result = playbook.drafting_report(model)
 
-    # One request, built by the product for a playbook, put to the client handed in.
+    # One request, built by the product, put to the client handed in; the task says it
+    # was built for a playbook.
     assert len(asked) == 1
-    assert asked[0]["kind"] == ConfigKind.PLAYBOOK
     assert asked[0]["client"] is model
     assert model.calls == [prompts.PLAYBOOK_DRAFT_TASK]
     # The comparison with the answer key still runs on the answer.
