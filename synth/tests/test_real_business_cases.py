@@ -6,6 +6,8 @@ from __future__ import annotations
 import io
 import json
 import re
+from pathlib import Path
+from typing import Any
 
 import pytest
 from pypdf import PdfReader
@@ -17,10 +19,11 @@ from uw_synth.cases import (
     NOTICE,
     answer_key,
     load_cases,
+    main,
     render_cases,
 )
 from uw_synth.depth import vin_is_valid, year_code
-from uw_synth.documents import RenderedDocument, Variant, render_documents
+from uw_synth.documents import RenderedDocument, RenderedEmail, Variant, render_documents
 from uw_synth.documents import formats as f
 
 CASES = load_cases()
@@ -298,6 +301,73 @@ def test_the_answer_key_carries_what_was_planted_and_the_sources() -> None:
         assert len(entry["sources"]) == len([s for s in CASES.sources if s.case == reference])
         assert entry["documents"] and all(d["labels"] for d in entry["documents"])
     json.dumps(key)
+
+
+def _entry_by_hand(email: RenderedEmail) -> dict[str, Any]:
+    """A case's entry spelled out field by field, as the writer built it before it shared
+    the sample inbox's serialization (`RenderedEmail.answer_key_entry`): what it is held to."""
+    (reference,) = email.submission_references
+    return {
+        "email": email.filename,
+        "expected": email.expected,
+        "submissions": [reference],
+        "documents": [
+            {
+                "filename": d.filename,
+                "kind": d.kind,
+                "layout": d.layout,
+                "submission": d.submission_reference,
+                "labels": [
+                    {
+                        "field": label.field,
+                        "value": label.value,
+                        "page": label.page,
+                        "cell": label.cell,
+                        "text": label.text,
+                    }
+                    for label in d.labels
+                ],
+            }
+            for d in email.documents
+        ],
+        "planted": [
+            {
+                "application_says": p.application_says,
+                "public_source_says": p.public_source_says,
+                "url": p.url,
+                "why_it_matters": p.why_it_matters,
+            }
+            for p in CASES.planted
+            if p.case == reference
+        ],
+        "sources": [
+            {"fact": s.fact, "url": s.url, "read_on": s.read_on.isoformat()}
+            for s in CASES.sources
+            if s.case == reference
+        ],
+    }
+
+
+def test_a_case_entry_is_the_emails_entry_then_what_was_planted_and_the_sources() -> None:
+    key = answer_key(CASES, EMAILS)
+    by_hand = [_entry_by_hand(email) for email in EMAILS]
+    assert key == by_hand
+    # As text, so the order of the keys counts: the shared ones first, then the case's own.
+    assert json.dumps(key, indent=2) == json.dumps(by_hand, indent=2)
+    for email, entry in zip(EMAILS, key, strict=True):
+        assert list(entry) == [*email.answer_key_entry(), "planted", "sources"]
+        assert {d["submission"] for d in entry["documents"]} == set(email.submission_references)
+        assert entry["planted"] and entry["sources"]
+
+
+def test_the_cases_write_their_answer_key_beside_their_emails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("sys.argv", ["uw-synth-real", "--out", str(tmp_path)])
+    main()
+    by_hand = [_entry_by_hand(email) for email in EMAILS]
+    assert (tmp_path / "answer_key.json").read_text() == json.dumps(by_hand, indent=2) + "\n"
+    assert sorted(p.name for p in tmp_path.glob("*.eml")) == sorted(e.filename for e in EMAILS)
 
 
 # -- the header that marks a submission simulated (depth contract A20) ------------------------

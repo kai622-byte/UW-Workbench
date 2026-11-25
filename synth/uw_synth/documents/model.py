@@ -104,6 +104,16 @@ class RenderedDocument(Model):
     # The submission it belongs to; None for a document that belongs to none.
     submission_reference: str | None
 
+    def answer_key_entry(self) -> dict[str, Any]:
+        """The document in an email's answer-key entry: what it is and every label."""
+        return {
+            "filename": self.filename,
+            "kind": self.kind,
+            "layout": self.layout,
+            "submission": self.submission_reference,
+            "labels": [label.model_dump() for label in self.labels],
+        }
+
 
 class RenderedEmail(Model):
     filename: str
@@ -113,6 +123,18 @@ class RenderedEmail(Model):
     # References of the generated submissions this email carries or follows up.
     submission_references: list[str]
     documents: list[RenderedDocument]
+
+    def answer_key_entry(self) -> dict[str, Any]:
+        """The email's entry in `answer_key.json`, as plain JSON values: the one place the
+        entry is written. Every answer key is a list of these; a writer with more to say
+        about an email (the demonstration cases' planted details and sources) adds its own
+        keys after these."""
+        return {
+            "email": self.filename,
+            "expected": self.expected,
+            "submissions": list(self.submission_references),
+            "documents": [document.answer_key_entry() for document in self.documents],
+        }
 
 
 def canonical(value: Any) -> Any:
