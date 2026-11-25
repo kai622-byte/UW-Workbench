@@ -732,15 +732,16 @@ def _model_part(
         if key is None:
             reads[name] = bm.Read(None, f"no {by} to look up")
             continue
-        if book.ratio is None:
+        average = book.ratio
+        if average is None:
             reads[name] = bm.Read(None, "no quotes in the book to compare with")
             continue
         mine = counts.get(key, hr.Counts(0, 0))
-        if mine.quotes + k <= 0:
+        adjusted = hr.adjusted_ratio(mine, average, k)
+        if adjusted is None:
             reads[name] = bm.Read(None, "no quotes to work a ratio from")
             continue
-        adjusted = (Decimal(mine.binds) + k * book.ratio) / (Decimal(mine.quotes) + k)
-        points = ((adjusted - book.ratio) * 100).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        points = ((adjusted - average) * 100).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         reads[name] = bm.Read(
             float(points),
             behind={
@@ -748,7 +749,7 @@ def _model_part(
                 "quotes": mine.quotes,
                 "ratio": _s(mine.ratio),
                 "adjusted_ratio": str(adjusted.quantize(Decimal("0.0001"))),
-                "book_average": str(book.ratio.quantize(Decimal("0.0001"))),
+                "book_average": str(average.quantize(Decimal("0.0001"))),
                 "window_months": months,
                 "k": str(k),
             },

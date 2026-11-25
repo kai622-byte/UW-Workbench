@@ -324,9 +324,7 @@ def record_of(
 ) -> GroupRecord:
     """A group's record against the book, with k and the minimum of the score settings."""
     average = book_counts.ratio
-    adjusted = None
-    if average is not None and counts.quotes + k > 0:
-        adjusted = (Decimal(counts.binds) + k * average) / (Decimal(counts.quotes) + k)
+    adjusted = adjusted_ratio(counts, average, k)
     enough = counts.quotes >= min_quotes and adjusted is not None and average is not None
     value = (
         factor(adjusted, average)
@@ -370,6 +368,19 @@ def level(factor: Decimal | None) -> str | None:
     return "high"
 
 
+def adjusted_ratio(counts: Counts, average: Decimal | None, k: Decimal) -> Decimal | None:
+    """Section 9b's adjusted ratio: (binds + k x book average) / (quotes + k), the record
+    drawn toward the book average as if it held k more quotes at that average. The one
+    place it is worked out: the caller brings the counts, the average and the k of its
+    own window. None where there is no ratio to give: a book with no quotes has no
+    average, and with quotes + k at zero or below there is nothing to divide by."""
+    # Written as "not above zero", not "zero or below": a k that is not a number is
+    # neither, and must give no ratio.
+    if average is None or not counts.quotes + k > 0:
+        return None
+    return (Decimal(counts.binds) + k * average) / (Decimal(counts.quotes) + k)
+
+
 def factor(adjusted: Decimal, average: Decimal) -> Decimal:
     """50 at the book average, 2 points per percentage point, held between 25 and 75."""
     s = score_settings
@@ -403,9 +414,7 @@ def hit_ratio(
         sum(c.binds for c in by_broker.values()), sum(c.quotes for c in by_broker.values())
     )
     average = whole.ratio
-    adjusted = None
-    if average is not None and mine.quotes + k > 0:
-        adjusted = (Decimal(mine.binds) + k * average) / (Decimal(mine.quotes) + k)
+    adjusted = adjusted_ratio(mine, average, k)
     enough = mine.quotes >= min_quotes and average is not None and adjusted is not None
     value = (
         factor(adjusted, average)
