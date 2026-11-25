@@ -72,9 +72,26 @@ export function everyonesQueue(query: string): string {
   return `/queue?underwriter=anyone&${query}`;
 }
 
+/** The claim description uw_synth's `_plant_claim` writes for the playbook to find. */
+const PLANTED_CLAIM_TEXT = "Visitor assaulted in parking lot; gate broken";
+
 /**
- * The insured of the seeded submission whose claim carries the playbook's planted text
- * (uw_synth's `_plant_claim`). A generator change that draws the book differently moves
- * the plant to another insured: read `planted_claim` in synth/out/ground_truth.json.
+ * The seeded open submission whose claim carries the playbook's planted text, found
+ * through the API. Which insured it is depends on the day the book was seeded (the loss
+ * draws count back from that day), so it is looked up, never named: the plant goes on a
+ * habitational file with general liability, so only those are read.
  */
-export const PLANTED_CLAIM_INSURED = "Zephyr Ridge Properties Inc.";
+export async function plantedClaimFile(page: Page): Promise<{ id: string; insured: string }> {
+  const headers = await sessionOf(page, "Priya Venkataraman");
+  const list = await page.request.get(
+    "/api/submissions?underwriter=anyone&open=true&industry_type=habitational&line=general_liability&page_size=200",
+    { headers },
+  );
+  expect(list.ok(), await list.text()).toBeTruthy();
+  const { items } = (await list.json()) as { items: { id: string; insured: { legal_name: string } }[] };
+  for (const item of items) {
+    const losses = await page.request.get(`/api/submissions/${item.id}/losses`, { headers });
+    if ((await losses.text()).includes(PLANTED_CLAIM_TEXT)) return { id: item.id, insured: item.insured.legal_name };
+  }
+  throw new Error("no open submission carries the planted claim");
+}

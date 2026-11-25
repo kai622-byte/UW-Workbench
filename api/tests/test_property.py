@@ -24,6 +24,7 @@ from app.enums import (
     GradeSubject,
     Line,
     OutsideSource,
+    OutsideStatus,
     RoleKey,
     RuleOrigin,
     RuleOutcome,
@@ -760,6 +761,42 @@ def test_the_insured_value_at_each_grade_counts_the_unknown(book: Book, person: 
     # The grades topic carries the same figures.
     card = next(c for c in grades.grades(book.db, book.submission).cards if c.subject == "flood")
     assert card.by_grade == by_grade[GradeSubject.FLOOD]
+
+
+def test_the_book_at_once_reads_each_submission_as_it_reads_alone(
+    book: Book, person: Person
+) -> None:
+    """The portfolio reads the grades of the whole book in two queries: each file's answer
+    is the one it gets alone, a later failed try included (the answer before it holds)."""
+    underwriter = person(RoleKey.UNDERWRITER)
+    first = grades.request(book.db, book.submission, underwriter)
+    other = book.db.scalars(
+        select(Submission)
+        .where(Submission.stage == Stage.IN_REVIEW, Submission.id != book.submission.id)
+        .order_by(Submission.reference)
+        .limit(1)
+    ).one()
+    book.db.add(
+        OutsideDataResult(
+            organisation_id=book.submission.organisation_id,
+            submission_id=book.submission.id,
+            insured_id=book.submission.insured_id,
+            source=OutsideSource.LOCATION_GRADES,
+            connector=first.connector,
+            requested_at=datetime.now(UTC),
+            status=OutsideStatus.FAILED,
+            synthetic=True,
+        )
+    )
+    book.db.flush()
+    assert grades.latest(book.db, book.submission) == first
+    together = grades.insured_value_by_grade_all(
+        book.db, book.submission.organisation_id, [book.submission, other]
+    )
+    for submission in (book.submission, other):
+        assert together[submission.id] == grades.insured_value_by_grade(book.db, submission)
+    graded = together[book.submission.id][GradeSubject.FLOOD]
+    assert any(r.grade is not None for r in graded)
 
 
 def test_with_no_grades_fetched_every_premises_is_not_graded(book: Book) -> None:

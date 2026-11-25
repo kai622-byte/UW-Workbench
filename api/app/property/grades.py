@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING, Annotated, Any
 
 from fastapi import BackgroundTasks, Depends
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
 from app import activity
@@ -811,20 +812,55 @@ def insured_value_by_grade(
     """For every subject, the insured value at each grade in the latest fetch, with the
     premises not graded and their value. The Exposure topic and the portfolio call this,
     so every screen says the same."""
-    locations = present_locations(submission)
-    result = latest(db, submission)
-    by_location: dict[object, dict[str, Grade]] = {}
-    if result is not None:
+    return insured_value_by_grade_all(db, submission.organisation_id, [submission])[submission.id]
+
+
+def insured_value_by_grade_all(
+    db: Session, organisation_id: uuid.UUID, submissions: list[Submission]
+) -> dict[uuid.UUID, dict[GradeSubject, list[GradeValue]]]:
+    """`insured_value_by_grade` for each of `submissions` in two queries, not two each: the
+    portfolio reads the whole book. The latest answer is `latest`'s: the last that did not
+    fail, by when it was asked, then id."""
+    ids = [s.id for s in submissions]
+    results = {
+        r.submission_id: r.id
+        for r in db.scalars(
+            select(OutsideDataResult)
+            .where(
+                OutsideDataResult.organisation_id == organisation_id,
+                OutsideDataResult.submission_id.in_(ids),
+                OutsideDataResult.source == SOURCE,
+                OutsideDataResult.status != OutsideStatus.FAILED,
+            )
+            .order_by(
+                OutsideDataResult.submission_id,
+                OutsideDataResult.requested_at.desc(),
+                OutsideDataResult.id.desc(),
+            )
+            .ext(distinct_on(OutsideDataResult.submission_id))
+        )
+    }
+    by_result: dict[uuid.UUID, dict[object, dict[str, Grade]]] = {}
+    if results:
         for g in db.scalars(
             select(LocationGrade).where(
-                LocationGrade.organisation_id == submission.organisation_id,
-                LocationGrade.result_id == result.id,
+                LocationGrade.organisation_id == organisation_id,
+                LocationGrade.result_id.in_(list(results.values())),
             )
         ):
-            by_location.setdefault(g.location_id, {})[str(g.subject)] = g.grade
-    return {
-        subject: value_by_grade(locations, by_location, subject) for subject in (*HAZARDS, *CRIMES)
-    }
+            by_result.setdefault(g.result_id, {}).setdefault(g.location_id, {})[str(g.subject)] = (
+                g.grade
+            )
+    out: dict[uuid.UUID, dict[GradeSubject, list[GradeValue]]] = {}
+    for submission in submissions:
+        result_id = results.get(submission.id)
+        by_location = by_result.get(result_id, {}) if result_id else {}
+        locations = present_locations(submission)
+        out[submission.id] = {
+            subject: value_by_grade(locations, by_location, subject)
+            for subject in (*HAZARDS, *CRIMES)
+        }
+    return out
 
 
 def _moved(location: object, asked: dict[str, object] | None) -> bool:

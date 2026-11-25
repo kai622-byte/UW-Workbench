@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test } from "@playwright/test";
 
-import { everyonesQueue, PLANTED_CLAIM_INSURED, signIn, topic } from "./helpers";
+import { plantedClaimFile, signIn, topic } from "./helpers";
 
 /*
  * The playbook (`m5h-playbook`), on the test twin, which never has a model key. The seed
@@ -69,8 +69,9 @@ test("upload the playbook and walk through it by hand without a model", async ({
 
 test("the Triage topic offers to read the planted submission for the playbook", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
-  await page.goto(everyonesQueue(`tab=all&q=${encodeURIComponent(PLANTED_CLAIM_INSURED)}`));
-  await page.getByRole("link", { name: PLANTED_CLAIM_INSURED }).first().click();
+  const planted = await plantedClaimFile(page);
+  await page.goto(`/submissions/${planted.id}`);
+  await expect(page.getByRole("heading", { level: 1, name: planted.insured })).toBeVisible();
   await topic(page, "Triage").click();
   const flags = page.getByRole("region", { name: "Flags from the playbook" });
   await expect(flags.getByText(/^Not read for the playbook yet\./)).toBeVisible();

@@ -131,7 +131,11 @@ function UploadGuide({
   const words = KIND_WORDS[kind];
   const send = useMutation({
     mutationFn: (file: File) => api.uploadGuide(file, kind),
-    onSuccess: (uploaded) => {
+    onSuccess: async (uploaded) => {
+      // The list's first read may still be on its way, asked before this upload: invalidating
+      // joins a first read rather than asking again, so the upload would never be listed.
+      // Cancel it first, and the list is read again.
+      await queryClient.cancelQueries({ queryKey: ["config", "guides", kind] });
       void queryClient.invalidateQueries({ queryKey: ["config"] });
       onUploaded(uploaded.version_id);
     },
