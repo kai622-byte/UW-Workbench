@@ -18,7 +18,8 @@ from app.extraction import fields
 from app.extraction.interface import StoredDocument
 from app.intake.checks import CheckedValue, Finding
 
-EMAIL_PROMPT_VERSION = "email-read-4"  # the instructions name all five lines, as the schema does
+# 5: each line's expiring premium, as the email states it (depth contract T7).
+EMAIL_PROMPT_VERSION = "email-read-5"
 CLASSIFY_PROMPT_VERSION = "document-classify-2"  # schedules and the broker of record letter
 JUDGE_PROMPT_VERSION = "judge-critical-1"
 
@@ -44,6 +45,18 @@ EMAIL_SCHEMA: dict[str, Any] = {
                     "effective_date": {"type": "string"},
                     "attachments": {"type": "array", "items": {"type": "string"}},
                     "existing_reference": {"type": "string"},
+                    "expiring_premiums": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "line": {"type": "string", "enum": _LINES},
+                                "amount": {"type": "string"},
+                            },
+                            "required": ["line", "amount"],
+                            "additionalProperties": False,
+                        },
+                    },
                 },
                 "required": [
                     "insured_name",
@@ -51,6 +64,7 @@ EMAIL_SCHEMA: dict[str, Any] = {
                     "effective_date",
                     "attachments",
                     "existing_reference",
+                    "expiring_premiums",
                 ],
                 "additionalProperties": False,
             },
@@ -82,6 +96,9 @@ workers_compensation, excess, property.
 - attachments: the file names, exactly as listed, that belong to this insured.
 - existing_reference: for a follow-up, the reference of the open submission it belongs to, \
 copied from the list; otherwise "".
+- expiring_premiums: for each line whose expiring (current) premium the email states, the \
+line and the amount exactly as written, digits only ("58000" for "$58,000"); an empty list \
+when the email states none. Never work one out, add lines up or guess.
 
 How to tell a follow-up from a new submission when the email is not a reply in the same \
 thread (many arrive forwarded to this inbox, which loses the thread):

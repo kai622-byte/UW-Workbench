@@ -442,6 +442,7 @@ def _create_submission(
     valid = {line.value for line in Line}
     lines = [line for line in entry.get("lines", []) if line in valid]
     effective = _parse_date(entry.get("effective_date"))
+    premiums = _premiums(entry, lines)
     submission = Submission(
         id=uuid.uuid4(),
         organisation_id=organisation_id,
@@ -468,7 +469,9 @@ def _create_submission(
             "body": email.body,
             "received_at": email.received_at.isoformat(),
         },
-        requested_coverage={},
+        requested_coverage={
+            line: {"expiring_premium": fields.to_json(amount)} for line, amount in premiums.items()
+        },
         attention=[]
         if lines
         else [
@@ -495,6 +498,15 @@ def _create_submission(
         stated.append(("submission", submission.id, "lines", lines))
     if effective:
         stated.append(("submission", submission.id, "effective_date", effective.isoformat()))
+    for line, amount in premiums.items():
+        stated.append(
+            (
+                "submission",
+                submission.id,
+                f"requested_coverage.{line}.expiring_premium",
+                fields.to_json(amount),
+            )
+        )
     for subject_type, subject_id, field, value in stated:
         db.add(
             Fact(
@@ -525,6 +537,25 @@ def _create_submission(
         details={"subject": email.subject, "inbound_email_id": str(email.id)},
     )
     return submission
+
+
+def _premiums(entry: dict[str, Any], lines: list[str]) -> dict[str, Any]:
+    """Each requested line's expiring premium as the email states it, typed as the field
+    reads money (depth contract T7); one that cannot be read is left out, never guessed."""
+    group = {g.prefix.split(".", 1)[1]: g for g in fields.COVERAGE_GROUPS}
+    found: dict[str, Any] = {}
+    for item in entry.get("expiring_premiums") or []:
+        line = str((item or {}).get("line", ""))
+        spec = group[line].field("expiring_premium") if line in group else None
+        if spec is None or line not in lines or line in found:
+            continue
+        try:
+            amount = fields.coerce(spec, item.get("amount"))
+        except ValueError:
+            continue
+        if amount is not None:
+            found[line] = amount
+    return found
 
 
 def _route(db: Session, email: InboundEmail, attention: list[dict[str, str]]) -> None:

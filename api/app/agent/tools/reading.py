@@ -62,27 +62,52 @@ def get_standing(ctx: ToolContext, args: dict[str, Any]) -> str:
         "dropped_lines": [d.get("line") for d in detail.dropped_lines],
         "renewal": detail.is_renewal,
         "effective_date": known(detail.effective_date),
+        "tier": None
+        if triage.tier is None
+        else {
+            "tier": triage.tier.word,
+            "words": triage.tier.words,
+            "lines": [{"line": x.label, "tier": x.word} for x in triage.tier.lines],
+            "left_out": [{"line": x.label, "why": x.why} for x in triage.tier.left_out],
+        },
         "score": None
         if score is None
         else {
             "value": known(score.value),
-            "tier": str(score.tier),
             "state": str(score.state),
+            "earlier_structure": triage.earlier_structure,
             "reasons": [r.text for r in score.reasons],
-            "factors": [
+            "components": [
                 {
-                    "factor": f.label,
-                    "value": known(f.value),
-                    "weight_used": f.weight_used,
-                    "left_out_because": f.left_out_because,
+                    "component": c.label,
+                    "ticked": c.on,
+                    "weight": c.weight,
+                    "value": known(c.value),
+                    "counts_as_50_because": c.counts_as_50_because,
                 }
-                for f in score.factors
+                for c in score.components
             ],
+            "flags": None
+            if triage.flags is None
+            else {
+                "value": triage.flags.value,
+                "words": triage.flags.words,
+                "passages": [
+                    {
+                        "colour": p.colour,
+                        "statement": p.statement,
+                        "passage": p.passage_words,
+                        "points": known(p.points),
+                        "confirmation": p.confirmation,
+                    }
+                    for p in triage.flags.passages
+                ],
+            },
         },
         "not_scored_because": triage.waiting,
-        "likelihood_to_bind": None
-        if triage.likelihood is None
-        else {"level": triage.likelihood.level_words, "words": triage.likelihood.words},
+        "winnability": None
+        if triage.winnability is None
+        else {"level": triage.winnability.level_words, "words": triage.winnability.words},
         "open_wait": None
         if waiting is None
         else {
@@ -102,7 +127,7 @@ def get_standing(ctx: ToolContext, args: dict[str, Any]) -> str:
         items.append(
             {
                 "line": line.label,
-                "tier": str(line.tier),
+                "tier": line.word,
                 "decline_suggested": line.decline_suggested,
             }
         )
@@ -133,7 +158,6 @@ def _rule(rule: Any, line: str) -> dict[str, Any]:
         "rule_in_plain_words": rule.wording,
         "message": rule.message,
         "passage": None if rule.passage is None else rule.passage.text,
-        "counted": rule.counted,
     }
 
 
@@ -568,8 +592,9 @@ def get_playbook_flags(ctx: ToolContext, args: dict[str, Any]) -> str:
 TOOLS = (
     Tool(
         "get_standing",
-        "Where the submission stands: its stage, lines and tiers, the score with its reasons "
-        "and the factors left out, the likelihood to bind, each rule result with its passage "
+        "Where the submission stands: its stage, lines and the three readings (the appetite "
+        "tier of each line and of the submission, the score with its components, flags and "
+        "reasons, and the winnability), each rule result with its passage "
         "(and, for one that could not be evaluated, its missing fields), what is missing, "
         "the attention items and the open wait.",
         schema({"page": PAGE}),

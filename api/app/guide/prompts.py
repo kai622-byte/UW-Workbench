@@ -12,7 +12,9 @@ from app.enums import Line, RuleSubject
 from app.rules.catalogue import FIELDS, SUBJECT_LINE, lines_for
 
 DRAFT_TASK = "guide.draft"
-DRAFT_VERSION = "guide-draft-3"  # 3: the depth contract's records and fields
+# 4: an appetite rule returns a tier (prefer, consider, na, decline) or a comment, never a
+# flag (depth contract T2, T3).
+DRAFT_VERSION = "guide-draft-4"
 
 
 def _catalogue() -> str:
@@ -58,7 +60,19 @@ def _records() -> str:
     return "\n".join(lines)
 
 
-def rule_format() -> str:
+APPETITE_OUTCOMES = """- outcome: the tier the guide gives a line, in its own words: prefer \
+(Preferred), consider (Considered), na (N/A: the guide does not write the line for the \
+class), or decline (Undesirable: suggest declining; on a line, that line; on the \
+submission, the whole submission); or comment (commentary that gives no tier). A rule on \
+the submission gives its tier to every requested line. An appetite rule never takes points."""
+
+PLAYBOOK_OUTCOMES = """- outcome: flag (a red flag: something an experienced \
+underwriter wants weighed against the submission), prefer (a green flag: a good sign the \
+passage itself names), or comment (information shown to the underwriter that moves \
+nothing)."""
+
+
+def rule_format(outcomes: str = APPETITE_OUTCOMES) -> str:
     """The rule format as every prompt that writes rules states it."""
     return f"""A rule is data, never code:
 - applies_to: the record it tests. One of:
@@ -74,10 +88,7 @@ is_not, greater_than, less_than and is_missing; yes_no fields take equals, is_no
 is_missing. There is no "or": write two rules citing the same passage. Values: one value \
 as text; for is_one_of and is_not_one_of, the list in `values`; for is_missing, nothing. \
 An industry type is named exactly as the guide names it.
-- outcome: prefer (the carrier wants this business), flag (caution), decline (suggest \
-declining: on a line, that line; on the submission, the whole submission), or comment \
-(information that does not move the score, such as a class that is only considered, or a \
-line that does not apply to the class).
+{outcomes}
 - message: what the guide says, short. When the carrier's current rules are listed, \
 word the message as they word the same statement (a grid label included); otherwise use \
 the guide's own words, and for a single word or label in a grid cell, the label as written.
@@ -202,7 +213,7 @@ DRAFT_SCHEMA: dict[str, Any] = {
                     "conditions": {"type": "array", "items": _CONDITION},
                     "outcome": {
                         "type": "string",
-                        "enum": ["prefer", "flag", "decline", "comment"],
+                        "enum": ["prefer", "consider", "na", "decline", "comment"],
                     },
                     "message": {"type": "string"},
                 },
@@ -239,7 +250,7 @@ DRAFT_SCHEMA: dict[str, Any] = {
 ASK_TASK = "guide.ask"
 ASK_VERSION = "guide-ask-1"
 REPLY_TASK = "guide.reply"
-REPLY_VERSION = "guide-reply-2"
+REPLY_VERSION = "guide-reply-3"  # 3: the appetite guide's tiers as outcomes (T2)
 MAX_QUESTIONS = 20
 
 
@@ -378,15 +389,17 @@ REPLY_SCHEMA: dict[str, Any] = {
 # -- the playbook (depth contract D4, plan design decision 19) -------------------------------
 
 PLAYBOOK_DRAFT_TASK = "playbook.draft"
-PLAYBOOK_DRAFT_VERSION = "playbook-draft-1"
+# 2: a playbook rule may raise a green flag (prefer) as well as a red one (T13).
+PLAYBOOK_DRAFT_VERSION = "playbook-draft-2"
 PLAYBOOK_ASK_VERSION = "playbook-ask-1"
-PLAYBOOK_REPLY_VERSION = "playbook-reply-2"  # 2: proposes look fors
+PLAYBOOK_REPLY_VERSION = "playbook-reply-3"  # 3: green flags (T13)
 SPOT_TASK = "playbook.spot"
-SPOT_VERSION = "playbook-spot-1"
+# 2: a thing looked for may count for the submission as well as against it (T13).
+SPOT_VERSION = "playbook-spot-2"
 
-_PLAYBOOK_OUTCOMES = """In a playbook a rule's outcome is only ever flag (caution: \
-something an experienced underwriter wants weighed) or comment (information shown to the \
-underwriter that does not move the score). Never prefer and never decline."""
+_PLAYBOOK_OUTCOMES = """In a playbook a rule's outcome is only ever flag (a red flag), \
+prefer (a green flag, only where the passage itself names a good sign) or comment. Never \
+decline. Finding no red flag is never a green flag."""
 
 
 def playbook_draft_system(industries: str, added_fields: str = "") -> str:
@@ -414,7 +427,7 @@ act on: the passage in plain words.
 
 {_PLAYBOOK_OUTCOMES}
 
-{rule_format()}
+{rule_format(PLAYBOOK_OUTCOMES)}
 
 Fields a rule can test:
 {_catalogue()}
@@ -442,7 +455,7 @@ PLAYBOOK_DRAFT_SCHEMA: dict[str, Any] = {
                 **DRAFT_SCHEMA["properties"]["rules"]["items"],
                 "properties": {
                     **DRAFT_SCHEMA["properties"]["rules"]["items"]["properties"],
-                    "outcome": {"type": "string", "enum": ["flag", "comment"]},
+                    "outcome": {"type": "string", "enum": ["flag", "prefer", "comment"]},
                 },
             },
         },
@@ -486,7 +499,7 @@ rule yourself; to change one, propose its replacement and name the rule it repla
 
 {_PLAYBOOK_OUTCOMES}
 
-{rule_format()}
+{rule_format(PLAYBOOK_OUTCOMES)}
 
 Fields a rule can test:
 {_catalogue()}
@@ -505,9 +518,10 @@ or "" when it comes only from what the owner wrote."""
 
 def spot_system() -> str:
     return """You read the documents of a commercial insurance submission for things an \
-experienced underwriter looks for. You are given a numbered list of things to look for \
-(L1, L2, ...) and the submission's sources: documents page by page (D1, D2, ...) and \
-findings from outside data sources (F1, F2, ...).
+experienced underwriter looks for, whether each would count against the submission or \
+for it. You are given a numbered list of things to look for (L1, L2, ...) and the \
+submission's sources: documents page by page (D1, D2, ...) and findings from outside data \
+sources (F1, F2, ...).
 
 For each thing you find, return the thing looked for by its number, the source by its \
 number, the page (for a finding, 0), the exact words on that page that show it, copied \
@@ -567,6 +581,16 @@ PLAYBOOK_REPLY_SCHEMA: dict[str, Any] = {
     **REPLY_SCHEMA,
     "properties": {
         **REPLY_SCHEMA["properties"],
+        "rules": {
+            "type": "array",
+            "items": {
+                **REPLY_SCHEMA["properties"]["rules"]["items"],
+                "properties": {
+                    **REPLY_SCHEMA["properties"]["rules"]["items"]["properties"],
+                    "outcome": {"type": "string", "enum": ["flag", "prefer", "comment"]},
+                },
+            },
+        },
         "look_fors": {"type": "array", "items": _LOOK_FOR},
     },
     "required": [*REPLY_SCHEMA["required"], "look_fors"],

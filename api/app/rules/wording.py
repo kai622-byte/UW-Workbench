@@ -1,8 +1,9 @@
 """A rule in plain words, written by code from the rule itself (contract section 5).
 
-Used wherever a rule is shown. A model never words a rule a person confirms. The words
-for outcomes are the workbench's own: Attractive, Caution, Adverse, Note and Decline
-suggested (contract section 6, `docs/screens.md`).
+Used wherever a rule is shown. A model never words a rule a person confirms. An appetite
+rule's outcome is the tier it gives, in the appetite guide's own words (Preferred,
+Considered, N/A, Undesirable; depth contract T1), or a Note, and Decline suggested on the
+submission; a playbook rule's is a red or a green flag (T13).
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from app.enums import Line, RuleOutcome, RuleSubject
+from app.enums import ConfigKind, Line, RuleOutcome, RuleSubject
 from app.money_words import dollars
 from app.rules.catalogue import COMPARISON_WORDS, SUBJECT_LINE
 from app.rules.values import LINE_LABELS, words
@@ -19,13 +20,18 @@ from app.rules.vocabulary import Vocabulary
 
 # What an outcome is called on screen.
 OUTCOME_WORDS: dict[RuleOutcome, str] = {
-    RuleOutcome.PREFER: "Attractive",
-    RuleOutcome.FLAG: "Caution",
-    RuleOutcome.DECLINE: "Adverse",
+    RuleOutcome.PREFER: "Preferred",
     RuleOutcome.CONSIDER: "Considered",
     RuleOutcome.NA: "N/A",
+    RuleOutcome.DECLINE: "Undesirable",
+    RuleOutcome.FLAG: "Red flag",
     RuleOutcome.COMMENT: "Note",
     RuleOutcome.RECOMMEND: "Recommend",
+}
+PLAYBOOK_WORDS: dict[RuleOutcome, str] = {
+    RuleOutcome.FLAG: "Red flag",
+    RuleOutcome.PREFER: "Green flag",
+    RuleOutcome.COMMENT: "Note",
 }
 
 
@@ -33,9 +39,16 @@ def line_words(line: Line | str) -> str:
     return LINE_LABELS[Line(line).value].lower()
 
 
-def outcome_label(outcome: RuleOutcome | str, applies_to: RuleSubject | str) -> str:
-    """The outcome's word: a decline rule on the submission is "Decline suggested"."""
+def outcome_label(
+    outcome: RuleOutcome | str,
+    applies_to: RuleSubject | str,
+    kind: ConfigKind | str | None = None,
+) -> str:
+    """The outcome's word: a decline rule on the submission is "Decline suggested"; a
+    playbook rule's is its flag's colour."""
     outcome = RuleOutcome(outcome)
+    if kind is not None and ConfigKind(kind) == ConfigKind.PLAYBOOK and outcome in PLAYBOOK_WORDS:
+        return PLAYBOOK_WORDS[outcome]
     if outcome == RuleOutcome.DECLINE and RuleSubject(applies_to) == RuleSubject.SUBMISSION:
         return "Decline suggested"
     return OUTCOME_WORDS[outcome]
@@ -121,15 +134,22 @@ def then_words(
     message: str,
     endorsement_id: Any = None,
     endorsement_code: str | None = None,
+    kind: ConfigKind | str | None = None,
 ) -> str:
     outcome = RuleOutcome(outcome)
     subject = RuleSubject(applies_to)
+    if (
+        kind is not None
+        and ConfigKind(kind) == ConfigKind.PLAYBOOK
+        and outcome != RuleOutcome.COMMENT
+    ):
+        return outcome_label(outcome, applies_to, kind)
     if outcome == RuleOutcome.DECLINE:
         if subject == RuleSubject.SUBMISSION:
             return "Decline suggested (suggest declining the submission)"
         if subject == RuleSubject.LINE:
-            return "Adverse (suggest declining this line)"
-        return "Adverse (suggest declining the line)"
+            return "Undesirable (suggest declining this line)"
+        return "Undesirable (suggest declining the line)"
     if outcome == RuleOutcome.COMMENT:
         return f'Note, "{message}"'
     if outcome == RuleOutcome.RECOMMEND:
@@ -155,11 +175,13 @@ def rule_words(
     endorsement_id: Any = None,
     endorsement_code: str | None = None,
 ) -> str:
-    """For example: "On general liability, when the industry type is HVAC: Adverse
+    """For example: "On general liability, when the industry type is HVAC: Undesirable
     (suggest declining this line)."""
     scope = scope_words(applies_to, line)
     when = " and ".join(condition_words(vocab, c) for c in conditions)
-    then = then_words(vocab, outcome, applies_to, message, endorsement_id, endorsement_code)
+    then = then_words(
+        vocab, outcome, applies_to, message, endorsement_id, endorsement_code, vocab.kind
+    )
     if scope and when:
         head = f"{scope}, when {when}"
     elif when:

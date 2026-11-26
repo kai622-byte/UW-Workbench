@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BarChart } from "@/components/ui/chart";
 import { FeedbackControl } from "@/components/ui/feedback";
+import { TierMark } from "@/components/ui/marks";
 import { WrittenByAI } from "@/components/ui/written-by-ai";
 import { session } from "@/lib/api";
 
@@ -32,6 +33,34 @@ function wrap(children: ReactNode) {
   const client = new QueryClient();
   return render(<QueryClientProvider client={client}>{children}</QueryClientProvider>);
 }
+
+describe("TierMark", () => {
+  it.each([
+    ["preferred", "Preferred", "bg-tier-preferred"],
+    ["considered", "Considered", "bg-tier-considered"],
+    ["undesirable", "Undesirable", "bg-tier-undesirable"],
+    ["na", "N/A", "bg-tier-na"],
+  ] as const)("draws %s in its own fill, always with its word", (tier, word, fill) => {
+    render(<TierMark tier={tier} />);
+    const mark = screen.getByText(word);
+    expect(mark).toHaveAttribute("data-tier", tier);
+    expect(mark).toHaveClass(fill, "text-tier-ink");
+    // Not a signal: no signal icon beside it.
+    expect(mark.querySelector("[data-mark]")).toBeNull();
+  });
+
+  it("keeps the word beside a line's code", () => {
+    render(<TierMark tier="considered" label="GL" />);
+    expect(screen.getByText("GL").closest("[data-tier]")).toHaveTextContent("GLConsidered");
+  });
+
+  it("draws an unknown tier plainly, in words", () => {
+    render(<TierMark tier="none" />);
+    const mark = screen.getByText("Unknown");
+    expect(mark).toHaveAttribute("data-tier", "none");
+    expect(mark.className).not.toMatch(/bg-tier/);
+  });
+});
 
 describe("FeedbackControl", () => {
   it("sends a thumbs up, then a comment with it", async () => {

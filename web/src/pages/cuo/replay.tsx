@@ -3,7 +3,7 @@
  * rules, the playbook, the score settings or the likelihood model over the open book or
  * the closed history, and see how tiers and order would differ, each row opening its
  * submission. A replay is never current and changes no score. Below, the weekly
- * calibration memo, written by code: how tiers and the likelihood level compared with
+ * calibration memo, written by code: how tiers and the winnability compared with
  * recorded outcomes, every figure with its counts.
  */
 
@@ -29,6 +29,9 @@ const KINDS: { kind: ReplayVersion["kind"]; label: string }[] = [
 ];
 const PAGE_SIZE = 50;
 const NO_ROWS: ReplayRow[] = [];
+const TIERS = ["preferred", "considered", "na", "undesirable", "none"] as const;
+/** A score kept from the earlier structure keeps its words: listed only where held. */
+const EARLIER_TIERS = ["attractive", "caution", "adverse"] as const;
 
 const helper = columnHelper<ReplayRow>();
 const columns = helper.columns([
@@ -46,14 +49,25 @@ const columns = helper.columns([
   }),
   helper.accessor("current_rank", {
     header: "Rank now",
-    cell: ({ row }) => (
-      <span className="tabular-nums">
-        {row.original.current_rank}{" "}
-        <span className="text-muted-foreground">
-          (<ScoreWords state={row.original.current_state} value={row.original.current_value} />)
+    cell: ({ row }) => {
+      const r = row.original;
+      if (!r.current_state) return <span className="text-faint">nothing to compare</span>;
+      // A score kept from the earlier structure is set beside by its order, never its number.
+      if (r.current_kept)
+        return (
+          <span className="tabular-nums">
+            {r.current_rank} <span className="text-muted-foreground">(kept, earlier structure)</span>
+          </span>
+        );
+      return (
+        <span className="tabular-nums">
+          {r.current_rank}{" "}
+          <span className="text-muted-foreground">
+            (<ScoreWords state={r.current_state} value={r.current_value} />)
+          </span>
         </span>
-      </span>
-    ),
+      );
+    },
   }),
   helper.accessor("rank", {
     header: "Rank replayed",
@@ -69,8 +83,9 @@ const columns = helper.columns([
   helper.accessor((row) => row.current_rank - row.rank, {
     id: "moved",
     header: "Moved",
-    cell: ({ getValue }) => {
+    cell: ({ row, getValue }) => {
       const by = getValue();
+      if (!row.original.current_state) return <span className="text-faint">-</span>;
       return by === 0 ? (
         <span className="text-faint">no change</span>
       ) : (
@@ -81,15 +96,15 @@ const columns = helper.columns([
   helper.accessor("tier", {
     header: "Tier",
     enableSorting: false,
-    cell: ({ row }) =>
-      row.original.tier === row.original.current_tier ? (
-        <TierWords tier={row.original.tier} />
-      ) : (
+    cell: ({ row }) => {
+      const { tier, current_tier: now } = row.original;
+      if (!now || tier === now) return <TierWords tier={tier} />;
+      return (
         <span className="inline-flex flex-wrap items-center gap-1">
-          <TierWords tier={row.original.current_tier} /> <span className="text-faint">→</span>{" "}
-          <TierWords tier={row.original.tier} />
+          <TierWords tier={now} /> <span className="text-faint">→</span> <TierWords tier={tier} />
         </span>
-      ),
+      );
+    },
   }),
   helper.accessor("outcome", {
     header: "Outcome",
@@ -161,21 +176,37 @@ export function Counts({ run }: { run: ReplayRun }) {
   const c = run.counts;
   if (run.status === "running") return <Working>Replaying</Working>;
   if (run.status === "failed") return <Notice kind="failed">The replay failed.</Notice>;
-  const tiers = ["attractive", "caution", "adverse", "none"] as const;
+  const held = (t: string) =>
+    Boolean(c.tiers?.current[t] || c.tiers?.replayed[t] || c.outcomes_by_tier?.current[t] || c.outcomes_by_tier?.replayed[t]);
+  const tiers = [...TIERS, ...EARLIER_TIERS.filter(held)];
+  const alone = c.compared_with === "nothing";
   return (
     <div className="space-y-2">
-      <p>
-        {plural(c.submissions ?? 0, "submission")}: {c.tier_changed ?? 0} change tier, {c.moved_up ?? 0} move up,{" "}
-        {c.moved_down ?? 0} move down.
-      </p>
+      {alone ? (
+        <p>
+          {plural(c.submissions ?? 0, "submission")}, the chosen side alone: no score is kept to set beside it here.
+        </p>
+      ) : (
+        <p>
+          {plural(c.submissions ?? 0, "submission")}:{" "}
+          {c.tier_changed !== null && c.tier_changed !== undefined && `${c.tier_changed} change tier, `}
+          {c.moved_up ?? 0} move up, {c.moved_down ?? 0} move down.
+        </p>
+      )}
+      {c.compared_with === "kept" && (
+        <p className="text-muted-foreground">
+          Set beside each submission&apos;s score as kept from the earlier structure, by order and its earlier tier
+          only: the two structures&apos; numbers do not measure the same thing.
+        </p>
+      )}
       <table className="text-left">
         <caption className="sr-only">Tiers now and replayed</caption>
         <thead>
           <tr className="border-b">
             <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">Tier</th>
-            <th className="border-b border-border bg-muted px-4 py-2 text-right type-label">Now</th>
+            {!alone && <th className="border-b border-border bg-muted px-4 py-2 text-right type-label">Now</th>}
             <th className="border-b border-border bg-muted px-4 py-2 text-right type-label">Replayed</th>
-            {c.outcomes_by_tier && <th className="border-b border-border bg-muted px-4 py-2 text-right type-label">Bound of quoted, now</th>}
+            {c.outcomes_by_tier && !alone && <th className="border-b border-border bg-muted px-4 py-2 text-right type-label">Bound of quoted, now</th>}
             {c.outcomes_by_tier && <th className="border-b border-border bg-muted px-4 py-2 text-right type-label">Bound of quoted, replayed</th>}
           </tr>
         </thead>
@@ -185,9 +216,9 @@ export function Counts({ run }: { run: ReplayRun }) {
               <td className="px-4 py-2.5">
                 <TierWords tier={t} />
               </td>
-              <td className="px-4 py-2.5 text-right tabular-nums">{c.tiers?.current[t] ?? 0}</td>
+              {!alone && <td className="px-4 py-2.5 text-right tabular-nums">{c.tiers?.current[t] ?? 0}</td>}
               <td className="px-4 py-2.5 text-right tabular-nums">{c.tiers?.replayed[t] ?? 0}</td>
-              {c.outcomes_by_tier && (
+              {c.outcomes_by_tier && !alone && (
                 <td className="px-4 py-2.5 text-right tabular-nums">
                   {c.outcomes_by_tier.current[t]
                     ? `${c.outcomes_by_tier.current[t].bound} of ${c.outcomes_by_tier.current[t].quoted}`

@@ -21,14 +21,7 @@ import {
 } from "@/lib/api";
 import { label } from "@/lib/format";
 
-import {
-  APPETITE_OUTCOMES,
-  COMPARISON_WORDS,
-  LINES,
-  OUTCOME_WORDS,
-  PLAYBOOK_OUTCOMES,
-  SUBJECTS,
-} from "./words";
+import { COMPARISON_WORDS, LINES, outcomesFor, outcomeWords, SUBJECTS } from "./words";
 
 interface ConditionDraft {
   field: string;
@@ -71,9 +64,9 @@ export function RuleForm({
   const [conditions, setConditions] = useState<ConditionDraft[]>(
     rule ? rule.conditions.map(toDraft) : [{ field: "", is: "", value: "" }],
   );
-  const [outcome, setOutcome] = useState<RuleOutcome>(rule?.outcome ?? "flag");
+  const offered = outcomesFor(version.kind);
+  const [outcome, setOutcome] = useState<RuleOutcome>(rule?.outcome ?? offered[0] ?? "comment");
   const [message, setMessage] = useState(rule?.message ?? "");
-  const [points, setPoints] = useState(rule?.points ? Number(rule.points).toString() : "");
 
   const subject = SUBJECTS.find((s) => s.value === appliesTo);
   const fixedLine = subject?.line;
@@ -106,8 +99,8 @@ export function RuleForm({
           })),
         outcome,
         message,
-        // A note does not move the score, so it has no points.
-        points: outcome === "comment" ? null : points.trim() || null,
+        // No rule carries points of its own: the score settings hold them (depth contract T2, T12).
+        points: null,
         passage_id: rule ? rule.passage_id : (passageId ?? null),
       };
       return rule ? api.editRule(rule.id, body) : api.addRule(version.id, body);
@@ -258,9 +251,9 @@ export function RuleForm({
             value={outcome}
             onChange={(e) => setOutcome(e.target.value as RuleOutcome)}
           >
-            {(version.kind === "playbook" ? PLAYBOOK_OUTCOMES : APPETITE_OUTCOMES).map((o) => (
+            {offered.map((o) => (
               <option key={o} value={o}>
-                {o === "decline" && appliesTo === "submission" ? "Decline suggested" : OUTCOME_WORDS[o]}
+                {outcomeWords({ outcome: o, applies_to: appliesTo }, version.kind)}
               </option>
             ))}
           </NativeSelect>
@@ -268,20 +261,6 @@ export function RuleForm({
         <Labelled text="Message" className="min-w-64 flex-1">
           <Input aria-label="Message" value={message} onChange={(e) => setMessage(e.target.value)} />
         </Labelled>
-        {outcome !== "comment" && version.kind !== "playbook" && (
-          <Labelled text="Points">
-            <Input
-              aria-label="Points"
-              type="number"
-              min={0}
-              step="any"
-              placeholder="Default"
-              className="w-28"
-              value={points}
-              onChange={(e) => setPoints(e.target.value)}
-            />
-          </Labelled>
-        )}
       </div>
       {save.error && (
         <Notice kind="failed" role="alert">

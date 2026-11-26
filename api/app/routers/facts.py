@@ -20,6 +20,7 @@ from app.models import Fact, Submission, User, Vehicle
 from app.routers.common import check_allowed, get_submission_or_404
 from app.schemas import ConfirmFactsRequest, FactList, OverrideRequest
 from app.workflow import intake as intake_actions
+from app.workflow import ownership
 
 router = APIRouter(tags=["facts"])
 
@@ -104,7 +105,15 @@ def override_fact(
     is kept beside it."""
     fact, submission = _get_fact(db, user, fact_id)
     check_allowed(submission, user, intake_actions.REVIEW_FACTS)
+    if ownership.gives_expiring_premium(fact.field):
+        refused = ownership.may_give_expiring_premium(submission, user)
+        if refused:
+            raise HTTPException(status.HTTP_409_CONFLICT, refused)
     found = fields.spec_for_fact(fact.subject_type, fact.field)
+    if body.estimated and (found is None or not found[1].may_be_estimated):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "This value cannot be given as an estimate"
+        )
     if found is None and fact.field.startswith("custom."):
         custom = facts_module.custom_spec(db, submission.organisation_id, fact.field)
         found = (custom.group, custom.spec) if custom else None
@@ -122,11 +131,11 @@ def override_fact(
     elif body.value is None or body.value == "":
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Give a value")
     new_value = fields.to_json(typed)
-    if new_value == fact.value:
+    if new_value == fact.value and body.estimated == fact.estimated:
         raise HTTPException(
             status.HTTP_409_CONFLICT, "That is the current value; confirm it instead"
         )
 
-    review.override(db, submission, user, fact, typed, new_value, body.reason)
+    review.override(db, submission, user, fact, typed, new_value, body.reason, body.estimated)
     db.flush()
     return review.fact_list(db, submission)

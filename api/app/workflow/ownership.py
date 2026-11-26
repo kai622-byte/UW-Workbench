@@ -8,6 +8,9 @@
 - **Deciding** (moving on, declining, withdrawing, dropping a line, the endorsements and
   the hand-off) is open only to the underwriter it is assigned to, or to a person who
   can assign it.
+- **The expiring premium** (depth contract T10): giving or correcting a line's expiring
+  premium, from extracted to in review, is open only to the underwriter it is assigned
+  to, or to a person who can assign it.
 - **After the hand-off**: recording an outcome and drafting
   the indication follow the same rule for a person whose role decides hand-offs. A role
   that records outcomes without deciding hand-offs (one that supports the underwriters)
@@ -23,7 +26,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, object_session
 
 from app.auth.permissions import Permission, has_permission
-from app.enums import EmailLinkRole
+from app.enums import EmailLinkRole, Stage
 from app.models import EmailSubmission, InboundEmail, Submission, User
 
 NOT_ASSIGNED = "Assigned to someone else: only they, or a person who can assign it, may do this"
@@ -93,4 +96,21 @@ def after_hand_off(submission: Submission, user: User) -> str | None:
     to assign it); a supporting role that records outcomes does not."""
     if not has_permission(user.role_keys, Permission.HANDOFF_DECIDE):
         return None
+    return assigned_to_you(submission, user)
+
+
+# Where a line's expiring premium may be given or corrected (T10).
+PREMIUM_STAGES = (Stage.EXTRACTED, Stage.CLEARED, Stage.TRIAGED, Stage.IN_REVIEW)
+PREMIUM_NOT_NOW = "A line's expiring premium is given from extracted to in review"
+
+
+def gives_expiring_premium(field: str) -> bool:
+    """Whether a fact's field is a line's expiring premium."""
+    return field.startswith("requested_coverage.") and field.endswith(".expiring_premium")
+
+
+def may_give_expiring_premium(submission: Submission, user: User) -> str | None:
+    """Why this person may not give or correct a line's expiring premium, or None."""
+    if submission.stage not in PREMIUM_STAGES:
+        return PREMIUM_NOT_NOW
     return assigned_to_you(submission, user)

@@ -29,7 +29,7 @@ import { useUrlSearch, useUrlState } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 
 import { cutWords } from "./portfolio/cuts";
-import { ReasonLists, ScoreWords, STATE_WORDS, TIER_WORDS, TierWords, wholeScore } from "./submission/triage";
+import { NotReadYet, ReasonLists, ScoreWords, STATE_WORDS, TIER_WORDS, TierWords, wholeScore } from "./submission/triage";
 
 /** Filters a portfolio count brings with it; shown in words, cleared
  * with the others. */
@@ -84,8 +84,9 @@ const OPENING_ORDER: QueueTab[] = [
 ]; // prettier-ignore
 
 /**
- * The score, or the state in its place; hovering or focusing it shows its reasons in two
- * short lists. The panel is drawn over the page (a portal), since the table scrolls.
+ * The score, or the state in its place, with "not read yet" beside a score no reading of
+ * the documents stands behind; hovering or focusing it shows its reasons, every line's for
+ * a suggested decline. The panel is drawn over the page (a portal), since the table scrolls.
  */
 function ScoreCell({ row }: { row: SubmissionListItem }) {
   const anchor = useRef<HTMLSpanElement>(null);
@@ -111,6 +112,7 @@ function ScoreCell({ row }: { row: SubmissionListItem }) {
         {/* Short words in the column; the reasons panel, or the hover, gives the full ones. */}
         <ScoreWords state={row.score_state} value={row.score} figure="type-value" short hint={!hasReasons} />
       </span>
+      {row.score_state === "scored" && row.flags_read === false && <NotReadYet className="ml-1.5 whitespace-nowrap" />}
       {hasReasons && (
         <span id={`reasons-${row.id}`} className="sr-only">
           {row.reasons.map((r) => r.text).join(". ")}
@@ -124,7 +126,17 @@ function ScoreCell({ row }: { row: SubmissionListItem }) {
             className="pointer-events-none fixed z-50 w-96 space-y-2 rounded-md border bg-card p-3 text-xs animate-enter"
           >
             {row.score_state !== "scored" && <p className="type-value">{STATE_WORDS[row.score_state]}</p>}
-            <ReasonLists reasons={row.reasons} />
+            {row.score_state === "decline_suggested" && row.reasons.some((r) => r.decline) ? (
+              <ul className="space-y-0.5" aria-label="Every decline suggested">
+                {row.reasons
+                  .filter((r) => r.decline)
+                  .map((r, index) => (
+                    <li key={index}>{r.text}</li>
+                  ))}
+              </ul>
+            ) : (
+              <ReasonLists reasons={row.reasons} />
+            )}
           </div>,
           document.body,
         )}
@@ -148,6 +160,21 @@ const columns = helper.columns([
     cell: ({ getValue }) => {
       const tier = getValue();
       return tier ? <TierWords tier={tier} className="whitespace-nowrap" /> : <span className="text-faint">-</span>;
+    },
+  }),
+  helper.accessor("winnability", {
+    header: "Winnability",
+    enableSorting: false,
+    cell: ({ row }) => {
+      const { winnability, winnability_words: words, score_state: state, structure } = row.original;
+      if (state === null || structure !== 2) return <span className="text-faint">-</span>;
+      return winnability ? (
+        <span className="whitespace-nowrap" title={words ?? undefined}>
+          {winnability}
+        </span>
+      ) : (
+        <span className="text-faint">unknown</span>
+      );
     },
   }),
   helper.accessor((row) => row.insured.legal_name, {
@@ -197,7 +224,7 @@ const columns = helper.columns([
     enableSorting: false,
     // As wide as its codes and no wider: the cut-short columns take what is left.
     meta: { className: "w-px" },
-    cell: ({ getValue }) => <Lines lines={getValue()} />,
+    cell: ({ row }) => <Lines lines={row.original.lines} tiers={row.original.line_tiers ?? []} />,
   }),
   helper.accessor((row) => row.industry_type?.name ?? "", {
     id: "industry_type",
@@ -282,17 +309,25 @@ function OneLine({ value, className }: { value: string; className?: string }) {
 }
 
 /**
- * Every line as its short code, on one line; every line in full on hover. The codes are
- * short enough that the column fits them all, and the cut-short columns give way.
+ * Every line as its short code, on one line, in its tier's colour with the tier's word once
+ * triage has given it one; every line in full on hover. The cut-short columns give way.
  */
-function Lines({ lines }: { lines: SubmissionListItem["lines"] }) {
+function Lines({ lines, tiers }: { lines: SubmissionListItem["lines"]; tiers: NonNullable<SubmissionListItem["line_tiers"]> }) {
+  const tierOf = (line: string) => tiers.find((t) => t.line === line);
+  const words = lines.map((line) => {
+    const found = tierOf(line);
+    return found ? `${label(line)}: ${TIER_WORDS[found.tier]}` : label(line);
+  });
   return (
-    <ul aria-label="Lines" className="flex gap-1 whitespace-nowrap" title={lines.map(label).join(", ")}>
-      {lines.map((line) => (
-        <li key={line}>
-          <Tag aria-label={label(line)}>{lineCode(line)}</Tag>
-        </li>
-      ))}
+    <ul aria-label="Lines" className="flex gap-1 whitespace-nowrap" title={words.join(", ")}>
+      {lines.map((line, index) => {
+        const found = tierOf(line);
+        return (
+          <li key={line} aria-label={words[index]}>
+            {found ? <TierWords tier={found.tier} label={lineCode(line)} /> : <Tag>{lineCode(line)}</Tag>}
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -579,21 +614,27 @@ export function WorkQueuePage() {
         return { rows: result.items, matching: result.total };
       },
       header: [
-        "Score", "Tier", "Reference", "Insured", "Broker", "Office", "Lines", "Industry type",
+        "Score", "Tier", "Winnability", "Reference", "Insured", "Broker", "Office", "Lines", "Industry type",
         "SIC code", "Effective", "Stage", "Assigned to", "In stage since",
       ], // prettier-ignore
       cells: (r) => [
         r.score_state === null
           ? ""
           : r.score_state === "scored"
-            ? wholeScore(r.score)
+            ? `${wholeScore(r.score)}${r.flags_read === false ? " (not read yet)" : ""}`
             : label(r.score_state),
         r.tier ? TIER_WORDS[r.tier] : "",
+        r.winnability ?? "",
         r.reference,
         r.insured.legal_name,
         r.broker.name,
         r.office?.name ?? "unknown",
-        r.lines.map(label).join("; "),
+        r.lines
+          .map((line) => {
+            const found = r.line_tiers?.find((t) => t.line === line);
+            return found ? `${label(line)} (${TIER_WORDS[found.tier]})` : label(line);
+          })
+          .join("; "),
         r.industry_type?.name ?? "unknown",
         r.sic_code ?? "unknown",
         r.effective_date ?? "",
@@ -674,7 +715,7 @@ export function WorkQueuePage() {
           onChange={(event) => filter({ tier: event.target.value })}
         >
           <option value="">Any tier</option>
-          {(["attractive", "caution", "adverse", "none"] as const).map((tier) => (
+          {(["preferred", "considered", "na", "undesirable", "none"] as const).map((tier) => (
             <option key={tier} value={tier}>
               {TIER_WORDS[tier]}
             </option>

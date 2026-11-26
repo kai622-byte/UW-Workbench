@@ -19,6 +19,7 @@ from app.enums import (
     ConfigKind,
     CustomFieldStatus,
     Decision,
+    FlagColour,
     GuideNoteKind,
     PassageDisposition,
     RuleOrigin,
@@ -226,8 +227,33 @@ def decide_rule(db: Session, user: User, rule: Rule, decision: Decision) -> Rule
     return rule
 
 
-def decide_note(db: Session, user: User, note: GuideNote, decision: Decision) -> GuideNote:
+class NotALookFor(ValueError):
+    """Only a playbook's "look for" takes a colour."""
+
+
+def decide_note(
+    db: Session,
+    user: User,
+    note: GuideNote,
+    decision: Decision,
+    colour: FlagColour | None = None,
+) -> GuideNote:
+    """Decide a note of a draft, and give a "look for" the colour of the flag it raises
+    (depth contract T13): the configuration owner's choice, never a model's."""
     ensure_draft(db.get_one(ConfigVersion, note.version_id))
+    if colour is not None and note.kind != GuideNoteKind.LOOK_FOR:
+        raise NotALookFor('Only a "look for" takes a colour')
+    if colour is not None and (note.colour or FlagColour.RED) != colour:
+        note.colour = colour
+        _log(
+            db,
+            user,
+            "note.coloured",
+            "guide_note",
+            note.id,
+            f"Gave a look for the colour {colour.value}",
+            {"colour": colour.value},
+        )
     _decide(note, user, decision)
     _log(db, user, "note.decided", "guide_note", note.id, f"{_said(decision)} a note")
     return note

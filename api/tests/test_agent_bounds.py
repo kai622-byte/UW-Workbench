@@ -619,6 +619,7 @@ def test_the_definition_version_names_its_instructions_and_tools() -> None:
     held = {
         "agent-definition-1": "205b61fc443756f992c8be0cb7deb524e5510473fbc1f861bf49546db7cdd89f",
         "agent-definition-2": "099b091bbe116cc6f119e30f4528187bd0ab2af49c59f8d69a6a3061fd0cde62",
+        "agent-definition-3": "baae07f082dd9738e299ef5de970a542c3c39cfb3fcf2a623f11f8cd915c6ce1",
     }
     assert definition.fingerprint() == held[definition.DEFINITION_VERSION]
 

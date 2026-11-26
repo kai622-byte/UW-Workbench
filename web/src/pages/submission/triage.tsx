@@ -1,9 +1,10 @@
 /**
- * Triage in the submission file (docs/screens.md sections 3 and 4): the
- * Triage topic, with the score explained in two parts (appetite and book fit; likelihood
- * to bind), the decisions at triage, the missing values a person can give, and how the
- * score is worked out; and the score card on the overview. Every word about a rule or a
- * reason comes from the API, worded by code; every decision is the API's to allow.
+ * Triage in the submission file (docs/screens.md sections 3 and 4): the Triage topic,
+ * with the three readings apart (depth contract section 20): the appetite tier as the
+ * average of the lines' tiers, the score from 50, and the winnability; the decisions at
+ * triage, the missing values a person can give, and how the score is worked out; and the
+ * score card on the overview. Every word about a rule or a reason comes from the API,
+ * worded by code; every decision is the API's to allow.
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -15,25 +16,28 @@ import { Button } from "@/components/ui/button";
 import { Card, CardBleed, CardContent, CardHeader, CardTitle, SectionCard } from "@/components/ui/card";
 import { FeedbackControl } from "@/components/ui/feedback";
 import { Input } from "@/components/ui/input";
-import { Marked, Notice, rowTint, Tag, Working } from "@/components/ui/marks";
+import { Marked, Notice, Tag, TierMark, Working, type FilledTier } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
   api,
   type Enterable,
+  type FlagScore,
   type GroupRecord,
   type Line,
   type LineTier,
   type ModelPart,
-  type PlaybookFlag,
   type Reason,
   type RuleApplied,
+  type ScoreComponent,
   type ScoreState,
   type SubmissionDetail,
+  type TierReading,
   type Triage,
   type TriageLine,
+  type Winnability,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatDate, formatDateTime, plural } from "@/lib/format";
+import { formatAsReported, formatDate, formatDateTime, plural } from "@/lib/format";
 import { SCORE_STATE_MARK, TIER_MARK } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
@@ -51,7 +55,7 @@ export const TIER_WORDS: Record<LineTier, string> = {
   caution: "Caution",
   adverse: "Adverse",
   note: "Note",
-  none: "No tier",
+  none: "Unknown",
 };
 
 export const STATE_WORDS: Record<ScoreState, string> = {
@@ -60,16 +64,23 @@ export const STATE_WORDS: Record<ScoreState, string> = {
   decline_suggested: "Decline suggested",
 };
 
+const FILLED: LineTier[] = ["preferred", "considered", "undesirable", "na", "none"];
+
 /** A score as people read it: a whole number. */
 export function wholeScore(value: string | null): string {
   return value === null ? "unknown" : String(Math.round(Number(value)));
 }
 
-/** A tier as a chip: its signal and icon with the word; Note is a neutral chip. */
-export function TierWords({ tier, className }: { tier: LineTier; className?: string }) {
-  if (tier === "none") return <span className={cn("text-faint", className)}>{TIER_WORDS.none}</span>;
+/**
+ * A tier with its word: the appetite guide's four in their own fills, unknown plainly; a
+ * score kept from the earlier structure keeps its word and its earlier chip; Note is a
+ * neutral chip.
+ */
+export function TierWords({ tier, label, className }: { tier: LineTier; label?: ReactNode; className?: string }) {
+  if (FILLED.includes(tier)) return <TierMark tier={tier as FilledTier | "none"} label={label} className={className} />;
   return (
     <Tag kind={TIER_MARK[tier]} className={className}>
+      {label && <>{label} </>}
       {TIER_WORDS[tier]}
     </Tag>
   );
@@ -104,7 +115,6 @@ export function ScoreWords({
   hint?: boolean;
 }) {
   if (state === "scored") return <span className={cn("tabular-nums", figure, className)}>{wholeScore(value)}</span>;
-  // Not scored: the state as a chip in place of the number.
   const full = STATE_WORDS[state];
   const words = short ? STATE_SHORT[state] : full;
   if (words === full) return <Tag kind={SCORE_STATE_MARK[state]} className={className}>{full}</Tag>;
@@ -115,6 +125,14 @@ export function ScoreWords({
     </Tag>
   );
 }
+
+/** Beside a 50 that no reading of the file's documents stands behind yet. */
+export function NotReadYet({ className }: { className?: string }) {
+  return <span className={cn("text-xs text-muted-foreground", className)}>not read yet</span>;
+}
+
+/** The flag score rests on no reading of the documents under the playbook in force. */
+const unread = (flags: FlagScore | null) => Boolean(flags && flags.playbook_version !== null && !flags.read_at);
 
 /** Thumbs up or down on a score, for the roles that may give feedback. */
 function ScoreFeedback({ scoreId, given }: { scoreId: string; given: Triage["my_feedback"] }) {
@@ -129,8 +147,10 @@ export function reasonAnchor(link: string | null): string | null {
   const [kind, target] = link.split(":");
   if (kind === "rule" && target) return `rule-${target}`;
   if (kind === "profitability" && target) return `line-${target}`;
-  if (kind === "broker") return "likelihood";
+  if (kind === "broker") return "winnability";
   if (kind === "playbook" && target) return `playbook-${target}`;
+  if (kind === "component" && target) return `component-${target}`;
+  if (kind === "tier") return "tier";
   if (kind === "missing") return "missing";
   return null;
 }
@@ -139,9 +159,15 @@ const firstLower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1
 
 const SIGN = (helps: boolean | null) => (helps === true ? "+" : helps === false ? "−" : "·");
 
+const REASON_PARTS: [string, (factor: string) => boolean][] = [
+  ["Appetite tier", (f) => f === "tier" || f === "appetite"],
+  ["Score", (f) => f === "flags" || f === "hit_ratio" || f === "profitability"],
+  ["Winnability", (f) => f === "winnability"],
+];
+
 /**
- * Reasons in two short lists: appetite and book fit, then likelihood to bind. Each
- * leads to its evidence on the Triage topic when `submissionId` is given.
+ * Reasons in short lists, one for each reading: the appetite tier, the score and the
+ * winnability. Each leads to its evidence on the Triage topic when `submissionId` is given.
  */
 export function ReasonLists({
   reasons,
@@ -152,10 +178,9 @@ export function ReasonLists({
   submissionId?: string;
   className?: string;
 }) {
-  const parts: [string, Reason[]][] = [
-    ["Appetite and book fit", reasons.filter((r) => r.factor !== "hit_ratio")],
-    ["Likelihood to bind", reasons.filter((r) => r.factor === "hit_ratio")],
-  ];
+  const parts: [string, Reason[]][] = REASON_PARTS.map(([title, test]) => [title, reasons.filter((r) => test(r.factor))]);
+  const other = reasons.filter((r) => !REASON_PARTS.some(([, test]) => test(r.factor)));
+  if (other.length > 0) parts.push(["Other", other]);
   return (
     <div className={cn("space-y-2", className)}>
       {parts
@@ -166,8 +191,6 @@ export function ReasonLists({
             <ul className="mt-0.5 space-y-0.5">
               {items.map((reason, index) => {
                 const anchor = reasonAnchor(reason.link);
-                const text = reason.text;
-                // The sign hangs in its own column, so wrapped words line up under the words.
                 return (
                   <li key={index} className="flex gap-1.5">
                     <span aria-hidden className="w-2 shrink-0 text-center text-muted-foreground">
@@ -178,10 +201,10 @@ export function ReasonLists({
                         to={{ pathname: `/submissions/${submissionId}`, search: "?topic=triage", hash: anchor }}
                         className="hover:underline"
                       >
-                        {text}
+                        {reason.text}
                       </Link>
                     ) : (
-                      <span>{text}</span>
+                      <span>{reason.text}</span>
                     )}
                   </li>
                 );
@@ -287,13 +310,7 @@ function Decisions({ submission: s, can, onChanged }: PanelProps) {
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Triage decisions">
         {buttons.map((b) => (
-          <Button
-            key={b.name}
-            variant="outline"
-            size="sm"
-            disabled={act.isPending}
-            onClick={b.onClick}
-          >
+          <Button key={b.name} variant="outline" size="sm" disabled={act.isPending} onClick={b.onClick}>
             {b.label}
           </Button>
         ))}
@@ -355,12 +372,7 @@ function DroppedLines({ submission: s, can, onChanged, triage: t }: PanelProps &
               </span>
               <span className="text-xs text-faint">Not in the tier, the score or what is missing.</span>
               {can("restore_line") && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={restore.isPending}
-                  onClick={() => restore.mutate(d.line)}
-                >
+                <Button variant="outline" size="sm" disabled={restore.isPending} onClick={() => restore.mutate(d.line)}>
                   Restore {d.label.toLowerCase()}
                 </Button>
               )}
@@ -458,48 +470,6 @@ export function RecordsTable({ records, caption }: { records: GroupRecord[]; cap
   );
 }
 
-/** The playbook passages the score read: each counted once, saying whether a person
- * confirmed what a model spotted; dismissed flags and quotes not found move nothing. */
-function PlaybookFlags({ flags, version }: { flags: PlaybookFlag[]; version: number | null }) {
-  if (flags.length === 0) return null;
-  return (
-    <div className="space-y-1" id="playbook">
-      <p className="text-xs text-faint">The playbook{version ? ` (version ${version})` : ""}: counted once per passage</p>
-      <ul className="space-y-2">
-        {flags.map((f) => (
-          <li key={f.key} id={f.passage ? `playbook-${f.passage.id}` : undefined}>
-            {f.counted ? (
-              <Marked kind={TIER_MARK.caution}>
-                Playbook flag: {f.statement}{" "}
-                <span className="tabular-nums text-muted-foreground">({f.points} points)</span>
-              </Marked>
-            ) : (
-              <span className="text-muted-foreground">{f.statement || "A flag"}</span>
-            )}
-            <span className="block text-xs text-faint">
-              {f.passage_words} · {f.confirmation}
-              {f.spotted.length > 0 &&
-                ` · ${plural(f.spotted.length, "flag")} spotted: ` +
-                  f.spotted
-                    .map((x) =>
-                      x.status === "dismissed"
-                        ? "dismissed"
-                        : x.evidence === "not_found"
-                          ? "source not found"
-                          : x.status === "confirmed"
-                            ? `confirmed${x.confirmed_by ? ` by ${x.confirmed_by}` : ""}`
-                            : "not yet confirmed",
-                    )
-                    .join(", ")}
-              {f.rules.length > 0 && ` · from ${plural(f.rules.length, "rule")}: ${f.rules.map((r) => r.name).join(", ")}`}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
 /** The likelihood model's part: each input with its value and what it did, or why the
  * model could not be evaluated. Worded by code. */
 function ModelInputs({ model }: { model: ModelPart }) {
@@ -565,9 +535,7 @@ function ModelInputs({ model }: { model: ModelPart }) {
 
 /** A field's key in words: "sic_code" is "SIC code". */
 function fieldWords(field: string): string {
-  const words = field
-    .replaceAll("_", " ")
-    .replace(/\b(sic|naics|fein|tiv)\b/gi, (w) => w.toUpperCase());
+  const words = field.replaceAll("_", " ").replace(/\b(sic|naics|fein|tiv)\b/gi, (w) => w.toUpperCase());
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
@@ -610,23 +578,18 @@ function RuleLine({ rule }: { rule: RuleApplied }) {
   return (
     <li id={`rule-${rule.rule_id}`} className="scroll-mt-20 space-y-0.5">
       <p>
-        {rule.word === "Adverse" ? (
-          <Marked kind="held">Suggested: decline this line</Marked>
-        ) : rule.word === "Decline suggested" ? (
+        {rule.word === "Decline suggested" ? (
           <Marked kind="held">Decline suggested: {rule.message}</Marked>
+        ) : rule.outcome === "decline" ? (
+          <Marked kind="held">Suggested: decline this line</Marked>
         ) : rule.outcome === "comment" ? (
           <span>“{rule.message}”</span>
         ) : (
-          <span>{rule.message}</span>
-        )}
-        <span className="text-muted-foreground"> · {rule.name}</span>
-        {rule.points !== null && (
-          <span className="text-muted-foreground tabular-nums">
-            {" "}
-            · {Number(rule.points) > 0 ? "+" : "−"}
-            {Math.abs(Number(rule.points))} points{rule.counted ? "" : " (passage already counted)"}
+          <span>
+            {rule.word}: {rule.message}
           </span>
         )}
+        <span className="text-muted-foreground"> · {rule.name}</span>
       </p>
       <p className="text-xs text-muted-foreground">{rule.wording}</p>
       <RuleSource rule={rule} />
@@ -634,21 +597,37 @@ function RuleLine({ rule }: { rule: RuleApplied }) {
   );
 }
 
-function LineRow({ line, industry }: { line: TriageLine; industry: string | null }) {
-  const p = line.profitability;
+/** A line's expiring premium as held, "estimated" when a person gave it as an estimate. */
+function PremiumHeld({ line }: { line: TriageLine }) {
+  if (!line.premium) return <span className="text-faint">unknown</span>;
   return (
-    // A line the rules made Adverse or Caution is itself the exception: its row is tinted.
-    <tr
-      id={`line-${line.line}`}
-      className={cn("scroll-mt-20 border-b border-subtle align-top last:border-b-0", rowTint(TIER_MARK[line.tier]))}
-    >
-      <td className="px-4 py-2.5">{line.label}</td>
+    <span>
+      <span className="tabular-nums">{formatAsReported(line.premium.amount)}</span>
+      {line.premium.estimated && <span className="text-muted-foreground"> estimated</span>}
+      {line.premium.source && <span className="block text-xs text-faint">{line.premium.source}</span>}
+    </span>
+  );
+}
+
+function LineRow({ line, weighted, entry, submission, can }: {
+  line: TriageLine;
+  weighted: boolean;
+  entry: Enterable | undefined;
+  submission: SubmissionDetail;
+  can: PanelProps["can"];
+}) {
+  return (
+    <tr id={`line-${line.line}`} className="scroll-mt-20 border-b border-subtle align-top last:border-b-0">
+      <td className="px-4 py-2.5">
+        {line.label}
+        <span className="block text-xs text-faint">Governing state {line.governing_state ?? "unknown"}</span>
+      </td>
       <td className="px-4 py-2.5 whitespace-nowrap">
         <TierWords tier={line.tier} />
       </td>
       <td className="px-4 py-2.5">
         {line.rules.length === 0 ? (
-          <span className="text-faint">No rule applied to this line</span>
+          <span className="text-faint">No appetite rule fired on this line</span>
         ) : (
           <ul className="space-y-2">
             {line.rules.map((rule) => (
@@ -657,41 +636,50 @@ function LineRow({ line, industry }: { line: TriageLine; industry: string | null
           </ul>
         )}
       </td>
-      <td className="px-4 py-2.5 min-w-44">
-        {p.tier ? (
-          <span>
-            Tier {p.tier}
-            {p.points !== null && <span className="text-muted-foreground"> · {wholeScore(p.points)} points</span>}
-            {p.lowest && <span className="block text-xs text-faint">lowest: the one used</span>}
-            {p.row && (
-              <span className="block text-xs text-faint">
-                {p.row.state} · {industry ?? p.row.industry_type}
-                {p.row.note ? ` · ${p.row.note}` : ""}
-              </span>
-            )}
-          </span>
+      <td className="px-4 py-2.5 whitespace-nowrap">
+        {line.left_out ? (
+          <span className="text-muted-foreground">left out: {line.left_out}</span>
         ) : (
-          <span className="text-faint">{p.why_none ? p.why_none.replace(/^./, (c) => c.toUpperCase()) : "No tier"}</span>
+          <span className="tabular-nums">
+            value {line.value === null ? "unknown" : Number(line.value)}
+            <span className="block text-muted-foreground">
+              weight {line.weight === null ? "unknown" : weighted ? formatAsReported(line.weight) : Number(line.weight)}
+            </span>
+          </span>
         )}
-        <span className="block text-xs text-faint">
-          Governing state {line.governing_state ?? "unknown"}
-        </span>
+      </td>
+      <td className="px-4 py-2.5 min-w-48 space-y-2">
+        <PremiumHeld line={line} />
+        {entry && <EnterValue submission={submission} item={entry} can={can} />}
       </td>
     </tr>
   );
 }
 
+/** Whether the average is weighted by the lines' premiums, and how many are estimates. */
+function weightWords(tier: TierReading): string {
+  if (tier.weighted) {
+    return tier.estimates > 0
+      ? `Weighted by each line's expiring premium; ${tier.estimates} of the weights ${tier.estimates === 1 ? "is an estimate" : "are estimates"}.`
+      : "Weighted by each line's expiring premium.";
+  }
+  return tier.why_not_weighted ? `Each line weighs the same: ${tier.why_not_weighted}.` : "Each line weighs the same.";
+}
+
 function EnterValue({ submission, item, can }: { submission: SubmissionDetail; item: Enterable; can: PanelProps["can"] }) {
   const queryClient = useQueryClient();
   const [value, setValue] = useState("");
+  const [estimated, setEstimated] = useState(false);
   const enter = useMutation({
-    mutationFn: () => api.enterValue(submission.id, item.path, value.trim()),
+    mutationFn: () =>
+      api.enterValue(submission.id, item.path, value.trim(), item.may_be_estimated ? estimated : undefined),
     onSuccess: (triage) => {
       queryClient.setQueryData(["triage", submission.id], triage);
       void queryClient.invalidateQueries({ queryKey: ["submission", submission.id] });
       void queryClient.invalidateQueries({ queryKey: ["submissions"] });
       void queryClient.invalidateQueries({ queryKey: ["activity", submission.id] });
       setValue("");
+      setEstimated(false);
     },
   });
   if (item.has_value) {
@@ -708,6 +696,7 @@ function EnterValue({ submission, item, can }: { submission: SubmissionDetail; i
   return (
     <form
       className="flex flex-wrap items-end gap-2"
+      aria-label={item.label}
       onSubmit={(event) => {
         event.preventDefault();
         if (value.trim()) enter.mutate();
@@ -718,8 +707,19 @@ function EnterValue({ submission, item, can }: { submission: SubmissionDetail; i
           {item.label}
           {item.hint ? `, ${item.hint}` : ""}
         </span>
-        <Input value={value} onChange={(event) => setValue(event.target.value)} className="w-48" />
+        <Input
+          value={value}
+          inputMode={item.kind === "money" ? "decimal" : undefined}
+          onChange={(event) => setValue(event.target.value)}
+          className="w-48"
+        />
       </label>
+      {item.may_be_estimated && (
+        <label className="flex h-9 items-center gap-1.5">
+          <input type="checkbox" checked={estimated} onChange={(event) => setEstimated(event.target.checked)} />
+          Estimated
+        </label>
+      )}
       <Button type="submit" variant="outline" size="sm" disabled={!value.trim() || enter.isPending}>
         Enter
       </Button>
@@ -744,6 +744,290 @@ const TRIGGER_WORDS: Record<string, string> = {
   review_started: "review started",
 };
 
+/** The entry for a line's expiring premium, when the person may give it. */
+const premiumEntry = (t: Triage, line: Line) =>
+  t.enterable.find((e) => e.may_be_estimated && e.path === `coverage.${line}.expiring_premium`);
+
+// -- the three readings ----------------------------------------------------------------------
+
+/** The appetite tier: the average of the lines' tiers, each line with its rules. */
+function TierSection(props: PanelProps & { triage: Triage }) {
+  const { triage: t, submission: s, can } = props;
+  const tier = t.tier;
+  return (
+    <Section title="Appetite tier" id="tier">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <TierWords tier={tier?.tier ?? "none"} />
+        {tier && <p className="measure">{tier.words}</p>}
+      </div>
+      {tier && <p className="text-muted-foreground">{weightWords(tier)}</p>}
+      <p className="text-muted-foreground">
+        Industry type{" "}
+        {t.industry ? (
+          <span className="text-foreground">
+            {t.industry.name} <span className="text-faint">· {t.industry.segment}</span>
+          </span>
+        ) : (
+          <span className="text-foreground">unknown: {firstLower(t.industry_missing ?? "")}</span>
+        )}
+      </p>
+      <CardBleed>
+        <table className="w-full text-left">
+          <caption className="sr-only">Each line's tier</caption>
+          <thead>
+            <tr className="border-b">
+              <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">Line</th>
+              <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">Tier</th>
+              <th className="border-b border-border bg-muted px-4 py-2 text-left type-label w-1/2">Why</th>
+              <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">In the average</th>
+              <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">Expiring premium</th>
+            </tr>
+          </thead>
+          <tbody>
+            {t.lines.map((line) => (
+              <LineRow
+                key={line.line}
+                line={line}
+                weighted={tier?.weighted ?? false}
+                entry={premiumEntry(t, line.line)}
+                submission={s}
+                can={can}
+              />
+            ))}
+          </tbody>
+        </table>
+      </CardBleed>
+      {tier && tier.left_out.length > 0 && (
+        <p className="text-muted-foreground">
+          Left out of the average: {tier.left_out.map((x) => `${x.label.toLowerCase()} (${x.why})`).join(", ")}
+        </p>
+      )}
+      <p className="text-xs text-faint">The expiring premium weighs a line in the average and is used for nothing else.</p>
+      <DroppedLines {...props} triage={t} />
+      {t.submission_rules.length > 0 && (
+        <div className="space-y-1">
+          <p className="text-xs text-faint">The submission as a whole</p>
+          <ul className="space-y-2">
+            {t.submission_rules.map((rule) => (
+              <RuleLine key={rule.rule_id} rule={rule} />
+            ))}
+          </ul>
+        </div>
+      )}
+      {t.notes.length > 0 && (
+        <div className="space-y-1">
+          <p className="text-xs text-faint">Needs a person: what the appetite guide says that no rule can</p>
+          <ul className="space-y-1">
+            {t.notes.map((note, index) => (
+              <li key={index}>
+                <Marked kind="waiting">{note.text}</Marked>
+                {note.passage && <span className="text-xs text-faint"> · passage {note.passage.locator}</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </Section>
+  );
+}
+
+function spottedWords(flag: FlagScore["passages"][number]): string {
+  return flag.spotted
+    .map((x) =>
+      x.status === "dismissed"
+        ? "dismissed"
+        : x.evidence === "not_found"
+          ? "source not found"
+          : x.status === "confirmed"
+            ? `confirmed${x.confirmed_by ? ` by ${x.confirmed_by}` : ""}`
+            : "not yet confirmed",
+    )
+    .join(", ");
+}
+
+/** The playbook's passages the flag score read: red ones take points off, green add them,
+ * each counted once; dismissed flags and quotes not found move nothing. */
+function FlagPassages({ flags }: { flags: FlagScore }) {
+  if (flags.passages.length === 0) return null;
+  return (
+    <ul className="space-y-2" id="playbook">
+      {flags.passages.map((f) => {
+        const points = f.points === null ? null : Number(f.points);
+        return (
+          <li key={f.key} id={f.passage ? `playbook-${f.passage.id}` : undefined} className="scroll-mt-20">
+            <Marked kind={f.counted && f.colour === "red" ? "waiting" : null} className={cn(!f.counted && "text-muted-foreground")}>
+              {f.colour_words}: {f.statement || "a flag"}
+              {f.counted && points !== null && (
+                <span className="tabular-nums text-muted-foreground">
+                  {" "}
+                  ({points > 0 ? "+" : points < 0 ? "−" : ""}
+                  {Math.abs(points)} points)
+                </span>
+              )}
+            </Marked>
+            <span className="block text-xs text-faint">
+              {f.passage_words} · {f.confirmation}
+              {f.spotted.length > 0 && ` · ${plural(f.spotted.length, "flag")} spotted: ${spottedWords(f)}`}
+              {f.rules.length > 0 && ` · from ${plural(f.rules.length, "rule")}: ${f.rules.map((r) => r.name).join(", ")}`}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function ComponentRow({ c }: { c: ScoreComponent }) {
+  return (
+    <tr id={`component-${c.key}`} className="scroll-mt-20 border-b border-subtle align-top last:border-b-0">
+      <td className="px-4 py-2.5">{c.label}</td>
+      <td className="px-4 py-2.5">
+        {c.on ? "Ticked" : <span className="text-muted-foreground">{c.available ? "Not ticked" : "Not available yet"}</span>}
+      </td>
+      <td className="px-4 py-2.5 text-right tabular-nums">{c.on ? Number(c.weight) : <span className="text-faint">-</span>}</td>
+      <td className="px-4 py-2.5 text-right tabular-nums">
+        {c.value !== null && c.value !== undefined ? (
+          wholeScore(c.value)
+        ) : (
+          <span className="text-faint">unknown</span>
+        )}
+      </td>
+      <td className="px-4 py-2.5">
+        {!c.on ? (
+          <span className="text-faint">not in the score</span>
+        ) : c.counts_as_50_because ? (
+          <span>
+            <span className="tabular-nums">50</span>{" "}
+            <span className="text-muted-foreground">({c.counts_as_50_because})</span>
+          </span>
+        ) : (
+          <span className="tabular-nums">{wholeScore(c.counts_as ?? c.value ?? null)}</span>
+        )}
+      </td>
+    </tr>
+  );
+}
+
+/** The score from 50: its components, and the flag score with each red and green passage. */
+function ScoreSection({ triage: t }: { triage: Triage }) {
+  const score = t.score!;
+  const read = Object.entries(t.facts_read)
+    .map(([status, count]) => `${count} ${status}`)
+    .join(", ");
+  return (
+    <Section title="Score" id="score">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <ScoreWords state={score.state} value={score.value} figure="type-metric" />
+        {unread(t.flags) && <NotReadYet />}
+      </div>
+      <CardBleed>
+        <table className="w-full text-left">
+          <caption className="sr-only">The score's components</caption>
+          <thead>
+            <tr className="border-b">
+              <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">Component</th>
+              <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">In the score</th>
+              <th className="border-b border-border bg-muted px-4 py-2 text-right type-label">Weight</th>
+              <th className="border-b border-border bg-muted px-4 py-2 text-right type-label">Value</th>
+              <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">Counts as</th>
+            </tr>
+          </thead>
+          <tbody>
+            {score.components.map((c) => (
+              <ComponentRow key={c.key} c={c} />
+            ))}
+          </tbody>
+        </table>
+      </CardBleed>
+      {t.flags && (
+        <div className="space-y-2">
+          <h4 className="type-subheading">
+            Flag score <span className="tabular-nums">{wholeScore(t.flags.value)}</span>
+            <span className="font-normal text-muted-foreground">, from {wholeScore(t.flags.start)}</span>
+          </h4>
+          <p className="measure">{t.flags.words}</p>
+          <FlagPassages flags={t.flags} />
+        </div>
+      )}
+      {read && <p className="text-xs text-faint">Values the rules read: {read}</p>}
+    </Section>
+  );
+}
+
+/** The winnability, with the broker's record behind it; part of the score only when ticked. */
+function WinnabilitySection({ winnability: w }: { winnability: Winnability | null }) {
+  return (
+    <Section title="Winnability" id="winnability">
+      {w ? (
+        // A two-up row: the words (2) beside the records table (3), stacked when narrow.
+        <div className="flex flex-wrap items-start gap-6">
+          <div className="measure min-w-0 flex-[2_1_300px] space-y-2">
+            <p className="type-metric">{w.level_words}</p>
+            <p>{w.words}</p>
+            <p className="text-muted-foreground">
+              {w.in_score
+                ? "Part of the score: the hit ratio is ticked in the score settings."
+                : "Shown beside the score; not part of it."}
+            </p>
+            <p className="text-xs text-faint">
+              Quotes from {formatDate(w.since)} to {formatDate(w.until)}, from recorded outcomes.
+            </p>
+            <p className="text-muted-foreground">
+              {w.days_to_effective_date === null
+                ? "Days to the effective date: unknown"
+                : `${w.days_to_effective_date} days from receipt to the effective date`}
+              <span className="block text-xs text-faint">
+                {w.model?.evaluated && w.model.inputs.some((i) => i.name === "days_to_effective_date")
+                  ? "Read by the likelihood model."
+                  : "Shown as context."}
+              </span>
+            </p>
+            {w.model && <ModelInputs model={w.model} />}
+          </div>
+          {w.records.length > 0 && (
+            <div className="min-w-0 flex-[3_1_420px] space-y-1">
+              <p className="text-xs text-faint">
+                Hit ratio by broker, office and industry type.{" "}
+                {w.model?.evaluated ? "The likelihood model reads its own inputs, listed beside." : "The winnability reads the broker's."}
+              </p>
+              <RecordsTable records={w.records} caption="Hit ratio by broker, office and industry type" />
+            </div>
+          )}
+        </div>
+      ) : (
+        <p className="text-faint">unknown</p>
+      )}
+    </Section>
+  );
+}
+
+/** A score kept from the earlier structure: its number, its earlier tier word and its
+ * reasons, marked as kept; it is not worked out again. */
+function KeptScore(props: PanelProps & { triage: Triage }) {
+  const { triage: t } = props;
+  const score = t.score!;
+  return (
+    <div className="space-y-6">
+      <Card>
+        <header className="space-y-3 p-4">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <p className="type-label w-full">Score</p>
+            <ScoreWords state={score.state} value={score.value} figure="type-metric" />
+            <TierWords tier={score.tier} />
+            <ScoreFeedback scoreId={score.id} given={t.my_feedback} />
+          </div>
+          <Notice kind="waiting" plain>
+            {t.earlier_structure ?? "Worked out under the earlier structure."}
+          </Notice>
+          <ReasonLists reasons={score.reasons} />
+          <Decisions {...props} />
+        </header>
+      </Card>
+      <p className="text-xs text-faint">Scored {formatDateTime(score.computed_at)}.</p>
+    </div>
+  );
+}
+
 // -- the topic ------------------------------------------------------------------------------------
 
 export function TriagePanel(props: PanelProps) {
@@ -767,153 +1051,65 @@ export function TriagePanel(props: PanelProps) {
       </div>
     );
   }
+  if (t.structure === 1) return <KeptScore {...props} triage={t} />;
   const score = t.score;
-  const read = Object.entries(t.facts_read)
-    .map(([status, count]) => `${count} ${status}`)
-    .join(", ");
+  const missingEntries = t.enterable.filter((e) => !e.may_be_estimated);
 
   return (
     <div className="space-y-6">
       <Card>
-      <header className="space-y-3 p-4">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <p className="type-label w-full">Score</p>
-          <ScoreWords state={score.state} value={score.value} figure="type-metric" />
-          <TierWords tier={score.tier} />
-          <ScoreFeedback scoreId={score.id} given={t.my_feedback} />
-        </div>
-        <p className="type-meta">
-          {score.state === "scored" ? "scored" : "triaged"} under appetite guide v{t.appetite_version} and score
-          settings v{t.settings_version}
-          {t.playbook_version !== null && `, playbook v${t.playbook_version}`}
-          {t.likelihood?.model?.evaluated && `, likelihood model v${t.likelihood.model.number}`}
-          {(!t.appetite_is_current || !t.settings_is_current) && " (newer versions are approved: re-score to use them)"}
-        </p>
-        {score.state === "decline_suggested" && (
-          <p className="text-muted-foreground">
-            Every requested line is Adverse for this class, or a rule suggests declining the submission. Nothing is
-            declined until a person decides.
+        <header className="space-y-3 p-4">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+            <div className="space-y-1">
+              <p className="type-label">Appetite tier</p>
+              <TierWords tier={t.tier?.tier ?? score.tier} />
+            </div>
+            <div className="space-y-1">
+              <p className="type-label">Score</p>
+              <p className="flex items-baseline gap-2">
+                <ScoreWords state={score.state} value={score.value} figure="type-metric" />
+                {unread(t.flags) && <NotReadYet />}
+              </p>
+            </div>
+            <div className="space-y-1">
+              <p className="type-label">Winnability</p>
+              <p className="type-value">{t.winnability?.level_words ?? "unknown"}</p>
+            </div>
+            <ScoreFeedback scoreId={score.id} given={t.my_feedback} />
+          </div>
+          <p className="type-meta">
+            {score.state === "scored" ? "scored" : "triaged"} under appetite guide v{t.appetite_version} and score
+            settings v{t.settings_version}
+            {t.playbook_version !== null && `, playbook v${t.playbook_version}`}
+            {t.winnability?.model?.evaluated && `, likelihood model v${t.winnability.model.number}`}
+            {(!t.appetite_is_current || !t.settings_is_current) && " (newer versions are approved: re-score to use them)"}
           </p>
-        )}
-        {score.state === "needs_information" && (
-          <p className="text-muted-foreground">
-            A rule that could suggest a decline cannot be evaluated until{" "}
-            {t.missing.map((m) => firstLower(m.label)).join(", ") || "the missing values"} arrive. It is not ranked
-            until then, or until a manager sends it on with a reason.
-          </p>
-        )}
-        {t.assigned_by && s.assigned_underwriter && (
-          <p className="text-muted-foreground">
-            Assigned to {s.assigned_underwriter.name} by assignment rule {t.assigned_by.rule_ordinal}
-            {t.assigned_by.rule && <span className="text-faint"> ({t.assigned_by.rule})</span>}
-          </p>
-        )}
-        <Decisions {...props} />
-      </header>
+          {score.state === "decline_suggested" && (
+            <p className="text-muted-foreground">
+              Every requested line is Undesirable for this class, or a rule suggests declining the submission. Nothing
+              is declined until a person decides.
+            </p>
+          )}
+          {score.state === "needs_information" && (
+            <p className="text-muted-foreground">
+              A rule that could suggest a decline cannot be evaluated until{" "}
+              {t.missing.map((m) => firstLower(m.label)).join(", ") || "the missing values"} arrive. It is not ranked
+              until then, or until a manager sends it on with a reason.
+            </p>
+          )}
+          {t.assigned_by && s.assigned_underwriter && (
+            <p className="text-muted-foreground">
+              Assigned to {s.assigned_underwriter.name} by assignment rule {t.assigned_by.rule_ordinal}
+              {t.assigned_by.rule && <span className="text-faint"> ({t.assigned_by.rule})</span>}
+            </p>
+          )}
+          <Decisions {...props} />
+        </header>
       </Card>
 
-      {/* Stacked, so the reasons get the page's width (Step 3b: side by side, "Why" was a
-          column a few words wide). */}
-      <div className="space-y-6">
-        <Section title="Appetite and book fit">
-          <p className="text-muted-foreground">
-            Industry type{" "}
-            {t.industry ? (
-              <span className="text-foreground">
-                {t.industry.name} <span className="text-faint">· {t.industry.segment}</span>
-              </span>
-            ) : (
-              <span className="text-foreground">unknown: {firstLower(t.industry_missing ?? "")}</span>
-            )}
-          </p>
-          <CardBleed>
-            <table className="w-full text-left">
-              <thead>
-                <tr className="border-b">
-                  <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">Line</th>
-                  <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">Tier</th>
-                  <th className="border-b border-border bg-muted px-4 py-2 text-left type-label w-1/2">Why</th>
-                  <th className="border-b border-border bg-muted px-4 py-2 text-left type-label">
-                    Profitability
-                    {t.profitability_synthetic && <span className="ml-1">(synthetic table)</span>}
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {t.lines.map((line) => (
-                  <LineRow key={line.line} line={line} industry={t.industry?.name ?? null} />
-                ))}
-              </tbody>
-            </table>
-          </CardBleed>
-          <DroppedLines {...props} triage={t} />
-          <PlaybookFlags flags={t.playbook_flags} version={t.playbook_version} />
-          {t.submission_rules.length > 0 && (
-            <div className="space-y-1">
-              <p className="text-xs text-faint">The submission as a whole</p>
-              <ul className="space-y-2">
-                {t.submission_rules.map((rule) => (
-                  <RuleLine key={rule.rule_id} rule={rule} />
-                ))}
-              </ul>
-            </div>
-          )}
-          {t.notes.length > 0 && (
-            <div className="space-y-1">
-              <p className="text-xs text-faint">Needs a person: what the appetite guide says that no rule can</p>
-              <ul className="space-y-1">
-                {t.notes.map((note, index) => (
-                  <li key={index}>
-                    <Marked kind="waiting">{note.text}</Marked>
-                    {note.passage && <span className="text-xs text-faint"> · passage {note.passage.locator}</span>}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </Section>
-
-        <Section title="Likelihood to bind" id="likelihood">
-          {t.likelihood ? (
-            // A two-up row: the words (2) beside the records table (3), stacked when narrow.
-            <div className="flex flex-wrap items-start gap-6">
-            <div className="measure min-w-0 flex-[2_1_300px] space-y-2">
-              <p className="type-metric">{t.likelihood.level_words}</p>
-              <p>{t.likelihood.words}</p>
-              <p className="text-xs text-faint">
-                Quotes from {formatDate(t.likelihood.since)} to {formatDate(t.likelihood.until)}, from recorded
-                outcomes.
-              </p>
-              <p className="text-muted-foreground">
-                {t.likelihood.days_to_effective_date === null
-                  ? "Days to the effective date: unknown"
-                  : `${t.likelihood.days_to_effective_date} days from receipt to the effective date`}
-                <span className="block text-xs text-faint">
-                  {t.likelihood.model?.evaluated &&
-                  t.likelihood.model.inputs.some((i) => i.name === "days_to_effective_date")
-                    ? "Read by the likelihood model."
-                    : "Shown as context; not part of the score."}
-                </span>
-              </p>
-              {t.likelihood.model && <ModelInputs model={t.likelihood.model} />}
-            </div>
-              {t.likelihood.records.length > 0 && (
-                <div className="min-w-0 flex-[3_1_420px] space-y-1">
-                  <p className="text-xs text-faint">
-                    Hit ratio by broker, office and industry type.{" "}
-                    {t.likelihood.model?.evaluated
-                      ? "The likelihood model reads its own inputs, listed above."
-                      : "The score reads the broker's."}
-                  </p>
-                  <RecordsTable records={t.likelihood.records} caption="Hit ratio by broker, office and industry type" />
-                </div>
-              )}
-            </div>
-          ) : (
-            <p className="text-faint">unknown</p>
-          )}
-        </Section>
-      </div>
+      <TierSection {...props} triage={t} />
+      <ScoreSection triage={t} />
+      <WinnabilitySection winnability={t.winnability} />
 
       {t.missing.length > 0 && (
         <Section title="What is missing" id="missing">
@@ -927,42 +1123,15 @@ export function TriagePanel(props: PanelProps) {
               </li>
             ))}
           </ul>
-          {t.enterable.length > 0 && (
+          {missingEntries.length > 0 && (
             <div className="space-y-2">
-              {t.enterable.map((item) => (
+              {missingEntries.map((item) => (
                 <EnterValue key={item.path} submission={s} item={item} can={can} />
               ))}
             </div>
           )}
         </Section>
       )}
-
-      <Section title="Factors">
-        <ul className="flex flex-wrap gap-x-6 gap-y-2">
-          {score.factors.map((f) => (
-            <li key={f.key}>
-              {f.label}{" "}
-              {f.value === null ? (
-                <span className="text-faint">left out: {f.left_out_because}</span>
-              ) : (
-                <>
-                  <span className="type-value">{wholeScore(f.value)}</span>
-                  <span className="text-muted-foreground tabular-nums">
-                    {" "}
-                    (weight {wholeScore(f.weight)}
-                    {f.weight !== f.weight_used ? `, ${Number(f.weight_used)} used` : ""})
-                  </span>
-                </>
-              )}
-            </li>
-          ))}
-          <li>
-            →{" "}
-            <ScoreWords state={score.state} value={score.value} />
-          </li>
-        </ul>
-        {read && <p className="text-xs text-faint">Values the rules read: {read}</p>}
-      </Section>
 
       <SpottedFlags {...props} />
 
@@ -985,9 +1154,10 @@ export function TriagePanel(props: PanelProps) {
           <ul className="mt-2 space-y-1">
             {t.earlier.map((e) => (
               <li key={e.id} className="text-muted-foreground">
-                <ScoreWords state={e.state} value={e.value} />, {TIER_WORDS[e.tier].toLowerCase()} ·{" "}
-                {e.trigger ? TRIGGER_WORDS[e.trigger] : "scored"} {formatDateTime(e.computed_at)} · appetite guide v
-                {e.appetite_version} · score settings v{e.settings_version}
+                <ScoreWords state={e.state} value={e.value} />, {TIER_WORDS[e.tier].toLowerCase()}
+                {e.structure === 1 && " (earlier structure)"} · {e.trigger ? TRIGGER_WORDS[e.trigger] : "scored"}{" "}
+                {formatDateTime(e.computed_at)} · appetite guide v{e.appetite_version} · score settings v
+                {e.settings_version}
               </li>
             ))}
           </ul>
@@ -999,10 +1169,11 @@ export function TriagePanel(props: PanelProps) {
 }
 TriagePanel.queries = (id: string) => [{ queryKey: ["triage", id], queryFn: () => api.triage(id) }];
 
-/** The score on the overview, with its reasons in two parts and the feedback control. */
+/** The three readings on the overview, briefly, with the reasons and the feedback control. */
 function ScoreCard({ submission: s }: PanelProps) {
   const triage = useQuery({ queryKey: ["triage", s.id], queryFn: () => api.triage(s.id) });
   const t = triage.data;
+  const kept = t?.structure === 1;
   return (
     <Card className="md:col-span-2 xl:col-span-1">
       <CardHeader>
@@ -1019,16 +1190,26 @@ function ScoreCard({ submission: s }: PanelProps) {
           <>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <ScoreWords state={t.score.state} value={t.score.value} figure="type-score" />
-              <TierWords tier={t.score.tier} />
+              {!kept && unread(t.flags) && <NotReadYet />}
+              <TierWords tier={kept ? t.score.tier : (t.tier?.tier ?? t.score.tier)} />
               <ScoreFeedback scoreId={t.score.id} given={t.my_feedback} />
             </div>
+            {kept ? (
+              <Notice kind="waiting" plain>
+                {t.earlier_structure ?? "Worked out under the earlier structure."}
+              </Notice>
+            ) : (
+              <p className="text-muted-foreground">
+                Winnability <span className="type-value">{t.winnability?.level_words.toLowerCase() ?? "unknown"}</span>
+              </p>
+            )}
             <ReasonLists reasons={t.score.reasons} submissionId={s.id} />
-            {t.likelihood && (
+            {t.winnability && (
               <p className="text-muted-foreground">
                 {/* From receipt, so it does not move as days pass; the Key figures card counts from today (K3a). */}
-                {t.likelihood.days_to_effective_date === null
+                {t.winnability.days_to_effective_date === null
                   ? "Days from receipt to the effective date unknown"
-                  : `${t.likelihood.days_to_effective_date} days from receipt to the effective date`}
+                  : `${t.winnability.days_to_effective_date} days from receipt to the effective date`}
               </p>
             )}
             <Link to={`/submissions/${s.id}?topic=triage`} className="link block text-xs">

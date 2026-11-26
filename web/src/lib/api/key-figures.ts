@@ -9,10 +9,11 @@ import type { AmountSum } from "./risk";
 
 export type KeyFigureUnit = "money" | "count" | "area" | "distance" | "days" | "years";
 
-/** A fired Caution or Adverse rule that read a value the figure rests on (K9). */
+/** A fired appetite rule that gave Undesirable, or a playbook rule that raised a red
+ * flag, that read a value the figure rests on (K9). */
 export interface KeyFigureOutOfLine {
   tier: "decline" | "flag";
-  /** The tier's word: Adverse (Decline suggested on the submission) or Caution. */
+  /** Undesirable (Decline suggested on the submission), or Red flag. */
   word: string;
   rule_id: string;
   rule_name: string;

@@ -9,8 +9,8 @@
  * Every figure, its words, what is unknown and what is out of line come from the API;
  * this card formats them and works out nothing. A value not supplied reads "unknown" and
  * is counted in the head. Highlighting is rank and place, not colour: the only signal is
- * a figure a fired Caution or Adverse rule read, drawn as the out-of-line number with the
- * tier's word, opening the rule. Each figure opens the topic it lives in.
+ * a figure read by an appetite rule that fired Undesirable or a playbook rule that raised a
+ * red flag, drawn as the out-of-line number with the rule's word, opening the rule. Each figure opens the topic it lives in.
  */
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -29,7 +29,6 @@ import {
   type SubmissionDetail,
 } from "@/lib/api";
 import { plural } from "@/lib/format";
-import { TIER_MARK } from "@/lib/status";
 import { topicSearch } from "@/lib/url-state";
 
 import { EXPOSURE_TOPIC } from "./exposure";
@@ -111,7 +110,7 @@ function RuleTag({ figure, submissionId }: { figure: KeyFigure; submissionId: st
       title={`${out.rule_name}: ${out.words}`}
       aria-label={`${out.word}: ${out.rule_name}. ${out.words} Open the rule`}
     >
-      <Tag kind={TIER_MARK[out.tier === "decline" ? "adverse" : "caution"]}>{out.word}</Tag>
+      <Tag kind={out.tier === "decline" ? "held" : "waiting"}>{out.word}</Tag>
     </Link>
   );
 }

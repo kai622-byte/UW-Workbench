@@ -55,6 +55,7 @@ from app.risk.summary_check import numbers as numbers
 from app.risk.summary_check import why_dropped as why_dropped
 from app.risk.summary_check import with_numbers as with_numbers
 from app.rules.values import LINE_LABELS
+from app.triage import tiers
 from app.triage.score import current_score
 from app.workflow.moves import Move
 
@@ -226,10 +227,11 @@ def _depth_sources(db: Session, submission: Submission, found: Sources) -> None:
     ).all()
     for flag in flags:
         state = "confirmed by a person" if flag.status == "confirmed" else "not yet confirmed"
+        colour = "Green" if flag.colour == "green" else "Red"
         found.add(
             "P",
             "flag",
-            f"Playbook flag a model spotted ({state})",
+            f"{colour} playbook flag a model spotted ({state})",
             flag.statement,
             spotted_flag_id=str(flag.id),
         )
@@ -269,6 +271,8 @@ def gather(db: Session, submission: Submission) -> Sources:
             Fact.field != "lines",
             # A vehicle's make and model are shown, never summarised (depth contract 14, V3).
             ~((Fact.subject_type == "vehicle") & Fact.field.in_(("make", "model"))),
+            # A line's expiring premium weighs its tier and is never cited (20.5, T7).
+            ~Fact.field.endswith(".expiring_premium"),
         )
         .order_by(Fact.subject_type, Fact.field)
     ).all()
@@ -307,8 +311,13 @@ def gather(db: Session, submission: Submission) -> Sources:
         factors = score.factors or {}
         state = str(score.state).replace("_", " ")
         value = f"score {round(score.value)}" if score.value is not None else state
-        tier = str(score.tier).replace("_", " ")
-        found.add("S", "score", "Triage", f"{value}, tier {tier}", score_id=str(score.id))
+        found.add(
+            "S",
+            "score",
+            "Triage",
+            f"{value}, tier {tiers.word(score.tier)}",
+            score_id=str(score.id),
+        )
         industry = factors.get("industry") or {}
         if industry.get("name"):
             found.add(
@@ -319,13 +328,22 @@ def gather(db: Session, submission: Submission) -> Sources:
             )
         elif industry.get("words"):
             found.add("S", "score", "Industry type", f"unknown: {industry['words']}")
-        for row in factors.get("lines", []):
-            p = row.get("profitability") or {}
-            words = f"tier {p['tier']}" if p.get("tier") else (p.get("why_none") or "no tier")
-            found.add("S", "score", f"{row['label']}: profitability", str(words), line=row["line"])
-        likelihood = factors.get("likelihood") or {}
-        if likelihood.get("words"):
-            found.add("S", "score", "Likelihood to bind", str(likelihood["words"]))
+        if score.structure == 2:
+            for row in factors.get("lines", []):
+                found.add(
+                    "S", "score", f"{row['label']}: appetite tier", row["word"], line=row["line"]
+                )
+            flags = factors.get("flags") or {}
+            if flags.get("words"):
+                found.add("S", "score", "Flag score", str(flags["words"]))
+            winnability = factors.get("winnability") or {}
+            if winnability.get("words"):
+                found.add(
+                    "S",
+                    "score",
+                    "Winnability",
+                    f"{winnability['level_words']}: {winnability['words']}",
+                )
         seen: set[tuple[str, str]] = set()
         entries = [(e, "") for e in factors.get("submission_rules", [])] + [
             (e, row["label"]) for row in factors.get("lines", []) for e in row.get("rules", [])

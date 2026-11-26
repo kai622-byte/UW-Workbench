@@ -236,10 +236,10 @@ beforeEach(() => {
               : f,
           ); // prettier-ignore
         } else if (override) {
-          const sent = body as { value: string; reason: string };
+          const sent = body as { value: string; reason: string; estimated?: boolean };
           facts = facts.map((f) =>
             f.id === override[1]
-              ? { ...f, status: "overridden", original_value: f.value, value: sent.value, override_reason: sent.reason }
+              ? { ...f, status: "overridden", original_value: f.value, value: sent.value, override_reason: sent.reason, estimated: sent.estimated ?? false }
               : f,
           ); // prettier-ignore
         } else if (path === "/submissions/s1/facts/confirm") {
@@ -378,6 +378,42 @@ describe("ReviewPage", () => {
     ]); // prettier-ignore
     expect(row(/Federal tax ID/)).toHaveTextContent("00-5033840");
     expect(screen.getByText(/Misread; see page 1/)).toBeInTheDocument();
+  });
+
+  it("ticks a corrected expiring premium as estimated, only where the field allows it", async () => {
+    facts.push(
+      fact({
+        id: "f-premium",
+        subject_type: "submission",
+        field: "requested_coverage.general_liability.expiring_premium",
+        label: "General liability: expiring premium",
+        value: "12000",
+        value_type: "money",
+        quote: "$12,000",
+        may_be_estimated: true,
+      }),
+    );
+    const user = userEvent.setup();
+    renderReview();
+    // A field that does not allow an estimate offers no tick.
+    await user.click(await screen.findByRole("button", { name: /Annual revenue/ }));
+    await user.click(screen.getByRole("button", { name: "Correct" }));
+    expect(screen.queryByRole("checkbox", { name: "Estimated" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    await user.click(row(/General liability: expiring premium/));
+    await user.click(screen.getByRole("button", { name: "Correct" }));
+    await user.clear(screen.getByLabelText("Correct value"));
+    await user.type(screen.getByLabelText("Correct value"), "11000");
+    await user.click(screen.getByRole("checkbox", { name: "Estimated" }));
+    await user.type(screen.getByLabelText("Reason for the correction"), "My own estimate");
+    await user.click(screen.getByRole("button", { name: "Save correction" }));
+    await waitFor(() =>
+      expect(posts).toEqual([
+        { path: "/facts/f-premium/override", body: { value: "11000", reason: "My own estimate", estimated: true } },
+      ]),
+    );
+    await waitFor(() => expect(row(/General liability: expiring premium/)).toHaveTextContent("estimated"));
   });
 
   it("confirms every verified, unflagged value at once, leaving flagged ones", async () => {

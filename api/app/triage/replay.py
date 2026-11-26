@@ -8,6 +8,11 @@ Each submission is scored twice, on the same day: under the current approved ver
 and under the versions chosen, the rest current.
 Each result keeps both, with the rank each gives. On the closed history a submission is
 scored as of the day it arrived, so a broker's record does not count its own outcome.
+
+The chosen side is always worked out under score settings of structure 2 (depth contract
+20.4). While the approved settings are still of the earlier structure, the other side is
+each open submission's score as kept, set beside the new one by order and never by number;
+the closed history holds no kept score, so there the chosen side stands alone.
 """
 
 from __future__ import annotations
@@ -57,6 +62,7 @@ from app.triage import bind_model as models
 from app.triage import hit_ratio as hr
 from app.triage import score as scoring
 from app.triage import settings as score_settings
+from app.triage import tiers
 from app.triage.settings import Settings
 from app.workflow.core import ENDED_STAGES
 
@@ -96,6 +102,13 @@ class Versions:
     settings: Settings
     playbook: ConfigVersion | None
     bind_model: tuple[ConfigVersion, BindModel] | None
+
+
+# What the chosen side is set beside: the approved versions worked out the same way, the
+# scores as kept under the earlier structure, or nothing (the closed history then).
+APPROVED = "approved"
+KEPT = "kept"
+NOTHING = "nothing"
 
 
 def _owned(db: Session, organisation_id: uuid.UUID, version_id: uuid.UUID) -> ConfigVersion:
@@ -139,13 +152,30 @@ def chosen_versions(db: Session, organisation_id: uuid.UUID, chosen: dict[str, A
             found = score_settings.settings_of(db, version)
             if found is None:
                 raise Refused(f"Score settings version {version.number} holds no settings")
+            if not found.scorable:
+                raise Refused(
+                    f"Score settings version {version.number} is of the earlier structure, "
+                    "which nothing is worked out under now"
+                )
             versions.settings = found
         elif kind == ConfigKind.BIND_MODEL:
             model = models.model_of(db, version)
             if model is None:
                 raise Refused(f"Likelihood model version {version.number} holds no model")
             versions.bind_model = (version, model)
+    if not versions.settings.scorable:
+        raise Refused(
+            f"The approved score settings (version {versions.settings.number}) are of the "
+            "earlier structure: choose a score settings version of the new structure to replay"
+        )
     return versions
+
+
+def compared_with(baseline: Versions, scope: ReplayScope) -> str:
+    """What a replay's chosen side is set beside (20.4)."""
+    if baseline.settings.scorable:
+        return APPROVED
+    return KEPT if scope == ReplayScope.OPEN_BOOK else NOTHING
 
 
 def rules_results(db: Session, submission: Submission, version: ConfigVersion) -> list[RuleResult]:
@@ -239,12 +269,20 @@ def _summary(state: Any, value: Any, tier: Any) -> dict[str, Any]:
     }
 
 
+def _tier_order(tier: str) -> int:
+    found = [t.value for t in tiers.ORDER]
+    return found.index(tier) if tier in found else len(found)
+
+
 def _rank(rows: list[dict[str, Any]]) -> dict[str, int]:
-    """Priority order: scored by score, then needs information, then decline suggested."""
+    """The queue's order (T21): scored, then needs information, then decline suggested;
+    within each the tier, then the score. A kept score's earlier tier word counts as
+    unknown, so kept scores keep the order they had among themselves."""
     ordered = sorted(
         rows,
         key=lambda r: (
             _STATE_ORDER[ScoreState(r["state"])],
+            _tier_order(r["tier"]),
             -(Decimal(r["value"]) if r["value"] is not None else Decimal(0)),
             r["reference"],
         ),
@@ -312,6 +350,7 @@ def start(
         scope=scope,
         status=ReplayStatus.RUNNING,
         counts={"quoted_only": True} if quoted_only else {},
+        structure=scoring.STRUCTURE,
         ran_at=datetime.now(UTC),
     )
     db.add(run)
@@ -327,9 +366,10 @@ def execute(db: Session, run: ReplayRun) -> ReplayRun:
     today = clock.today(db, org)
     # The weekly replay of today's own versions: one working out serves both sides.
     same = _ids(chosen) == _ids(baseline)
+    beside = compared_with(baseline, ReplayScope(run.scope))
     with hr.reading(db, org), scoring.caching():
-        rows = _rows(db, run, chosen, baseline, today, same)
-    _keep(db, run, rows)
+        rows = _rows(db, run, chosen, baseline, today, same, beside)
+    _keep(db, run, rows, beside)
     return run
 
 
@@ -340,6 +380,7 @@ def _rows(
     baseline: Versions,
     today: date,
     same: bool,
+    beside: str,
 ) -> list[dict[str, Any]]:
     org = run.organisation_id
     rows: list[dict[str, Any]] = []
@@ -348,13 +389,20 @@ def _rows(
         if quoted_only and _outcome_of(db, submission) not in ("bound", "quoted, not bound"):
             continue
         as_of = today if run.scope == ReplayScope.OPEN_BOOK else submission.received_at.date()
-        # Both sides are worked out on the same day, so only the versions differ (a kept
-        # score was worked out on its own day, under a hit-ratio window since moved on).
-        if run.scope == ReplayScope.OPEN_BOOK and scoring.current_score(db, submission) is None:
+        kept = scoring.current_score(db, submission) if run.scope == ReplayScope.OPEN_BOOK else None
+        if run.scope == ReplayScope.OPEN_BOOK and kept is None:
             continue
-        before = work_out(db, submission, baseline, as_of)
-        current = _summary(before.state, before.value, before.tier)
-        replayed = before if same else work_out(db, submission, chosen, as_of)
+        current: dict[str, Any] | None
+        if beside == APPROVED:
+            # Both sides are worked out on the same day, so only the versions differ (a
+            # kept score was worked out on its own day, under a hit-ratio window since
+            # moved on).
+            before = work_out(db, submission, baseline, as_of)
+            current = _summary(before.state, before.value, before.tier)
+            replayed = before if same else work_out(db, submission, chosen, as_of)
+        else:
+            current = _summary(kept.state, kept.value, kept.tier) if kept is not None else None
+            replayed = work_out(db, submission, chosen, as_of)
         rows.append(
             {
                 "id": str(submission.id),
@@ -372,14 +420,28 @@ def _rows(
     return rows
 
 
-def _keep(db: Session, run: ReplayRun, rows: list[dict[str, Any]]) -> None:
+def _keep(db: Session, run: ReplayRun, rows: list[dict[str, Any]], beside: str) -> None:
     """Keep the rows, ranked both ways, and the counts; logged. No score is written."""
     org = run.organisation_id
     quoted_only = bool((run.counts or {}).get("quoted_only"))
-    rank_now = _rank([{**r["current"], "id": r["id"], "reference": r["reference"]} for r in rows])
+    rank_now = (
+        _rank([{**r["current"], "id": r["id"], "reference": r["reference"]} for r in rows])
+        if beside != NOTHING
+        else {}
+    )
     rank_then = _rank(rows)
     for r in rows:
         after: scoring.Worked = r["replayed"]
+        current = (
+            {
+                **r["current"],
+                "rank": rank_now[r["id"]],
+                # A kept score is set beside by its order only (20.4).
+                **({"value": None, "kept": True} if beside == KEPT else {}),
+            }
+            if beside != NOTHING
+            else None
+        )
         db.add(
             ReplayResult(
                 organisation_id=org,
@@ -392,15 +454,15 @@ def _keep(db: Session, run: ReplayRun, rows: list[dict[str, Any]]) -> None:
                     "reference": r["reference"],
                     "insured": r["insured"],
                     "rank": rank_then[r["id"]],
-                    "current": {**r["current"], "rank": rank_now[r["id"]]},
+                    "current": current,
                     "outcome": r["outcome"],
                     "reasons": (after.factors.get("reasons") or [])[:3],
-                    "level": (after.factors.get("likelihood") or {}).get("level"),
+                    "level": (after.factors.get("winnability") or {}).get("level"),
                 },
             )
         )
     run.counts = {
-        **_counts(rows, rank_now, rank_then, ReplayScope(run.scope)),
+        **_counts(rows, rank_now, rank_then, ReplayScope(run.scope), beside),
         **({"quoted_only": True} if quoted_only else {}),
     }
     run.status = ReplayStatus.DONE
@@ -418,7 +480,15 @@ def _keep(db: Session, run: ReplayRun, rows: list[dict[str, Any]]) -> None:
         summary=(
             f"Replayed {words} over the "
             f"{'open book' if run.scope == ReplayScope.OPEN_BOOK else 'closed history'}: "
-            f"{run.counts['submissions']} submissions, {run.counts['tier_changed']} change tier"
+            f"{run.counts['submissions']} submissions, "
+            + (
+                f"{run.counts['tier_changed']} change tier"
+                if beside == APPROVED
+                else f"{run.counts['moved_up']} move up and {run.counts['moved_down']} down "
+                "against the scores kept from the earlier structure"
+                if beside == KEPT
+                else "with no kept score to set them beside"
+            )
         ),
         user=db.get(User, run.requested_by_user_id) if run.requested_by_user_id else None,
         actor_type=None if run.requested_by_user_id else ActorType.SYSTEM,
@@ -433,18 +503,26 @@ def _counts(
     rank_now: dict[str, int],
     rank_then: dict[str, int],
     scope: ReplayScope,
+    beside: str = APPROVED,
 ) -> dict[str, Any]:
-    """What changed, every figure with what it counts."""
-    tiers_now = Counter(r["current"]["tier"] for r in rows)
+    """What changed, every figure with what it counts. Against kept scores of the earlier
+    structure only the order is compared; with nothing to compare, the chosen side alone."""
     tiers_then = Counter(r["tier"] for r in rows)
-    states_now = Counter(r["current"]["state"] for r in rows)
     states_then = Counter(r["state"] for r in rows)
+    sides = [r for r in rows if r["current"] is not None] if beside != NOTHING else []
+    tiers_now = Counter(r["current"]["tier"] for r in sides)
+    states_now = Counter(r["current"]["state"] for r in sides)
     counts: dict[str, Any] = {
         "submissions": len(rows),
-        "tier_changed": sum(r["tier"] != r["current"]["tier"] for r in rows),
-        "state_changed": sum(r["state"] != r["current"]["state"] for r in rows),
-        "moved_up": sum(rank_then[r["id"]] < rank_now[r["id"]] for r in rows),
-        "moved_down": sum(rank_then[r["id"]] > rank_now[r["id"]] for r in rows),
+        "compared_with": beside,
+        "tier_changed": (
+            sum(r["tier"] != r["current"]["tier"] for r in sides) if beside == APPROVED else None
+        ),
+        "state_changed": sum(r["state"] != r["current"]["state"] for r in sides)
+        if beside != NOTHING
+        else None,
+        "moved_up": sum(rank_then[r["id"]] < rank_now[r["id"]] for r in sides),
+        "moved_down": sum(rank_then[r["id"]] > rank_now[r["id"]] for r in sides),
         "tiers": {"current": dict(tiers_now), "replayed": dict(tiers_then)},
         "states": {"current": dict(states_now), "replayed": dict(states_then)},
     }
@@ -454,7 +532,10 @@ def _counts(
         for r in rows:
             if r["outcome"] not in ("bound", "quoted, not bound"):
                 continue
-            for side, tier in (("current", r["current"]["tier"]), ("replayed", r["tier"])):
+            pairs = [("replayed", r["tier"])]
+            if beside != NOTHING and r["current"] is not None:
+                pairs.append(("current", r["current"]["tier"]))
+            for side, tier in pairs:
                 cell = by_tier[side].setdefault(tier, {"quoted": 0, "bound": 0})
                 cell["quoted"] += 1
                 cell["bound"] += r["outcome"] == "bound"

@@ -14,10 +14,12 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Notice, Tag } from "@/components/ui/marks";
+import { NativeSelect } from "@/components/ui/native-select";
 import { WrittenByAI } from "@/components/ui/written-by-ai";
 import {
   api,
   type Decision,
+  type FlagColour,
   type Guide,
   type GuideStep,
   type NoteStep,
@@ -426,6 +428,13 @@ export function NoteItem({ note, guide, editable }: { note: NoteStep; guide: Gui
     mutationFn: (decision: Decision) => api.decideNote(note.id, decision),
     onSuccess: refresh,
   });
+  // The colour of the flag a "look for" raises is the configuration owner's, never the
+  // model's (depth contract T13); empty reads as red.
+  const colour: FlagColour = note.colour ?? "red";
+  const recolour = useMutation({
+    mutationFn: (to: FlagColour) => api.decideNote(note.id, note.decision, to),
+    onSuccess: refresh,
+  });
   const body = (
     <div className="flex flex-wrap items-start gap-2">
       <span className="min-w-0 flex-1">
@@ -451,14 +460,31 @@ export function NoteItem({ note, guide, editable }: { note: NoteStep; guide: Gui
       ) : (
         body
       )}
-      {decide.error && (
+      {note.kind === "look_for" && !editable && <p className="mt-1 text-xs text-faint">Raises a {FLAG_WORDS[colour].toLowerCase()}</p>}
+      {note.kind === "look_for" && editable && (
+        <label className="mt-1 inline-flex items-center gap-2 text-xs text-faint">
+          The flag it raises
+          <NativeSelect
+            aria-label="The flag it raises"
+            value={colour}
+            disabled={recolour.isPending}
+            onChange={(event) => recolour.mutate(event.target.value as FlagColour)}
+          >
+            <option value="red">{FLAG_WORDS.red}: counts against</option>
+            <option value="green">{FLAG_WORDS.green}: counts for</option>
+          </NativeSelect>
+        </label>
+      )}
+      {(decide.error ?? recolour.error) && (
         <Notice kind="failed" role="alert">
-          {decide.error.message}
+          {(decide.error ?? recolour.error)?.message}
         </Notice>
       )}
     </li>
   );
 }
+
+const FLAG_WORDS: Record<FlagColour, string> = { red: "Red flag", green: "Green flag" };
 
 function Removed({
   step,

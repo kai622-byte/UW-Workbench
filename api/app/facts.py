@@ -103,10 +103,11 @@ def _existing(db: Session, submission: Submission, subject: str, subject_id: uui
 
 def person_fact(
     db: Session, submission: Submission, subject: str, subject_id: uuid.UUID, field: str,
-    value: Any, user: User,
+    value: Any, user: User, estimated: bool = False,
 ) -> Fact:  # fmt: skip
-    """The fact for a value a person gave: confirmed, naming them. A value that is allowed
-    but worth a look (a negative loss amount) is flagged, as a reader's would be."""
+    """The fact for a value a person gave: confirmed, naming them, and marked when it is
+    their own estimate. A value that is allowed but worth a look (a negative loss amount)
+    is flagged, as a reader's would be."""
     now = datetime.now(UTC)
     found = fields.spec_for_fact(subject, field)
     flags = fields.doubts(found[1], value) if found else []
@@ -124,23 +125,36 @@ def person_fact(
         reviewed_by_user_id=user.id,
         reviewed_at=now,
         flags=flags,
+        estimated=estimated,
     )
     db.add(fact)
     return fact
 
 
-def enter_value(db: Session, submission: Submission, path: str, value: Any, user: User) -> Fact:
-    """Give a field that has no value one, as `user`. Raises `ValueRefused` if the path
-    is not a single field this submission can hold, the value cannot be read as its type,
-    or the field already has a value."""
+def may_mark_estimated(spec: fields.FieldSpec, estimated: bool) -> None:
+    """Refuse the estimated mark on a field that does not allow it (depth contract T8)."""
+    if estimated and not spec.may_be_estimated:
+        raise ValueRefused(f"{spec.label} cannot be given as an estimate")
+
+
+def enter_value(
+    db: Session, submission: Submission, path: str, value: Any, user: User, estimated: bool = False
+) -> Fact:
+    """Give a field that has no value one, as `user`, marked as their estimate when the
+    field allows one. Raises `ValueRefused` if the path is not a single field this
+    submission can hold, the value cannot be read as its type, the field takes no
+    estimate, or the field already has a value."""
     custom = fields.parse_custom(path)
     if custom is not None:
+        if estimated:
+            raise ValueRefused("An added field cannot be given as an estimate")
         return _enter_custom(db, submission, custom, value, user)
     parsed = fields.parse_path(path)
     if parsed is None:
         raise ValueRefused(f"No such field: {path}")
     if parsed.group.repeated:
         raise ValueRefused(f"{parsed.group.label} is a list: add a record instead")
+    may_mark_estimated(parsed.spec, estimated)
     try:
         typed = fields.entered(parsed.spec, value)
     except ValueError as exc:
@@ -162,6 +176,8 @@ def enter_value(db: Session, submission: Submission, path: str, value: Any, user
 
     if field.startswith("requested_coverage."):
         line = field.split(".")[1]
+        if parsed.spec.may_be_estimated and line not in submission.lines:
+            raise ValueRefused(f"This submission does not request {line.replace('_', ' ')}")
         coverage = {k: dict(v) for k, v in (submission.requested_coverage or {}).items()}
         coverage.setdefault(line, {})[name] = fields.to_json(typed)
         submission.requested_coverage = coverage
@@ -170,8 +186,9 @@ def enter_value(db: Session, submission: Submission, path: str, value: Any, user
             submission.lines = sorted([*submission.lines, line], key=order.index)
     else:
         setattr(record, name, typed)
-    fact = person_fact(db, submission, subject, record.id, field, typed, user)
-    _log(db, submission, user, "fact.entered", f"Entered {parsed.spec.label.lower()}", fact)
+    fact = person_fact(db, submission, subject, record.id, field, typed, user, estimated)
+    said = f"Entered {parsed.spec.label.lower()}" + (", as an estimate" if estimated else "")
+    _log(db, submission, user, "fact.entered", said, fact)
     return fact
 
 

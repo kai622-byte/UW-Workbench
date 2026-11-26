@@ -33,14 +33,7 @@ import { useUrlSearch, useUrlState } from "@/lib/url-state";
 
 import { RuleForm } from "./form";
 import { DecisionButtons, DecisionTag } from "./version";
-import {
-  APPETITE_OUTCOMES,
-  LINES,
-  OUTCOME_MARK,
-  OUTCOME_WORDS,
-  outcomeWords,
-  versionName,
-} from "./words";
+import { LINES, OUTCOME_MARK, outcomesFor, outcomeWords, versionName } from "./words";
 
 const PAGE_SIZE = 50;
 const NO_RULES: RuleRow[] = [];
@@ -91,19 +84,9 @@ function useRuleColumns(version: VersionDetail, canEdit: boolean, onEdit: (rule:
       header: "Result",
       cell: ({ row }) => (
         <Marked kind={OUTCOME_MARK[row.original.outcome]} className="whitespace-nowrap">
-          {outcomeWords(row.original)}
+          {outcomeWords(row.original, version.kind)}
         </Marked>
       ),
-    }),
-    helper.accessor("points", {
-      header: "Points",
-      cell: ({ row }) => {
-        const { points, outcome } = row.original;
-        if (outcome === "comment" || outcome === "recommend") return <span className="text-faint">None</span>;
-        if (points === null) return <span className="text-faint">Default</span>;
-        const value = Number(points).toString();
-        return `${value} ${outcome === "prefer" ? "added" : "off"}`;
-      },
     }),
     ...(current
       ? [
@@ -188,14 +171,13 @@ export function RulesTable({ version, canEdit }: { version: VersionDetail; canEd
         const result = await api.rules(version.id, { ...query, page: next, page_size });
         return { rows: result.items, matching: result.total };
       },
-      header: ["Name", "Set", "Line", "In plain words", "Result", "Points", "Decision", "Fired on"],
+      header: ["Name", "Set", "Line", "In plain words", "Result", "Decision", "Fired on"],
       cells: (r) => [
         r.name,
         r.rule_set,
         r.line ? label(r.line) : "Any",
         r.wording,
-        outcomeWords(r),
-        r.points ?? "",
+        outcomeWords(r, version.kind),
         r.decision,
         r.fired_on === null ? "" : String(r.fired_on),
       ],
@@ -235,9 +217,9 @@ export function RulesTable({ version, canEdit }: { version: VersionDetail; canEd
           onChange={(event) => filter({ outcome: event.target.value })}
         >
           <option value="">Every result</option>
-          {APPETITE_OUTCOMES.map((o) => (
+          {outcomesFor(version.kind).map((o) => (
             <option key={o} value={o}>
-              {OUTCOME_WORDS[o]}
+              {outcomeWords({ outcome: o, applies_to: "line" }, version.kind)}
             </option>
           ))}
         </NativeSelect>

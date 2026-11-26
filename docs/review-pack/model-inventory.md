@@ -57,15 +57,15 @@ Where a model call can go.
 | `extract.vehicle_schedule` | `vehicles-2` | `api/app/extraction/builtin/prompts.py` (`pdf_system`) | `api/app/extraction/builtin/pdf.py` (`extract_pdf`) |
 | `spreadsheet.map` | `sheet-map-3` | `api/app/extraction/builtin/prompts.py` (`sheet_system`) | `api/app/extraction/builtin/spreadsheet.py` (`extract_spreadsheet`) |
 | `judge.critical` | `judge-critical-1` | `api/app/intake/reading.py` (`JUDGE_SYSTEM`) | `api/app/intake/reading.py` (`judge`) |
-| `guide.draft` | `guide-draft-3` | `api/app/guide/prompts.py` (`draft_system`) | `api/app/guide/drafting.py` (`request`) |
+| `guide.draft` | `guide-draft-4` | `api/app/guide/prompts.py` (`draft_system`) | `api/app/guide/drafting.py` (`request`) |
 | `guide.ask`, appetite guide | `guide-ask-1` | `api/app/guide/prompts.py` (`ask_system`) | `api/app/guide/chat.py` (`ask`) |
 | `guide.ask`, playbook | `playbook-ask-1` | `api/app/guide/prompts.py` (`playbook_ask_system`) | `api/app/guide/chat.py` (`ask`) |
-| `guide.reply`, appetite guide | `guide-reply-2` | `api/app/guide/prompts.py` (`reply_system`) | `api/app/guide/chat.py` (`reply`) |
-| `guide.reply`, playbook | `playbook-reply-2` | `api/app/guide/prompts.py` (`playbook_reply_system`) | `api/app/guide/chat.py` (`reply`) |
-| `playbook.draft` | `playbook-draft-1` | `api/app/guide/prompts.py` (`playbook_draft_system`) | `api/app/guide/drafting.py` (`request`) |
-| `playbook.spot` | `playbook-spot-1` | `api/app/guide/prompts.py` (`spot_system`) | `api/app/guide/spotting.py` (`read`) |
-| `triage.assistant` | `triage-assistant-2` | `api/app/triage/assistant.py` (`system`) | `api/app/triage/assistant.py` (`reply`) |
-| `submission-summary` | `summary-4` | `api/app/risk/prompts.py` (`SYSTEM`) | `api/app/risk/summary.py` (`write`) |
+| `guide.reply`, appetite guide | `guide-reply-3` | `api/app/guide/prompts.py` (`reply_system`) | `api/app/guide/chat.py` (`reply`) |
+| `guide.reply`, playbook | `playbook-reply-3` | `api/app/guide/prompts.py` (`playbook_reply_system`) | `api/app/guide/chat.py` (`reply`) |
+| `playbook.draft` | `playbook-draft-2` | `api/app/guide/prompts.py` (`playbook_draft_system`) | `api/app/guide/drafting.py` (`request`) |
+| `playbook.spot` | `playbook-spot-2` | `api/app/guide/prompts.py` (`spot_system`) | `api/app/guide/spotting.py` (`read`) |
+| `triage.assistant` | `triage-assistant-3` | `api/app/triage/assistant.py` (`system`) | `api/app/triage/assistant.py` (`reply`) |
+| `submission-summary` | `summary-5` | `api/app/risk/prompts.py` (`SYSTEM`) | `api/app/risk/summary.py` (`write`) |
 | `draft.follow_up` | `follow-up-1` | `api/app/risk/drafts.py` (`SYSTEM`) | `api/app/risk/drafts.py` (`_model_wording`) |
 | `suggestion.restate` | `suggestion-restate-1` | `api/app/suggestions/prompts.py` (`SYSTEM`) | `api/app/suggestions/__init__.py` (`restate`) |
 
@@ -163,7 +163,7 @@ A second, independent reading of the fields that matter most, to catch a wrong f
 
 Drafts rules in the rule format from an uploaded appetite guide, each with the passage it came from, and notes for what the format cannot express.
 
-- **Prompt:** `api/app/guide/prompts.py` (`draft_system`), version `guide-draft-3`, read from `api/app/guide/prompts.py` (`DRAFT_VERSION`).
+- **Prompt:** `api/app/guide/prompts.py` (`draft_system`), version `guide-draft-4`, read from `api/app/guide/prompts.py` (`DRAFT_VERSION`).
 - **Called from:** `api/app/guide/drafting.py` (`request`).
 - **What is sent:** The passages of the uploaded appetite guide, in order, with what else the file holds, and the fields a rule may test. No submission data. At work this is the carrier's own appetite guide.
 - **What checks the answer:** A drafted rule is kept only if the rule format can hold it (the fields, comparisons and values of the catalogue); the rest is listed as problems. Nothing applies until the configuration owner has decided every rule and every passage not covered, and the approver has approved the version; the person who submitted cannot approve (`api/app/approval.py`). The plain words of a rule are written by code from the rule itself (`api/app/rules/wording.py`), so what is confirmed is what will run. Drafting is measured against the owner's expected rules (`evals/uw_evals/drafting.py`).
@@ -193,7 +193,7 @@ The same, on a draft of the playbook.
 
 Answers the configuration owner's message in the clarification chat and proposes new or changed rules and notes.
 
-- **Prompt:** `api/app/guide/prompts.py` (`reply_system`), version `guide-reply-2`, read from `api/app/guide/prompts.py` (`REPLY_VERSION`).
+- **Prompt:** `api/app/guide/prompts.py` (`reply_system`), version `guide-reply-3`, read from `api/app/guide/prompts.py` (`REPLY_VERSION`).
 - **Called from:** `api/app/guide/chat.py` (`reply`).
 - **What is sent:** The passages being discussed and what they have now, the conversation so far, the person's message, the names of the industry types and the fields a rule may test. No submission data.
 - **What checks the answer:** A proposal from the chat is a drafted rule like any other: undecided until the configuration owner decides it, and it cites the passage and the message. A proposal that cites a passage that does not exist, or that the rule format cannot hold, is listed as a problem and not kept (`api/app/guide/chat.py`, `store_reply`). The chat never applies a rule.
@@ -203,7 +203,7 @@ Answers the configuration owner's message in the clarification chat and proposes
 
 The same, on a draft of the playbook; it may also propose what to look for in a submission.
 
-- **Prompt:** `api/app/guide/prompts.py` (`playbook_reply_system`), version `playbook-reply-2`, read from `api/app/guide/prompts.py` (`PLAYBOOK_REPLY_VERSION`).
+- **Prompt:** `api/app/guide/prompts.py` (`playbook_reply_system`), version `playbook-reply-3`, read from `api/app/guide/prompts.py` (`PLAYBOOK_REPLY_VERSION`).
 - **Called from:** `api/app/guide/chat.py` (`reply`).
 - **What is sent:** As the appetite guide's, for the playbook's passages.
 - **What checks the answer:** As the appetite guide's.
@@ -213,7 +213,7 @@ The same, on a draft of the playbook; it may also propose what to look for in a 
 
 Drafts rules and things to look for from an uploaded playbook.
 
-- **Prompt:** `api/app/guide/prompts.py` (`playbook_draft_system`), version `playbook-draft-1`, read from `api/app/guide/prompts.py` (`PLAYBOOK_DRAFT_VERSION`).
+- **Prompt:** `api/app/guide/prompts.py` (`playbook_draft_system`), version `playbook-draft-2`, read from `api/app/guide/prompts.py` (`PLAYBOOK_DRAFT_VERSION`).
 - **Called from:** `api/app/guide/drafting.py` (`request`).
 - **What is sent:** The passages of the uploaded playbook, the names of the industry types and the fields a rule may test. No submission data.
 - **What checks the answer:** As `guide.draft`: decided rule by rule, submitted, and approved by a second person before it applies. Measured by `evals/uw_evals/playbook.py`.
@@ -223,7 +223,7 @@ Drafts rules and things to look for from an uploaded playbook.
 
 Reads a submission's documents for what the approved playbook says to look for, and reports what it found with the page and the words. Runs when a submission enters review, and again from the scheduled work when its documents changed (`api/app/tick/__init__.py`, `read_changed`).
 
-- **Prompt:** `api/app/guide/prompts.py` (`spot_system`), version `playbook-spot-1`, read from `api/app/guide/prompts.py` (`SPOT_VERSION`).
+- **Prompt:** `api/app/guide/prompts.py` (`spot_system`), version `playbook-spot-2`, read from `api/app/guide/prompts.py` (`SPOT_VERSION`).
 - **Called from:** `api/app/guide/spotting.py` (`read`).
 - **What is sent:** The playbook's things to look for, the text of every page of the submission's documents (in several requests when it is long), and a sentence for each outside finding on the file.
 - **What checks the answer:** A finding is dropped when it names something that was not asked, says nothing, or cites a source that is not one of the documents or findings shown (`api/app/guide/spotting.py`, `ignored`); its quote is checked against the page like any reading's. What is kept is a flag that moves the score only by the points the configuration owner set for a flag, never by a number from the model, and it shows as not yet confirmed until a person confirms or dismisses it (plan section 6, design decision 19).
@@ -233,7 +233,7 @@ Reads a submission's documents for what the approved playbook says to look for, 
 
 The triage design assistant: in a chat on a draft of the appetite rules, proposes rules and score settings from a plain instruction, then replays the draft over the closed history.
 
-- **Prompt:** `api/app/triage/assistant.py` (`system`), version `triage-assistant-2`, read from `api/app/triage/assistant.py` (`PROMPT_VERSION`).
+- **Prompt:** `api/app/triage/assistant.py` (`system`), version `triage-assistant-3`, read from `api/app/triage/assistant.py` (`PROMPT_VERSION`).
 - **Called from:** `api/app/triage/assistant.py` (`reply`).
 - **What is sent:** The score settings, the draft's rules and the appetite guide's passages behind them, the counts of the last replay, the conversation, the person's message, and up to five files the person attached to it (a PDF whole, a text file's first 60,000 characters). No submission is sent by the code; a file a person attaches may hold anything.
 - **What checks the answer:** Proposed rules are stored undecided, as the chat's are. Proposed score settings become a draft version, which applies only after it is submitted and approved by a second person; settings the format refuses are reported and not kept (`api/app/triage/assistant.py`, `settings_problem`). The replay that follows is code, not the model.
@@ -243,7 +243,7 @@ The triage design assistant: in a chat on a draft of the appetite rules, propose
 
 Writes the summary of a submission when it enters review, again when a person asks, and from the scheduled work when a value it cited changed (`api/app/tick/__init__.py`, `rewrite_stale`): an opening, then exposure, financials, claims and flags for each line.
 
-- **Prompt:** `api/app/risk/prompts.py` (`SYSTEM`), version `summary-4`, read from `api/app/risk/prompts.py` (`PROMPT_VERSION`).
+- **Prompt:** `api/app/risk/prompts.py` (`SYSTEM`), version `summary-5`, read from `api/app/risk/prompts.py` (`PROMPT_VERSION`).
 - **Called from:** `api/app/risk/summary.py` (`write`).
 - **What is sent:** The submission's facts, rule results, claims and outside findings as text, each with an identifier to cite (`api/app/risk/summary.py`, `gather`). No document is sent.
 - **What checks the answer:** Code keeps a sentence only if every source it cites exists and every figure and date in it equals a cited value (`api/app/risk/summary_check.py`, `why_dropped`), and only up to each part's limit, in order: the opening three sentences, a line's exposure and financials two each, its claims three (`LIMITS`, depth contract 19, K12); with no opening sentence left, nothing is kept. The model is never asked for a recommendation. On screen the text sits inside the written-by-AI label with the model and the time, and a person can mark it up or down.

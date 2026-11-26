@@ -40,6 +40,7 @@ from app.enums import (
     FactStatus,
     FeedbackSubject,
     FindingStatus,
+    FlagColour,
     Grade,
     GradeKind,
     GradeSubject,
@@ -63,6 +64,7 @@ from app.enums import (
     RuleResultKind,
     RuleSubject,
     RunStatus,
+    ScoreComponent,
     ScoreState,
     Stage,
     TargetDimension,
@@ -209,6 +211,12 @@ class AllowedActionOut(Out):
     role_allows: bool
 
 
+class LineTierOut(BaseModel):
+    line: Line
+    label: str
+    tier: Tier
+
+
 class SubmissionListItem(Out):
     id: uuid.UUID
     reference: str
@@ -239,6 +247,14 @@ class SubmissionListItem(Out):
     score_state: ScoreState | None = None
     tier: Tier | None = None
     reasons: list[ReasonOut] = []
+    # 2 for the three readings (depth contract section 20), 1 for a score kept from before.
+    structure: int | None = None
+    # Each requested line with its tier (T21), the winnability level, and whether the
+    # file has been read for the playbook in force (T20).
+    line_tiers: list[LineTierOut] = []
+    winnability: str | None = None
+    winnability_words: str | None = None
+    flags_read: bool | None = None
 
 
 class SubmissionPage(BaseModel):
@@ -575,6 +591,9 @@ class FactOut(BaseModel):
     override_reason: str | None
     reviewed_by: str | None
     reviewed_at: datetime | None
+    # A person gave it as their own estimate, and whether the field takes one (T8).
+    estimated: bool = False
+    may_be_estimated: bool = False
 
 
 class SlotConfidence(BaseModel):
@@ -597,6 +616,8 @@ class FactList(BaseModel):
 class OverrideRequest(BaseModel):
     value: Any
     reason: str = Field(min_length=3, max_length=2000)
+    # The reviewer's own estimate (depth contract T8): refused on a field that takes none.
+    estimated: bool = False
 
 
 class ConfirmFactsRequest(BaseModel):
@@ -733,8 +754,11 @@ class ReasonOut(BaseModel):
 
     text: str
     helps: bool | None = Field(description="true helps, false hurts, null neither")
-    factor: str  # appetite, profitability, hit_ratio
-    link: str | None = None  # what it leads to: a rule, a table row, a broker's record
+    # tier, flags, hit_ratio, winnability; appetite and profitability on a kept score.
+    factor: str
+    link: str | None = None  # what it leads to: a rule, a passage, a broker's record
+    # A suggested decline, of the submission or one line: the queue lists every one (T11).
+    decline: bool = False
 
 
 class VehicleGroupOut(Out):
@@ -872,6 +896,9 @@ class NoteOut(Out):
     text: str
     origin: RuleOrigin
     decision: Decision
+    # A playbook's "look for": the colour of the flag it raises, the configuration
+    # owner's (depth contract T13); empty is red.
+    colour: FlagColour | None = None
 
 
 class MessageOut(Out):
@@ -953,6 +980,8 @@ class EvaluationOut(Out):
 
 
 class ScoreFactorOut(BaseModel):
+    """A factor of a score kept from the earlier structure (whole-path section 6)."""
+
     key: str  # appetite, profitability, hit_ratio
     label: str
     value: Decimal | None
@@ -962,11 +991,28 @@ class ScoreFactorOut(BaseModel):
     evidence: dict[str, Any] = {}
 
 
+class ScoreComponentOut(BaseModel):
+    """A component of a score of structure 2 (depth contract T15, T16)."""
+
+    key: ScoreComponent
+    label: str
+    on: bool
+    available: bool
+    weight: Decimal
+    value: Decimal | None = None
+    # What it counts for in the average: its value, or 50 when it could not be worked out.
+    counts_as: Decimal | None = None
+    counts_as_50_because: str | None = None
+    why_not_worked_out: str | None = None
+
+
 class ScoreOut(Out):
     id: uuid.UUID
     state: ScoreState
     value: Decimal | None
     tier: Tier
+    structure: int = 1
+    components: list[ScoreComponentOut] = []
     factors: list[ScoreFactorOut] = []
     reasons: list[ReasonOut] = []
     appetite_version_id: uuid.UUID | None = None
@@ -974,21 +1020,41 @@ class ScoreOut(Out):
     computed_at: datetime
 
 
+class ComponentIn(BaseModel):
+    key: ScoreComponent
+    on: bool
+    weight: Decimal = Field(ge=0, le=100)
+
+
 class ScoreSettingsIn(BaseModel):
-    weight_appetite: Decimal = Field(ge=0)
-    weight_profitability: Decimal = Field(ge=0)
-    weight_hit_ratio: Decimal = Field(ge=0)
+    """The score settings of structure 2 (depth contract 20.2, 20.4)."""
+
+    components: list[ComponentIn] = Field(min_length=1, max_length=len(ScoreComponent))
+    tier_values: dict[str, Decimal]
     points_prefer: Decimal = Field(ge=0)
     points_flag: Decimal = Field(ge=0)
-    tier_points: dict[str, Decimal]
     hit_ratio_k: Decimal = Field(ge=0)
     hit_ratio_min_quotes: int = Field(ge=0)
 
 
-class ScoreSettingsOut(ScoreSettingsIn):
+class ScoreSettingsOut(BaseModel):
+    """A version's numbers. Structure 2 holds the components and the tier values; a
+    version kept from structure 1 holds the three weights and the tier points."""
+
     model_config = ConfigDict(from_attributes=True)
 
     version_id: uuid.UUID
+    structure: int
+    components: list[ScoreComponentOut] = []
+    tier_values: dict[str, Decimal] = {}
+    points_prefer: Decimal
+    points_flag: Decimal
+    hit_ratio_k: Decimal
+    hit_ratio_min_quotes: int
+    weight_appetite: Decimal | None = None
+    weight_profitability: Decimal | None = None
+    weight_hit_ratio: Decimal | None = None
+    tier_points: dict[str, Decimal] | None = None
 
 
 class ProfitabilityRowOut(Out):

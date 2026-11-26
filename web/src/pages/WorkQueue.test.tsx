@@ -71,15 +71,24 @@ const filters: QueueFilters = {
 const rows = [
   row(1, {
     assigned_underwriter: { id: "u1", name: "Priya Venkataraman", title: null },
-    score: "71.25",
+    score: "50.00",
     score_state: "scored",
-    tier: "adverse",
+    tier: "considered",
+    structure: 2,
+    lines: ["property", "general_liability"],
+    line_tiers: [
+      { line: "property", label: "Property", tier: "undesirable" },
+      { line: "general_liability", label: "General liability", tier: "preferred" },
+    ],
+    winnability: "Above average",
+    winnability_words: "Aldergate bound 7 of 31 quotes in the last 24 months (23%). Book average 18%.",
+    flags_read: false,
     industry_type: { key: "hvac", name: "HVAC", segment: "Construction" },
     industry_missing: null,
     reasons: [
-      { text: "Property: Adverse, suggested: decline this line (HVAC: property)", helps: false, factor: "appetite", link: "rule:r1" },
-      { text: "General liability: Attractive (HVAC: general liability)", helps: true, factor: "appetite", link: "rule:r2" },
-      { text: "Likelihood to bind average: bound 3 of 12 quotes", helps: null, factor: "hit_ratio", link: "broker:b1" },
+      { text: "Tier Considered: the average of property Undesirable, general liability Preferred.", helps: null, factor: "tier", link: "tier" },
+      { text: "Red flag: a liquor claim (passage B4), not yet confirmed", helps: false, factor: "flags", link: "playbook:pb4" },
+      { text: "Winnability above average: bound 7 of 31 quotes", helps: true, factor: "winnability", link: "broker:b1" },
     ],
   }),
   row(2, {
@@ -96,6 +105,23 @@ const rows = [
     stage_label: "In review",
     waiting_on_broker_since: "2026-11-12T09:00:00Z",
     waiting_reason: "Asked for loss runs",
+    lines: ["property", "general_liability", "excess"],
+    score_state: "decline_suggested",
+    tier: "undesirable",
+    structure: 2,
+    line_tiers: [
+      { line: "property", label: "Property", tier: "undesirable" },
+      { line: "general_liability", label: "General liability", tier: "undesirable" },
+      { line: "excess", label: "Excess", tier: "undesirable" },
+    ],
+    winnability: "Not enough history",
+    flags_read: true,
+    reasons: [
+      { text: "Property: Undesirable, suggested: decline this line (HVAC: property)", helps: false, factor: "tier", link: "rule:r1", decline: true },
+      { text: "General liability: Undesirable, suggested: decline this line (HVAC: GL)", helps: false, factor: "tier", link: "rule:r2", decline: true },
+      { text: "Excess: Undesirable, suggested: decline this line (HVAC: excess)", helps: false, factor: "tier", link: "rule:r3", decline: true },
+      { text: "Winnability: not enough history", helps: null, factor: "winnability", link: "broker:b1" },
+    ],
   }),
 ];
 
@@ -191,8 +217,8 @@ describe("WorkQueuePage", () => {
     // sees the office the work came from.
     const headers = screen.getAllByRole("columnheader").map((h) => h.textContent);
     expect(headers).toEqual([
-      "Score", "Tier", "Insured", "Broker", "Office", "Lines", "Industry type", "SIC code", "Effective",
-      "Stage",
+      "Score", "Tier", "Winnability", "Insured", "Broker", "Office", "Lines", "Industry type", "SIC code",
+      "Effective", "Stage",
     ]); // prettier-ignore
 
     const first = within(screen.getAllByRole("row")[1]!);
@@ -353,7 +379,7 @@ describe("WorkQueuePage", () => {
     await screen.findByText("Insured 1 LLC");
     const headers = screen.getAllByRole("columnheader").map((h) => h.textContent);
     expect(headers).toEqual([
-      "Score", "Tier", "Insured", "Broker", "Office", "Lines", "Industry type", "SIC code",
+      "Score", "Tier", "Winnability", "Insured", "Broker", "Office", "Lines", "Industry type", "SIC code",
       "Effective", "Stage", "Assigned to", "Time in stage",
     ]); // prettier-ignore
     const first = within(screen.getAllByRole("row")[1]!);
@@ -374,33 +400,77 @@ describe("WorkQueuePage", () => {
     expect(lastQueueRequest().get("order")).toBe("desc");
   });
 
-  it("shows the score and tier, the state in place of a score, and the reasons on hover", async () => {
+  it("shows the tier, each line in its tier's colour, the score and the winnability, and the reasons on hover", async () => {
     renderQueue();
     await screen.findByText("Insured 1 LLC");
     const first = within(screen.getAllByRole("row")[1]!);
-    expect(first.getByText("71")).toBeInTheDocument();
-    expect(first.getByText("Adverse")).toBeInTheDocument();
+    expect(first.getByText("50")).toBeInTheDocument();
+    // A 50 no reading of the documents stands behind says so.
+    expect(first.getByText("not read yet")).toBeInTheDocument();
+    // The submission's tier in its own fill, with its word.
+    expect(first.getByText("Considered")).toHaveAttribute("data-tier", "considered");
+    // Each line in its tier's colour, with its code and the tier's word.
+    const lines = first.getByRole("list", { name: "Lines" });
+    expect(within(lines).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["PropUndesirable", "GLPreferred"]);
+    expect(within(lines).getByRole("listitem", { name: "Property: Undesirable" }).querySelector("[data-tier]")).toHaveAttribute(
+      "data-tier",
+      "undesirable",
+    );
+    expect(lines).toHaveAttribute("title", "Property: Undesirable, General liability: Preferred");
+    expect(first.getByText("Above average")).toHaveAttribute("title", expect.stringContaining("bound 7 of 31"));
     expect(first.getByText("HVAC")).toBeInTheDocument();
-    // Hovering the score shows its reasons in two short lists.
-    await userEvent.setup().hover(first.getByText("71"));
+    // Hovering the score shows its reasons, one list for each reading.
+    await userEvent.setup().hover(first.getByText("50"));
     const tooltip = await screen.findByRole("tooltip");
-    expect(within(tooltip).getByText("Appetite and book fit")).toBeInTheDocument();
-    expect(within(tooltip).getByText("Likelihood to bind")).toBeInTheDocument();
-    expect(within(tooltip).getByText(/suggested: decline this line/)).toBeInTheDocument();
+    expect(within(tooltip).getByText("Appetite tier")).toBeInTheDocument();
+    expect(within(tooltip).getByText("Score")).toBeInTheDocument();
+    expect(within(tooltip).getByText("Winnability")).toBeInTheDocument();
+    expect(within(tooltip).getByText(/Red flag: a liquor claim/)).toBeInTheDocument();
     // In place of a score, the state in short words; the full words on hover and for
-    // screen readers.
+    // screen readers. Its tier is unknown, drawn plainly.
     const second = within(screen.getAllByRole("row")[2]!);
     expect(second.getByText("Needs info")).toHaveAttribute("aria-hidden");
     expect(second.getByText("Needs information")).toHaveClass("sr-only");
+    expect(second.getByText("Unknown")).toHaveAttribute("data-tier", "none");
     expect(second.getByText("unknown: no SIC code")).toBeInTheDocument();
+    expect(second.queryByText("not read yet")).not.toBeInTheDocument();
+  });
+
+  it("lists every line's decline reason on hovering \"decline suggested\"", async () => {
+    renderQueue("/queue?tab=waiting");
+    const name = await screen.findByText("Insured 4 LLC");
+    const row = within(name.closest("tr")!);
+    await userEvent.setup().hover(row.getByText("Decline?"));
+    const tooltip = await screen.findByRole("tooltip");
+    expect(within(tooltip).getByText("Decline suggested")).toBeInTheDocument();
+    const listed = within(within(tooltip).getByRole("list", { name: "Every decline suggested" })).getAllByRole("listitem");
+    expect(listed.map((li) => li.textContent)).toEqual([
+      "Property: Undesirable, suggested: decline this line (HVAC: property)",
+      "General liability: Undesirable, suggested: decline this line (HVAC: GL)",
+      "Excess: Undesirable, suggested: decline this line (HVAC: excess)",
+    ]);
+  });
+
+  it("offers the appetite guide's four tiers and unknown in the tier filter", async () => {
+    renderQueue();
+    await screen.findByText("Insured 1 LLC");
+    const options = within(screen.getByRole("combobox", { name: "Tier" })).getAllByRole("option");
+    expect(options.map((o) => [o.getAttribute("value"), o.textContent])).toEqual([
+      ["", "Any tier"],
+      ["preferred", "Preferred"],
+      ["considered", "Considered"],
+      ["na", "N/A"],
+      ["undesirable", "Undesirable"],
+      ["none", "Unknown"],
+    ]);
   });
 
   it("filters by industry type, tier, score and renewal through the API", async () => {
     const user = userEvent.setup();
     renderQueue();
     await screen.findByText("Insured 1 LLC");
-    await user.selectOptions(screen.getByRole("combobox", { name: "Tier" }), "adverse");
-    await waitFor(() => expect(lastQueueRequest().get("tier")).toBe("adverse"));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Tier" }), "undesirable");
+    await waitFor(() => expect(lastQueueRequest().get("tier")).toBe("undesirable"));
     // Search, lines and tier are in view; the rest are behind "More filters".
     expect(screen.queryByRole("combobox", { name: "Score" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "More filters" }));

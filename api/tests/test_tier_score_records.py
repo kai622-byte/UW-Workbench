@@ -1,6 +1,8 @@
 """The records of the appetite tier, the score and winnability (depth contract 20.2):
 migration 0033, its constraints, the widened vocabularies and their words, and the seed
-writing structure 1."""
+writing structure 2. The tests that go down through 0033 end by rebuilding and seeding
+the database again: the seeded book is of structure 2, which the earlier schema cannot
+hold, and the tests after them need it."""
 
 from __future__ import annotations
 
@@ -34,12 +36,12 @@ from app.models import (
 from app.portfolio import filters, views
 from app.rules.wording import OUTCOME_WORDS, outcome_label
 from app.seed import _alembic_config
-from app.triage import memo
-from app.triage import score as scoring
+from app.triage import memo, tiers
 from app.triage import settings as score_settings
 from sqlalchemy import JSON, Engine, func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from uw_synth import Dataset
 
 NEW_TIERS = (Tier.PREFERRED, Tier.CONSIDERED, Tier.UNDESIRABLE, Tier.NA)
 EARLIER_TIERS = (Tier.ATTRACTIVE, Tier.CAUTION, Tier.ADVERSE, Tier.NONE)
@@ -160,17 +162,32 @@ def _check_of(engine: Engine, name: str) -> str:
     )
 
 
-_COUNTED = ("score", "score_settings", "spotted_flag", "guide_note", "fact", "rule")
+def _rebuild(engine: Engine, dataset: Dataset) -> None:
+    """Rebuild and seed again, as `test_migrations` does, so later tests see the book."""
+    from app.seed import seed
+
+    config = _alembic_config()
+    command.downgrade(config, "base")
+    command.upgrade(config, "head")
+    with Session(engine) as session:
+        seed(session, dataset)
+        session.commit()
+
+
+_KEPT = ("spotted_flag", "guide_note", "fact", "rule")
 
 
 def test_0033_goes_down_and_up_on_the_seeded_book_and_its_rows_keep_their_meaning(
-    engine: Engine,
+    engine: Engine, dataset: Dataset
 ) -> None:
-    """Every row there is takes structure 1 and red, a spotted flag written at 0032
-    included; the way down drops the columns and the new words and keeps every row."""
+    """A spotted flag written at 0032 takes red; the way down drops the columns and the new
+    words, keeps every row the earlier schema can hold with its meaning (a Considered or
+    N/A rule as the note it was), and takes the seeded scores and settings of structure 2."""
     config = _alembic_config()
-    before = {table: _scalar(engine, f"SELECT count(*) FROM {table}") for table in _COUNTED}
-    assert all(before[t] for t in ("score", "score_settings", "guide_note", "fact", "rule"))
+    before = {table: _scalar(engine, f"SELECT count(*) FROM {table}") for table in _KEPT}
+    assert all(before[t] for t in ("guide_note", "fact", "rule"))
+    tiers_held = _scalar(engine, "SELECT count(*) FROM rule WHERE outcome IN ('consider', 'na')")
+    assert tiers_held, "the seeded appetite rules hold Considered and N/A"
     flag: Any = None
     colour: Any = None
     try:
@@ -209,89 +226,57 @@ def test_0033_goes_down_and_up_on_the_seeded_book_and_its_rows_keep_their_meanin
             )
             == "NO"
         )
-    finally:
+        assert _scalar(engine, "SELECT count(*) FROM score") == 0
+        assert _scalar(engine, "SELECT count(*) FROM score_settings") == 0
         command.upgrade(config, "head")
-        if flag is not None:
-            colour = _scalar(engine, f"SELECT colour FROM spotted_flag WHERE id = '{flag}'")
-            with engine.begin() as c:
-                c.execute(text("DELETE FROM spotted_flag WHERE id = :id"), {"id": flag})
-    assert colour == "red"
-    after = {table: _scalar(engine, f"SELECT count(*) FROM {table}") for table in _COUNTED}
-    assert after == before
-    assert _scalar(engine, "SELECT count(*) FROM score WHERE structure <> 1") == 0
-    assert _scalar(engine, "SELECT count(*) FROM score_settings WHERE structure <> 1") == 0
-    assert _scalar(engine, "SELECT count(*) FROM spotted_flag WHERE colour <> 'red'") == 0
-    assert _scalar(engine, "SELECT count(*) FROM guide_note WHERE colour IS NOT NULL") == 0
+        colour = _scalar(engine, f"SELECT colour FROM spotted_flag WHERE id = '{flag}'")
+        with engine.begin() as c:
+            c.execute(text("DELETE FROM spotted_flag WHERE id = :id"), {"id": flag})
+        assert colour == "red"
+        after = {table: _scalar(engine, f"SELECT count(*) FROM {table}") for table in _KEPT}
+        assert after == before
+        assert _scalar(engine, "SELECT count(*) FROM rule WHERE outcome IN ('consider', 'na')") == 0
+        assert _scalar(engine, "SELECT count(*) FROM spotted_flag WHERE colour <> 'red'") == 0
+        assert _scalar(engine, "SELECT count(*) FROM guide_note WHERE colour IS NOT NULL") == 0
+    finally:
+        _rebuild(engine, dataset)
 
 
 def _write_one_of_each_new_kind(engine: Engine, written: dict[str, Any]) -> None:
-    """Rows of every kind 0032 cannot hold, a row for each reference the way down clears,
-    and what the removal displaces: the approved settings superseded by a version of
-    structure 2, and a current score replaced by one of structure 2. Each is recorded in
-    `written` as soon as it is there, so `_take_back` can undo a run that stopped."""
-    with engine.begin() as c:
-        notes = c.execute(
-            text("SELECT id, message FROM rule WHERE outcome = 'comment' ORDER BY id LIMIT 2")
-        ).all()
-        written["rules"] = {row.id: row.message for row in notes}
-        for (rule, _), outcome in zip(notes, ("consider", "na"), strict=True):
-            c.execute(
-                text("UPDATE rule SET outcome = :o WHERE id = :id"), {"o": outcome, "id": rule}
-            )
-        written["approved"] = c.execute(
-            text(
-                "SELECT id FROM config_version"
-                " WHERE kind = 'score_settings' AND status = 'approved'"
-            )
-        ).scalar_one()
-        c.execute(
-            text("UPDATE config_version SET status = 'superseded' WHERE id = :id"),
-            {"id": written["approved"]},
-        )
-        written["displaced"] = c.execute(
-            text(
-                "SELECT s.id FROM score s WHERE s.is_current AND (SELECT count(*) FROM score o"
-                " WHERE o.submission_id = s.submission_id) = 1 ORDER BY s.id LIMIT 1"
-            )
-        ).scalar_one()
-        c.execute(
-            text("UPDATE score SET is_current = false WHERE id = :id"),
-            {"id": written["displaced"]},
-        )
-        written["control"] = c.execute(
-            text(
-                "SELECT s.id FROM score s WHERE s.is_current AND (SELECT count(*) FROM score o"
-                " WHERE o.submission_id = s.submission_id) = 1 ORDER BY s.id LIMIT 1"
-            )
-        ).scalar_one()
-        c.execute(
-            text("UPDATE score SET is_current = false WHERE id = :id"),
-            {"id": written["control"]},
-        )
+    """Rows of every kind 0032 cannot hold beside the seeded book of structure 2, a row for
+    each reference the way down clears, and what the removal leaves: a superseded version
+    of structure 1 to approve again, a submission whose current score goes, and one whose
+    score is of structure 1 and stays."""
     with Session(engine) as db:
-        version = _settings_version(db)
-        version.status = VersionStatus.APPROVED
-        db.add(_settings(version, **STRUCTURE_2))
+        earlier = _settings_version(db)
+        earlier.status = VersionStatus.SUPERSEDED
+        db.add(_settings(earlier))
         db.flush()
-        written["settings"] = version.id
-        based = _settings_version(db)
-        based.based_on_version_id = version.id
-        db.add(_settings(based))
-        db.flush()
-        written["based"] = based.id
+        written["approved"] = earlier.id
         db.commit()
     with engine.begin() as c:
 
         def one(sql: str, **params: Any) -> Any:
             return c.execute(text(sql), params).one()[0]
 
-        v = written["settings"]
-        written["approval"] = one(
-            "INSERT INTO approval (id, organisation_id, version_id, round, submitted_by_user_id,"
-            " submitted_at, decision)"
-            " SELECT gen_random_uuid(), v.organisation_id, v.id, 1, u.id, now(), 'pending'"
-            " FROM config_version v, app_user u WHERE v.id = :v ORDER BY u.email LIMIT 1"
-            " RETURNING id",
+        notes = c.execute(
+            text(
+                "SELECT DISTINCT ON (outcome) id, message FROM rule"
+                " WHERE outcome IN ('consider', 'na') ORDER BY outcome, id"
+            )
+        ).all()
+        written["rules"] = {row.id: row.message for row in notes}
+        assert len(written["rules"]) == 2
+        v = one(
+            "SELECT id FROM config_version WHERE kind = 'score_settings' AND status = 'approved'"
+        )
+        written["settings"] = v
+        written["approval"] = one("SELECT id FROM approval WHERE version_id = :v LIMIT 1", v=v)
+        written["based"] = one(
+            "INSERT INTO config_version (id, organisation_id, kind, number, status, origin,"
+            " based_on_version_id)"
+            " SELECT gen_random_uuid(), organisation_id, kind, number + 50, 'draft', 'manual', id"
+            " FROM config_version WHERE id = :v RETURNING id",
             v=v,
         )
         written["custom_field"] = one(
@@ -302,24 +287,43 @@ def _write_one_of_each_new_kind(engine: Engine, written: dict[str, Any]) -> None
             " FROM config_version WHERE id = :v RETURNING id",
             v=v,
         )
-        written["score"] = one(
+        single = (
+            c.execute(
+                text(
+                    "SELECT s.id FROM score s WHERE s.is_current AND (SELECT count(*) FROM score o"
+                    " WHERE o.submission_id = s.submission_id) = 1 ORDER BY s.id LIMIT 3"
+                )
+            )
+            .scalars()
+            .all()
+        )
+        written["score"] = single[0]
+        written["displaced"] = one(
             "INSERT INTO score (id, organisation_id, submission_id, evaluation_id,"
             " settings_version_id, state, value, tier, factors, is_current, structure,"
             " computed_at)"
             " SELECT gen_random_uuid(), organisation_id, submission_id, evaluation_id,"
-            " :v, 'scored', 50, 'preferred', '{}', true, 2, computed_at + interval '1 day'"
-            " FROM score WHERE id = :d RETURNING id",
-            v=v,
-            d=written["displaced"],
+            " :e, 'scored', 50, 'attractive', '{}', false, 1, computed_at - interval '1 day'"
+            " FROM score WHERE id = :s RETURNING id",
+            e=written["approved"],
+            s=written["score"],
+        )
+        written["control"] = single[1]
+        c.execute(
+            text(
+                "UPDATE score SET structure = 1, tier = 'attractive', settings_version_id = :e"
+                " WHERE id = :s"
+            ),
+            {"e": written["approved"], "s": written["control"]},
         )
         written["earlier_under_2"] = one(
             "INSERT INTO score (id, organisation_id, submission_id, evaluation_id,"
             " settings_version_id, state, value, tier, factors, is_current, structure)"
             " SELECT gen_random_uuid(), organisation_id, submission_id, evaluation_id,"
             " :v, 'scored', 50, 'attractive', '{}', false, 1"
-            " FROM score WHERE is_current AND id <> :d ORDER BY id LIMIT 1 RETURNING id",
+            " FROM score WHERE id = :s RETURNING id",
             v=v,
-            d=written["displaced"],
+            s=single[2],
         )
         written["feedback"] = one(
             "INSERT INTO feedback (id, organisation_id, user_id, subject_type, subject_id,"
@@ -359,10 +363,8 @@ def _write_one_of_each_new_kind(engine: Engine, written: dict[str, Any]) -> None
         written["run_with_new_tier"] = run("{}")
         written["result_new_tier"] = result(written["run_with_new_tier"], submissions[0], "na")
         written["result_none"] = result(written["run_with_new_tier"], submissions[1], "none")
-        kept_run = c.execute(
-            text("SELECT id FROM replay_run WHERE id NOT IN (:a, :b) ORDER BY id LIMIT 1"),
-            {"a": written["run_naming_2"], "b": written["run_with_new_tier"]},
-        ).scalar_one()
+        kept_run = run(json.dumps({"score_settings": str(written["approved"])}))
+        written["result_kept"] = result(kept_run, submissions[0], "attractive")
 
         def memo(week: str, open_book: Any, closed: Any) -> Any:
             sections = [
@@ -382,6 +384,13 @@ def _write_one_of_each_new_kind(engine: Engine, written: dict[str, Any]) -> None
                 r=kept_run,
             )
 
+        # A run of structure 2 whose results are all unknown: only 0034's column tells it.
+        written["run_of_2"] = run("{}")
+        c.execute(
+            text("UPDATE replay_run SET structure = 2 WHERE id = :r"), {"r": written["run_of_2"]}
+        )
+        written["result_of_run_of_2"] = result(written["run_of_2"], submissions[0], "none")
+        written["memo_of_2"] = memo("2001-01-15", written["run_of_2"], kept_run)
         written["memo_gone"] = memo("2001-01-01", written["run_with_new_tier"], kept_run)
         written["memo_kept"] = memo("2001-01-08", kept_run, kept_run)
         written["flag"] = one(
@@ -429,10 +438,10 @@ def _write_one_of_each_new_kind(engine: Engine, written: dict[str, Any]) -> None
             " ORDER BY x.id LIMIT 1 RETURNING id",
             g=written["green_rule"],
         )
-        selection, kept_result = c.execute(
-            text("SELECT id, rule_result_id FROM endorsement_selection ORDER BY id LIMIT 1")
-        ).one()
-        written["selection"] = (selection, kept_result)
+        selection = c.execute(
+            text("SELECT id FROM endorsement_selection ORDER BY id LIMIT 1")
+        ).scalar_one()
+        written["selection"] = selection
         c.execute(
             text("UPDATE endorsement_selection SET rule_result_id = :r WHERE id = :id"),
             {"r": written["green_result"], "id": selection},
@@ -451,6 +460,9 @@ _GONE = {
     "settings": "config_version",
     "approval": "approval",
     "memo_gone": "calibration_memo",
+    "run_of_2": "replay_run",
+    "result_of_run_of_2": "replay_result",
+    "memo_of_2": "calibration_memo",
     "flag": "spotted_flag",
     "note": "guide_note",
     "green_rule": "rule",
@@ -458,56 +470,12 @@ _GONE = {
 }
 
 
-def _take_back(engine: Engine, written: dict[str, Any]) -> None:
-    """Remove what `_write_one_of_each_new_kind` added and put back what it changed in the
-    seeded book, whether or not the way down ran."""
-    with engine.begin() as c:
-
-        def run(sql: str, **params: Any) -> None:
-            c.execute(text(sql), params)
-
-        if "selection" in written:
-            selection, kept_result = written["selection"]
-            run(
-                "UPDATE endorsement_selection SET rule_result_id = :r WHERE id = :id",
-                r=kept_result,
-                id=selection,
-            )
-        for key, table in (
-            ("feedback", "feedback"),
-            ("score", "score"),
-            ("earlier_under_2", "score"),
-            ("custom_field", "custom_field"),
-            ("approval", "approval"),
-            ("based", "config_version"),
-            ("settings", "config_version"),
-            ("memo_gone", "calibration_memo"),
-            ("memo_kept", "calibration_memo"),
-            ("run_naming_2", "replay_run"),
-            ("run_with_new_tier", "replay_run"),
-            ("flag", "spotted_flag"),
-            ("note", "guide_note"),
-            ("green_result", "rule_result"),
-            ("carried", "rule"),
-            ("green_rule", "rule"),
-        ):
-            if key in written:
-                run(f"DELETE FROM {table} WHERE id = :id", id=written[key])
-        for rule in written.get("rules", {}):
-            run("UPDATE rule SET outcome = 'comment' WHERE id = :id", id=rule)
-        for key in ("displaced", "control"):
-            if key in written:
-                run("UPDATE score SET is_current = true WHERE id = :id", id=written[key])
-        if "approved" in written:
-            run(
-                "UPDATE config_version SET status = 'approved' WHERE id = :id",
-                id=written["approved"],
-            )
-
-
-def test_0033_goes_down_with_rows_of_every_new_kind_and_up_again(engine: Engine) -> None:
-    """What 0032 cannot hold goes on the way down, a replay run whole with any memo that
-    names it; the references to it are cleared; a Considered or N/A rule comes back as the
+def test_0034_and_0033_go_down_with_rows_of_every_new_kind_and_up_again(
+    engine: Engine, dataset: Dataset
+) -> None:
+    """What 0032 cannot hold goes on the way down through both migrations, a replay run
+    whole with any memo that names it (0034 takes a run of structure 2 whose results are
+    all unknown, which 0033 could not tell); the references to it are cleared; a Considered or N/A rule comes back as the
     note it was, with its message; the superseded settings are approved again; no earlier
     score is made current, and a submission that lost nothing is left as it was."""
     config = _alembic_config()
@@ -541,16 +509,24 @@ def test_0033_goes_down_with_rows_of_every_new_kind_and_up_again(engine: Engine)
         ) == (None,)
         assert one(
             "SELECT rule_result_id FROM endorsement_selection WHERE id = :id",
-            id=written["selection"][0],
+            id=written["selection"],
         ) == (None,)
-        for key in ("displaced", "control"):
-            assert one(
-                "SELECT s.is_current, (SELECT count(*) FROM score c"
-                " WHERE c.submission_id = s.submission_id AND c.is_current),"
-                " (SELECT count(*) FROM score o WHERE o.submission_id = s.submission_id)"
-                " FROM score s WHERE s.id = :id",
-                id=written[key],
-            ) == (False, 0, 1), key
+
+        def standing(key: str) -> tuple[Any, ...]:
+            return tuple(
+                one(
+                    "SELECT s.is_current, (SELECT count(*) FROM score c"
+                    " WHERE c.submission_id = s.submission_id AND c.is_current),"
+                    " (SELECT count(*) FROM score o WHERE o.submission_id = s.submission_id)"
+                    " FROM score s WHERE s.id = :id",
+                    id=written[key],
+                )
+            )
+
+        # Its current score went, and the earlier one is not made current again.
+        assert standing("displaced") == (False, 0, 1)
+        # A submission whose score is of structure 1 lost nothing and is left as it was.
+        assert standing("control") == (True, 1, 1)
         assert one(
             "SELECT count(*) FROM calibration_memo WHERE id = :id", id=written["memo_kept"]
         ) == (1,)
@@ -558,8 +534,7 @@ def test_0033_goes_down_with_rows_of_every_new_kind_and_up_again(engine: Engine)
             "approved",
         )
     finally:
-        command.upgrade(config, "head")
-        _take_back(engine, written)
+        _rebuild(engine, dataset)
 
 
 # -- the constraints -------------------------------------------------------------------
@@ -606,19 +581,26 @@ def test_score_settings_hold_the_numbers_of_their_structure(db: Session) -> None
     _refused(db, add(**{**STRUCTURE_2, "tier_values": ["3", "2", "1"]}))
 
 
-def test_settings_of_refuses_a_row_of_structure_2(db: Session) -> None:
+def test_settings_of_reads_a_row_of_either_structure(db: Session) -> None:
     version = _settings_version(db)
     row = _settings(version, **STRUCTURE_2)
     db.add(row)
     db.flush()
-    with pytest.raises(ValueError, match="structure 2"):
-        score_settings.Settings.of(version, row)
-    assert score_settings.Settings.of(version, _settings(version)).weight_appetite == 50
+    read = score_settings.Settings.of(version, row)
+    assert (read.structure, read.scorable, read.weight_appetite) == (2, True, None)
+    assert [(c.key, c.on, c.weight) for c in read.components] == [
+        (ScoreComponent.FLAGS, True, Decimal(100))
+    ]
+    assert read.tier_values == {"preferred": 3, "considered": 2, "undesirable": 1}
+    earlier = score_settings.Settings.of(version, _settings(version))
+    assert (earlier.structure, earlier.scorable) == (1, False)
+    assert earlier.weight_appetite == Decimal(50)
+    assert earlier.components == () and earlier.tier_values == {}
 
 
 def test_a_score_holds_the_tier_words_of_its_structure(db: Session) -> None:
     score = _current_score(db)
-    assert score.structure == 1
+    assert score.structure == 2
 
     def holds(structure: int, tier: Tier) -> Callable[[], None]:
         def change() -> None:
@@ -693,44 +675,43 @@ def test_every_rule_outcome_has_its_word_wherever_one_is_looked_up() -> None:
         for subject in (RuleSubject.SUBMISSION, RuleSubject.LINE):
             assert outcome_label(outcome, subject)
         if outcome != RuleOutcome.RECOMMEND:
-            assert scoring._TIER_RANK[scoring._OUTCOME_TIER[outcome]] is not None
+            assert tiers.worst([tiers.of_outcome(outcome)]) in Tier
     assert OUTCOME_WORDS[RuleOutcome.CONSIDER] == "Considered"
     assert OUTCOME_WORDS[RuleOutcome.NA] == "N/A"
 
 
-def test_the_portfolio_lists_an_appetite_guide_tier_only_once_a_score_holds_it(
-    db: Session,
-) -> None:
+def test_the_portfolio_lists_an_earlier_tier_only_while_a_score_holds_it(db: Session) -> None:
     org = _org(db)
-    earlier = [*(t.value for t in EARLIER_TIERS), "not_triaged"]
-    assert [c.key for c in views.overview(db, org, filters.PortfolioFilters()).by_tier] == earlier
+    guide = [*(t.value for t in tiers.ORDER), "not_triaged"]
+    assert [c.key for c in views.overview(db, org, filters.PortfolioFilters()).by_tier] == guide
     score = _current_score(db)
-    score.structure, score.tier = 2, Tier.PREFERRED
+    score.structure, score.tier = 1, Tier.ATTRACTIVE
     db.flush()
     by_tier = views.overview(db, org, filters.PortfolioFilters()).by_tier
-    assert [c.key for c in by_tier] == ["preferred", *earlier]
-    assert by_tier[0].label == "Preferred" and by_tier[0].count == 1
+    held = [*(t.value for t in tiers.ORDER), "attractive", "not_triaged"]
+    assert [c.key for c in by_tier] == held
+    assert [(c.label, c.count) for c in by_tier if c.key == "attractive"] == [("Attractive", 1)]
+    assert by_tier[0].label == "Preferred" and by_tier[4].label == "Unknown"
     months = views.months(db, org, filters.PortfolioFilters())
-    assert months and {tuple(c.key for c in m.by_tier) for m in months} == {("preferred", *earlier)}
+    assert months and {tuple(c.key for c in m.by_tier) for m in months} == {tuple(held)}
 
 
 # -- the seeded book -------------------------------------------------------------------
 
 
-def test_the_seed_writes_structure_1_and_the_earlier_tier_words(db: Session) -> None:
-    assert db.scalar(select(func.count()).select_from(Score).where(Score.structure != 1)) == 0
+def test_the_seed_writes_structure_2_and_the_appetite_guides_tiers(db: Session) -> None:
+    assert db.scalar(select(func.count()).select_from(Score).where(Score.structure != 2)) == 0
     assert (
         db.scalar(
-            select(func.count()).select_from(ScoreSettings).where(ScoreSettings.structure != 1)
+            select(func.count()).select_from(ScoreSettings).where(ScoreSettings.structure != 2)
         )
         == 0
     )
-    assert db.scalar(select(func.count()).select_from(Score).where(Score.tier.in_(NEW_TIERS))) == 0
-    assert (
-        db.scalar(
-            select(func.count())
-            .select_from(Rule)
-            .where(Rule.outcome.in_((RuleOutcome.CONSIDER, RuleOutcome.NA)))
-        )
-        == 0
+    earlier = (Tier.ATTRACTIVE, Tier.CAUTION, Tier.ADVERSE)
+    assert db.scalar(select(func.count()).select_from(Score).where(Score.tier.in_(earlier))) == 0
+    assert db.scalar(select(func.count()).select_from(Score).where(Score.tier.in_(NEW_TIERS)))
+    assert db.scalar(
+        select(func.count())
+        .select_from(Rule)
+        .where(Rule.outcome.in_((RuleOutcome.CONSIDER, RuleOutcome.NA)))
     )

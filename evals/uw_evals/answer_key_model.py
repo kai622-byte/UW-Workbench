@@ -219,6 +219,12 @@ class AnswerKeyModel:
                         d.filename for d in email.documents if d.submission_reference == reference
                     ],
                     "existing_reference": existing,
+                    "expiring_premiums": [
+                        {"line": line, "amount": str(block.expiring_premium)}
+                        for line in truth.lines
+                        if (block := getattr(truth.requested_coverage, line)) is not None
+                        and block.expiring_premium is not None
+                    ],
                 }
             )
         return {

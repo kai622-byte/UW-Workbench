@@ -46,7 +46,7 @@ from app.workflow import handoff as actions
 from app.workflow import moves
 from app.workflow import triage as triage_actions
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from uw_synth.inputs import ENDORSEMENT_RULES
 
@@ -353,7 +353,12 @@ def test_a_draft_version_changes_nothing_until_approved(
         db.scalars(
             select(Submission)
             .join(Score, (Score.submission_id == Submission.id) & Score.is_current.is_(True))
-            .where(Submission.stage == Stage.TRIAGED, Score.state == ScoreState.SCORED)
+            .where(
+                Submission.stage == Stage.TRIAGED,
+                Score.state == ScoreState.SCORED,
+                # A dropped line takes no endorsements (DP10).
+                func.jsonb_array_length(Submission.dropped_lines) == 0,
+            )
             .order_by(Submission.reference)
             .limit(2)
         )
@@ -386,7 +391,8 @@ def test_a_draft_version_changes_nothing_until_approved(
     second_industry = industry_of(db, second)
     assert isinstance(second_industry, Industry)
     for second_line in second.lines:
-        expected = set(grid[(second_industry.key, second_line)])
+        # A line the grid recommends nothing for (N/A for the class) has no entry.
+        expected = set(grid.get((second_industry.key, second_line), []))
         if (second_industry.key, second_line) == (industry.key, line):
             expected = (expected - {old}) | {new}
         assert _selected(db, second)[second_line] == expected

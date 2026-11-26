@@ -43,8 +43,10 @@ class ApprovalRefused(ValueError):
 
 
 def _score_settings_blockers(db: Session, version: ConfigVersion) -> list[str]:
-    found = db.scalar(select(ScoreSettings.id).where(ScoreSettings.version_id == version.id))
-    return [] if found else ["it has no score settings"]
+    from app.triage.settings import Settings, problems_of
+
+    found = db.scalar(select(ScoreSettings).where(ScoreSettings.version_id == version.id))
+    return problems_of(Settings.of(version, found)) if found else ["it has no score settings"]
 
 
 def _bind_model_blockers(db: Session, version: ConfigVersion) -> list[str]:

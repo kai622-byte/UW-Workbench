@@ -549,6 +549,7 @@ function FactRow(props: {
           <span className="block text-xs text-muted-foreground">{fact.label}</span>
           <span className="block truncate font-medium text-foreground">
             {formatValue(fact.value, fact.value_type)}
+            {fact.estimated && <span className="font-normal text-muted-foreground"> estimated</span>}
           </span>
         </span>
         <StatusBadge fact={fact} />
@@ -649,8 +650,10 @@ function OverrideForm(props: {
   const { fact } = props;
   const [value, setValue] = useState<FactValue>(fact.value);
   const [reason, setReason] = useState("");
+  const [estimated, setEstimated] = useState(fact.estimated ?? false);
   const override = useMutation({
-    mutationFn: () => api.overrideFact(fact.id, value, reason.trim()),
+    mutationFn: () =>
+      api.overrideFact(fact.id, value, reason.trim(), fact.may_be_estimated ? estimated : undefined),
     onSuccess: props.onDone,
   });
   function submit(event: FormEvent) {
@@ -714,6 +717,12 @@ function OverrideForm(props: {
           value={text}
           onChange={(event) => setValue(event.target.value)}
         />
+      )}
+      {fact.may_be_estimated && (
+        <label className="flex items-center gap-1.5">
+          <input type="checkbox" checked={estimated} onChange={(event) => setEstimated(event.target.checked)} />
+          Estimated
+        </label>
       )}
       <Input
         aria-label="Reason for the correction"

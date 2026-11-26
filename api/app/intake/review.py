@@ -149,6 +149,8 @@ def _fact_out(fact: Fact, labels: _Labels, reviewers: dict[uuid.UUID, str]) -> F
         override_reason=fact.override_reason,
         reviewed_by=reviewers.get(fact.reviewed_by_user_id) if fact.reviewed_by_user_id else None,
         reviewed_at=fact.reviewed_at,
+        estimated=fact.estimated,
+        may_be_estimated=bool(spec and spec.may_be_estimated),
     )
 
 
@@ -255,10 +257,17 @@ def override(
     typed: Any,
     new_value: Any,
     reason: str,
+    estimated: bool = False,
 ) -> None:
     """Replace a fact's value with a reviewer's checked one, with a reason, keeping the
-    value first proposed beside it, and write it to the record the fact is about."""
+    value first proposed beside it, and write it to the record the fact is about. A value
+    the reviewer gives as their own estimate (depth contract T8) is theirs: the fact then
+    names them as its source, keeping the reader's provider beside the first value."""
     before = fact.value
+    if estimated:
+        fact.source_type = FactSource.USER
+        fact.source_user_id = user.id
+    fact.estimated = estimated
     # The first proposed value is the one kept, however many times it is corrected.
     if fact.status != FactStatus.OVERRIDDEN:
         fact.original_value = before
@@ -293,5 +302,6 @@ def override(
             "reason": fact.override_reason,
             "provider": fact.provider,
             "provider_version": fact.provider_version,
+            "estimated": estimated,
         },
     )

@@ -1,6 +1,8 @@
 """Shapes only triage's routes return (contract section 7 lets a lane define these, built
 from the contract's shapes). Anything another lane reads is the contract's: `ScoreOut`,
-`ReasonOut`, `HitRatioOut`, `ScoreSettingsOut`, `ProfitabilityRowOut`."""
+`ReasonOut`, `HitRatioOut`, `ScoreSettingsOut`, `ProfitabilityRowOut`. The Triage topic
+answers the three readings of depth contract section 20: the tier, the score and the
+winnability."""
 
 from __future__ import annotations
 
@@ -23,7 +25,12 @@ from app.schemas import (
     VersionOut,
 )
 
-LineTier = Literal["attractive", "caution", "adverse", "note", "none"]
+# A line's tier: the appetite guide's four and unknown; a score kept from the earlier
+# structure keeps its words, with Note for a comment that applied.
+LineTier = Literal[
+    "preferred", "considered", "undesirable", "na", "none", "attractive", "caution", "adverse",
+    "note",
+]  # fmt: skip
 
 
 class PassageRef(BaseModel):
@@ -47,34 +54,114 @@ class RuleAppliedOut(BaseModel):
     rule_set: str
     outcome: str
     tier: LineTier
-    word: str  # Attractive, Caution, Adverse, Note, Decline suggested
+    word: str  # Preferred, Considered, N/A, Undesirable, Note, Decline suggested
     message: str
     wording: str  # the rule in plain words, written by code
     passage: PassageRef | None
     subjects: list[str]
     facts: list[FactReadOut]
-    points: Decimal | None  # signed: what it moved appetite fit by
-    counted: bool  # false when its passage was already counted
 
 
-class LineProfitabilityOut(BaseModel):
-    tier: str | None
-    points: Decimal | None
-    note: str | None
-    row: dict[str, str | None] | None
-    why_none: str | None
-    lowest: bool
+class PremiumOut(BaseModel):
+    """A line's expiring premium as held: a weight for the tier and nothing else (T6)."""
+
+    amount: Decimal
+    source: str | None = None
+    estimated: bool = False
+    fact_id: uuid.UUID | None = None
 
 
 class TriageLineOut(BaseModel):
     line: str
     label: str
     tier: LineTier
+    word: str = ""
     decline_suggested: bool
     rules: list[RuleAppliedOut]
     governing_state: str | None
     governing_state_facts: list[FactReadOut]
-    profitability: LineProfitabilityOut
+    # Its value and weight in the submission's average, or why it is left out of it.
+    value: Decimal | None = None
+    weight: Decimal | None = None
+    left_out: str | None = None
+    premium: PremiumOut | None = None
+
+
+class TierLineOut(BaseModel):
+    line: str
+    label: str
+    tier: LineTier
+    word: str
+    value: Decimal
+    weight: Decimal
+
+
+class LeftOutOut(BaseModel):
+    line: str
+    label: str
+    why: str  # N/A, no tier, dropped
+
+
+class TierOut(BaseModel):
+    """The submission's appetite tier: the average of its lines' tiers (T5, T6)."""
+
+    tier: LineTier
+    word: str
+    value: Decimal | None
+    weighted: bool
+    why_not_weighted: str | None = None
+    estimates: int = 0
+    lines: list[TierLineOut] = []
+    left_out: list[LeftOutOut] = []
+    words: str
+
+
+class SpottedOut(BaseModel):
+    id: uuid.UUID
+    colour: str
+    statement: str
+    quote: str | None = None
+    page: int | None = None
+    document_id: uuid.UUID | None = None
+    status: str
+    evidence: str
+    counts: bool
+    confirmed_by: str | None = None
+    reason: str | None = None
+
+
+class FlagRuleOut(BaseModel):
+    rule_id: uuid.UUID
+    name: str
+    message: str
+    subjects: list[str | None] = []
+
+
+class PlaybookFlagOut(BaseModel):
+    """A playbook passage the flag score counted, or listed as moving nothing (T12, T13)."""
+
+    key: str
+    colour: str  # red or green
+    colour_words: str
+    passage: dict[str, object] | None
+    passage_words: str
+    rules: list[FlagRuleOut] = []
+    spotted: list[SpottedOut] = []
+    points: Decimal | None = None
+    counted: bool
+    statement: str
+    confirmation: str
+
+
+class FlagScoreOut(BaseModel):
+    """The flag score: 50 moved by the playbook's flags, and what it rests on (T20)."""
+
+    start: Decimal
+    value: Decimal
+    playbook_version: int | None = None
+    read_at: datetime | None = None
+    passages: list[PlaybookFlagOut] = []
+    words: str
 
 
 class UnevaluatedOut(BaseModel):
@@ -105,6 +192,8 @@ class EnterableOut(BaseModel):
     # on the review screen, not entered here.
     has_value: bool = False
     value: str | None = None
+    # The person may give it as their own estimate (a line's expiring premium, T8).
+    may_be_estimated: bool = False
 
 
 class TriageNoteOut(BaseModel):
@@ -141,8 +230,10 @@ class HitRatiosOut(BaseModel):
     until: date
 
 
-class LikelihoodOut(BaseModel):
-    """The likelihood to bind (P23): a level from the hit-ratio factor, with the counts."""
+class WinnabilityOut(BaseModel):
+    """The winnability (T18): a level from the broker's record, or from the likelihood
+    model when one is approved, with the counts. Part of the score only when the hit
+    ratio is ticked (`in_score`)."""
 
     level: str | None
     level_words: str
@@ -154,8 +245,9 @@ class LikelihoodOut(BaseModel):
     hit_ratio: HitRatioOut
     # The broker's, the office's and the industry type's records.
     records: list[GroupRecordOut] = []
-    # The likelihood model the score used or tried, with each input and its value (D6).
+    # The likelihood model tried, with each input and its value (D6).
     model: dict[str, object] | None = None
+    in_score: bool = False
 
 
 class EarlierScoreOut(BaseModel):
@@ -163,6 +255,7 @@ class EarlierScoreOut(BaseModel):
     state: ScoreState
     value: Decimal | None
     tier: Tier
+    structure: int = 1
     computed_at: datetime
     trigger: EvaluationTrigger | None
     appetite_version: int | None
@@ -184,17 +277,23 @@ class AssignedByOut(BaseModel):
 
 
 class TriageOut(BaseModel):
-    """The Triage topic: the score, explained in two parts (contract section 6)."""
+    """The Triage topic: the three readings apart (depth contract section 20). A score
+    kept from the earlier structure is shown as kept (`earlier_structure` says so), with
+    its number, its tier in the earlier words and its reasons."""
 
     score: ScoreOut | None
     waiting: str | None  # why triage has not run yet
+    structure: int | None = None
+    earlier_structure: str | None = None
+    tier: TierOut | None = None
+    flags: FlagScoreOut | None = None
     lines: list[TriageLineOut] = []
     submission_rules: list[RuleAppliedOut] = []
     unevaluated: list[UnevaluatedOut] = []
     missing: list[MissingOut] = []
     enterable: list[EnterableOut] = []
     notes: list[TriageNoteOut] = []
-    likelihood: LikelihoodOut | None = None
+    winnability: WinnabilityOut | None = None
     facts_read: dict[str, int] = {}
     industry: IndustryOut | None = None
     industry_missing: str | None = None
@@ -203,16 +302,14 @@ class TriageOut(BaseModel):
     appetite_is_current: bool = True
     settings_is_current: bool = True
     how_worked_out: list[str] = []
-    profitability_synthetic: bool | None = None
     my_feedback: Verdict | None = None
     earlier: list[EarlierScoreOut] = []
     # Lines a person dropped (DP10): on the file, out of the tier, score and missing list.
     dropped: list[DroppedLineOut] = []
     # The assignment rule that assigned the current underwriter, when one did (DP7).
     assigned_by: AssignedByOut | None = None
-    # The playbook version the score read, and each passage it flagged (D4).
+    # The playbook version the score read.
     playbook_version: int | None = None
-    playbook_flags: list[dict[str, object]] = []
 
 
 class ReasonIn(BaseModel):
@@ -226,6 +323,8 @@ class NoteIn(BaseModel):
 class EnterValueIn(BaseModel):
     path: str = Field(min_length=1, max_length=200)
     value: str | int | float | bool | None
+    # The person's own estimate (depth contract T8): refused on a field that takes none.
+    estimated: bool = False
 
 
 class RescoreAllOut(BaseModel):
@@ -410,6 +509,8 @@ class ReplayRowOut(BaseModel):
     current_value: Decimal | None
     current_tier: str
     current_rank: int
+    # The other side is a score kept from the earlier structure: shown by its order only.
+    current_kept: bool = False
     outcome: str | None
     reasons: list[dict[str, object]] = []
 

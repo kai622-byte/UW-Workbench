@@ -1,16 +1,18 @@
 """Seed step: triage, run on the cleared book by triage's own code (contract section 3).
 
 1. The synthetic profitability table is loaded, labelled synthetic.
-2. The first score settings (contract P15) are drafted and submitted by the CUO and
-   approved by the head of the profit centre, through the one approval step.
+2. The first score settings of structure 2 (depth contract 20.2) are drafted and
+   submitted by the CUO and approved by the head of the profit centre, through the one
+   approval step.
 3. The underwriting manager writes two assignment rules (DP7): commercial auto to a team
    taken in turn, and one industry segment to one underwriter. The rest stays
    unassigned, for a manager to assign or an underwriter to claim.
 4. Every cleared submission is triaged, as the stage listener would have done it, and
    is assigned by the first rule that matches.
-5. An underwriter moves the best third of the scored book on to review, so the lanes
-   after triage have submissions in review, and declines a few with a reason. Some
-   submissions whose decline is suggested stay in "To work" for a person to decide.
+5. An underwriter moves the first third of the scored book, in the queue's order, on to
+   review, so the lanes after triage have submissions in review, and declines a few with a
+   reason. Some submissions whose decline is suggested stay in "To work" for a person to
+   decide.
 6. An underwriter drops one line of a submission with three or more lines (DP10).
 7. The CUO loads the synthetic placeholder likelihood model as a draft, replays it over
    the closed history to see how the ranking would differ, and discards the draft: one
@@ -31,7 +33,7 @@ from app.queue.shapes import underwriters
 from app.rules import versions
 from app.rules.industry import current_appetite_version
 from app.seed.context import SeedContext
-from app.triage import assignment, bind_model, profitability, replay
+from app.triage import assignment, bind_model, profitability, replay, tiers
 from app.triage import run as triage_run
 from app.triage import settings as score_settings
 from app.workflow import triage as actions
@@ -57,7 +59,7 @@ def run(context: SeedContext) -> None:
         db, org.id, PROFITABILITY_TABLE.read_bytes(), PROFITABILITY_TABLE.name, synthetic=True
     )
     version = score_settings.create_draft(db, owner, origin=VersionOrigin.SEED)
-    approval.submit(db, owner, version, "The first score settings (contract P15)")
+    approval.submit(db, owner, version, "The first score settings (depth contract 20.2)")
     approval.approve(db, approver, version)
     db.flush()
 
@@ -103,9 +105,11 @@ def run(context: SeedContext) -> None:
             .order_by(Submission.reference)
         ).all()
     ]
+    order = [t.value for t in tiers.ORDER]
+    # The queue's order (depth contract T21): the tier, then the score.
     scored = sorted(
         (pair for pair in triaged if pair[1].state == ScoreState.SCORED),
-        key=lambda pair: (-(pair[1].value or 0), pair[0].reference),
+        key=lambda pair: (order.index(pair[1].tier), -(pair[1].value or 0), pair[0].reference),
     )
     suggested = [pair for pair in triaged if pair[1].state == ScoreState.DECLINE_SUGGESTED]
 
@@ -119,7 +123,7 @@ def run(context: SeedContext) -> None:
         reason = (
             "Every requested line is Undesirable for this class"
             if score.state == ScoreState.DECLINE_SUGGESTED
-            else "Weak fit for our appetite and a low likelihood to bind"
+            else "Weak fit for our appetite and a low winnability"
         )
         actions.decline(db, submission, underwriter, reason)
     db.flush()

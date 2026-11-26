@@ -1,6 +1,6 @@
 /**
  * Over time (docs/screens.md section 12): the quote rate, the bind rate,
- * the share Attractive and the submissions by month or by quarter of the effective date,
+ * the share Preferred and the submissions by month or by quarter of the effective date,
  * with the indications counted on their own beside the quotes. Choosing an underwriter
  * shows that person's series (the roles that read the portfolio may). Every point opens
  * its submissions in the work queue; a period with nothing to divide by is a gap.
@@ -126,11 +126,11 @@ export function OverTimeView({ bar, url }: { bar: PortfolioQuery; url: UrlState 
                 format={pct}
               />
             </Section>
-            <Section title="Share Attractive">
-              <p className="text-xs text-faint">Attractive of triaged</p>
+            <Section title="Share Preferred">
+              <p className="text-xs text-faint">Preferred of triaged</p>
               <LineChart
-                label="Share Attractive by period"
-                points={ratePoints(bar, s.points, (p) => p.share_attractive, (p) => p.triaged, "triaged")}
+                label="Share Preferred by period"
+                points={ratePoints(bar, s.points, (p) => p.share_preferred, (p) => p.triaged, "triaged")}
                 max={1}
                 format={pct}
               />
@@ -158,7 +158,7 @@ export function OverTimeView({ bar, url }: { bar: PortfolioQuery; url: UrlState 
                     <TableHead>{by === "month" ? "Month" : "Quarter"}</TableHead>
                     <TableHead className="text-right">Submissions</TableHead>
                     <TableHead className="text-right">Triaged</TableHead>
-                    <TableHead className="text-right">Attractive</TableHead>
+                    <TableHead className="text-right">Preferred</TableHead>
                     <TableHead className="text-right">Indicated</TableHead>
                     <TableHead className="text-right">Quoted</TableHead>
                     <TableHead className="text-right">Bound</TableHead>
@@ -173,7 +173,7 @@ export function OverTimeView({ bar, url }: { bar: PortfolioQuery; url: UrlState 
                   {s.points.map((p) => (
                     <TableRow key={p.key}>
                       <TableCell className="whitespace-nowrap">{p.label}</TableCell>
-                      {[p.submissions, p.triaged, p.attractive, p.indications.indicated, p.quoted, p.bound].map((c) => (
+                      {[p.submissions, p.triaged, p.preferred, p.indications.indicated, p.quoted, p.bound].map((c) => (
                         <TableCell key={c.key} className="text-right">
                           <CountLink bar={bar} queue={c.queue} count={c.count} label={`${c.label.toLowerCase()}, ${p.label}`} />
                         </TableCell>

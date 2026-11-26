@@ -325,7 +325,7 @@ BARS: list[dict[str, str]] = [
     {"effective_from": (TODAY - timedelta(days=365)).isoformat()},
     # Bar filters that rows of the same kind would otherwise replace.
     {"line": "general_liability", "state": "TX"},
-    {"tier": "attractive", "stage": "triaged"},
+    {"tier": "considered", "stage": "triaged"},
     {"open": "true", "industry_type": "unknown"},
 ]
 

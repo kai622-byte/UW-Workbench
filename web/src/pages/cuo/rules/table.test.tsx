@@ -28,9 +28,9 @@ function rule(n: number): RuleRow {
     applies_to: "line",
     line: "property",
     conditions: [],
-    outcome: "flag",
+    outcome: "consider",
     message: "",
-    points: "2.00",
+    points: null,
     endorsement_code: null,
     passage_id: null,
     origin: "loaded",
@@ -112,7 +112,9 @@ it("exports every matching rule, past the API's largest page, with the same filt
 
   const lines = (await readText(downloaded!)).split("\r\n");
   // One header, then every match in the API's order: the last rule is there.
-  expect(lines[0]).toBe("Name,Set,Line,In plain words,Result,Points,Decision,Fired on");
+  // No rule carries points of its own (depth contract T2), so there is no Points column.
+  expect(lines[0]).toBe("Name,Set,Line,In plain words,Result,Decision,Fired on");
+  expect(lines[1]).toContain(",Considered,");
   expect(lines.filter((line) => line.startsWith("Name,"))).toHaveLength(1);
   expect(lines).toHaveLength(1 + 501);
   expect(lines.slice(1).map((line) => line.split(",")[0])).toEqual(matching.map((r) => r.name));

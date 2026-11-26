@@ -29,7 +29,7 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app import activity, decisions, llm
-from app.enums import ActorType, Evidence, OutsideSource, SpottedFlagStatus, Stage
+from app.enums import ActorType, Evidence, FlagColour, OutsideSource, SpottedFlagStatus, Stage
 from app.extraction.interface import ExtractedValue
 from app.guide import playbook, prompts
 from app.intake import checks
@@ -466,6 +466,8 @@ def store(
             quote=quote,
             evidence=evidence,
             statement=statement,
+            # The passage's colour, the configuration owner's; never the model's (T13).
+            colour=look_for.note.colour or FlagColour.RED,
             model=reply.model[:100],
             prompt_version=prompts.SPOT_VERSION,
             is_current=True,

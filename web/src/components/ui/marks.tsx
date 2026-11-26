@@ -4,7 +4,8 @@ import { cn } from "@/lib/utils";
 
 /*
  * The only place the exception signals are drawn (src/design-rules.test.ts checks it):
- * the chip colours, the row tints and the out-of-guideline ink. Each kind has its own
+ * the chip colours, the row tints and the out-of-guideline ink; and the only place the
+ * appetite tier's four fills are drawn (`TierMark`), which are not signals. Each kind has its own
  * stroked icon shape and always words beside it, so colour is
  * never the only signal:
  *
@@ -257,6 +258,62 @@ export function HotNumber({
     >
       <MarkIcon kind="waiting" inherit className="size-3" />
       {children}
+    </span>
+  );
+}
+
+/** The appetite guide's four tiers, which have fills of their own (not signals). */
+export type FilledTier = "preferred" | "considered" | "undesirable" | "na";
+
+const TIER_FILL: Record<FilledTier, string> = {
+  preferred: "bg-tier-preferred",
+  considered: "bg-tier-considered",
+  undesirable: "bg-tier-undesirable",
+  na: "bg-tier-na",
+};
+
+/** A tier in the appetite guide's own words; "none" is an unknown tier. */
+const TIER_MARK_WORDS: Record<FilledTier | "none", string> = {
+  preferred: "Preferred",
+  considered: "Considered",
+  undesirable: "Undesirable",
+  na: "N/A",
+  none: "Unknown",
+};
+
+const isFilled = (tier: string): tier is FilledTier => tier in TIER_FILL;
+
+/**
+ * An appetite tier: the tier's fill with its word in the first text ink, in both themes.
+ * `label` goes before the word (a line's code). An unknown tier is drawn plainly.
+ */
+export function TierMark({
+  tier,
+  label,
+  className,
+  ...props
+}: { tier: FilledTier | "none"; label?: ReactNode } & Omit<ComponentProps<"span">, "children">) {
+  const word = TIER_MARK_WORDS[tier];
+  if (!isFilled(tier)) {
+    return (
+      <span data-tier="none" className={cn("text-xs whitespace-nowrap text-muted-foreground", className)} {...props}>
+        {label && <>{label} </>}
+        {word}
+      </span>
+    );
+  }
+  return (
+    <span
+      data-tier={tier}
+      className={cn(
+        "inline-flex items-center gap-1 rounded-chip border border-transparent px-1.5 py-px text-xs font-semibold whitespace-nowrap text-tier-ink",
+        TIER_FILL[tier],
+        className,
+      )}
+      {...props}
+    >
+      {label && <span className="font-medium">{label}</span>}
+      {word}
     </span>
   );
 }

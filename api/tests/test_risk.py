@@ -404,7 +404,9 @@ def test_the_findings_topic_reads_what_triage_found(
         e["rule_id"] for e in score.factors["submission_rules"]
     }
     assert fired == stored
-    assert all(c["outcome"] == "comment" for c in data["comments"])
+    # Commentary, and the Considered and N/A a line's tier already shows, suggest nothing.
+    assert all(c["outcome"] in ("comment", "consider", "na") for c in data["comments"])
+    assert all(r["outcome"] not in ("comment", "consider", "na") for r in data["rules"])
 
 
 # -- waiting on the broker ---------------------------------------------------------------

@@ -129,7 +129,7 @@ class DraftingAnswerKey:
                             {"field": "custom.liquor_share", "is": "greater_than", "value": "50",
                              "values": []},
                         ],
-                        "outcome": "flag",
+                        "outcome": "consider",
                         "message": "Liquor is more than half of sales",
                         "replaces": "",
                     }

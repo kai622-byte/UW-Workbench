@@ -388,6 +388,7 @@ class ReplayRun(Base, IdMixin, TenantMixin):
     changes no score."""
 
     __tablename__ = "replay_run"
+    __table_args__ = (CheckConstraint("structure IN (1, 2)", name="structure"),)
 
     requested_by_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id"))
     # The versions replayed: {kind: version_id}.
@@ -396,6 +397,9 @@ class ReplayRun(Base, IdMixin, TenantMixin):
     ran_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     status: Mapped[ReplayStatus] = mapped_column(text_enum(ReplayStatus, "replay_status"))
     counts: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    # The structure its chosen side was worked out under (depth contract 20.2): a run whose
+    # results are all unknown could not otherwise be told from one of the earlier structure.
+    structure: Mapped[int] = mapped_column(SmallInteger, default=1, server_default="1")
 
 
 class ReplayResult(Base, IdMixin, TenantMixin):

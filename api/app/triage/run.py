@@ -1,6 +1,7 @@
 """The triage run (contract section 3): on entering cleared, the current appetite rules
-run through the rule evaluator, the score is worked out and kept, the values it
-rested on are recorded (`decision_basis`), and the submission moves to triaged.
+run through the rule evaluator, the three readings are worked out and kept, the values
+they rested on are recorded (`decision_basis`), and the submission moves to triaged.
+Triage waits, saying so, while the approved score settings are of the earlier structure.
 
 - When a fact a rule read changes, triage runs again under the versions the submission
   was triaged under (plan section 10), and a new score is kept. A confirmation that
@@ -30,11 +31,12 @@ from app.enums import (
     EvaluationTrigger,
     ScoreState,
     Stage,
+    Tier,
 )
 from app.models import BindModel, ConfigVersion, RuleResult, Score, Submission, User
 from app.rules.evaluate import current_evaluation, evaluate
 from app.rules.loader import current_version
-from app.triage import assignment
+from app.triage import assignment, tiers
 from app.triage import bind_model as models
 from app.triage import score as scoring
 from app.triage import settings as score_settings
@@ -79,6 +81,11 @@ def current_versions(db: Session, organisation_id: uuid.UUID) -> tuple[ConfigVer
         missing.append("approved appetite rules")
     if settings is None:
         missing.append("approved score settings")
+    elif not settings.scorable:
+        missing.append(
+            f"approved score settings of the new structure (version {settings.number}, the one "
+            "approved, is of the earlier structure)"
+        )
     if missing:
         raise NotReady("Triage waits for " + " and ".join(missing))
     assert appetite is not None and settings is not None
@@ -86,7 +93,7 @@ def current_versions(db: Session, organisation_id: uuid.UUID) -> tuple[ConfigVer
 
 
 def describe(score: Score) -> str:
-    """A score in a few words, for the log: "Scored 63, Attractive"."""
+    """A score in a few words, for the log: "Scored 63, Preferred"."""
     if score.state == ScoreState.SCORED:
         head = f"Scored {scoring.whole(score.value)}"
     elif score.state == ScoreState.DECLINE_SUGGESTED:
@@ -94,8 +101,7 @@ def describe(score: Score) -> str:
     else:
         missing = [m["label"] for m in (score.factors or {}).get("missing", [])][:3]
         head = "Needs information" + (f": {', '.join(missing)}" if missing else "")
-    tier = str(score.tier)
-    return head if tier == "none" else f"{head}, {tier.capitalize()}"
+    return head if score.tier == Tier.NONE else f"{head}, {tiers.word(score.tier)}"
 
 
 def score_submission(
@@ -273,7 +279,8 @@ def rerun_kept(
     org = submission.organisation_id
     appetite = _version(db, org, evaluation.version_id)
     settings = score_settings.settings_of(db, _version(db, org, current.settings_version_id))
-    if settings is None:
+    # A score kept from the earlier structure is never worked out again (20.2).
+    if settings is None or not settings.scorable:
         return None
     # The playbook the score read. A score worked out before any playbook was approved
     # had none to keep: the approved one is read, so a flag spotted since counts (D4).
@@ -283,7 +290,9 @@ def rerun_kept(
         else current_version(db, org, ConfigKind.PLAYBOOK)
     )
     # The likelihood model the score used, or tried and could not evaluate.
-    tried = (((current.factors or {}).get("likelihood") or {}).get("model") or {}).get("version_id")
+    tried = (((current.factors or {}).get("winnability") or {}).get("model") or {}).get(
+        "version_id"
+    )
     kept_model = None
     if tried:
         model_version = _version(db, org, uuid.UUID(tried))
@@ -327,6 +336,8 @@ def _relevant(field: str, subject_type: str = "") -> bool:
     return (
         field in ("lines", "sic_code", "effective_date")
         or (field.startswith("requested_coverage.") and field.endswith(".governing_state"))
+        # A line's expiring premium weighs its tier (depth contract T6, T10).
+        or (field.startswith("requested_coverage.") and field.endswith(".expiring_premium"))
         or subject_type in _RULE_RECORDS
     )
 
