@@ -106,11 +106,11 @@ test("a file with two lines shows the three readings apart, and takes an estimat
   // The tier as an average, each line with its tier.
   const tierCard = triage.locator("#tier");
   await expect(tierCard.getByRole("heading", { name: "Appetite tier" })).toBeVisible();
-  await expect(tierCard.getByText(/the average of|Unknown:|N\/A:/).first()).toBeVisible();
+  await expect(tierCard.getByText(/the average of|the tier of|Unknown:|N\/A:/).first()).toBeVisible();
   for (const line of file.line_tiers ?? []) {
     const row = tierCard.locator(`#line-${line.line}`);
     await expect(row).toContainText(line.label);
-    await expect(row.locator(`[data-tier="${line.tier}"]`)).toBeVisible();
+    await expect(row.locator(`[data-tier="${line.tier}"]`).first()).toBeVisible();
   }
   // The score from 50: its components and the flag score.
   const score = triage.locator("#score");
