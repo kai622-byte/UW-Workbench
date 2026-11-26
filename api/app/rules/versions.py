@@ -273,7 +273,16 @@ def _decide(target: Rule | GuideNote, user: User, decision: Decision) -> None:
 
 
 def decide_rule(db: Session, user: User, rule: Rule, decision: Decision) -> Rule:
-    ensure_draft(db.get_one(ConfigVersion, rule.version_id))
+    """Decide a rule of a draft. Confirming one that would give its passage a second
+    colour of flag is refused (depth contract T13)."""
+    version = db.get_one(ConfigVersion, rule.version_id)
+    ensure_draft(version)
+    if decision == Decision.CONFIRMED:
+        clash = colour_clash(
+            db, version, rule.passage_id, rule_colour(rule.outcome), rule_id=rule.id
+        )
+        if clash:
+            raise RuleRefused([clash])
     _decide(rule, user, decision)
     _log(db, user, "rule.decided", "rule", rule.id, f"{_said(decision)} the rule {rule.name!r}")
     return rule
@@ -315,6 +324,12 @@ def decide_note(
         )
     if recoloured and decision == note.decision:
         return note
+    if decision == Decision.CONFIRMED and note.kind == GuideNoteKind.LOOK_FOR:
+        clash = colour_clash(
+            db, version, note.passage_id, note.colour or FlagColour.RED, note_id=note.id
+        )
+        if clash:
+            raise NotALookFor(f"This look for cannot be confirmed: {clash}")
     _decide(note, user, decision)
     _log(db, user, "note.decided", "guide_note", note.id, f"{_said(decision)} a note")
     return note
@@ -364,6 +379,23 @@ def discard(db: Session, user: User, version: ConfigVersion) -> None:
     )
 
 
+def _passages_of_two_colours(rules: Any, notes: Any) -> int:
+    """How many passages the active rules and "look for" passages give two colours."""
+    colours: dict[uuid.UUID, set[FlagColour]] = {}
+    for rule in rules:
+        found = rule_colour(rule.outcome)
+        if rule.decision != Decision.REJECTED and rule.passage_id and found is not None:
+            colours.setdefault(rule.passage_id, set()).add(found)
+    for note in notes:
+        if (
+            note.kind == GuideNoteKind.LOOK_FOR
+            and note.decision != Decision.REJECTED
+            and note.passage_id
+        ):
+            colours.setdefault(note.passage_id, set()).add(note.colour or FlagColour.RED)
+    return sum(1 for held in colours.values() if len(held) > 1)
+
+
 def blockers(db: Session, version: ConfigVersion) -> list[str]:
     """Why a draft of rules cannot be submitted yet, in words; empty when it can."""
     reasons: list[str] = []
@@ -395,6 +427,12 @@ def blockers(db: Session, version: ConfigVersion) -> list[str]:
     )
     if uncovered:
         reasons.append(f"{uncovered} passages are not covered and not marked as needing no rule")
+    if version.kind == ConfigKind.PLAYBOOK:
+        two = _passages_of_two_colours(rules, notes)
+        if two:
+            reasons.append(
+                f"{two} passage{'' if two == 1 else 's'} would raise both a red and a green flag"
+            )
     vocab = vocabulary(db, version.organisation_id, version)
     inactive = sorted(
         {

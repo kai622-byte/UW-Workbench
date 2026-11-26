@@ -12,7 +12,7 @@ import random
 import uuid
 from collections.abc import Callable, Iterator
 from decimal import Decimal
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from app import approval
@@ -43,6 +43,7 @@ from app.models import (
     Fact,
     GuideNote,
     GuidePassage,
+    InboundEmail,
     Insured,
     ReplayResult,
     Score,
@@ -278,7 +279,12 @@ def test_triage_waits_saying_so_while_the_approved_settings_are_of_the_earlier_s
     assert started is not None and started.structure == 2
     assert (started.points_flag, started.hit_ratio_min_quotes) == (Decimal(12), 8)
     assert started.tier_values == VALUES
-    assert approval.READY[ConfigKind.SCORE_SETTINGS](db, draft) == []
+    # Settings are approved, though of the earlier structure: it is replayed before it is
+    # submitted (20.4, T15).
+    assert approval.READY[ConfigKind.SCORE_SETTINGS](db, draft) == [
+        "replay it first: no finished replay holds the numbers it holds now, so its effect on "
+        "the order has not been seen"
+    ]
 
 
 def test_a_score_kept_from_the_earlier_structure_is_shown_as_kept_and_never_worked_out_again(
@@ -1085,20 +1091,105 @@ def test_the_premium_is_given_from_extracted(
     assert other.status_code == 409
 
 
-def test_the_emails_premiums_become_facts_of_the_requested_lines() -> None:
+def test_the_emails_premiums_become_facts_and_unclear_ones_go_to_a_person() -> None:
     from app.intake import pipeline
 
     entry = {
         "expiring_premiums": [
-            {"line": "general_liability", "amount": "58,000"},
-            {"line": "property", "amount": "1000"},
-            {"line": "general_liability", "amount": "60000"},
+            {"line": "general_liability", "amount": "$58,000"},
+            {"line": "property", "amount": "$1,000"},
+            {"line": "general_liability", "amount": "58000"},
             {"line": "commercial_auto", "amount": "about forty thousand"},
+            {"line": "excess", "amount": "$1,234.50"},
+            {"line": "excess", "amount": "$2,000"},
+            {"line": "workers_compensation", "amount": "($500)"},
         ]
     }
-    found = pipeline._premiums(entry, ["general_liability", "commercial_auto"])
-    # The first of a repeated line; an unrequested line and an unreadable amount left out.
-    assert found == {"general_liability": Decimal("58000.00")}
+    lines = ["general_liability", "commercial_auto", "excess", "workers_compensation"]
+    found, unclear = pipeline._premiums(entry, lines)
+    # The same figure twice is one; an unrequested line is left out.
+    assert found == {
+        "general_liability": Decimal("58000.00"),
+        "workers_compensation": Decimal("-500.00"),
+    }
+    assert [(n["code"], n["message"]) for n in unclear] == [
+        (
+            "premium_unclear",
+            "The email's expiring premium for commercial auto cannot be read as an amount: a "
+            "person gives the figure",
+        ),
+        (
+            "premium_unclear",
+            "The email gives two different expiring premiums for excess: a person gives the figure",
+        ),
+    ]
+
+
+def test_a_premium_in_a_later_email_lands_and_leaves_a_persons_figure_alone(
+    db: Session, person: Person
+) -> None:
+    from types import SimpleNamespace
+
+    from app.intake import pipeline
+
+    submission = _two_lines(db, person)
+    first, second = submission.lines[:2]
+    user = person(RoleKey.UNDERWRITER)
+    db.add(
+        Fact(
+            organisation_id=submission.organisation_id,
+            submission_id=submission.id,
+            subject_type="submission",
+            subject_id=submission.id,
+            field=f"requested_coverage.{second}.expiring_premium",
+            value="9000",
+            source_type=FactSource.USER,
+            source_user_id=user.id,
+            confidence=Decimal(1),
+            status="confirmed",
+            reviewed_by_user_id=user.id,
+            reviewed_at=submission.received_at,
+        )
+    )
+    db.flush()
+    email = SimpleNamespace(
+        reading={
+            "by": "model",
+            "model": "stand-in",
+            "prompt_version": "email-read-5",
+            "confidence": 0.9,
+        }
+    )
+    entry = {
+        "expiring_premiums": [
+            {"line": first, "amount": "$12,500"},
+            {"line": second, "amount": "$11,000"},
+        ]
+    }
+    for _ in range(2):  # safe to run again
+        pipeline._later_premiums(db, cast(InboundEmail, email), submission, entry)
+        db.flush()
+
+    def held(line: str) -> list[Any]:
+        return [
+            f.value
+            for f in db.scalars(
+                select(Fact).where(
+                    Fact.submission_id == submission.id,
+                    Fact.field == f"requested_coverage.{line}.expiring_premium",
+                )
+            )
+        ]
+
+    assert held(first) == ["12500"] and held(second) == ["9000"]
+    assert submission.requested_coverage[first]["expiring_premium"] == "12500"
+    pipeline._later_premiums(
+        db,
+        cast(InboundEmail, email),
+        submission,
+        {"expiring_premiums": [{"line": first, "amount": "lots"}]},
+    )
+    assert [a["code"] for a in submission.attention].count("premium_unclear") == 1
 
 
 def test_an_emails_premium_lands_through_process_email(
@@ -1429,3 +1520,162 @@ def test_the_estimated_mark_changed_alone_runs_triage_again(
     run.on_facts(db, submission, [change])
     after = current_score(db, submission)
     assert after is not None and before is not None and after.id != before.id
+
+
+@pytest.mark.parametrize(
+    "spelling",
+    [
+        " coverage.{line}.expiring_premium",
+        "coverage.{line}.expiring_premium ",
+        "\tcoverage.{line}.expiring_premium\n",
+    ],
+)
+def test_no_spelling_of_the_premiums_path_escapes_who_may_give_it(
+    client: TestClient, sign_in: SignIn, db: Session, person: Person, spelling: str
+) -> None:
+    submission = _two_lines(db, person)
+    db.commit()
+    mine = person(RoleKey.UNDERWRITER)
+    other = next(
+        u
+        for u in db.scalars(select(User).order_by(User.name))
+        if RoleKey.UNDERWRITER in u.role_keys and u.id != mine.id
+    )
+    line = submission.lines[0]
+    answer = client.post(
+        f"/api/submissions/{submission.id}/values",
+        headers={**sign_in(_first(other)), "X-Submission-Version": str(submission.version)},
+        json={"path": spelling.format(line=line), "value": "5000"},
+    )
+    assert answer.status_code == 409, answer.text
+    db.expire_all()
+    assert (
+        db.scalars(
+            select(Fact).where(
+                Fact.submission_id == submission.id,
+                Fact.field == f"requested_coverage.{line}.expiring_premium",
+            )
+        ).first()
+        is None
+    )
+
+
+def test_a_settings_version_is_submitted_only_after_a_replay_of_the_numbers_it_holds(
+    db: Session, person: Person
+) -> None:
+    owner = person(RoleKey.CONFIGURATION_OWNER)
+    org = owner.organisation_id
+    draft = score_settings.create_draft(db, owner)
+    chosen = {ConfigKind.SCORE_SETTINGS.value: str(draft.id)}
+    # Never replayed: refused, saying why.
+    with pytest.raises(approval.ApprovalRefused, match="replay it"):
+        approval.submit(db, owner, draft)
+    # Replayed, then changed: refused again.
+    replay.execute(db, replay.start(db, owner, org, chosen, ReplayScope.CLOSED_HISTORY))
+    held = score_settings.settings_of(db, draft)
+    assert held is not None
+    score_settings.edit_draft(db, owner, draft, {**held.values(), "points_flag": Decimal(20)})
+    with pytest.raises(approval.ApprovalRefused, match="replay it"):
+        approval.submit(db, owner, draft)
+    # Replayed as it stands now: submitted.
+    replay.execute(db, replay.start(db, owner, org, chosen, ReplayScope.OPEN_BOOK))
+    approval.submit(db, owner, draft)
+    assert draft.status == VersionStatus.SUBMITTED
+
+
+def test_the_first_settings_of_an_organisation_need_no_replay(db: Session, person: Person) -> None:
+    owner = person(RoleKey.CONFIGURATION_OWNER)
+    seeded = current_version(db, owner.organisation_id, ConfigKind.SCORE_SETTINGS)
+    assert seeded is not None
+    seeded.status = VersionStatus.SUPERSEDED
+    db.flush()
+    draft = score_settings.create_draft(db, owner)
+    approval.submit(db, owner, draft)
+    assert draft.status == VersionStatus.SUBMITTED
+
+
+@pytest.mark.parametrize("given", ["10.9", "10.004", "-1", "3000000000"])
+def test_the_minimum_number_of_quotes_is_a_whole_number_the_column_holds(given: str) -> None:
+    with pytest.raises(score_settings.SettingsRefused):
+        score_settings.check(_values(hit_ratio_min_quotes=given))
+    assert score_settings.check(_values(hit_ratio_min_quotes="12"))["hit_ratio_min_quotes"] == 12
+
+
+def test_a_premium_is_offered_on_a_file_with_no_score_and_names_its_line(
+    client: TestClient, sign_in: SignIn, db: Session
+) -> None:
+    submission = db.scalars(
+        select(Submission).where(Submission.stage == Stage.EXTRACTED).order_by(Submission.reference)
+    ).first()
+    assert submission is not None and current_score(db, submission) is None
+    body = client.get(
+        f"/api/submissions/{submission.id}/triage", headers=sign_in("constance")
+    ).json()
+    offered = [e for e in body["enterable"] if e["path"].endswith(".expiring_premium")]
+    coverage = submission.requested_coverage or {}
+    assert {e["path"] for e in offered} == {
+        f"coverage.{x}.expiring_premium"
+        for x in submission.lines
+        if not (coverage.get(x) or {}).get("expiring_premium")
+    }
+    assert offered and all(e["may_be_estimated"] for e in offered)
+    # An underwriter it is not assigned to is not offered it.
+    theirs = client.get(
+        f"/api/submissions/{submission.id}/triage", headers=sign_in("tobias")
+    ).json()
+    if submission.assigned_underwriter_id is None:
+        assert not [e for e in theirs["enterable"] if e["path"].endswith(".expiring_premium")]
+    # The review screen names each premium's line.
+    held = client.get(
+        f"/api/submissions/{submission.id}/facts", headers=sign_in("constance")
+    ).json()
+    premiums = [f for f in held["facts"] if f["field"].endswith(".expiring_premium")]
+    assert all(
+        f["label"].endswith(": expiring premium") and f["label"] != "Expiring premium"
+        for f in premiums
+    )
+
+
+def test_confirming_a_second_colour_is_refused_and_so_is_submitting_one(
+    db: Session, person: Person
+) -> None:
+    from app.enums import RuleOutcome, RuleSubject
+    from app.models import Rule
+    from app.rules import versions
+    from app.rules.check import RuleRefused
+
+    version = _playbook_draft(db, person)
+    owner = person(RoleKey.CONFIGURATION_OWNER)
+    note = db.scalars(
+        select(GuideNote).where(
+            GuideNote.version_id == version.id,
+            GuideNote.kind == GuideNoteKind.LOOK_FOR,
+            GuideNote.passage_id.is_not(None),
+        )
+    ).first()
+    assert note is not None
+    # A model drafted a green rule on a red "look for"'s passage, past the form's check.
+    green = Rule(
+        organisation_id=version.organisation_id,
+        version_id=version.id,
+        passage_id=note.passage_id,
+        ordinal=999,
+        name="A good sign",
+        rule_set="Playbook",
+        applies_to=RuleSubject.LINE,
+        line="general_liability",
+        conditions=[{"field": "claims_5y_count", "is": "less_than", "value": 1}],
+        outcome=RuleOutcome.PREFER,
+        message="No claims",
+        origin=RuleOrigin.DRAFTED,
+        decision=Decision.UNDECIDED,
+    )
+    db.add(green)
+    db.flush()
+    with pytest.raises(RuleRefused, match="a passage has one colour"):
+        versions.decide_rule(db, owner, green, Decision.CONFIRMED)
+    with pytest.raises(versions.NotALookFor, match="cannot be confirmed"):
+        versions.decide_note(db, owner, note, Decision.CONFIRMED)
+    assert any("both a red and a green flag" in b for b in versions.blockers(db, version))
+    versions.decide_rule(db, owner, green, Decision.REJECTED)
+    assert not any("both a red and a green flag" in b for b in versions.blockers(db, version))

@@ -33,6 +33,7 @@ from app.models import (
     ReplayRun,
     RuleEvaluation,
     Score,
+    ScoreSettings,
     Submission,
     User,
 )
@@ -90,6 +91,7 @@ from app.triage.schemas import (
     TriageOut,
     WinnabilityOut,
 )
+from app.triage.tiers import line_order as tiers_line_order
 
 # -- a submission's triage ---------------------------------------------------------------
 
@@ -161,28 +163,28 @@ def _flags(factors: dict[str, Any]) -> FlagScoreOut | None:
     )
 
 
-def _premiums(submission: Submission, user: User, factors: dict[str, Any]) -> list[EnterableOut]:
+def _premiums(submission: Submission, user: User) -> list[EnterableOut]:
     """Each requested line's expiring premium not given yet, when this person may give it
-    (depth contract T10), as a value or their own estimate."""
+    (depth contract T10): from extracted to in review, with or without a score yet."""
     from app.workflow import ownership
 
     if ownership.may_give_expiring_premium(submission, user) is not None:
         return []
+    coverage = submission.requested_coverage or {}
     found = []
-    for line in factors.get("lines", []):
-        if line.get("premium") is not None or "premium" not in line:
+    for line in sorted(set(submission.lines) - submission.dropped, key=tiers_line_order):
+        if (coverage.get(line) or {}).get("expiring_premium") not in (None, ""):
             continue
         group = next(
-            (g for g in schema_fields.COVERAGE_GROUPS if g.prefix == f"coverage.{line['line']}"),
-            None,
+            (g for g in schema_fields.COVERAGE_GROUPS if g.prefix == f"coverage.{line}"), None
         )
         spec = group.field("expiring_premium") if group else None
         if spec is None:
             continue
         found.append(
             EnterableOut(
-                path=f"coverage.{line['line']}.expiring_premium",
-                label=f"{line['label']}: {spec.label.lower()}",
+                path=f"coverage.{line}.expiring_premium",
+                label=f"{LINE_LABELS.get(line, line)}: {spec.label.lower()}",
                 kind=spec.type,
                 hint=spec.hint,
                 may_be_estimated=spec.may_be_estimated,
@@ -327,7 +329,7 @@ def triage_out(db: Session, user: User, submission: Submission) -> TriageOut:
         None,
     )
     if score is None:
-        return TriageOut(score=None, waiting=waiting)
+        return TriageOut(score=None, waiting=waiting, enterable=_premiums(submission, user))
     factors = score.factors or {}
     org = submission.organisation_id
     evaluation = owned(db, RuleEvaluation, score.evaluation_id, org)
@@ -385,7 +387,7 @@ def triage_out(db: Session, user: User, submission: Submission) -> TriageOut:
         missing=factors.get("missing", []),
         enterable=[
             *_enterable(db, submission, factors),
-            *(_premiums(submission, user, factors) if structure == 2 else []),
+            *(_premiums(submission, user) if structure == 2 else []),
         ],
         notes=factors.get("notes", []),
         winnability=_winnability(factors.get("winnability")) if structure == 2 else None,
@@ -491,11 +493,21 @@ def _settings_version(db: Session, version: ConfigVersion) -> SettingsVersionOut
         if version.status == VersionStatus.DRAFT
         else []
     )
+    starts_from = None
+    if version.status == VersionStatus.DRAFT and not settings.scorable:
+        start = score_settings.Settings.of(
+            version,
+            ScoreSettings(
+                **score_settings.stored(score_settings.check(score_settings.start_values(settings)))
+            ),
+        )
+        starts_from = settings_out(start)
     return SettingsVersionOut(
         version=version_out(db, version),
         settings=settings_out(settings),
         words=score_settings.words(settings),
         blockers=blockers,
+        starts_from=starts_from,
     )
 
 

@@ -677,3 +677,31 @@ def test_a_label_of_the_files_history_is_kept(db: Session) -> None:
 
     for label in ("Prior carrier declined to renew", "Binder, premium", "Reference F7"):
         assert not findings.DECIDING.search(label), label
+
+
+def test_no_tool_returns_a_lines_expiring_premium(db: Session) -> None:
+    """Depth contract T7: a line's expiring premium weighs its tier and nothing else; no
+    tool of an underwriter agent returns it."""
+    from app.agent.tools.reading import TOPICS
+    from app.models import Fact
+
+    fact = db.scalars(
+        select(Fact).where(Fact.field.like("requested_coverage.%.expiring_premium"))
+    ).first()
+    assert fact is not None, "the seeded book holds expiring premiums"
+    submission = db.get_one(Submission, fact.submission_id)
+    underwriter = next(u for u in db.scalars(select(User)) if RoleKey.UNDERWRITER in u.role_keys)
+    ctx = context(db, run_row(db, submission, underwriter))
+    said = "\n".join(
+        [
+            *(
+                p
+                for topic in (*TOPICS, "other")
+                for p in every_page(ctx, "get_facts", {"topic": topic})
+            ),
+            *every_page(ctx, "get_earlier_submissions"),
+            *every_page(ctx, "get_standing"),
+        ]
+    )
+    at = said.find("expiring_premium")
+    assert at < 0, said[max(0, at - 300) : at + 60]

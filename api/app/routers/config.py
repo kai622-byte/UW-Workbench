@@ -274,6 +274,8 @@ def decide_rule(
         versions.decide_rule(db, user, rule, Decision(body.decision))
     except versions.NotADraft as exc:
         raise _conflict(exc) from None
+    except RuleRefused as exc:
+        raise _refused(exc) from None
     version = db.get_one(ConfigVersion, rule.version_id)
     db.commit()  # before answering, so the next read sees it
     return shapes.rule_row(db, vocabulary(db, user.organisation_id, version), rule)

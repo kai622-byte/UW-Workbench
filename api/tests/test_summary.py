@@ -734,7 +734,7 @@ def test_the_recorded_example_says_less(db: Session, insured: str) -> None:
         db.flush()
     written = summary.write(db, submission, client=_recorded())
     sections = written.sections
-    assert written.prompt_version == "summary-4"
+    assert written.prompt_version == PROMPT_VERSION
     sources = summary.gather(db, submission)
     every = _every(sections)
     # Every kept sentence still passes its checks and leads to its sources.

@@ -371,11 +371,11 @@ def work_out_from(
             {s["line"] for s in subjects if s.get("line") in by_line},
             key=tiers.line_order,
         )
-        # Only a rule on the submission itself counts on every requested line; one that
-        # fired only on records of a line not requested gives no line a tier (T4).
+        # Only a rule on the submission itself counts on every requested line (T4). One
+        # that fired on records with no line (a named insured), or only on records of a
+        # line not requested, is listed with the submission's rules, as the evaluator kept
+        # it, and gives no line a tier.
         on_whole = RuleSubject(rule.applies_to) == RuleSubject.SUBMISSION
-        if not on_whole and not subject_lines:
-            continue
         if outcome == RuleOutcome.DECLINE:
             if on_whole:
                 whole_decline = True
@@ -398,7 +398,7 @@ def work_out_from(
             ],
         }
         appetite_rules.append(entry)
-        if on_whole:
+        if on_whole or not subject_lines:
             on_submission.append(entry)
         for line in subject_lines:
             by_line[line].append(entry)
@@ -417,7 +417,12 @@ def work_out_from(
             ("submission", submission.id, f"requested_coverage.{line.value}.governing_state")
         )
         state = None if state_read.missing else str(state_read.value).strip().upper()
-        line_tier = tiers.worst(e["tier"] for e in [*by_line[line.value], *on_submission])
+        line_tier = tiers.worst(
+            [
+                *(e["tier"] for e in by_line[line.value]),
+                *(e["tier"] for e in on_submission if e["on_submission"]),
+            ]
+        )
         premium = premiums.get(line.value)
         reads.append(
             ("submission", submission.id, f"requested_coverage.{line.value}.expiring_premium")
@@ -1197,7 +1202,7 @@ def _reasons(
     winnability is third when there are more."""
     declines: list[dict[str, Any]] = []
     for entry in on_submission:
-        if entry["outcome"] == RuleOutcome.DECLINE.value:
+        if entry["outcome"] == RuleOutcome.DECLINE.value and entry["on_submission"]:
             declines.append(
                 {
                     "text": f"Decline suggested: {entry['message']} ({entry['name']})",

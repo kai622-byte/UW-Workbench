@@ -35,6 +35,7 @@ from app.risk import developed
 from app.risk.shapes import losses_out, waiting_out, workplace_safety_out
 from app.triage import tiers
 from app.triage.shapes import triage_out
+from app.workflow import ownership
 
 READ = Permission.SUBMISSION_READ
 
@@ -275,6 +276,9 @@ def get_facts(ctx: ToolContext, args: dict[str, Any]) -> str:
     for fact in fact_list(ctx.db, submission).facts:
         if _topic_of(fact.subject_type) != topic:
             continue
+        # No tool of an underwriter agent returns a line's expiring premium (T7).
+        if ownership.gives_expiring_premium(fact.field):
+            continue
         field = f"{fact.subject_type}.{fact.field}"
         ref = ctx.ledger.issue(
             "fact",
@@ -427,6 +431,8 @@ def get_earlier_submissions(ctx: ToolContext, args: dict[str, Any]) -> str:
     if renewal.comparison is not None:
         earlier_reference = renewal.renewal_of.reference if renewal.renewal_of else "unknown"
         for value in renewal.comparison.values:
+            if ownership.gives_expiring_premium(value.field):
+                continue
             ref = ctx.ledger.issue(
                 "earlier",
                 f"{renewal.comparison.earlier_submission_id}:{value.field}",

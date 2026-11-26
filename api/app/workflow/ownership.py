@@ -105,13 +105,20 @@ PREMIUM_NOT_NOW = "A line's expiring premium is given from extracted to in revie
 
 
 def gives_expiring_premium(path: str) -> bool:
-    """Whether a path (`coverage.<line>.expiring_premium`) or a fact's field
-    (`requested_coverage.<line>.expiring_premium`) is a line's expiring premium."""
-    parts = path.split(".")
+    """Whether a path (`coverage.<line>.expiring_premium`, however it is spaced) or a
+    fact's field (`requested_coverage.<line>.expiring_premium`, with or without its record
+    before it) is a line's expiring premium: read as the field schema reads it, so no
+    spelling escapes the refusal."""
+    from app.extraction import fields
+
+    text = path.strip().removeprefix("submission.")
+    if text.startswith("requested_coverage."):
+        text = "coverage." + text.removeprefix("requested_coverage.")
+    parsed = fields.parse_path(text)
     return (
-        len(parts) == 3
-        and parts[0] in ("coverage", "requested_coverage")
-        and parts[2] == "expiring_premium"
+        parsed is not None
+        and parsed.group in fields.COVERAGE_GROUPS
+        and parsed.spec.name == "expiring_premium"
     )
 
 

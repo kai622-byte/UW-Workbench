@@ -76,6 +76,10 @@ class Refused(ValueError):
     """Why a triage decision cannot be made, in words for the person who tried."""
 
 
+class NotYours(Refused):
+    """The file is not this person's to give the value on (409, as the action is)."""
+
+
 def _score(submission: Submission) -> Score | None:
     from sqlalchemy.orm import object_session
 
@@ -167,6 +171,8 @@ def enter_value(
             raise Refused(refused)
     try:
         facts.enter_value(db, submission, path, value, user, estimated)
+    except facts.PremiumRefused as exc:
+        raise NotYours(str(exc)) from None
     except facts.ValueRefused as exc:
         raise Refused(str(exc)) from None
     db.flush()

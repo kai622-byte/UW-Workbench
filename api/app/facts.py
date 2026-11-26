@@ -28,6 +28,10 @@ class ValueRefused(ValueError):
     """Why a value cannot be entered, in words for the person who tried."""
 
 
+class PremiumRefused(ValueRefused):
+    """This person may not give a line's expiring premium on this file now (T10)."""
+
+
 # Records a person may add by hand: the schema group and the model behind it.
 RECORDS: dict[str, tuple[fields.Group, type[Any], str]] = {
     "claims": (fields.CLAIMS, Loss, "loss"),
@@ -161,6 +165,11 @@ def enter_value(
         raise ValueRefused(f"Not a valid {parsed.spec.label.lower()}: {exc}") from exc
     from app.workflow import ownership
 
+    if ownership.gives_expiring_premium(parsed.text):
+        # Who may give it is checked on the field as written, whatever the path's spelling.
+        refused = ownership.may_give_expiring_premium(submission, user)
+        if refused:
+            raise PremiumRefused(refused)
     group, name = parsed.group, parsed.spec.name
     record: Any
     if group is fields.INSURED:

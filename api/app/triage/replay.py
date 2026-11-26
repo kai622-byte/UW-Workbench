@@ -69,6 +69,7 @@ from app.workflow.core import ENDED_STAGES
 log = logging.getLogger(__name__)
 
 RAN = "replay.ran"
+SETTINGS_DIGEST = "settings_digest"
 KINDS = (
     ConfigKind.APPETITE_RULES,
     ConfigKind.PLAYBOOK,
@@ -336,7 +337,11 @@ def start(
     for kind in chosen:
         if kind not in {k.value for k in KINDS}:
             raise Refused(f"A {kind} version cannot be replayed")
-    chosen_versions(db, organisation_id, chosen)  # refuse now, not in the background
+    versions = chosen_versions(db, organisation_id, chosen)  # refuse now, not in the background
+    kept: dict[str, Any] = {"quoted_only": True} if quoted_only else {}
+    if ConfigKind.SCORE_SETTINGS.value in {str(k) for k in chosen}:
+        # The numbers replayed, so submitting knows they are the numbers held (T15).
+        kept[SETTINGS_DIGEST] = score_settings.digest(versions.settings)
     run = ReplayRun(
         id=uuid.uuid4(),
         organisation_id=organisation_id,
@@ -344,7 +349,7 @@ def start(
         versions={str(k): str(v) for k, v in chosen.items()},
         scope=scope,
         status=ReplayStatus.RUNNING,
-        counts={"quoted_only": True} if quoted_only else {},
+        counts=kept,
         structure=scoring.STRUCTURE,
         ran_at=datetime.now(UTC),
     )
@@ -456,9 +461,11 @@ def _keep(db: Session, run: ReplayRun, rows: list[dict[str, Any]], beside: str) 
                 },
             )
         )
+    digest = (run.counts or {}).get(SETTINGS_DIGEST)
     run.counts = {
         **_counts(rows, rank_now, rank_then, ReplayScope(run.scope), beside),
         **({"quoted_only": True} if quoted_only else {}),
+        **({SETTINGS_DIGEST: digest} if digest else {}),
     }
     run.status = ReplayStatus.DONE
     run.ran_at = datetime.now(UTC)
@@ -603,3 +610,20 @@ def replayable(db: Session, organisation_id: uuid.UUID) -> list[ConfigVersion]:
             .order_by(ConfigVersion.kind, ConfigVersion.number.desc())
         )
     )
+
+
+def replayed_as_held(db: Session, version: ConfigVersion, settings: Settings) -> bool:
+    """Whether a finished replay named this settings version holding the numbers it holds
+    now (depth contract T15)."""
+    held = score_settings.digest(settings)
+    for run in db.scalars(
+        select(ReplayRun).where(
+            ReplayRun.organisation_id == version.organisation_id,
+            ReplayRun.status == ReplayStatus.DONE,
+            ReplayRun.versions[ConfigKind.SCORE_SETTINGS.value].astext == str(version.id),
+        )
+    ):
+        if (run.counts or {}).get(SETTINGS_DIGEST) == held:
+            return True
+    return False
+

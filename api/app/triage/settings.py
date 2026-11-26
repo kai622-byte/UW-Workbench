@@ -40,6 +40,8 @@ FIRST: dict[str, Any] = {
     "hit_ratio_min_quotes": 10,
 }
 NUMBERS = ("points_prefer", "points_flag", "hit_ratio_k", "hit_ratio_min_quotes")
+# The largest number the column holding the minimum number of quotes takes.
+_LARGEST_COUNT = 2_147_483_647
 COMPONENT_WORDS: dict[str, str] = {
     ScoreComponent.FLAGS: "Flag score",
     ScoreComponent.HIT_RATIO: "Hit ratio",
@@ -293,8 +295,16 @@ def check(values: dict[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for name in NUMBERS:
         number = _number(problems, name.replace("_", " "), values.get(name))
-        if number is not None:
-            out[name] = int(number) if name == "hit_ratio_min_quotes" else number
+        if number is None:
+            continue
+        if name != "hit_ratio_min_quotes":
+            out[name] = number
+        elif number != number.to_integral_value() or Decimal(str(values.get(name))) != number:
+            problems.append("the minimum number of quotes is a whole number")
+        elif number > _LARGEST_COUNT:
+            problems.append(f"the minimum number of quotes is at most {_LARGEST_COUNT}")
+        else:
+            out[name] = int(number)
     if any(out.get(n, 0) > 100 for n in ("points_prefer", "points_flag")):
         problems.append("points for a passage cannot be more than 100")
     out["components"] = _components(problems, values.get("components"))
@@ -302,6 +312,16 @@ def check(values: dict[str, Any]) -> dict[str, Any]:
     if problems:
         raise SettingsRefused(problems)
     return out
+
+
+def digest(settings: Settings) -> str:
+    """The numbers a version holds now, as a digest: a replay keeps it, so submitting can
+    tell whether the numbers replayed are the numbers held (depth contract T15)."""
+    import hashlib
+    import json
+
+    held = _shown(settings.values()) if settings.scorable else {"structure": 1}
+    return hashlib.sha256(json.dumps(held, sort_keys=True).encode()).hexdigest()
 
 
 def problems_of(settings: Settings) -> list[str]:
@@ -323,7 +343,7 @@ def _cents(value: Any) -> Decimal:
     return Decimal(str(value)).quantize(Decimal("0.01"))
 
 
-def _stored(values: dict[str, Any]) -> dict[str, Any]:
+def stored(values: dict[str, Any]) -> dict[str, Any]:
     return {
         **{n: values[n] for n in NUMBERS},
         "structure": 2,
@@ -400,7 +420,7 @@ def create_draft(
     db.flush()
     db.add(
         ScoreSettings(
-            organisation_id=user.organisation_id, version_id=version.id, **_stored(checked)
+            organisation_id=user.organisation_id, version_id=version.id, **stored(checked)
         )
     )
     _log(
@@ -442,7 +462,7 @@ def edit_draft(db: Session, user: User, version: ConfigVersion, values: dict[str
         for name, value in now.items()
         if was.get(name) != value
     }
-    for name, value in _stored(checked).items():
+    for name, value in stored(checked).items():
         setattr(row, name, value)
     if changes:
         _log(

@@ -994,10 +994,43 @@ def test_a_rule_that_fired_only_on_a_line_not_requested_gives_no_line_a_tier(boo
         ),
     ]
     worked = work_out_from(book.db, submission, book.version, fired, settings(), as_of=AS_OF)
-    # The rule on the submission itself counts on every line; the one on auto counts nowhere.
+    # The rule on the submission itself counts on every line; the one on auto gives no line
+    # a tier, and is listed with the submission's rules as the evaluator kept it.
     assert line_tiers(worked) == {"general_liability": "preferred"}
-    assert [e["name"] for e in worked.factors["submission_rules"]] == [whole.name]
-    assert worked.factors["submission_rules"][0]["on_submission"] is True
+    listed = {e["name"]: e["on_submission"] for e in worked.factors["submission_rules"]}
+    assert listed == {on_auto.name: False, whole.name: True}
+
+
+def test_a_rule_on_a_record_with_no_line_is_kept_and_gives_no_tier(book: Book) -> None:
+    from app.models import RuleResult
+    from app.triage.score import work_out_from
+
+    insured = book.rule(RuleOutcome.DECLINE, None)
+    insured.applies_to = RuleSubject.NAMED_INSURED
+    note = book.rule(RuleOutcome.COMMENT, None)
+    note.applies_to = RuleSubject.NAMED_INSURED
+    book.rule(RuleOutcome.PREFER, GL)
+    submission = book.submission([GL])
+    evaluated = evaluate(book.db, submission, book.version, EvaluationTrigger.TRIAGE)
+    results = [r for r in results_of(book.db, evaluated) if r.rule_id not in (insured.id, note.id)]
+    for rule in (insured, note):
+        results.append(
+            RuleResult(
+                organisation_id=book.organisation_id,
+                rule_id=rule.id,
+                result="fired",
+                subjects=[{"label": "A named insured"}],
+                missing_fields=[],
+                facts_read=[],
+            )
+        )
+    worked = work_out_from(book.db, submission, book.version, results, settings(), as_of=AS_OF)
+    assert line_tiers(worked) == {"general_liability": "preferred"}
+    listed = {e["name"]: e["on_submission"] for e in worked.factors["submission_rules"]}
+    assert listed == {insured.name: False, note.name: False}
+    # A decline on a named insured is not a decline of the submission.
+    assert worked.state == ScoreState.SCORED
+    assert not [r for r in worked.factors["reasons"] if r.get("decline")]
 
 
 def test_an_unreadable_premium_is_missing_and_stops_nothing(book: Book) -> None:

@@ -97,8 +97,9 @@ workers_compensation, excess, property.
 - existing_reference: for a follow-up, the reference of the open submission it belongs to, \
 copied from the list; otherwise "".
 - expiring_premiums: for each line whose expiring (current) premium the email states, the \
-line and the amount exactly as written, digits only ("58000" for "$58,000"); an empty list \
-when the email states none. Never work one out, add lines up or guess.
+line and the amount as written, with its currency sign, separators, decimal point and any \
+minus sign or brackets ("$58,000", "$1,234.50", "($500)"); an empty list when the email \
+states none. Never work one out, add lines up or guess.
 
 How to tell a follow-up from a new submission when the email is not a reply in the same \
 thread (many arrive forwarded to this inbox, which loses the thread):

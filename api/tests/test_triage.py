@@ -21,6 +21,7 @@ from app.enums import (
     EvaluationKind,
     EvaluationTrigger,
     FactStatus,
+    ReplayScope,
     RoleKey,
     ScoreState,
     Stage,
@@ -487,8 +488,23 @@ def test_a_settings_draft_changes_no_score_until_approved_and_rescored(
     assert current_score(db, submission).id == before.id  # type: ignore[union-attr]
 
     version_id = draft["version"]["id"]
+    # Not before a replay of the numbers it holds (depth contract T15).
+    early = client.post(
+        f"/api/config/versions/{version_id}/submit", headers=owner, json={"note": "Ticked"}
+    )
+    assert early.status_code == 409 and "replay it first" in early.json()["detail"]
+    from app.triage import replay
+
+    org = db.get_one(ConfigVersion, uuid.UUID(version_id)).organisation_id
+    replay.execute(
+        db,
+        replay.start(
+            db, None, org, {ConfigKind.SCORE_SETTINGS.value: version_id}, ReplayScope.OPEN_BOOK
+        ),
+    )
+    db.commit()
     submitted = client.post(
-        f"/api/config/versions/{version_id}/submit", headers=owner, json={"note": "Appetite only"}
+        f"/api/config/versions/{version_id}/submit", headers=owner, json={"note": "Ticked"}
     )
     assert submitted.status_code == 200, submitted.text
     # A submitted version cannot change, and the person who submitted cannot approve.

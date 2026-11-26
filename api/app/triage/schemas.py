@@ -340,6 +340,9 @@ class SettingsVersionOut(BaseModel):
     settings: ScoreSettingsOut
     words: list[str]
     blockers: list[str] = []
+    # A draft of the earlier structure is edited from these: structure 2's first values
+    # with the numbers both structures hold (editing it makes it structure 2).
+    starts_from: ScoreSettingsOut | None = None
 
 
 class SettingsOverviewOut(BaseModel):

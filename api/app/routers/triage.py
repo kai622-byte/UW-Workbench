@@ -196,6 +196,8 @@ def enter_value(
         submission = submission_for(db, user, submission_id, actions.ENTER_VALUE)
     try:
         actions.enter_value(db, submission, user, body.path, body.value, body.estimated)
+    except actions.NotYours as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
     except actions.Refused as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
     db.flush()

@@ -300,9 +300,13 @@ def test_a_late_document_attaches_and_reworks_only_what_it_affects(
     assert [s["id"] for s in late["submissions"]] == [str(submission.id)]
     assert late["submissions"][0]["role"] == "follow_up"
 
-    # A reply in the same thread needs no model to place it.
+    # A reply in the same thread needs no model to place it; its body is still read for
+    # what it gives (a line's expiring premium, depth contract T7), once.
     new_calls = model.calls[len(calls_before) :]
-    assert "email.read" not in new_calls
+    assert new_calls.count("email.read") == 1
+    stored = db.get_one(InboundEmail, uuid.UUID(late["id"]))
+    held = stored.reading or {}
+    assert (held.get("by"), held.get("body_read_by")) == ("header", "model")
     # Only the new document was read: one more run, and the earlier facts are untouched.
     runs_after = db.scalar(
         select(func.count())

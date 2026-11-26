@@ -121,6 +121,20 @@ class _Labels:
         return (subject, self._labels.get(fact.subject_id, (0, ""))[0], position, fact.field)
 
 
+def _label(fact: Fact, spec: fields.FieldSpec | None) -> str:
+    """A field's label; a line's expiring premium names its line, since the five read
+    alike under the submission's heading."""
+    from app.rules.values import LINE_LABELS
+    from app.workflow import ownership
+
+    if spec is None:
+        return fact.field.replace("_", " ").capitalize()
+    if ownership.gives_expiring_premium(fact.field):
+        line = fact.field.split(".")[1]
+        return f"{LINE_LABELS.get(line, line)}: {spec.label.lower()}"
+    return spec.label
+
+
 def _fact_out(fact: Fact, labels: _Labels, reviewers: dict[uuid.UUID, str]) -> FactOut:
     found = fields.spec_for_fact(fact.subject_type, fact.field)
     spec = found[1] if found else None
@@ -130,7 +144,7 @@ def _fact_out(fact: Fact, labels: _Labels, reviewers: dict[uuid.UUID, str]) -> F
         subject_id=fact.subject_id,
         subject_label=labels.label(fact),
         field=fact.field,
-        label=spec.label if spec else fact.field.replace("_", " ").capitalize(),
+        label=_label(fact, spec),
         value=fact.value,
         value_type=spec.type if spec else "text",
         choices=list(spec.choices) if spec else [],
