@@ -84,11 +84,15 @@ test("a version of the score settings with the hit ratio ticked, replayed, appro
   await hit.getByRole("textbox", { name: "Hit ratio weight" }).fill("20");
   await form.getByRole("button", { name: "Save the draft" }).click();
   await expect(form.getByText("Saved", { exact: true })).toBeVisible();
+  // Not submitted until a replay holds the numbers it holds now (depth contract T15).
+  await expect(form.getByText(/replay it first/)).toBeVisible();
+  await expect(form.getByRole("button", { name: "Submit for approval" })).toBeDisabled();
 
-  // Replayed over the open book before it is submitted.
-  await page.goto("/cuo/replays");
+  // Replayed over the open book before it is submitted, after its last edit.
+  await form.getByRole("button", { name: "Save and replay this draft" }).click();
+  await expect(page).toHaveURL(new RegExp(`/cuo/replays\\?score_settings=${draft!.id}$`));
   const panel = page.getByRole("region", { name: "Replays" });
-  await panel.getByRole("combobox", { name: "Score settings" }).selectOption({ label: `Score settings v${draft!.number} (draft)` });
+  await expect(panel.getByRole("combobox", { name: "Score settings" })).toHaveValue(draft!.id);
   await panel.getByRole("combobox", { name: "Over" }).selectOption("open_book");
   const ran = page.waitForResponse((r) => r.url().endsWith("/api/triage/replays") && r.request().method() === "POST");
   await panel.getByRole("button", { name: "Run the replay" }).click();
@@ -108,7 +112,10 @@ test("a version of the score settings with the hit ratio ticked, replayed, appro
   expect(replayed.length, "the replay listed the open book").toBeGreaterThan(1);
 
   await page.goto("/cuo/score");
-  await page.getByRole("form", { name: "Draft score settings" }).getByRole("button", { name: "Submit for approval" }).click();
+  const replayedForm = page.getByRole("form", { name: "Draft score settings" });
+  await expect(replayedForm.getByRole("button", { name: "Submit for approval" })).toBeEnabled();
+  await expect(replayedForm.getByText(/replay it first/)).toHaveCount(0);
+  await replayedForm.getByRole("button", { name: "Submit for approval" }).click();
   const waiting = page.getByRole("region", { name: "Score settings waiting" });
   await expect(waiting).toContainText("waiting for approval");
 

@@ -9,6 +9,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
+import { useNavigate } from "react-router";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,6 +27,10 @@ import { useAuth } from "@/lib/auth";
 import { formatDate, plural } from "@/lib/format";
 
 const KEY = ["config", "score-settings"];
+const REPLAY_FIRST = "replay it first";
+
+/** The Replays page with this version of the score settings chosen to replay. */
+const replayAddress = (versionId: string) => `/cuo/replays?score_settings=${encodeURIComponent(versionId)}`;
 
 const n = (value: string | number | null | undefined) =>
   value === null || value === undefined || value === "" ? "none" : String(Number(value));
@@ -158,7 +163,9 @@ function DraftForm({
   approver: string;
   onSaved: (o?: SettingsOverview) => void;
 }) {
-  const settings = draft.settings;
+  const earlierStructure = draft.settings.structure === 1;
+  const settings = earlierStructure && draft.starts_from ? draft.starts_from : draft.settings;
+  const navigate = useNavigate();
   const [components, setComponents] = useState<ComponentDraft[]>(
     settings.components.map((c) => ({
       key: c.key,
@@ -195,12 +202,21 @@ function DraftForm({
       return api.submitVersion(draft.version.id, note);
     },
     onSuccess: () => onSaved(),
+    onError: () => onSaved(),
+  });
+  const replay = useMutation({
+    mutationFn: () => api.editSettingsDraft(draft.version.id, input()),
+    onSuccess: (o) => {
+      onSaved(o);
+      void navigate(replayAddress(draft.version.id));
+    },
   });
   const discard = useMutation({
     mutationFn: () => api.discardVersion(draft.version.id),
     onSuccess: () => onSaved(),
   });
-  const busy = save.isPending || submitIt.isPending || discard.isPending;
+  const busy = save.isPending || submitIt.isPending || discard.isPending || replay.isPending;
+  const replayFirst = draft.blockers.some((b) => b.startsWith(REPLAY_FIRST));
   const change = (key: ScoreComponentKey, to: Partial<ComponentDraft>) =>
     setComponents(components.map((c) => (c.key === key ? { ...c, ...to } : c)));
   function submit(event: FormEvent) {
@@ -209,6 +225,12 @@ function DraftForm({
   }
   return (
     <form onSubmit={submit} className="space-y-4" aria-label="Draft score settings">
+      {earlierStructure && (
+        <p className="measure text-muted-foreground">
+          This draft is of the earlier structure. The form starts from the three readings&apos; first values, with the
+          numbers both structures hold; saving it makes it a draft of the three readings.
+        </p>
+      )}
       <fieldset className="space-y-2">
         <legend className="text-xs text-faint">Components: the score is the weighted average of those ticked</legend>
         <ul className="space-y-1.5">
@@ -280,7 +302,14 @@ function DraftForm({
       </div>
       <div className="space-y-2 border-t pt-3">
         {draft.blockers.length > 0 && (
-          <Notice kind="waiting">Not ready to submit: {draft.blockers.join("; ")}</Notice>
+          <div className="flex flex-wrap items-center gap-2">
+            <Notice kind="waiting">Not ready to submit: {draft.blockers.join("; ")}</Notice>
+            {replayFirst && (
+              <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => replay.mutate()}>
+                Save and replay this draft
+              </Button>
+            )}
+          </div>
         )}
         <div className="flex flex-wrap items-center gap-2">
           <Button type="submit" variant="outline" disabled={busy}>
@@ -293,7 +322,7 @@ function DraftForm({
             value={note}
             onChange={(event) => setNote(event.target.value)}
           />
-          <Button type="button" disabled={busy} onClick={() => submitIt.mutate()}>
+          <Button type="button" disabled={busy || replayFirst} onClick={() => submitIt.mutate()}>
             Submit for approval
           </Button>
           <Button type="button" variant="ghost" disabled={busy} onClick={() => discard.mutate()}>
@@ -303,12 +332,12 @@ function DraftForm({
           {save.isSuccess && !busy && <Marked kind="done">Saved</Marked>}
         </div>
         <p className="text-xs text-faint">
-          Replay it first, on the Replays page. Once submitted it cannot change; the {approver.toLowerCase()} approves
+          Replay it first, on the Replays page, after its last change. Once submitted it cannot change; the {approver.toLowerCase()} approves
           it or returns it with a comment.
         </p>
-        {(save.error ?? submitIt.error ?? discard.error) && (
+        {(save.error ?? submitIt.error ?? discard.error ?? replay.error) && (
           <Notice kind="failed" role="alert">
-            {(save.error ?? submitIt.error ?? discard.error)?.message}
+            {(save.error ?? submitIt.error ?? discard.error ?? replay.error)?.message}
           </Notice>
         )}
       </div>
@@ -319,7 +348,8 @@ function DraftForm({
 export function ScoreSettingsPanel() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const settings = useQuery({ queryKey: KEY, queryFn: api.scoreSettings });
+  // Fetched afresh on each visit: a replay finished meanwhile may have cleared a blocker.
+  const settings = useQuery({ queryKey: KEY, queryFn: api.scoreSettings, staleTime: 0 });
   const overview = useQuery({ queryKey: ["config", "overview"], queryFn: api.configOverview });
   const refresh = (data?: SettingsOverview) => {
     if (data) queryClient.setQueryData(KEY, data);

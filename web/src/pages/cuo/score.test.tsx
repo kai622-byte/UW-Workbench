@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { session, type Me, type ScoreSettings, type SettingsOverview, type SettingsVersion, type Version } from "@/lib/api";
@@ -90,6 +90,11 @@ beforeEach(() => {
   );
 });
 
+function Address() {
+  const location = useLocation();
+  return <output aria-label="Address">{location.pathname + location.search}</output>;
+}
+
 function renderPanel() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   client.setQueryData(["me"], { permissions: ["config:edit"] } as unknown as Me);
@@ -98,6 +103,7 @@ function renderPanel() {
       <MemoryRouter>
         <AuthProvider>
           <ScoreSettingsPanel />
+          <Address />
         </AuthProvider>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -178,6 +184,63 @@ describe("How the score is worked out", () => {
     const flags = within(within(form).getByRole("listitem", { name: "Flags" }));
     expect(flags.getByText("Not available yet")).toBeInTheDocument();
     expect(flags.queryByText("Always ticked, with a weight above zero")).not.toBeInTheDocument();
+  });
+
+  it("holds the submit back until a replay holds the numbers, and offers to replay this draft", async () => {
+    const user = userEvent.setup();
+    const blocker =
+      "replay it first: no finished replay holds the numbers it holds now, so its effect on the order has not been seen";
+    overview.waiting = { ...draft, blockers: [blocker] };
+    renderPanel();
+    const form = await screen.findByRole("form", { name: "Draft score settings" });
+    expect(within(form).getByText(`Not ready to submit: ${blocker}`)).toBeInTheDocument();
+    expect(within(form).getByRole("button", { name: "Submit for approval" })).toBeDisabled();
+
+    // What is on screen is saved first, so the replay holds the numbers shown.
+    await user.click(within(form).getByRole("button", { name: "Save and replay this draft" }));
+    await waitFor(() => expect(screen.getByRole("status", { name: "Address" })).toHaveTextContent("/cuo/replays?score_settings=v2"));
+    expect(sent.filter((r) => r.method !== "GET").map((r) => `${r.method} ${r.url}`)).toEqual(["PUT /api/triage/settings/v2"]);
+  });
+
+  it("leaves the submit to the API when no replay is wanted, with no offer to replay", async () => {
+    overview.waiting = { ...draft, blockers: ["the weights of the ticked components add up to 90, not 100"] };
+    renderPanel();
+    const form = await screen.findByRole("form", { name: "Draft score settings" });
+    expect(within(form).getByText(/Not ready to submit: the weights/)).toBeInTheDocument();
+    expect(within(form).getByRole("button", { name: "Submit for approval" })).toBeEnabled();
+    expect(within(form).queryByRole("button", { name: "Save and replay this draft" })).not.toBeInTheDocument();
+  });
+
+  it("opens a draft of the earlier structure from the values the API starts it from", async () => {
+    const user = userEvent.setup();
+    const starts = structure2("v2");
+    starts.points_prefer = "12";
+    overview.waiting = {
+      ...draft,
+      settings: { ...current.settings, version_id: "v2" },
+      starts_from: starts,
+      blockers: ["it is of the earlier structure: edit it or discard it"],
+    };
+    renderPanel();
+    const form = await screen.findByRole("form", { name: "Draft score settings" });
+    expect(within(form).getByText(/This draft is of the earlier structure/)).toBeInTheDocument();
+    expect(within(within(form).getByRole("listitem", { name: "Flag score" })).getByRole("textbox")).toHaveValue("100");
+    expect(within(form).getByRole("textbox", { name: "Preferred value" })).toHaveValue("3");
+    await user.click(within(form).getByRole("button", { name: "Save the draft" }));
+    await waitFor(() => expect(sent.some((r) => r.method === "PUT")).toBe(true));
+    expect(sent.find((r) => r.method === "PUT")?.body).toEqual({
+      components: [
+        { key: "flags", on: true, weight: "100" },
+        { key: "hit_ratio", on: false, weight: "0" },
+        { key: "winnability", on: false, weight: "0" },
+        { key: "profitability", on: false, weight: "0" },
+      ],
+      tier_values: { preferred: "3", considered: "2", undesirable: "1" },
+      points_prefer: "12",
+      points_flag: "15",
+      hit_ratio_k: "10",
+      hit_ratio_min_quotes: 10,
+    });
   });
 
   it("shows a version of the earlier structure read only, marked as such", async () => {

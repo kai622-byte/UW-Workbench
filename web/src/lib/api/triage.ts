@@ -469,6 +469,8 @@ export interface SettingsVersion {
   settings: ScoreSettings;
   words: string[];
   blockers: string[];
+  /** Only for a draft of the earlier structure: the values its form starts from. */
+  starts_from?: ScoreSettings | null;
 }
 
 export interface SettingsOverview {

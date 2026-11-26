@@ -118,9 +118,19 @@ function runWords(run: ReplayRun): string {
   return `${versions} over the ${run.scope === "open_book" ? "open book" : "closed history"}`;
 }
 
-function RunForm({ replayable, onRan }: { replayable: ReplayVersion[]; onRan: (run: ReplayRun) => void }) {
+function RunForm({
+  replayable,
+  preselected,
+  onRan,
+}: {
+  replayable: ReplayVersion[];
+  preselected: ReplayVersion | null;
+  onRan: (run: ReplayRun) => void;
+}) {
   const queryClient = useQueryClient();
-  const [chosen, setChosen] = useState<Record<string, string>>({});
+  const [chosen, setChosen] = useState<Record<string, string>>(
+    preselected ? { [preselected.kind]: preselected.id } : {},
+  );
   const [scope, setScope] = useState<ReplayRun["scope"]>("closed_history");
   const run = useMutation({
     mutationFn: () => api.runReplay(Object.fromEntries(Object.entries(chosen).filter(([, v]) => v)), scope),
@@ -327,6 +337,8 @@ export function ReplayPanel() {
   if (replays.isError) return <Notice kind="failed">Could not load the replays: {replays.error.message}</Notice>;
   const data = replays.data;
   const chosen = data.runs.find((r) => r.id === url.get("run")) ?? data.runs[0];
+  const asked = url.get("score_settings");
+  const preselected = data.replayable.find((v) => v.kind === "score_settings" && v.id === asked) ?? null;
   return (
     <div className="space-y-6">
       <div>
@@ -336,7 +348,14 @@ export function ReplayPanel() {
           current: it changes no score.
         </p>
       </div>
-      {data.can_run && <RunForm replayable={data.replayable} onRan={(run) => url.update({ run: run.id, page: "" })} />}
+      {data.can_run && (
+        <RunForm
+          key={preselected?.id ?? ""}
+          replayable={data.replayable}
+          preselected={preselected}
+          onRan={(run) => url.update({ run: run.id, page: "" })}
+        />
+      )}
       {data.runs.length === 0 ? (
         <p className="text-faint">No replays yet.</p>
       ) : (

@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { session, type Me, type RuleApplied, type SubmissionDetail, type Triage } from "@/lib/api";
 import { AuthProvider } from "@/lib/auth";
 
-import { reasonAnchor, TriagePanel } from "./triage";
+import { reasonAnchor, TRIAGE_TOPIC, TriagePanel } from "./triage";
 
 const submission = {
   id: "s1",
@@ -333,6 +333,61 @@ describe("the Triage topic", () => {
         body: { path: "coverage.excess.expiring_premium", value: "8000", estimated: true },
       }),
     );
+  });
+
+  it("takes a line's expiring premium before a score, where the API offers it to this person", async () => {
+    const user = userEvent.setup();
+    answer = {
+      ...triage,
+      score: null,
+      waiting: null,
+      structure: null,
+      tier: null,
+      flags: null,
+      lines: [],
+      submission_rules: [],
+      winnability: null,
+      enterable: [
+        { path: "coverage.general_liability.expiring_premium", label: "General liability: expiring premium", kind: "money", hint: null, choices: [], has_value: false, value: null, may_be_estimated: true },
+        { path: "coverage.excess.expiring_premium", label: "Excess: expiring premium", kind: "money", hint: null, choices: [], has_value: false, value: null, may_be_estimated: true },
+      ],
+    };
+    // The entry is the API's offer: no triage action is allowed before a score.
+    renderPanel([], vi.fn(), { ...submission, stage: "extracted", score_state: null } as SubmissionDetail);
+    expect(await screen.findByText("Triage has not run on this submission yet.")).toBeInTheDocument();
+    const entries = screen.getByRole("region", { name: "Expiring premiums not given" });
+    expect(within(entries).getAllByRole("form").map((f) => f.getAttribute("aria-label"))).toEqual([
+      "General liability: expiring premium",
+      "Excess: expiring premium",
+    ]);
+    const form = within(entries).getByRole("form", { name: "General liability: expiring premium" });
+    await user.type(within(form).getByRole("textbox"), "12500");
+    await user.click(within(form).getByRole("checkbox", { name: "Estimated" }));
+    await user.click(within(form).getByRole("button", { name: "Enter" }));
+    await vi.waitFor(() =>
+      expect(sent.find((r) => r.method === "POST" && r.url.endsWith("/values"))).toEqual({
+        method: "POST",
+        url: "/api/submissions/s1/values",
+        body: { path: "coverage.general_liability.expiring_premium", value: "12500", estimated: true },
+      }),
+    );
+  });
+
+  it("offers no premium entry before a score when the API offers none", async () => {
+    answer = { ...triage, score: null, structure: null, tier: null, flags: null, lines: [], enterable: [] };
+    renderPanel(["enter_value"], vi.fn(), { ...submission, stage: "cleared", score_state: null } as SubmissionDetail);
+    expect(await screen.findByText("Triage has not run on this submission yet.")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Expiring premiums not given" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("form")).not.toBeInTheDocument();
+  });
+
+  it("is in the submission file from extracted on, before a score, where a premium may be given", () => {
+    const at = (stage: string, score_state: string | null = null) =>
+      TRIAGE_TOPIC.hasData!({ ...submission, stage, score_state } as unknown as SubmissionDetail);
+    expect(at("received")).toBe(false);
+    expect(at("extracted")).toBe(true);
+    expect(at("cleared")).toBe(true);
+    expect(at("triaged", "scored")).toBe(true);
   });
 
   it("offers no estimated tick on a value that may not be an estimate", async () => {

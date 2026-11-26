@@ -24,6 +24,8 @@ import { useOpenFile } from "@/lib/open-file";
 import { attentionMark, findingMark, runMark } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
+import { PremiumEntries } from "./submission/triage";
+
 type Filter = "all" | "attention" | "document";
 const DOCUMENT_TYPES: DocumentType[] = [
   "application",
@@ -77,6 +79,7 @@ export function ReviewPage() {
   });
   const reading = stillReading(documents.data);
   const facts = useQuery({ queryKey: ["facts", id], queryFn: () => api.facts(id) });
+  const triage = useQuery({ queryKey: ["triage", id], queryFn: () => api.triage(id) });
   const finished = waitingFor !== null && !reading;
   useEffect(() => {
     // The new run's values and the submission's stage are now out of date.
@@ -337,6 +340,7 @@ export function ReviewPage() {
           )}
           <div ref={listRef} className="relative min-h-0 flex-1 overflow-auto">
             {s.attention.length > 0 && <Findings title="Across documents" items={s.attention} />}
+            <PremiumEntries submission={s} triage={triage.data} can={can} className="border-b px-3 py-2" />
             {groups.length === 0 && (
               <p className="p-4 text-muted-foreground">
                 {all.length === 0 ? "Nothing has been extracted yet." : "No values match."}

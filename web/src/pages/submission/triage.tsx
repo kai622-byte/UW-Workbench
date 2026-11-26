@@ -670,6 +670,7 @@ function EnterValue({ submission, item, can }: { submission: SubmissionDetail; i
     onSuccess: (triage) => {
       queryClient.setQueryData(["triage", submission.id], triage);
       void queryClient.invalidateQueries({ queryKey: ["submission", submission.id] });
+      void queryClient.invalidateQueries({ queryKey: ["facts", submission.id] });
       void queryClient.invalidateQueries({ queryKey: ["submissions"] });
       void queryClient.invalidateQueries({ queryKey: ["activity", submission.id] });
       setValue("");
@@ -686,7 +687,8 @@ function EnterValue({ submission, item, can }: { submission: SubmissionDetail; i
       </p>
     );
   }
-  if (!can("enter_value")) return <p>{item.label}: unknown</p>;
+  // A line's expiring premium is offered only to whom may give it; other values follow the action.
+  if (!item.may_be_estimated && !can("enter_value")) return <p>{item.label}: unknown</p>;
   return (
     <form
       className="flex flex-wrap items-end gap-2"
@@ -717,7 +719,7 @@ function EnterValue({ submission, item, can }: { submission: SubmissionDetail; i
       <Button type="submit" variant="outline" size="sm" disabled={!value.trim() || enter.isPending}>
         Enter
       </Button>
-      {enter.isPending && <Working>Scoring again</Working>}
+      {enter.isPending && <Working>Saving</Working>}
       {enter.error && <Notice kind="failed">{enter.error.message}</Notice>}
     </form>
   );
@@ -741,6 +743,38 @@ const TRIGGER_WORDS: Record<string, string> = {
 /** The entry for a line's expiring premium, when the person may give it. */
 const premiumEntry = (t: Triage, line: Line) =>
   t.enterable.find((e) => e.may_be_estimated && e.path === `coverage.${line}.expiring_premium`);
+
+const premiumEntries = (t: Triage | undefined) => (t?.enterable ?? []).filter((e) => e.may_be_estimated);
+
+/**
+ * Each requested line's expiring premium not given yet, as the API offers it to this person
+ * before the file is scored, or on the review screen.
+ */
+export function PremiumEntries({
+  submission,
+  triage,
+  can,
+  className,
+}: {
+  submission: SubmissionDetail;
+  triage: Triage | undefined;
+  can: PanelProps["can"];
+  className?: string;
+}) {
+  const entries = premiumEntries(triage);
+  if (entries.length === 0) return null;
+  return (
+    <section className={cn("space-y-2", className)} aria-label="Expiring premiums not given">
+      <p className="text-xs text-faint">
+        Not given yet: a line&apos;s expiring premium, which weighs the line in the appetite tier and is used for
+        nothing else. It may be your own estimate.
+      </p>
+      {entries.map((item) => (
+        <EnterValue key={item.path} submission={submission} item={item} can={can} />
+      ))}
+    </section>
+  );
+}
 
 // -- the three readings ----------------------------------------------------------------------
 
@@ -1039,6 +1073,7 @@ export function TriagePanel(props: PanelProps) {
     return (
       <div className="space-y-3">
         <Notice kind="waiting">{t.waiting ?? "Triage has not run on this submission yet."}</Notice>
+        <PremiumEntries submission={s} triage={t} can={can} />
         <Decisions {...props} />
       </div>
     );
@@ -1213,7 +1248,8 @@ function ScoreCard({ submission: s }: PanelProps) {
 }
 ScoreCard.queries = (id: string) => [{ queryKey: ["triage", id], queryFn: () => api.triage(id) }];
 
-const triaged = (s: SubmissionDetail) => s.score_state !== null || s.stage === "cleared";
+/** A score, or a stage at which a line's expiring premium may be given before one. */
+const triaged = (s: SubmissionDetail) => s.score_state !== null || s.stage === "extracted" || s.stage === "cleared";
 
 /** The Triage topic, registered in `TOPICS` (`index.tsx`). */
 export const TRIAGE_TOPIC: Topic = {
