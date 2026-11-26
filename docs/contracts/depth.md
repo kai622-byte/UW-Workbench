@@ -800,7 +800,7 @@ No permission and no grant changes; no route is added, so `api/tests/access/` ga
 - `GET /submissions/{id}/triage` answers the three readings: `tier` with its lines, `score` with its components and flags, and `winnability` in place of `likelihood`.
 - The queue's rows gain each line's tier and the winnability level; the tier filter takes the four tiers and unknown.
 - The score settings routes take and answer `components` and `tier_values` in place of the three weights and the tier points.
-- A replay compares tiers, scores and order under structure 2 on both sides. A version of structure 1 cannot be replayed.
+- A replay works out its chosen side under structure 2, and a version of structure 1 cannot be chosen. Its other side is the approved versions. Where the approved settings are of structure 2 it is worked out the same way. Where they are still of structure 1, which is how the first settings version of structure 2 is replayed before it is approved (T15), the other side is each open submission's score as kept, with its earlier tier word, set beside the new tier and score by order and never by number, since the two structures' numbers do not measure the same thing. The closed history holds no kept score, so there the first replay shows the chosen side alone and says so.
 
 ### 20.5 Who else reads the tier or the score
 
