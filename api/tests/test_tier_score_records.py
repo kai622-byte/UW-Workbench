@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import json
 import uuid
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -229,100 +229,171 @@ def test_0033_goes_down_and_up_on_the_seeded_book_and_its_rows_keep_their_meanin
     assert _scalar(engine, "SELECT count(*) FROM fact WHERE estimated") == 0
 
 
-@pytest.fixture
-def held_rows(engine: Engine) -> Iterator[None]:
-    """One committed row of each kind 0032 cannot hold, taken back after the test."""
+def _write_one_of_each_new_kind(engine: Engine, written: dict[str, Any]) -> None:
+    """New rows of every kind 0032 cannot hold, and two seeded notes turned into a
+    Considered and an N/A rule, each recorded in `written` as soon as it is there."""
     with engine.begin() as c:
-        rule = c.execute(
-            text("SELECT id FROM rule WHERE outcome = 'comment' ORDER BY id LIMIT 1")
-        ).scalar_one()
-        score, tier = c.execute(
-            text("SELECT id, tier FROM score WHERE is_current ORDER BY id LIMIT 1")
-        ).one()
-        replayed, replayed_tier = c.execute(
-            text("SELECT id, tier FROM replay_result ORDER BY id LIMIT 1")
-        ).one()
-        note = c.execute(
-            text("SELECT id FROM guide_note WHERE kind = 'look_for' ORDER BY id LIMIT 1")
-        ).scalar_one()
-    added: dict[str, Any] = {}
-    try:
-        with Session(engine) as db:
-            version = _settings_version(db)
-            db.add(_settings(version, **STRUCTURE_2))
-            estimate = _fact(db, estimated=True)
-            db.add(estimate)
-            db.flush()
-            added = {"version": version.id, "fact": estimate.id}
-            db.commit()
-        with engine.begin() as c:
-            c.execute(text("UPDATE rule SET outcome = 'consider' WHERE id = :id"), {"id": rule})
+        notes = c.execute(
+            text("SELECT id, message FROM rule WHERE outcome = 'comment' ORDER BY id LIMIT 2")
+        ).all()
+        written["rules"] = {row.id: row.message for row in notes}
+        for (rule, _), outcome in zip(notes, ("consider", "na"), strict=True):
             c.execute(
-                text("UPDATE score SET structure = 2, tier = 'preferred' WHERE id = :id"),
-                {"id": score},
+                text("UPDATE rule SET outcome = :o WHERE id = :id"), {"o": outcome, "id": rule}
             )
-            c.execute(text("UPDATE replay_result SET tier = 'na' WHERE id = :id"), {"id": replayed})
-            c.execute(text("UPDATE guide_note SET colour = 'green' WHERE id = :id"), {"id": note})
-            added["flag"] = c.execute(
-                text(
-                    "INSERT INTO spotted_flag (id, organisation_id, submission_id, version_id,"
-                    " passage_id, document_id, quote, evidence, statement, model,"
-                    " prompt_version, status, is_current, colour)"
-                    " SELECT gen_random_uuid(), d.organisation_id, d.submission_id,"
-                    " p.version_id, p.id, d.id, 'a quote', 'verified', 'a statement', 'test',"
-                    " 'test', 'recorded', false, 'green'"
-                    " FROM document d, guide_passage p"
-                    " WHERE d.submission_id IS NOT NULL ORDER BY d.id, p.id LIMIT 1"
-                    " RETURNING id"
-                )
-            ).scalar_one()
-        yield
-    finally:
-        with engine.begin() as c:
+    with Session(engine) as db:
+        version = _settings_version(db)
+        db.add(_settings(version, **STRUCTURE_2))
+        estimate = _fact(db, estimated=True)
+        db.add(estimate)
+        db.flush()
+        written["settings"], written["fact"] = version.id, estimate.id
+        db.commit()
+    with engine.begin() as c:
+
+        def one(sql: str, **params: Any) -> Any:
+            return c.execute(text(sql), params).one()
+
+        written["approval"] = one(
+            "INSERT INTO approval (id, organisation_id, version_id, round, submitted_by_user_id,"
+            " submitted_at, decision)"
+            " SELECT gen_random_uuid(), v.organisation_id, v.id, 1, u.id, now(), 'pending'"
+            " FROM config_version v, app_user u WHERE v.id = :v ORDER BY u.email LIMIT 1"
+            " RETURNING id",
+            v=written["settings"],
+        )[0]
+        written["score"] = one(
+            "INSERT INTO score (id, organisation_id, submission_id, evaluation_id,"
+            " settings_version_id, state, value, tier, factors, is_current, structure)"
+            " SELECT gen_random_uuid(), organisation_id, submission_id, evaluation_id,"
+            " :v, 'scored', 50, 'preferred', '{}', false, 2"
+            " FROM score WHERE is_current ORDER BY id LIMIT 1 RETURNING id",
+            v=written["settings"],
+        )[0]
+        written["feedback"] = one(
+            "INSERT INTO feedback (id, organisation_id, user_id, subject_type, subject_id,"
+            " verdict, created_at, updated_at)"
+            " SELECT gen_random_uuid(), s.organisation_id, u.id, 'score', s.id, 'up', now(),"
+            " now() FROM score s, app_user u WHERE s.id = :s ORDER BY u.email LIMIT 1"
+            " RETURNING id",
+            s=written["score"],
+        )[0]
+        written["replay_run"] = one(
+            "INSERT INTO replay_run (id, organisation_id, versions, scope, status, counts)"
+            " SELECT gen_random_uuid(), organisation_id, '{}', scope, status, '{}'"
+            " FROM replay_run ORDER BY id LIMIT 1 RETURNING id"
+        )[0]
+        written["replay_result"] = one(
+            "INSERT INTO replay_result (id, organisation_id, run_id, submission_id, state, value,"
+            " tier, factors)"
+            " SELECT gen_random_uuid(), organisation_id, :r, submission_id, 'scored', 50, 'na',"
+            " '{}' FROM score WHERE is_current ORDER BY id LIMIT 1 RETURNING id",
+            r=written["replay_run"],
+        )[0]
+        written["flag"] = one(
+            "INSERT INTO spotted_flag (id, organisation_id, submission_id, version_id,"
+            " passage_id, document_id, quote, evidence, statement, model, prompt_version,"
+            " status, is_current, colour)"
+            " SELECT gen_random_uuid(), d.organisation_id, d.submission_id, p.version_id, p.id,"
+            " d.id, 'a quote', 'verified', 'a statement', 'test', 'test', 'recorded', false,"
+            " 'green' FROM document d, guide_passage p WHERE d.submission_id IS NOT NULL"
+            " ORDER BY d.id, p.id LIMIT 1 RETURNING id"
+        )[0]
+        written["note"] = one(
+            "INSERT INTO guide_note (id, organisation_id, version_id, passage_id, text, origin,"
+            " decision, kind, colour)"
+            " SELECT gen_random_uuid(), organisation_id, version_id, passage_id, text, origin,"
+            " decision, kind, 'green' FROM guide_note WHERE kind = 'look_for'"
+            " ORDER BY id LIMIT 1 RETURNING id"
+        )[0]
+        written["green_rule"] = one(
+            "INSERT INTO rule (id, organisation_id, version_id, passage_id, ordinal, name,"
+            " rule_set, applies_to, line, conditions, outcome, message, origin, decision,"
+            " edited, decided_by_user_id, decided_at)"
+            " SELECT gen_random_uuid(), r.organisation_id, r.version_id, r.passage_id,"
+            " r.ordinal + 1000, r.name, r.rule_set, r.applies_to, r.line, r.conditions,"
+            " 'prefer', r.message, r.origin, r.decision, r.edited, r.decided_by_user_id,"
+            " r.decided_at FROM rule r JOIN config_version v ON v.id = r.version_id"
+            " WHERE v.kind = 'playbook' ORDER BY r.id LIMIT 1 RETURNING id"
+        )[0]
+        written["green_result"] = one(
+            "INSERT INTO rule_result (id, organisation_id, evaluation_id, rule_id, result,"
+            " subjects, missing_fields, facts_read)"
+            " SELECT gen_random_uuid(), x.organisation_id, x.evaluation_id, :g, x.result,"
+            " x.subjects, x.missing_fields, x.facts_read FROM rule_result x"
+            " ORDER BY x.id LIMIT 1 RETURNING id",
+            g=written["green_rule"],
+        )[0]
+
+
+_GONE = {
+    "score": "score",
+    "feedback": "feedback",
+    "replay_result": "replay_result",
+    "settings": "config_version",
+    "approval": "approval",
+    "flag": "spotted_flag",
+    "note": "guide_note",
+    "green_rule": "rule",
+    "green_result": "rule_result",
+}
+
+
+def _take_back(engine: Engine, written: dict[str, Any]) -> None:
+    with engine.begin() as c:
+        for key, table in (
+            ("feedback", "feedback"),
+            ("score", "score"),
+            ("approval", "approval"),
+            ("settings", "config_version"),
+            ("replay_run", "replay_run"),
+            ("flag", "spotted_flag"),
+            ("note", "guide_note"),
+            ("green_result", "rule_result"),
+            ("green_rule", "rule"),
+            ("fact", "fact"),
+        ):
+            if key in written:
+                c.execute(text(f"DELETE FROM {table} WHERE id = :id"), {"id": written[key]})
+        for rule in written.get("rules", {}):
             c.execute(text("UPDATE rule SET outcome = 'comment' WHERE id = :id"), {"id": rule})
-            c.execute(
-                text("UPDATE score SET tier = :tier, structure = 1 WHERE id = :id"),
-                {"id": score, "tier": tier},
-            )
-            c.execute(
-                text("UPDATE replay_result SET tier = :tier WHERE id = :id"),
-                {"id": replayed, "tier": replayed_tier},
-            )
-            c.execute(text("UPDATE guide_note SET colour = NULL WHERE id = :id"), {"id": note})
-            if "flag" in added:
-                c.execute(text("DELETE FROM spotted_flag WHERE id = :id"), {"id": added["flag"]})
-            if "fact" in added:
-                c.execute(text("DELETE FROM fact WHERE id = :id"), {"id": added["fact"]})
-            if "version" in added:
-                c.execute(
-                    text("DELETE FROM config_version WHERE id = :id"), {"id": added["version"]}
-                )
 
 
-@pytest.mark.usefixtures("held_rows")
-def test_the_way_down_is_refused_while_a_row_holds_a_new_word_and_names_the_count(
-    engine: Engine,
-) -> None:
+def test_0033_goes_down_with_rows_of_every_new_kind_and_up_again(engine: Engine) -> None:
+    """What 0032 cannot hold goes on the way down; a Considered or N/A rule comes back as
+    the note it was, with its message; the estimated mark goes with its column."""
     config = _alembic_config()
+    written: dict[str, Any] = {}
     try:
-        with pytest.raises(RuntimeError) as refused:
-            command.downgrade(config, "0032")
+        _write_one_of_each_new_kind(engine, written)
+        command.downgrade(config, "0032")
+        for key, table in _GONE.items():
+            assert (
+                _scalar(engine, f"SELECT count(*) FROM {table} WHERE id = '{written[key]}'") == 0
+            ), key
+        assert _scalar(engine, f"SELECT count(*) FROM fact WHERE id = '{written['fact']}'") == 1
+        assert not _column_exists(engine, "fact", "estimated")
+        with engine.connect() as c:
+            rules: dict[Any, Any] = dict(
+                c.execute(
+                    text("SELECT id, outcome FROM rule WHERE id = ANY(:ids)"),
+                    {"ids": list(written["rules"])},
+                ).all()
+            )
+            messages: dict[Any, Any] = dict(
+                c.execute(
+                    text("SELECT id, message FROM rule WHERE id = ANY(:ids)"),
+                    {"ids": list(written["rules"])},
+                ).all()
+            )
+        assert set(rules.values()) == {"comment"}
+        assert messages == written["rules"]
+        command.upgrade(config, "head")
+        fact = written["fact"]
+        assert _scalar(engine, f"SELECT estimated FROM fact WHERE id = '{fact}'") is False
     finally:
         command.upgrade(config, "head")
-    message = str(refused.value)
-    for held in (
-        "1 with rule.outcome consider or na",
-        "1 with score.tier of the appetite guide",
-        "1 with replay_result.tier of the appetite guide",
-        "1 with score.structure 2",
-        "1 with score_settings.structure 2",
-        "1 with spotted_flag.colour green",
-        "1 with guide_note.colour green",
-        "1 with fact.estimated",
-    ):
-        assert held in message, message
-    assert _column_exists(engine, "fact", "estimated")
-    assert _scalar(engine, "SELECT count(*) FROM rule WHERE outcome = 'consider'") == 1
+        _take_back(engine, written)
 
 
 # -- the constraints -------------------------------------------------------------------

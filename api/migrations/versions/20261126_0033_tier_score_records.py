@@ -8,6 +8,12 @@ and the tier points. `spotted_flag.colour` (red for every row there is) and
 `guide_note.colour` (a "look for" only). `fact.estimated`, a person's alone. Every row
 there is keeps its meaning: structure 1, red, not estimated.
 
+The way down goes with what 0032 cannot hold, as 0031 does, since the seed, the tests and
+`make reseed` go down to base on a seeded database: scores and replay results of structure
+2, score settings versions of structure 2 with their approval rounds, green spotted flags,
+green "look for" notes and playbook rules that return `prefer`. A `consider` or `na` rule
+becomes the `comment` it was. The estimated mark goes with its column.
+
 Revision ID: 0033
 Revises: 0032
 """
@@ -29,22 +35,14 @@ _TIERS = ["attractive", "caution", "adverse", "none"]
 _NEW_TIERS = ["preferred", "considered", "undesirable", "na"]
 _WEIGHTS = ["weight_appetite", "weight_profitability", "weight_hit_ratio"]
 
-# What 0032 cannot hold, each counted before the way down.
-_HELD_FROM_0033 = {
-    "rule.outcome consider or na": "SELECT count(*) FROM rule WHERE outcome IN ('consider', 'na')",
-    "score.tier of the appetite guide": (
-        "SELECT count(*) FROM score WHERE tier IN ('preferred', 'considered', 'undesirable', 'na')"
-    ),
-    "replay_result.tier of the appetite guide": (
-        "SELECT count(*) FROM replay_result"
-        " WHERE tier IN ('preferred', 'considered', 'undesirable', 'na')"
-    ),
-    "score.structure 2": "SELECT count(*) FROM score WHERE structure = 2",
-    "score_settings.structure 2": "SELECT count(*) FROM score_settings WHERE structure = 2",
-    "spotted_flag.colour green": "SELECT count(*) FROM spotted_flag WHERE colour = 'green'",
-    "guide_note.colour green": "SELECT count(*) FROM guide_note WHERE colour = 'green'",
-    "fact.estimated": "SELECT count(*) FROM fact WHERE estimated",
-}
+_STRUCTURE_2_SETTINGS = "SELECT version_id FROM score_settings WHERE structure = 2"
+_GONE_SCORES = (
+    f"SELECT id FROM score WHERE structure = 2 OR settings_version_id IN ({_STRUCTURE_2_SETTINGS})"
+)
+_GREEN_PLAYBOOK_RULES = (
+    "SELECT r.id FROM rule r JOIN config_version v ON v.id = r.version_id"
+    " WHERE v.kind = 'playbook' AND r.outcome = 'prefer'"
+)
 
 
 def _check(table: str, column: str, name: str, values: Sequence[str]) -> None:
@@ -145,19 +143,43 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # A row of the new structure, a new word or an estimate cannot be put back as 0032
-    # would read it: refuse rather than rewrite or delete it.
-    bind = op.get_bind()
-    counts = {
-        what: bind.execute(sa.text(sql)).scalar_one() for what, sql in _HELD_FROM_0033.items()
-    }
-    held = {what: count for what, count in counts.items() if count}
-    if held:
-        listed = "; ".join(f"{count} with {what}" for what, count in held.items())
-        raise RuntimeError(
-            f"cannot downgrade 0033: rows hold what 0032 cannot ({listed});"
-            " remove or change them first"
-        )
+    # What 0032 cannot hold goes first, in the order that leaves nothing pointing at a
+    # removed row. A Considered or N/A rule was a Note before, and goes back to one.
+    op.execute(
+        "DELETE FROM replay_run WHERE versions->>'score_settings' IN"
+        f" (SELECT version_id::text FROM ({_STRUCTURE_2_SETTINGS}) AS s)"
+    )
+    op.execute(
+        "DELETE FROM replay_result WHERE tier IN ('preferred', 'considered', 'undesirable', 'na')"
+    )
+    op.execute(
+        f"DELETE FROM feedback WHERE subject_type = 'score' AND subject_id IN ({_GONE_SCORES})"
+    )
+    op.execute(f"DELETE FROM score WHERE id IN ({_GONE_SCORES})")
+    op.execute(f"DELETE FROM approval WHERE version_id IN ({_STRUCTURE_2_SETTINGS})")
+    op.execute(
+        "UPDATE custom_field SET proposed_in_version_id = NULL, source_message_id = NULL"
+        f" WHERE proposed_in_version_id IN ({_STRUCTURE_2_SETTINGS})"
+    )
+    op.execute(
+        "UPDATE config_version SET based_on_version_id = NULL"
+        f" WHERE based_on_version_id IN ({_STRUCTURE_2_SETTINGS})"
+    )
+    op.execute(f"DELETE FROM config_version WHERE id IN ({_STRUCTURE_2_SETTINGS})")
+    op.execute("DELETE FROM spotted_flag WHERE colour = 'green'")
+    op.execute("DELETE FROM guide_note WHERE colour = 'green'")
+    op.execute(
+        "UPDATE rule SET carried_from_rule_id = NULL"
+        f" WHERE carried_from_rule_id IN ({_GREEN_PLAYBOOK_RULES})"
+    )
+    gone_results = f"SELECT id FROM rule_result WHERE rule_id IN ({_GREEN_PLAYBOOK_RULES})"
+    op.execute(
+        "UPDATE endorsement_selection SET rule_result_id = NULL"
+        f" WHERE rule_result_id IN ({gone_results})"
+    )
+    op.execute(f"DELETE FROM rule_result WHERE rule_id IN ({_GREEN_PLAYBOOK_RULES})")
+    op.execute(f"DELETE FROM rule WHERE id IN ({_GREEN_PLAYBOOK_RULES})")
+    op.execute("UPDATE rule SET outcome = 'comment' WHERE outcome IN ('consider', 'na')")
 
     op.drop_constraint(op.f("ck_fact_estimated_by_a_person"), "fact", type_="check")
     op.drop_column("fact", "estimated")
