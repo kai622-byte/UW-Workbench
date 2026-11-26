@@ -8,7 +8,8 @@ flag it raises. The tiers, the flag score and the components from a table of cas
 from __future__ import annotations
 
 import io
-from collections.abc import Callable
+import random
+from collections.abc import Callable, Iterator
 from decimal import Decimal
 from typing import Any
 
@@ -39,6 +40,7 @@ from app.models import (
     Fact,
     GuideNote,
     GuidePassage,
+    Insured,
     ReplayResult,
     Score,
     ScoreSettings,
@@ -53,7 +55,7 @@ from app.triage.score import current_score
 from app.triage.tiers import LineIn, Premium
 from fastapi.testclient import TestClient
 from openpyxl import load_workbook
-from sqlalchemy import select
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from uw_synth.inputs import PLAYBOOK_FLAGS
@@ -718,3 +720,67 @@ def test_the_summary_never_cites_the_expiring_premium(db: Session, person: Perso
     )
     sources = summary.gather(db, found)
     assert not [s for s in sources.items.values() if "expiring premium" in s.label.lower()]
+
+
+# -- the summary's sources -------------------------------------------------------------
+
+
+class _Rows:
+    def __init__(self, rows: list[Any]) -> None:
+        self._rows = rows
+
+    def all(self) -> list[Any]:
+        return self._rows
+
+    def __iter__(self) -> Iterator[Any]:
+        return iter(self._rows)
+
+
+def _sources(db: Session, submission: Submission) -> list[tuple[Any, ...]]:
+    from app.risk import summary
+
+    gathered = summary.gather(db, submission)
+    return [
+        (s.id, s.label, s.text, s.ref.get("subject_id"), s.ref.get("field"))
+        for s in gathered.items.values()
+    ]
+
+
+def test_the_summary_s_sources_take_one_order_whatever_order_the_rows_come_in(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    submission = db.scalars(
+        select(Submission)
+        .join(Insured)
+        .where(Insured.legal_name == "Yarrowdale Assurance Partners LLC")
+    ).one()
+    periods = db.scalar(
+        select(func.count(func.distinct(Fact.subject_id))).where(
+            Fact.submission_id == submission.id, Fact.subject_type == "exposure_period"
+        )
+    )
+    assert periods is not None and periods >= 3
+    first = _sources(db, submission)
+    real = db.scalars
+
+    def arranged(arrange: Callable[[list[Any]], list[Any]]) -> Callable[..., Any]:
+        def scalars(statement: Any, *args: Any, **kwargs: Any) -> Any:
+            result = real(statement, *args, **kwargs)
+            described = getattr(statement, "column_descriptions", None) or [{}]
+            if described[0].get("entity") is Fact:
+                return _Rows(arrange(list(result.all())))
+            return result
+
+        return scalars
+
+    shuffled = random.Random(20261126)
+    for arrange in (
+        lambda rows: rows[::-1],
+        lambda rows: shuffled.sample(rows, len(rows)),
+    ):
+        monkeypatch.setattr(db, "scalars", arranged(arrange))
+        assert _sources(db, submission) == first
+    monkeypatch.setattr(db, "scalars", real)
+    db.execute(text("UPDATE fact SET value = value WHERE submission_id = :s"), {"s": submission.id})
+    db.expire_all()
+    assert _sources(db, submission) == first
