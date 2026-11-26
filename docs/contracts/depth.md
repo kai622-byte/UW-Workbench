@@ -761,7 +761,7 @@ The Summary card, with the owner's example as it reads once it says less. The nu
 
 ### 20.2 Records
 
-Amends whole-path section 4.2 and section 4 of this contract. One migration, the next in sequence (0033 on 26 November 2026).
+Amends whole-path section 4.2 and section 4 of this contract. Two migrations in sequence: 0033 with the first part of the build, for every row below but the last, and the next with the second part, for `fact.estimated`. They are apart because a new column on `fact` moves its rows, and the summary's sources, which followed the order the database returned them in, then change the prompt of every recorded summary; the second part gives the sources a fixed order and makes those recordings again once, with the summary's new wording.
 
 | Record | Change |
 |---|---|
@@ -822,8 +822,8 @@ Each is corrected by the lane that owns it, from this list, and none works out a
 
 All of it is contract code, since it writes a migration, the field schema, the rule check and vocabularies every stage shares. One work order, `docs/lanes/tier-score-contract.md`, in two parts, each a pull request of its own, coded on Opus at high effort and reviewed with `/review` and then by Codex before the owner judges it.
 
-1. **The records.** Migration 0033, the vocabularies and the models of 20.2. Every new column has a default and every new word joins the words there are, so nothing is scored, shown or loaded differently when it merges.
-2. **The three readings.** Everything else in this section: the outcomes in the check and the loader, the expiring premium and the estimated mark, the line and submission tiers, the flag score and the components, winnability apart, the queue, the Triage topic and the CUO's score page, the seed, the derived inputs and the generator, the readers of 20.5 and the documents of its last row.
+1. **The records.** Migration 0033, the vocabularies and the models of 20.2, the estimated mark excepted. Every new column has a default and every new word joins the words there are, so nothing is scored, shown or loaded differently when it merges.
+2. **The three readings.** Everything else in this section: the second migration, the summary's sources in one fixed order, the outcomes in the check and the loader, the expiring premium and the estimated mark, the line and submission tiers, the flag score and the components, winnability apart, the queue, the Triage topic and the CUO's score page, the seed, the derived inputs and the generator, the readers of 20.5 and the documents of its last row.
 
 Two things the second part waits on. Pull request 135 changes the same derived inputs and the `guide.draft` recordings, so it lands first. And making recordings again calls the model, which needs the owner's leave for the key each time.
 

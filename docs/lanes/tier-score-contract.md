@@ -27,26 +27,24 @@ Nothing on a seeded submission looks different, and everything still works: the 
   - `score_settings`: `structure` as on `score`. `components` and `tier_values`: JSON, may be empty. `weight_appetite`, `weight_profitability`, `weight_hit_ratio` and `tier_points` may be empty. One CHECK: under structure 1 the three weights and `tier_points` are present; under structure 2 `components` and `tier_values` are.
   - `spotted_flag`: `colour`, text with a CHECK (`red`, `green`), not null, server default `red`.
   - `guide_note`: `colour`, the same words, may be empty; a CHECK that it is empty unless `kind` is `look_for`.
-  - `fact`: `estimated`, boolean, not null, server default false; a CHECK that an estimated fact's `source_type` is `user`.
   - `replay_result`: the CHECK on `tier` widens as `score`'s does, since the two share the vocabulary.
-  - Downgrading goes down with rows of the new kinds, as migration 0031 does, because the seed, the tests and `make reseed` all go down to base on a seeded database. What the earlier schema cannot hold goes first: scores and replay results of structure 2, score settings versions of structure 2 with their approval rounds, green spotted flags, green "look for" notes and playbook rules that return `prefer`. A rule that returns `consider` or `na` goes back to the `comment` it was, with its message. The estimated mark goes with its column.
+  - Downgrading goes down with rows of the new kinds, as migration 0031 does, because the seed, the tests and `make reseed` all go down to base on a seeded database. What the earlier schema cannot hold goes first: scores and replay results of structure 2, score settings versions of structure 2 with their approval rounds, green spotted flags, green "look for" notes and playbook rules that return `prefer`. A rule that returns `consider` or `na` goes back to the `comment` it was, with its message. 
 - **Vocabularies** in `app/enums.py`: `Tier` gains `PREFERRED`, `CONSIDERED`, `UNDESIRABLE` and `NA` beside the members it has; `RuleOutcome` gains `CONSIDER` and `NA`; new `FlagColour` (`red`, `green`) and `ScoreComponent` (`flags`, `hit_ratio`, `winnability`, `profitability`), each a `StrEnum` stored through `text_enum` where a column holds it.
-- **Models**: the new columns on `Score`, `ScoreSettings`, `SpottedFlag`, `GuideNote` and `Fact`.
-- **The summary's sources in one order** (`app/risk/summary.py`, `gather`). Facts of records that have no label, an exposure's periods among them, tie on the sort key and so fall back to the order the database happens to return, which the new `fact.estimated` column changes by changing where rows sit. The tie is broken by what the records themselves say, never by an id or a time, and in the order the recorded examples were made with, so no recording is made again. A test proves the order does not depend on the order the rows come back in.
+- **Models**: the new columns on `Score`, `ScoreSettings`, `SpottedFlag` and `GuideNote`.
 - **Every reader of a widened vocabulary stays whole.** A dictionary or a `switch` keyed by `Tier` or `RuleOutcome` gains its entry for each new member, in the appetite guide's words (Preferred, Considered, Undesirable, N/A), so that no lookup can fail on a word the database now accepts. The web's types for a tier and an outcome widen with the API's. Nothing writes a new word yet.
 
 ### Left out, for Part 2
 
-Anything that changes what is scored, loaded, read or shown: the outcomes the rule check allows (appetite rules still take `decline`, `flag`, `prefer` and `comment`, and a playbook rule `flag` and `comment`), the expiring premium field, the settings' check and screens, the seed, the generator and every prompt. The seed writes structure 1, as before. `api/tests/access/` gains no row and no permission or grant changes.
+The estimated mark on a fact, which has a migration of its own in Part 2: a new column on `fact` moves its rows, the summary's sources follow the order the database returns them in, and so every recorded summary would have to be made again here, and once more when Part 2 changes the summary's wording. And anything that changes what is scored, loaded, read or shown: the outcomes the rule check allows (appetite rules still take `decline`, `flag`, `prefer` and `comment`, and a playbook rule `flag` and `comment`), the expiring premium field, the settings' check and screens, the seed, the generator and every prompt. The seed writes structure 1, as before. `api/tests/access/` gains no row and no permission or grant changes.
 
 ### Files
 
-Owns the migration and `api/tests/test_tier_score_records.py`. Changes, as the owner of contract code: `app/enums.py`; the models that hold the new columns; and, for the new members only, the files that key a lookup by `Tier` or `RuleOutcome` in `api/app` and `web/src`. In `app/risk/summary.py`, only the order of `gather`'s sources.
+Owns the migration and `api/tests/test_tier_score_records.py`. Changes, as the owner of contract code: `app/enums.py`; the models that hold the new columns; and, for the new members only, the files that key a lookup by `Tier` or `RuleOutcome` in `api/app` and `web/src`.
 
 ### Tests it adds
 
-- The migration up and down on a seeded database; the defaults (structure 1, red, not estimated) on rows that were there. Seeded rows of kinds the down-and-up removes are put back in the test, so later tests find them.
-- Each new CHECK refuses what it should: a `colour` on a note that is not a "look for"; an estimate whose source is not a person; structure 2 settings without `components`; structure 1 settings without their weights.
+- The migration up and down on a seeded database; the defaults (structure 1, red) on rows that were there. Seeded rows of kinds the down-and-up removes are put back in the test, so later tests find them.
+- Each new CHECK refuses what it should: a `colour` on a note that is not a "look for"; structure 2 settings without `components`; structure 1 settings without their weights.
 - The migration goes down with rows of every new kind and up again, and a `consider` or `na` rule comes back as a `comment`.
 - Every member of `Tier` and of `RuleOutcome` has its word wherever one is looked up, in the API and in the web.
 - The seeded book scores exactly as it did before: the same states, tiers and values.
@@ -59,7 +57,7 @@ Test results (`make check`); the migration's number and `main`'s head when it wa
 
 ### What Part 2 needs from the owner
 
-1. **Leave to read the model key**, once for each run that makes recordings again (`guide.draft`, the playbook's drafting and spotting prompts, the email and application readers), for each route that has recordings.
+1. **Leave to read the model key**, once for each run that makes recordings again (`guide.draft`, the playbook's drafting and spotting prompts, the email and application readers, and the four recorded submission summaries), for each route that has recordings.
 2. **Green passages for the invented playbook.** The playbook is the owner's workbook. A passage already in it that plainly describes a good sign can be marked green in `playbook_key.py`; a new green passage is the owner's to supply.
 
 ### What the owner will judge
@@ -74,6 +72,8 @@ Sign in as the configuration owner. "How the score is worked out" shows the comp
 
 - **The rule check and the loader** (T2, T3, T13): an appetite rule returns `prefer`, `consider`, `na`, `decline` or `comment`, and takes no points; a playbook rule returns `flag`, `prefer` or `comment`. The rules file's "Look for" sheet takes `Colour`, red when empty. A rule's plain words are written by code from the rule, as now.
 - **The tiers** (T4 to T6, T11): a line's tier and the submission's average, with the values and the weights, in one module of `app/triage/` that the score, the queue and every reader of 20.5 call. Nothing else works out a tier.
+- **A second migration**, the next in sequence after Part 1's: `fact.estimated`, boolean, not null, server default false, with a CHECK that an estimated fact's `source_type` is `user`. It goes down by dropping the column.
+- **The summary's sources in one order** (`app/risk/summary.py`, `gather`). Facts of records that have no label, an exposure's periods among them, tie on the sort key and fall back to the order the database returns them in, which the new column changes. The tie is broken by what the records themselves say, never by an id or a time, with a test that the order does not depend on the order the rows come back in. It is written and kept on the branch `tier-score-summary-order` (one commit, to be picked onto this part's branch). Any fixed order changes the prompt of all four recorded summaries (Zephyr Ridge Links, Bellhaven Kitchen, Ironvale Builders Group and Yarrowdale Assurance Partners, on the tests' book seeded as of 16 November 2026), so they are made again once, after the summary's wording has changed too. The "Measure extraction accuracy" workflow records only the first two; all four are made with `SUMMARY_RECORD=1` and `SUMMARY_RECORD_KEY` on `tests/test_summary.py`, the key in that one process's environment only.
 - **The expiring premium and the estimated mark** (T7 to T10): the field in `app/extraction/fields.py` for each line, with `may_be_estimated`; the reader's prompts and the renderer's labels; the delivery's published shape; `estimated` on entering and on reviewing a value, typed with `fields.entered`; the ownership refusal; triage run again when one arrives or changes.
 - **The score** (T12, T14 to T17, T20): the flag score, the components and their weighted average, a ticked component that cannot be worked out counting as 50, written with `structure` 2 and the `factors` of 20.3. A score of structure 1 is read and shown as kept, marked as the earlier structure, and never worked out again. The score settings: their check, their words ("How the score is worked out") and their routes, for structure 2; triage waits, saying so, while only structure 1 settings are approved.
 - **Winnability** (T18): the reading under its new name in the API and on every screen, apart from the score.
