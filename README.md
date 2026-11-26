@@ -13,7 +13,7 @@ The screenshots were taken from the running stack with a stand-in for the model 
 ## Read first
 
 - [Build plan](docs/plan.md): scope, screens, architecture, data model and milestones.
-- [Competitive research](docs/research.md): what Kalepa, Federato and hyperexponential built, and what this project takes from each.
+- [Competitive research](docs/research.md): what three vendors in this category built, and what this project takes from each.
 
 ## Run it
 

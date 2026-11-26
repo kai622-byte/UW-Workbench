@@ -636,14 +636,14 @@ What changed on 16 November 2026, from the plan of 14-15 November:
 | Inbox to bindable quote; rating through an adapter; quote letter; bind hand-off | Inbox to ready for rating. No rating adapter, no simulator, no quote letter. Premium only inside a recorded outcome |
 | Lines: commercial property and general liability | General liability, commercial auto, workers compensation, excess, and property (parked in the morning of 16 November, back in scope the same day) |
 | Extraction pluggable per document; always from the email | Ingestion as a whole replaceable; an outside product may deliver structured data |
-| Winnability over 24 months, adjusted for small samples | Kept as the hit ratio, with a minimum number of quotes and a stated formula (section 9b) |
+| Likelihood to bind over 24 months, adjusted for small samples | Kept as the hit ratio, with a minimum number of quotes and a stated formula (section 9b) |
 | Endorsements out of scope | Changes after binding stay out; recommending the endorsement set for a new submission is in |
 | Renewals opened from an expiring-policy feed | A renewal is a submission marked as one, shown beside the same insured's earlier values |
 | Quotes may only use confirmed facts | The hand-off rule (design decision 2) |
 | Only one module imports the Anthropic SDK | Only one module imports a model SDK |
 | Appetite rules versioned in code | The CUO's appetite guide as data: uploaded, drafted, decided, published |
 | Milestones M2 to M8 in order | Foundation, contract, parallel lanes, demo, depth passes (section 11) |
-| Intake, clearance and triage separate "because hyperexponential warns against one inbox" | Kept separate because each has a different owner. A re-check of hyperexponential's pages found they do not say this |
+| Intake, clearance and triage separate "because one vendor warns against one inbox" | Kept separate because each has a different owner. A re-check of that vendor's pages found they do not say this |
 
 What changed at the start of the contract step (16 November 2026), on the owner's correction:
 
