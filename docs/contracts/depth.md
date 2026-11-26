@@ -768,6 +768,7 @@ Amends whole-path section 4.2 and section 4 of this contract. One migration, the
 | `rule` | `outcome` gains `consider` and `na` |
 | `score` | `tier` gains `preferred`, `considered`, `undesirable` and `na`; a score of structure 2 takes one of those or `none`. `structure` (1 or 2): 1 is the three-factor average of whole-path section 6, 2 is this amendment. `factors` under structure 2 is section 20.3 |
 | `score_settings` | `structure` (1 or 2). `components` (JSON: a list of `key`, `on`, `weight`). `tier_values` (JSON: tier to value). `weight_appetite`, `weight_profitability`, `weight_hit_ratio` and `tier_points` may be empty and are empty under structure 2. `points_prefer` is the points of a green flag and `points_flag` of a red one; `hit_ratio_k` and `hit_ratio_min_quotes` stand |
+| `replay_result` | `tier` gains the same four words, since a replay of structure 2 keeps them |
 | `spotted_flag` | `colour` (`red`, `green`; red for every row before this amendment) |
 | `guide_note` | `colour` (`red`, `green`; empty unless the note is a "look for") |
 | `fact` | `estimated` (yes or no; no by default) |

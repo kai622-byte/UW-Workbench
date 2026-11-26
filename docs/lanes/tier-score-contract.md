@@ -28,9 +28,11 @@ Nothing on a seeded submission looks different, and everything still works: the 
   - `spotted_flag`: `colour`, text with a CHECK (`red`, `green`), not null, server default `red`.
   - `guide_note`: `colour`, the same words, may be empty; a CHECK that it is empty unless `kind` is `look_for`.
   - `fact`: `estimated`, boolean, not null, server default false; a CHECK that an estimated fact's `source_type` is `user`.
-  - Downgrading removes the columns and the new words. It is refused, with a message naming the count, while any row holds a new word, structure 2 or an estimate: a downgrade never rewrites a row to make itself fit.
+  - `replay_result`: the CHECK on `tier` widens as `score`'s does, since the two share the vocabulary.
+  - Downgrading goes down with rows of the new kinds, as migration 0031 does, because the seed, the tests and `make reseed` all go down to base on a seeded database. What the earlier schema cannot hold goes first: scores and replay results of structure 2, score settings versions of structure 2 with their approval rounds, green spotted flags, green "look for" notes and playbook rules that return `prefer`. A rule that returns `consider` or `na` goes back to the `comment` it was, with its message. The estimated mark goes with its column.
 - **Vocabularies** in `app/enums.py`: `Tier` gains `PREFERRED`, `CONSIDERED`, `UNDESIRABLE` and `NA` beside the members it has; `RuleOutcome` gains `CONSIDER` and `NA`; new `FlagColour` (`red`, `green`) and `ScoreComponent` (`flags`, `hit_ratio`, `winnability`, `profitability`), each a `StrEnum` stored through `text_enum` where a column holds it.
 - **Models**: the new columns on `Score`, `ScoreSettings`, `SpottedFlag`, `GuideNote` and `Fact`.
+- **The summary's sources in one order** (`app/risk/summary.py`, `gather`). Facts of records that have no label, an exposure's periods among them, tie on the sort key and so fall back to the order the database happens to return, which the new `fact.estimated` column changes by changing where rows sit. The tie is broken by what the records themselves say, never by an id or a time, and in the order the recorded examples were made with, so no recording is made again. A test proves the order does not depend on the order the rows come back in.
 - **Every reader of a widened vocabulary stays whole.** A dictionary or a `switch` keyed by `Tier` or `RuleOutcome` gains its entry for each new member, in the appetite guide's words (Preferred, Considered, Undesirable, N/A), so that no lookup can fail on a word the database now accepts. The web's types for a tier and an outcome widen with the API's. Nothing writes a new word yet.
 
 ### Left out, for Part 2
@@ -39,13 +41,13 @@ Anything that changes what is scored, loaded, read or shown: the outcomes the ru
 
 ### Files
 
-Owns the migration and `api/tests/test_tier_score_records.py`. Changes, as the owner of contract code: `app/enums.py`; the models that hold the new columns; and, for the new members only, the files that key a lookup by `Tier` or `RuleOutcome` in `api/app` and `web/src`.
+Owns the migration and `api/tests/test_tier_score_records.py`. Changes, as the owner of contract code: `app/enums.py`; the models that hold the new columns; and, for the new members only, the files that key a lookup by `Tier` or `RuleOutcome` in `api/app` and `web/src`. In `app/risk/summary.py`, only the order of `gather`'s sources.
 
 ### Tests it adds
 
 - The migration up and down on a seeded database; the defaults (structure 1, red, not estimated) on rows that were there. Seeded rows of kinds the down-and-up removes are put back in the test, so later tests find them.
 - Each new CHECK refuses what it should: a `colour` on a note that is not a "look for"; an estimate whose source is not a person; structure 2 settings without `components`; structure 1 settings without their weights.
-- The downgrade is refused while a row holds a new word.
+- The migration goes down with rows of every new kind and up again, and a `consider` or `na` rule comes back as a `comment`.
 - Every member of `Tier` and of `RuleOutcome` has its word wherever one is looked up, in the API and in the web.
 - The seeded book scores exactly as it did before: the same states, tiers and values.
 
