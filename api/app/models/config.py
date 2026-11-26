@@ -346,10 +346,15 @@ class ScoreSettings(Base, IdMixin, TenantMixin):
     __tablename__ = "score_settings"
     __table_args__ = (
         CheckConstraint("structure IN (1, 2)", name="structure"),
+        # The IS NOT NULL beside each jsonb_typeof is needed: a CHECK passes on NULL.
         CheckConstraint(
             "(structure = 1 AND weight_appetite IS NOT NULL AND weight_profitability IS NOT NULL"
-            " AND weight_hit_ratio IS NOT NULL AND tier_points IS NOT NULL)"
-            " OR (structure = 2 AND components IS NOT NULL AND tier_values IS NOT NULL"
+            " AND weight_hit_ratio IS NOT NULL"
+            " AND tier_points IS NOT NULL AND jsonb_typeof(tier_points) = 'object'"
+            " AND components IS NULL AND tier_values IS NULL)"
+            " OR (structure = 2"
+            " AND components IS NOT NULL AND jsonb_typeof(components) = 'array'"
+            " AND tier_values IS NOT NULL AND jsonb_typeof(tier_values) = 'object'"
             " AND weight_appetite IS NULL AND weight_profitability IS NULL"
             " AND weight_hit_ratio IS NULL AND tier_points IS NULL)",
             name="numbers_of_structure",
@@ -363,7 +368,8 @@ class ScoreSettings(Base, IdMixin, TenantMixin):
     weight_appetite: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
     weight_profitability: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
     weight_hit_ratio: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
-    # A green flag's points and a red flag's.
+    # The points of a passage whose rule fired Attractive (prefer) and Caution or Adverse on
+    # a line (flag) under structure 1; of a green flag and a red flag under structure 2.
     points_prefer: Mapped[Decimal] = mapped_column(Numeric(6, 2))
     points_flag: Mapped[Decimal] = mapped_column(Numeric(6, 2))
     # Tier label -> points. Python's None is stored as SQL NULL, not JSON null, here and

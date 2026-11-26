@@ -97,7 +97,7 @@ class Settings:
             weight_hit_ratio=Decimal(row.weight_hit_ratio),
             points_prefer=Decimal(row.points_prefer),
             points_flag=Decimal(row.points_flag),
-            tier_points={str(k): Decimal(str(v)) for k, v in (row.tier_points or {}).items()},
+            tier_points={str(k): Decimal(str(v)) for k, v in row.tier_points.items()},
             hit_ratio_k=Decimal(row.hit_ratio_k),
             hit_ratio_min_quotes=int(row.hit_ratio_min_quotes),
         )

@@ -11,8 +11,12 @@ structure 1, red.
 The way down goes with what 0032 cannot hold, as 0031 does, since the seed, the tests and
 `make reseed` go down to base on a seeded database: scores and replay results of structure
 2, score settings versions of structure 2 with their approval rounds, green spotted flags,
-green "look for" notes and playbook rules that return `prefer`. A `consider` or `na` rule
-becomes the `comment` it was.
+green "look for" notes and playbook rules that return `prefer`. A replay run goes whole
+when it names settings of structure 2 or holds a result of a new tier. A `consider` or `na`
+rule becomes the `comment` it was. What the removal displaced is put back, so a database
+kept at 0032 still works: a submission whose current score went takes its latest remaining
+score as current, and where no approved score settings remain, the latest superseded
+version is approved again.
 
 Revision ID: 0033
 Revises: 0032
@@ -36,6 +40,17 @@ _NEW_TIERS = ["preferred", "considered", "undesirable", "na"]
 _WEIGHTS = ["weight_appetite", "weight_profitability", "weight_hit_ratio"]
 
 _STRUCTURE_2_SETTINGS = "SELECT version_id FROM score_settings WHERE structure = 2"
+_NUMBERS_OF_STRUCTURE = (
+    "(structure = 1 AND weight_appetite IS NOT NULL AND weight_profitability IS NOT NULL"
+    " AND weight_hit_ratio IS NOT NULL"
+    " AND tier_points IS NOT NULL AND jsonb_typeof(tier_points) = 'object'"
+    " AND components IS NULL AND tier_values IS NULL)"
+    " OR (structure = 2"
+    " AND components IS NOT NULL AND jsonb_typeof(components) = 'array'"
+    " AND tier_values IS NOT NULL AND jsonb_typeof(tier_values) = 'object'"
+    " AND weight_appetite IS NULL AND weight_profitability IS NULL"
+    " AND weight_hit_ratio IS NULL AND tier_points IS NULL)"
+)
 _GONE_SCORES = (
     f"SELECT id FROM score WHERE structure = 2 OR settings_version_id IN ({_STRUCTURE_2_SETTINGS})"
 )
@@ -114,11 +129,7 @@ def upgrade() -> None:
     op.create_check_constraint(
         op.f("ck_score_settings_numbers_of_structure"),
         "score_settings",
-        "(structure = 1 AND weight_appetite IS NOT NULL AND weight_profitability IS NOT NULL"
-        " AND weight_hit_ratio IS NOT NULL AND tier_points IS NOT NULL)"
-        " OR (structure = 2 AND components IS NOT NULL AND tier_values IS NOT NULL"
-        " AND weight_appetite IS NULL AND weight_profitability IS NULL"
-        " AND weight_hit_ratio IS NULL AND tier_points IS NULL)",
+        _NUMBERS_OF_STRUCTURE,
     )
 
     op.add_column(
@@ -140,14 +151,20 @@ def downgrade() -> None:
     op.execute(
         "DELETE FROM replay_run WHERE versions->>'score_settings' IN"
         f" (SELECT version_id::text FROM ({_STRUCTURE_2_SETTINGS}) AS s)"
-    )
-    op.execute(
-        "DELETE FROM replay_result WHERE tier IN ('preferred', 'considered', 'undesirable', 'na')"
+        " OR EXISTS (SELECT 1 FROM replay_result r WHERE r.run_id = replay_run.id"
+        " AND r.tier IN ('preferred', 'considered', 'undesirable', 'na'))"
     )
     op.execute(
         f"DELETE FROM feedback WHERE subject_type = 'score' AND subject_id IN ({_GONE_SCORES})"
     )
     op.execute(f"DELETE FROM score WHERE id IN ({_GONE_SCORES})")
+    op.execute(
+        "UPDATE score SET is_current = true WHERE id IN ("
+        " SELECT DISTINCT ON (s.submission_id) s.id FROM score s"
+        " WHERE NOT EXISTS (SELECT 1 FROM score c"
+        " WHERE c.submission_id = s.submission_id AND c.is_current)"
+        " ORDER BY s.submission_id, s.computed_at DESC, s.id DESC)"
+    )
     op.execute(f"DELETE FROM approval WHERE version_id IN ({_STRUCTURE_2_SETTINGS})")
     op.execute(
         "UPDATE custom_field SET proposed_in_version_id = NULL, source_message_id = NULL"
@@ -158,6 +175,15 @@ def downgrade() -> None:
         f" WHERE based_on_version_id IN ({_STRUCTURE_2_SETTINGS})"
     )
     op.execute(f"DELETE FROM config_version WHERE id IN ({_STRUCTURE_2_SETTINGS})")
+    op.execute(
+        "UPDATE config_version SET status = 'approved' WHERE id IN ("
+        " SELECT DISTINCT ON (v.organisation_id) v.id FROM config_version v"
+        " WHERE v.kind = 'score_settings' AND v.status = 'superseded'"
+        " AND NOT EXISTS (SELECT 1 FROM config_version a"
+        " WHERE a.organisation_id = v.organisation_id AND a.kind = 'score_settings'"
+        " AND a.status = 'approved')"
+        " ORDER BY v.organisation_id, v.number DESC)"
+    )
     op.execute("DELETE FROM spotted_flag WHERE colour = 'green'")
     op.execute("DELETE FROM guide_note WHERE colour = 'green'")
     op.execute(
