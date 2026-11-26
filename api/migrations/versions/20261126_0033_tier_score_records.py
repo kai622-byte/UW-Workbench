@@ -1,0 +1,197 @@
+"""the appetite tier, the score and winnability: the records (depth contract 20.2)
+
+`rule.outcome` gains `consider` and `na`. `score.tier` and `replay_result.tier` gain the
+appetite guide's four tiers and keep the earlier words, which a score kept under structure
+1 goes on holding. `score.structure` and `score_settings.structure` (1 or 2); under
+structure 2 the settings hold `components` and `tier_values` in place of the three weights
+and the tier points. `spotted_flag.colour` (red for every row there is) and
+`guide_note.colour` (a "look for" only). `fact.estimated`, a person's alone. Every row
+there is keeps its meaning: structure 1, red, not estimated.
+
+Revision ID: 0033
+Revises: 0032
+"""
+
+from collections.abc import Sequence
+
+import sqlalchemy as sa
+from alembic import op
+from sqlalchemy.dialects import postgresql
+
+revision: str = "0033"
+down_revision: str | None = "0032"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
+
+_OUTCOMES = ["decline", "flag", "prefer", "comment", "recommend"]
+_NEW_OUTCOMES = ["consider", "na"]
+_TIERS = ["attractive", "caution", "adverse", "none"]
+_NEW_TIERS = ["preferred", "considered", "undesirable", "na"]
+_WEIGHTS = ["weight_appetite", "weight_profitability", "weight_hit_ratio"]
+
+# What 0032 cannot hold, each counted before the way down.
+_HELD_FROM_0033 = {
+    "rule.outcome consider or na": "SELECT count(*) FROM rule WHERE outcome IN ('consider', 'na')",
+    "score.tier of the appetite guide": (
+        "SELECT count(*) FROM score WHERE tier IN ('preferred', 'considered', 'undesirable', 'na')"
+    ),
+    "replay_result.tier of the appetite guide": (
+        "SELECT count(*) FROM replay_result"
+        " WHERE tier IN ('preferred', 'considered', 'undesirable', 'na')"
+    ),
+    "score.structure 2": "SELECT count(*) FROM score WHERE structure = 2",
+    "score_settings.structure 2": "SELECT count(*) FROM score_settings WHERE structure = 2",
+    "spotted_flag.colour green": "SELECT count(*) FROM spotted_flag WHERE colour = 'green'",
+    "guide_note.colour green": "SELECT count(*) FROM guide_note WHERE colour = 'green'",
+    "fact.estimated": "SELECT count(*) FROM fact WHERE estimated",
+}
+
+
+def _check(table: str, column: str, name: str, values: Sequence[str]) -> None:
+    """Replace the CHECK constraint that limits `column` to a vocabulary's values."""
+    listed = ", ".join(f"'{v}'" for v in values)
+    op.drop_constraint(op.f(f"ck_{table}_{name}"), table, type_="check")
+    op.create_check_constraint(op.f(f"ck_{table}_{name}"), table, f"{column} IN ({listed})")
+
+
+def _colour() -> sa.Enum:
+    return sa.Enum(
+        "red", "green", name="flag_colour", native_enum=False, create_constraint=True, length=40
+    )
+
+
+def upgrade() -> None:
+    _check("rule", "outcome", "rule_outcome", [*_OUTCOMES, *_NEW_OUTCOMES])
+    _check("score", "tier", "tier", [*_NEW_TIERS, *_TIERS])
+    _check("replay_result", "tier", "tier", [*_NEW_TIERS, *_TIERS])
+
+    op.add_column(
+        "score", sa.Column("structure", sa.SmallInteger(), server_default="1", nullable=False)
+    )
+    op.create_check_constraint(op.f("ck_score_structure"), "score", "structure IN (1, 2)")
+    op.create_check_constraint(
+        op.f("ck_score_tier_of_structure"),
+        "score",
+        "(structure = 1 AND tier IN ('attractive', 'caution', 'adverse', 'none'))"
+        " OR (structure = 2 AND tier IN ('preferred', 'considered', 'undesirable', 'na',"
+        " 'none'))",
+    )
+
+    op.add_column(
+        "score_settings",
+        sa.Column("structure", sa.SmallInteger(), server_default="1", nullable=False),
+    )
+    op.add_column(
+        "score_settings",
+        sa.Column(
+            "components",
+            postgresql.JSONB(none_as_null=True, astext_type=sa.Text()),
+            nullable=True,
+        ),
+    )
+    op.add_column(
+        "score_settings",
+        sa.Column(
+            "tier_values",
+            postgresql.JSONB(none_as_null=True, astext_type=sa.Text()),
+            nullable=True,
+        ),
+    )
+    for column in _WEIGHTS:
+        op.alter_column(
+            "score_settings",
+            column,
+            existing_type=sa.NUMERIC(precision=6, scale=2),
+            nullable=True,
+        )
+    op.alter_column(
+        "score_settings",
+        "tier_points",
+        existing_type=postgresql.JSONB(astext_type=sa.Text()),
+        nullable=True,
+    )
+    op.create_check_constraint(
+        op.f("ck_score_settings_structure"), "score_settings", "structure IN (1, 2)"
+    )
+    op.create_check_constraint(
+        op.f("ck_score_settings_numbers_of_structure"),
+        "score_settings",
+        "(structure = 1 AND weight_appetite IS NOT NULL AND weight_profitability IS NOT NULL"
+        " AND weight_hit_ratio IS NOT NULL AND tier_points IS NOT NULL)"
+        " OR (structure = 2 AND components IS NOT NULL AND tier_values IS NOT NULL"
+        " AND weight_appetite IS NULL AND weight_profitability IS NULL"
+        " AND weight_hit_ratio IS NULL AND tier_points IS NULL)",
+    )
+
+    op.add_column(
+        "spotted_flag",
+        sa.Column("colour", _colour(), server_default="red", nullable=False),
+    )
+
+    op.add_column("guide_note", sa.Column("colour", _colour(), nullable=True))
+    op.create_check_constraint(
+        op.f("ck_guide_note_colour_only_on_look_for"),
+        "guide_note",
+        "colour IS NULL OR kind = 'look_for'",
+    )
+
+    op.add_column(
+        "fact",
+        sa.Column("estimated", sa.Boolean(), server_default=sa.text("false"), nullable=False),
+    )
+    op.create_check_constraint(
+        op.f("ck_fact_estimated_by_a_person"), "fact", "NOT estimated OR source_type = 'user'"
+    )
+
+
+def downgrade() -> None:
+    # A row of the new structure, a new word or an estimate cannot be put back as 0032
+    # would read it: refuse rather than rewrite or delete it.
+    bind = op.get_bind()
+    counts = {
+        what: bind.execute(sa.text(sql)).scalar_one() for what, sql in _HELD_FROM_0033.items()
+    }
+    held = {what: count for what, count in counts.items() if count}
+    if held:
+        listed = "; ".join(f"{count} with {what}" for what, count in held.items())
+        raise RuntimeError(
+            f"cannot downgrade 0033: rows hold what 0032 cannot ({listed});"
+            " remove or change them first"
+        )
+
+    op.drop_constraint(op.f("ck_fact_estimated_by_a_person"), "fact", type_="check")
+    op.drop_column("fact", "estimated")
+
+    op.drop_constraint(op.f("ck_guide_note_colour_only_on_look_for"), "guide_note", type_="check")
+    op.drop_column("guide_note", "colour")
+
+    op.drop_column("spotted_flag", "colour")
+
+    op.drop_constraint(
+        op.f("ck_score_settings_numbers_of_structure"), "score_settings", type_="check"
+    )
+    op.drop_constraint(op.f("ck_score_settings_structure"), "score_settings", type_="check")
+    op.alter_column(
+        "score_settings",
+        "tier_points",
+        existing_type=postgresql.JSONB(astext_type=sa.Text()),
+        nullable=False,
+    )
+    for column in _WEIGHTS:
+        op.alter_column(
+            "score_settings",
+            column,
+            existing_type=sa.NUMERIC(precision=6, scale=2),
+            nullable=False,
+        )
+    op.drop_column("score_settings", "tier_values")
+    op.drop_column("score_settings", "components")
+    op.drop_column("score_settings", "structure")
+
+    op.drop_constraint(op.f("ck_score_tier_of_structure"), "score", type_="check")
+    op.drop_constraint(op.f("ck_score_structure"), "score", type_="check")
+    op.drop_column("score", "structure")
+
+    _check("replay_result", "tier", "tier", _TIERS)
+    _check("score", "tier", "tier", _TIERS)
+    _check("rule", "outcome", "rule_outcome", _OUTCOMES)

@@ -17,6 +17,7 @@ from sqlalchemy import (
     Index,
     Integer,
     Numeric,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -37,6 +38,7 @@ from app.enums import (
     Decision,
     ExposureMeasure,
     FactorKind,
+    FlagColour,
     GuideNoteKind,
     Line,
     MessageAuthor,
@@ -309,6 +311,9 @@ class GuideNote(Base, IdMixin, TenantMixin, TimestampMixin):
     `look_for`), which a model reads submissions against (depth contract D4)."""
 
     __tablename__ = "guide_note"
+    __table_args__ = (
+        CheckConstraint("colour IS NULL OR kind = 'look_for'", name="colour_only_on_look_for"),
+    )
 
     version_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("config_version.id", ondelete="CASCADE"), index=True
@@ -322,6 +327,8 @@ class GuideNote(Base, IdMixin, TenantMixin, TimestampMixin):
         default=GuideNoteKind.NOTE,
         server_default=GuideNoteKind.NOTE.value,
     )
+    # The colour the configuration owner gives a "look for"; empty is red.
+    colour: Mapped[FlagColour | None] = mapped_column(text_enum(FlagColour, "flag_colour"))
     origin: Mapped[RuleOrigin] = mapped_column(text_enum(RuleOrigin, "rule_origin"))
     source_message_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("config_message.id"))
     decision: Mapped[Decision] = mapped_column(
@@ -332,20 +339,40 @@ class GuideNote(Base, IdMixin, TenantMixin, TimestampMixin):
 
 
 class ScoreSettings(Base, IdMixin, TenantMixin):
-    """The numbers of a score-settings version (contract section 6)."""
+    """The numbers of a score-settings version: the three weights and the tier points
+    under structure 1 (contract section 6), the components and the tier values under
+    structure 2 (depth contract section 20)."""
 
     __tablename__ = "score_settings"
+    __table_args__ = (
+        CheckConstraint("structure IN (1, 2)", name="structure"),
+        CheckConstraint(
+            "(structure = 1 AND weight_appetite IS NOT NULL AND weight_profitability IS NOT NULL"
+            " AND weight_hit_ratio IS NOT NULL AND tier_points IS NOT NULL)"
+            " OR (structure = 2 AND components IS NOT NULL AND tier_values IS NOT NULL"
+            " AND weight_appetite IS NULL AND weight_profitability IS NULL"
+            " AND weight_hit_ratio IS NULL AND tier_points IS NULL)",
+            name="numbers_of_structure",
+        ),
+    )
 
     version_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("config_version.id", ondelete="CASCADE"), unique=True
     )
-    weight_appetite: Mapped[Decimal] = mapped_column(Numeric(6, 2))
-    weight_profitability: Mapped[Decimal] = mapped_column(Numeric(6, 2))
-    weight_hit_ratio: Mapped[Decimal] = mapped_column(Numeric(6, 2))
+    structure: Mapped[int] = mapped_column(SmallInteger, default=1, server_default="1")
+    weight_appetite: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
+    weight_profitability: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
+    weight_hit_ratio: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
+    # A green flag's points and a red flag's.
     points_prefer: Mapped[Decimal] = mapped_column(Numeric(6, 2))
     points_flag: Mapped[Decimal] = mapped_column(Numeric(6, 2))
-    # Tier label -> points.
-    tier_points: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    # Tier label -> points. Python's None is stored as SQL NULL, not JSON null, here and
+    # in the two below, so the CHECK on structure sees an empty value as empty.
+    tier_points: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    # [{"key": ScoreComponent, "on": bool, "weight": number}].
+    components: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB(none_as_null=True))
+    # Tier -> value, for the average of the lines' tiers.
+    tier_values: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     hit_ratio_k: Mapped[Decimal] = mapped_column(Numeric(8, 2))
     hit_ratio_min_quotes: Mapped[int] = mapped_column(Integer)
 

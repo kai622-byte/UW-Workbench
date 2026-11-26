@@ -79,6 +79,16 @@ class Settings:
 
     @classmethod
     def of(cls, version: ConfigVersion, row: ScoreSettings) -> Settings:
+        if (
+            row.weight_appetite is None
+            or row.weight_profitability is None
+            or row.weight_hit_ratio is None
+            or row.tier_points is None
+        ):
+            raise ValueError(
+                f"score settings version {version.number} is of structure {row.structure}"
+                " and holds no weights or tier points"
+            )
         return cls(
             version_id=version.id,
             number=version.number,

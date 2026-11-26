@@ -22,6 +22,8 @@ OUTCOME_WORDS: dict[RuleOutcome, str] = {
     RuleOutcome.PREFER: "Attractive",
     RuleOutcome.FLAG: "Caution",
     RuleOutcome.DECLINE: "Adverse",
+    RuleOutcome.CONSIDER: "Considered",
+    RuleOutcome.NA: "N/A",
     RuleOutcome.COMMENT: "Note",
     RuleOutcome.RECOMMEND: "Recommend",
 }

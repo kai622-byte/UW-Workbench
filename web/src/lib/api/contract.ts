@@ -8,12 +8,15 @@ import type { UserSummary } from "./account";
 import { queryString, request } from "./client";
 import type { Line, Stage } from "./submission";
 
-export type Tier = "attractive" | "caution" | "adverse" | "none";
+// The appetite guide's four tiers (depth contract T1), then the words a score of structure 1 keeps.
+export type Tier =
+  | "preferred" | "considered" | "undesirable" | "na"
+  | "attractive" | "caution" | "adverse" | "none"; // prettier-ignore
 export type ScoreState = "scored" | "needs_information" | "decline_suggested";
 export type RuleSubject =
   | "submission" | "line" | "vehicle_group" | "exposure" | "location" | "building"
   | "claim" | "vehicle" | "underlying_policy" | "named_insured"; // prettier-ignore
-export type RuleOutcome = "decline" | "flag" | "prefer" | "comment" | "recommend";
+export type RuleOutcome = "decline" | "flag" | "prefer" | "consider" | "na" | "comment" | "recommend";
 export type RuleOrigin = "drafted" | "clarified" | "loaded" | "manual" | "carried";
 export type Decision = "undecided" | "confirmed" | "rejected";
 export type ConfigKind =

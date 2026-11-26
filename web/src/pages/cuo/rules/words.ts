@@ -11,6 +11,8 @@ export const OUTCOME_WORDS: Record<RuleOutcome, string> = {
   prefer: "Attractive",
   flag: "Caution",
   decline: "Adverse",
+  consider: "Considered",
+  na: "N/A",
   comment: "Note",
   recommend: "Recommend",
 };

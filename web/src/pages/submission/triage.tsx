@@ -43,6 +43,10 @@ import { refusedHere, type OverviewCard, type PanelProps, type Topic } from "./s
 // -- words and marks, shared with the work queue -------------------------------------------
 
 export const TIER_WORDS: Record<LineTier, string> = {
+  preferred: "Preferred",
+  considered: "Considered",
+  undesirable: "Undesirable",
+  na: "N/A",
   attractive: "Attractive",
   caution: "Caution",
   adverse: "Adverse",

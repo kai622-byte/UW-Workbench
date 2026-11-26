@@ -61,9 +61,14 @@ export function runMark(run: Pick<ExtractionRun, "status">): MarkKind {
  * A tier (docs/screens.md), drawn as a chip: Adverse is held (the fail
  * signal, the octagon), Caution waits on the reader (the refer signal, the triangle),
  * Attractive is pass (the green chip and check), Note is a
- * neutral chip.
+ * neutral chip. The appetite guide's four tiers are not signals (depth contract T22)
+ * and take no signal chip.
  */
 export const TIER_MARK: Record<string, MarkKind | null> = {
+  preferred: null,
+  considered: null,
+  undesirable: null,
+  na: null,
   adverse: "held",
   caution: "waiting",
   attractive: "done",

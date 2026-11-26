@@ -109,6 +109,9 @@ _OUTCOME_TIER = {
     RuleOutcome.DECLINE: "adverse",
     RuleOutcome.FLAG: "caution",
     RuleOutcome.PREFER: "attractive",
+    # Structure 1 reads the guide's Considered and N/A as the notes they were before.
+    RuleOutcome.CONSIDER: "note",
+    RuleOutcome.NA: "note",
     RuleOutcome.COMMENT: "note",
 }
 

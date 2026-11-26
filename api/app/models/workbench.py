@@ -18,6 +18,7 @@ from sqlalchemy import (
     Index,
     Integer,
     Numeric,
+    SmallInteger,
     String,
     Text,
     Time,
@@ -39,6 +40,7 @@ from app.enums import (
     Evidence,
     FeedbackSubject,
     FindingStatus,
+    FlagColour,
     Grade,
     GradeKind,
     GradeSubject,
@@ -132,6 +134,13 @@ class Score(Base, IdMixin, TenantMixin):
         ),
         CheckConstraint("value IS NULL OR (value >= 0 AND value <= 100)", name="value_range"),
         CheckConstraint("(state = 'scored') = (value IS NOT NULL)", name="value_when_scored"),
+        CheckConstraint("structure IN (1, 2)", name="structure"),
+        CheckConstraint(
+            "(structure = 1 AND tier IN ('attractive', 'caution', 'adverse', 'none'))"
+            " OR (structure = 2 AND tier IN ('preferred', 'considered', 'undesirable', 'na',"
+            " 'none'))",
+            name="tier_of_structure",
+        ),
     )
 
     submission_id: Mapped[uuid.UUID] = _submission()
@@ -144,6 +153,9 @@ class Score(Base, IdMixin, TenantMixin):
     state: Mapped[ScoreState] = mapped_column(text_enum(ScoreState, "score_state"))
     value: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
     tier: Mapped[Tier] = mapped_column(text_enum(Tier, "tier"), default=Tier.NONE)
+    # 1: the three-factor average of whole-path section 6, kept as worked out. 2: the
+    # appetite tier, the score and winnability apart (depth contract section 20).
+    structure: Mapped[int] = mapped_column(SmallInteger, default=1, server_default="1")
     factors: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     computed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
@@ -447,6 +459,12 @@ class SpottedFlag(Base, IdMixin, TenantMixin, TimestampMixin):
     # As for a fact: verified, not_found or unevidenced.
     evidence: Mapped[Evidence] = mapped_column(text_enum(Evidence, "evidence"))
     statement: Mapped[str] = mapped_column(Text)
+    # Its passage's colour, never the model's.
+    colour: Mapped[FlagColour] = mapped_column(
+        text_enum(FlagColour, "flag_colour"),
+        default=FlagColour.RED,
+        server_default=FlagColour.RED.value,
+    )
     model: Mapped[str] = mapped_column(String(100))
     prompt_version: Mapped[str] = mapped_column(String(60))
     status: Mapped[SpottedFlagStatus] = mapped_column(

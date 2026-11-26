@@ -50,6 +50,10 @@ from app.workflow import OPEN_STAGES, STAGE_LABELS
 
 UNKNOWN = filters.UNKNOWN
 TIER_LABELS: dict[str, str] = {
+    Tier.PREFERRED: "Preferred",
+    Tier.CONSIDERED: "Considered",
+    Tier.UNDESIRABLE: "Undesirable",
+    Tier.NA: "N/A",
     Tier.ATTRACTIVE: "Attractive",
     Tier.CAUTION: "Caution",
     Tier.ADVERSE: "Adverse",
@@ -63,6 +67,15 @@ SCORE_STATE_LABELS: dict[str, str] = {
     "not_triaged": "Not yet triaged",
 }
 NOT_TRIAGED: Queue = {"triaged": "false"}
+_EARLIER_TIERS = (Tier.ATTRACTIVE, Tier.CAUTION, Tier.ADVERSE, Tier.NONE)
+
+
+def _tier_keys(entries: Iterable[Entry]) -> list[str]:
+    """The tiers a breakdown lists: the words scores have had so far, and each of the
+    appetite guide's tiers once a score holds it, then "not_triaged"."""
+    held = {e.tier for e in entries if e.tier}
+    shown = [t.value for t in Tier if t in _EARLIER_TIERS or t in held]
+    return [*shown, "not_triaged"]
 
 
 def row_queue(f: filters.PortfolioFilters, key: str, value: str) -> Queue:
@@ -144,7 +157,7 @@ def overview(db: Session, organisation_id: uuid.UUID, f: filters.PortfolioFilter
             count=tiers[key],
             queue=NOT_TRIAGED if key == "not_triaged" else {"tier": key},
         )
-        for key in (*(t.value for t in Tier), "not_triaged")
+        for key in _tier_keys(entries)
     ]
     states = Counter(e.score_state.value if e.score_state else "not_triaged" for e in entries)
     by_state = [
@@ -500,6 +513,7 @@ def months(db: Session, organisation_id: uuid.UUID, f: filters.PortfolioFilters)
     """One underwriter's submissions (as `f` selects them) by month of effective date and
     tier, newest first."""
     entries = read(db, organisation_id, f)
+    keys = _tier_keys(entries)
     grouped: dict[str, list[Entry]] = defaultdict(list)
     for e in entries:
         if e.effective_date is not None:
@@ -531,7 +545,7 @@ def months(db: Session, organisation_id: uuid.UUID, f: filters.PortfolioFilters)
                             **(NOT_TRIAGED if key == "not_triaged" else {"tier": key}),
                         },
                     )
-                    for key in (*(t.value for t in Tier), "not_triaged")
+                    for key in keys
                 ],
             )
         )

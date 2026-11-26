@@ -364,6 +364,10 @@ class RuleOutcome(StrEnum):
     DECLINE = "decline"  # suggests declining; never declines (contract C6)
     FLAG = "flag"
     PREFER = "prefer"
+    # The appetite guide's Considered and N/A (depth contract T2). `na` is the guide's
+    # status for a line, not the rule result "not applicable".
+    CONSIDER = "consider"
+    NA = "na"
     COMMENT = "comment"
     RECOMMEND = "recommend"  # an endorsement rule: recommend one endorsement
 
@@ -447,12 +451,34 @@ class ScoreState(StrEnum):
 
 
 class Tier(StrEnum):
-    """What the rules that fired say about a submission or a line (contract P22)."""
+    """What the appetite rules that fired say about a submission or a line. A score of
+    structure 2 takes the appetite guide's four tiers (depth contract T1); one kept from
+    structure 1 keeps the earlier words (contract P22). `none`: the tier is unknown."""
 
+    PREFERRED = "preferred"
+    CONSIDERED = "considered"
+    UNDESIRABLE = "undesirable"
+    NA = "na"
     ATTRACTIVE = "attractive"
     CAUTION = "caution"
     ADVERSE = "adverse"
     NONE = "none"
+
+
+class FlagColour(StrEnum):
+    """A playbook flag counts against a submission (red) or for it (green)."""
+
+    RED = "red"
+    GREEN = "green"
+
+
+class ScoreComponent(StrEnum):
+    """What a score of structure 2 may be composed of (depth contract T15)."""
+
+    FLAGS = "flags"
+    HIT_RATIO = "hit_ratio"
+    WINNABILITY = "winnability"
+    PROFITABILITY = "profitability"
 
 
 class ClearanceKind(StrEnum):

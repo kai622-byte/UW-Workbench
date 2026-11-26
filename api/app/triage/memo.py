@@ -52,6 +52,10 @@ LEVEL_WORDS = {
     None: "Not enough history",
 }
 TIER_WORDS = {
+    "preferred": "Preferred",
+    "considered": "Considered",
+    "undesirable": "Undesirable",
+    "na": "N/A",
     "attractive": "Attractive",
     "caution": "Caution",
     "adverse": "Adverse",
