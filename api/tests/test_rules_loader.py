@@ -246,7 +246,7 @@ def _with_row(change: dict[str, Any]) -> bytes:
         ({"Outcome": "recommend"}, "cannot hold a recommend rule"),
         ({"Applies to": "submission"}, "a rule on the submission is not about one line"),
         ({"Message": None}, "it has no message"),
-        ({"Points": -5, "Outcome": "flag"}, "points are a positive number"),
+        ({"Points": 5}, "an appetite rule gives a tier, not points"),
         ({"Passage": "Synthetic Appetite!F6"}, "shares passage Synthetic Appetite!F6 with row"),
         ({"Field 5": "employees", "Comparison 5": "is_missing"}, "at most 4 conditions"),
     ],
