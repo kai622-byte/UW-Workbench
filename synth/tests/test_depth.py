@@ -6,6 +6,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import re
 from collections import Counter
 from datetime import date, timedelta
 from difflib import SequenceMatcher
@@ -43,7 +44,15 @@ def _as_before(dataset: Dataset, count: int) -> dict[str, str]:
     def coverage(block: dict[str, Any]) -> dict[str, Any]:
         if block.get("excess"):
             block["excess"].pop("attachment_point", None)
+        # 0.7.0's expiring premium by line (depth contract T7).
+        for line in block.values():
+            if isinstance(line, dict):
+                line.pop("expiring_premium", None)
         return block
+
+    def email(said: dict[str, Any]) -> dict[str, Any]:
+        said["body"] = re.sub(r"The expiring premium is [^\n]*\.\n\n", "", said["body"])
+        return said
 
     def premises(locations: list[dict[str, Any]]) -> list[dict[str, Any]]:
         for loc in locations:
@@ -64,6 +73,7 @@ def _as_before(dataset: Dataset, count: int) -> dict[str, str]:
     for s in dataset.submissions[:count]:
         d = s.model_dump(mode="json")
         view = {k: d[k] for k in keep}
+        view["email"] = email(view["email"])
         if view["planted"] == "sanctions_near_match":
             view["planted"] = None  # a plant of Part 3 on a submission otherwise as it was
         view["requested_coverage"] = coverage(d["requested_coverage"])

@@ -34,7 +34,7 @@ def test_the_committed_rules_files_are_derived_not_edited(tmp_path) -> None:  # 
 def test_the_grid_becomes_ninety_rules_and_forty_codes() -> None:
     rules = derive.workbook_values(APPETITE_RULES)
     outcomes = Counter(row[18] for row in rules["Rules"][1:])
-    assert outcomes == {"prefer": 19, "decline": 14, "comment": 57}
+    assert outcomes == {"prefer": 19, "consider": 19, "decline": 14, "na": 23, "comment": 15}
     assert len(rules["Industry types"]) - 1 == 40
     assert len(derive.workbook_values(ENDORSEMENT_RULES)["Rules"]) - 1 == 225
 

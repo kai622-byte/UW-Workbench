@@ -48,9 +48,9 @@ Where a model call can go.
 
 | Task | Prompt version | Prompt | Called from |
 |---|---|---|---|
-| `email.read` | `email-read-4` | `api/app/intake/reading.py` (`EMAIL_SYSTEM`) | `api/app/intake/reading.py` (`read_email`) |
+| `email.read` | `email-read-5` | `api/app/intake/reading.py` (`EMAIL_SYSTEM`) | `api/app/intake/reading.py` (`read_email`) |
 | `document.classify` | `document-classify-2` | `api/app/intake/reading.py` (`CLASSIFY_SYSTEM`) | `api/app/intake/reading.py` (`classify_document`) |
-| `extract.application` | `application-3` | `api/app/extraction/builtin/prompts.py` (`pdf_system`) | `api/app/extraction/builtin/pdf.py` (`extract_pdf`) |
+| `extract.application` | `application-4` | `api/app/extraction/builtin/prompts.py` (`pdf_system`) | `api/app/extraction/builtin/pdf.py` (`extract_pdf`) |
 | `extract.statement_of_values` | `sov-3` | `api/app/extraction/builtin/prompts.py` (`pdf_system`) | `api/app/extraction/builtin/pdf.py` (`extract_pdf`) |
 | `extract.loss_run` | `loss-run-3` | `api/app/extraction/builtin/prompts.py` (`pdf_system`) | `api/app/extraction/builtin/pdf.py` (`extract_pdf`) |
 | `extract.named_insured_schedule` | `named-insureds-1` | `api/app/extraction/builtin/prompts.py` (`pdf_system`) | `api/app/extraction/builtin/pdf.py` (`extract_pdf`) |
@@ -73,7 +73,7 @@ Where a model call can go.
 
 Says whether an email is a new submission, a follow-up to an open one, or unrelated, and which submissions it carries.
 
-- **Prompt:** `api/app/intake/reading.py` (`EMAIL_SYSTEM`), version `email-read-4`, read from `api/app/intake/reading.py` (`EMAIL_PROMPT_VERSION`).
+- **Prompt:** `api/app/intake/reading.py` (`EMAIL_SYSTEM`), version `email-read-5`, read from `api/app/intake/reading.py` (`EMAIL_PROMPT_VERSION`).
 - **Called from:** `api/app/intake/reading.py` (`read_email`).
 - **What is sent:** The sender's address, who forwarded it, the time received, the subject, the first 8,000 characters of the body, and each attachment's file name with the first 1,200 characters of its text. Also the organisation's open submissions, so a follow-up can be matched: each one's reference, insured's name, effective date, broker and the dates of its emails.
 - **What checks the answer:** The answer's shape is fixed (`EMAIL_SCHEMA`). Below a set confidence the email waits for a person with the reason (`api/app/intake/pipeline.py`, `EMAIL_MIN_CONFIDENCE`). A person can always say what the email is.
@@ -93,7 +93,7 @@ Says what kind of document an attachment is (application, loss run, statement of
 
 The built-in reader: reads the fields of the extraction schema out of an application, each with its page and a verbatim quote.
 
-- **Prompt:** `api/app/extraction/builtin/prompts.py` (`pdf_system`), version `application-3`, read from `api/app/extraction/builtin/prompts.py` (`PDF_PROMPT_VERSIONS`).
+- **Prompt:** `api/app/extraction/builtin/prompts.py` (`pdf_system`), version `application-4`, read from `api/app/extraction/builtin/prompts.py` (`PDF_PROMPT_VERSIONS`).
 - **Called from:** `api/app/extraction/builtin/pdf.py` (`extract_pdf`).
 - **What is sent:** The whole PDF, unchanged, and its file name. This is the widest disclosure in the workbench: everything the broker's application says about the insured.
 - **What checks the answer:** Every result goes through `api/app/intake/checks.py` (`check_result`) before a fact is written: the quote must be on the page it names, its numbers and dates must show the value, values must agree across documents, and a value out of its field's limits is kept and flagged. The fields that matter most are read a second time (`judge.critical`). Every value lands as a proposed fact with its evidence, and a person confirms it.
