@@ -18,7 +18,9 @@ memo that names it goes with it, so the earlier code writes that week's memo aga
 remain, the latest superseded version is approved again, so triage can run. No earlier
 score is made current again: a score stands with the rule evaluation and decision basis it
 was worked out from, which a migration cannot put back together, so a submission whose
-current score went has none until a person re-scores the open submissions.
+current score went has none until a person re-scores, which reaches the submissions still
+cleared, triaged or in review; a file already handed off or ended keeps none, so a database
+to be kept at 0032 is backed up before it goes down.
 
 Revision ID: 0033
 Revises: 0032
