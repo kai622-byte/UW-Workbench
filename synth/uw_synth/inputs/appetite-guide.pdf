@@ -63,7 +63,7 @@ endobj
 endobj
 10 0 obj
 <<
-/Length 4171
+/Length 4156
 >>
 stream
 1 0 0 1 0 0 cm  BT /F1 12 Tf 14.4 TL ET
@@ -120,7 +120,7 @@ BT 1 0 0 1 58 418 Tm (- Commentary: Synthetic example: refer for assessment.) Tj
 BT /F2 12 Tf 14.4 TL ET
 BT 1 0 0 1 46 398 Tm (Hospitality) Tj T* ET
 BT /F2 10 Tf 12 TL ET
-BT 1 0 0 1 46 382 Tm (Golf Courses & Golf Facilities \226 Eagle 3SM \(SIC 9463, 4753, 6811\)) Tj T* ET
+BT 1 0 0 1 46 382 Tm (Golf Courses & Golf Facilities \(SIC 9463, 4753, 6811\)) Tj T* ET
 BT /F1 9 Tf 10.8 TL ET
 BT 1 0 0 1 58 368 Tm (- General Liability: N/A) Tj T* ET
 BT /F1 9 Tf 10.8 TL ET
@@ -327,8 +327,8 @@ xref
 0000000971 00000 n 
 0000001266 00000 n 
 0000001337 00000 n 
-0000005560 00000 n 
-0000010162 00000 n 
+0000005545 00000 n 
+0000010147 00000 n 
 trailer
 <<
 /ID 
@@ -340,5 +340,5 @@ trailer
 /Size 13
 >>
 startxref
-11464
+11449
 %%EOF

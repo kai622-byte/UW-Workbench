@@ -214,7 +214,7 @@ KEY: dict[str, Entry] = {
     "Synthetic Playbook!H11": LookFor(
         "Copper coil, tubing or condensing units stored in an open yard."
     ),
-    # Row 12: Golf Courses & Golf Facilities - Eagle 3SM (Hospitality)
+    # Row 12: Golf Courses & Golf Facilities (Hospitality)
     "Synthetic Playbook!D12": LookFor(
         "Golf carts on or across public streets, or drivers under 16."
     ),
@@ -222,7 +222,7 @@ KEY: dict[str, Entry] = {
         "vehicle_group",
         "commercial_auto",
         (
-            ("industry_type", "equals", "golf_courses_golf_facilities_eagle_3sm"),
+            ("industry_type", "equals", "golf_courses_golf_facilities"),
             ("vehicle_type", "equals", "public"),
         ),
         "flag",
