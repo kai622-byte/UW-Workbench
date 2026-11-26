@@ -5,14 +5,14 @@ appetite guide's four tiers and keep the earlier words, which a score kept under
 1 goes on holding. `score.structure` and `score_settings.structure` (1 or 2); under
 structure 2 the settings hold `components` and `tier_values` in place of the three weights
 and the tier points. `spotted_flag.colour` (red for every row there is) and
-`guide_note.colour` (a "look for" only). `fact.estimated`, a person's alone. Every row
-there is keeps its meaning: structure 1, red, not estimated.
+`guide_note.colour` (a "look for" only). Every row there is keeps its meaning:
+structure 1, red.
 
 The way down goes with what 0032 cannot hold, as 0031 does, since the seed, the tests and
 `make reseed` go down to base on a seeded database: scores and replay results of structure
 2, score settings versions of structure 2 with their approval rounds, green spotted flags,
 green "look for" notes and playbook rules that return `prefer`. A `consider` or `na` rule
-becomes the `comment` it was. The estimated mark goes with its column.
+becomes the `comment` it was.
 
 Revision ID: 0033
 Revises: 0032
@@ -133,14 +133,6 @@ def upgrade() -> None:
         "colour IS NULL OR kind = 'look_for'",
     )
 
-    op.add_column(
-        "fact",
-        sa.Column("estimated", sa.Boolean(), server_default=sa.text("false"), nullable=False),
-    )
-    op.create_check_constraint(
-        op.f("ck_fact_estimated_by_a_person"), "fact", "NOT estimated OR source_type = 'user'"
-    )
-
 
 def downgrade() -> None:
     # What 0032 cannot hold goes first, in the order that leaves nothing pointing at a
@@ -180,9 +172,6 @@ def downgrade() -> None:
     op.execute(f"DELETE FROM rule_result WHERE rule_id IN ({_GREEN_PLAYBOOK_RULES})")
     op.execute(f"DELETE FROM rule WHERE id IN ({_GREEN_PLAYBOOK_RULES})")
     op.execute("UPDATE rule SET outcome = 'comment' WHERE outcome IN ('consider', 'na')")
-
-    op.drop_constraint(op.f("ck_fact_estimated_by_a_person"), "fact", type_="check")
-    op.drop_column("fact", "estimated")
 
     op.drop_constraint(op.f("ck_guide_note_colour_only_on_look_for"), "guide_note", type_="check")
     op.drop_column("guide_note", "colour")

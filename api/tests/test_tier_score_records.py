@@ -15,7 +15,6 @@ import pytest
 from alembic import command
 from app.enums import (
     ConfigKind,
-    FactSource,
     FlagColour,
     GuideNoteKind,
     RuleOutcome,
@@ -27,14 +26,12 @@ from app.enums import (
 )
 from app.models import (
     ConfigVersion,
-    Fact,
     GuideNote,
     Organisation,
     Rule,
     Score,
     ScoreSettings,
     Submission,
-    User,
 )
 from app.portfolio import filters, views
 from app.rules.wording import OUTCOME_WORDS, outcome_label
@@ -127,24 +124,6 @@ STRUCTURE_2: dict[str, Any] = {
 }
 
 
-def _fact(db: Session, **given: Any) -> Fact:
-    submission = db.scalars(select(Submission).order_by(Submission.reference).limit(1)).one()
-    user = db.scalars(select(User).order_by(User.email).limit(1)).one()
-    values: dict[str, Any] = {
-        "organisation_id": submission.organisation_id,
-        "submission_id": submission.id,
-        "subject_type": "submission",
-        "subject_id": submission.id,
-        "field": "effective_date",
-        "value": "2027-01-01",
-        "source_type": FactSource.USER,
-        "source_user_id": user.id,
-        "confidence": Decimal(1),
-    }
-    values.update(given)
-    return Fact(**values)
-
-
 def _look_for(db: Session, kind: GuideNoteKind) -> GuideNote:
     return db.scalars(
         select(GuideNote).where(GuideNote.kind == kind).order_by(GuideNote.id).limit(1)
@@ -189,7 +168,7 @@ _COUNTED = ("score", "score_settings", "spotted_flag", "guide_note", "fact", "ru
 def test_0033_goes_down_and_up_on_the_seeded_book_and_its_rows_keep_their_meaning(
     engine: Engine,
 ) -> None:
-    """Every row there is takes structure 1, red and not estimated; the way down drops the
+    """Every row there is takes structure 1 and red; the way down drops the
     columns and the new words and keeps every row, so nothing needs putting back."""
     config = _alembic_config()
     before = {table: _scalar(engine, f"SELECT count(*) FROM {table}") for table in _COUNTED}
@@ -203,7 +182,6 @@ def test_0033_goes_down_and_up_on_the_seeded_book_and_its_rows_keep_their_meanin
             ("score_settings", "tier_values"),
             ("spotted_flag", "colour"),
             ("guide_note", "colour"),
-            ("fact", "estimated"),
         ):
             assert not _column_exists(engine, table, column), (table, column)
         tier_check = _check_of(engine, "ck_score_tier")
@@ -226,7 +204,6 @@ def test_0033_goes_down_and_up_on_the_seeded_book_and_its_rows_keep_their_meanin
     assert _scalar(engine, "SELECT count(*) FROM score_settings WHERE structure <> 1") == 0
     assert _scalar(engine, "SELECT count(*) FROM spotted_flag WHERE colour <> 'red'") == 0
     assert _scalar(engine, "SELECT count(*) FROM guide_note WHERE colour IS NOT NULL") == 0
-    assert _scalar(engine, "SELECT count(*) FROM fact WHERE estimated") == 0
 
 
 def _write_one_of_each_new_kind(engine: Engine, written: dict[str, Any]) -> None:
@@ -244,10 +221,8 @@ def _write_one_of_each_new_kind(engine: Engine, written: dict[str, Any]) -> None
     with Session(engine) as db:
         version = _settings_version(db)
         db.add(_settings(version, **STRUCTURE_2))
-        estimate = _fact(db, estimated=True)
-        db.add(estimate)
         db.flush()
-        written["settings"], written["fact"] = version.id, estimate.id
+        written["settings"] = version.id
         db.commit()
     with engine.begin() as c:
 
@@ -351,7 +326,6 @@ def _take_back(engine: Engine, written: dict[str, Any]) -> None:
             ("note", "guide_note"),
             ("green_result", "rule_result"),
             ("green_rule", "rule"),
-            ("fact", "fact"),
         ):
             if key in written:
                 c.execute(text(f"DELETE FROM {table} WHERE id = :id"), {"id": written[key]})
@@ -361,7 +335,7 @@ def _take_back(engine: Engine, written: dict[str, Any]) -> None:
 
 def test_0033_goes_down_with_rows_of_every_new_kind_and_up_again(engine: Engine) -> None:
     """What 0032 cannot hold goes on the way down; a Considered or N/A rule comes back as
-    the note it was, with its message; the estimated mark goes with its column."""
+    the note it was, with its message."""
     config = _alembic_config()
     written: dict[str, Any] = {}
     try:
@@ -371,8 +345,6 @@ def test_0033_goes_down_with_rows_of_every_new_kind_and_up_again(engine: Engine)
             assert (
                 _scalar(engine, f"SELECT count(*) FROM {table} WHERE id = '{written[key]}'") == 0
             ), key
-        assert _scalar(engine, f"SELECT count(*) FROM fact WHERE id = '{written['fact']}'") == 1
-        assert not _column_exists(engine, "fact", "estimated")
         with engine.connect() as c:
             rules: dict[Any, Any] = dict(
                 c.execute(
@@ -389,8 +361,6 @@ def test_0033_goes_down_with_rows_of_every_new_kind_and_up_again(engine: Engine)
         assert set(rules.values()) == {"comment"}
         assert messages == written["rules"]
         command.upgrade(config, "head")
-        fact = written["fact"]
-        assert _scalar(engine, f"SELECT estimated FROM fact WHERE id = '{fact}'") is False
     finally:
         command.upgrade(config, "head")
         _take_back(engine, written)
@@ -415,26 +385,6 @@ def test_a_colour_goes_only_on_a_look_for(db: Session) -> None:
             text("UPDATE guide_note SET colour = 'blue' WHERE id = :id"), {"id": look_for.id}
         ),
     )
-
-
-def test_only_a_person_s_value_is_an_estimate(db: Session) -> None:
-    _accepted(db, lambda: db.add(_fact(db, estimated=True)))
-    _refused(
-        db,
-        lambda: db.add(
-            _fact(
-                db,
-                estimated=True,
-                source_type=FactSource.PROVIDER,
-                source_user_id=None,
-                provider="test",
-            )
-        ),
-    )
-    plain = _fact(db, source_type=FactSource.PROVIDER, source_user_id=None, provider="test")
-    db.add(plain)
-    db.flush()
-    assert plain.estimated is False
 
 
 def test_score_settings_hold_the_numbers_of_their_structure(db: Session) -> None:
