@@ -18,13 +18,14 @@ const submission = {
   allowed_actions: [],
 } as unknown as SubmissionDetail;
 
-const rule = (id: string, word: string, outcome: string, message: string): RuleApplied => ({
+const rule = (id: string, word: string, outcome: string, message: string, onSubmission = false): RuleApplied => ({
   rule_id: id,
   name: `Restaurants: ${id}`,
   rule_set: "Appetite grid",
   outcome,
-  tier: outcome === "decline" ? "undesirable" : outcome === "prefer" ? "preferred" : outcome === "consider" ? "considered" : "note",
+  tier: outcome === "decline" ? "undesirable" : outcome === "prefer" ? "preferred" : outcome === "consider" ? "considered" : "none",
   word,
+  on_submission: onSubmission,
   message,
   wording: `On ${id}, when the industry type is Restaurants: ${word}.`,
   passage: { id: `p-${id}`, locator: "Synthetic Appetite!E7", text: "Synthetic Appetite!E7", context: null },
@@ -40,12 +41,11 @@ const triage: Triage = {
     tier: "considered",
     structure: 2,
     components: [
-      { key: "flags", label: "Flag score", on: true, available: true, weight: "80", value: "35.00", counts_as: "35.00", counts_as_50_because: null, why_not_worked_out: null },
-      { key: "hit_ratio", label: "Hit ratio", on: true, available: true, weight: "20", value: null, counts_as: "50.00", counts_as_50_because: "not enough history: 3 of the 10 quotes needed", why_not_worked_out: "not enough history: 3 of the 10 quotes needed" },
-      { key: "winnability", label: "Winnability", on: false, available: false, weight: "0", value: null, counts_as: null, counts_as_50_because: null, why_not_worked_out: "not available yet" },
-      { key: "profitability", label: "Profitability", on: false, available: false, weight: "0", value: null, counts_as: null, counts_as_50_because: null, why_not_worked_out: "not available yet" },
+      { key: "flags", label: "Flag score", on: true, available: true, always_on: true, weight: "80", value: "35.00", counts_as: "35.00", counts_as_50_because: null, why_not_worked_out: null },
+      { key: "hit_ratio", label: "Hit ratio", on: true, available: true, always_on: false, weight: "20", value: null, counts_as: "50.00", counts_as_50_because: "not enough history: 3 of the 10 quotes needed", why_not_worked_out: "not enough history: 3 of the 10 quotes needed" },
+      { key: "winnability", label: "Winnability", on: false, available: false, always_on: false, weight: "0", value: null, counts_as: null, counts_as_50_because: null, why_not_worked_out: "not available yet" },
+      { key: "profitability", label: "Profitability", on: false, available: false, always_on: false, weight: "0", value: null, counts_as: null, counts_as_50_because: null, why_not_worked_out: "not available yet" },
     ],
-    factors: [],
     reasons: [
       { text: "Red flag: a liquor claim (passage B4), not yet confirmed", helps: false, factor: "flags", link: "playbook:pb4" },
       { text: "Tier Considered: the average of general liability Preferred, excess Undesirable.", helps: null, factor: "tier", link: "tier" },
@@ -137,7 +137,7 @@ const triage: Triage = {
       premium: null,
     },
   ],
-  submission_rules: [rule("commentary", "Note", "comment", "Synthetic example: limited scope.")],
+  submission_rules: [rule("commentary", "Note", "comment", "Synthetic example: limited scope.", true)],
   unevaluated: [],
   missing: [],
   enterable: [
@@ -181,9 +181,6 @@ const kept: Triage = {
     tier: "adverse",
     structure: 1,
     components: [],
-    factors: [
-      { key: "appetite", label: "Appetite fit", value: "45.00", weight: "50.00", weight_used: "62.50", left_out_because: null, evidence: {} },
-    ],
     reasons: [{ text: "Excess: Adverse, suggested: decline this line", helps: false, factor: "appetite", link: "rule:excess" }],
   },
   structure: 1,
@@ -254,12 +251,16 @@ describe("the Triage topic", () => {
     expect(within(document.getElementById("tier")!).getByText(/Considered: the average of general liability Preferred/)).toBeInTheDocument();
     expect(screen.getByText("Each line weighs the same: excess has no expiring premium.")).toBeInTheDocument();
     const excess = within(screen.getByText("Excess").closest("tr")!);
-    expect(excess.getByText("Undesirable")).toHaveAttribute("data-tier", "undesirable");
+    // The line's tier, and its rule's: a decline on a line is Undesirable in its fill, not held.
+    const undesirable = excess.getAllByText("Undesirable");
+    expect(undesirable).toHaveLength(2);
+    for (const mark of undesirable) expect(mark).toHaveAttribute("data-tier", "undesirable");
     expect(excess.getByText("Suggested: decline this line")).toBeInTheDocument();
+    expect(excess.getByText("Suggested: decline this line").closest("li")!.querySelector("[data-mark]")).toBeNull();
     expect(excess.getByText("Governing state unknown")).toBeInTheDocument();
     expect(excess.getByText("unknown")).toBeInTheDocument();
     const gl = within(screen.getByText("General liability").closest("tr")!);
-    expect(gl.getByText("Preferred", { selector: "[data-tier]" })).toBeInTheDocument();
+    expect(gl.getAllByText("Preferred", { selector: "[data-tier]" })).toHaveLength(2);
     expect(gl.getByText("$12,500.00")).toBeInTheDocument();
     expect(gl.getByText("estimated")).toBeInTheDocument();
     expect(gl.getByText(/On general_liability, when the industry type is Restaurants/)).toBeInTheDocument();
@@ -295,6 +296,29 @@ describe("the Triage topic", () => {
     expect(await screen.findByRole("button", { name: "Thumbs up" })).toBeInTheDocument();
   });
 
+  it("holds a decline on the submission itself, from the API's on_submission, not its word", async () => {
+    answer = {
+      ...triage,
+      submission_rules: [rule("whole", "Decline suggested", "decline", "Outside the appetite", true)],
+    };
+    renderPanel([]);
+    const item = (await screen.findByText("Outside the appetite")).closest("li")!;
+    expect(within(item).getByText("Decline suggested").closest("[data-tier]")).toBeNull();
+    expect(item.querySelector('[data-mark="held"]')).not.toBeNull();
+  });
+
+  it("lists earlier scores with each tier's own word", async () => {
+    answer = {
+      ...triage,
+      earlier: [
+        { id: "e1", state: "scored", value: "50.00", tier: "na", structure: 2, computed_at: "2026-11-16T09:00:00Z", trigger: "triage", appetite_version: 1, settings_version: 2 },
+      ],
+    };
+    renderPanel([]);
+    expect(await screen.findByText(/, N\/A/)).toBeInTheDocument();
+    expect(screen.queryByText(/n\/a/)).not.toBeInTheDocument();
+  });
+
   it("gives a line's expiring premium with the estimated tick, when the API offers it", async () => {
     const user = userEvent.setup();
     renderPanel(["enter_value"]);
@@ -327,7 +351,9 @@ describe("the Triage topic", () => {
     renderPanel([]);
     expect(await screen.findByText("58")).toBeInTheDocument();
     expect(screen.getByText("Adverse")).toBeInTheDocument();
-    expect(screen.getByText(/Worked out under the earlier structure/)).toBeInTheDocument();
+    // A routine state in plain words, not a notice that waits.
+    expect(screen.getByText(/Worked out under the earlier structure/)).toHaveClass("text-muted-foreground");
+    expect(screen.getByText(/Worked out under the earlier structure/).closest("[data-notice]")).toBeNull();
     expect(screen.getByText("Excess: Adverse, suggested: decline this line")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Appetite tier" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Winnability" })).not.toBeInTheDocument();

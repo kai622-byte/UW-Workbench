@@ -3,7 +3,7 @@
 
 import type { QueryClient } from "@tanstack/react-query";
 
-import type { MarkKind } from "@/components/ui/marks";
+import type { FilledTier, MarkKind, RuleGave } from "@/components/ui/marks";
 import type { Line, RuleOutcome, RuleRow, RuleSubject, VersionDetail } from "@/lib/api";
 
 // What a rule says, in the appetite guide's words for an appetite rule (depth contract T1, T2).
@@ -18,8 +18,13 @@ export const OUTCOME_WORDS: Record<RuleOutcome, string> = {
 };
 // A playbook rule raises a red or a green flag, or comments (T13).
 const PLAYBOOK_WORDS: Partial<Record<RuleOutcome, string>> = { flag: "Red flag", prefer: "Green flag", comment: "Note" };
-// An outcome carries a mark only when it asks for attention.
-export const OUTCOME_MARK: Partial<Record<RuleOutcome, MarkKind>> = { flag: "waiting", decline: "held" };
+// The tier an appetite rule gives (T2, T11): a decline on a line gives Undesirable.
+const APPETITE_TIER: Partial<Record<RuleOutcome, FilledTier>> = {
+  prefer: "preferred",
+  consider: "considered",
+  na: "na",
+  decline: "undesirable",
+};
 /** What an appetite rule may give (T2): a tier, or a comment. It takes no points. */
 export const APPETITE_OUTCOMES: RuleOutcome[] = ["prefer", "consider", "na", "decline", "comment"];
 /** What a playbook rule may give (T13): a red flag, a green flag or a comment. */
@@ -76,6 +81,16 @@ export function outcomeWords(rule: Pick<RuleRow, "outcome" | "applies_to">, kind
   if (kind === "playbook") return PLAYBOOK_WORDS[rule.outcome] ?? OUTCOME_WORDS[rule.outcome];
   if (rule.outcome === "decline" && rule.applies_to === "submission") return "Decline suggested";
   return OUTCOME_WORDS[rule.outcome];
+}
+
+/** A rule of a version as `RuleMark` draws it. */
+export function ruleGave(rule: Pick<RuleRow, "outcome" | "applies_to">, kind: VersionDetail["kind"]): RuleGave {
+  return {
+    outcome: rule.outcome,
+    tier: kind === "appetite_rules" ? (APPETITE_TIER[rule.outcome] ?? null) : null,
+    on_submission: rule.applies_to === "submission",
+    word: outcomeWords(rule, kind),
+  };
 }
 
 export function versionName(version: Pick<VersionDetail, "kind" | "number">): string {

@@ -7,7 +7,7 @@ import { useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Notice } from "@/components/ui/marks";
+import { Notice, RuleMark, ruleMarkKind } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
   api,
@@ -21,7 +21,7 @@ import {
 } from "@/lib/api";
 import { label } from "@/lib/format";
 
-import { COMPARISON_WORDS, LINES, outcomesFor, outcomeWords, SUBJECTS } from "./words";
+import { COMPARISON_WORDS, LINES, outcomesFor, outcomeWords, ruleGave, SUBJECTS } from "./words";
 
 interface ConditionDraft {
   field: string;
@@ -67,6 +67,7 @@ export function RuleForm({
   const offered = outcomesFor(version.kind);
   const [outcome, setOutcome] = useState<RuleOutcome>(rule?.outcome ?? offered[0] ?? "comment");
   const [message, setMessage] = useState(rule?.message ?? "");
+  const gave = ruleGave({ outcome, applies_to: appliesTo }, version.kind);
 
   const subject = SUBJECTS.find((s) => s.value === appliesTo);
   const fixedLine = subject?.line;
@@ -258,6 +259,11 @@ export function RuleForm({
             ))}
           </NativeSelect>
         </Labelled>
+        {(gave.tier || ruleMarkKind(gave)) && (
+          <span aria-hidden data-outcome-mark className="flex h-9 items-center">
+            <RuleMark rule={gave} />
+          </span>
+        )}
         <Labelled text="Message" className="min-w-64 flex-1">
           <Input aria-label="Message" value={message} onChange={(e) => setMessage(e.target.value)} />
         </Labelled>

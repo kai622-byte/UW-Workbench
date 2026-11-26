@@ -92,6 +92,8 @@ async function twoLineFileWithoutAPremium(page: Page): Promise<Row> {
   throw new Error("no scored file of the three readings with two lines and a premium to give");
 }
 
+// This test writes an expiring premium on a seeded file, which stays: reseed (`make reseed`)
+// before the suite is run again, or the next run may find no file with a premium to give.
 test("a file with two lines shows the three readings apart, and takes an estimated premium", async ({ page }) => {
   // A person who may assign gives the premium (T10), so no file changes hands here.
   await signIn(page, "Constance Achterberg");

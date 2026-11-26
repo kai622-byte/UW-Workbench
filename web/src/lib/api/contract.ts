@@ -186,17 +186,6 @@ export interface RuleResult {
   facts_read: { field: string; status: "proposed" | "confirmed" | "overridden" }[];
 }
 
-/** A factor of a score kept from the earlier structure. */
-export interface ScoreFactor {
-  key: string;
-  label: string;
-  value: string | null;
-  weight: string;
-  weight_used: string;
-  left_out_because: string | null;
-  evidence: Record<string, unknown>;
-}
-
 export type ScoreComponentKey = "flags" | "hit_ratio" | "winnability" | "profitability";
 
 /** A component of a score of structure 2: ticked or not, with its weight and value. */
@@ -205,6 +194,8 @@ export interface ScoreComponent {
   label: string;
   on: boolean;
   available: boolean;
+  /** Always ticked, with a weight above zero (the flag score). */
+  always_on: boolean;
   weight: string;
   value?: string | null;
   /** Its value in the average, or 50 when it could not be worked out. */
@@ -221,7 +212,6 @@ export interface Score {
   /** 2 for the three readings; 1 for a score kept from the earlier structure. */
   structure: number;
   components: ScoreComponent[];
-  factors: ScoreFactor[];
   reasons: Reason[];
   appetite_version_id: string | null;
   settings_version_id: string;

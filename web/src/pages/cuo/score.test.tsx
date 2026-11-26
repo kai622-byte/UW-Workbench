@@ -26,10 +26,10 @@ const structure2 = (id: string): ScoreSettings => ({
   version_id: id,
   structure: 2,
   components: [
-    { key: "flags", label: "Flag score", on: true, available: true, weight: "100" },
-    { key: "hit_ratio", label: "Hit ratio", on: false, available: true, weight: "0" },
-    { key: "winnability", label: "Winnability", on: false, available: false, weight: "0" },
-    { key: "profitability", label: "Profitability", on: false, available: false, weight: "0" },
+    { key: "flags", label: "Flag score", on: true, available: true, always_on: true, weight: "100" },
+    { key: "hit_ratio", label: "Hit ratio", on: false, available: true, always_on: false, weight: "0" },
+    { key: "winnability", label: "Winnability", on: false, available: false, always_on: false, weight: "0" },
+    { key: "profitability", label: "Profitability", on: false, available: false, always_on: false, weight: "0" },
   ],
   tier_values: { preferred: "3", considered: "2", undesirable: "1" },
   points_prefer: "10",
@@ -75,6 +75,7 @@ const sent: { method: string; url: string; body: unknown }[] = [];
 
 beforeEach(() => {
   sent.length = 0;
+  overview.waiting = draft;
   session.set("test-token");
   vi.stubGlobal(
     "fetch",
@@ -161,10 +162,30 @@ describe("How the score is worked out", () => {
     });
   });
 
+  it("takes each component's label, availability and whether it is always ticked from the API alone", async () => {
+    const own = structure2("v2");
+    own.components = [
+      { key: "hit_ratio", label: "Broker hit ratio", on: true, available: true, always_on: true, weight: "60" },
+      { key: "flags", label: "Flags", on: true, available: false, always_on: false, weight: "40" },
+    ];
+    overview.waiting = { ...draft, settings: own };
+    renderPanel();
+    const form = await screen.findByRole("form", { name: "Draft score settings" });
+    expect(within(form).getAllByRole("listitem").map((li) => li.getAttribute("aria-label"))).toEqual(["Broker hit ratio", "Flags"]);
+    const hit = within(within(form).getByRole("listitem", { name: "Broker hit ratio" }));
+    expect(hit.getByRole("checkbox")).toBeDisabled();
+    expect(hit.getByText("Always ticked, with a weight above zero")).toBeInTheDocument();
+    const flags = within(within(form).getByRole("listitem", { name: "Flags" }));
+    expect(flags.getByText("Not available yet")).toBeInTheDocument();
+    expect(flags.queryByText("Always ticked, with a weight above zero")).not.toBeInTheDocument();
+  });
+
   it("shows a version of the earlier structure read only, marked as such", async () => {
     renderPanel();
     const kept = await screen.findByRole("region", { name: "Current score settings" });
     expect(within(kept).getByText(/Of the earlier structure/)).toBeInTheDocument();
+    // A routine state in plain words, not a notice that waits.
+    expect(within(kept).getByText(/Of the earlier structure/).closest("[data-notice]")).toBeNull();
     expect(within(kept).getByText(/no submission is scored under it/)).toBeInTheDocument();
     expect(within(kept).queryByRole("textbox")).not.toBeInTheDocument();
   });

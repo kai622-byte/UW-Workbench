@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BarChart } from "@/components/ui/chart";
 import { FeedbackControl } from "@/components/ui/feedback";
-import { TierMark } from "@/components/ui/marks";
+import { RuleMark, ruleMarkKind, TierMark } from "@/components/ui/marks";
 import { WrittenByAI } from "@/components/ui/written-by-ai";
 import { session } from "@/lib/api";
 
@@ -59,6 +59,47 @@ describe("TierMark", () => {
     const mark = screen.getByText("Unknown");
     expect(mark).toHaveAttribute("data-tier", "none");
     expect(mark.className).not.toMatch(/bg-tier/);
+  });
+});
+
+describe("RuleMark", () => {
+  const gave = (outcome: string, tier: string | null, on_submission: boolean, word: string) => ({
+    outcome,
+    tier,
+    on_submission,
+    word,
+  });
+
+  it("holds a decline on the submission itself, and nothing else", () => {
+    const { container } = render(<RuleMark rule={gave("decline", "undesirable", true, "Decline suggested")} />);
+    expect(screen.getByText("Decline suggested")).toBeInTheDocument();
+    expect(container.querySelector('[data-mark="held"]')).not.toBeNull();
+    expect(container.querySelector("[data-tier]")).toBeNull();
+    expect(ruleMarkKind({ outcome: "decline", on_submission: false })).toBeNull();
+  });
+
+  it("draws a decline on a line as Undesirable in its fill", () => {
+    const { container } = render(<RuleMark rule={gave("decline", "undesirable", false, "Undesirable")} />);
+    expect(screen.getByText("Undesirable")).toHaveAttribute("data-tier", "undesirable");
+    expect(container.querySelector("[data-mark]")).toBeNull();
+  });
+
+  it("marks a red flag as waiting, as a chip when asked", () => {
+    const { container } = render(<RuleMark rule={gave("flag", null, false, "Red flag")} chip />);
+    expect(screen.getByText("Red flag")).toHaveClass("rounded-chip");
+    expect(container.querySelector('[data-mark="waiting"]')).not.toBeNull();
+  });
+
+  it("words a green flag and a Note plainly", () => {
+    const { container } = render(
+      <>
+        <RuleMark rule={gave("prefer", null, false, "Green flag")} />
+        <RuleMark rule={gave("comment", "none", true, "Note")} />
+      </>,
+    );
+    expect(screen.getByText("Green flag")).toBeInTheDocument();
+    expect(screen.getByText("Note")).toBeInTheDocument();
+    expect(container.querySelector("[data-mark], [data-tier]")).toBeNull();
   });
 });
 

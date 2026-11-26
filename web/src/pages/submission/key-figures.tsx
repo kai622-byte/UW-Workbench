@@ -18,12 +18,13 @@ import { Fragment, useEffect, type ReactNode } from "react";
 import { Link } from "react-router";
 
 import { Card, CardBleed, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { AiMark, HotNumber, Notice, Tag, Working } from "@/components/ui/marks";
+import { AiMark, HotNumber, Notice, RuleMark, Working } from "@/components/ui/marks";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   api,
   type AmountSum,
   type KeyFigure,
+  type KeyFigureOutOfLine,
   type KeyFigureUnit,
   type KeyFigures,
   type SubmissionDetail,
@@ -101,16 +102,28 @@ function amountText(amount: AmountSum, unit: KeyFigureUnit): string {
   return "unknown";
 }
 
+/** Where the Triage topic shows what put a figure out of line: a red flag under its playbook passage. */
+function ruleAnchor(out: KeyFigureOutOfLine): string {
+  if (out.kind === "playbook") return out.passage_id ? `playbook-${out.passage_id}` : "score";
+  return `rule-${out.rule_id}`;
+}
+
 /** The rule that put a figure out of line: its tier's word, opening the rule and its passage. */
 function RuleTag({ figure, submissionId }: { figure: KeyFigure; submissionId: string }) {
   const out = figure.out_of_line!;
+  const gave = {
+    outcome: out.tier,
+    tier: out.kind === "appetite" && out.tier === "decline" ? "undesirable" : null,
+    on_submission: out.on_submission ?? false,
+    word: out.word,
+  };
   return (
     <Link
-      to={`/submissions/${submissionId}?topic=triage#rule-${out.rule_id}`}
+      to={`/submissions/${submissionId}?topic=triage#${ruleAnchor(out)}`}
       title={`${out.rule_name}: ${out.words}`}
       aria-label={`${out.word}: ${out.rule_name}. ${out.words} Open the rule`}
     >
-      <Tag kind={out.tier === "decline" ? "held" : "waiting"}>{out.word}</Tag>
+      <RuleMark rule={gave} chip />
     </Link>
   );
 }

@@ -22,8 +22,8 @@ import type {
 } from "./contract";
 import type { Line, SubmissionDetail } from "./submission";
 
-/** A line's tier: the submission's tiers, and Note for a comment that applied. */
-export type LineTier = Tier | "note";
+/** A served line's or rule's tier: the appetite guide's four, or unknown. */
+export type LineTier = "preferred" | "considered" | "undesirable" | "na" | "none";
 
 export interface PassageRef {
   id: string;
@@ -47,6 +47,8 @@ export interface RuleApplied {
   tier: LineTier;
   /** Preferred, Considered, N/A, Undesirable, Note or Decline suggested. */
   word: string;
+  /** The rule applies to the submission itself, not to a line or its records. */
+  on_submission: boolean;
   message: string;
   /** The rule in plain words, written by code. */
   wording: string;
@@ -504,7 +506,6 @@ export interface ProfitabilityPage {
   page_size: number;
   tiers: string[];
   states: string[];
-  tiers_without_points: string[];
 }
 
 export interface ProfitabilityQuery {

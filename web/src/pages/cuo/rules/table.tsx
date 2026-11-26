@@ -17,7 +17,7 @@ import {
 import { matchingRows } from "@/components/table-export";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Marked } from "@/components/ui/marks";
+import { RuleMark } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
   api,
@@ -33,7 +33,7 @@ import { useUrlSearch, useUrlState } from "@/lib/url-state";
 
 import { RuleForm } from "./form";
 import { DecisionButtons, DecisionTag } from "./version";
-import { LINES, OUTCOME_MARK, outcomesFor, outcomeWords, versionName } from "./words";
+import { LINES, outcomesFor, outcomeWords, ruleGave, versionName } from "./words";
 
 const PAGE_SIZE = 50;
 const NO_RULES: RuleRow[] = [];
@@ -82,11 +82,7 @@ function useRuleColumns(version: VersionDetail, canEdit: boolean, onEdit: (rule:
     }),
     helper.accessor("outcome", {
       header: "Result",
-      cell: ({ row }) => (
-        <Marked kind={OUTCOME_MARK[row.original.outcome]} className="whitespace-nowrap">
-          {outcomeWords(row.original, version.kind)}
-        </Marked>
-      ),
+      cell: ({ row }) => <RuleMark rule={ruleGave(row.original, version.kind)} />,
     }),
     ...(current
       ? [

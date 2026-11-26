@@ -281,7 +281,8 @@ const TIER_MARK_WORDS: Record<FilledTier | "none", string> = {
   none: "Unknown",
 };
 
-const isFilled = (tier: string): tier is FilledTier => tier in TIER_FILL;
+export const isFilledTier = (tier: string | null | undefined): tier is FilledTier =>
+  typeof tier === "string" && Object.hasOwn(TIER_FILL, tier);
 
 /**
  * An appetite tier: the tier's fill with its word in the first text ink, in both themes.
@@ -294,7 +295,7 @@ export function TierMark({
   ...props
 }: { tier: FilledTier | "none"; label?: ReactNode } & Omit<ComponentProps<"span">, "children">) {
   const word = TIER_MARK_WORDS[tier];
-  if (!isFilled(tier)) {
+  if (!isFilledTier(tier)) {
     return (
       <span data-tier="none" className={cn("text-xs whitespace-nowrap text-muted-foreground", className)} {...props}>
         {label && <>{label} </>}
@@ -316,6 +317,42 @@ export function TierMark({
       {word}
     </span>
   );
+}
+
+/** What a rule gave, as the API says it: its outcome, its tier, whether it is on the submission itself. */
+export interface RuleGave {
+  outcome: string;
+  tier: string | null;
+  on_submission: boolean;
+  word: string;
+}
+
+/**
+ * The signal a rule's result carries, if any: a decline on the submission itself
+ * ("Decline suggested") is held, a red flag waits; a tier or anything else carries none.
+ */
+export function ruleMarkKind(rule: Pick<RuleGave, "outcome" | "on_submission">): MarkKind | null {
+  if (rule.outcome === "decline" && rule.on_submission) return "held";
+  if (rule.outcome === "flag") return "waiting";
+  return null;
+}
+
+/**
+ * A rule's result wherever rules are listed: "Decline suggested" held, a red flag waiting,
+ * an appetite tier in its fill, and anything else (a green flag, a Note) in words alone.
+ * `chip` draws the signals as chips rather than an icon beside the words.
+ */
+export function RuleMark({ rule, chip = false, className }: { rule: RuleGave; chip?: boolean; className?: string }) {
+  const kind = ruleMarkKind(rule);
+  if (kind) {
+    return chip ? (
+      <Tag kind={kind} className={className}>{rule.word}</Tag>
+    ) : (
+      <Marked kind={kind} className={cn("whitespace-nowrap", className)}>{rule.word}</Marked>
+    );
+  }
+  if (isFilledTier(rule.tier)) return <TierMark tier={rule.tier} className={className} />;
+  return <span className={cn("whitespace-nowrap", className)}>{rule.word}</span>;
 }
 
 /** Work in progress: three dots in the link ink rising in turn, beside the words. */

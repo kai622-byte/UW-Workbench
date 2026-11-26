@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardBleed, CardContent, CardHeader, CardTitle, SectionCard } from "@/components/ui/card";
 import { FeedbackControl } from "@/components/ui/feedback";
 import { Input } from "@/components/ui/input";
-import { Marked, Notice, Tag, TierMark, Working, type FilledTier } from "@/components/ui/marks";
+import { isFilledTier, Marked, Notice, RuleMark, Tag, TierMark, Working } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
   api,
@@ -24,13 +24,13 @@ import {
   type FlagScore,
   type GroupRecord,
   type Line,
-  type LineTier,
   type ModelPart,
   type Reason,
   type RuleApplied,
   type ScoreComponent,
   type ScoreState,
   type SubmissionDetail,
+  type Tier,
   type TierReading,
   type Triage,
   type TriageLine,
@@ -46,7 +46,7 @@ import { refusedHere, type OverviewCard, type PanelProps, type Topic } from "./s
 
 // -- words and marks, shared with the work queue -------------------------------------------
 
-export const TIER_WORDS: Record<LineTier, string> = {
+export const TIER_WORDS: Record<Tier, string> = {
   preferred: "Preferred",
   considered: "Considered",
   undesirable: "Undesirable",
@@ -54,7 +54,6 @@ export const TIER_WORDS: Record<LineTier, string> = {
   attractive: "Attractive",
   caution: "Caution",
   adverse: "Adverse",
-  note: "Note",
   none: "Unknown",
 };
 
@@ -64,8 +63,6 @@ export const STATE_WORDS: Record<ScoreState, string> = {
   decline_suggested: "Decline suggested",
 };
 
-const FILLED: LineTier[] = ["preferred", "considered", "undesirable", "na", "none"];
-
 /** A score as people read it: a whole number. */
 export function wholeScore(value: string | null): string {
   return value === null ? "unknown" : String(Math.round(Number(value)));
@@ -73,11 +70,10 @@ export function wholeScore(value: string | null): string {
 
 /**
  * A tier with its word: the appetite guide's four in their own fills, unknown plainly; a
- * score kept from the earlier structure keeps its word and its earlier chip; Note is a
- * neutral chip.
+ * score kept from the earlier structure keeps its word and its earlier chip.
  */
-export function TierWords({ tier, label, className }: { tier: LineTier; label?: ReactNode; className?: string }) {
-  if (FILLED.includes(tier)) return <TierMark tier={tier as FilledTier | "none"} label={label} className={className} />;
+export function TierWords({ tier, label, className }: { tier: Tier; label?: ReactNode; className?: string }) {
+  if (isFilledTier(tier) || tier === "none") return <TierMark tier={tier} label={label} className={className} />;
   return (
     <Tag kind={TIER_MARK[tier]} className={className}>
       {label && <>{label} </>}
@@ -575,21 +571,19 @@ function RuleSource({ rule }: { rule: RuleApplied }) {
 }
 
 function RuleLine({ rule }: { rule: RuleApplied }) {
+  const declinesLine = rule.outcome === "decline" && !rule.on_submission;
   return (
     <li id={`rule-${rule.rule_id}`} className="scroll-mt-20 space-y-0.5">
-      <p>
-        {rule.word === "Decline suggested" ? (
-          <Marked kind="held">Decline suggested: {rule.message}</Marked>
-        ) : rule.outcome === "decline" ? (
-          <Marked kind="held">Suggested: decline this line</Marked>
-        ) : rule.outcome === "comment" ? (
+      <p className="flex flex-wrap items-baseline gap-x-2">
+        {rule.outcome === "comment" ? (
           <span>“{rule.message}”</span>
         ) : (
-          <span>
-            {rule.word}: {rule.message}
-          </span>
+          <>
+            <RuleMark rule={rule} />
+            <span>{declinesLine ? "Suggested: decline this line" : rule.message}</span>
+          </>
         )}
-        <span className="text-muted-foreground"> · {rule.name}</span>
+        <span className="text-muted-foreground">· {rule.name}</span>
       </p>
       <p className="text-xs text-muted-foreground">{rule.wording}</p>
       <RuleSource rule={rule} />
@@ -1016,9 +1010,7 @@ function KeptScore(props: PanelProps & { triage: Triage }) {
             <TierWords tier={score.tier} />
             <ScoreFeedback scoreId={score.id} given={t.my_feedback} />
           </div>
-          <Notice kind="waiting" plain>
-            {t.earlier_structure ?? "Worked out under the earlier structure."}
-          </Notice>
+          <p className="text-muted-foreground">{t.earlier_structure ?? "Worked out under the earlier structure."}</p>
           <ReasonLists reasons={score.reasons} />
           <Decisions {...props} />
         </header>
@@ -1154,7 +1146,7 @@ export function TriagePanel(props: PanelProps) {
           <ul className="mt-2 space-y-1">
             {t.earlier.map((e) => (
               <li key={e.id} className="text-muted-foreground">
-                <ScoreWords state={e.state} value={e.value} />, {TIER_WORDS[e.tier].toLowerCase()}
+                <ScoreWords state={e.state} value={e.value} />, {TIER_WORDS[e.tier]}
                 {e.structure === 1 && " (earlier structure)"} · {e.trigger ? TRIGGER_WORDS[e.trigger] : "scored"}{" "}
                 {formatDateTime(e.computed_at)} · appetite guide v{e.appetite_version} · score settings v
                 {e.settings_version}
@@ -1195,9 +1187,7 @@ function ScoreCard({ submission: s }: PanelProps) {
               <ScoreFeedback scoreId={t.score.id} given={t.my_feedback} />
             </div>
             {kept ? (
-              <Notice kind="waiting" plain>
-                {t.earlier_structure ?? "Worked out under the earlier structure."}
-              </Notice>
+              <p className="text-muted-foreground">{t.earlier_structure ?? "Worked out under the earlier structure."}</p>
             ) : (
               <p className="text-muted-foreground">
                 Winnability <span className="type-value">{t.winnability?.level_words.toLowerCase() ?? "unknown"}</span>

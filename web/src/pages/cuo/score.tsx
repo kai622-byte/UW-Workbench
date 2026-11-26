@@ -30,18 +30,6 @@ const KEY = ["config", "score-settings"];
 const n = (value: string | number | null | undefined) =>
   value === null || value === undefined || value === "" ? "none" : String(Number(value));
 
-const COMPONENT_KEYS: ScoreComponentKey[] = ["flags", "hit_ratio", "winnability", "profitability"];
-const COMPONENT_WORDS: Record<ScoreComponentKey, string> = {
-  flags: "Flag score",
-  hit_ratio: "Hit ratio",
-  winnability: "Winnability",
-  profitability: "Profitability",
-};
-/** Drawn "Not available yet": no code works them out, so neither can be ticked. */
-const NOT_AVAILABLE: ScoreComponentKey[] = ["winnability", "profitability"];
-/** The flag score is always ticked, with a weight above zero. */
-const ALWAYS_ON: ScoreComponentKey = "flags";
-
 const VALUED_TIERS: { key: string; label: string }[] = [
   { key: "preferred", label: "Preferred" },
   { key: "considered", label: "Considered" },
@@ -55,23 +43,6 @@ const NUMBER_FIELDS: { key: "points_prefer" | "points_flag" | "hit_ratio_k" | "h
   { key: "hit_ratio_min_quotes", label: "Minimum quotes", group: "Hit ratio" },
 ];
 const GROUPS = ["Points per playbook passage", "Hit ratio"];
-
-const componentLabel = (c: Pick<ScoreComponent, "key" | "label">) => c.label || COMPONENT_WORDS[c.key];
-const available = (c: Pick<ScoreComponent, "key" | "available">) => c.available && !NOT_AVAILABLE.includes(c.key);
-
-/** Every component once, in the vocabulary's order. */
-function allComponents(settings: ScoreSettings): ScoreComponent[] {
-  return COMPONENT_KEYS.map(
-    (key) =>
-      settings.components.find((c) => c.key === key) ?? {
-        key,
-        label: COMPONENT_WORDS[key],
-        on: key === ALWAYS_ON,
-        available: !NOT_AVAILABLE.includes(key),
-        weight: key === ALWAYS_ON ? "100" : "0",
-      },
-  );
-}
 
 function versionWords(v: SettingsVersion): string {
   const round = v.version.approvals.at(-1);
@@ -95,10 +66,10 @@ function EarlierNumbers({ shown }: { shown: SettingsVersion }) {
   const s = shown.settings;
   return (
     <div className="space-y-2">
-      <Notice kind="waiting" plain>
+      <p className="text-muted-foreground">
         Of the earlier structure, where the appetite guide, the profitability table and the hit ratio made the score.
         Kept as it was approved; no submission is scored under it.
-      </Notice>
+      </p>
       <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] gap-x-8 gap-y-3">
         <div>
           <dt className="text-xs text-faint">Weights</dt>
@@ -134,12 +105,12 @@ function Numbers({ shown, current }: { shown: SettingsVersion; current: Settings
     <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,240px),1fr))] gap-x-8 gap-y-3">
       <div>
         <dt className="text-xs text-faint">Components</dt>
-        {allComponents(s).map((c) => {
+        {s.components.map((c) => {
           const was = beforeComponent(c.key);
           return (
             <dd key={c.key}>
-              {componentLabel(c)}{" "}
-              {!available(c) ? (
+              {c.label}{" "}
+              {!c.available ? (
                 <span className="text-muted-foreground">Not available yet</span>
               ) : c.on ? (
                 <span className="tabular-nums">weight {n(c.weight)}</span>
@@ -176,7 +147,7 @@ function Numbers({ shown, current }: { shown: SettingsVersion; current: Settings
   );
 }
 
-type ComponentDraft = { key: ScoreComponentKey; label: string; on: boolean; available: boolean; weight: string };
+type ComponentDraft = Pick<ScoreComponent, "key" | "label" | "on" | "available" | "always_on" | "weight">;
 
 function DraftForm({
   draft,
@@ -189,11 +160,12 @@ function DraftForm({
 }) {
   const settings = draft.settings;
   const [components, setComponents] = useState<ComponentDraft[]>(
-    allComponents(settings).map((c) => ({
+    settings.components.map((c) => ({
       key: c.key,
-      label: componentLabel(c),
+      label: c.label,
       on: c.on,
-      available: available(c),
+      available: c.available,
+      always_on: c.always_on,
       weight: c.on ? n(c.weight) : c.weight === "0" || !c.weight ? "" : n(c.weight),
     })),
   );
@@ -241,7 +213,7 @@ function DraftForm({
         <legend className="text-xs text-faint">Components: the score is the weighted average of those ticked</legend>
         <ul className="space-y-1.5">
           {components.map((c) => {
-            const fixed = c.key === ALWAYS_ON;
+            const fixed = c.always_on;
             return (
               <li key={c.key} className="flex flex-wrap items-center gap-3" aria-label={c.label}>
                 <label className="flex min-w-48 items-center gap-2">
@@ -464,8 +436,7 @@ function described(s: ScoreSettings): Map<string, string> {
     out.set("Hit ratio", n(s.weight_hit_ratio));
     for (const [tier, points] of Object.entries(s.tier_points ?? {})) out.set(`Tier ${tier}`, n(points));
   } else {
-    for (const c of allComponents(s))
-      if (available(c)) out.set(componentLabel(c), c.on ? `weight ${n(c.weight)}` : "not ticked");
+    for (const c of s.components) if (c.available) out.set(c.label, c.on ? `weight ${n(c.weight)}` : "not ticked");
     for (const t of VALUED_TIERS) out.set(t.label, n(s.tier_values[t.key]));
   }
   for (const f of NUMBER_FIELDS) out.set(f.label, n(s[f.key]));

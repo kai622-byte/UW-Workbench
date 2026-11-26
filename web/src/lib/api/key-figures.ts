@@ -12,9 +12,12 @@ export type KeyFigureUnit = "money" | "count" | "area" | "distance" | "days" | "
 /** A fired appetite rule that gave Undesirable, or a playbook rule that raised a red
  * flag, that read a value the figure rests on (K9). */
 export interface KeyFigureOutOfLine {
+  kind: "appetite" | "playbook";
   tier: "decline" | "flag";
   /** Undesirable (Decline suggested on the submission), or Red flag. */
   word: string;
+  /** The rule applies to the submission itself: a decline there is "Decline suggested". */
+  on_submission?: boolean;
   rule_id: string;
   rule_name: string;
   passage_id: string | null;

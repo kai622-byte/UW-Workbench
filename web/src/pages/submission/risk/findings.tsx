@@ -4,10 +4,9 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Marked, NoticeList, rowTint, TierMark, type FilledTier } from "@/components/ui/marks";
+import { Marked, NoticeList, rowTint, RuleMark, ruleMarkKind } from "@/components/ui/marks";
 import { Failed, Loading } from "@/components/ui/states";
 import { type FiredRule } from "@/lib/api";
-import { TIER_MARK } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
 import { WebFindingsCard } from "../agent";
@@ -17,22 +16,11 @@ import { WaitingControl } from "./waiting";
 
 // -- findings --------------------------------------------------------------------------------
 
-const FILLED: string[] = ["preferred", "considered", "undesirable", "na"];
-
 function RuleItem({ rule }: { rule: FiredRule }) {
-  const declineSuggested = rule.word === "Decline suggested";
-  // The appetite guide's tiers are drawn in their own colours, not as signals; a decline
-  // suggested for the whole submission, and a kept score's Adverse or Caution, are the
-  // exception, so their row is tinted.
-  const kind = declineSuggested ? "held" : (TIER_MARK[rule.tier] ?? null);
   return (
-    <li className={cn("space-y-0.5 border-t border-subtle px-3 py-2 first:border-t-0", rowTint(kind))}>
+    <li className={cn("space-y-0.5 border-t border-subtle px-3 py-2 first:border-t-0", rowTint(ruleMarkKind(rule)))}>
       <p className="flex flex-wrap items-baseline gap-x-2">
-        {!declineSuggested && FILLED.includes(rule.tier) ? (
-          <TierMark tier={rule.tier as FilledTier} />
-        ) : (
-          <Marked kind={kind}>{rule.word}</Marked>
-        )}
+        <RuleMark rule={rule} />
         <span>{rule.name}</span>
         {rule.lines.length > 0 && <span className="text-xs text-faint">{rule.lines.join(", ")}</span>}
       </p>
