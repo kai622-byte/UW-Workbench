@@ -31,6 +31,7 @@ from app.enums import (
     VersionOrigin,
     VersionStatus,
 )
+from app.extraction import fields as schema_fields
 from app.guide import drafting, prompts, spotting
 from app.guide.playbook import LookFor, Scope
 from app.llm import Reply
@@ -693,7 +694,7 @@ def test_estimated_is_refused_on_a_field_that_takes_none_and_from_a_reader(
     from app import facts
 
     submission = _two_lines(db, person)
-    spec = facts.fields.INSURED.field("sic_code")
+    spec = schema_fields.INSURED.field("sic_code")
     assert spec is not None and not spec.may_be_estimated
     with pytest.raises(facts.ValueRefused, match="cannot be given as an estimate"):
         facts.may_mark_estimated(spec, True)
