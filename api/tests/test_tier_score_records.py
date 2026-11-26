@@ -166,13 +166,28 @@ _COUNTED = ("score", "score_settings", "spotted_flag", "guide_note", "fact", "ru
 def test_0033_goes_down_and_up_on_the_seeded_book_and_its_rows_keep_their_meaning(
     engine: Engine,
 ) -> None:
-    """Every row there is takes structure 1 and red; the way down drops the
-    columns and the new words and keeps every row, so nothing needs putting back."""
+    """Every row there is takes structure 1 and red, a spotted flag written at 0032
+    included; the way down drops the columns and the new words and keeps every row."""
     config = _alembic_config()
     before = {table: _scalar(engine, f"SELECT count(*) FROM {table}") for table in _COUNTED}
     assert all(before[t] for t in ("score", "score_settings", "guide_note", "fact", "rule"))
+    flag: Any = None
+    colour: Any = None
     try:
         command.downgrade(config, "0032")
+        with engine.begin() as c:
+            flag = c.execute(
+                text(
+                    "INSERT INTO spotted_flag (id, organisation_id, submission_id, version_id,"
+                    " passage_id, document_id, quote, evidence, statement, model,"
+                    " prompt_version, status, is_current)"
+                    " SELECT gen_random_uuid(), d.organisation_id, d.submission_id,"
+                    " p.version_id, p.id, d.id, 'a quote', 'verified', 'a statement', 'test',"
+                    " 'test', 'recorded', false FROM document d, guide_passage p"
+                    " WHERE d.submission_id IS NOT NULL ORDER BY d.id, p.id LIMIT 1"
+                    " RETURNING id"
+                )
+            ).scalar_one()
         for table, column in (
             ("score", "structure"),
             ("score_settings", "structure"),
@@ -196,6 +211,11 @@ def test_0033_goes_down_and_up_on_the_seeded_book_and_its_rows_keep_their_meanin
         )
     finally:
         command.upgrade(config, "head")
+        if flag is not None:
+            colour = _scalar(engine, f"SELECT colour FROM spotted_flag WHERE id = '{flag}'")
+            with engine.begin() as c:
+                c.execute(text("DELETE FROM spotted_flag WHERE id = :id"), {"id": flag})
+    assert colour == "red"
     after = {table: _scalar(engine, f"SELECT count(*) FROM {table}") for table in _COUNTED}
     assert after == before
     assert _scalar(engine, "SELECT count(*) FROM score WHERE structure <> 1") == 0
@@ -237,6 +257,16 @@ def _write_one_of_each_new_kind(engine: Engine, written: dict[str, Any]) -> None
         c.execute(
             text("UPDATE score SET is_current = false WHERE id = :id"),
             {"id": written["displaced"]},
+        )
+        written["control"] = c.execute(
+            text(
+                "SELECT s.id FROM score s WHERE s.is_current AND (SELECT count(*) FROM score o"
+                " WHERE o.submission_id = s.submission_id) = 1 ORDER BY s.id LIMIT 1"
+            )
+        ).scalar_one()
+        c.execute(
+            text("UPDATE score SET is_current = false WHERE id = :id"),
+            {"id": written["control"]},
         )
     with Session(engine) as db:
         version = _settings_version(db)
@@ -329,6 +359,31 @@ def _write_one_of_each_new_kind(engine: Engine, written: dict[str, Any]) -> None
         written["run_with_new_tier"] = run("{}")
         written["result_new_tier"] = result(written["run_with_new_tier"], submissions[0], "na")
         written["result_none"] = result(written["run_with_new_tier"], submissions[1], "none")
+        kept_run = c.execute(
+            text("SELECT id FROM replay_run WHERE id NOT IN (:a, :b) ORDER BY id LIMIT 1"),
+            {"a": written["run_naming_2"], "b": written["run_with_new_tier"]},
+        ).scalar_one()
+
+        def memo(week: str, open_book: Any, closed: Any) -> Any:
+            sections = [
+                {
+                    "key": "replays",
+                    "open_book_replay_id": str(open_book),
+                    "closed_history_replay_id": str(closed),
+                    "rows": [],
+                }
+            ]
+            return one(
+                "INSERT INTO calibration_memo (id, organisation_id, for_week, sections)"
+                " SELECT gen_random_uuid(), organisation_id, CAST(:w AS date),"
+                " CAST(:s AS jsonb) FROM replay_run WHERE id = :r RETURNING id",
+                w=week,
+                s=json.dumps(sections),
+                r=kept_run,
+            )
+
+        written["memo_gone"] = memo("2001-01-01", written["run_with_new_tier"], kept_run)
+        written["memo_kept"] = memo("2001-01-08", kept_run, kept_run)
         written["flag"] = one(
             "INSERT INTO spotted_flag (id, organisation_id, submission_id, version_id,"
             " passage_id, document_id, quote, evidence, statement, model, prompt_version,"
@@ -395,6 +450,7 @@ _GONE = {
     "result_none": "replay_result",
     "settings": "config_version",
     "approval": "approval",
+    "memo_gone": "calibration_memo",
     "flag": "spotted_flag",
     "note": "guide_note",
     "green_rule": "rule",
@@ -425,6 +481,8 @@ def _take_back(engine: Engine, written: dict[str, Any]) -> None:
             ("approval", "approval"),
             ("based", "config_version"),
             ("settings", "config_version"),
+            ("memo_gone", "calibration_memo"),
+            ("memo_kept", "calibration_memo"),
             ("run_naming_2", "replay_run"),
             ("run_with_new_tier", "replay_run"),
             ("flag", "spotted_flag"),
@@ -437,8 +495,9 @@ def _take_back(engine: Engine, written: dict[str, Any]) -> None:
                 run(f"DELETE FROM {table} WHERE id = :id", id=written[key])
         for rule in written.get("rules", {}):
             run("UPDATE rule SET outcome = 'comment' WHERE id = :id", id=rule)
-        if "displaced" in written:
-            run("UPDATE score SET is_current = true WHERE id = :id", id=written["displaced"])
+        for key in ("displaced", "control"):
+            if key in written:
+                run("UPDATE score SET is_current = true WHERE id = :id", id=written[key])
         if "approved" in written:
             run(
                 "UPDATE config_version SET status = 'approved' WHERE id = :id",
@@ -447,9 +506,10 @@ def _take_back(engine: Engine, written: dict[str, Any]) -> None:
 
 
 def test_0033_goes_down_with_rows_of_every_new_kind_and_up_again(engine: Engine) -> None:
-    """What 0032 cannot hold goes on the way down, a replay run whole; the references to
-    it are cleared; a Considered or N/A rule comes back as the note it was, with its
-    message; the displaced score is current and the superseded settings approved again."""
+    """What 0032 cannot hold goes on the way down, a replay run whole with any memo that
+    names it; the references to it are cleared; a Considered or N/A rule comes back as the
+    note it was, with its message; the superseded settings are approved again; no earlier
+    score is made current, and a submission that lost nothing is left as it was."""
     config = _alembic_config()
     written: dict[str, Any] = {}
 
@@ -483,9 +543,17 @@ def test_0033_goes_down_with_rows_of_every_new_kind_and_up_again(engine: Engine)
             "SELECT rule_result_id FROM endorsement_selection WHERE id = :id",
             id=written["selection"][0],
         ) == (None,)
-        assert one("SELECT is_current FROM score WHERE id = :id", id=written["displaced"]) == (
-            True,
-        )
+        for key in ("displaced", "control"):
+            assert one(
+                "SELECT s.is_current, (SELECT count(*) FROM score c"
+                " WHERE c.submission_id = s.submission_id AND c.is_current),"
+                " (SELECT count(*) FROM score o WHERE o.submission_id = s.submission_id)"
+                " FROM score s WHERE s.id = :id",
+                id=written[key],
+            ) == (False, 0, 1), key
+        assert one(
+            "SELECT count(*) FROM calibration_memo WHERE id = :id", id=written["memo_kept"]
+        ) == (1,)
         assert one("SELECT status FROM config_version WHERE id = :id", id=written["approved"]) == (
             "approved",
         )

@@ -12,11 +12,13 @@ The way down goes with what 0032 cannot hold, as 0031 does, since the seed, the 
 `make reseed` go down to base on a seeded database: scores and replay results of structure
 2, score settings versions of structure 2 with their approval rounds, green spotted flags,
 green "look for" notes and playbook rules that return `prefer`. A replay run goes whole
-when it names settings of structure 2 or holds a result of a new tier. A `consider` or `na`
-rule becomes the `comment` it was. What the removal displaced is put back, so a database
-kept at 0032 still works: a submission whose current score went takes its latest remaining
-score as current, and where no approved score settings remain, the latest superseded
-version is approved again.
+when it names settings of structure 2 or holds a result of a new tier, and a calibration
+memo that names it goes with it, so the earlier code writes that week's memo again. A
+`consider` or `na` rule becomes the `comment` it was. Where no approved score settings
+remain, the latest superseded version is approved again, so triage can run. No earlier
+score is made current again: a score stands with the rule evaluation and decision basis it
+was worked out from, which a migration cannot put back together, so a submission whose
+current score went has none until a person re-scores the open submissions.
 
 Revision ID: 0033
 Revises: 0032
@@ -53,6 +55,12 @@ _NUMBERS_OF_STRUCTURE = (
 )
 _GONE_SCORES = (
     f"SELECT id FROM score WHERE structure = 2 OR settings_version_id IN ({_STRUCTURE_2_SETTINGS})"
+)
+_GONE_RUNS = (
+    "SELECT id FROM replay_run WHERE versions->>'score_settings' IN"
+    f" (SELECT version_id::text FROM ({_STRUCTURE_2_SETTINGS}) AS s)"
+    " OR EXISTS (SELECT 1 FROM replay_result r WHERE r.run_id = replay_run.id"
+    " AND r.tier IN ('preferred', 'considered', 'undesirable', 'na'))"
 )
 _GREEN_PLAYBOOK_RULES = (
     "SELECT r.id FROM rule r JOIN config_version v ON v.id = r.version_id"
@@ -149,22 +157,17 @@ def downgrade() -> None:
     # What 0032 cannot hold goes first, in the order that leaves nothing pointing at a
     # removed row. A Considered or N/A rule was a Note before, and goes back to one.
     op.execute(
-        "DELETE FROM replay_run WHERE versions->>'score_settings' IN"
-        f" (SELECT version_id::text FROM ({_STRUCTURE_2_SETTINGS}) AS s)"
-        " OR EXISTS (SELECT 1 FROM replay_result r WHERE r.run_id = replay_run.id"
-        " AND r.tier IN ('preferred', 'considered', 'undesirable', 'na'))"
+        "DELETE FROM calibration_memo m WHERE CASE WHEN jsonb_typeof(m.sections) = 'array'"
+        " THEN EXISTS (SELECT 1 FROM jsonb_array_elements(m.sections) AS part"
+        f" WHERE part->>'open_book_replay_id' IN (SELECT id::text FROM ({_GONE_RUNS}) AS g)"
+        f" OR part->>'closed_history_replay_id' IN (SELECT id::text FROM ({_GONE_RUNS}) AS g))"
+        " ELSE false END"
     )
+    op.execute(f"DELETE FROM replay_run WHERE id IN ({_GONE_RUNS})")
     op.execute(
         f"DELETE FROM feedback WHERE subject_type = 'score' AND subject_id IN ({_GONE_SCORES})"
     )
     op.execute(f"DELETE FROM score WHERE id IN ({_GONE_SCORES})")
-    op.execute(
-        "UPDATE score SET is_current = true WHERE id IN ("
-        " SELECT DISTINCT ON (s.submission_id) s.id FROM score s"
-        " WHERE NOT EXISTS (SELECT 1 FROM score c"
-        " WHERE c.submission_id = s.submission_id AND c.is_current)"
-        " ORDER BY s.submission_id, s.computed_at DESC, s.id DESC)"
-    )
     op.execute(f"DELETE FROM approval WHERE version_id IN ({_STRUCTURE_2_SETTINGS})")
     op.execute(
         "UPDATE custom_field SET proposed_in_version_id = NULL, source_message_id = NULL"
