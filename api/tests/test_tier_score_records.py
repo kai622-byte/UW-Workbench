@@ -476,8 +476,9 @@ def test_0034_and_0033_go_down_with_rows_of_every_new_kind_and_up_again(
     """What 0032 cannot hold goes on the way down through both migrations, a replay run
     whole with any memo that names it (0034 takes a run of structure 2 whose results are
     all unknown, which 0033 could not tell); the references to it are cleared; a
-    Considered or N/A rule comes back as the note it was, with its message; the superseded settings are approved again; no earlier
-    score is made current, and a submission that lost nothing is left as it was."""
+    Considered or N/A rule comes back as the note it was, with its message; the superseded
+    settings are approved again; no earlier score is made current, and a submission that
+    lost nothing is left as it was."""
     config = _alembic_config()
     written: dict[str, Any] = {}
 
