@@ -110,6 +110,9 @@ The underwriting guideline as gates and the letter of authority; a profitability
 - A passage cannot be given two colours; a dismissed flag gives a passage no colour; a reading that spots nothing still clears "not read yet"; a rule that fired only on records of a line not requested gives no line a tier.
 - A score kept under structure 1 through every trigger that scores (re-score one and all, a changed fact, a flag decided, a line dropped, a value entered, the tick, a replay): it is never worked out again and nothing fails.
 - The estimated mark through the correction route as well as the entry route, and a delivery that tries to mark one.
+- A settings version cannot be submitted before a finished replay of the numbers it holds, nor after a change made since that replay; the first version of an organisation with none approved can.
+- A premium given in a later email lands and leaves a person's figure alone; an unreadable one, and two figures for one line, raise an attention item; a premium is entered on a file that has no score yet; no agent tool returns one.
+- Confirming a rule or a note that would give its passage a second colour is refused, and so is submitting a version that holds one.
 - The two migrations go down in sequence on a database that holds a replay of structure 2 and the calibration memo that names it: neither is left.
 - The first settings version of structure 2 is replayed, submitted and approved by two people in an organisation whose approved settings are of structure 1 (depth contract 20.4): the replay sets each open submission's kept score beside the new one by order, and shows the chosen side alone over the closed history.
 - The design rules for the tier's colours, in both themes.
