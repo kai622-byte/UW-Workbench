@@ -1,5 +1,5 @@
 """Over time (docs/screens.md section 12): the quote rate, the bind rate, the share
-Attractive and the submissions, by month or by quarter of the effective date, with the
+Preferred and the submissions, by month or by quarter of the effective date, with the
 indications beside them. The same filters as every other view; choosing an underwriter
 on the bar gives that person's series (the view is read by the roles that read the
 portfolio, which may read it by underwriter).

@@ -23,19 +23,6 @@ from app.rules.loader import current_version, next_number
 from app.rules.versions import ensure_draft
 from app.triage import tiers
 
-# The first settings of structure 1 (contract P15): weights 50, 30, 20; 10 points per
-# Attractive passage, 15 off per Caution or Adverse one; tier points 90, 65, 40, 15. Kept to
-# read versions approved before depth contract section 20; no draft starts from them.
-FIRST_STRUCTURE_1: dict[str, Any] = {
-    "weight_appetite": Decimal(50),
-    "weight_profitability": Decimal(30),
-    "weight_hit_ratio": Decimal(20),
-    "points_prefer": Decimal(10),
-    "points_flag": Decimal(15),
-    "tier_points": {"1": Decimal(90), "2": Decimal(65), "3": Decimal(40), "4": Decimal(15)},
-    "hit_ratio_k": Decimal(10),
-    "hit_ratio_min_quotes": 10,
-}
 # The first settings of structure 2 (depth contract T12, T15, T5): the flag score holds the
 # whole weight; 10 points for a passage with a green flag, 15 off for one with a red flag;
 # Preferred 3, Considered 2, Undesirable 1; k = 10 and a minimum of 10 quotes.
@@ -53,7 +40,6 @@ FIRST: dict[str, Any] = {
     "hit_ratio_min_quotes": 10,
 }
 NUMBERS = ("points_prefer", "points_flag", "hit_ratio_k", "hit_ratio_min_quotes")
-WEIGHTS_1 = ("weight_appetite", "weight_profitability", "weight_hit_ratio")
 COMPONENT_WORDS: dict[str, str] = {
     ScoreComponent.FLAGS: "Flag score",
     ScoreComponent.HIT_RATIO: "Hit ratio",
@@ -93,6 +79,10 @@ class Component:
     @property
     def available(self) -> bool:
         return self.key not in NOT_AVAILABLE
+
+    @property
+    def always_on(self) -> bool:
+        return self.key == ScoreComponent.FLAGS
 
 
 @dataclass(frozen=True)
@@ -208,14 +198,25 @@ def _number(problems: list[str], name: str, raw: Any) -> Decimal | None:
     if not number.is_finite() or number < 0:
         problems.append(f"{name} must be zero or more")
         return None
-    return number
+    # Checked as it will be stored, so what passes is what is kept.
+    try:
+        return number.quantize(Decimal("0.01"))
+    except ArithmeticError:
+        problems.append(f"{name} is too large")
+        return None
 
 
 def _components(problems: list[str], raw: Any) -> list[dict[str, Any]]:
     """Every component once, in the vocabulary's order, ticked and weighed (T15, T17)."""
     given: dict[str, dict[str, Any]] = {}
-    for item in list(raw or []):
-        key = str((item or {}).get("key", "")).strip()
+    if not isinstance(raw, list | tuple):
+        problems.append("the components are not a list")
+        raw = []
+    for item in raw:
+        if not isinstance(item, dict):
+            problems.append("a component is not a key, a tick and a weight")
+            continue
+        key = str(item.get("key", "")).strip()
         try:
             component = ScoreComponent(key)
         except ValueError:
@@ -258,6 +259,9 @@ def _components(problems: list[str], raw: Any) -> list[dict[str, Any]]:
 
 def _tier_values(problems: list[str], raw: Any) -> dict[str, Decimal]:
     """A value for each of Preferred, Considered and Undesirable, best highest (T5)."""
+    if raw is not None and not isinstance(raw, dict):
+        problems.append("the tier values are not a value for each tier")
+        raw = {}
     given = dict(raw or {})
     out: dict[str, Decimal] = {}
     for tier in tiers.VALUED:
@@ -301,12 +305,12 @@ def check(values: dict[str, Any]) -> dict[str, Any]:
 
 
 def problems_of(settings: Settings) -> list[str]:
-    """What keeps a version from being submitted: an earlier structure, or values its
-    structure does not allow."""
+    """What keeps a version from being submitted or approved: an earlier structure, or
+    values its structure does not allow."""
     if not settings.scorable:
         return [
-            f"score settings version {settings.number} is of the earlier structure: start a new "
-            "version, which takes the components and the tier values"
+            f"score settings version {settings.number} is of the earlier structure: edit it, "
+            "which gives it the components and the tier values, or discard it"
         ]
     try:
         check(settings.values())

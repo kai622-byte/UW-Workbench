@@ -35,6 +35,7 @@ from app.config import get_settings
 from app.decisions import FactChange
 from app.enums import ActorType, FactStatus, Line, OutsideSource, Stage
 from app.extraction import fields
+from app.guide.flags import counts as flag_counts
 from app.models import Fact, OutsideFinding, Submission, SubmissionSummary, User
 from app.risk import findings as risk_findings
 from app.risk import outside
@@ -216,17 +217,19 @@ def _depth_sources(db: Session, submission: Submission, found: Sources) -> None:
                 class_code=total.class_code,
                 unit_label=total.unit_label,
             )
-    flags = db.scalars(
-        select(SpottedFlag)
-        .where(
-            SpottedFlag.organisation_id == submission.organisation_id,
-            SpottedFlag.submission_id == submission.id,
-            SpottedFlag.is_current.is_(True),
-            SpottedFlag.status != "dismissed",
-            SpottedFlag.evidence != "not_found",
+    flags = [
+        flag
+        for flag in db.scalars(
+            select(SpottedFlag)
+            .where(
+                SpottedFlag.organisation_id == submission.organisation_id,
+                SpottedFlag.submission_id == submission.id,
+                SpottedFlag.is_current.is_(True),
+            )
+            .order_by(SpottedFlag.created_at)
         )
-        .order_by(SpottedFlag.created_at)
-    ).all()
+        if flag_counts(flag)
+    ]
     for flag in flags:
         state = "confirmed by a person" if flag.status == "confirmed" else "not yet confirmed"
         colour = "Green" if flag.colour == "green" else "Red"

@@ -661,3 +661,25 @@ def test_every_listed_vehicle_has_a_make_and_its_number_stays_invented() -> None
     assert [(v.vin, v.make, v.model) for s in again.submissions for v in s.vehicles] == [
         (v.vin, v.make, v.model) for v in vehicles
     ]
+
+
+def test_renewals_say_an_expiring_premium_for_every_line_in_the_email() -> None:
+    """0.7.0 (depth contract T7): every line of a renewal has its expiring premium, said in
+    the broker's email; some new business has none, so the plain average is exercised."""
+    renewals = [s for s in BOOK.submissions if s.planted == "renewal"]
+    assert renewals
+    for s in renewals:
+        for line in s.lines:
+            block = getattr(s.requested_coverage, line)
+            assert block is not None and block.expiring_premium is not None, (s.reference, line)
+            assert f"${block.expiring_premium:,.0f}" in s.email.body
+        assert "The expiring premium is" in s.email.body
+    without = [
+        s
+        for s in BOOK.submissions
+        if not any(
+            (b := getattr(s.requested_coverage, x)) is not None and b.expiring_premium
+            for x in s.lines
+        )
+    ]
+    assert without and all("expiring premium" not in s.email.body for s in without)

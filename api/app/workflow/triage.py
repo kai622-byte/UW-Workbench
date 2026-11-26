@@ -158,12 +158,10 @@ def enter_value(
     the versions the submission was triaged under, so the answer shows the new score. A
     line's expiring premium is the assigned underwriter's to give (depth contract T10)."""
     from app import facts
-    from app.extraction import fields
     from app.triage import run
     from app.workflow import ownership
 
-    parsed = fields.parse_path(path)
-    if parsed is not None and parsed.spec.may_be_estimated:
+    if ownership.gives_expiring_premium(path):
         refused = ownership.may_give_expiring_premium(submission, user)
         if refused:
             raise Refused(refused)

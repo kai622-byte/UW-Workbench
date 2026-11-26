@@ -50,7 +50,6 @@ from app.schemas import (
     ProfitabilityRowOut,
     ReasonOut,
     ScoreComponentOut,
-    ScoreFactorOut,
     ScoreOut,
     ScoreSettingsOut,
 )
@@ -103,7 +102,7 @@ def owned(db: Session, model: Any, record_id: uuid.UUID | None, org: uuid.UUID) 
 
 
 def score_out(score: Score, appetite_version_id: uuid.UUID | None) -> ScoreOut:
-    """A score with its components (or, kept from before, its factors) and reasons."""
+    """A score with its components and reasons; one kept from before has its reasons."""
     factors = score.factors or {}
     return ScoreOut(
         id=score.id,
@@ -112,7 +111,6 @@ def score_out(score: Score, appetite_version_id: uuid.UUID | None) -> ScoreOut:
         tier=score.tier,
         structure=score.structure,
         components=[ScoreComponentOut.model_validate(c) for c in factors.get("components", [])],
-        factors=[ScoreFactorOut.model_validate(f) for f in factors.get("factors", [])],
         reasons=[ReasonOut.model_validate(r) for r in factors.get("reasons", [])],
         appetite_version_id=appetite_version_id,
         settings_version_id=score.settings_version_id,
@@ -462,7 +460,12 @@ def settings_out(settings: score_settings.Settings) -> ScoreSettingsOut:
         structure=settings.structure,
         components=[
             ScoreComponentOut(
-                key=c.key, label=c.label, on=c.on, available=c.available, weight=c.weight
+                key=c.key,
+                label=c.label,
+                on=c.on,
+                available=c.available,
+                always_on=c.always_on,
+                weight=c.weight,
             )
             for c in settings.components
         ],
@@ -623,7 +626,6 @@ def profitability_page(
         page_size=page_size,
         tiers=tiers,
         states=states,
-        tiers_without_points=[],
     )
 
 

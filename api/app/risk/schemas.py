@@ -90,6 +90,8 @@ class FiredRuleOut(BaseModel):
     outcome: str
     tier: str
     word: str
+    # The rule applies to the submission itself (a decline there is "Decline suggested").
+    on_submission: bool = False
     message: str | None = None
     wording: str | None = None
     passage: dict[str, Any] | None = None

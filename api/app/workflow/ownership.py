@@ -104,9 +104,15 @@ PREMIUM_STAGES = (Stage.EXTRACTED, Stage.CLEARED, Stage.TRIAGED, Stage.IN_REVIEW
 PREMIUM_NOT_NOW = "A line's expiring premium is given from extracted to in review"
 
 
-def gives_expiring_premium(field: str) -> bool:
-    """Whether a fact's field is a line's expiring premium."""
-    return field.startswith("requested_coverage.") and field.endswith(".expiring_premium")
+def gives_expiring_premium(path: str) -> bool:
+    """Whether a path (`coverage.<line>.expiring_premium`) or a fact's field
+    (`requested_coverage.<line>.expiring_premium`) is a line's expiring premium."""
+    parts = path.split(".")
+    return (
+        len(parts) == 3
+        and parts[0] in ("coverage", "requested_coverage")
+        and parts[2] == "expiring_premium"
+    )
 
 
 def may_give_expiring_premium(submission: Submission, user: User) -> str | None:

@@ -159,6 +159,8 @@ def enter_value(
         typed = fields.entered(parsed.spec, value)
     except ValueError as exc:
         raise ValueRefused(f"Not a valid {parsed.spec.label.lower()}: {exc}") from exc
+    from app.workflow import ownership
+
     group, name = parsed.group, parsed.spec.name
     record: Any
     if group is fields.INSURED:
@@ -176,7 +178,7 @@ def enter_value(
 
     if field.startswith("requested_coverage."):
         line = field.split(".")[1]
-        if parsed.spec.may_be_estimated and line not in submission.lines:
+        if ownership.gives_expiring_premium(field) and line not in submission.lines:
             raise ValueRefused(f"This submission does not request {line.replace('_', ' ')}")
         coverage = {k: dict(v) for k, v in (submission.requested_coverage or {}).items()}
         coverage.setdefault(line, {})[name] = fields.to_json(typed)

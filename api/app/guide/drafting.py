@@ -370,7 +370,7 @@ def store(
                 checked.line,
                 checked.conditions,
                 checked.outcome,
-                checked.points,
+                None,
                 checked.message,
             )
         )
@@ -387,7 +387,6 @@ def store(
             conditions=checked.conditions,
             outcome=checked.outcome,
             message=checked.message,
-            points=checked.points,
             origin=RuleOrigin.DRAFTED,
             decision=Decision.UNDECIDED,
             drafting={**drafting, "change": "new"},

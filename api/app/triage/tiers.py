@@ -37,6 +37,14 @@ WORDS: dict[str, str] = {
 # before Undesirable, since N/A suggests nothing.
 ORDER: tuple[Tier, ...] = (Tier.PREFERRED, Tier.CONSIDERED, Tier.NA, Tier.UNDESIRABLE, Tier.NONE)
 VALUED: tuple[Tier, ...] = (Tier.PREFERRED, Tier.CONSIDERED, Tier.UNDESIRABLE)
+
+
+def rank(tier: Tier | str) -> int:
+    """A tier's place in the queue's order; a kept score's earlier word counts as unknown."""
+    found = Tier(tier)
+    return ORDER.index(found) if found in ORDER else ORDER.index(Tier.NONE)
+
+
 # Worst first, for a line on which several rules fired (T4).
 _WORST_FIRST: tuple[Tier, ...] = (Tier.UNDESIRABLE, Tier.NA, Tier.CONSIDERED, Tier.PREFERRED)
 OUTCOME_TIER: dict[RuleOutcome, Tier] = {
@@ -76,6 +84,10 @@ class Premium:
     source: str | None = None
     estimated: bool = False
     fact_id: str | None = None
+    # A person gave or confirmed it; a reader's figure no person has confirmed is not.
+    confirmed: bool = True
+    # A value is held that cannot be read as an amount: missing, never zero.
+    unreadable: bool = False
 
 
 @dataclass(frozen=True)
@@ -98,6 +110,8 @@ class Average:
     estimates: int
     lines: list[dict[str, Any]]
     left_out: list[dict[str, Any]]
+    # Weights that are a reader's figures no person has confirmed (T9).
+    unconfirmed: int = 0
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -107,6 +121,7 @@ class Average:
             "weighted": self.weighted,
             "why_not_weighted": self.why_not_weighted,
             "estimates": self.estimates,
+            "unconfirmed": self.unconfirmed,
             "lines": self.lines,
             "left_out": self.left_out,
             "words": self.words(),
@@ -119,20 +134,34 @@ class Average:
                 return "N/A: every line requested is N/A for this class."
             if not self.lines and not self.left_out:
                 return "Unknown: no line is requested."
+            if self.left_out and all(x["why"] == "dropped" for x in self.left_out):
+                return "Unknown: every line requested was dropped."
             return "Unknown: no line requested has a tier with a value."
         named = ", ".join(f"{x['label'].lower()} {x['word']}" for x in self.lines)
+        if len(self.lines) == 1:
+            return f"{word(self.tier)}: the tier of {named}, the one line with a value."
         how = (
             "weighted by each line's expiring premium"
             if self.weighted
             else f"each line weighing the same ({self.why_not_weighted})"
-            if len(self.lines) > 1
-            else "of one line"
         )
-        verb = "is an estimate" if self.estimates == 1 else "are estimates"
-        estimates = (
-            f"; {self.estimates} of the weights {verb}" if self.weighted and self.estimates else ""
-        )
-        return f"{word(self.tier)}: the average of {named}, {how}{estimates}."
+        said = []
+        if self.weighted and self.estimates:
+            said.append(
+                f"{self.estimates} of the weights "
+                + ("is an estimate" if self.estimates == 1 else "are estimates")
+            )
+        if self.weighted and self.unconfirmed:
+            said.append(
+                f"{self.unconfirmed} "
+                + (
+                    "is a figure a reader gave that no person has confirmed"
+                    if self.unconfirmed == 1
+                    else "are figures a reader gave that no person has confirmed"
+                )
+            )
+        tail = "; " + " and ".join(said) if said else ""
+        return f"{word(self.tier)}: the average of {named}, {how}{tail}."
 
 
 def _q(value: Decimal) -> Decimal:
@@ -150,6 +179,9 @@ def nearest(value: Decimal, values: Mapping[str, Decimal]) -> Tier:
 
 def _why_unweighted(held: list[LineIn]) -> str | None:
     """Why the average is plain, naming the lines; None when every line has a weight."""
+    unreadable = [x.label.lower() for x in held if x.premium and x.premium.unreadable]
+    if unreadable:
+        return f"the expiring premium of {_and(unreadable)} cannot be read as an amount"
     missing = [x.label.lower() for x in held if x.premium is None or x.premium.amount is None]
     if missing and len(missing) == len(held):
         return "no line has an expiring premium"
@@ -190,8 +222,8 @@ def average(
         requested = [x for x in lines if x.line not in gone]
         every_na = bool(requested) and all(x.tier == Tier.NA for x in requested)
         return Average(Tier.NA if every_na else Tier.NONE, None, False, None, 0, [], left_out)
-    why = _why_unweighted(held)
-    weighted = why is None
+    why = _why_unweighted(held) if len(held) > 1 else None
+    weighted = why is None and len(held) > 1
     total = Decimal(0)
     weight_sum = Decimal(0)
     rows: list[dict[str, Any]] = []
@@ -212,6 +244,7 @@ def average(
         )
     result = total / weight_sum
     estimates = sum(1 for x in held if weighted and x.premium and x.premium.estimated)
+    unconfirmed = sum(1 for x in held if weighted and x.premium and not x.premium.confirmed)
     return Average(
         nearest(result, {t: Decimal(values[t]) for t in values if t in VALUED}),
         result,
@@ -220,6 +253,7 @@ def average(
         estimates,
         rows,
         left_out,
+        unconfirmed,
     )
 
 

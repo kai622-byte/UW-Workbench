@@ -77,9 +77,9 @@ _STATE_ORDER = case(
     else_=3,
 )
 _TIER_ORDER = case(
-    {tier.value: i for i, tier in enumerate(tiers.ORDER)},
+    {tier.value: tiers.rank(tier) for tier in Tier},
     value=Score.tier,
-    else_=len(tiers.ORDER),
+    else_=tiers.rank(Tier.NONE),
 )
 
 

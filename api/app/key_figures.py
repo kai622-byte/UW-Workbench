@@ -93,6 +93,10 @@ class OutOfLineOut(BaseModel):
 
     tier: str  # the rule's outcome: decline or flag
     word: str  # its word on screen: Undesirable (or Decline suggested), Red flag
+    # An appetite rule, or the playbook's red flag (whose passage the figure links to).
+    kind: Literal["appetite", "playbook"]
+    # The rule applies to the submission itself: a decline there is "Decline suggested".
+    on_submission: bool = False
     rule_id: uuid.UUID
     rule_name: str
     passage_id: uuid.UUID | None
@@ -260,6 +264,8 @@ class _Figures:
                 return OutOfLineOut(
                     tier=RuleOutcome(rule.outcome).value,
                     word=word,
+                    kind="playbook" if rule.outcome == RuleOutcome.FLAG else "appetite",
+                    on_submission=rule.applies_to == RuleSubject.SUBMISSION,
                     rule_id=rule.id,
                     rule_name=rule.name,
                     passage_id=rule.passage_id,

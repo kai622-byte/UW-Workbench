@@ -80,11 +80,15 @@ class Reading:
     # Flags read under another version, no longer current after this reading.
     retired: int = 0
     ignored: list[str] = field(default_factory=list)
+    # The documents were read and the reading recorded (not only flags retired).
+    completed: bool = False
 
     @property
     def changed(self) -> bool:
-        """Whether what counts for the score may have changed."""
-        return bool(self.kept or self.not_found or self.retired)
+        """Whether the score must be worked out again: what counts for it may have changed,
+        or a completed reading changes when the file was read (depth contract T20), one
+        that spotted nothing included."""
+        return bool(self.completed or self.kept or self.not_found or self.retired)
 
 
 def _squash(text: str) -> str:
@@ -375,7 +379,7 @@ def store(
     user: User | None = None,
 ) -> Reading:
     """Check the model's answer and store each thing found as a `spotted_flag`."""
-    reading = Reading(version, look_fors=len(look_refs))
+    reading = Reading(version, look_fors=len(look_refs), completed=True)
     # One reading at a time per submission: a second waits here, then sees the first's flags.
     db.execute(select(Submission.id).where(Submission.id == submission.id).with_for_update())
     existing = db.scalars(

@@ -67,7 +67,7 @@ Where a model call can go.
 | `triage.assistant` | `triage-assistant-3` | `api/app/triage/assistant.py` (`system`) | `api/app/triage/assistant.py` (`reply`) |
 | `submission-summary` | `summary-5` | `api/app/risk/prompts.py` (`SYSTEM`) | `api/app/risk/summary.py` (`write`) |
 | `draft.follow_up` | `follow-up-1` | `api/app/risk/drafts.py` (`SYSTEM`) | `api/app/risk/drafts.py` (`_model_wording`) |
-| `suggestion.restate` | `suggestion-restate-1` | `api/app/suggestions/prompts.py` (`SYSTEM`) | `api/app/suggestions/__init__.py` (`restate`) |
+| `suggestion.restate` | `suggestion-restate-2` | `api/app/suggestions/prompts.py` (`SYSTEM`) | `api/app/suggestions/__init__.py` (`restate`) |
 
 ### `email.read`
 
@@ -263,7 +263,7 @@ Words the opening and the closing courtesy of a follow-up to a broker, when a pe
 
 Restates a person's suggestion about the workbench in the workbench's own words and sorts it under a subject.
 
-- **Prompt:** `api/app/suggestions/prompts.py` (`SYSTEM`), version `suggestion-restate-1`, read from `api/app/suggestions/prompts.py` (`PROMPT_VERSION`).
+- **Prompt:** `api/app/suggestions/prompts.py` (`SYSTEM`), version `suggestion-restate-2`, read from `api/app/suggestions/prompts.py` (`PROMPT_VERSION`).
 - **Called from:** `api/app/suggestions/__init__.py` (`restate`).
 - **What is sent:** What the person wrote (at most 4,000 characters) and the address of the screen they were on. No submission data unless the person typed it.
 - **What checks the answer:** The person confirms or edits the wording before it is kept. Nothing acts on a suggestion. With no model, the person's own words are kept as written.

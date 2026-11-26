@@ -816,6 +816,7 @@ def test_with_the_flag_score_alone_the_score_is_the_flag_score(book: Book) -> No
         "label": "Flag score",
         "on": True,
         "available": True,
+        "always_on": True,
         "weight": "100.00",
         "value": "35.00",
         "counts_as": "35.00",
@@ -929,3 +930,127 @@ def test_the_record_says_when_it_rests_on_the_synthetic_history(db: Session, boo
     words = hr.record_words("Testbrook", record)
     assert record.book_synthetic < record.book_quotes
     assert f"{record.book_synthetic} of the book's quotes are from the synthetic" in words
+
+
+# -- what the first review of Part 2 found ----------------------------------------------------
+
+
+def test_a_dismissed_green_flag_gives_its_passage_no_colour(book: Book) -> None:
+    """A passage takes its colour only from what counts (T13): a dismissed green flag
+    beside a live red one leaves the passage red, taking the red flag's points."""
+    submission = book.submission([GL])
+    book.spotted(submission, "Playbook!K1", FlagColour.GREEN, status=SpottedFlagStatus.DISMISSED)
+    book.spotted(submission, "Playbook!K1", FlagColour.RED)
+    worked = book.score(submission, playbook=True)
+    (entry,) = worked.factors["playbook_flags"]
+    assert (entry["colour"], entry["points"]) == ("red", "-15.00")
+    assert flag_score(worked) == Decimal(35)
+
+
+def test_where_a_kept_version_holds_both_colours_on_a_passage_the_red_stands(book: Book) -> None:
+    book.flag_rule(RuleOutcome.PREFER, GL, "Playbook!K2")
+    submission = book.submission([GL])
+    book.spotted(submission, "Playbook!K2", FlagColour.RED)
+    worked = book.score(submission, playbook=True)
+    (entry,) = worked.factors["playbook_flags"]
+    assert (entry["colour"], entry["points"]) == ("red", "-15.00")
+
+
+def test_a_flag_with_no_evidence_moves_nothing(book: Book) -> None:
+    """One rule for what counts, `app.guide.flags.counts`: only a flag whose words were
+    found on its page."""
+    submission = book.submission([GL])
+    book.spotted(submission, "Playbook!K3", FlagColour.RED, evidence=Evidence.UNEVIDENCED)
+    worked = book.score(submission, playbook=True)
+    assert flag_score(worked) == Decimal(50)
+    (entry,) = worked.factors["playbook_flags"]
+    assert entry["colour"] is None and entry["confirmation"] == "moves nothing"
+
+
+def test_a_rule_that_fired_only_on_a_line_not_requested_gives_no_line_a_tier(book: Book) -> None:
+    from app.models import RuleResult
+    from app.triage.score import work_out_from
+
+    on_auto = book.rule(RuleOutcome.CONSIDER, AUTO)
+    on_auto.applies_to = RuleSubject.EXPOSURE
+    whole = book.rule(RuleOutcome.PREFER, None)
+    submission = book.submission([GL])
+    fired = [
+        RuleResult(
+            organisation_id=book.organisation_id,
+            rule_id=on_auto.id,
+            result="fired",
+            subjects=[{"line": "commercial_auto", "label": "An auto exposure"}],
+            missing_fields=[],
+            facts_read=[],
+        ),
+        RuleResult(
+            organisation_id=book.organisation_id,
+            rule_id=whole.id,
+            result="fired",
+            subjects=[],
+            missing_fields=[],
+            facts_read=[],
+        ),
+    ]
+    worked = work_out_from(book.db, submission, book.version, fired, settings(), as_of=AS_OF)
+    # The rule on the submission itself counts on every line; the one on auto counts nowhere.
+    assert line_tiers(worked) == {"general_liability": "preferred"}
+    assert [e["name"] for e in worked.factors["submission_rules"]] == [whole.name]
+    assert worked.factors["submission_rules"][0]["on_submission"] is True
+
+
+def test_an_unreadable_premium_is_missing_and_stops_nothing(book: Book) -> None:
+    book.rule(RuleOutcome.PREFER, GL)
+    book.rule(RuleOutcome.CONSIDER, AUTO)
+    broken = book.submission([GL, AUTO])
+    broken.requested_coverage = {
+        "general_liability": {"governing_state": "TX", "expiring_premium": "NaN"},
+        "commercial_auto": {"governing_state": "TX", "expiring_premium": "12000"},
+    }
+    after = book.submission([GL, AUTO])
+    worked = book.score(broken)
+    tier = worked.factors["tier"]
+    assert tier["weighted"] is False
+    assert (
+        tier["why_not_weighted"]
+        == "the expiring premium of general liability cannot be read as an amount"
+    )
+    # The next file is worked out as ever.
+    assert book.score(after).state == ScoreState.SCORED
+
+
+def test_a_premium_a_person_typed_over_is_worded_as_theirs(db: Session, book: Book) -> None:
+    from app.enums import FactSource, FactStatus
+    from app.models import Fact
+
+    book.rule(RuleOutcome.PREFER, GL)
+    submission = book.submission([GL])
+    submission.requested_coverage = {
+        "general_liability": {"governing_state": "TX", "expiring_premium": "9000"}
+    }
+    db.add(
+        Fact(
+            organisation_id=book.organisation_id,
+            submission_id=submission.id,
+            subject_type="submission",
+            subject_id=submission.id,
+            field="requested_coverage.general_liability.expiring_premium",
+            value="9000",
+            original_value="8000",
+            override_reason="The broker said otherwise",
+            source_type=FactSource.PROVIDER,
+            provider="builtin",
+            confidence=Decimal("0.9"),
+            status=FactStatus.OVERRIDDEN,
+            reviewed_by_user_id=book.user.id,
+            reviewed_at=datetime.now(UTC),
+        )
+    )
+    db.flush()
+    premium = book.score(submission).factors["lines"][0]["premium"]
+    assert (premium["amount"], premium["source"], premium["confirmed"]) == (
+        "9000.00",
+        "given by a person",
+        True,
+    )

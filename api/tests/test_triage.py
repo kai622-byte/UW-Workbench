@@ -399,7 +399,7 @@ def test_the_triage_topic_answers_the_three_readings_apart(
         "winnability",
         "profitability",
     ]
-    assert score["factors"] == []
+    assert "factors" not in score
     assert score["reasons"]
     assert {line["line"] for line in body["lines"]} == set(submission.lines)
     for line in body["lines"]:

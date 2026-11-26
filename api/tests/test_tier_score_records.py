@@ -190,8 +190,23 @@ def test_0033_goes_down_and_up_on_the_seeded_book_and_its_rows_keep_their_meanin
     assert tiers_held, "the seeded appetite rules hold Considered and N/A"
     flag: Any = None
     colour: Any = None
+    # A premium a person gave as an estimate: the way down keeps its value, not its mark.
+    with engine.begin() as c:
+        estimate = c.execute(
+            text(
+                "INSERT INTO fact (id, organisation_id, submission_id, subject_type, subject_id,"
+                " field, value, source_type, source_user_id, confidence, status,"
+                " reviewed_by_user_id, reviewed_at, estimated)"
+                " SELECT gen_random_uuid(), s.organisation_id, s.id, 'submission', s.id,"
+                " 'requested_coverage.' || s.lines[1] || '.expiring_premium', '\"12345.00\"',"
+                " 'user', u.id, 1, 'confirmed', u.id, now(), true"
+                " FROM submission s, app_user u ORDER BY s.reference, u.email LIMIT 1"
+                " RETURNING id"
+            )
+        ).scalar_one()
     try:
         command.downgrade(config, "0032")
+        assert _scalar(engine, f"SELECT value FROM fact WHERE id = '{estimate}'") == "12345.00"
         with engine.begin() as c:
             flag = c.execute(
                 text(
@@ -233,6 +248,10 @@ def test_0033_goes_down_and_up_on_the_seeded_book_and_its_rows_keep_their_meanin
         with engine.begin() as c:
             c.execute(text("DELETE FROM spotted_flag WHERE id = :id"), {"id": flag})
         assert colour == "red"
+        assert _scalar(engine, f"SELECT value FROM fact WHERE id = '{estimate}'") == "12345.00"
+        assert _scalar(engine, f"SELECT estimated FROM fact WHERE id = '{estimate}'") is False
+        with engine.begin() as c:
+            c.execute(text("DELETE FROM fact WHERE id = :id"), {"id": estimate})
         after = {table: _scalar(engine, f"SELECT count(*) FROM {table}") for table in _KEPT}
         assert after == before
         assert _scalar(engine, "SELECT count(*) FROM rule WHERE outcome IN ('consider', 'na')") == 0

@@ -86,7 +86,6 @@ class CheckedRule:
     conditions: list[dict[str, Any]]
     outcome: RuleOutcome
     message: str
-    points: Decimal | None
     endorsement_code: str | None
     # Added fields a condition tests that are not active yet.
     inactive_fields: list[str] = field(default_factory=list)
@@ -234,23 +233,14 @@ def check_rule(vocab: Vocabulary, kind: ConfigKind, spec: RuleSpec) -> CheckedRu
     if outcome not in (None, RuleOutcome.RECOMMEND) and endorsement_code is not None:
         reasons.append("only a recommendation names an endorsement")
 
-    points: Decimal | None = None
+    # No rule takes points (depth contract T2, T12): the settings give a flag its points.
     if not _blank(spec.points):
-        try:
-            points = schema.coerce(schema.FieldSpec("points", "money", "Points"), spec.points)
-        except ValueError:
-            reasons.append(f"points must be a number, not {spec.points!r}")
+        if outcome in (RuleOutcome.COMMENT, RuleOutcome.RECOMMEND):
+            reasons.append(f"a {outcome} rule does not move the score, so it has no points")
+        elif kind == ConfigKind.PLAYBOOK:
+            reasons.append("a playbook flag takes the points the score settings set for its colour")
         else:
-            if points < 0:
-                reasons.append("points are a positive number; the outcome gives the sign")
-            if outcome in (RuleOutcome.COMMENT, RuleOutcome.RECOMMEND):
-                reasons.append(f"a {outcome} rule does not move the score, so it has no points")
-            elif kind == ConfigKind.PLAYBOOK:
-                reasons.append(
-                    "a playbook flag takes the points the score settings set for its colour"
-                )
-            else:
-                reasons.append("an appetite rule gives a tier, not points")
+            reasons.append("an appetite rule gives a tier, not points")
 
     conditions: list[dict[str, Any]] = []
     if not spec.conditions:
@@ -273,7 +263,6 @@ def check_rule(vocab: Vocabulary, kind: ConfigKind, spec: RuleSpec) -> CheckedRu
         conditions=conditions,
         outcome=outcome,
         message=message,
-        points=points,
         endorsement_code=endorsement_code,
         inactive_fields=[c["field"] for c in conditions if not vocab.is_active(c["field"])],
     )

@@ -3,7 +3,7 @@ the score settings, the broker's hit ratio, the profitability table, and the tri
 
 - `tiers.py`: each line's appetite tier and the submission's average, the one place a
   tier is worked out;
-- `profitability.py`: load the table and look up a line's tier (read by no score, T19);
+- `profitability.py`: load the profitability table, which no score reads (T19);
 - `hit_ratio.py`: a broker's record over 24 months, which the portfolio reads too;
 - `settings.py`: the score settings in versions, and the score worked out in words;
 - `score.py`: the three readings from a rule run, the playbook and the broker's record;

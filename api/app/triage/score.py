@@ -37,7 +37,6 @@ from sqlalchemy.orm import Session
 from app import clock
 from app.enums import (
     Decision,
-    Evidence,
     FactSource,
     FactStatus,
     FlagColour,
@@ -227,44 +226,65 @@ def work_out(
     )
 
 
-def premium_of(db: Session, submission: Submission, line: Line) -> tiers.Premium | None:
-    """A line's expiring premium as held (depth contract T7), with where it came from and
-    whether a person gave it as their estimate; None when none is held. Used as a weight
-    for the line's tier and for nothing else."""
+def _amount(held: Any) -> Decimal | None:
+    """An amount as held, or None when it cannot be read as a finite amount."""
+    try:
+        read = Decimal(str(held))
+        return read.quantize(Decimal("0.01")) if read.is_finite() else None
+    except ArithmeticError:
+        return None
+
+
+def premiums_of(db: Session, submission: Submission) -> dict[str, tiers.Premium]:
+    """Each requested line's expiring premium as held (depth contract T7), with where it
+    came from, whether a person gave it as their estimate and whether a person has
+    confirmed it; a line with none is left out. The facts are read once. Used as a weight
+    for the line's tier and for nothing else. A value that cannot be read as an amount is
+    missing, with its reason: never zero."""
     from app.facts import provider_words
     from app.models import Fact
 
-    held = ((submission.requested_coverage or {}).get(line.value) or {}).get("expiring_premium")
-    if held is None or held == "":
-        return None
-    field = f"requested_coverage.{line.value}.expiring_premium"
-    facts = db.scalars(
+    facts: dict[str, Fact] = {}
+    for fact in db.scalars(
         select(Fact).where(
             Fact.organisation_id == submission.organisation_id,
             Fact.submission_id == submission.id,
             Fact.subject_type == "submission",
             Fact.subject_id == submission.id,
-            Fact.field == field,
+            Fact.field.like("requested_coverage.%.expiring_premium"),
         )
-    ).all()
-    # A person's word over a proposal, then the latest.
-    fact = max(
-        facts,
-        key=lambda f: (f.status != FactStatus.PROPOSED, f.updated_at or f.created_at),
-        default=None,
-    )
-    if fact is None:
-        source = None
-    elif fact.source_type == FactSource.USER:
-        source = "given by a person"
-    else:
-        source = provider_words(fact.provider)
-    return tiers.Premium(
-        Decimal(str(held)).quantize(Decimal("0.01")),
-        source,
-        bool(fact and fact.estimated),
-        str(fact.id) if fact else None,
-    )
+    ):
+        held = facts.get(fact.field)
+        # A person's word over a proposal, then the latest.
+        key = (fact.status != FactStatus.PROPOSED, fact.updated_at or fact.created_at)
+        if held is None or key > (
+            held.status != FactStatus.PROPOSED,
+            held.updated_at or held.created_at,
+        ):
+            facts[fact.field] = fact
+    found: dict[str, tiers.Premium] = {}
+    for line, block in (submission.requested_coverage or {}).items():
+        held = (block or {}).get("expiring_premium")
+        if held is None or held == "":
+            continue
+        given = facts.get(f"requested_coverage.{line}.expiring_premium")
+        if given is None:
+            source = None
+        elif given.source_type == FactSource.USER or given.status == FactStatus.OVERRIDDEN:
+            source = "given by a person"
+        else:
+            source = provider_words(given.provider)
+        confirmed = given is None or given.status != FactStatus.PROPOSED
+        amount = _amount(held)
+        found[line] = tiers.Premium(
+            amount,
+            source,
+            bool(given and given.estimated),
+            str(given.id) if given else None,
+            confirmed=confirmed,
+            unreadable=amount is None,
+        )
+    return found
 
 
 def work_out_from(
@@ -351,7 +371,11 @@ def work_out_from(
             {s["line"] for s in subjects if s.get("line") in by_line},
             key=tiers.line_order,
         )
-        on_whole = not subject_lines
+        # Only a rule on the submission itself counts on every requested line; one that
+        # fired only on records of a line not requested gives no line a tier (T4).
+        on_whole = RuleSubject(rule.applies_to) == RuleSubject.SUBMISSION
+        if not on_whole and not subject_lines:
+            continue
         if outcome == RuleOutcome.DECLINE:
             if on_whole:
                 whole_decline = True
@@ -366,6 +390,7 @@ def work_out_from(
             "message": rule.message,
             "wording": word_rule(vocab, rule),
             "passage": passage_of(rule),
+            "on_submission": on_whole,
             "subjects": [s.get("label") for s in subjects],
             "facts": [
                 {"field": f["field"], "status": f.get("status"), "fact_id": f.get("fact_id")}
@@ -384,6 +409,7 @@ def work_out_from(
     reads: list[tuple[str, uuid.UUID, str]] = []
     line_rows: list[dict[str, Any]] = []
     averaged: list[tiers.LineIn] = []
+    premiums = premiums_of(db, submission)
     for line in lines:
         subject = Subject(RuleSubject.LINE, line.value, line, LINE_LABELS[line.value])
         state_read = reader.read(subject, "governing_state")
@@ -392,7 +418,7 @@ def work_out_from(
         )
         state = None if state_read.missing else str(state_read.value).strip().upper()
         line_tier = tiers.worst(e["tier"] for e in [*by_line[line.value], *on_submission])
-        premium = premium_of(db, submission, line)
+        premium = premiums.get(line.value)
         reads.append(
             ("submission", submission.id, f"requested_coverage.{line.value}.expiring_premium")
         )
@@ -490,6 +516,7 @@ def work_out_from(
                 "label": component.label,
                 "on": component.on,
                 "available": component.available,
+                "always_on": component.always_on,
                 "weight": _s(component.weight),
                 "value": _s(value),
                 "counts_as": _s(value if value is not None else COUNTS_AS)
@@ -662,6 +689,7 @@ def _premium_out(premium: tiers.Premium | None) -> dict[str, Any] | None:
         "amount": str(premium.amount),
         "source": premium.source,
         "estimated": premium.estimated,
+        "confirmed": premium.confirmed,
         "fact_id": premium.fact_id,
     }
 
@@ -674,10 +702,41 @@ def _reading(
         return None
     from app.guide import spotting
 
-    last = spotting.last_reading(db, submission)
-    if last is None or (last.details or {}).get("version_id") != str(playbook.version.id):
+    if _CACHE.get() is None:
+        found = spotting.last_reading(db, submission)
+        last = (found.occurred_at, (found.details or {}).get("version_id")) if found else None
+    else:
+        # A replay reads every submission's last reading once.
+        last = _cached(
+            ("readings", submission.organisation_id),
+            lambda: _last_readings(db, submission.organisation_id),
+        ).get(submission.id)
+    if last is None or last[1] != str(playbook.version.id):
         return None
-    return {"at": last.occurred_at.isoformat(), "version": playbook.version.number}
+    return {"at": last[0].isoformat(), "version": playbook.version.number}
+
+
+def _last_readings(db: Session, organisation_id: uuid.UUID) -> dict[uuid.UUID, Any]:
+    """Each submission's last playbook reading: when, and under which version."""
+    from app.guide import spotting
+    from app.models import ActivityEvent
+
+    found: dict[uuid.UUID, Any] = {}
+    for event in db.scalars(
+        select(ActivityEvent)
+        .where(
+            ActivityEvent.organisation_id == organisation_id,
+            ActivityEvent.action == spotting.READ,
+            ActivityEvent.submission_id.is_not(None),
+        )
+        .order_by(ActivityEvent.occurred_at)
+    ):
+        if event.submission_id is not None:
+            found[event.submission_id] = (
+                event.occurred_at,
+                (event.details or {}).get("version_id"),
+            )
+    return found
 
 
 def _flag_words(flags: dict[str, Any]) -> str:
@@ -831,8 +890,8 @@ def _records(
     broker: hr.HitRatio,
 ) -> list[dict[str, Any]]:
     """The submission's broker's, office's and industry type's hit ratio, each with its
-    own counts. Only the broker's reaches the score (plan section 9b) until
-    a likelihood model is approved."""
+    own counts, shown with the winnability. Only the broker's is the hit ratio component,
+    and only when the score settings tick it (depth contract T17)."""
     org = submission.organisation_id
     out: list[dict[str, Any]] = [
         {
@@ -943,8 +1002,10 @@ def _playbook_flags(
 ) -> list[dict[str, Any]]:
     """Each playbook passage with a fired flag rule, red or green, or a recorded or
     confirmed spotted flag, taking the settings' points for its colour once (T12, T13). A
-    dismissed flag, or one whose quote was not found, moves nothing and is listed as such.
-    Each says whether a person confirmed it. No rule carries points of its own."""
+    flag that does not count (`app.guide.flags.counts`) moves nothing, gives its passage no
+    colour and is listed as such. Each says whether a person confirmed it. No rule carries
+    points of its own."""
+    from app.guide.flags import counts as flag_counts
     from app.models import SpottedFlag
 
     if playbook is None:
@@ -955,16 +1016,15 @@ def _playbook_flags(
     passages = _passages_of(db, org, version.id)
     by_passage: dict[str, dict[str, Any]] = {}
 
-    def entry_for(
-        passage_id: uuid.UUID | None, fallback: str, colour: FlagColour
-    ) -> dict[str, Any]:
+    def entry_for(passage_id: uuid.UUID | None, fallback: str) -> dict[str, Any]:
         key = f"playbook:{passage_id}" if passage_id else f"playbook-rule:{fallback}"
         if key not in by_passage:
             p = passages.get(passage_id) if passage_id else None
             by_passage[key] = {
                 "key": key,
-                "colour": colour.value,
-                "colour_words": COLOUR_WORDS[colour],
+                "colour": None,
+                "colour_words": "Flag",
+                "colours": set(),
                 "passage": ({"id": str(p.id), "locator": p.locator, "text": p.text} if p else None),
                 "passage_words": f"playbook passage {p.locator}" if p and p.locator else "playbook",
                 "rules": [],
@@ -987,7 +1047,8 @@ def _playbook_flags(
             continue
         if _only_dropped(rule, result, dropped):
             continue
-        entry = entry_for(rule.passage_id, str(rule.id), colour)
+        entry = entry_for(rule.passage_id, str(rule.id))
+        entry["colours"].add(colour)
         entry["rules"].append(
             {
                 "rule_id": str(rule.id),
@@ -1011,8 +1072,10 @@ def _playbook_flags(
     ).all()
     names = people_names(db, (f.decided_by_user_id for f in flags), org)
     for flag in flags:
-        counts = flag.status != SpottedFlagStatus.DISMISSED and flag.evidence != Evidence.NOT_FOUND
-        entry = entry_for(flag.passage_id, str(flag.id), FlagColour(flag.colour))
+        counts = flag_counts(flag)
+        entry = entry_for(flag.passage_id, str(flag.id))
+        if counts:
+            entry["colours"].add(FlagColour(flag.colour))
         entry["spotted"].append(
             {
                 "id": str(flag.id),
@@ -1037,6 +1100,12 @@ def _playbook_flags(
 
     counted_signatures: dict[str, dict[str, Any]] = {}
     for entry in by_passage.values():
+        # One colour per passage, from what counts alone; where a kept version holds both,
+        # the red stands (depth contract T13).
+        colours = entry.pop("colours")
+        if colours:
+            colour = FlagColour.RED if FlagColour.RED in colours else FlagColour.GREEN
+            entry["colour"], entry["colour_words"] = colour.value, COLOUR_WORDS[colour]
         live_flags = [f for f in entry["spotted"] if f["counts"]]
         if not entry["rules"] and not live_flags:
             entry["statement"] = entry["statement"] or (

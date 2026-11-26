@@ -33,6 +33,7 @@ from app.property.grades import grades
 from app.queue.shapes import submission_detail
 from app.risk import developed
 from app.risk.shapes import losses_out, waiting_out, workplace_safety_out
+from app.triage import tiers
 from app.triage.shapes import triage_out
 
 READ = Permission.SUBMISSION_READ
@@ -62,7 +63,11 @@ def get_standing(ctx: ToolContext, args: dict[str, Any]) -> str:
         "dropped_lines": [d.get("line") for d in detail.dropped_lines],
         "renewal": detail.is_renewal,
         "effective_date": known(detail.effective_date),
-        "tier": None
+        "tier": (
+            None
+            if score is None
+            else {"tier": tiers.word(score.tier), "words": triage.earlier_structure}
+        )
         if triage.tier is None
         else {
             "tier": triage.tier.word,

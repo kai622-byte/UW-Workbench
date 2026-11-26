@@ -23,6 +23,7 @@ from app.enums import (
     GuideNoteKind,
     PassageDisposition,
     RuleOrigin,
+    RuleOutcome,
     RuleResultKind,
     VersionStatus,
 )
@@ -95,6 +96,53 @@ def _passage(db: Session, version: ConfigVersion, passage_id: uuid.UUID | None) 
         raise RuleRefused(["that passage is not in this version"])
 
 
+_FLAG_COLOURS = {RuleOutcome.FLAG: FlagColour.RED, RuleOutcome.PREFER: FlagColour.GREEN}
+
+
+def colour_clash(
+    db: Session,
+    version: ConfigVersion,
+    passage_id: uuid.UUID | None,
+    colour: FlagColour | None,
+    *,
+    rule_id: uuid.UUID | None = None,
+    note_id: uuid.UUID | None = None,
+) -> str | None:
+    """Why `colour` cannot go on a playbook passage that another of its rules or "look
+    for" passages already gives the other colour (depth contract T13), or None."""
+    if passage_id is None or colour is None or version.kind != ConfigKind.PLAYBOOK:
+        return None
+    held: set[FlagColour] = set()
+    for rule in db.scalars(
+        select(Rule).where(
+            Rule.version_id == version.id,
+            Rule.passage_id == passage_id,
+            Rule.decision != Decision.REJECTED,
+        )
+    ):
+        found = _FLAG_COLOURS.get(RuleOutcome(rule.outcome))
+        if rule.id != rule_id and found is not None:
+            held.add(found)
+    for note in db.scalars(
+        select(GuideNote).where(
+            GuideNote.version_id == version.id,
+            GuideNote.passage_id == passage_id,
+            GuideNote.kind == GuideNoteKind.LOOK_FOR,
+            GuideNote.decision != Decision.REJECTED,
+        )
+    ):
+        if note.id != note_id:
+            held.add(note.colour or FlagColour.RED)
+    other = held - {colour}
+    if not other:
+        return None
+    return f"its passage already raises a {other.pop().value} flag: a passage has one colour"
+
+
+def rule_colour(outcome: RuleOutcome | str) -> FlagColour | None:
+    return _FLAG_COLOURS.get(RuleOutcome(outcome))
+
+
 def add_rule(
     db: Session,
     user: User,
@@ -107,6 +155,9 @@ def add_rule(
     ensure_draft(version)
     checked, vocab = _checked(db, version, spec)
     _passage(db, version, passage_id)
+    clash = colour_clash(db, version, passage_id, rule_colour(checked.outcome))
+    if clash:
+        raise RuleRefused([clash])
     ordinal = (
         db.scalar(select(func.max(Rule.ordinal)).where(Rule.version_id == version.id)) or 0
     ) + 1
@@ -123,7 +174,6 @@ def add_rule(
         conditions=checked.conditions,
         outcome=checked.outcome,
         message=checked.message,
-        points=checked.points,
         endorsement_id=_endorsement(vocab, checked),
         origin=RuleOrigin.MANUAL,
         decision=Decision.UNDECIDED,
@@ -149,6 +199,9 @@ def edit_rule(
     ensure_draft(version)
     checked, vocab = _checked(db, version, spec)
     _passage(db, version, passage_id)
+    clash = colour_clash(db, version, passage_id, rule_colour(checked.outcome), rule_id=rule.id)
+    if clash:
+        raise RuleRefused([clash])
     before = _snapshot(rule)
     rule.name = checked.name
     rule.rule_set = checked.rule_set
@@ -157,7 +210,6 @@ def edit_rule(
     rule.conditions = checked.conditions
     rule.outcome = checked.outcome
     rule.message = checked.message
-    rule.points = checked.points
     rule.endorsement_id = _endorsement(vocab, checked)
     rule.passage_id = passage_id
     if _snapshot(rule) != before:
@@ -228,7 +280,7 @@ def decide_rule(db: Session, user: User, rule: Rule, decision: Decision) -> Rule
 
 
 class NotALookFor(ValueError):
-    """Only a playbook's "look for" takes a colour."""
+    """Only a playbook's "look for" takes a colour, and only one its passage allows."""
 
 
 def decide_note(
@@ -239,11 +291,18 @@ def decide_note(
     colour: FlagColour | None = None,
 ) -> GuideNote:
     """Decide a note of a draft, and give a "look for" the colour of the flag it raises
-    (depth contract T13): the configuration owner's choice, never a model's."""
-    ensure_draft(db.get_one(ConfigVersion, note.version_id))
+    (depth contract T13): the configuration owner's choice, never a model's. A colour
+    changed alone is logged as that, and leaves the decision and who made it as they
+    were."""
+    version = db.get_one(ConfigVersion, note.version_id)
+    ensure_draft(version)
     if colour is not None and note.kind != GuideNoteKind.LOOK_FOR:
         raise NotALookFor('Only a "look for" takes a colour')
-    if colour is not None and (note.colour or FlagColour.RED) != colour:
+    recoloured = colour is not None and (note.colour or FlagColour.RED) != colour
+    if colour is not None and recoloured:
+        clash = colour_clash(db, version, note.passage_id, colour, note_id=note.id)
+        if clash:
+            raise NotALookFor(f"This look for cannot be {colour.value}: {clash}")
         note.colour = colour
         _log(
             db,
@@ -254,6 +313,8 @@ def decide_note(
             f"Gave a look for the colour {colour.value}",
             {"colour": colour.value},
         )
+    if recoloured and decision == note.decision:
+        return note
     _decide(note, user, decision)
     _log(db, user, "note.decided", "guide_note", note.id, f"{_said(decision)} a note")
     return note

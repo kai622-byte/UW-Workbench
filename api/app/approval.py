@@ -160,8 +160,14 @@ def _decidable(db: Session, user: User, version: ConfigVersion) -> Approval:
 def approve(
     db: Session, user: User, version: ConfigVersion, comment: str | None = None
 ) -> Approval:
-    """Approve a submitted version: it becomes current and the one before is superseded."""
+    """Approve a submitted version: it becomes current and the one before is superseded.
+    A score settings version is held to what submitting it is (one of the earlier structure
+    submitted before that structure was refused is returned, not approved)."""
     approval = _decidable(db, user, version)
+    if version.kind == ConfigKind.SCORE_SETTINGS:
+        reasons = READY[ConfigKind.SCORE_SETTINGS](db, version)
+        if reasons:
+            raise ApprovalRefused(reasons)
     now = datetime.now(UTC)
     approval.decision = ApprovalDecision.APPROVED
     approval.decided_by_user_id = user.id

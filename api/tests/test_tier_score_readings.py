@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import io
 import random
+import uuid
 from collections.abc import Callable, Iterator
 from decimal import Decimal
 from typing import Any
@@ -16,6 +17,7 @@ from typing import Any
 import pytest
 from app import approval
 from app.enums import (
+    ActorType,
     ConfigKind,
     Decision,
     FactSource,
@@ -166,7 +168,7 @@ def _values(**changes: Any) -> dict[str, Any]:
     return values
 
 
-def _components(**on: int) -> list[dict[str, Any]]:
+def _components(**on: Any) -> list[dict[str, Any]]:
     return [
         {"key": key, "on": key in on, "weight": on.get(key, 0)}
         for key in ("flags", "hit_ratio", "winnability", "profitability")
@@ -229,7 +231,15 @@ def _structure_1_world(db: Session, person: Person) -> ConfigVersion:
     )
     db.add(earlier)
     db.flush()
-    values = score_settings.FIRST_STRUCTURE_1
+    # The first settings of the earlier structure (contract P15).
+    values: dict[str, Any] = {
+        "weight_appetite": Decimal(50),
+        "weight_profitability": Decimal(30),
+        "weight_hit_ratio": Decimal(20),
+        "points_prefer": Decimal(10),
+        "tier_points": {"1": Decimal(90), "2": Decimal(65), "3": Decimal(40), "4": Decimal(15)},
+        "hit_ratio_k": Decimal(10),
+    }
     db.add(
         ScoreSettings(
             organisation_id=org,
@@ -259,8 +269,8 @@ def test_triage_waits_saying_so_while_the_approved_settings_are_of_the_earlier_s
     settings = score_settings.settings_of(db, earlier)
     assert settings is not None and not settings.scorable
     assert score_settings.problems_of(settings)[0].endswith(
-        "is of the earlier structure: start a new version, which takes the components and the "
-        "tier values"
+        "is of the earlier structure: edit it, which gives it the components and the tier "
+        "values, or discard it"
     )
     # A draft started from it is of structure 2, with the numbers both structures hold.
     draft = score_settings.create_draft(db, person(RoleKey.CONFIGURATION_OWNER))
@@ -296,7 +306,7 @@ def test_a_score_kept_from_the_earlier_structure_is_shown_as_kept_and_never_work
     assert (body["structure"], body["score"]["tier"]) == (1, "caution")
     assert body["earlier_structure"].startswith("Worked out under the earlier structure")
     assert body["tier"] is None and body["winnability"] is None and body["flags"] is None
-    assert body["score"]["factors"][0]["key"] == "appetite"
+    assert "factors" not in body["score"] and body["score"]["reasons"][0]["text"]
     assert body["how_worked_out"][0].startswith("Worked out under the earlier structure")
     # A changed value does not work it out again under settings no submission is scored under.
     assert run.rerun_kept(db, submission) is None
@@ -425,13 +435,13 @@ def test_the_configuration_owner_gives_a_look_for_its_colour(
             GuideNote.version_id == version.id, GuideNote.kind == GuideNoteKind.NOTE
         )
     ).first()
-    if note is not None:
-        refused = client.post(
-            f"/api/config/notes/{note.id}/decision",
-            headers=owner,
-            json={"decision": "confirmed", "colour": "green"},
-        )
-        assert refused.status_code == 422 and "look for" in refused.json()["detail"]
+    assert note is not None, "the playbook's expected flags hold plain notes"
+    refused = client.post(
+        f"/api/config/notes/{note.id}/decision",
+        headers=owner,
+        json={"decision": "confirmed", "colour": "green"},
+    )
+    assert refused.status_code == 422 and "look for" in refused.json()["detail"]
     # The approver reads but does not give colours.
     assert (
         client.post(
@@ -664,6 +674,7 @@ def test_an_estimated_premium_weighs_the_tier_once_every_line_holds_one(
         "amount": "40000.00",
         "source": "given by a person",
         "estimated": True,
+        "confirmed": True,
         "fact_id": line["premium"]["fact_id"],
     }
     assert body["tier"]["weighted"] is False
@@ -785,3 +796,636 @@ def test_the_summary_s_sources_take_one_order_whatever_order_the_rows_come_in(
     db.execute(text("UPDATE fact SET value = value WHERE submission_id = :s"), {"s": submission.id})
     db.expire_all()
     assert _sources(db, submission) == first
+
+
+# -- what the first review of Part 2 found -------------------------------------------------
+
+
+def test_a_one_line_average_does_not_say_it_was_weighted() -> None:
+    found = tiers.average(
+        [_line("general_liability", Tier.PREFERRED, "9000"), _line("excess", Tier.NA)], VALUES
+    )
+    assert (found.tier, found.weighted, found.why_not_weighted) == (Tier.PREFERRED, False, None)
+    assert (
+        found.words()
+        == "Preferred: the tier of general liability Preferred, the one line with a value."
+    )
+
+
+def test_every_line_dropped_is_said_as_that() -> None:
+    found = tiers.average(
+        [_line("general_liability", Tier.PREFERRED)], VALUES, dropped={"general_liability"}
+    )
+    assert (found.tier, found.words()) == (Tier.NONE, "Unknown: every line requested was dropped.")
+
+
+def test_the_tier_counts_the_weights_no_person_has_confirmed() -> None:
+    unconfirmed = Premium(Decimal(30000), "the workbench's reader", confirmed=False)
+    found = tiers.average(
+        [
+            LineIn("general_liability", "General liability", Tier.PREFERRED, unconfirmed),
+            _line("excess", Tier.UNDESIRABLE, "10000", estimated=True),
+        ],
+        VALUES,
+    )
+    assert (found.weighted, found.estimates, found.unconfirmed) == (True, 1, 1)
+    assert found.words().endswith(
+        "1 of the weights is an estimate and 1 is a figure a reader gave that no person has "
+        "confirmed."
+    )
+    assert found.as_dict()["unconfirmed"] == 1
+
+
+def test_a_score_kept_from_the_earlier_structure_sorts_as_unknown() -> None:
+    assert tiers.rank(Tier.ATTRACTIVE) == tiers.rank(Tier.ADVERSE) == tiers.rank(Tier.NONE)
+    assert tiers.rank(Tier.UNDESIRABLE) < tiers.rank(Tier.NONE)
+    rows = [
+        {"id": "a", "state": "scored", "tier": "none", "value": "40", "reference": "A"},
+        {"id": "b", "state": "scored", "tier": "attractive", "value": "70", "reference": "B"},
+        {"id": "c", "state": "scored", "tier": "undesirable", "value": "10", "reference": "C"},
+    ]
+    # Unknown and a kept word together, after Undesirable, by their own scores.
+    assert replay._rank(rows) == {"c": 1, "b": 2, "a": 3}
+
+
+@pytest.mark.parametrize(
+    ("changes", "problem"),
+    [
+        ({"components": _components(flags="0.004")}, "the flag score needs a weight above zero"),
+        (
+            {"tier_values": {"preferred": "2.004", "considered": "2.003", "undesirable": "2.001"}},
+            "Preferred must have the highest value and Undesirable the lowest",
+        ),
+        (
+            {"tier_values": {"preferred": "x", "considered": 2, "undesirable": 1}},
+            "the value of Preferred is not a number",
+        ),
+        ({"components": "flags"}, "the components are not a list"),
+        ({"components": ["flags"]}, "a component is not a key, a tick and a weight"),
+    ],
+)
+def test_the_settings_are_checked_as_they_are_stored(changes: dict[str, Any], problem: str) -> None:
+    with pytest.raises(score_settings.SettingsRefused) as refused:
+        score_settings.check(_values(**changes))
+    assert problem in refused.value.problems
+
+
+def test_the_settings_route_words_every_refusal(client: TestClient, sign_in: SignIn) -> None:
+    owner = sign_in("margarethe")
+    draft = client.post("/api/triage/settings", headers=owner).json()["waiting"]
+    held = draft["settings"]
+    bad = {
+        **{k: held[k] for k in score_settings.NUMBERS},
+        "points_flag": "many",
+        "tier_values": {"preferred": "three", "considered": "2", "undesirable": "1"},
+        "components": [{"key": "flags", "on": True, "weight": "heavy"}],
+    }
+    answer = client.put(f"/api/triage/settings/{draft['version']['id']}", headers=owner, json=bad)
+    assert answer.status_code == 422
+    detail = answer.json()["detail"]
+    assert isinstance(detail, str)
+    for said in (
+        "points flag is not a number",
+        "the value of Preferred is not a number",
+        "the weight of flag score is not a number",
+    ):
+        assert said in detail
+
+
+def test_a_settings_version_of_the_earlier_structure_submitted_before_is_not_approved(
+    db: Session, person: Person
+) -> None:
+    from app.models import Approval
+
+    earlier = _structure_1_world(db, person)
+    earlier.status = VersionStatus.SUBMITTED
+    db.add(
+        Approval(
+            organisation_id=earlier.organisation_id,
+            version_id=earlier.id,
+            round=1,
+            submitted_by_user_id=person(RoleKey.CONFIGURATION_OWNER).id,
+            submitted_at=earlier.created_at,
+        )
+    )
+    db.flush()
+    with pytest.raises(approval.ApprovalRefused, match="earlier structure: edit it"):
+        approval.approve(db, person(RoleKey.CONFIGURATION_APPROVER), earlier)
+
+
+def test_a_malformed_proposal_of_the_assistant_is_a_problem_not_a_failure(
+    db: Session, person: Person
+) -> None:
+    from app.triage import assistant
+
+    owner = person(RoleKey.CONFIGURATION_OWNER)
+    version = assistant.start(db, owner)
+    for proposed in (
+        {"components": [{"key": "flags", "on": True, "weight": "lots"}]},
+        {"components": [{"key": "flags"}]},
+        {"tier_values": [{"tier": "preferred", "value": "high"}]},
+        {"points_flag": "many"},
+    ):
+        kept = assistant._settings(db, owner, version, proposed)
+        assert "settings_problem" in kept, proposed
+
+
+def _reader_premium(db: Session, person: Person) -> tuple[Submission, Fact]:
+    """A triaged file assigned to the first underwriter, with a premium a reader gave."""
+    underwriter = person(RoleKey.UNDERWRITER)
+    for submission in db.scalars(
+        select(Submission).where(Submission.stage == Stage.TRIAGED).order_by(Submission.reference)
+    ):
+        fact = db.scalars(
+            select(Fact).where(
+                Fact.submission_id == submission.id,
+                Fact.field.like("requested_coverage.%.expiring_premium"),
+                Fact.source_type != FactSource.USER,
+            )
+        ).first()
+        if fact is not None:
+            submission.assigned_underwriter_id = underwriter.id
+            db.flush()
+            return submission, fact
+    raise AssertionError("the seeded book has a triaged file with a premium the email gave")
+
+
+def _override(
+    client: TestClient, headers: dict[str, str], submission: Submission, fact: Fact, **body: Any
+) -> Any:
+    return client.post(
+        f"/api/facts/{fact.id}/override",
+        headers={**headers, "X-Submission-Version": str(submission.version)},
+        json={"reason": "The broker corrected it by phone", **body},
+    )
+
+
+def test_correcting_the_premium_as_an_estimate_is_the_assigned_underwriters(
+    client: TestClient, sign_in: SignIn, db: Session, person: Person
+) -> None:
+    from app.workflow import ownership
+
+    submission, fact = _reader_premium(db, person)
+    db.commit()
+    mine = person(RoleKey.UNDERWRITER)
+    other = next(
+        u
+        for u in db.scalars(select(User).order_by(User.name))
+        if RoleKey.UNDERWRITER in u.role_keys and u.id != mine.id
+    )
+    refused = _override(
+        client, sign_in(_first(other)), submission, fact, value="7000", estimated=True
+    )
+    assert (refused.status_code, refused.json()["detail"]) == (409, ownership.NOT_ASSIGNED)
+
+    # A field that takes no estimate: refused, nothing written.
+    state = db.scalars(
+        select(Fact).where(
+            Fact.submission_id == submission.id, Fact.field.like("%.governing_state")
+        )
+    ).first()
+    assert state is not None
+    kept = (state.value, state.status, state.estimated)
+    wrong = _override(client, sign_in(_first(mine)), submission, state, value="TX", estimated=True)
+    assert wrong.status_code == 422
+    db.refresh(state)
+    assert (state.value, state.status, state.estimated) == kept
+
+    # The reader's premium corrected as an estimate becomes the person's.
+    given = _override(client, sign_in(_first(mine)), submission, fact, value="7000", estimated=True)
+    assert given.status_code == 200, given.text
+    db.expire_all()
+    fact = db.get_one(Fact, fact.id)
+    assert (fact.estimated, fact.source_type, fact.status) == (True, FactSource.USER, "overridden")
+
+    # Unticked, with the same value, by a person who may assign: the mark goes.
+    submission = db.get_one(Submission, submission.id)
+    untick = _override(
+        client, sign_in("constance"), submission, fact, value="7000", estimated=False
+    )
+    assert untick.status_code == 200, untick.text
+    db.expire_all()
+    assert db.get_one(Fact, fact.id).estimated is False
+
+    # Handed off, it is refused.
+    submission = db.get_one(Submission, submission.id)
+    submission.stage = Stage.READY_FOR_RATING
+    db.commit()
+    late = _override(client, sign_in(_first(mine)), submission, fact, value="8000")
+    assert late.status_code == 409
+
+
+def test_values_refuses_the_mark_on_a_field_that_takes_none(
+    client: TestClient, sign_in: SignIn, db: Session, person: Person
+) -> None:
+    submission = _two_lines(db, person)
+    db.commit()
+    headers = {
+        **sign_in(_first(person(RoleKey.UNDERWRITER))),
+        "X-Submission-Version": str(submission.version),
+    }
+    facts_before = db.scalar(
+        select(func.count()).select_from(Fact).where(Fact.submission_id == submission.id)
+    )
+    for path in ("insured.annual_revenue", "custom.anything"):
+        answer = client.post(
+            f"/api/submissions/{submission.id}/values",
+            headers=headers,
+            json={"path": path, "value": "5", "estimated": True},
+        )
+        assert answer.status_code == 422, (path, answer.text)
+    not_requested = next(
+        x for x in ("excess", "property", "workers_compensation") if x not in submission.lines
+    )
+    answer = client.post(
+        f"/api/submissions/{submission.id}/values",
+        headers=headers,
+        json={"path": f"coverage.{not_requested}.expiring_premium", "value": "5000"},
+    )
+    assert answer.status_code == 422 and "does not request" in answer.json()["detail"]
+    db.expire_all()
+    assert (
+        db.scalar(select(func.count()).select_from(Fact).where(Fact.submission_id == submission.id))
+        == facts_before
+    )
+
+
+def test_the_premium_is_given_from_extracted(
+    client: TestClient, sign_in: SignIn, db: Session
+) -> None:
+    submission = db.scalars(
+        select(Submission).where(Submission.stage == Stage.EXTRACTED).order_by(Submission.reference)
+    ).first()
+    assert submission is not None
+    coverage = submission.requested_coverage or {}
+    line = next(x for x in submission.lines if not (coverage.get(x) or {}).get("expiring_premium"))
+    answer = client.post(
+        f"/api/submissions/{submission.id}/values",
+        headers={**sign_in("constance"), "X-Submission-Version": str(submission.version)},
+        json={"path": f"coverage.{line}.expiring_premium", "value": "6400", "estimated": True},
+    )
+    assert answer.status_code == 200, answer.text
+    db.expire_all()
+    fact = db.scalars(
+        select(Fact).where(
+            Fact.submission_id == submission.id,
+            Fact.field == f"requested_coverage.{line}.expiring_premium",
+        )
+    ).one()
+    assert fact.estimated and Decimal(str(fact.value)) == Decimal(6400)
+    # Another value is still given only at triage.
+    other = client.post(
+        f"/api/submissions/{submission.id}/values",
+        headers={
+            **sign_in("constance"),
+            "X-Submission-Version": str(db.get_one(Submission, submission.id).version),
+        },
+        json={"path": "insured.annual_revenue", "value": "1000000"},
+    )
+    assert other.status_code == 409
+
+
+def test_the_emails_premiums_become_facts_of_the_requested_lines() -> None:
+    from app.intake import pipeline
+
+    entry = {
+        "expiring_premiums": [
+            {"line": "general_liability", "amount": "58,000"},
+            {"line": "property", "amount": "1000"},
+            {"line": "general_liability", "amount": "60000"},
+            {"line": "commercial_auto", "amount": "about forty thousand"},
+        ]
+    }
+    found = pipeline._premiums(entry, ["general_liability", "commercial_auto"])
+    # The first of a repeated line; an unrequested line and an unreadable amount left out.
+    assert found == {"general_liability": Decimal("58000.00")}
+
+
+def test_an_emails_premium_lands_through_process_email(
+    upload: Callable[..., dict[str, Any]], model: Any, inbox: Any, db: Session
+) -> None:
+    rendered = next(
+        e
+        for e in inbox.emails
+        if e.expected == "new_submission"
+        and len(e.submission_references) == 1
+        and any(
+            (block := getattr(inbox.truth(e.submission_references[0])[0].requested_coverage, x))
+            is not None
+            and block.expiring_premium is not None
+            for x in inbox.truth(e.submission_references[0])[0].lines
+        )
+    )
+    truth, _ = inbox.truth(rendered.submission_references[0])
+    email = upload(rendered)
+    assert email["status"] == "processed", email["attention"]
+    submission = db.get_one(Submission, uuid.UUID(email["submissions"][0]["id"]))
+    for line in truth.lines:
+        block = getattr(truth.requested_coverage, line)
+        if block is None or block.expiring_premium is None:
+            continue
+        fact = db.scalars(
+            select(Fact).where(
+                Fact.submission_id == submission.id,
+                Fact.field == f"requested_coverage.{line}.expiring_premium",
+            )
+        ).first()
+        assert fact is not None and Decimal(str(fact.value)) == block.expiring_premium
+        assert fact.estimated is False and fact.source_type != FactSource.USER
+
+
+def test_a_file_read_under_the_playbook_in_force_says_when(db: Session) -> None:
+    from app import activity
+    from app.triage.score import Playbook, _reading
+
+    submission = db.scalars(
+        select(Submission).where(Submission.stage == Stage.IN_REVIEW).order_by(Submission.reference)
+    ).first()
+    playbook = current_version(db, submission.organisation_id, ConfigKind.PLAYBOOK)  # type: ignore[union-attr]
+    assert submission is not None and playbook is not None
+
+    def read_under(version_id: str) -> None:
+        activity.record(
+            db,
+            organisation_id=submission.organisation_id,
+            action=spotting.READ,
+            subject_type="submission",
+            subject_id=submission.id,
+            submission_id=submission.id,
+            summary="Read for the playbook",
+            actor_type=ActorType.MODEL,
+            actor_label="stand-in",
+            details={"version_id": version_id},
+        )
+        db.flush()
+
+    read_under(str(uuid.uuid4()))
+    assert _reading(db, submission, Playbook(playbook, [])) is None, "an earlier version: not read"
+    read_under(str(playbook.id))
+    read = _reading(db, submission, Playbook(playbook, []))
+    assert read is not None and read["version"] == playbook.number and read["at"]
+
+
+def test_a_reading_that_spots_nothing_clears_not_read_yet(db: Session) -> None:
+    class SpotsNothing:
+        model = "stand-in"
+
+        def structured(self, **kwargs: Any) -> Reply:
+            return Reply(data={"found": []}, model=self.model)
+
+    for submission in db.scalars(
+        select(Submission).where(Submission.stage == Stage.IN_REVIEW).order_by(Submission.reference)
+    ):
+        playbook = current_version(db, submission.organisation_id, ConfigKind.PLAYBOOK)
+        reading = spotting.read(db, submission, playbook, client=SpotsNothing())
+        if reading is None or not reading.look_fors:
+            continue
+        assert reading.found == 0 and reading.changed
+        spotting.rescore(db, submission)
+        score = current_score(db, submission)
+        assert score is not None and score.factors["flags"]["read"] is not None
+        assert "not read yet" not in score.factors["flags"]["words"]
+        return
+    raise AssertionError("a file in review is read for some look for")
+
+
+def test_a_kept_score_is_never_worked_out_again_by_anything_that_scores(
+    db: Session, person: Person
+) -> None:
+    from datetime import date
+
+    from app.models import Organisation
+    from app.triage import lines, memo
+    from app.workflow import triage as actions
+
+    earlier = _structure_1_world(db, person)
+    underwriter = person(RoleKey.UNDERWRITER)
+    submission = next(
+        s
+        for s in db.scalars(
+            select(Submission)
+            .where(Submission.stage == Stage.TRIAGED)
+            .order_by(Submission.reference)
+        )
+        if len(s.lines) >= 2 and not s.dropped
+    )
+    submission.assigned_underwriter_id = underwriter.id
+    score = current_score(db, submission)
+    assert score is not None
+    score.structure, score.tier, score.settings_version_id = 1, Tier.ATTRACTIVE, earlier.id
+    score.factors = {"reasons": [], "lines": []}
+    db.flush()
+    kept = score.id
+
+    def still_kept() -> None:
+        assert current_score(db, submission).id == kept  # type: ignore[union-attr]
+
+    with pytest.raises(actions.Refused, match="earlier structure"):
+        actions.rescore(db, submission, underwriter)
+    with pytest.raises(run.NotReady):
+        run.rescore_all(db, submission.organisation_id, underwriter)
+    still_kept()
+    assert run.rerun_kept(db, submission) is None
+    lines.drop(db, submission, underwriter, submission.lines[-1], "Placed elsewhere")
+    still_kept()
+    line = submission.lines[0]
+    actions.enter_value(db, submission, underwriter, f"coverage.{line}.expiring_premium", "5000")
+    still_kept()
+    organisation = db.get_one(Organisation, submission.organisation_id)
+    memo.refresh_stale(db, organisation, date(2026, 11, 16))
+    still_kept()
+    appetite = current_version(db, submission.organisation_id, ConfigKind.APPETITE_RULES)
+    assert appetite is not None
+    with pytest.raises(replay.Refused):
+        replay.start(
+            db,
+            person(RoleKey.CONFIGURATION_OWNER),
+            submission.organisation_id,
+            {ConfigKind.APPETITE_RULES.value: str(appetite.id)},
+            ReplayScope.OPEN_BOOK,
+        )
+    playbook = current_version(db, submission.organisation_id, ConfigKind.PLAYBOOK)
+    assert playbook is not None
+    note = db.scalars(
+        select(GuideNote).where(
+            GuideNote.version_id == playbook.id,
+            GuideNote.kind == GuideNoteKind.LOOK_FOR,
+            GuideNote.passage_id.is_not(None),
+        )
+    ).first()
+    assert note is not None
+    document = db.scalars(select(Document).limit(1)).one()
+    flag = SpottedFlag(
+        organisation_id=submission.organisation_id,
+        submission_id=submission.id,
+        version_id=playbook.id,
+        passage_id=note.passage_id,
+        document_id=document.id,
+        page=1,
+        quote="a quote",
+        evidence="verified",
+        statement="Spotted",
+        model="test",
+        prompt_version="test",
+        is_current=True,
+    )
+    db.add(flag)
+    db.flush()
+    spotting.decide(db, underwriter, flag, confirm=True)
+    still_kept()
+
+
+def test_a_colour_changed_alone_leaves_the_decision_as_it_was(db: Session, person: Person) -> None:
+    from app.models import ActivityEvent
+    from app.rules import versions
+
+    version = _playbook_draft(db, person)
+    owner = person(RoleKey.CONFIGURATION_OWNER)
+    note = db.scalars(
+        select(GuideNote).where(
+            GuideNote.version_id == version.id, GuideNote.kind == GuideNoteKind.LOOK_FOR
+        )
+    ).first()
+    assert note is not None
+    versions.decide_note(db, owner, note, Decision.CONFIRMED)
+    decided = (note.decided_by_user_id, note.decided_at)
+    approver = person(RoleKey.CONFIGURATION_APPROVER)
+    versions.decide_note(db, approver, note, Decision.CONFIRMED, FlagColour.GREEN)
+    assert note.colour == FlagColour.GREEN and (note.decided_by_user_id, note.decided_at) == decided
+    actions = [
+        e.action
+        for e in db.scalars(
+            select(ActivityEvent)
+            .where(ActivityEvent.subject_id == note.id)
+            .order_by(ActivityEvent.occurred_at)
+        )
+    ]
+    assert actions == ["note.decided", "note.coloured"]
+
+
+def test_a_passage_cannot_take_a_second_colour(db: Session, person: Person) -> None:
+    from app.rules import versions
+    from app.rules.check import RuleRefused, RuleSpec
+
+    version = _playbook_draft(db, person)
+    owner = person(RoleKey.CONFIGURATION_OWNER)
+    note = db.scalars(
+        select(GuideNote).where(
+            GuideNote.version_id == version.id,
+            GuideNote.kind == GuideNoteKind.LOOK_FOR,
+            GuideNote.passage_id.is_not(None),
+        )
+    ).first()
+    assert note is not None
+    spec = RuleSpec(
+        name="A good sign",
+        rule_set="Playbook",
+        applies_to="line",
+        line="general_liability",
+        conditions=[("claims_5y_count", "less_than", 1)],
+        outcome="prefer",
+        message="No claims in five years",
+    )
+    # The passage's "look for" is red: a green rule on it is refused, a red one taken.
+    with pytest.raises(RuleRefused, match="a passage has one colour"):
+        versions.add_rule(db, owner, version, spec, note.passage_id)
+    versions.add_rule(
+        db, owner, version, RuleSpec(**{**spec.__dict__, "outcome": "flag"}), note.passage_id
+    )
+    # And the "look for" cannot then turn green.
+    with pytest.raises(versions.NotALookFor, match="a passage has one colour"):
+        versions.decide_note(db, owner, note, Decision.CONFIRMED, FlagColour.GREEN)
+    # The loader refuses a file that gives one passage both colours.
+    book = load_workbook(PLAYBOOK_FLAGS)
+    rules, looks = book["Rules"], book["Look for"]
+    header = [c.value for c in looks[1]]
+    passage = looks.cell(2, header.index("Passage") + 1).value
+    looks.cell(2, header.index("Colour") + 1).value = "green"
+    rule_header = [c.value for c in rules[1]]
+    rules.cell(2, rule_header.index("Passage") + 1).value = passage
+    out = io.BytesIO()
+    book.save(out)
+    with pytest.raises(LoadRefused, match="both a red and a green flag"):
+        parse(db, owner.organisation_id, ConfigKind.PLAYBOOK, out.getvalue())
+
+
+def test_get_standing_says_a_kept_score_is_of_the_earlier_structure(
+    db: Session, person: Person
+) -> None:
+    import json
+
+    from app.agent.ledger import Ledger
+    from app.agent.tools.base import ToolContext
+    from app.agent.tools.reading import get_standing
+    from app.enums import AgentKind, AgentRunStatus
+    from app.models import AgentRun
+
+    earlier = _structure_1_world(db, person)
+    underwriter = person(RoleKey.UNDERWRITER)
+    submission = db.scalars(
+        select(Submission).where(Submission.stage == Stage.TRIAGED).order_by(Submission.reference)
+    ).first()
+    assert submission is not None
+    submission.assigned_underwriter_id = underwriter.id
+    score = current_score(db, submission)
+    assert score is not None
+    score.structure, score.tier, score.settings_version_id = 1, Tier.CAUTION, earlier.id
+    score.factors = {"reasons": [], "lines": []}
+    skills = current_version(db, submission.organisation_id, ConfigKind.SKILL_FILES)
+    assert skills is not None
+    agent_run = AgentRun(
+        organisation_id=submission.organisation_id,
+        submission_id=submission.id,
+        agent=AgentKind.CASUALTY,
+        skill_version_id=skills.id,
+        requested_by_user_id=underwriter.id,
+        status=AgentRunStatus.WORKING,
+        run_cap=Decimal("3.00"),
+        steps={},
+    )
+    db.add(agent_run)
+    db.flush()
+    ctx = ToolContext(
+        db=db,
+        run_id=agent_run.id,
+        organisation_id=submission.organisation_id,
+        submission_id=submission.id,
+        user_id=underwriter.id,
+        agent=agent_run.agent,
+        skill_version_id=skills.id,
+        web_enabled=False,
+        ledger=Ledger(),
+        model="claude-opus-5-5",
+    )
+    said = json.loads(get_standing(ctx, {}))
+    found = json.dumps(said)
+    assert '"tier": "Caution"' in found
+    assert "Worked out under the earlier structure" in found
+
+
+def test_the_estimated_mark_changed_alone_runs_triage_again(
+    db: Session, person: Person, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The fact listener hears a change of the mark with the same value (the tier's count
+    of estimates moves, T9), and triage, heard it, works the score out again."""
+    from app import decisions
+
+    submission, fact = _reader_premium(db, person)
+    user = person(RoleKey.UNDERWRITER)
+    fact.source_type, fact.source_user_id = FactSource.USER, user.id
+    db.flush()
+    heard: list[Any] = []
+    monkeypatch.setattr(decisions, "fact_changed", lambda _db, changes: heard.extend(changes))
+    fact.estimated = True
+    db.flush()
+    assert [(f.id, previous == f.value, status) for f, previous, status in heard] == [
+        (fact.id, True, True)
+    ]
+    monkeypatch.undo()
+    before = current_score(db, submission)
+    change = decisions.FactChange(
+        "submission", submission.id, fact.field, fact.value, fact.value, str(fact.status), False
+    )
+    run.on_facts(db, submission, [change])
+    after = current_score(db, submission)
+    assert after is not None and before is not None and after.id != before.id

@@ -25,12 +25,8 @@ from app.schemas import (
     VersionOut,
 )
 
-# A line's tier: the appetite guide's four and unknown; a score kept from the earlier
-# structure keeps its words, with Note for a comment that applied.
-LineTier = Literal[
-    "preferred", "considered", "undesirable", "na", "none", "attractive", "caution", "adverse",
-    "note",
-]  # fmt: skip
+# A line's or a rule's tier: the appetite guide's four, or unknown (depth contract T1).
+LineTier = Literal["preferred", "considered", "undesirable", "na", "none"]
 
 
 class PassageRef(BaseModel):
@@ -58,6 +54,8 @@ class RuleAppliedOut(BaseModel):
     message: str
     wording: str  # the rule in plain words, written by code
     passage: PassageRef | None
+    # The rule applies to the submission itself (a decline there is "Decline suggested").
+    on_submission: bool = False
     subjects: list[str]
     facts: list[FactReadOut]
 
@@ -68,6 +66,8 @@ class PremiumOut(BaseModel):
     amount: Decimal
     source: str | None = None
     estimated: bool = False
+    # A reader's figure no person has confirmed weighs as soon as it arrives (T9).
+    confirmed: bool = True
     fact_id: uuid.UUID | None = None
 
 
@@ -111,6 +111,7 @@ class TierOut(BaseModel):
     weighted: bool
     why_not_weighted: str | None = None
     estimates: int = 0
+    unconfirmed: int = 0
     lines: list[TierLineOut] = []
     left_out: list[LeftOutOut] = []
     words: str
@@ -141,7 +142,7 @@ class PlaybookFlagOut(BaseModel):
     """A playbook passage the flag score counted, or listed as moving nothing (T12, T13)."""
 
     key: str
-    colour: str  # red or green
+    colour: str | None  # red or green; none when nothing on the passage counts
     colour_words: str
     passage: dict[str, object] | None
     passage_words: str
@@ -376,8 +377,6 @@ class ProfitabilityPage(BaseModel):
     page_size: int
     tiers: list[str]
     states: list[str]
-    # Tier labels the current score settings give no points to.
-    tiers_without_points: list[str] = []
 
 
 class ProfitabilityHistoryOut(BaseModel):

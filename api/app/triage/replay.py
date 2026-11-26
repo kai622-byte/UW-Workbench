@@ -269,11 +269,6 @@ def _summary(state: Any, value: Any, tier: Any) -> dict[str, Any]:
     }
 
 
-def _tier_order(tier: str) -> int:
-    found = [t.value for t in tiers.ORDER]
-    return found.index(tier) if tier in found else len(found)
-
-
 def _rank(rows: list[dict[str, Any]]) -> dict[str, int]:
     """The queue's order (T21): scored, then needs information, then decline suggested;
     within each the tier, then the score. A kept score's earlier tier word counts as
@@ -282,7 +277,7 @@ def _rank(rows: list[dict[str, Any]]) -> dict[str, int]:
         rows,
         key=lambda r: (
             _STATE_ORDER[ScoreState(r["state"])],
-            _tier_order(r["tier"]),
+            tiers.rank(r["tier"]),
             -(Decimal(r["value"]) if r["value"] is not None else Decimal(0)),
             r["reference"],
         ),

@@ -20,7 +20,6 @@ import io
 import re
 import uuid
 from dataclasses import dataclass, field
-from decimal import Decimal
 from typing import Any
 
 from openpyxl import load_workbook
@@ -247,7 +246,7 @@ def _rules(
             k: IndustryType(key=k, name=i.name, segment=i.segment)
             for k, i in parsed.industries.items()
         }
-    by_passage: dict[str, tuple[int, str, Decimal | None]] = {}
+    by_passage: dict[str, tuple[int, str]] = {}
     for number, row in body:
         extra = [h for h in beyond if _text(_get(row, header, h))]
         if extra:
@@ -280,14 +279,13 @@ def _rules(
         passage = _text(_get(row, header, "Passage")) or None
         if passage is not None:
             # Rules that share a passage count once, so they say the same (contract P8).
-            first = by_passage.setdefault(passage, (number, checked.outcome, checked.points))
-            if (first[1], first[2]) != (checked.outcome, checked.points):
+            first = by_passage.setdefault(passage, (number, checked.outcome))
+            if first[1] != checked.outcome:
                 problems.append(
                     Problem(
                         sheet.title,
                         number,
-                        f"it shares passage {passage} with row {first[0]} but not its "
-                        "outcome and points",
+                        f"it shares passage {passage} with row {first[0]} but not its outcome",
                     )
                 )
                 continue
@@ -311,9 +309,34 @@ def parse(db: Session, organisation_id: uuid.UUID, kind: ConfigKind, content: by
         _notes(workbook, problems, parsed)
         _notes(workbook, problems, parsed, "Look for")
     _rules(db, organisation_id, kind, workbook, problems, parsed)
+    if kind == ConfigKind.PLAYBOOK:
+        _one_colour_a_passage(problems, parsed)
     if problems:
         raise LoadRefused(problems)
     return parsed
+
+
+_RULE_COLOURS = {"flag": FlagColour.RED, "prefer": FlagColour.GREEN}
+
+
+def _one_colour_a_passage(problems: list[Problem], parsed: _Parsed) -> None:
+    """A passage raises one colour of flag (depth contract T13): its rules and its "look
+    for" may not give it two."""
+    colours: dict[str, set[FlagColour]] = {}
+    for rule, passage in parsed.rules:
+        colour = _RULE_COLOURS.get(str(rule.outcome))
+        if passage is not None and colour is not None:
+            colours.setdefault(passage, set()).add(colour)
+    for passage, _, colour in parsed.look_fors:
+        if passage is not None:
+            colours.setdefault(passage, set()).add(colour)
+    for passage, held in colours.items():
+        if len(held) > 1:
+            problems.append(
+                Problem(
+                    "Look for", None, f"passage {passage} would raise both a red and a green flag"
+                )
+            )
 
 
 def next_number(db: Session, organisation_id: uuid.UUID, kind: ConfigKind) -> int:
@@ -438,7 +461,6 @@ def load_rules_file(
                 conditions=rule.conditions,
                 outcome=rule.outcome,
                 message=rule.message,
-                points=rule.points,
                 endorsement_id=endorsement_id,
                 origin=RuleOrigin.LOADED,
                 decision=Decision.UNDECIDED,

@@ -242,9 +242,11 @@ def _watch_facts(session: Session, _context: Any, _instances: Any) -> None:
         state = inspect(fact)
         value = state.attrs.value.history
         status = state.attrs.status.history
-        if not value.has_changes() and not status.has_changes():
+        # The estimated mark weighs as the tier's count of estimates (depth contract T9).
+        estimated = state.attrs.estimated.history
+        if not value.has_changes() and not status.has_changes() and not estimated.has_changes():
             continue
         previous = value.deleted[0] if value.deleted else fact.value
-        changes.append((fact, previous, status.has_changes()))
+        changes.append((fact, previous, status.has_changes() or estimated.has_changes()))
     if changes:
         fact_changed(session, changes)

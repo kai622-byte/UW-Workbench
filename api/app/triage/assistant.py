@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import logging
 import uuid
-from decimal import Decimal
 from typing import Annotated, Any
 
 from fastapi import BackgroundTasks, Depends
@@ -405,7 +404,8 @@ def _settings(
     db: Session, user: User, version: ConfigVersion, proposed: dict[str, Any] | None
 ) -> dict[str, Any]:
     """Keep the numbers the model proposed as a draft score settings version; only the
-    numbers the settings hold. Returns what was kept, or why not."""
+    numbers the settings hold. Returns what was kept, or why not: every value is read by
+    the settings' own check, so a malformed one is a problem, never a failure."""
     if not proposed:
         return {}
     org = version.organisation_id
@@ -434,14 +434,14 @@ def _settings(
     values: dict[str, Any] = score_settings.start_values(base)
     for key in score_settings.NUMBERS:
         if key in changes:
-            values[key] = Decimal(str(changes[key]))
+            values[key] = changes[key]
     if components:
         held = {c["key"] for c in values["components"]}
         if set(components) - held:
             return {"settings_problem": f"{', '.join(sorted(set(components) - held))}: not a "
                     "component the score settings hold"}  # fmt: skip
         values["components"] = [
-            {**c, **{k: components[c["key"]][k] for k in ("on", "weight")}}
+            {**c, **{k: components[c["key"]].get(k) for k in ("on", "weight")}}
             if c["key"] in components
             else c
             for c in values["components"]
@@ -449,7 +449,7 @@ def _settings(
     if values_given:
         values["tier_values"] = {
             **values["tier_values"],
-            **{t: Decimal(str(v)) for t, v in values_given.items()},
+            **values_given,
         }
     try:
         if waiting is not None:

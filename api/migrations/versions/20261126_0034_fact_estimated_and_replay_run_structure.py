@@ -9,7 +9,9 @@
 
 Going down, every replay run of structure 2 goes, with any weekly calibration memo that
 names one, so that 0033, which goes down after this, meets no run it cannot recognise and
-no memo is left naming a run that is gone; then both columns are dropped.
+no memo is left naming a run that is gone; then both columns are dropped. A premium a
+person gave as an estimate keeps its value and loses its mark: the earlier schema holds no
+mark, and the value stands as the person's.
 
 Revision ID: 0034
 Revises: 0033

@@ -248,7 +248,7 @@ class SeriesPoint(BaseModel):
     preferred: Count
     quoted: Count
     bound: Count
-    # Quoted of submissions; bound of quoted; Attractive of triaged.
+    # Quoted of submissions; bound of quoted; Preferred of triaged.
     quote_rate: RatioOut
     bind_rate: RatioOut
     share_preferred: RatioOut

@@ -979,18 +979,6 @@ class EvaluationOut(Out):
     results: list[RuleResultOut] = []
 
 
-class ScoreFactorOut(BaseModel):
-    """A factor of a score kept from the earlier structure (whole-path section 6)."""
-
-    key: str  # appetite, profitability, hit_ratio
-    label: str
-    value: Decimal | None
-    weight: Decimal
-    weight_used: Decimal
-    left_out_because: str | None = None
-    evidence: dict[str, Any] = {}
-
-
 class ScoreComponentOut(BaseModel):
     """A component of a score of structure 2 (depth contract T15, T16)."""
 
@@ -998,6 +986,8 @@ class ScoreComponentOut(BaseModel):
     label: str
     on: bool
     available: bool
+    # The flag score is always ticked (T15): the screen draws its tick fixed.
+    always_on: bool = False
     weight: Decimal
     value: Decimal | None = None
     # What it counts for in the average: its value, or 50 when it could not be worked out.
@@ -1013,7 +1003,6 @@ class ScoreOut(Out):
     tier: Tier
     structure: int = 1
     components: list[ScoreComponentOut] = []
-    factors: list[ScoreFactorOut] = []
     reasons: list[ReasonOut] = []
     appetite_version_id: uuid.UUID | None = None
     settings_version_id: uuid.UUID
@@ -1021,20 +1010,22 @@ class ScoreOut(Out):
 
 
 class ComponentIn(BaseModel):
-    key: ScoreComponent
-    on: bool
-    weight: Decimal = Field(ge=0, le=100)
+    # Read loosely: the settings' own check words every refusal (`app.triage.settings`).
+    key: str = Field(max_length=40)
+    on: bool = False
+    weight: Any = None
 
 
 class ScoreSettingsIn(BaseModel):
-    """The score settings of structure 2 (depth contract 20.2, 20.4)."""
+    """The score settings of structure 2 (depth contract 20.2, 20.4), read loosely so the
+    settings' own check refuses what does not fit, each with its reason."""
 
-    components: list[ComponentIn] = Field(min_length=1, max_length=len(ScoreComponent))
-    tier_values: dict[str, Decimal]
-    points_prefer: Decimal = Field(ge=0)
-    points_flag: Decimal = Field(ge=0)
-    hit_ratio_k: Decimal = Field(ge=0)
-    hit_ratio_min_quotes: int = Field(ge=0)
+    components: list[ComponentIn] = Field(max_length=len(ScoreComponent) * 2)
+    tier_values: dict[str, Any]
+    points_prefer: Any = None
+    points_flag: Any = None
+    hit_ratio_k: Any = None
+    hit_ratio_min_quotes: Any = None
 
 
 class ScoreSettingsOut(BaseModel):
@@ -1285,6 +1276,8 @@ class DeliveryValueIn(BaseModel):
     path: str
     value: Any
     evidence: DeliveryEvidenceIn | None = None
+    # Read only to say it is not taken: only a person marks an estimate (depth contract T8).
+    estimated: bool | None = None
 
 
 class DeliveryDocumentIn(BaseModel):
