@@ -73,9 +73,28 @@ test("the queue shows the tier, each line in its tier's colour, the score and th
   await expect(row.getByText(file.winnability ?? "unknown", { exact: true })).toBeVisible();
 });
 
+/** As `twoLineFile`, with a requested line whose expiring premium is not given yet. */
+async function twoLineFileWithoutAPremium(page: Page): Promise<Row> {
+  const headers = await sessionOf(page, "Priya Venkataraman");
+  const list = await page.request.get(
+    "/api/submissions?underwriter=anyone&tab=to_work&score_state=scored&sort=priority&order=desc&page_size=200",
+    { headers },
+  );
+  expect(list.ok(), await list.text()).toBeTruthy();
+  const { items } = (await list.json()) as { items: Row[] };
+  for (const row of items.filter((r) => r.structure === 2 && (r.line_tiers?.length ?? 0) >= 2)) {
+    const detail = await page.request.get(`/api/submissions/${row.id}`, { headers });
+    const { requested_coverage: coverage } = (await detail.json()) as {
+      requested_coverage: Record<string, { expiring_premium?: string | null } | undefined>;
+    };
+    if ((row.line_tiers ?? []).some((l) => coverage[l.line]?.expiring_premium == null)) return row;
+  }
+  throw new Error("no scored file of the three readings with two lines and a premium to give");
+}
+
 test("a file with two lines shows the three readings apart, and takes an estimated premium", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
-  const file = await twoLineFile(page);
+  const file = await twoLineFileWithoutAPremium(page);
   await assignTo(page, file.id, "Priya Venkataraman");
   await page.goto(`/submissions/${file.id}`);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();

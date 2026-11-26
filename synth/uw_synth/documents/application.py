@@ -236,15 +236,6 @@ def render_application(
                 f.VALUATION_NAMES[p.valuation],
             ),
         ]
-        if p.expiring_premium is not None:
-            coverage.append(
-                row(
-                    "property.expiring_premium",
-                    "coverage.property.expiring_premium",
-                    p.expiring_premium,
-                    money(p.expiring_premium),
-                )
-            )
     if cover.general_liability:
         g = cover.general_liability
         coverage += [
@@ -264,15 +255,6 @@ def render_application(
                 g.governing_state,
             )
         )
-        if g.expiring_premium is not None:
-            coverage.append(
-                row(
-                    "gl.expiring_premium",
-                    "coverage.general_liability.expiring_premium",
-                    g.expiring_premium,
-                    money(g.expiring_premium),
-                )
-            )
     if cover.excess:
         excess = cover.excess
         coverage += [
@@ -291,15 +273,6 @@ def render_application(
                     "coverage.excess.attachment_point",
                     excess.attachment_point,
                     money(excess.attachment_point),
-                )
-            )
-        if excess.expiring_premium is not None:
-            coverage.append(
-                row(
-                    "excess.expiring_premium",
-                    "coverage.excess.expiring_premium",
-                    excess.expiring_premium,
-                    money(excess.expiring_premium),
                 )
             )
     office = next((o for o in broker.offices if o.id == submission.office_id), None)
