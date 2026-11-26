@@ -247,6 +247,10 @@ A value for `coverage.excess.limit` puts the excess line on the submission.
 }
 ```
 
+## The expiring premium (depth contract section 20)
+
+A delivery may give the expiring premium of a requested line: `coverage.<line>.expiring_premium`, an amount of money, for any of the five lines, exactly as the submission reports it. It is optional, has no minimum and is never flagged. A delivery cannot mark a value as estimated: only a person does that, in the workbench. The workbench uses the figure only to weigh the lines in the average of their appetite tiers.
+
 ## Trying it
 
 ```sh

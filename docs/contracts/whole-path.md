@@ -336,6 +336,8 @@ A rule on a line, a vehicle group, an exposure or a claim can also test the subm
 
 ## 5. The rule format
 
+**Amended by depth contract section 20** (the owner, 26 November 2026). An appetite rule returns `prefer`, `consider`, `na`, `decline` or `comment`, and no points; `flag` is a playbook rule's alone. The grid's Considered is `consider` and its N/A is `na`, not two comments told apart by their message, and on screen the four are Preferred, Considered, N/A and Undesirable. What follows stands where section 20 does not say otherwise.
+
 A rule is data: no code and no expressions.
 
 - **Conditions.** A list; all must hold, on the same record. Each is a field from the catalogue, a comparison and a value: `{"field": "industry_type", "is": "equals", "value": "hvac"}`. Comparisons: `equals`, `is_not`, `is_one_of`, `is_not_one_of`, `greater_than`, `less_than`, `is_missing`. Text and choices take the first four and `is_missing`; numbers, money and dates take `equals`, `is_not`, `greater_than`, `less_than` and `is_missing`. There is no "or": that is two rules sharing a passage.
@@ -371,6 +373,8 @@ On screen these are Attractive, Note, Adverse, Note and Note. Each grid rule is 
 Either is "could not be evaluated" unless `loss_period` rows cover all five years for every requested line it spans, and the total also when any of those claims lacks a paid or a reserved amount. `incurred` on a claim is paid plus reserved, unknown if either is missing. Excluded claims are left out of both. The other three are unknown when a value they need is missing.
 
 ## 6. The score
+
+**Replaced by depth contract section 20** (the owner, 26 November 2026) for every score worked out from then on: the appetite tier, the score and the winnability are three readings worked out apart. What follows is structure 1, the structure of the scores kept from before, which are shown as worked out and never worked out again.
 
 As plan section 9b, with the grid's statuses. Every score lists its factors, weights, counts and what was left out.
 
