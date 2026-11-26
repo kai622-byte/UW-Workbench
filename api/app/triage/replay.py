@@ -626,4 +626,3 @@ def replayed_as_held(db: Session, version: ConfigVersion, settings: Settings) ->
         if (run.counts or {}).get(SETTINGS_DIGEST) == held:
             return True
     return False
-
