@@ -1,0 +1,34 @@
+{
+  "data": {
+    "confidence": 0.98,
+    "kind": "new_submission",
+    "reason": "The broker is requesting general liability and excess terms for Bellhaven Links Corp., and there are no open submissions on the list.",
+    "submissions": [
+      {
+        "attachments": [
+          "bellhaven_links_corp_application.pdf",
+          "bellhaven_links_corp_loss_runs.pdf"
+        ],
+        "effective_date": "2027-01-01",
+        "existing_reference": "",
+        "expiring_premiums": [],
+        "insured_name": "Bellhaven Links Corp.",
+        "lines": [
+          "general_liability",
+          "excess"
+        ]
+      }
+    ]
+  },
+  "effort": "high",
+  "model": "claude-opus-5-5",
+  "prompt_version": "email-read-5",
+  "route": "anthropic",
+  "task": "email.read",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 1619,
+    "input_tokens": 1479,
+    "output_tokens": 186
+  }
+}

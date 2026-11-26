@@ -1,0 +1,24 @@
+{
+  "data": {
+    "found": [
+      {
+        "look_for": "L1",
+        "page": 1,
+        "quote": "Visitor assaulted in parking lot; gate broken",
+        "source": "D2",
+        "statement": "The loss runs show a 2024 claim for a visitor assaulted in the parking lot, with the gate reported broken."
+      }
+    ]
+  },
+  "effort": "high",
+  "model": "claude-opus-5-5",
+  "prompt_version": "playbook-spot-2",
+  "route": "anthropic",
+  "task": "playbook.spot",
+  "usage": {
+    "cache_creation_input_tokens": 617,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 1757,
+    "output_tokens": 96
+  }
+}
