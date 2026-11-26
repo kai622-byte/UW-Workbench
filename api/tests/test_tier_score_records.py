@@ -5,8 +5,9 @@ book scoring as it did."""
 from __future__ import annotations
 
 import json
+import random
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -29,6 +30,7 @@ from app.models import (
     ConfigVersion,
     Fact,
     GuideNote,
+    Insured,
     Organisation,
     Rule,
     Score,
@@ -37,6 +39,7 @@ from app.models import (
     User,
 )
 from app.portfolio import filters, views
+from app.risk import summary
 from app.rules.wording import OUTCOME_WORDS, outcome_label
 from app.seed import _alembic_config
 from app.triage import memo
@@ -586,3 +589,65 @@ def test_the_seeded_book_scores_as_it_did(db: Session) -> None:
         )
     }
     assert found == expected
+
+
+# -- the summary's sources -------------------------------------------------------------
+
+
+class _Rows:
+    def __init__(self, rows: list[Any]) -> None:
+        self._rows = rows
+
+    def all(self) -> list[Any]:
+        return self._rows
+
+    def __iter__(self) -> Iterator[Any]:
+        return iter(self._rows)
+
+
+def _sources(db: Session, submission: Submission) -> list[tuple[Any, ...]]:
+    gathered = summary.gather(db, submission)
+    return [
+        (s.id, s.label, s.text, s.ref.get("subject_id"), s.ref.get("field"))
+        for s in gathered.items.values()
+    ]
+
+
+def test_the_summary_s_sources_take_one_order_whatever_order_the_rows_come_in(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    submission = db.scalars(
+        select(Submission)
+        .join(Insured)
+        .where(Insured.legal_name == "Yarrowdale Assurance Partners LLC")
+    ).one()
+    periods = db.scalar(
+        select(func.count(func.distinct(Fact.subject_id))).where(
+            Fact.submission_id == submission.id, Fact.subject_type == "exposure_period"
+        )
+    )
+    assert periods is not None and periods >= 3
+    first = _sources(db, submission)
+    real = db.scalars
+
+    def arranged(arrange: Callable[[list[Any]], list[Any]]) -> Callable[..., Any]:
+        def scalars(statement: Any, *args: Any, **kwargs: Any) -> Any:
+            result = real(statement, *args, **kwargs)
+            described = getattr(statement, "column_descriptions", None) or [{}]
+            if described[0].get("entity") is Fact:
+                return _Rows(arrange(list(result.all())))
+            return result
+
+        return scalars
+
+    shuffled = random.Random(20261126)
+    for arrange in (
+        lambda rows: rows[::-1],
+        lambda rows: shuffled.sample(rows, len(rows)),
+    ):
+        monkeypatch.setattr(db, "scalars", arranged(arrange))
+        assert _sources(db, submission) == first
+    monkeypatch.setattr(db, "scalars", real)
+    db.execute(text("UPDATE fact SET value = value WHERE submission_id = :s"), {"s": submission.id})
+    db.expire_all()
+    assert _sources(db, submission) == first

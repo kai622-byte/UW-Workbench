@@ -19,7 +19,9 @@ are imported here under their names, so a caller finds them where they always we
 
 from __future__ import annotations
 
+import json
 import uuid
+from collections import defaultdict
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -282,9 +284,34 @@ def gather(db: Session, submission: Submission) -> Sources:
     removed = _removed_rows(submission)
     facts = [f for f in latest.values() if f.subject_id not in removed]
     order = {"insured": 0, "submission": 1}
+    # Records with no label (an exposure's periods, the underlying policies) tie on the key
+    # above, so they are told apart by what they hold: a period's start, then every value
+    # in field order. Never by an id or a time, so the prompt, and the recording it is
+    # replayed from, do not depend on where the database keeps the rows.
+    held: dict[uuid.UUID, list[tuple[str, str, bool]]] = defaultdict(list)
+    for fact in facts:
+        held[fact.subject_id].append(
+            (
+                fact.field,
+                json.dumps(fact.value, sort_keys=True, default=str),
+                fact.status != FactStatus.PROPOSED,
+            )
+        )
+    record = {
+        subject: (
+            next((v for f, v, _ in values if f == "period_start"), ""),
+            tuple(sorted(values)),
+        )
+        for subject, values in held.items()
+    }
     for fact in sorted(
         facts,
-        key=lambda f: (order.get(f.subject_type, 2), labels.get(f.subject_id, ""), f.field),
+        key=lambda f: (
+            order.get(f.subject_type, 2),
+            labels.get(f.subject_id, ""),
+            f.field,
+            record[f.subject_id],
+        ),
     ):
         spec = _spec(fact.subject_type, fact.field)
         name = risk_findings.field_label(fact.subject_type, fact.field)
