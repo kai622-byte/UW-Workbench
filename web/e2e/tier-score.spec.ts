@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { assignTo, everyonesQueue, sessionOf, signIn, topic } from "./helpers";
+import { everyonesQueue, sessionOf, signIn, topic } from "./helpers";
 
 /*
  * The three readings (depth contract section 20) on the seeded book, as the owner judges
@@ -93,9 +93,9 @@ async function twoLineFileWithoutAPremium(page: Page): Promise<Row> {
 }
 
 test("a file with two lines shows the three readings apart, and takes an estimated premium", async ({ page }) => {
-  await signIn(page, "Priya Venkataraman");
+  // A person who may assign gives the premium (T10), so no file changes hands here.
+  await signIn(page, "Constance Achterberg");
   const file = await twoLineFileWithoutAPremium(page);
-  await assignTo(page, file.id, "Priya Venkataraman");
   await page.goto(`/submissions/${file.id}`);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await topic(page, "Triage").click();
@@ -122,8 +122,8 @@ test("a file with two lines shows the three readings apart, and takes an estimat
   await expect(triage.getByText(/Profitability tier|synthetic table/)).toHaveCount(0);
 
   // One line's expiring premium, ticked "estimated": the API offers the entry to the
-  // assigned underwriter.
-  const headers = await sessionOf(page, "Priya Venkataraman");
+  // assigned underwriter or a person who may assign.
+  const headers = await sessionOf(page, "Constance Achterberg");
   const answer = await page.request.get(`/api/submissions/${file.id}/triage`, { headers });
   expect(answer.ok(), await answer.text()).toBeTruthy();
   const before = (await answer.json()) as {
