@@ -645,7 +645,7 @@ What changed on 16 November 2026, from the plan of 14-15 November:
 | Only one module imports the Anthropic SDK | Only one module imports a model SDK |
 | Appetite rules versioned in code | The CUO's appetite guide as data: uploaded, drafted, decided, published |
 | Milestones M2 to M8 in order | Foundation, contract, parallel lanes, demo, depth passes (section 11) |
-| Intake, clearance and triage separate "because hyperexponential warns against one inbox" | Kept separate because each has a different owner. A re-check of hyperexponential's pages found they do not say this |
+| Intake, clearance and triage separate "because one vendor warns against one inbox" | Kept separate because each has a different owner. A re-check of that vendor's pages found they do not say this |
 
 What changed at the start of the contract step (16 November 2026), on the owner's correction:
 
