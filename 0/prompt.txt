@@ -1,0 +1,1 @@
+Use likelihood to bind. And check other places, because I've recently made some changes to the triage part. To make sure that I think in the triage part it could be called winnability. I don't know, so winnability, likelihood to bind are all the same thing.
