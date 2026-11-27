@@ -1,14 +1,15 @@
-"""The priority score from a table of cases (contract section 6, plan section 9b): each
-factor, a factor left out and its weight shared, the hit-ratio worked example, the cap,
-the lowest tier among lines, a missing governing state, the three states, the tier, the
-points of a rule and of a passage, the likelihood level at each boundary, and reasons
-worded by code that each lead to their evidence."""
+"""The three readings from a table of cases (depth contract section 20, plan section 9b):
+a line's tier from one rule and from two, the submission's tier as their average, the
+flag score from 50 moved by red and green flags once per passage, the components and a
+ticked one that cannot be worked out counting as 50, the hit-ratio worked example, the
+cap, the winnability level at each boundary, the three states, and reasons worded by code
+that each lead to their evidence."""
 
 from __future__ import annotations
 
 import uuid
 from datetime import UTC, date, datetime, timedelta
-from decimal import Decimal, InvalidOperation, localcontext
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation, localcontext
 from typing import Any
 
 import pytest
@@ -16,6 +17,8 @@ from app.enums import (
     ConfigKind,
     Decision,
     EvaluationTrigger,
+    Evidence,
+    FlagColour,
     Line,
     OutcomeKind,
     OutcomeSource,
@@ -24,7 +27,9 @@ from app.enums import (
     RuleOrigin,
     RuleOutcome,
     RuleSubject,
+    ScoreComponent,
     ScoreState,
+    SpottedFlagStatus,
     Stage,
     Tier,
     VersionOrigin,
@@ -33,20 +38,22 @@ from app.enums import (
 from app.models import (
     Broker,
     ConfigVersion,
+    Document,
     GuidePassage,
     IndustryType,
     Insured,
     Outcome,
     Rule,
     SicMapping,
+    SpottedFlag,
     Submission,
     User,
 )
 from app.rules.evaluate import evaluate
 from app.triage import hit_ratio as hr
 from app.triage import profitability
-from app.triage.score import Worked, work_out
-from app.triage.settings import Settings
+from app.triage.score import Playbook, Worked, results_of, work_out
+from app.triage.settings import Component, Settings
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -56,21 +63,38 @@ GL, AUTO, EXCESS = Line.GENERAL_LIABILITY, Line.COMMERCIAL_AUTO, Line.EXCESS
 
 
 def settings(**changes: Any) -> Settings:
-    """The first settings (contract P15), with `changes`."""
+    """The first settings of structure 2 (depth contract 20.2), with `changes`."""
     values: dict[str, Any] = {
         "version_id": uuid.uuid4(),
         "number": 1,
-        "weight_appetite": Decimal(50),
-        "weight_profitability": Decimal(30),
-        "weight_hit_ratio": Decimal(20),
+        "structure": 2,
         "points_prefer": Decimal(10),
         "points_flag": Decimal(15),
-        "tier_points": {"1": Decimal(90), "2": Decimal(65), "3": Decimal(40), "4": Decimal(15)},
         "hit_ratio_k": Decimal(10),
         "hit_ratio_min_quotes": 10,
+        "components": (
+            Component(ScoreComponent.FLAGS, True, Decimal(100)),
+            Component(ScoreComponent.HIT_RATIO, False, Decimal(0)),
+            Component(ScoreComponent.WINNABILITY, False, Decimal(0)),
+            Component(ScoreComponent.PROFITABILITY, False, Decimal(0)),
+        ),
+        "tier_values": {
+            "preferred": Decimal(3),
+            "considered": Decimal(2),
+            "undesirable": Decimal(1),
+        },
     }
     values.update(changes)
     return Settings(**values)
+
+
+def weighted(flags: int, hit_ratio: int | None) -> tuple[Component, ...]:
+    return (
+        Component(ScoreComponent.FLAGS, True, Decimal(flags)),
+        Component(ScoreComponent.HIT_RATIO, hit_ratio is not None, Decimal(hit_ratio or 0)),
+        Component(ScoreComponent.WINNABILITY, False, Decimal(0)),
+        Component(ScoreComponent.PROFITABILITY, False, Decimal(0)),
+    )
 
 
 # -- building blocks ------------------------------------------------------------------
@@ -124,12 +148,15 @@ class Book:
             )
         db.flush()
         self.passages: dict[str, GuidePassage] = {}
+        self.playbook_version: ConfigVersion | None = None
 
-    def passage(self, locator: str) -> uuid.UUID:
-        if locator not in self.passages:
+    def passage(self, locator: str, version: ConfigVersion | None = None) -> uuid.UUID:
+        version = version or self.version
+        key = f"{version.id}:{locator}"
+        if key not in self.passages:
             found = GuidePassage(
                 organisation_id=self.organisation_id,
-                version_id=self.version.id,
+                version_id=version.id,
                 ordinal=len(self.passages) + 1,
                 kind=PassageKind.TABLE_CELL,
                 locator=locator,
@@ -138,8 +165,8 @@ class Book:
             )
             self.db.add(found)
             self.db.flush()
-            self.passages[locator] = found
-        return self.passages[locator].id
+            self.passages[key] = found
+        return self.passages[key].id
 
     def rule(
         self,
@@ -166,7 +193,12 @@ class Book:
             conditions=conditions
             or [{"field": "industry_type", "is": "equals", "value": industry}],
             outcome=outcome,
-            message={"prefer": "Preferred", "decline": "Undesirable"}.get(outcome.value, "Note"),
+            message={
+                "prefer": "Preferred",
+                "consider": "Considered",
+                "na": "N/A for this class",
+                "decline": "Undesirable",
+            }.get(outcome.value, "Note"),
             points=Decimal(points) if points is not None else None,
             origin=RuleOrigin.MANUAL,
             decision=Decision.CONFIRMED,
@@ -239,20 +271,108 @@ class Book:
             )
         self.db.flush()
 
-    def score(self, submission: Submission, s: Settings | None = None) -> Worked:
+    def playbook(self) -> ConfigVersion:
+        """A playbook version of the test's own (superseded, so it runs without displacing
+        the seeded one)."""
+        if self.playbook_version is None:
+            number = 700 + len(self.db.scalars(select(ConfigVersion.id)).all())
+            self.playbook_version = ConfigVersion(
+                organisation_id=self.organisation_id,
+                kind=ConfigKind.PLAYBOOK,
+                number=number,
+                status=VersionStatus.SUPERSEDED,
+                origin=VersionOrigin.MANUAL,
+            )
+            self.db.add(self.playbook_version)
+            self.db.flush()
+        return self.playbook_version
+
+    def flag_rule(self, outcome: RuleOutcome, line: Line, passage: str) -> Rule:
+        """A playbook rule on a line governed in Texas raising a red flag (`flag`) or a
+        green one (`prefer`)."""
+        version = self.playbook()
+        found = Rule(
+            organisation_id=self.organisation_id,
+            version_id=version.id,
+            passage_id=self.passage(passage, version),
+            ordinal=1
+            + len(self.db.scalars(select(Rule.id).where(Rule.version_id == version.id)).all()),
+            name=f"Playbook {passage}",
+            rule_set="Playbook",
+            applies_to=RuleSubject.LINE,
+            line=line,
+            conditions=[{"field": "governing_state", "is": "equals", "value": "TX"}],
+            outcome=outcome,
+            message=f"Flag of {passage}",
+            origin=RuleOrigin.MANUAL,
+            decision=Decision.CONFIRMED,
+            decided_by_user_id=self.user.id,
+            decided_at=datetime.now(UTC),
+        )
+        self.db.add(found)
+        self.db.flush()
+        return found
+
+    def spotted(
+        self,
+        submission: Submission,
+        passage: str,
+        colour: FlagColour,
+        *,
+        status: SpottedFlagStatus = SpottedFlagStatus.RECORDED,
+        evidence: Evidence = Evidence.VERIFIED,
+    ) -> SpottedFlag:
+        """A flag a model spotted for a "look for" of the playbook, with its colour."""
+        document = self.db.scalars(select(Document.id).limit(1)).one()
+        decided = status != SpottedFlagStatus.RECORDED
+        found = SpottedFlag(
+            organisation_id=self.organisation_id,
+            submission_id=submission.id,
+            version_id=self.playbook().id,
+            passage_id=self.passage(passage, self.playbook()),
+            document_id=document,
+            page=1,
+            quote="the words on the page",
+            evidence=evidence,
+            statement=f"Spotted for {passage}",
+            colour=colour,
+            model="test",
+            prompt_version="test",
+            status=status,
+            decided_by_user_id=self.user.id if decided else None,
+            decided_at=datetime.now(UTC) if decided else None,
+            reason="Not so" if status == SpottedFlagStatus.DISMISSED else None,
+            is_current=True,
+        )
+        self.db.add(found)
+        self.db.flush()
+        return found
+
+    def score(
+        self, submission: Submission, s: Settings | None = None, *, playbook: bool = False
+    ) -> Worked:
         self.db.expire(submission)
         evaluation = evaluate(self.db, submission, self.version, EvaluationTrigger.TRIAGE)
-        return work_out(self.db, submission, evaluation, s or settings(), as_of=AS_OF)
+        read = None
+        if playbook:
+            run = evaluate(self.db, submission, self.playbook(), EvaluationTrigger.TRIAGE)
+            read = Playbook(self.playbook(), results_of(self.db, run))
+        return work_out(
+            self.db, submission, evaluation, s or settings(), as_of=AS_OF, playbook=read
+        )
 
 
-def factor(worked: Worked, key: str) -> dict[str, Any]:
-    found: dict[str, Any] = next(f for f in worked.factors["factors"] if f["key"] == key)
+def component(worked: Worked, key: str) -> dict[str, Any]:
+    found: dict[str, Any] = next(c for c in worked.factors["components"] if c["key"] == key)
     return found
 
 
-def value(worked: Worked, key: str) -> Decimal | None:
-    raw = factor(worked, key)["value"]
-    return None if raw is None else Decimal(raw)
+def flag_score(worked: Worked) -> Decimal:
+    return Decimal(worked.factors["flags"]["value"])
+
+
+def line_tiers(worked: Worked) -> dict[str, str]:
+    return {x["line"]: x["tier"] for x in worked.factors["lines"]}
 
 
 @pytest.fixture
@@ -294,7 +414,7 @@ def test_the_cap_holds_the_hit_ratio_between_25_and_75(adjusted: str, expected: 
         ("75", "high"),
     ],
 )
-def test_the_likelihood_to_bind_level_at_each_boundary(factor_value: str, level: str) -> None:
+def test_the_winnability_level_at_each_boundary(factor_value: str, level: str) -> None:
     assert hr.level(Decimal(factor_value)) == level
 
 
@@ -400,106 +520,151 @@ def test_a_zero_denominator_gives_no_adjusted_ratio(db: Session) -> None:
     assert record.factor is None and record.level is None
 
 
-# -- the factors ----------------------------------------------------------------------------
+# -- the appetite tier (T4 to T6, T11) --------------------------------------------------------
 
 
-def test_each_factor_and_a_factor_left_out_shares_its_weight(book: Book) -> None:
-    book.rule(RuleOutcome.PREFER, GL, passage="Grid!B2")
-    book.table((GL, "TX", "hvac", "2"))
-    worked = book.score(book.submission([GL]))
-    assert worked.state == ScoreState.SCORED
-    assert value(worked, "appetite") == Decimal(60)
-    assert value(worked, "profitability") == Decimal(65)
-    hit = factor(worked, "hit_ratio")
-    assert hit["value"] is None and hit["left_out_because"].startswith("not enough history")
-    # 50 and 30 share the left-out 20: 62.5 and 37.5.
-    assert Decimal(factor(worked, "appetite")["weight_used"]) == Decimal("62.50")
-    assert Decimal(factor(worked, "profitability")["weight_used"]) == Decimal("37.50")
-    assert Decimal(hit["weight_used"]) == 0
-    assert worked.value == Decimal("61.88")  # (60 x 50 + 65 x 30) / 80
-
-
-@pytest.mark.parametrize(
-    ("weights", "expected"),
-    [((100, 0, 0), Decimal(60)), ((0, 100, 0), Decimal(65)), ((1, 1, 0), Decimal("62.50"))],
-)
-def test_a_factor_alone(book: Book, weights: tuple[int, int, int], expected: Decimal) -> None:
+def test_a_lines_tier_comes_from_the_rule_that_fired_on_it(book: Book) -> None:
     book.rule(RuleOutcome.PREFER, GL)
-    book.table((GL, "TX", "hvac", "2"))
-    s = settings(
-        weight_appetite=Decimal(weights[0]),
-        weight_profitability=Decimal(weights[1]),
-        weight_hit_ratio=Decimal(weights[2]),
-    )
-    assert book.score(book.submission([GL]), s).value == expected
+    book.rule(RuleOutcome.CONSIDER, AUTO)
+    book.rule(RuleOutcome.NA, EXCESS)
+    worked = book.score(book.submission([GL, AUTO, EXCESS]))
+    assert line_tiers(worked) == {
+        "general_liability": "preferred",
+        "commercial_auto": "considered",
+        "excess": "na",
+    }
+    words = {x["line"]: x["word"] for x in worked.factors["lines"]}
+    assert words == {
+        "general_liability": "Preferred",
+        "commercial_auto": "Considered",
+        "excess": "N/A",
+    }
 
 
-def test_the_hit_ratio_factor_is_used_with_enough_history(book: Book) -> None:
-    book.history(quotes=20, binds=10)
-    book.rule(RuleOutcome.COMMENT, GL)
-    book.table((GL, "TX", "hvac", "2"))
-    worked = book.score(book.submission([GL]))
-    hit = value(worked, "hit_ratio")
-    assert hit is not None and hit > 50  # 50% against a lower book average
-    assert worked.factors["likelihood"]["level"] in ("above_average", "high")
-    assert worked.factors["likelihood"]["helps"] is True
-    assert Decimal(factor(worked, "hit_ratio")["weight_used"]) == Decimal(20)
-
-
-def test_profitability_is_the_lowest_tier_among_the_lines(book: Book) -> None:
-    book.table((GL, "TX", "hvac", "1"), (AUTO, "TX", "hvac", "3"))
+def test_when_two_rules_fire_on_a_line_the_worst_stands(book: Book) -> None:
+    book.rule(RuleOutcome.PREFER, GL)
+    book.rule(RuleOutcome.CONSIDER, GL)
+    book.rule(RuleOutcome.CONSIDER, AUTO)
+    book.rule(RuleOutcome.NA, AUTO)
     worked = book.score(book.submission([GL, AUTO]))
-    assert value(worked, "profitability") == Decimal(40)
-    lines = {x["line"]: x["profitability"] for x in worked.factors["lines"]}
-    assert (lines["general_liability"]["tier"], lines["commercial_auto"]["tier"]) == ("1", "3")
-    assert lines["commercial_auto"]["lowest"] and not lines["general_liability"]["lowest"]
-    assert lines["commercial_auto"]["row"]["state"] == "TX"
+    assert line_tiers(worked) == {"general_liability": "considered", "commercial_auto": "na"}
 
 
-def test_a_missing_governing_state_has_no_tier(book: Book) -> None:
-    book.table((GL, "TX", "hvac", "1"), (AUTO, "TX", "hvac", "4"))
-    worked = book.score(book.submission([GL, AUTO], states={GL: "TX"}))
-    lines = {x["line"]: x["profitability"] for x in worked.factors["lines"]}
-    assert lines["commercial_auto"]["why_none"] == "governing state missing"
-    assert lines["commercial_auto"]["tier"] is None
-    # The mailing address is never used in its place (P9): only GL has a tier.
-    assert value(worked, "profitability") == Decimal(90)
+def test_a_rule_on_the_submission_counts_on_every_requested_line(book: Book) -> None:
+    book.rule(RuleOutcome.PREFER, GL)
+    book.rule(RuleOutcome.PREFER, AUTO)
+    book.rule(RuleOutcome.CONSIDER, None)
+    worked = book.score(book.submission([GL, AUTO]))
+    assert line_tiers(worked) == {
+        "general_liability": "considered",
+        "commercial_auto": "considered",
+    }
 
 
-def test_a_line_with_no_row_shows_no_tier(book: Book) -> None:
-    book.table((GL, "TX", "restaurants", "1"))
+def test_the_submissions_tier_is_the_average_of_its_lines(book: Book) -> None:
+    book.rule(RuleOutcome.PREFER, GL)
+    book.rule(RuleOutcome.PREFER, AUTO)
+    book.rule(RuleOutcome.DECLINE, EXCESS)
+    worked = book.score(book.submission([GL, AUTO, EXCESS]))
+    tier = worked.factors["tier"]
+    # (3 + 3 + 1) / 3 = 2.33, nearest Considered: an Undesirable line averaged in.
+    assert (worked.tier, tier["value"], tier["weighted"]) == (Tier.CONSIDERED, "2.33", False)
+    assert tier["why_not_weighted"] == "no line has an expiring premium"
+    assert [x["word"] for x in tier["lines"]] == ["Preferred", "Preferred", "Undesirable"]
+    assert {x["weight"] for x in tier["lines"]} == {"1"}
+    assert worked.state == ScoreState.SCORED
+    assert tier["words"].startswith("Considered: the average of general liability Preferred")
+
+
+def test_na_and_a_line_with_no_tier_are_left_out_and_counted(book: Book) -> None:
+    book.rule(RuleOutcome.PREFER, GL)
+    book.rule(RuleOutcome.NA, AUTO)
+    worked = book.score(book.submission([GL, AUTO, EXCESS]))
+    tier = worked.factors["tier"]
+    assert worked.tier == Tier.PREFERRED
+    assert [x["line"] for x in tier["lines"]] == ["general_liability"]
+    assert {x["line"]: x["why"] for x in tier["left_out"]} == {
+        "commercial_auto": "N/A",
+        "excess": "no tier",
+    }
+    rows = {x["line"]: x for x in worked.factors["lines"]}
+    assert (rows["commercial_auto"]["left_out"], rows["excess"]["left_out"]) == ("N/A", "no tier")
+    assert rows["excess"]["tier"] == "none" and rows["excess"]["word"] == "Unknown"
+
+
+def test_a_result_halfway_between_two_tiers_takes_the_lower(book: Book) -> None:
+    book.rule(RuleOutcome.PREFER, GL)
+    book.rule(RuleOutcome.CONSIDER, AUTO)
+    worked = book.score(book.submission([GL, AUTO]))
+    assert (worked.tier, worked.factors["tier"]["value"]) == (Tier.CONSIDERED, "2.50")
+
+
+def test_every_line_na_makes_the_submission_na(book: Book) -> None:
+    book.rule(RuleOutcome.NA, GL)
+    book.rule(RuleOutcome.NA, AUTO)
+    worked = book.score(book.submission([GL, AUTO]))
+    assert worked.tier == Tier.NA
+    assert worked.factors["tier"]["value"] is None
+    assert worked.state == ScoreState.SCORED
+
+
+def test_no_rule_fired_leaves_the_tier_unknown(book: Book) -> None:
     worked = book.score(book.submission([GL]))
-    assert worked.factors["lines"][0]["profitability"]["why_none"] == "no tier"
-    assert factor(worked, "profitability")["left_out_because"] == "no requested line has a tier"
+    assert worked.tier == Tier.NONE
+    assert line_tiers(worked) == {"general_liability": "none"}
+    assert worked.factors["tier"]["words"].startswith("Unknown")
 
 
-# -- the three states and the tier ------------------------------------------------------------
+def test_a_dropped_line_leaves_the_tier(db: Session, book: Book) -> None:
+    book.rule(RuleOutcome.PREFER, GL)
+    book.rule(RuleOutcome.DECLINE, AUTO)
+    submission = book.submission([GL, AUTO])
+    submission.dropped_lines = [{"line": AUTO.value, "reason": "Placed elsewhere"}]
+    db.flush()
+    worked = book.score(submission)
+    assert worked.tier == Tier.PREFERRED
+    assert list(line_tiers(worked)) == ["general_liability"]
+    assert {x["line"]: x["why"] for x in worked.factors["tier"]["left_out"]} == {
+        "commercial_auto": "dropped"
+    }
+    assert worked.state == ScoreState.SCORED
 
 
-def test_one_undesirable_line_stays_ranked_loses_points_once_and_is_adverse(book: Book) -> None:
+def test_one_undesirable_line_stays_scored_and_suggests_declining_that_line(book: Book) -> None:
     book.rule(RuleOutcome.DECLINE, GL, passage="Grid!B2")
     book.rule(RuleOutcome.PREFER, AUTO, passage="Grid!C2")
     worked = book.score(book.submission([GL, AUTO]))
     assert worked.state == ScoreState.SCORED
-    assert worked.tier == Tier.ADVERSE
-    assert value(worked, "appetite") == Decimal(45)  # 50 - 15 + 10
+    assert worked.tier == Tier.CONSIDERED  # (1 + 3) / 2 = 2
+    # The tier gives no points: the score is the flag score, 50.
+    assert worked.value == Decimal(50)
     lines = {x["line"]: x for x in worked.factors["lines"]}
     assert lines["general_liability"]["decline_suggested"] is True
-    assert lines["general_liability"]["tier"] == "adverse"
-    assert lines["commercial_auto"]["tier"] == "attractive"
+    assert lines["general_liability"]["tier"] == "undesirable"
+    assert lines["commercial_auto"]["tier"] == "preferred"
     texts = [r["text"] for r in worked.factors["reasons"]]
-    assert any("suggested: decline this line" in t for t in texts)
+    assert (
+        "General liability: Undesirable, suggested: decline this line (hvac: general_liability 1)"
+        in texts
+    )
 
 
-def test_every_line_undesirable_suggests_a_decline_in_place_of_a_score(book: Book) -> None:
-    book.rule(RuleOutcome.DECLINE, GL)
-    book.rule(RuleOutcome.DECLINE, AUTO)
-    worked = book.score(book.submission([GL, AUTO]))
+def test_every_line_undesirable_suggests_a_decline_naming_every_line(book: Book) -> None:
+    for line in (GL, AUTO, EXCESS):
+        book.rule(RuleOutcome.DECLINE, line)
+    worked = book.score(book.submission([GL, AUTO, EXCESS]))
     assert (worked.state, worked.value, worked.tier) == (
         ScoreState.DECLINE_SUGGESTED,
         None,
-        Tier.ADVERSE,
+        Tier.UNDESIRABLE,
     )
+    declines = [r for r in worked.factors["reasons"] if r.get("decline")]
+    assert [r["text"].split(":")[0] for r in declines] == [
+        "General liability",
+        "Commercial auto",
+        "Excess",
+    ]
+    assert worked.factors["reasons"][: len(declines)] == declines
 
 
 def test_a_decline_rule_on_the_submission_suggests_a_decline(book: Book) -> None:
@@ -507,13 +672,18 @@ def test_a_decline_rule_on_the_submission_suggests_a_decline(book: Book) -> None
     worked = book.score(book.submission([GL, AUTO]))
     assert worked.state == ScoreState.DECLINE_SUGGESTED
     assert worked.factors["reasons"][0]["text"].startswith("Decline suggested")
+    assert set(line_tiers(worked).values()) == {"undesirable"}
 
 
 def test_no_sic_code_needs_information(book: Book) -> None:
     book.rule(RuleOutcome.DECLINE, GL)
     book.rule(RuleOutcome.PREFER, AUTO)
     worked = book.score(book.submission([GL, AUTO], sic=None))
-    assert (worked.state, worked.value) == (ScoreState.NEEDS_INFORMATION, None)
+    assert (worked.state, worked.value, worked.tier) == (
+        ScoreState.NEEDS_INFORMATION,
+        None,
+        Tier.NONE,
+    )
     missing = worked.factors["missing"]
     assert [m["field"] for m in missing] == ["industry_type"]
     assert missing[0]["blocks_decline"] is True
@@ -528,38 +698,170 @@ def test_a_sic_code_not_in_the_mapping_needs_information(book: Book) -> None:
     assert worked.factors["industry"]["missing"] == "not_in_mapping"
 
 
-def test_a_comment_moves_nothing(book: Book) -> None:
-    book.rule(RuleOutcome.COMMENT, GL)  # N/A for this class
+def test_a_comment_gives_no_tier_and_moves_nothing(book: Book) -> None:
+    book.rule(RuleOutcome.COMMENT, GL)
     book.rule(RuleOutcome.COMMENT, None)  # the class commentary
     worked = book.score(book.submission([GL]))
-    assert value(worked, "appetite") == Decimal(50)
+    assert flag_score(worked) == Decimal(50) and worked.value == Decimal(50)
     assert worked.tier == Tier.NONE
-    assert worked.factors["lines"][0]["tier"] == "note"
+    assert worked.factors["lines"][0]["tier"] == "none"
     assert worked.factors["submission_rules"][0]["word"] == "Note"
 
 
-def test_a_rules_own_points_are_used_in_place_of_the_default(book: Book) -> None:
+def test_no_appetite_rule_moves_the_score(book: Book) -> None:
+    """The tier gives no points and no rule carries points of its own (T2, T12): a rule
+    stored with points before the amendment moves nothing either."""
     book.rule(RuleOutcome.PREFER, GL, points=25)
-    book.rule(RuleOutcome.FLAG, AUTO, points=5)
+    book.rule(RuleOutcome.DECLINE, AUTO, points=5)
     worked = book.score(book.submission([GL, AUTO]))
-    assert value(worked, "appetite") == Decimal(70)  # 50 + 25 - 5
-    assert worked.tier == Tier.CAUTION
+    assert worked.value == Decimal(50)
+    assert "points" not in worked.factors["lines"][0]["rules"][0]
 
 
-def test_rules_sharing_a_passage_count_once(book: Book) -> None:
-    book.rule(RuleOutcome.PREFER, GL, passage="Grid!B2")
-    book.rule(RuleOutcome.PREFER, EXCESS, passage="Grid!B2")
-    worked = book.score(book.submission([GL, EXCESS]))
-    assert value(worked, "appetite") == Decimal(60)
-    counted = [e["counted"] for x in worked.factors["lines"] for e in x["rules"]]
-    assert sorted(counted) == [False, True]
+def test_no_score_reads_the_profitability_table(book: Book) -> None:
+    """T19: the table stays loadable, and nothing of it reaches a score."""
+    book.rule(RuleOutcome.PREFER, GL)
+    book.table((GL, "TX", "hvac", "4"))
+    worked = book.score(book.submission([GL]))
+    assert worked.value == Decimal(50)
+    assert "profitability" not in worked.factors["lines"][0]
+    profitability_part = component(worked, "profitability")
+    assert (profitability_part["on"], profitability_part["available"]) == (False, False)
+    assert "profitab" not in str(worked.factors["reasons"]).lower()
 
 
-def test_appetite_fit_is_held_between_0_and_100(book: Book) -> None:
-    for line in (GL, AUTO, EXCESS):
-        book.rule(RuleOutcome.PREFER, line, points=40)
-    worked = book.score(book.submission([GL, AUTO, EXCESS]))
-    assert value(worked, "appetite") == Decimal(100)
+def test_a_missing_governing_state_leaves_the_lines_tier_as_its_rules_give_it(book: Book) -> None:
+    book.rule(RuleOutcome.PREFER, AUTO)
+    worked = book.score(book.submission([GL, AUTO], states={GL: "TX"}))
+    lines = {x["line"]: x for x in worked.factors["lines"]}
+    # The mailing address is never used in its place (P9).
+    assert lines["commercial_auto"]["governing_state"] is None
+    assert lines["commercial_auto"]["tier"] == "preferred"
+
+
+# -- the flag score (T12 to T14, T20) --------------------------------------------------------------
+
+
+def test_the_flag_score_starts_at_50_whatever_the_tier(book: Book) -> None:
+    book.rule(RuleOutcome.DECLINE, GL)
+    book.rule(RuleOutcome.PREFER, AUTO)
+    worked = book.score(book.submission([GL, AUTO]))
+    assert worked.factors["flags"]["start"] == "50.00"
+    assert flag_score(worked) == Decimal(50)
+    assert worked.factors["flags"]["words"].startswith("No playbook is approved")
+
+
+def test_red_and_green_flags_move_the_flag_score_once_per_passage(book: Book) -> None:
+    book.flag_rule(RuleOutcome.FLAG, GL, "Playbook!D5")
+    book.flag_rule(RuleOutcome.FLAG, EXCESS, "Playbook!D5")  # the same passage: once
+    book.flag_rule(RuleOutcome.PREFER, AUTO, "Playbook!E5")
+    submission = book.submission([GL, AUTO, EXCESS])
+    book.spotted(submission, "Playbook!F5", FlagColour.GREEN, status=SpottedFlagStatus.CONFIRMED)
+    book.spotted(submission, "Playbook!F5", FlagColour.GREEN)  # the same passage again
+    worked = book.score(submission, playbook=True)
+    # 50 - 15 (D5) + 10 (E5) + 10 (F5)
+    assert flag_score(worked) == Decimal(55)
+    counted = {f["passage"]["locator"]: f for f in worked.factors["playbook_flags"] if f["counted"]}
+    assert {k: (v["colour"], v["points"]) for k, v in counted.items()} == {
+        "Playbook!D5": ("red", "-15.00"),
+        "Playbook!E5": ("green", "10.00"),
+        "Playbook!F5": ("green", "10.00"),
+    }
+    assert counted["Playbook!F5"]["confirmation"].startswith("confirmed by")
+    assert counted["Playbook!D5"]["confirmation"] == "from a rule on the record"
+    assert worked.value == Decimal(55)
+    texts = [r["text"] for r in worked.factors["reasons"]]
+    assert any(t.startswith("Red flag: Flag of Playbook!D5") for t in texts)
+    assert any(t.startswith("Green flag: Flag of Playbook!E5") for t in texts)
+    assert worked.factors["flags"]["red"] == 1 and worked.factors["flags"]["green"] == 2
+
+
+def test_a_dismissed_flag_and_one_whose_source_was_not_found_move_nothing(book: Book) -> None:
+    submission = book.submission([GL])
+    book.spotted(submission, "Playbook!D6", FlagColour.RED, status=SpottedFlagStatus.DISMISSED)
+    book.spotted(submission, "Playbook!E6", FlagColour.GREEN, evidence=Evidence.NOT_FOUND)
+    worked = book.score(submission, playbook=True)
+    assert flag_score(worked) == Decimal(50)
+    assert {f["confirmation"] for f in worked.factors["playbook_flags"]} == {"moves nothing"}
+
+
+def test_the_flag_score_is_held_between_0_and_100(book: Book) -> None:
+    submission = book.submission([GL])
+    for n in range(6):
+        book.spotted(submission, f"Playbook!G{n}", FlagColour.GREEN)
+    assert flag_score(book.score(submission, playbook=True)) == Decimal(100)
+    other = book.submission([GL])
+    for n in range(5):
+        book.spotted(other, f"Playbook!G{n}", FlagColour.RED)
+    assert flag_score(book.score(other, playbook=True)) == Decimal(0)
+
+
+def test_a_file_not_read_for_the_playbook_says_so_beside_its_50(book: Book) -> None:
+    worked = book.score(book.submission([GL]), playbook=True)
+    flags = worked.factors["flags"]
+    assert flags["read"] is None
+    assert "its documents not read yet" in flags["words"]
+    assert flag_score(worked) == Decimal(50)
+
+
+# -- the components (T15 to T17) ---------------------------------------------------------------
+
+
+def test_with_the_flag_score_alone_the_score_is_the_flag_score(book: Book) -> None:
+    book.flag_rule(RuleOutcome.FLAG, GL, "Playbook!D7")
+    worked = book.score(book.submission([GL]), playbook=True)
+    assert worked.value == Decimal(35)
+    assert component(worked, "flags") == {
+        "key": "flags",
+        "label": "Flag score",
+        "on": True,
+        "available": True,
+        "always_on": True,
+        "weight": "100.00",
+        "value": "35.00",
+        "counts_as": "35.00",
+        "counts_as_50_because": None,
+        "why_not_worked_out": None,
+    }
+
+
+def test_a_ticked_component_that_cannot_be_worked_out_counts_as_50(book: Book) -> None:
+    book.flag_rule(RuleOutcome.FLAG, GL, "Playbook!D8")
+    worked = book.score(book.submission([GL]), settings(components=weighted(60, 40)), playbook=True)
+    hit = component(worked, "hit_ratio")
+    assert hit["value"] is None and hit["counts_as"] == "50.00"
+    assert hit["counts_as_50_because"].startswith("not enough history")
+    # Its weight is not shared among the rest: (35 x 60 + 50 x 40) / 100.
+    assert worked.value == Decimal(41)
+    texts = [r["text"] for r in worked.factors["reasons"]]
+    assert any(t.startswith("Hit ratio counts as 50: not enough history") for t in texts)
+
+
+@pytest.mark.parametrize("hit_ratio_weight", [None, 100])
+def test_the_score_is_the_weighted_average_of_the_ticked_components(
+    book: Book, hit_ratio_weight: int | None
+) -> None:
+    book.history(quotes=20, binds=10)
+    worked = book.score(book.submission([GL]), settings(components=weighted(100, hit_ratio_weight)))
+    hit = component(worked, "hit_ratio")
+    assert hit["value"] is not None and Decimal(hit["value"]) > 50
+    if hit_ratio_weight is None:
+        assert (hit["on"], hit["counts_as"]) == (False, None)
+        assert worked.value == Decimal(50)
+    else:
+        mean = (Decimal(50) + Decimal(hit["value"])) / 2
+        assert worked.value == mean.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def test_winnability_is_its_own_reading(book: Book) -> None:
+    book.history(quotes=20, binds=10)
+    worked = book.score(book.submission([GL]))
+    winnability = worked.factors["winnability"]
+    assert winnability["level"] in ("above_average", "high")
+    assert winnability["helps"] is True and winnability["in_score"] is False
+    assert worked.value == Decimal(50)  # not part of the score unless the hit ratio is ticked
+    reasons = worked.factors["reasons"]
+    assert any(r["factor"] == "winnability" for r in reasons)
 
 
 # -- the reasons --------------------------------------------------------------------------------
@@ -568,25 +870,25 @@ def test_appetite_fit_is_held_between_0_and_100(book: Book) -> None:
 def test_reasons_are_worded_by_code_and_each_leads_to_its_evidence(book: Book) -> None:
     book.rule(RuleOutcome.DECLINE, GL, passage="Grid!B2")
     book.rule(RuleOutcome.PREFER, AUTO, passage="Grid!C2")
-    book.table((GL, "TX", "hvac", "2"), (AUTO, "TX", "hvac", "3"))
-    worked = book.score(book.submission([GL, AUTO]))
+    book.flag_rule(RuleOutcome.FLAG, AUTO, "Playbook!D9")
+    worked = book.score(book.submission([GL, AUTO]), playbook=True)
     reasons = worked.factors["reasons"]
     rule_ids = {e["rule_id"] for x in worked.factors["lines"] for e in x["rules"]}
-    lines = {x["line"] for x in worked.factors["lines"]}
+    passages = {f["passage"]["id"] for f in worked.factors["playbook_flags"]}
     for reason in reasons:
         kind, _, target = reason["link"].partition(":")
-        assert kind in ("rule", "profitability", "broker", "missing"), reason
+        assert kind in ("rule", "playbook", "broker", "missing", "tier", "component"), reason
         if kind == "rule":
             assert target in rule_ids
-        if kind == "profitability":
-            assert target in lines
-    # The queue shows the first three: two of appetite and book fit, one likelihood to bind.
-    assert [r["factor"] for r in reasons[:3]][2] == "hit_ratio"
-    assert reasons[0]["helps"] is False and "Adverse" in reasons[0]["text"]
-    # A rule in plain words is the code's, with its passage and the facts it read.
+        if kind == "playbook":
+            assert target in passages
+    # Every suggested decline first, then the winnability.
+    assert reasons[0]["decline"] is True and "Undesirable" in reasons[0]["text"]
+    assert reasons[1]["factor"] == "winnability"
     gl = next(x for x in worked.factors["lines"] if x["line"] == "general_liability")
     rule = gl["rules"][0]
     assert rule["wording"].startswith("On general liability, when the industry type is HVAC")
+    assert rule["wording"].endswith("Undesirable (suggest declining this line).")
     assert rule["passage"]["locator"] == "Grid!B2"
     assert rule["facts"] == [] or {f["status"] for f in rule["facts"]} <= {"proposed", "confirmed"}
 
@@ -602,6 +904,22 @@ def test_a_decline_rule_that_cannot_be_evaluated_needs_information_first(book: B
     assert [m["field"] for m in worked.factors["missing"]] == ["annual_revenue"]
 
 
+def test_settings_of_the_earlier_structure_score_nothing(book: Book) -> None:
+    from app.triage.score import EarlierStructure
+
+    earlier = settings(
+        structure=1,
+        components=(),
+        tier_values={},
+        weight_appetite=Decimal(50),
+        weight_profitability=Decimal(30),
+        weight_hit_ratio=Decimal(20),
+        tier_points={"1": Decimal(90)},
+    )
+    with pytest.raises(EarlierStructure):
+        book.score(book.submission([GL]), earlier)
+
+
 def test_the_record_says_when_it_rests_on_the_synthetic_history(db: Session, book: Book) -> None:
     book.history(quotes=12, binds=4)
     record = hr.hit_ratio(
@@ -612,3 +930,160 @@ def test_the_record_says_when_it_rests_on_the_synthetic_history(db: Session, boo
     words = hr.record_words("Testbrook", record)
     assert record.book_synthetic < record.book_quotes
     assert f"{record.book_synthetic} of the book's quotes are from the synthetic" in words
+
+
+# -- what the first review of Part 2 found ----------------------------------------------------
+
+
+def test_a_dismissed_green_flag_gives_its_passage_no_colour(book: Book) -> None:
+    """A passage takes its colour only from what counts (T13): a dismissed green flag
+    beside a live red one leaves the passage red, taking the red flag's points."""
+    submission = book.submission([GL])
+    book.spotted(submission, "Playbook!K1", FlagColour.GREEN, status=SpottedFlagStatus.DISMISSED)
+    book.spotted(submission, "Playbook!K1", FlagColour.RED)
+    worked = book.score(submission, playbook=True)
+    (entry,) = worked.factors["playbook_flags"]
+    assert (entry["colour"], entry["points"]) == ("red", "-15.00")
+    assert flag_score(worked) == Decimal(35)
+
+
+def test_where_a_kept_version_holds_both_colours_on_a_passage_the_red_stands(book: Book) -> None:
+    book.flag_rule(RuleOutcome.PREFER, GL, "Playbook!K2")
+    submission = book.submission([GL])
+    book.spotted(submission, "Playbook!K2", FlagColour.RED)
+    worked = book.score(submission, playbook=True)
+    (entry,) = worked.factors["playbook_flags"]
+    assert (entry["colour"], entry["points"]) == ("red", "-15.00")
+
+
+def test_a_flag_with_no_evidence_moves_nothing(book: Book) -> None:
+    """One rule for what counts, `app.guide.flags.counts`: only a flag whose words were
+    found on its page."""
+    submission = book.submission([GL])
+    book.spotted(submission, "Playbook!K3", FlagColour.RED, evidence=Evidence.UNEVIDENCED)
+    worked = book.score(submission, playbook=True)
+    assert flag_score(worked) == Decimal(50)
+    (entry,) = worked.factors["playbook_flags"]
+    assert entry["colour"] is None and entry["confirmation"] == "moves nothing"
+
+
+def test_a_rule_that_fired_only_on_a_line_not_requested_gives_no_line_a_tier(book: Book) -> None:
+    from app.models import RuleResult
+    from app.triage.score import work_out_from
+
+    on_auto = book.rule(RuleOutcome.CONSIDER, AUTO)
+    on_auto.applies_to = RuleSubject.EXPOSURE
+    whole = book.rule(RuleOutcome.PREFER, None)
+    submission = book.submission([GL])
+    fired = [
+        RuleResult(
+            organisation_id=book.organisation_id,
+            rule_id=on_auto.id,
+            result="fired",
+            subjects=[{"line": "commercial_auto", "label": "An auto exposure"}],
+            missing_fields=[],
+            facts_read=[],
+        ),
+        RuleResult(
+            organisation_id=book.organisation_id,
+            rule_id=whole.id,
+            result="fired",
+            subjects=[],
+            missing_fields=[],
+            facts_read=[],
+        ),
+    ]
+    worked = work_out_from(book.db, submission, book.version, fired, settings(), as_of=AS_OF)
+    # The rule on the submission itself counts on every line; the one on auto gives no line
+    # a tier, and is listed with the submission's rules as the evaluator kept it.
+    assert line_tiers(worked) == {"general_liability": "preferred"}
+    listed = {e["name"]: e["on_submission"] for e in worked.factors["submission_rules"]}
+    assert listed == {on_auto.name: False, whole.name: True}
+
+
+def test_a_rule_on_a_record_with_no_line_is_kept_and_gives_no_tier(book: Book) -> None:
+    from app.models import RuleResult
+    from app.triage.score import work_out_from
+
+    insured = book.rule(RuleOutcome.DECLINE, None)
+    insured.applies_to = RuleSubject.NAMED_INSURED
+    note = book.rule(RuleOutcome.COMMENT, None)
+    note.applies_to = RuleSubject.NAMED_INSURED
+    book.rule(RuleOutcome.PREFER, GL)
+    submission = book.submission([GL])
+    evaluated = evaluate(book.db, submission, book.version, EvaluationTrigger.TRIAGE)
+    results = [r for r in results_of(book.db, evaluated) if r.rule_id not in (insured.id, note.id)]
+    for rule in (insured, note):
+        results.append(
+            RuleResult(
+                organisation_id=book.organisation_id,
+                rule_id=rule.id,
+                result="fired",
+                subjects=[{"label": "A named insured"}],
+                missing_fields=[],
+                facts_read=[],
+            )
+        )
+    worked = work_out_from(book.db, submission, book.version, results, settings(), as_of=AS_OF)
+    assert line_tiers(worked) == {"general_liability": "preferred"}
+    listed = {e["name"]: e["on_submission"] for e in worked.factors["submission_rules"]}
+    assert listed == {insured.name: False, note.name: False}
+    # A decline on a named insured is not a decline of the submission.
+    assert worked.state == ScoreState.SCORED
+    assert not [r for r in worked.factors["reasons"] if r.get("decline")]
+
+
+def test_an_unreadable_premium_is_missing_and_stops_nothing(book: Book) -> None:
+    book.rule(RuleOutcome.PREFER, GL)
+    book.rule(RuleOutcome.CONSIDER, AUTO)
+    broken = book.submission([GL, AUTO])
+    broken.requested_coverage = {
+        "general_liability": {"governing_state": "TX", "expiring_premium": "NaN"},
+        "commercial_auto": {"governing_state": "TX", "expiring_premium": "12000"},
+    }
+    after = book.submission([GL, AUTO])
+    worked = book.score(broken)
+    tier = worked.factors["tier"]
+    assert tier["weighted"] is False
+    assert (
+        tier["why_not_weighted"]
+        == "the expiring premium of general liability cannot be read as an amount"
+    )
+    # The next file is worked out as ever.
+    assert book.score(after).state == ScoreState.SCORED
+
+
+def test_a_premium_a_person_typed_over_is_worded_as_theirs(db: Session, book: Book) -> None:
+    from app.enums import FactSource, FactStatus
+    from app.models import Fact
+
+    book.rule(RuleOutcome.PREFER, GL)
+    submission = book.submission([GL])
+    submission.requested_coverage = {
+        "general_liability": {"governing_state": "TX", "expiring_premium": "9000"}
+    }
+    db.add(
+        Fact(
+            organisation_id=book.organisation_id,
+            submission_id=submission.id,
+            subject_type="submission",
+            subject_id=submission.id,
+            field="requested_coverage.general_liability.expiring_premium",
+            value="9000",
+            original_value="8000",
+            override_reason="The broker said otherwise",
+            source_type=FactSource.PROVIDER,
+            provider="builtin",
+            confidence=Decimal("0.9"),
+            status=FactStatus.OVERRIDDEN,
+            reviewed_by_user_id=book.user.id,
+            reviewed_at=datetime.now(UTC),
+        )
+    )
+    db.flush()
+    premium = book.score(submission).factors["lines"][0]["premium"]
+    assert (premium["amount"], premium["source"], premium["confirmed"]) == (
+        "9000.00",
+        "given by a person",
+        True,
+    )

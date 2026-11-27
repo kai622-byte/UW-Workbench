@@ -8,7 +8,8 @@ from typing import Any
 from app.enums import SuggestionSubject
 
 TASK = "suggestion.restate"
-PROMPT_VERSION = "suggestion-restate-1"
+# 2: the three readings of triage in their own words (depth contract section 20).
+PROMPT_VERSION = "suggestion-restate-2"
 
 SYSTEM = """\
 You restate a suggestion a person wrote about the underwriting workbench, the software \
@@ -18,9 +19,11 @@ point they are ready for rating.
 Restate what the person asked for, in one to three plain sentences, using the \
 workbench's own names for things:
 - a submission's subject pages are "topics" in the "submission file";
-- a rule's tiers are "Attractive", "Caution", "Adverse" and "Note";
+- an appetite rule's tiers are "Preferred", "Considered", "Undesirable" and "N/A", and a \
+playbook rule raises a "red flag" or a "green flag"; a rule that only informs is a "Note";
+- triage gives three readings: the "appetite tier", the "score" and the "winnability" \
+(the broker's record against the book);
 - "Decline suggested" and "Needs information" are shown in place of a score;
-- "likelihood to bind" is the broker's record against the book;
 - "reasons" are what is behind a score; "conflicts" are values that disagree across documents;
 - "Waiting on broker" means a person has asked the broker for something;
 - the stages are received, extracted, cleared, triaged, in review, ready for rating.
@@ -33,7 +36,7 @@ Then choose the one subject that fits best:
 - wording: words on a screen
 - layout: where things are on a screen, or how they look
 - data: a value, a record or a field that is missing or wrong
-- rules_and_scores: appetite rules, tiers, points, scores, likelihood to bind
+- rules_and_scores: appetite rules, tiers, flags, scores, winnability
 - new_feature: something the workbench does not do yet
 - fault: something that does not work as it should
 - other: none of these

@@ -63,7 +63,7 @@ test("upload a guide and walk through its passages without a model", async ({ pa
   await form.getByLabel("Message").fill("Undesirable");
   await form.getByRole("button", { name: "Add the rule" }).click();
   await expect(item.getByRole("listitem", { name: "Rule: Alarm contractors: commercial auto" })).toContainText(
-    "On commercial auto, when the governing state is NY: Adverse (suggest declining this line).",
+    "On commercial auto, when the governing state is NY: Undesirable (suggest declining this line).",
   );
 
   // Coverage: every passage, covered by a rule, by a note, or not.

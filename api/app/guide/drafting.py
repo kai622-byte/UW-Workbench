@@ -370,7 +370,7 @@ def store(
                 checked.line,
                 checked.conditions,
                 checked.outcome,
-                checked.points,
+                None,
                 checked.message,
             )
         )
@@ -387,7 +387,6 @@ def store(
             conditions=checked.conditions,
             outcome=checked.outcome,
             message=checked.message,
-            points=checked.points,
             origin=RuleOrigin.DRAFTED,
             decision=Decision.UNDECIDED,
             drafting={**drafting, "change": "new"},
@@ -433,6 +432,9 @@ def store(
                 passage_id=passage_ids.get(note.ref) if note.ref else None,
                 text=note.text,
                 kind=note_kind,
+                # A carried "look for" keeps the colour the configuration owner gave it:
+                # empty reads as red, so dropping it would turn a green one red unasked.
+                colour=same_note.colour if same_note else None,
                 origin=RuleOrigin.CARRIED if same_note else RuleOrigin.DRAFTED,
                 decision=Decision.CONFIRMED if same_note else Decision.UNDECIDED,
                 decided_by_user_id=same_note.decided_by_user_id if same_note else None,

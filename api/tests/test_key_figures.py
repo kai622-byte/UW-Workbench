@@ -15,6 +15,7 @@ import pytest
 from app import clock
 from app.config import get_settings
 from app.enums import (
+    ConfigKind,
     EvaluationKind,
     EvaluationTrigger,
     FactStatus,
@@ -405,23 +406,29 @@ def test_a_removed_row_counts_for_nothing(db: Session) -> None:
 
 
 def _install(
-    db: Session, submission: Submission, entries: list[tuple[Rule, RuleResultKind, list[Any]]]
+    db: Session,
+    submission: Submission,
+    entries: list[tuple[Rule, RuleResultKind, list[Any]]],
+    kind: EvaluationKind = EvaluationKind.APPETITE_RULES,
 ) -> None:
-    """A current appetite evaluation with the given results, as the rules' own run keeps
+    """A current evaluation of `kind` with the given results, as the rules' own run keeps
     them; only the results are made here, nothing is evaluated."""
-    earlier = current_evaluation(db, submission, EvaluationKind.APPETITE_RULES)
-    assert earlier is not None
+    version_id = entries[0][0].version_id
     db.execute(
         update(RuleEvaluation)
-        .where(RuleEvaluation.submission_id == submission.id, RuleEvaluation.is_current.is_(True))
+        .where(
+            RuleEvaluation.submission_id == submission.id,
+            RuleEvaluation.kind == kind,
+            RuleEvaluation.is_current.is_(True),
+        )
         .values(is_current=False)
     )
     evaluation = RuleEvaluation(
         id=uuid.uuid4(),
         organisation_id=submission.organisation_id,
         submission_id=submission.id,
-        version_id=earlier.version_id,
-        kind=EvaluationKind.APPETITE_RULES,
+        version_id=version_id,
+        kind=kind,
         trigger=EvaluationTrigger.TRIAGE,
         is_current=True,
     )
@@ -457,7 +464,7 @@ def _rules(db: Session, submission: Submission, outcome: RuleOutcome, count: int
     return found
 
 
-def test_a_figure_a_fired_caution_rule_read_is_out_of_line_and_others_are_not(
+def test_a_figure_a_fired_undesirable_rule_read_is_out_of_line_and_others_are_not(
     db: Session,
 ) -> None:
     submission = _with_facts(db)
@@ -479,7 +486,7 @@ def test_a_figure_a_fired_caution_rule_read_is_out_of_line_and_others_are_not(
     assert revenue and aggregate and effective and asked and gl_rows
     caution, unevaluated, receipt = _rules(db, submission, RuleOutcome.COMMENT, 3)
     for rule in (caution, unevaluated, receipt):
-        rule.outcome = RuleOutcome.FLAG
+        rule.outcome = RuleOutcome.DECLINE
     receipt.conditions = [{"field": "days_to_effective_date", "is": "less_than", "value": 30}]
     (attractive,) = _rules(db, submission, RuleOutcome.PREFER, 1)
     note = next(r for r in _rules(db, submission, RuleOutcome.COMMENT, 6) if r.outcome == "comment")
@@ -498,9 +505,10 @@ def test_a_figure_a_fired_caution_rule_read_is_out_of_line_and_others_are_not(
     found = _figures(key_figures(db, submission))
     marked = found["annual_revenue"].out_of_line
     assert marked is not None
-    assert (marked.word, marked.rule_id, marked.rule_name) == ("Caution", caution.id, caution.name)
+    word = "Decline suggested" if caution.applies_to == "submission" else "Undesirable"
+    assert (marked.word, marked.rule_id, marked.rule_name) == (word, caution.id, caution.name)
     assert marked.words  # the rule in plain words, worded by code
-    # An Attractive rule and a Note marks nothing (they read the asked-for limits).
+    # A Preferred rule and a Note mark nothing (they read the asked-for limits).
     assert found["general_liability.asked_for"].out_of_line is None
     assert all(
         f.out_of_line is None for k, f in found.items() if k.startswith("general_liability.")
@@ -510,17 +518,37 @@ def test_a_figure_a_fired_caution_rule_read_is_out_of_line_and_others_are_not(
     assert found["years_in_business"].out_of_line is None
 
 
-def test_an_adverse_rule_outranks_a_caution_rule_on_the_same_figure(db: Session) -> None:
+def _playbook_rule(db: Session, submission: Submission) -> Rule:
+    from app.rules.loader import current_version
+
+    playbook = current_version(db, submission.organisation_id, ConfigKind.PLAYBOOK)
+    assert playbook is not None, "the seed approves the playbook"
+    found = db.scalars(
+        select(Rule)
+        .where(Rule.version_id == playbook.id, Rule.outcome == RuleOutcome.FLAG)
+        .order_by(Rule.ordinal)
+        .limit(1)
+    ).one()
+    return found
+
+
+def test_a_red_flag_of_the_playbook_marks_a_figure_it_read(db: Session) -> None:
     submission = _with_facts(db)
     revenue = Reader(db, submission, None).fact("insured", submission.insured.id, "annual_revenue")
-    (caution,) = _rules(db, submission, RuleOutcome.COMMENT, 1)
-    caution.outcome = RuleOutcome.FLAG
+    red = _playbook_rule(db, submission)
+    _install(db, submission, [(red, RuleResultKind.FIRED, revenue)], EvaluationKind.PLAYBOOK_RULES)
+    marked = _figures(key_figures(db, submission))["annual_revenue"].out_of_line
+    assert marked is not None
+    assert (marked.word, marked.tier, marked.rule_id) == ("Red flag", "flag", red.id)
+
+
+def test_an_undesirable_rule_outranks_a_red_flag_on_the_same_figure(db: Session) -> None:
+    submission = _with_facts(db)
+    revenue = Reader(db, submission, None).fact("insured", submission.insured.id, "annual_revenue")
+    red = _playbook_rule(db, submission)
+    _install(db, submission, [(red, RuleResultKind.FIRED, revenue)], EvaluationKind.PLAYBOOK_RULES)
     (adverse,) = _rules(db, submission, RuleOutcome.DECLINE, 1)
-    _install(
-        db,
-        submission,
-        [(caution, RuleResultKind.FIRED, revenue), (adverse, RuleResultKind.FIRED, revenue)],
-    )
+    _install(db, submission, [(adverse, RuleResultKind.FIRED, revenue)])
     marked = _figures(key_figures(db, submission))["annual_revenue"].out_of_line
     assert marked is not None and marked.rule_id == adverse.id and marked.tier == "decline"
 
@@ -619,7 +647,7 @@ def test_a_rule_that_read_the_class_of_an_each_row_marks_that_class_total(db: Se
     db.refresh(submission)
     reader = Reader(db, submission, None)
     (caution,) = _rules(db, submission, RuleOutcome.COMMENT, 1)
-    caution.outcome = RuleOutcome.FLAG
+    caution.outcome = RuleOutcome.DECLINE
     _install(
         db,
         submission,

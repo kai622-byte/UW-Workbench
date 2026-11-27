@@ -1,18 +1,23 @@
-"""The priority score (contract section 6, plan section 9b), worked out from one run of
-the appetite rules, the profitability table and the broker's record.
+"""The three readings of triage (depth contract section 20), worked out from one run of
+the appetite rules, the playbook and the broker's record, each by itself.
 
-Three states. **Decline suggested** when every requested line is Adverse, or a rule
-suggests declining the submission itself. **Needs information** when a rule that could
-suggest a decline could not be evaluated. Otherwise **scored**: 0 to 100, the weighted
-average of the factors that could be worked out (appetite fit, profitability, hit
-ratio), the weights of those left out shared among the rest. The tier comes from the
-rules that applied, never from the number (P22). Nothing here declines anything.
+- **The appetite tier** (`app.triage.tiers`): each line's tier from the appetite rules
+  that fired on it, and the submission's tier as their average.
+- **The score**: the weighted average of the components the score settings tick. The
+  flag score starts at 50 for every submission and moves only by the playbook's red and
+  green flags, once per passage, held between 0 and 100. A ticked component that cannot
+  be worked out counts as 50 and says why (T16).
+- **The winnability**: the broker's record (and the likelihood model, when one is
+  approved), shown beside the score and part of it only when the hit ratio is ticked.
 
-Everything a person needs to see why is kept with the score (`score.factors`): each
-factor with its value, weight, the weight used and, when left out, why; each requested
-line with its tier, the rules that applied, their passages and the facts they read; the
-broker's record; the reasons, worded by code. A score is a snapshot: a later change of
-the table or the settings does not rewrite it.
+Three states. **Decline suggested** when every requested line is Undesirable, or a rule
+suggests declining the submission itself; **needs information** when a rule that could
+suggest a decline could not be evaluated; otherwise **scored**. Nothing here declines
+anything, and no score reads the profitability table (T19).
+
+Everything a person needs to see why is kept with the score (`score.factors`, 20.3). A
+score is a snapshot: a later change of the settings does not rewrite it. A score kept from
+the earlier structure (whole-path section 6) is never worked out again (20.2).
 """
 
 from __future__ import annotations
@@ -24,7 +29,6 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal
-from functools import partial
 from typing import Any
 
 from sqlalchemy import select, update
@@ -33,11 +37,14 @@ from sqlalchemy.orm import Session
 from app import clock
 from app.enums import (
     Decision,
-    Evidence,
+    FactSource,
+    FactStatus,
+    FlagColour,
     Line,
     RuleOutcome,
     RuleResultKind,
     RuleSubject,
+    ScoreComponent,
     ScoreState,
     SpottedFlagStatus,
     Tier,
@@ -57,13 +64,15 @@ from app.people import names as people_names
 from app.rules.industry import MISSING_WORDS, Industry, Missing, industry_of
 from app.rules.values import LINE_LABELS, Reader, Subject
 from app.rules.vocabulary import Vocabulary, vocabulary
-from app.rules.wording import OUTCOME_WORDS, outcome_label, word_rule
+from app.rules.wording import outcome_label, word_rule
 from app.triage import hit_ratio as hr
-from app.triage import profitability
+from app.triage import tiers
 from app.triage.settings import Settings
 
+STRUCTURE = 2
+
 # What a version holds, read once while many submissions are scored at once (a replay):
-# its rules, passages, notes and vocabulary, and the profitability table.
+# its rules, passages, notes and vocabulary.
 _CACHE: ContextVar[dict[Any, Any] | None] = ContextVar("triage_cache", default=None)
 
 
@@ -86,13 +95,19 @@ def _cached(key: Any, make: Callable[[], Any]) -> Any:
     return found[key]
 
 
-APPETITE_START = Decimal(50)
-SCORED_RULES = (RuleOutcome.PREFER, RuleOutcome.FLAG, RuleOutcome.DECLINE)
-FACTOR_LABELS = {
-    "appetite": "Appetite fit",
-    "profitability": "Profitability",
-    "hit_ratio": "Hit ratio",
-}
+FLAG_START = Decimal(50)
+COUNTS_AS = Decimal(50)
+# The appetite rules that set a tier: one that could not be evaluated leaves a line's tier
+# in doubt, so it is listed with what it missed.
+TIER_RULES = (RuleOutcome.PREFER, RuleOutcome.CONSIDER, RuleOutcome.NA, RuleOutcome.DECLINE)
+# A playbook rule's outcome as its flag's colour (T13).
+FLAG_COLOURS = {RuleOutcome.FLAG: FlagColour.RED, RuleOutcome.PREFER: FlagColour.GREEN}
+COLOUR_WORDS = {FlagColour.RED: "Red flag", FlagColour.GREEN: "Green flag"}
+EARLIER_STRUCTURE = (
+    "Worked out under the earlier structure, where the worst line set the tier and the "
+    "appetite guide, the profitability table and the hit ratio made the score. Kept as it "
+    "was; it is not worked out again."
+)
 # What a missing record is called when a rule needs it (`RECORDS_MISSING`).
 _RECORD_WORDS = {
     "vehicles": "Vehicles",
@@ -103,16 +118,6 @@ _RECORD_WORDS = {
     "locations": "Premises",
     "buildings": "Buildings",
     "loss_runs": "Loss runs",
-}
-_TIER_RANK = {"adverse": 4, "caution": 3, "attractive": 2, "note": 1, "none": 0}
-_OUTCOME_TIER = {
-    RuleOutcome.DECLINE: "adverse",
-    RuleOutcome.FLAG: "caution",
-    RuleOutcome.PREFER: "attractive",
-    # Structure 1 reads the guide's Considered and N/A as the notes they were before.
-    RuleOutcome.CONSIDER: "note",
-    RuleOutcome.NA: "note",
-    RuleOutcome.COMMENT: "note",
 }
 
 
@@ -125,7 +130,7 @@ def _s(value: Decimal | None) -> str | None:
 
 
 def whole(value: Decimal | None) -> str:
-    """A score or factor as people read it: a whole number."""
+    """A score or component as people read it: a whole number."""
     if value is None:
         return "unknown"
     return str(value.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
@@ -185,6 +190,10 @@ def results_of(db: Session, evaluation: RuleEvaluation) -> list[RuleResult]:
     )
 
 
+class EarlierStructure(ValueError):
+    """Score settings of the earlier structure: no submission is scored under them."""
+
+
 def work_out(
     db: Session,
     submission: Submission,
@@ -195,8 +204,8 @@ def work_out(
     playbook: Playbook | None = None,
     bind_model: tuple[ConfigVersion, BindModel] | None = None,
 ) -> Worked:
-    """The score of `submission` from `evaluation` (a run of appetite rules) and
-    `settings`, with everything behind it. Writes nothing."""
+    """The readings of `submission` from `evaluation` (a run of appetite rules) and
+    `settings`, with everything behind them. Writes nothing."""
     org = submission.organisation_id
     if evaluation.organisation_id != org:
         raise ValueError("The evaluation belongs to another organisation")
@@ -217,6 +226,67 @@ def work_out(
     )
 
 
+def _amount(held: Any) -> Decimal | None:
+    """An amount as held, or None when it cannot be read as a finite amount."""
+    try:
+        read = Decimal(str(held))
+        return read.quantize(Decimal("0.01")) if read.is_finite() else None
+    except ArithmeticError:
+        return None
+
+
+def premiums_of(db: Session, submission: Submission) -> dict[str, tiers.Premium]:
+    """Each requested line's expiring premium as held (depth contract T7), with where it
+    came from, whether a person gave it as their estimate and whether a person has
+    confirmed it; a line with none is left out. The facts are read once. Used as a weight
+    for the line's tier and for nothing else. A value that cannot be read as an amount is
+    missing, with its reason: never zero."""
+    from app.facts import provider_words
+    from app.models import Fact
+
+    facts: dict[str, Fact] = {}
+    for fact in db.scalars(
+        select(Fact).where(
+            Fact.organisation_id == submission.organisation_id,
+            Fact.submission_id == submission.id,
+            Fact.subject_type == "submission",
+            Fact.subject_id == submission.id,
+            Fact.field.like("requested_coverage.%.expiring_premium"),
+        )
+    ):
+        held = facts.get(fact.field)
+        # A person's word over a proposal, then the latest.
+        key = (fact.status != FactStatus.PROPOSED, fact.updated_at or fact.created_at)
+        if held is None or key > (
+            held.status != FactStatus.PROPOSED,
+            held.updated_at or held.created_at,
+        ):
+            facts[fact.field] = fact
+    found: dict[str, tiers.Premium] = {}
+    for line, block in (submission.requested_coverage or {}).items():
+        held = (block or {}).get("expiring_premium")
+        if held is None or held == "":
+            continue
+        given = facts.get(f"requested_coverage.{line}.expiring_premium")
+        if given is None:
+            source = None
+        elif given.source_type == FactSource.USER or given.status == FactStatus.OVERRIDDEN:
+            source = "given by a person"
+        else:
+            source = provider_words(given.provider)
+        confirmed = given is None or given.status != FactStatus.PROPOSED
+        amount = _amount(held)
+        found[line] = tiers.Premium(
+            amount,
+            source,
+            bool(given and given.estimated),
+            str(given.id) if given else None,
+            confirmed=confirmed,
+            unreadable=amount is None,
+        )
+    return found
+
+
 def work_out_from(
     db: Session,
     submission: Submission,
@@ -228,8 +298,13 @@ def work_out_from(
     playbook: Playbook | None = None,
     bind_model: tuple[ConfigVersion, BindModel] | None = None,
 ) -> Worked:
-    """The score from the results of `version`'s appetite rules, kept or worked out in
-    memory (a replay). Writes nothing."""
+    """The readings from the results of `version`'s appetite rules, kept or worked out in
+    memory (a replay). Writes nothing. Refused under settings of the earlier structure."""
+    if not settings.scorable:
+        raise EarlierStructure(
+            f"score settings version {settings.number} is of the earlier structure, which no "
+            "submission is scored under"
+        )
     as_of = as_of or clock.today(db, submission.organisation_id)
     org = submission.organisation_id
     vocab = _cached(("vocab", version.id), lambda: vocabulary(db, org, version))
@@ -240,7 +315,7 @@ def work_out_from(
         lambda: industry_of(db, submission, version),
     )
     # A line a person dropped (DP10) stays on the file but leaves the tier, the score and
-    # the missing list: its rule results, profitability and governing state are not read.
+    # the missing list: its rule results and governing state are not read.
     dropped = submission.dropped
     lines = [Line(x) for x in submission.lines if x not in dropped]
     rules = _rules_of(db, org, version.id)
@@ -254,15 +329,13 @@ def work_out_from(
             return None
         return {"id": str(p.id), "locator": p.locator, "text": p.text, "context": p.context}
 
-    # -- each rule that applied, by line --------------------------------------------
+    # -- each appetite rule that fired, by line ---------------------------------------
     by_line: dict[str, list[dict[str, Any]]] = {x.value: [] for x in lines}
     on_submission: list[dict[str, Any]] = []
     unevaluated: list[dict[str, Any]] = []
     declined_lines: set[str] = set()
     whole_decline = False
     decline_unknown = False
-    evaluable = False
-    counted: dict[str, Decimal] = {}  # passage (or rule) -> signed points
     appetite_rules: list[dict[str, Any]] = []
     for result in results:
         rule = rules[result.rule_id]
@@ -276,14 +349,10 @@ def work_out_from(
             rule, result, dropped, lines, reader
         ):
             continue
-        # Any appetite rule with a known result, a Note included: the guide was read for
-        # this submission, and appetite fit starts from 50 (contract section 6).
-        if kind in (RuleResultKind.FIRED, RuleResultKind.DID_NOT_FIRE):
-            evaluable = True
         if kind == RuleResultKind.COULD_NOT_EVALUATE:
             if outcome == RuleOutcome.DECLINE:
                 decline_unknown = True
-            if outcome in SCORED_RULES:
+            if outcome in TIER_RULES:
                 unevaluated.append(
                     {
                         "rule_id": str(rule.id),
@@ -300,27 +369,13 @@ def work_out_from(
         subjects = list(result.subjects or [])
         subject_lines = sorted(
             {s["line"] for s in subjects if s.get("line") in by_line},
-            key=lambda x: [y.value for y in Line].index(x),
+            key=tiers.line_order,
         )
-        on_whole = not subject_lines
-        entry_points: Decimal | None = None
-        is_counted = False
-        if outcome in SCORED_RULES and not (outcome == RuleOutcome.DECLINE and on_whole):
-            magnitude = (
-                Decimal(rule.points)
-                if rule.points is not None
-                else (
-                    settings.points_prefer
-                    if outcome == RuleOutcome.PREFER
-                    else settings.points_flag
-                )
-            )
-            signed = magnitude if outcome == RuleOutcome.PREFER else -magnitude
-            key = f"passage:{rule.passage_id}" if rule.passage_id else f"rule:{rule.id}"
-            if key not in counted:
-                counted[key] = signed
-                is_counted = True
-            entry_points = signed
+        # Only a rule on the submission itself counts on every requested line (T4). One
+        # that fired on records with no line (a named insured), or only on records of a
+        # line not requested, is listed with the submission's rules, as the evaluator kept
+        # it, and gives no line a tier.
+        on_whole = RuleSubject(rule.applies_to) == RuleSubject.SUBMISSION
         if outcome == RuleOutcome.DECLINE:
             if on_whole:
                 whole_decline = True
@@ -330,61 +385,31 @@ def work_out_from(
             "name": rule.name,
             "rule_set": rule.rule_set,
             "outcome": outcome.value,
-            "tier": _OUTCOME_TIER.get(outcome, "none"),
+            "tier": tiers.of_outcome(outcome).value,
             "word": outcome_label(outcome, rule.applies_to),
             "message": rule.message,
             "wording": word_rule(vocab, rule),
             "passage": passage_of(rule),
+            "on_submission": on_whole,
             "subjects": [s.get("label") for s in subjects],
             "facts": [
                 {"field": f["field"], "status": f.get("status"), "fact_id": f.get("fact_id")}
                 for f in (result.facts_read or [])
             ],
-            "points": _s(entry_points),
-            "counted": is_counted,
         }
         appetite_rules.append(entry)
-        if on_whole:
+        if on_whole or not subject_lines:
             on_submission.append(entry)
         for line in subject_lines:
             by_line[line].append(entry)
+    if whole_decline:
+        declined_lines.update(x.value for x in lines)
 
-    # -- the playbook's flags, once per passage (D4, contract section 6) ------------------
-    playbook_flags = _playbook_flags(db, submission, playbook, settings, dropped)
-    for flag in playbook_flags:
-        if flag["counted"]:
-            counted[flag["key"]] = Decimal(flag["points"])
-
-    # -- the tier, from the rules that applied (P22) ------------------------------------
-    def tier_of(entries: list[dict[str, Any]]) -> str:
-        return max((e["tier"] for e in entries), key=lambda t: _TIER_RANK[t], default="none")
-
-    fired_outcomes = {e["outcome"] for e in appetite_rules}
-    tier = (
-        Tier.ADVERSE
-        if RuleOutcome.DECLINE.value in fired_outcomes
-        else Tier.CAUTION
-        if RuleOutcome.FLAG.value in fired_outcomes
-        else Tier.ATTRACTIVE
-        if RuleOutcome.PREFER.value in fired_outcomes
-        else Tier.NONE
-    )
-
-    # -- appetite fit -------------------------------------------------------------------
-    appetite_value: Decimal | None = None
-    appetite_why: str | None = None
-    if evaluable:
-        appetite_value = _q(
-            min(max(APPETITE_START + sum(counted.values(), Decimal(0)), Decimal(0)), Decimal(100))
-        )
-    else:
-        appetite_why = "no appetite rule could be evaluated"
-
-    # -- profitability, per line ----------------------------------------------------------
-    load = _cached(("load", org), lambda: profitability.current_load(db, org))
-    line_rows: list[dict[str, Any]] = []
-    profitable: list[tuple[Decimal, str]] = []
+    # -- each line's tier, and the submission's average (T4 to T6) ------------------------
     reads: list[tuple[str, uuid.UUID, str]] = []
+    line_rows: list[dict[str, Any]] = []
+    averaged: list[tiers.LineIn] = []
+    premiums = premiums_of(db, submission)
     for line in lines:
         subject = Subject(RuleSubject.LINE, line.value, line, LINE_LABELS[line.value])
         state_read = reader.read(subject, "governing_state")
@@ -392,74 +417,64 @@ def work_out_from(
             ("submission", submission.id, f"requested_coverage.{line.value}.governing_state")
         )
         state = None if state_read.missing else str(state_read.value).strip().upper()
-        row = None
-        why: str | None = None
-        points: Decimal | None = None
-        if isinstance(industry, str):
-            why = "industry type missing"
-        elif state is None:
-            why = "governing state missing"
-        elif load is None:
-            why = "no profitability table loaded"
-        else:
-            row = _cached(
-                ("profitability", load.id, line, state, industry.key),
-                partial(profitability.lookup, db, load, line, state, industry.key),
-            )
-            if row is None:
-                why = "no tier"
-            elif row.tier not in settings.tier_points:
-                why = f"tier {row.tier} has no points in the score settings"
-            else:
-                points = settings.tier_points[row.tier]
-                profitable.append((points, line.value))
+        line_tier = tiers.worst(
+            [
+                *(e["tier"] for e in by_line[line.value]),
+                *(e["tier"] for e in on_submission if e["on_submission"]),
+            ]
+        )
+        premium = premiums.get(line.value)
+        reads.append(
+            ("submission", submission.id, f"requested_coverage.{line.value}.expiring_premium")
+        )
+        averaged.append(tiers.LineIn(line.value, LINE_LABELS[line.value], line_tier, premium))
         line_rows.append(
             {
                 "line": line.value,
                 "label": LINE_LABELS[line.value],
-                "tier": tier_of(by_line[line.value]),
+                "tier": line_tier.value,
+                "word": tiers.word(line_tier),
                 "decline_suggested": line.value in declined_lines,
                 "rules": by_line[line.value],
                 "governing_state": state,
                 "governing_state_facts": [
                     {"field": f["field"], "status": f.get("status")} for f in state_read.facts
                 ],
-                "profitability": {
-                    "tier": row.tier if row else None,
-                    "points": _s(points),
-                    "note": row.note if row else None,
-                    "row": (
-                        {
-                            "line": row.line.value if hasattr(row.line, "value") else row.line,
-                            "state": row.state,
-                            "industry_type": row.industry_type_key,
-                            "tier": row.tier,
-                            "note": row.note,
-                        }
-                        if row
-                        else None
-                    ),
-                    "why_none": why,
-                    "lowest": False,
-                },
+                "premium": _premium_out(premium),
             }
         )
-    profitability_value: Decimal | None = None
-    profitability_why: str | None = None
-    if profitable:
-        lowest_points, lowest_line = min(profitable)
-        profitability_value = _q(lowest_points)
-        for row_out in line_rows:
-            if row_out["line"] == lowest_line:
-                row_out["profitability"]["lowest"] = True
-    else:
-        profitability_why = (
-            "no profitability table loaded"
-            if load is None
-            else "the industry type is missing"
-            if isinstance(industry, str)
-            else "no requested line has a tier"
+    for item in submission.dropped_lines or []:
+        line_value = item["line"]
+        averaged.append(
+            tiers.LineIn(line_value, LINE_LABELS.get(line_value, line_value), Tier.NONE)
         )
+    average = tiers.average(averaged, settings.tier_values, dropped)
+    for row in line_rows:
+        found = next((x for x in average.lines if x["line"] == row["line"]), None)
+        row["value"] = found["value"] if found else None
+        row["weight"] = found["weight"] if found else None
+        row["left_out"] = next(
+            (x["why"] for x in average.left_out if x["line"] == row["line"]), None
+        )
+
+    # -- the playbook's flags, once per passage (T12 to T14) -------------------------------
+    playbook_flags = _playbook_flags(db, submission, playbook, settings, dropped)
+    flag_points = sum((Decimal(f["points"]) for f in playbook_flags if f["counted"]), Decimal(0))
+    flag_value = _q(min(max(FLAG_START + flag_points, Decimal(0)), Decimal(100)))
+    flags = {
+        "start": _s(FLAG_START),
+        "value": _s(flag_value),
+        "playbook": (
+            {"id": str(playbook.version.id), "number": playbook.version.number}
+            if playbook
+            else None
+        ),
+        "passages_counted": sum(1 for f in playbook_flags if f["counted"]),
+        "red": sum(1 for f in playbook_flags if f["counted"] and f["colour"] == "red"),
+        "green": sum(1 for f in playbook_flags if f["counted"] and f["colour"] == "green"),
+        "read": _reading(db, submission, playbook),
+    }
+    flags["words"] = _flag_words(flags)
 
     # -- the broker's record ----------------------------------------------------------------
     record = hr.hit_ratio(
@@ -470,9 +485,8 @@ def work_out_from(
         k=settings.hit_ratio_k,
         min_quotes=settings.hit_ratio_min_quotes,
     )
-    hit_value = record.factor
     hit_why = None
-    if hit_value is None:
+    if record.factor is None:
         hit_why = (
             "no quotes in the book to compare with"
             if record.book_average is None
@@ -480,130 +494,90 @@ def work_out_from(
         )
     broker_name = submission.broker.name if submission.broker else "This broker"
 
-    # -- the likelihood model, when one is approved (D6) ---------------------------------
+    # -- the likelihood model, when one is approved (D6), for the winnability ---------------
     model_part: dict[str, Any] | None = None
+    model_factor: Decimal | None = None
     if bind_model is not None:
         model_part = _model_part(
             db, submission, bind_model, reader, industry, lines, as_of, record.book_average
         )
         if model_part["evaluated"]:
-            hit_value = Decimal(model_part["factor"])
-            hit_why = None
+            model_factor = Decimal(model_part["factor"])
 
-    # -- the weighted average ------------------------------------------------------------------
-    raw = [
-        ("appetite", appetite_value, settings.weight_appetite, appetite_why),
-        ("profitability", profitability_value, settings.weight_profitability, profitability_why),
-        ("hit_ratio", hit_value, settings.weight_hit_ratio, hit_why),
-    ]
-    all_weight = sum((w for _, _, w, _ in raw), Decimal(0))
-    present_weight = sum((w for _, v, w, _ in raw if v is not None), Decimal(0))
-    value: Decimal | None = None
-    if present_weight > 0:
-        value = _q(sum((w * v for _, v, w, _ in raw if v is not None), Decimal(0)) / present_weight)
-    factors: list[dict[str, Any]] = []
-    for key, v, w, why in raw:
-        used = (
-            _q(w * all_weight / present_weight)
-            if v is not None and present_weight > 0
-            else Decimal(0)
-        )
-        factors.append(
+    # -- the components and their weighted average (T15, T16) -----------------------------
+    components: list[dict[str, Any]] = []
+    for component in settings.components:
+        value: Decimal | None = None
+        why: str | None = None
+        if component.key == ScoreComponent.FLAGS:
+            value = flag_value
+        elif component.key == ScoreComponent.HIT_RATIO:
+            value, why = record.factor, hit_why
+        else:
+            why = "not available yet"
+        components.append(
             {
-                "key": key,
-                "label": FACTOR_LABELS[key],
-                "value": _s(v),
-                "weight": _s(w),
-                "weight_used": _s(used),
-                "left_out_because": why,
+                "key": component.key.value,
+                "label": component.label,
+                "on": component.on,
+                "available": component.available,
+                "always_on": component.always_on,
+                "weight": _s(component.weight),
+                "value": _s(value),
+                "counts_as": _s(value if value is not None else COUNTS_AS)
+                if component.on
+                else None,
+                "counts_as_50_because": why if component.on and value is None else None,
+                "why_not_worked_out": why if value is None else None,
             }
         )
-    factors[0]["evidence"] = {
-        "playbook_flags": [f["key"] for f in playbook_flags if f["counted"]],
-        "start": _s(APPETITE_START),
-        "passages_counted": len(counted),
-        "points": {k: _s(v) for k, v in counted.items()},
-        "rules": [e["rule_id"] for e in appetite_rules if e["counted"]],
-    }
-    factors[1]["evidence"] = {
-        "lines": [
-            {
-                "line": r["line"],
-                **{k: r["profitability"][k] for k in ("tier", "points", "why_none")},
-                "state": r["governing_state"],
-            }
-            for r in line_rows
-        ],
-        "table": (
-            {"id": str(load.id), "filename": load.filename, "synthetic": load.synthetic}
-            if load
-            else None
-        ),
-    }
-    if model_part is not None and model_part["evaluated"]:
-        factors[2]["label"] = "Likelihood model"
-    factors[2]["evidence"] = {
-        "model": model_part,
-        "broker_id": str(submission.broker_id),
-        "broker": broker_name,
-        "binds": record.binds,
-        "quotes": record.quotes,
-        "ratio": _s(record.ratio),
-        "adjusted_ratio": _s(record.adjusted_ratio),
-        "book_average": _s(record.book_average),
-        "level": record.level,
-        "enough_history": record.enough_history,
-        "synthetic_quotes": record.book_synthetic,
-    }
+    ticked = [(c, Decimal(c["counts_as"]), Decimal(c["weight"])) for c in components if c["on"]]
+    weight_sum = sum((w for _, _, w in ticked), Decimal(0))
+    score_value = (
+        _q(sum((v * w for _, v, w in ticked), Decimal(0)) / weight_sum) if weight_sum > 0 else None
+    )
 
     # -- the state -----------------------------------------------------------------------------
     every_line = bool(lines) and declined_lines >= {x.value for x in lines}
     missing: list[dict[str, Any]] = []
     for item in unevaluated:
         for key in item["missing_fields"]:
-            found = next((m for m in missing if m["field"] == key), None)
-            if found is None:
-                found = {
+            found_missing = next((m for m in missing if m["field"] == key), None)
+            if found_missing is None:
+                found_missing = {
                     "field": key,
                     "label": _missing_label(vocab, key, industry),
                     "rules": 0,
                     "blocks_decline": False,
                 }
-                missing.append(found)
-            found["rules"] += 1
+                missing.append(found_missing)
+            found_missing["rules"] += 1
             if item["outcome"] == RuleOutcome.DECLINE.value:
-                found["blocks_decline"] = True
+                found_missing["blocks_decline"] = True
     # Contract section 6: a decline rule that could not be evaluated means needs
     # information, whatever else applied; only then is a decline suggested.
     if decline_unknown:
         state = ScoreState.NEEDS_INFORMATION
     elif whole_decline or every_line:
         state = ScoreState.DECLINE_SUGGESTED
-    elif value is None:
+    elif score_value is None:
         state = ScoreState.NEEDS_INFORMATION
-        missing.append(
-            {
-                "field": "score",
-                "label": "No factor could be worked out",
-                "rules": 0,
-                "blocks_decline": False,
-            }
-        )
     else:
         state = ScoreState.SCORED
 
-    # -- the likelihood to bind and the days to the effective date (P23) ------------------------
+    # -- the winnability (T18) ------------------------------------------------------------------
     days = reader.read(
         Subject(RuleSubject.SUBMISSION, submission, None, "The submission", submission.id),
         "days_to_effective_date",
     )
-    level = hr.level(hit_value) if model_part and model_part["evaluated"] else record.level
-    likelihood = {
+    shown_factor = model_factor if model_factor is not None else record.factor
+    level = hr.level(model_factor) if model_factor is not None else record.level
+    winnability = {
         "level": level,
         "level_words": hr.LEVEL_WORDS[level] if level else "Not enough history",
         "words": _model_words(model_part) or _not_evaluated(model_part, broker_name, record),
         "model": model_part,
-        "helps": None if hit_value is None or hit_value == 50 else hit_value > 50,
+        "helps": None if shown_factor is None or shown_factor == 50 else shown_factor > 50,
         "since": record.since.isoformat(),
         "until": record.until.isoformat(),
         "book_binds": record.book_binds,
@@ -612,6 +586,20 @@ def work_out_from(
         "min_quotes": record.min_quotes,
         "days_to_effective_date": days.value,
         "records": _records(db, submission, industry, version, settings, as_of, record),
+        "hit_ratio": {
+            "broker_id": str(submission.broker_id),
+            "broker": broker_name,
+            "binds": record.binds,
+            "quotes": record.quotes,
+            "ratio": _s(record.ratio),
+            "adjusted_ratio": _s(record.adjusted_ratio),
+            "book_average": _s(record.book_average),
+            "level": record.level,
+            "enough_history": record.enough_history,
+            "synthetic_quotes": record.book_synthetic,
+            "factor": _s(record.factor),
+        },
+        "in_score": any(c["on"] for c in components if c["key"] == ScoreComponent.HIT_RATIO.value),
     }
 
     # -- the reasons, worded by code -------------------------------------------------------------
@@ -621,9 +609,9 @@ def work_out_from(
         on_submission,
         unevaluated,
         missing,
-        profitability_value,
-        likelihood,
-        hit_value,
+        average,
+        components,
+        winnability,
         submission.broker_id,
     )
 
@@ -658,23 +646,22 @@ def work_out_from(
 
     return Worked(
         state=state,
-        value=value if state == ScoreState.SCORED else None,
-        tier=tier,
+        value=score_value if state == ScoreState.SCORED else None,
+        tier=average.tier,
         factors={
-            "factors": factors,
+            "structure": STRUCTURE,
+            "tier": average.as_dict(),
+            "components": components,
+            "flags": flags,
+            "winnability": winnability,
             "reasons": reasons,
             "lines": line_rows,
             "submission_rules": on_submission,
             "unevaluated": unevaluated,
             "missing": missing,
             "notes": notes,
-            "likelihood": likelihood,
             "facts_read": status_counts,
-            "playbook": (
-                {"id": str(playbook.version.id), "number": playbook.version.number}
-                if playbook
-                else None
-            ),
+            "playbook": flags["playbook"],
             "playbook_flags": playbook_flags,
             "dropped": [
                 {**item, "label": LINE_LABELS.get(item["line"], item["line"])}
@@ -687,7 +674,7 @@ def work_out_from(
             ),
             "appetite_version": {"id": str(version.id), "number": version.number},
             "settings_version": {"id": str(settings.version_id), "number": settings.number},
-            "worked_value": _s(value),
+            "worked_value": _s(score_value),
             "as_of": as_of.isoformat(),
         },
         reads=sorted(set(reads), key=lambda r: (r[0], str(r[1]), r[2])),
@@ -698,6 +685,90 @@ def work_out_from(
             else None
         ),
     )
+
+
+def _premium_out(premium: tiers.Premium | None) -> dict[str, Any] | None:
+    if premium is None or premium.amount is None:
+        return None
+    return {
+        "amount": str(premium.amount),
+        "source": premium.source,
+        "estimated": premium.estimated,
+        "confirmed": premium.confirmed,
+        "fact_id": premium.fact_id,
+    }
+
+
+def _reading(
+    db: Session, submission: Submission, playbook: Playbook | None
+) -> dict[str, Any] | None:
+    """When the file was last read for the playbook in force, if it was (T20)."""
+    if playbook is None:
+        return None
+    from app.guide import spotting
+
+    version_id = playbook.version.id
+    if _CACHE.get() is None:
+        found = spotting.last_reading(db, submission, version_id)
+        at = found.occurred_at if found else None
+    else:
+        # A replay reads every submission's last reading once.
+        at = _cached(
+            ("readings", submission.organisation_id),
+            lambda: _last_readings(db, submission.organisation_id),
+        ).get((submission.id, str(version_id)))
+    if at is None:
+        return None
+    return {"at": at.isoformat(), "version": playbook.version.number}
+
+
+def _last_readings(db: Session, organisation_id: uuid.UUID) -> dict[tuple[uuid.UUID, str], Any]:
+    """When each submission was last read under each playbook version."""
+    from app.guide import spotting
+    from app.models import ActivityEvent
+
+    found: dict[tuple[uuid.UUID, str], Any] = {}
+    for event in db.scalars(
+        select(ActivityEvent)
+        .where(
+            ActivityEvent.organisation_id == organisation_id,
+            ActivityEvent.action == spotting.READ,
+            ActivityEvent.submission_id.is_not(None),
+        )
+        .order_by(ActivityEvent.occurred_at)
+    ):
+        version = (event.details or {}).get("version_id")
+        if event.submission_id is not None and version:
+            found[(event.submission_id, version)] = event.occurred_at
+    return found
+
+
+def _flag_words(flags: dict[str, Any]) -> str:
+    """What the flag score rests on, in words written by code (T20)."""
+    if flags["playbook"] is None:
+        return "No playbook is approved, so no flag can be raised: the flag score is 50."
+    number = flags["playbook"]["number"]
+    read = flags["read"]
+    if read is None:
+        documents = "its documents not read yet"
+    else:
+        day = datetime.fromisoformat(read["at"]).date()
+        documents = f"its documents read for it on {day.day} {day:%B %Y}"
+    red, green = flags["red"], flags["green"]
+    counted = (
+        "no passage flagged"
+        if not red and not green
+        else ", ".join(
+            x
+            for x in (
+                f"{red} red" if red else "",
+                f"{green} green" if green else "",
+            )
+            if x
+        )
+        + f" passage{'' if red + green == 1 else 's'} flagged"
+    )
+    return f"Playbook version {number}: its rules run on the file's values, {documents}; {counted}."
 
 
 def _model_part(
@@ -823,8 +894,8 @@ def _records(
     broker: hr.HitRatio,
 ) -> list[dict[str, Any]]:
     """The submission's broker's, office's and industry type's hit ratio, each with its
-    own counts. Only the broker's reaches the score (plan section 9b) until
-    a likelihood model is approved."""
+    own counts, shown with the winnability. Only the broker's is the hit ratio component,
+    and only when the score settings tick it (depth contract T17)."""
     org = submission.organisation_id
     out: list[dict[str, Any]] = [
         {
@@ -933,9 +1004,12 @@ def _playbook_flags(
     settings: Settings,
     dropped: set[str],
 ) -> list[dict[str, Any]]:
-    """Each playbook passage with a fired flag rule or a recorded or confirmed spotted
-    flag, taking the flag's points once (D4). A dismissed flag, or one whose quote was not
-    found, moves nothing and is listed as such. Each says whether a person confirmed it."""
+    """Each playbook passage with a fired flag rule, red or green, or a recorded or
+    confirmed spotted flag, taking the settings' points for its colour once (T12, T13). A
+    flag that does not count (`app.guide.flags.counts`) moves nothing, gives its passage no
+    colour and is listed as such. Each says whether a person confirmed it. No rule carries
+    points of its own."""
+    from app.guide.flags import counts as flag_counts
     from app.models import SpottedFlag
 
     if playbook is None:
@@ -952,6 +1026,9 @@ def _playbook_flags(
             p = passages.get(passage_id) if passage_id else None
             by_passage[key] = {
                 "key": key,
+                "colour": None,
+                "colour_words": "Flag",
+                "colours": set(),
                 "passage": ({"id": str(p.id), "locator": p.locator, "text": p.text} if p else None),
                 "passage_words": f"playbook passage {p.locator}" if p and p.locator else "playbook",
                 "rules": [],
@@ -967,20 +1044,21 @@ def _playbook_flags(
 
     for result in sorted(playbook.results, key=lambda r: rules[r.rule_id].ordinal):
         rule = rules[result.rule_id]
-        if RuleOutcome(rule.outcome) != RuleOutcome.FLAG:
+        colour = FLAG_COLOURS.get(RuleOutcome(rule.outcome))
+        if colour is None:
             continue
         if RuleResultKind(result.result) != RuleResultKind.FIRED:
             continue
         if _only_dropped(rule, result, dropped):
             continue
         entry = entry_for(rule.passage_id, str(rule.id))
+        entry["colours"].add(colour)
         entry["rules"].append(
             {
                 "rule_id": str(rule.id),
                 "name": rule.name,
                 "message": rule.message,
                 "subjects": [s.get("label") for s in result.subjects or []],
-                "points": str(rule.points) if rule.points is not None else None,
             }
         )
         entry["signatures"].append(_signature(rule))
@@ -998,11 +1076,14 @@ def _playbook_flags(
     ).all()
     names = people_names(db, (f.decided_by_user_id for f in flags), org)
     for flag in flags:
-        counts = flag.status != SpottedFlagStatus.DISMISSED and flag.evidence != Evidence.NOT_FOUND
+        counts = flag_counts(flag)
         entry = entry_for(flag.passage_id, str(flag.id))
+        if counts:
+            entry["colours"].add(FlagColour(flag.colour))
         entry["spotted"].append(
             {
                 "id": str(flag.id),
+                "colour": str(flag.colour),
                 "statement": flag.statement,
                 "quote": flag.quote,
                 "page": flag.page,
@@ -1023,6 +1104,12 @@ def _playbook_flags(
 
     counted_signatures: dict[str, dict[str, Any]] = {}
     for entry in by_passage.values():
+        # One colour per passage, from what counts alone; where a kept version holds both,
+        # the red stands (depth contract T13).
+        colours = entry.pop("colours")
+        if colours:
+            colour = FlagColour.RED if FlagColour.RED in colours else FlagColour.GREEN
+            entry["colour"], entry["colour_words"] = colour.value, COLOUR_WORDS[colour]
         live_flags = [f for f in entry["spotted"] if f["counts"]]
         if not entry["rules"] and not live_flags:
             entry["statement"] = entry["statement"] or (
@@ -1040,11 +1127,8 @@ def _playbook_flags(
                 earlier["also"].append(entry["passage_words"])
                 entry["confirmation"] = f"counted once with {earlier['passage_words']}"
                 continue
-        magnitude = next(
-            (Decimal(r["points"]) for r in entry["rules"] if r["points"] is not None),
-            settings.points_flag,
-        )
-        entry["points"] = str(_q(-magnitude))
+        green = entry["colour"] == FlagColour.GREEN.value
+        entry["points"] = str(_q(settings.points_prefer if green else -settings.points_flag))
         entry["counted"] = True
         for signature in entry["signatures"]:
             counted_signatures.setdefault(signature, entry)
@@ -1106,82 +1190,56 @@ def _reasons(
     on_submission: list[dict[str, Any]],
     unevaluated: list[dict[str, Any]],
     missing: list[dict[str, Any]],
-    profitability_value: Decimal | None,
-    likelihood: dict[str, Any],
-    hit_value: Decimal | None,
+    average: tiers.Average,
+    components: list[dict[str, Any]],
+    winnability: dict[str, Any],
     broker_id: uuid.UUID,
 ) -> list[dict[str, Any]]:
-    """Each reason behind the score, in words written by code, most telling first. The
-    first three are what the queue shows on hover: two about appetite and book fit and
-    one about the likelihood to bind, when there are."""
-    hurts: list[dict[str, Any]] = []
-    helps: list[dict[str, Any]] = []
-    other: list[dict[str, Any]] = []
+    """Each reason behind the readings, in words written by code, most telling first.
+    Every suggested decline comes first, one for each line (T11), so the queue's hover can
+    list them all; then the flags, what could not be evaluated and the tier; the
+    winnability is third when there are more."""
+    declines: list[dict[str, Any]] = []
     for entry in on_submission:
-        if entry["outcome"] == RuleOutcome.DECLINE.value:
-            hurts.insert(
-                0,
+        if entry["outcome"] == RuleOutcome.DECLINE.value and entry["on_submission"]:
+            declines.append(
                 {
                     "text": f"Decline suggested: {entry['message']} ({entry['name']})",
                     "helps": False,
-                    "factor": "appetite",
+                    "factor": "tier",
                     "link": f"rule:{entry['rule_id']}",
-                },
-            )
-        elif entry["outcome"] in (RuleOutcome.FLAG.value, RuleOutcome.PREFER.value):
-            target = helps if entry["outcome"] == RuleOutcome.PREFER.value else hurts
-            target.append(
-                {
-                    "text": f"{OUTCOME_WORDS[RuleOutcome(entry['outcome'])]}: "
-                    f"{entry['message']} ({entry['name']})",
-                    "helps": entry["outcome"] == RuleOutcome.PREFER.value,
-                    "factor": "appetite",
-                    "link": f"rule:{entry['rule_id']}",
+                    "decline": True,
                 }
             )
     for row in line_rows:
         for entry in row["rules"]:
             if entry["outcome"] == RuleOutcome.DECLINE.value:
-                hurts.insert(
-                    0,
+                declines.append(
                     {
-                        "text": f"{row['label']}: Adverse, suggested: decline this line "
+                        "text": f"{row['label']}: Undesirable, suggested: decline this line "
                         f"({entry['name']})",
                         "helps": False,
-                        "factor": "appetite",
+                        "factor": "tier",
                         "link": f"rule:{entry['rule_id']}",
-                    },
-                )
-            elif entry["outcome"] == RuleOutcome.FLAG.value:
-                hurts.append(
-                    {
-                        "text": f"{row['label']}: Caution, {entry['message']} ({entry['name']})",
-                        "helps": False,
-                        "factor": "appetite",
-                        "link": f"rule:{entry['rule_id']}",
+                        "decline": True,
                     }
                 )
-            elif entry["outcome"] == RuleOutcome.PREFER.value:
-                helps.append(
-                    {
-                        "text": f"{row['label']}: Attractive ({entry['name']})",
-                        "helps": True,
-                        "factor": "appetite",
-                        "link": f"rule:{entry['rule_id']}",
-                    }
-                )
+    red: list[dict[str, Any]] = []
+    green: list[dict[str, Any]] = []
     for flag in playbook_flags:
         if not flag["counted"]:
             continue
-        hurts.append(
+        is_green = flag["colour"] == FlagColour.GREEN.value
+        (green if is_green else red).append(
             {
-                "text": f"Playbook flag: {flag['statement']} ({flag['passage_words']}), "
+                "text": f"{flag['colour_words']}: {flag['statement']} ({flag['passage_words']}), "
                 f"{flag['confirmation']}",
-                "helps": False,
-                "factor": "appetite",
+                "helps": is_green,
+                "factor": "flags",
                 "link": f"playbook:{flag['passage']['id'] if flag['passage'] else flag['key']}",
             }
         )
+    other: list[dict[str, Any]] = []
     if missing:
         words = ", ".join(m["label"] for m in missing[:3])
         other.append(
@@ -1189,45 +1247,44 @@ def _reasons(
                 "text": f"Could not be evaluated: {len(unevaluated)} rule"
                 f"{'' if len(unevaluated) == 1 else 's'} need {words}",
                 "helps": None,
-                "factor": "appetite",
+                "factor": "tier",
                 "link": "missing",
             }
         )
-    lowest = next((r for r in line_rows if r["profitability"]["lowest"]), None)
-    if lowest is not None and profitability_value is not None:
-        p = lowest["profitability"]
+    if average.lines or average.tier == Tier.NA:
         other.append(
             {
-                "text": f"Profitability tier {p['tier']} on {lowest['label'].lower()} in "
-                f"{lowest['governing_state']}: {whole(profitability_value)} points",
-                "helps": profitability_value >= 50,
-                "factor": "profitability",
-                "link": f"profitability:{lowest['line']}",
+                "text": f"Tier {average.words()}",
+                "helps": None,
+                "factor": "tier",
+                "link": "tier",
             }
         )
-    for row in line_rows:
-        why = row["profitability"]["why_none"]
-        if why and why != "industry type missing":
+    for component in components:
+        if component["counts_as_50_because"]:
             other.append(
                 {
-                    "text": f"{row['label']}: {why}",
+                    "text": f"{component['label']} counts as 50: "
+                    f"{component['counts_as_50_because']}",
                     "helps": None,
-                    "factor": "profitability",
-                    "link": f"profitability:{row['line']}",
+                    "factor": component["key"],
+                    "link": f"component:{component['key']}",
                 }
             )
-    bind = {
+    winnable = {
         "text": (
-            f"Likelihood to bind {likelihood['level_words'].lower()}: {likelihood['words']}"
-            if likelihood["level"]
-            else likelihood["words"]
+            f"Winnability {winnability['level_words'].lower()}: {winnability['words']}"
+            if winnability["level"]
+            else winnability["words"]
         ),
-        "helps": likelihood["helps"],
-        "factor": "hit_ratio",
+        "helps": winnability["helps"],
+        "factor": "winnability",
         "link": f"broker:{broker_id}",
     }
-    appetite = hurts + helps + other
-    return [*appetite[:2], bind, *appetite[2:]]
+    rest = red + green + other
+    if declines:
+        return [*declines, winnable, *rest]
+    return [*rest[:2], winnable, *rest[2:]]
 
 
 def store(
@@ -1259,6 +1316,7 @@ def store(
         state=worked.state,
         value=worked.value,
         tier=worked.tier,
+        structure=STRUCTURE,
         factors=worked.factors,
         computed_at=datetime.now(UTC),
         is_current=True,

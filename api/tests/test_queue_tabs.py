@@ -136,18 +136,28 @@ def _to_work(client: TestClient, headers: dict[str, str], **params: Any) -> list
     return items
 
 
-def test_priority_puts_the_highest_score_first(client: TestClient, sign_in: SignIn) -> None:
-    """Scored submissions by score, then those that need information, then those whose
-    decline is suggested (contract section 7). The seed's triage step scored them."""
+def test_priority_puts_the_best_tier_and_the_highest_score_first(
+    client: TestClient, sign_in: SignIn
+) -> None:
+    """Scored submissions, then those that need information, then those whose decline is
+    suggested (contract section 7); the scored ones by tier (Preferred, Considered, N/A,
+    Undesirable, unknown), then score (depth contract T21). The seed's triage step scored
+    them."""
     rows = _to_work(client, sign_in("priya"), sort="priority", order="desc")
     states = [r["score_state"] for r in rows]
     order = ["scored", "needs_information", "decline_suggested"]
     assert states == sorted(states, key=order.index)
     assert set(states) == set(order), "the seeded book has each state in To work"
-    values = [float(r["score"]) for r in rows if r["score_state"] == "scored"]
-    assert values == sorted(values, reverse=True)
+    tiers = ["preferred", "considered", "na", "undesirable", "none"]
+    scored = [
+        (tiers.index(r["tier"]), -float(r["score"])) for r in rows if r["score_state"] == "scored"
+    ]
+    assert scored == sorted(scored)
+    assert len({t for t, _ in scored}) > 1, "the seeded book has more than one tier in To work"
     first = rows[0]
-    assert first["tier"] in ("attractive", "caution", "adverse", "none")
+    assert first["tier"] in tiers and first["structure"] == 2
+    assert first["line_tiers"] and {x["line"] for x in first["line_tiers"]} <= set(first["lines"])
+    assert first["winnability"]
     assert first["reasons"], "the top reasons travel with the row"
     assert all(r["score"] is None for r in rows if r["score_state"] != "scored")
 
@@ -157,8 +167,8 @@ def test_priority_puts_the_highest_score_first(client: TestClient, sign_in: Sign
     [
         {"score_state": "needs_information"},
         {"score_state": "decline_suggested"},
-        {"tier": "adverse"},
-        {"tier": "attractive"},
+        {"tier": "undesirable"},
+        {"tier": "considered"},
         {"renewal": "true"},
         {"renewal": "false"},
     ],

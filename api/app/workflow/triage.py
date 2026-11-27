@@ -76,6 +76,10 @@ class Refused(ValueError):
     """Why a triage decision cannot be made, in words for the person who tried."""
 
 
+class NotYours(Refused):
+    """The file is not this person's to give the value on (409, as the action is)."""
+
+
 def _score(submission: Submission) -> Score | None:
     from sqlalchemy.orm import object_session
 
@@ -151,14 +155,24 @@ def withdraw(db: Session, submission: Submission, user: User, reason: str | None
     moves.move_stage(db, submission, Stage.WITHDRAWN, user=user, reason=_reason(reason))
 
 
-def enter_value(db: Session, submission: Submission, user: User, path: str, value: Any) -> None:
+def enter_value(
+    db: Session, submission: Submission, user: User, path: str, value: Any, estimated: bool = False
+) -> None:
     """Give a missing value through the contract's `enter_value`, then score again under
-    the versions the submission was triaged under, so the answer shows the new score."""
+    the versions the submission was triaged under, so the answer shows the new score. A
+    line's expiring premium is the assigned underwriter's to give (depth contract T10)."""
     from app import facts
     from app.triage import run
+    from app.workflow import ownership
 
+    if ownership.gives_expiring_premium(path):
+        refused = ownership.may_give_expiring_premium(submission, user)
+        if refused:
+            raise Refused(refused)
     try:
-        facts.enter_value(db, submission, path, value, user)
+        facts.enter_value(db, submission, path, value, user, estimated)
+    except facts.PremiumRefused as exc:
+        raise NotYours(str(exc)) from None
     except facts.ValueRefused as exc:
         raise Refused(str(exc)) from None
     db.flush()

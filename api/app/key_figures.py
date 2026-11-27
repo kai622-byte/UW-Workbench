@@ -13,9 +13,10 @@ view (`app.risk.exposure.view`); the losses from the loss grid (`app.risk.grid`)
 in business as the rules work it out (`app.rules.values`). No premium of any kind is read
 (K4). A figure not supplied is unknown and counted, never zero (K5).
 
-A figure is out of line (K9) when a rule that fired Caution or Adverse on the current
-appetite evaluation read a value the figure rests on (`rule_result.facts_read`). It carries
-the tier, the rule and the rule's own words from the rule evaluator. Nothing here
+A figure is out of line (K9, depth contract 20.5) when an appetite rule that fired
+Undesirable, or a playbook rule that fired a red flag, on the current evaluations read a
+value the figure rests on (`rule_result.facts_read`). It carries the outcome, the rule and
+the rule's own words from the rule evaluator. Nothing here
 evaluates a rule: it reads the results.
 """
 
@@ -73,8 +74,12 @@ TOPIC_EXPOSURE = "liability_classes"  # the Exposure topic's key (`EXPOSURE_TOPI
 TOPIC_INSURED_VALUES = "insured_values"
 TOPIC_LOSS_RUNS = "loss_runs"
 
-# The rules' tiers that put a figure out of line (K9), the worse first.
-_OUT_OF_LINE = (RuleOutcome.DECLINE, RuleOutcome.FLAG)
+# What puts a figure out of line (K9, depth contract 20.5): an appetite rule that fired
+# Undesirable, then a playbook rule that fired a red flag.
+_OUT_OF_LINE = (
+    (EvaluationKind.APPETITE_RULES, RuleOutcome.DECLINE),
+    (EvaluationKind.PLAYBOOK_RULES, RuleOutcome.FLAG),
+)
 
 FactKey = tuple[str, str, str]
 
@@ -83,10 +88,15 @@ FactKey = tuple[str, str, str]
 
 
 class OutOfLineOut(BaseModel):
-    """A fired Caution or Adverse rule that read a value the figure rests on."""
+    """A fired Undesirable appetite rule, or a red flag of the playbook, that read a value
+    the figure rests on."""
 
     tier: str  # the rule's outcome: decline or flag
-    word: str  # its word on screen: Adverse (or Decline suggested), Caution
+    word: str  # its word on screen: Undesirable (or Decline suggested), Red flag
+    # An appetite rule, or the playbook's red flag (whose passage the figure links to).
+    kind: Literal["appetite", "playbook"]
+    # The rule applies to the submission itself: a decline there is "Decline suggested".
+    on_submission: bool = False
     rule_id: uuid.UUID
     rule_name: str
     passage_id: uuid.UUID | None
@@ -140,7 +150,7 @@ class KeyFiguresOut(BaseModel):
 def days_to_effective(db: Session, submission: Submission, as_of: date | None = None) -> int | None:
     """Days from `as_of` (today by `app.clock`) to the effective date: negative once it has
     passed, None when it is not given. The brief's "effective in N days" and the key figure
-    both count this way. The figure the rules and the likelihood to bind read
+    both count this way. The figure the rules and the winnability read
     (`days_to_effective_date`) counts from the day of receipt instead, and does not move."""
     if submission.effective_date is None:
         return None
@@ -193,7 +203,7 @@ class _Figures:
         markable: bool = True,
     ) -> KeyFigureOut:
         """A figure, with whether it rests on an unconfirmed value and whether a fired
-        Caution or Adverse rule read one of its values. `markable` is False only for the
+        Undesirable rule or red flag read one of its values. `markable` is False only for the
         days from today, which no rule reads (K3a)."""
         keys = {(f["subject_type"], f["subject_id"], f["field"]) for f in rests_on}
         return KeyFigureOut(
@@ -210,35 +220,38 @@ class _Figures:
     # -- out of line (K9) ------------------------------------------------------------
 
     @staticmethod
-    def _fired(db: Session, submission: Submission) -> list[tuple[Rule, set[FactKey], str]]:
-        """The rules that fired Caution or Adverse on the current appetite evaluation, the
-        worse first, each with the values it read and its plain words."""
-        evaluation = current_evaluation(db, submission, EvaluationKind.APPETITE_RULES)
-        if evaluation is None:
-            return []
-        found = db.execute(
-            select(RuleResult, Rule)
-            .join(Rule, Rule.id == RuleResult.rule_id)
-            .where(
-                RuleResult.organisation_id == submission.organisation_id,
-                RuleResult.evaluation_id == evaluation.id,
-                RuleResult.result == RuleResultKind.FIRED,
-                Rule.outcome.in_(_OUT_OF_LINE),
-            )
-        ).all()
-        if not found:
-            return []
-        version = db.get(ConfigVersion, evaluation.version_id)
-        vocab = vocabulary(db, submission.organisation_id, version)
+    def _fired(db: Session, submission: Submission) -> list[tuple[Rule, set[FactKey], str, str]]:
+        """The appetite rules that fired Undesirable and the playbook rules that fired a
+        red flag on the current evaluations, in that order, each with the values it read,
+        its plain words and its word."""
         rows = []
-        for result, rule in sorted(
-            found, key=lambda r: (_OUT_OF_LINE.index(RuleOutcome(r[1].outcome)), r[1].ordinal)
-        ):
-            read = {
-                (str(f["subject_type"]), str(f["subject_id"]), str(f["field"]))
-                for f in result.facts_read or []
-            }
-            rows.append((rule, read, word_rule(vocab, rule)))
+        for kind, outcome in _OUT_OF_LINE:
+            evaluation = current_evaluation(db, submission, kind)
+            if evaluation is None:
+                continue
+            found = db.execute(
+                select(RuleResult, Rule)
+                .join(Rule, Rule.id == RuleResult.rule_id)
+                .where(
+                    RuleResult.organisation_id == submission.organisation_id,
+                    RuleResult.evaluation_id == evaluation.id,
+                    RuleResult.result == RuleResultKind.FIRED,
+                    Rule.outcome == outcome,
+                )
+            ).all()
+            if not found:
+                continue
+            version = db.get(ConfigVersion, evaluation.version_id)
+            vocab = vocabulary(db, submission.organisation_id, version)
+            for result, rule in sorted(found, key=lambda r: r[1].ordinal):
+                read = {
+                    (str(f["subject_type"]), str(f["subject_id"]), str(f["field"]))
+                    for f in result.facts_read or []
+                }
+                word = outcome_label(
+                    rule.outcome, rule.applies_to, version.kind if version else None
+                )
+                rows.append((rule, read, word_rule(vocab, rule), word))
         return rows
 
     def _out_of_line(self, keys: set[FactKey]) -> OutOfLineOut | None:
@@ -246,11 +259,13 @@ class _Figures:
         # business, the days from receipt): it is not a value a figure rests on here, so a
         # rule on the days from receipt marks nothing of the card (K3a).
         keys = {k for k in keys if k[2] != "effective_date"}
-        for rule, read, words in self.rules:
+        for rule, read, words, word in self.rules:
             if keys & read:
                 return OutOfLineOut(
                     tier=RuleOutcome(rule.outcome).value,
-                    word=outcome_label(rule.outcome, rule.applies_to),
+                    word=word,
+                    kind="playbook" if rule.outcome == RuleOutcome.FLAG else "appetite",
+                    on_submission=rule.applies_to == RuleSubject.SUBMISSION,
                     rule_id=rule.id,
                     rule_name=rule.name,
                     passage_id=rule.passage_id,

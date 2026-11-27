@@ -1,0 +1,206 @@
+{
+  "data": {
+    "lines": [
+      {
+        "claims": [
+          {
+            "cites": [
+              "C1",
+              "L6"
+            ],
+            "text": "The only claim, THI-22-21538, was a visitor struck by a forklift on 30 January 2022."
+          },
+          {
+            "cites": [
+              "C1"
+            ],
+            "text": "It is closed with $0 reserved."
+          }
+        ],
+        "exposure": [],
+        "financials": [
+          {
+            "cites": [
+              "F10"
+            ],
+            "text": "The deductible asked for is $1,000."
+          }
+        ],
+        "flags": [
+          {
+            "cites": [
+              "R2",
+              "S3"
+            ],
+            "text": "The HVAC appetite rule rates general liability Undesirable."
+          },
+          {
+            "cites": [
+              "R1"
+            ],
+            "text": "The appetite guide's note for HVAC says: refer for assessment."
+          },
+          {
+            "cites": [
+              "O2"
+            ],
+            "text": "A third synthetic inspection on 4 November 2024 found no violations."
+          }
+        ],
+        "line": "General liability"
+      },
+      {
+        "claims": [],
+        "exposure": [],
+        "financials": [
+          {
+            "cites": [
+              "F7",
+              "F11"
+            ],
+            "text": "The excess is asked to attach at $7,000,000, while the general liability each occurrence limit asked for is $2,000,000."
+          },
+          {
+            "cites": [
+              "F28",
+              "F9"
+            ],
+            "text": "One source describes a lead excess layer of $5,000,000 over the policies above, while the excess limit asked for is $25,000,000."
+          }
+        ],
+        "flags": [
+          {
+            "cites": [
+              "R3",
+              "S4"
+            ],
+            "text": "The HVAC appetite rule gives excess as N/A for this class."
+          }
+        ],
+        "line": "Excess"
+      },
+      {
+        "claims": [],
+        "exposure": [
+          {
+            "cites": [
+              "F89",
+              "F96",
+              "F97",
+              "F94"
+            ],
+            "text": "The one building listed is a non combustible, 4-story building built in 1997 and not sprinklered."
+          },
+          {
+            "cites": [
+              "F91",
+              "F99"
+            ],
+            "text": "Its occupancy is given as a Metalworking shop, while the insured's operations are given as plumbing, heating and air-conditioning contractors."
+          }
+        ],
+        "financials": [
+          {
+            "cites": [
+              "F17",
+              "F15"
+            ],
+            "text": "Valuation is replacement cost with a $5,000 deductible."
+          }
+        ],
+        "flags": [
+          {
+            "cites": [
+              "R4",
+              "S5"
+            ],
+            "text": "The HVAC appetite rule rates property Preferred."
+          }
+        ],
+        "line": "Property"
+      }
+    ],
+    "missing": [
+      {
+        "cites": [
+          "M2"
+        ],
+        "text": "The application has not been received for any line asked for."
+      },
+      {
+        "cites": [
+          "M3"
+        ],
+        "text": "The property statement of values has not been received."
+      },
+      {
+        "cites": [
+          "M4"
+        ],
+        "text": "The schedule of named insureds, or the broker's list of them, has not been received."
+      },
+      {
+        "cites": [
+          "M1",
+          "F4"
+        ],
+        "text": "SIC code 7834 is proposed and not confirmed."
+      },
+      {
+        "cites": [
+          "S6"
+        ],
+        "text": "The playbook has not read the documents yet, so no passage has been flagged."
+      },
+      {
+        "cites": [
+          "S7"
+        ],
+        "text": "Winnability is not established: Greywether Risk Partners has fewer than 10 quotes in the last 24 months."
+      }
+    ],
+    "opening": [
+      {
+        "cites": [
+          "F98",
+          "F99",
+          "F101",
+          "F1",
+          "F6"
+        ],
+        "text": "Emberton Climate Services LLC, a Colorado plumbing, heating and air-conditioning contractor, asks for general liability, excess and property effective 1 January 2027."
+      },
+      {
+        "cites": [
+          "R2",
+          "R3",
+          "R4",
+          "S3",
+          "S4",
+          "S5",
+          "S1",
+          "S2"
+        ],
+        "text": "Under the HVAC appetite rules, general liability is Undesirable, excess is N/A for this class and property is Preferred, and triage scores the submission 50 in tier Considered."
+      },
+      {
+        "cites": [
+          "O1",
+          "O3"
+        ],
+        "text": "Synthetic workplace safety inspections matched to the insured found 2 serious violations with penalties of $8,400 on 19 October 2026 and 2 serious violations with penalties of $6,300 on 4 February 2024."
+      }
+    ]
+  },
+  "effort": "high",
+  "model": "claude-opus-5-5",
+  "prompt_version": "summary-5",
+  "route": "anthropic",
+  "task": "submission-summary",
+  "usage": {
+    "cache_creation_input_tokens": 2223,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 3633,
+    "output_tokens": 3277
+  }
+}

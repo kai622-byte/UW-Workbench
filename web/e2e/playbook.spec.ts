@@ -43,12 +43,12 @@ test("upload the playbook and walk through it by hand without a model", async ({
   await expect(walk.getByText(/^Step 1 of \d+: All industries/)).toBeVisible();
   await expect(walk.getByRole("heading", { name: "In the playbook" })).toBeVisible();
 
-  // A rule by hand from a passage: a playbook rule only flags or comments.
+  // A rule by hand from a passage: a playbook rule raises a red or a green flag, or comments.
   const item = walk.getByRole("listitem", { name: /^Passage: General Liability: Three or more general liability claims/ });
   await item.getByRole("button", { name: "Add a rule" }).click();
   const form = item.getByRole("form", { name: "Add a rule" });
   const then = form.getByLabel("Then");
-  await expect(then.locator("option")).toHaveText(["Caution", "Note"]);
+  await expect(then.locator("option")).toHaveText(["Red flag", "Green flag", "Note"]);
   await expect(form.getByLabel("Points")).toHaveCount(0);
   await form.getByLabel("Name").fill("All industries: general liability");
   await form.getByLabel("Line").selectOption("general_liability");

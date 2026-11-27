@@ -11,6 +11,7 @@ import type {
   FactList,
   Sheet,
   SubmissionDetail,
+  Triage,
 } from "@/lib/api";
 import { session } from "@/lib/api";
 import { ReviewPage } from "@/pages/Review";
@@ -188,6 +189,8 @@ let facts: Fact[];
 let listed: DocumentInfo[];
 let actions: AllowedAction[];
 let posts: { path: string; body: unknown }[];
+// The Triage answer the review screen reads for a line's expiring premium to give; none by default.
+let triageAnswer: Partial<Triage> | null;
 // The review page records the file opening (the operations record), apart from actions.
 let opened: string[];
 
@@ -214,6 +217,7 @@ beforeEach(() => {
   actions = ACTIONS;
   posts = [];
   opened = [];
+  triageAnswer = null;
   session.set("test-token");
   vi.stubGlobal(
     "fetch",
@@ -227,6 +231,15 @@ beforeEach(() => {
       if (init?.method === "POST") {
         const body: unknown = init.body ? JSON.parse(String(init.body)) : null;
         posts.push({ path, body });
+        if (path === "/submissions/s1/values" && triageAnswer) {
+          const sent = body as { path: string; value: string; estimated: boolean };
+          facts = [
+            ...facts,
+            fact({ id: "f-given", subject_type: "submission", subject_label: "Submission", field: "requested_coverage.excess.expiring_premium", label: "Excess: expiring premium", value: sent.value, value_type: "money", source_type: "user", document_id: null, quote: null, estimated: sent.estimated }),
+          ]; // prettier-ignore
+          triageAnswer = { ...triageAnswer, enterable: [] };
+          return json(triageAnswer);
+        }
         const confirm = /^\/facts\/(.+)\/confirm$/.exec(path);
         const override = /^\/facts\/(.+)\/override$/.exec(path);
         if (confirm) {
@@ -236,10 +249,10 @@ beforeEach(() => {
               : f,
           ); // prettier-ignore
         } else if (override) {
-          const sent = body as { value: string; reason: string };
+          const sent = body as { value: string; reason: string; estimated?: boolean };
           facts = facts.map((f) =>
             f.id === override[1]
-              ? { ...f, status: "overridden", original_value: f.value, value: sent.value, override_reason: sent.reason }
+              ? { ...f, status: "overridden", original_value: f.value, value: sent.value, override_reason: sent.reason, estimated: sent.estimated ?? false }
               : f,
           ); // prettier-ignore
         } else if (path === "/submissions/s1/facts/confirm") {
@@ -269,6 +282,7 @@ beforeEach(() => {
       }
       if (path === "/submissions/s1/documents") return json(listed);
       if (path === "/submissions/s1/facts") return json(factList());
+      if (path === "/submissions/s1/triage" && triageAnswer) return json(triageAnswer);
       if (path === "/documents/d-loss/sheets") return json(sheets);
       if (path === "/documents/d-app/content") return new Response(new ArrayBuffer(8));
       return new Response("{}", { status: 404 });
@@ -378,6 +392,89 @@ describe("ReviewPage", () => {
     ]); // prettier-ignore
     expect(row(/Federal tax ID/)).toHaveTextContent("00-5033840");
     expect(screen.getByText(/Misread; see page 1/)).toBeInTheDocument();
+  });
+
+  it("ticks a corrected expiring premium as estimated, only where the field allows it", async () => {
+    facts.push(
+      fact({
+        id: "f-premium",
+        subject_type: "submission",
+        field: "requested_coverage.general_liability.expiring_premium",
+        label: "General liability: expiring premium",
+        value: "12000",
+        value_type: "money",
+        quote: "$12,000",
+        may_be_estimated: true,
+      }),
+    );
+    const user = userEvent.setup();
+    renderReview();
+    // A field that does not allow an estimate offers no tick.
+    await user.click(await screen.findByRole("button", { name: /Annual revenue/ }));
+    await user.click(screen.getByRole("button", { name: "Correct" }));
+    expect(screen.queryByRole("checkbox", { name: "Estimated" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    await user.click(row(/General liability: expiring premium/));
+    await user.click(screen.getByRole("button", { name: "Correct" }));
+    await user.clear(screen.getByLabelText("Correct value"));
+    await user.type(screen.getByLabelText("Correct value"), "11000");
+    await user.click(screen.getByRole("checkbox", { name: "Estimated" }));
+    await user.type(screen.getByLabelText("Reason for the correction"), "My own estimate");
+    await user.click(screen.getByRole("button", { name: "Save correction" }));
+    await waitFor(() =>
+      expect(posts).toEqual([
+        { path: "/facts/f-premium/override", body: { value: "11000", reason: "My own estimate", estimated: true } },
+      ]),
+    );
+    await waitFor(() => expect(row(/General liability: expiring premium/)).toHaveTextContent("estimated"));
+  });
+
+  it("names each premium's line with the label the API sends, under one heading", async () => {
+    const premium = (line: string, label: string, value: string) =>
+      fact({ id: `f-${line}`, subject_type: "submission", subject_id: "s1", subject_label: "Submission", field: `requested_coverage.${line}.expiring_premium`, label, value, value_type: "money", quote: value }); // prettier-ignore
+    facts.push(
+      premium("general_liability", "General liability: expiring premium", "12000"),
+      premium("excess", "Excess: expiring premium", "4000"),
+    );
+    renderReview();
+    const list = await screen.findByRole("region", { name: "Extracted values" });
+    const heading = within(list).getByRole("heading", { name: "Submission" });
+    const group = heading.parentElement!;
+    expect(within(group).getByRole("button", { name: /General liability: expiring premium/ })).toBeInTheDocument();
+    expect(within(group).getByRole("button", { name: /Excess: expiring premium/ })).toBeInTheDocument();
+    expect(within(group).queryByText(/^Expiring premium$/)).not.toBeInTheDocument();
+  });
+
+  it("gives a line's expiring premium not yet held, where the Triage answer offers it", async () => {
+    triageAnswer = {
+      score: null,
+      enterable: [
+        { path: "coverage.excess.expiring_premium", label: "Excess: expiring premium", kind: "money", hint: null, choices: [], has_value: false, value: null, may_be_estimated: true },
+      ],
+    };
+    const user = userEvent.setup();
+    renderReview();
+    const list = await screen.findByRole("region", { name: "Extracted values" });
+    const entries = await within(list).findByRole("region", { name: "Expiring premiums not given" });
+    const form = within(entries).getByRole("form", { name: "Excess: expiring premium" });
+    await user.type(within(form).getByRole("textbox"), "4000");
+    await user.click(within(form).getByRole("checkbox", { name: "Estimated" }));
+    await user.click(within(form).getByRole("button", { name: "Enter" }));
+    await waitFor(() =>
+      expect(posts).toEqual([
+        { path: "/submissions/s1/values", body: { path: "coverage.excess.expiring_premium", value: "4000", estimated: true } },
+      ]),
+    );
+    // The value given joins the list; the entry, no longer offered, goes.
+    await waitFor(() => expect(row(/Excess: expiring premium/)).toHaveTextContent("estimated"));
+    expect(within(values()).queryByRole("region", { name: "Expiring premiums not given" })).not.toBeInTheDocument();
+  });
+
+  it("offers no premium entry when the Triage answer offers none", async () => {
+    renderReview();
+    expect(await screen.findByText("Federal tax ID")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Expiring premiums not given" })).not.toBeInTheDocument();
   });
 
   it("confirms every verified, unflagged value at once, leaving flagged ones", async () => {

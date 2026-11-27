@@ -104,11 +104,10 @@ def test_the_expected_appetite_rules_load_as_a_draft(db: Session) -> None:
     assert {r.origin for r in rules} == {RuleOrigin.LOADED}
     assert {r.rule_set for r in rules} == {"Appetite grid", "Class commentary"}
     outcomes = [str(r.outcome) for r in rules]
-    assert (outcomes.count("prefer"), outcomes.count("decline"), outcomes.count("comment")) == (
-        19,
-        14,
-        57,
-    )
+    # The grid's four statuses as tiers of their own (depth contract T2), and the commentary.
+    counted = {o: outcomes.count(o) for o in ("prefer", "consider", "decline", "na", "comment")}
+    assert counted == {"prefer": 19, "consider": 19, "decline": 14, "na": 23, "comment": 15}
+    assert {r.points for r in rules} == {None}
     # Each cell of the grid is its own passage, named by its cell.
     assert count(db, GuidePassage, version) == 90
     first = db.get_one(GuidePassage, rules[0].passage_id)
@@ -247,7 +246,7 @@ def _with_row(change: dict[str, Any]) -> bytes:
         ({"Outcome": "recommend"}, "cannot hold a recommend rule"),
         ({"Applies to": "submission"}, "a rule on the submission is not about one line"),
         ({"Message": None}, "it has no message"),
-        ({"Points": -5, "Outcome": "flag"}, "points are a positive number"),
+        ({"Points": 5}, "an appetite rule gives a tier, not points"),
         ({"Passage": "Synthetic Appetite!F6"}, "shares passage Synthetic Appetite!F6 with row"),
         ({"Field 5": "employees", "Comparison 5": "is_missing"}, "at most 4 conditions"),
     ],

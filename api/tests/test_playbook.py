@@ -162,11 +162,22 @@ def test_an_uploaded_playbook_is_drafted_as_rules_look_fors_and_notes(
     assert uploaded["version_id"] not in {v["version_id"] for v in appetite}
 
 
-def test_a_playbook_rule_is_only_a_flag_or_a_comment(
+def test_a_playbook_rule_is_only_a_red_or_green_flag_or_a_comment(
     db: Session, person: Callable[[RoleKey], User]
 ) -> None:
     vocab = vocabulary(db, person(RoleKey.CONFIGURATION_OWNER).organisation_id)
-    for outcome in ("decline", "prefer", "recommend"):
+    for outcome in ("flag", "prefer", "comment"):
+        spec = RuleSpec(
+            name="x",
+            rule_set="Playbook",
+            applies_to="line",
+            line="general_liability",
+            conditions=[("claims_5y_count", "greater_than", 2)],
+            outcome=outcome,
+            message="x",
+        )
+        assert check_rule(vocab, ConfigKind.PLAYBOOK, spec).outcome == outcome
+    for outcome in ("decline", "consider", "na", "recommend"):
         spec = RuleSpec(
             name="x",
             rule_set="Playbook",
@@ -314,7 +325,8 @@ def test_a_flag_whose_words_are_on_the_page_is_recorded_with_its_page(
     assert flag.status == SpottedFlagStatus.RECORDED
     assert flag.evidence == Evidence.VERIFIED
     assert flag.page == 1 and "assaulted" in flag.quote
-    assert flag.document_id is not None and flag.prompt_version == "playbook-spot-1"
+    assert flag.document_id is not None and flag.prompt_version == "playbook-spot-2"
+    assert flag.colour == "red"
     kinds = {
         str(e.kind) for e in db.scalars(select(Event).where(Event.submission_id == planted.id))
     }

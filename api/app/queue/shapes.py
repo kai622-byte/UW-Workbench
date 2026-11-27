@@ -11,7 +11,7 @@ from sqlalchemy import ColumnElement, SQLColumnExpression, and_, case, func, sel
 from sqlalchemy.orm import Session, selectinload
 
 from app import decisions, workflow
-from app.enums import FactStatus, Line, QueueTab, RoleKey, ScoreState, Stage
+from app.enums import FactStatus, Line, QueueTab, RoleKey, ScoreState, Stage, Tier
 from app.models import (
     ActivityEvent,
     Broker,
@@ -37,6 +37,7 @@ from app.schemas import (
     BrokerSummary,
     FactCounts,
     IndustryOut,
+    LineTierOut,
     QueueFilters,
     QueueTabCount,
     ReasonOut,
@@ -46,6 +47,7 @@ from app.schemas import (
     SubmissionPage,
     UserSummary,
 )
+from app.triage import tiers
 
 SortKey = Literal[
     "priority",
@@ -61,8 +63,10 @@ SortKey = Literal[
 ]
 
 _STAGE_ORDER = case({stage.value: i for i, stage in enumerate(Stage)}, value=Submission.stage)
-# Priority: scored submissions by score, then those that need information, then those
-# whose decline is suggested, then those not yet scored (contract section 7).
+# Priority: scored submissions, then those that need information, then those whose decline
+# is suggested, then those not yet scored (contract section 7). Within each, by the tier
+# (Preferred, Considered, N/A, Undesirable, unknown; a score kept from the earlier
+# structure counts as unknown), then the score (depth contract T21).
 _STATE_ORDER = case(
     {
         ScoreState.SCORED.value: 0,
@@ -72,14 +76,19 @@ _STATE_ORDER = case(
     value=Score.state,
     else_=3,
 )
+_TIER_ORDER = case(
+    {tier.value: tiers.rank(tier) for tier in Tier},
+    value=Score.tier,
+    else_=tiers.rank(Tier.NONE),
+)
 
 
 def _sort(key: SortKey, order: Literal["asc", "desc"]) -> list[ColumnElement[Any]]:
     if key == "priority":
         # Highest priority first by default; the opposite order lists the least first.
         if order == "desc":
-            return [_STATE_ORDER.asc(), Score.value.desc().nulls_last()]
-        return [_STATE_ORDER.desc(), Score.value.asc().nulls_first()]
+            return [_STATE_ORDER.asc(), _TIER_ORDER.asc(), Score.value.desc().nulls_last()]
+        return [_STATE_ORDER.desc(), _TIER_ORDER.desc(), Score.value.asc().nulls_first()]
     columns: dict[str, SQLColumnExpression[Any]] = {
         "reference": Submission.reference,
         "insured": func.lower(Insured.legal_name),
@@ -206,6 +215,14 @@ def _to_list_item(
         else "not_in_mapping"
     )
     factors = (score.factors or {}) if score else {}
+    structure = score.structure if score else None
+    reasons = factors.get("reasons", [])
+    shown = (
+        [r for r in reasons if r.get("decline")] or reasons[:3]
+        if score is not None and score.state == ScoreState.DECLINE_SUGGESTED
+        else reasons[:3]
+    )
+    winnability = factors.get("winnability") or {}
     return SubmissionListItem(
         id=submission.id,
         reference=submission.reference,
@@ -230,8 +247,28 @@ def _to_list_item(
         score=score.value if score else None,
         score_state=score.state if score else None,
         tier=score.tier if score else None,
-        reasons=[ReasonOut.model_validate(r) for r in factors.get("reasons", [])[:3]],
+        reasons=[ReasonOut.model_validate(r) for r in shown],
+        structure=structure,
+        line_tiers=(
+            [
+                LineTierOut(line=Line(row["line"]), label=row["label"], tier=Tier(row["tier"]))
+                for row in factors.get("lines", [])
+            ]
+            if structure == 2
+            else []
+        ),
+        winnability=winnability.get("level_words") if structure == 2 else None,
+        winnability_words=winnability.get("words") if structure == 2 else None,
+        flags_read=_flags_read(factors) if structure == 2 else None,
     )
+
+
+def _flags_read(factors: dict[str, Any]) -> bool | None:
+    """Whether the file was read for the playbook in force; None with no playbook (T20)."""
+    flags = factors.get("flags") or {}
+    if flags.get("playbook") is None:
+        return None
+    return flags.get("read") is not None
 
 
 def underwriters(db: Session, organisation_id: uuid.UUID) -> list[User]:

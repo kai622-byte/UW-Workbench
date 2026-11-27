@@ -5,6 +5,7 @@ table, and the Triage topic's answer."""
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -20,6 +21,7 @@ from app.enums import (
     EvaluationKind,
     EvaluationTrigger,
     FactStatus,
+    ReplayScope,
     RoleKey,
     ScoreState,
     Stage,
@@ -50,17 +52,25 @@ from sqlalchemy.orm import Session
 from uw_synth.inputs import APPETITE_RULES
 
 SignIn = Callable[[str], dict[str, str]]
+NUMBERS = ("points_prefer", "points_flag", "hit_ratio_k", "hit_ratio_min_quotes")
 Assign = Callable[[Submission, str], None]
 
 
-def _triaged(db: Session, state: ScoreState) -> Submission:
+def _triaged(db: Session, state: ScoreState, deciding: str | None = None) -> Submission:
+    """The first triaged submission in `state`; with `deciding`, assigned to that person,
+    so they may decide on it whichever way the seed assigned the book."""
+    conditions = [Submission.stage == Stage.TRIAGED, Score.state == state]
     found = db.scalars(
         select(Submission)
         .join(Score, (Score.submission_id == Submission.id) & Score.is_current.is_(True))
-        .where(Submission.stage == Stage.TRIAGED, Score.state == state)
+        .where(*conditions)
         .order_by(Submission.reference)
         .limit(1)
     ).one()
+    if deciding is not None:
+        user = db.scalars(select(User).where(User.name.startswith(deciding.title()))).one()
+        found.assigned_underwriter_id = user.id
+        db.flush()
     return found
 
 
@@ -101,11 +111,14 @@ def test_the_seed_triaged_the_cleared_book_through_triage(db: Session) -> None:
         assert basis is not None and basis.facts
     states = {current_score(db, s).state for s in triaged}  # type: ignore[union-attr]
     assert states == set(ScoreState), "the seeded book shows each of the three states"
-    # The settings the seed approved are P15's, through two people.
+    # The settings the seed approved are the first of structure 2, through two people.
     current = score_settings.current(db, triaged[0].organisation_id)
-    assert current is not None
-    weights = (current.weight_appetite, current.weight_profitability, current.weight_hit_ratio)
-    assert weights == (Decimal(50), Decimal(30), Decimal(20))
+    assert current is not None and current.structure == 2
+    assert [(c.key.value, c.on, c.weight) for c in current.components if c.on] == [
+        ("flags", True, Decimal(100))
+    ]
+    assert current.tier_values == {"preferred": 3, "considered": 2, "undesirable": 1}
+    assert {current_score(db, s).structure for s in triaged} == {2}  # type: ignore[union-attr]
     load = db.scalars(select(ProfitabilityLoad).where(ProfitabilityLoad.is_current)).one()
     assert load.synthetic and load.row_count > 0
 
@@ -231,11 +244,18 @@ def test_confirming_a_value_reruns_so_reasons_show_confirmed(
     db: Session, person: Callable[[RoleKey], User]
 ) -> None:
     submission = _triaged(db, ScoreState.SCORED)
-    fact = db.scalars(
-        select(Fact).where(Fact.subject_id == submission.insured_id, Fact.field == "sic_code")
-    ).first()
-    assert fact is not None and fact.status == FactStatus.PROPOSED
     before = current_score(db, submission)
+    assert before is not None
+    # The SIC code fact the rules read (an insured may hold more than one).
+    read_id = next(
+        f["fact_id"]
+        for line in before.factors["lines"]
+        for rule in line["rules"]
+        for f in rule["facts"]
+        if f["field"] == "sic_code"
+    )
+    fact = db.get(Fact, uuid.UUID(read_id))
+    assert fact is not None and fact.status == FactStatus.PROPOSED
     reviewer = person(RoleKey.UNDERWRITER)
     fact.status = FactStatus.CONFIRMED
     fact.reviewed_by_user_id = reviewer.id
@@ -291,7 +311,7 @@ def _act(
 
 
 def test_moving_on_to_review(client: TestClient, sign_in: SignIn, db: Session) -> None:
-    submission = _triaged(db, ScoreState.SCORED)
+    submission = _triaged(db, ScoreState.SCORED, deciding="priya")
     response = _act(client, sign_in("priya"), submission, "triage/move-to-review", {"note": None})
     assert response.status_code == 200, response.text
     assert response.json()["stage"] == "in_review"
@@ -366,26 +386,36 @@ def test_a_decline_suggested_submission_stays_in_to_work_until_a_person_decides(
 # -- the Triage topic ------------------------------------------------------------------------------
 
 
-def test_the_triage_topic_explains_the_score_in_two_parts(
+def test_the_triage_topic_answers_the_three_readings_apart(
     client: TestClient, sign_in: SignIn, db: Session
 ) -> None:
     submission = _triaged(db, ScoreState.SCORED)
     body = client.get(f"/api/submissions/{submission.id}/triage", headers=sign_in("priya")).json()
     score = body["score"]
     assert score["state"] == "scored" and score["value"] is not None
-    assert [f["key"] for f in score["factors"]] == ["appetite", "profitability", "hit_ratio"]
+    assert (body["structure"], score["structure"], body["earlier_structure"]) == (2, 2, None)
+    assert [c["key"] for c in score["components"]] == [
+        "flags",
+        "hit_ratio",
+        "winnability",
+        "profitability",
+    ]
+    assert "factors" not in score
     assert score["reasons"]
     assert {line["line"] for line in body["lines"]} == set(submission.lines)
     for line in body["lines"]:
-        assert line["tier"] in ("attractive", "caution", "adverse", "note", "none")
-        assert line["profitability"]["tier"] or line["profitability"]["why_none"]
-    likelihood = body["likelihood"]
-    assert likelihood["level_words"] and likelihood["words"]
-    assert likelihood["hit_ratio"]["quotes"] >= 0
-    assert body["how_worked_out"] and "weighted average" in body["how_worked_out"][0]
+        assert line["tier"] in ("preferred", "considered", "undesirable", "na", "none")
+        assert "profitability" not in line
+    assert body["tier"]["word"] in ("Preferred", "Considered", "Undesirable", "N/A", "Unknown")
+    assert body["tier"]["words"]
+    assert body["flags"]["start"] == "50.00" and body["flags"]["words"]
+    winnability = body["winnability"]
+    assert winnability["level_words"] and winnability["words"]
+    assert winnability["hit_ratio"]["quotes"] >= 0
+    assert "likelihood" not in body and "profitability_synthetic" not in body
+    assert body["how_worked_out"] and "three readings" in body["how_worked_out"][0].lower()
     assert body["appetite_version"] and body["settings_version"]
     assert body["facts_read"]
-    assert body["profitability_synthetic"] is True
 
 
 def test_needs_information_offers_the_missing_value(
@@ -433,18 +463,24 @@ def test_a_settings_draft_changes_no_score_until_approved_and_rescored(
     assert started.status_code == 201, started.text
     draft = started.json()["waiting"]
     assert draft["version"]["status"] == "draft"
+    held = draft["settings"]
     numbers = {
-        **draft["settings"],
-        "weight_appetite": "100",
-        "weight_profitability": "0",
-        "weight_hit_ratio": "0",
-    }
-    numbers.pop("version_id")
+        **{k: held[k] for k in NUMBERS},
+        "tier_values": held["tier_values"],
+        "components": [
+            {"key": c["key"], "on": c["key"] in ("flags", "hit_ratio"),
+             "weight": {"flags": "70", "hit_ratio": "30"}.get(c["key"], "0")}
+            for c in held["components"]
+        ],
+    }  # fmt: skip
     edited = client.put(
         f"/api/triage/settings/{draft['version']['id']}", headers=owner, json=numbers
     )
     assert edited.status_code == 200, edited.text
-    assert edited.json()["waiting"]["settings"]["weight_appetite"] == "100.00"
+    ticked = {
+        c["key"]: c["weight"] for c in edited.json()["waiting"]["settings"]["components"] if c["on"]
+    }
+    assert ticked == {"flags": "70.00", "hit_ratio": "30.00"}
     # A second draft is refused while one waits.
     assert client.post("/api/triage/settings", headers=owner).status_code == 409
 
@@ -452,8 +488,23 @@ def test_a_settings_draft_changes_no_score_until_approved_and_rescored(
     assert current_score(db, submission).id == before.id  # type: ignore[union-attr]
 
     version_id = draft["version"]["id"]
+    # Not before a replay of the numbers it holds (depth contract T15).
+    early = client.post(
+        f"/api/config/versions/{version_id}/submit", headers=owner, json={"note": "Ticked"}
+    )
+    assert early.status_code == 409 and "replay it first" in early.json()["detail"]
+    from app.triage import replay
+
+    org = db.get_one(ConfigVersion, uuid.UUID(version_id)).organisation_id
+    replay.execute(
+        db,
+        replay.start(
+            db, None, org, {ConfigKind.SCORE_SETTINGS.value: version_id}, ReplayScope.OPEN_BOOK
+        ),
+    )
+    db.commit()
     submitted = client.post(
-        f"/api/config/versions/{version_id}/submit", headers=owner, json={"note": "Appetite only"}
+        f"/api/config/versions/{version_id}/submit", headers=owner, json={"note": "Ticked"}
     )
     assert submitted.status_code == 200, submitted.text
     # A submitted version cannot change, and the person who submitted cannot approve.
@@ -471,24 +522,33 @@ def test_a_settings_draft_changes_no_score_until_approved_and_rescored(
     assert rescored.json()["rescored"] > 0
     after = current_score(db, submission)
     assert after is not None and str(after.settings_version_id) == version_id
-    appetite = next(f for f in after.factors["factors"] if f["key"] == "appetite")
-    assert after.value == Decimal(appetite["value"])
+    parts = {c["key"]: c for c in after.factors["components"] if c["on"]}
+    expected = (
+        Decimal(parts["flags"]["counts_as"]) * 70 + Decimal(parts["hit_ratio"]["counts_as"]) * 30
+    ) / 100
+    assert after.value == expected.quantize(Decimal("0.01"))
 
 
 def test_settings_are_checked(client: TestClient, sign_in: SignIn) -> None:
     owner = sign_in("margarethe")
     draft = client.post("/api/triage/settings", headers=owner).json()["waiting"]
+    held = draft["settings"]
     bad = {
-        **draft["settings"],
-        "weight_appetite": "0",
-        "weight_profitability": "0",
-        "weight_hit_ratio": "0",
-        "tier_points": {},
-    }
-    bad.pop("version_id")
+        **{k: held[k] for k in NUMBERS},
+        "tier_values": {"preferred": "1", "considered": "2", "undesirable": "3"},
+        "components": [
+            {"key": "flags", "on": False, "weight": "100"},
+            {"key": "hit_ratio", "on": True, "weight": "50"},
+            {"key": "winnability", "on": True, "weight": "10"},
+        ],
+    }  # fmt: skip
     response = client.put(f"/api/triage/settings/{draft['version']['id']}", headers=owner, json=bad)
     assert response.status_code == 422
-    assert "weight" in response.text and "tier" in response.text
+    detail = response.json()["detail"]
+    assert "the flag score is always ticked" in detail
+    assert "winnability is not available yet" in detail
+    assert "cannot both be ticked" in detail
+    assert "Preferred must have the highest value" in detail
 
 
 def test_the_seeded_settings_were_approved_by_someone_else(db: Session) -> None:

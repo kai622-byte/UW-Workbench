@@ -10,15 +10,15 @@ history, so the effect on the ranking can be judged.
 
 The draft is decided, submitted and approved like any other: the model never decides,
 submits or approves, and a draft with anything undecided cannot be submitted. The model
-proposes no new factor and no structure for the score: it may change only the numbers
-the score settings already hold.
+proposes no new component and no formula for the score: it may change only the numbers
+the score settings already hold, tick or untick a component the check allows, and weigh
+it (depth contract T15).
 """
 
 from __future__ import annotations
 
 import logging
 import uuid
-from decimal import Decimal
 from typing import Annotated, Any
 
 from fastapi import BackgroundTasks, Depends
@@ -32,6 +32,7 @@ from app.enums import (
     ConfigKind,
     MessageAuthor,
     ReplayScope,
+    ScoreComponent,
     VersionOrigin,
     VersionStatus,
 )
@@ -52,13 +53,13 @@ from app.rules.loader import current_version, next_number
 from app.rules.vocabulary import vocabulary
 from app.rules.wording import word_rule
 from app.storage import get_store, safe_name
-from app.triage import replay
+from app.triage import replay, tiers
 from app.triage import settings as score_settings
 
 log = logging.getLogger(__name__)
 
 TASK = "triage.assistant"
-PROMPT_VERSION = "triage-assistant-2"
+PROMPT_VERSION = "triage-assistant-3"  # 3: the components and the tier values (20.2)
 STARTED = "assistant.started"
 MAX_FILES = 5
 MAX_FILE_BYTES = 10 * 1024 * 1024
@@ -228,18 +229,34 @@ def post(
 
 # -- what the model is shown --------------------------------------------------------------
 
-_SETTINGS_KEYS = (*score_settings.NUMBERS, "tier_points")
+_SETTINGS_KEYS = (*score_settings.NUMBERS, "components", "tier_values")
 SETTINGS_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
         **{k: {"type": ["number", "null"]} for k in score_settings.NUMBERS},
-        # A list, not a map: neither vendor's structured output takes a map with open keys.
-        "tier_points": {
+        # Lists, not maps: neither vendor's structured output takes a map with open keys.
+        "components": {
             "type": ["array", "null"],
             "items": {
                 "type": "object",
-                "properties": {"tier": {"type": "string"}, "points": {"type": "number"}},
-                "required": ["tier", "points"],
+                "properties": {
+                    "key": {"type": "string", "enum": [c.value for c in ScoreComponent]},
+                    "on": {"type": "boolean"},
+                    "weight": {"type": "number"},
+                },
+                "required": ["key", "on", "weight"],
+                "additionalProperties": False,
+            },
+        },
+        "tier_values": {
+            "type": ["array", "null"],
+            "items": {
+                "type": "object",
+                "properties": {
+                    "tier": {"type": "string", "enum": [t.value for t in tiers.VALUED]},
+                    "value": {"type": "number"},
+                },
+                "required": ["tier", "value"],
                 "additionalProperties": False,
             },
         },
@@ -269,16 +286,21 @@ briefly. Every rule or note you propose arrives undecided: a person confirms or 
 it, then submits the draft, and someone else approves it. You never decide, submit or \
 approve anything, and you never recommend declining or accepting a particular business.
 
-The priority score has a fixed structure that you cannot change: a weighted average of \
-appetite fit (50 plus the points of the rules that applied, once per passage), \
-profitability (points per tier of the profitability table) and the broker's hit ratio \
-(adjusted toward the book average with k extra quotes, left out below a minimum number of \
-quotes). You may propose new values for the numbers the score settings hold, and only \
-those: {", ".join(score_settings.NUMBERS)}, and tier_points (points per profitability \
-tier, as a list of each tier with its points). Give null for a number you leave as it is, \
-and null for tier_points unless you change them; when you change them, list every tier the \
-settings hold, each once, with its points. Never propose a new factor, a new weight or a \
-formula. The workbench never rates: never use or propose a premium, rate or price.
+Triage gives three readings, each worked out by itself by code you cannot change. The \
+appetite tier of a line comes from the appetite rules; the submission's tier is the \
+average of its lines' tiers, each tier valued by the score settings (tier_values: \
+preferred, considered and undesirable, best highest; N/A has no value). The score is the \
+weighted average of the components the settings tick: the flag score (always ticked, \
+50 moved by the playbook's flags: points_prefer for a passage with a green flag, \
+points_flag off for one with a red flag) and the broker's hit ratio (adjusted toward the \
+book average with hit_ratio_k extra quotes, not enough history below \
+hit_ratio_min_quotes); winnability and profitability are not available yet and cannot be \
+ticked. The winnability is shown beside the score. You may propose new values for the \
+numbers the score settings hold, and only those: {", ".join(score_settings.NUMBERS)}; \
+components, as a list of every component with whether it is ticked and its weight; and \
+tier_values, as a list of the three tiers with their values. Give null for anything you \
+leave as it is. Never propose a new component or a formula. The workbench never rates: \
+never use or propose a premium, rate or price.
 
 When a value a rule tests is not supplied on a submission, the rule cannot be evaluated \
 there and a person is told what is missing; it is never treated as false or as zero.
@@ -361,36 +383,43 @@ def _own_settings(db: Session, version: ConfigVersion) -> set[str]:
     }
 
 
-def _tier_points(proposed: Any) -> tuple[dict[str, Any], str | None]:
-    """The model's list of tiers and their points as the map the settings hold, or why
-    not: a tier given twice is refused, never merged."""
+def _listed(proposed: Any, key: str, value: str, what: str) -> tuple[dict[str, Any], str | None]:
+    """The model's list as a map by `key`, or why not: an entry given twice is refused,
+    never merged."""
     if not isinstance(proposed, list) or not all(isinstance(i, dict) for i in proposed):
-        return {}, "tier points did not come as a list of tiers and points"
-    tiers: dict[str, Any] = {}
+        return {}, f"{what} did not come as a list"
+    found: dict[str, Any] = {}
     twice: set[str] = set()
     for item in proposed:
-        tier = str(item.get("tier", "")).strip()
-        if tier in tiers:
-            twice.add(tier)
-        tiers[tier] = item.get("points")
+        name = str(item.get(key, "")).strip()
+        if name in found:
+            twice.add(name)
+        found[name] = item if value == "*" else item.get(value)
     if twice:
-        return {}, f"tier {', '.join(sorted(twice))} given more than once"
-    return tiers, None
+        return {}, f"{', '.join(sorted(twice))} given more than once in the {what}"
+    return found, None
 
 
 def _settings(
     db: Session, user: User, version: ConfigVersion, proposed: dict[str, Any] | None
 ) -> dict[str, Any]:
     """Keep the numbers the model proposed as a draft score settings version; only the
-    numbers the settings hold. Returns what was kept, or why not."""
+    numbers the settings hold. Returns what was kept, or why not: every value is read by
+    the settings' own check, so a malformed one is a problem, never a failure."""
     if not proposed:
         return {}
     org = version.organisation_id
     changes = {k: v for k, v in proposed.items() if k in _SETTINGS_KEYS and v is not None}
     if not changes:
         return {}
-    if "tier_points" in changes:
-        changes["tier_points"], problem = _tier_points(changes["tier_points"])
+    components: dict[str, Any] = {}
+    values_given: dict[str, Any] = {}
+    if "components" in changes:
+        components, problem = _listed(changes["components"], "key", "*", "components")
+        if problem:
+            return {"settings_problem": problem}
+    if "tier_values" in changes:
+        values_given, problem = _listed(changes["tier_values"], "tier", "value", "tier values")
         if problem:
             return {"settings_problem": problem}
     waiting = score_settings.draft_version(db, org)
@@ -402,25 +431,26 @@ def _settings(
         }
     base_version = waiting or current_version(db, org, ConfigKind.SCORE_SETTINGS)
     base = score_settings.settings_of(db, base_version) if base_version else None
-    values: dict[str, Any] = (
-        {n: getattr(base, n) for n in _SETTINGS_KEYS} if base else dict(score_settings.FIRST)
-    )
-    if "tier_points" in changes:
-        given, held = set(changes["tier_points"]), set(values["tier_points"])
-        if given - held:
-            return {
-                "settings_problem": f"tier {', '.join(sorted(given - held))}: not a tier the "
-                "score settings hold"
-            }
-        if held - given:
-            # The list replaces the tiers the settings hold: one left out would lose its points.
-            return {"settings_problem": f"tier {', '.join(sorted(held - given))} left out"}
-    for key, value in changes.items():
-        values[key] = (
-            {str(t): Decimal(str(p)) for t, p in value.items()}
-            if key == "tier_points"
-            else Decimal(str(value))
-        )
+    values: dict[str, Any] = score_settings.start_values(base)
+    for key in score_settings.NUMBERS:
+        if key in changes:
+            values[key] = changes[key]
+    if components:
+        held = {c["key"] for c in values["components"]}
+        if set(components) - held:
+            return {"settings_problem": f"{', '.join(sorted(set(components) - held))}: not a "
+                    "component the score settings hold"}  # fmt: skip
+        values["components"] = [
+            {**c, **{k: components[c["key"]].get(k) for k in ("on", "weight")}}
+            if c["key"] in components
+            else c
+            for c in values["components"]
+        ]
+    if values_given:
+        values["tier_values"] = {
+            **values["tier_values"],
+            **values_given,
+        }
     try:
         if waiting is not None:
             if waiting.status != VersionStatus.DRAFT:
@@ -431,10 +461,14 @@ def _settings(
             draft = score_settings.create_draft(db, user, values)
     except score_settings.SettingsRefused as exc:
         return {"settings_problem": "; ".join(exc.problems)}
-    return {
-        "settings_version_id": str(draft.id),
-        "settings": {k: str(v) for k, v in changes.items()},
-    }
+    shown: dict[str, str] = {k: str(v) for k, v in changes.items() if k in score_settings.NUMBERS}
+    for key, item in components.items():
+        shown[f"component {key}"] = (
+            f"{'ticked' if item.get('on') else 'not ticked'}, weight {item.get('weight')}"
+        )
+    for key, value in values_given.items():
+        shown[f"value of {key}"] = str(value)
+    return {"settings_version_id": str(draft.id), "settings": shown}
 
 
 def reply(db: Session, version: ConfigVersion, message_id: uuid.UUID) -> ConfigMessage | None:

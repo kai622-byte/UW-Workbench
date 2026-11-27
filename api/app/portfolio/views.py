@@ -46,20 +46,11 @@ from app.rules.industry import current_appetite_version
 from app.rules.values import LINE_LABELS
 from app.schemas import BrokerSummary, FunnelOut, HitRatioOut, StageCount
 from app.triage import hit_ratio as hr
+from app.triage import tiers
 from app.workflow import OPEN_STAGES, STAGE_LABELS
 
 UNKNOWN = filters.UNKNOWN
-TIER_LABELS: dict[str, str] = {
-    Tier.PREFERRED: "Preferred",
-    Tier.CONSIDERED: "Considered",
-    Tier.UNDESIRABLE: "Undesirable",
-    Tier.NA: "N/A",
-    Tier.ATTRACTIVE: "Attractive",
-    Tier.CAUTION: "Caution",
-    Tier.ADVERSE: "Adverse",
-    Tier.NONE: "No tier",
-    "not_triaged": "Not yet triaged",
-}
+TIER_LABELS: dict[str, str] = {**tiers.WORDS, "not_triaged": "Not yet triaged"}
 SCORE_STATE_LABELS: dict[str, str] = {
     ScoreState.SCORED: "Scored",
     ScoreState.NEEDS_INFORMATION: "Needs information",
@@ -67,14 +58,15 @@ SCORE_STATE_LABELS: dict[str, str] = {
     "not_triaged": "Not yet triaged",
 }
 NOT_TRIAGED: Queue = {"triaged": "false"}
-_EARLIER_TIERS = (Tier.ATTRACTIVE, Tier.CAUTION, Tier.ADVERSE, Tier.NONE)
+_EARLIER_TIERS = (Tier.ATTRACTIVE, Tier.CAUTION, Tier.ADVERSE)
 
 
 def _tier_keys(entries: Iterable[Entry]) -> list[str]:
-    """The tiers a breakdown lists: the words scores have had so far, and each of the
-    appetite guide's tiers once a score holds it, then "not_triaged"."""
+    """The tiers a breakdown lists: the appetite guide's four and unknown (depth contract
+    20.5), each earlier word only while a score kept from before holds it, then
+    "not_triaged"."""
     held = {e.tier for e in entries if e.tier}
-    shown = [t.value for t in Tier if t in _EARLIER_TIERS or t in held]
+    shown = [t.value for t in tiers.ORDER] + [t.value for t in _EARLIER_TIERS if t in held]
     return [*shown, "not_triaged"]
 
 

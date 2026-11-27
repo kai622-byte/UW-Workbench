@@ -14,7 +14,17 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Integer, Numeric, String, Text
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -48,6 +58,8 @@ class Fact(Base, IdMixin, TenantMixin, TimestampMixin):
         CheckConstraint(
             "status <> 'overridden' OR override_reason IS NOT NULL", name="override_has_reason"
         ),
+        # Only a person gives an estimate (depth contract T8).
+        CheckConstraint("NOT estimated OR source_type = 'user'", name="estimated_by_a_person"),
         Index("ix_fact_subject", "subject_type", "subject_id", "field"),
     )
 
@@ -81,6 +93,8 @@ class Fact(Base, IdMixin, TenantMixin, TimestampMixin):
     evidence: Mapped[Evidence | None] = mapped_column(text_enum(Evidence, "evidence"))
     # What the checks found wrong with it, in words a reviewer can act on.
     flags: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
+    # The person gave the value as their own estimate (T8): shown wherever the value is.
+    estimated: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     source_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id"))
 
     confidence: Mapped[Decimal] = mapped_column(Numeric(4, 3))

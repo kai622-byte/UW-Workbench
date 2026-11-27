@@ -442,6 +442,7 @@ def _create_submission(
     valid = {line.value for line in Line}
     lines = [line for line in entry.get("lines", []) if line in valid]
     effective = _parse_date(entry.get("effective_date"))
+    premiums, unclear = _premiums(entry, lines)
     submission = Submission(
         id=uuid.uuid4(),
         organisation_id=organisation_id,
@@ -468,16 +469,21 @@ def _create_submission(
             "body": email.body,
             "received_at": email.received_at.isoformat(),
         },
-        requested_coverage={},
-        attention=[]
-        if lines
-        else [
-            _note(
-                "lines_assumed",
-                "The email does not say which lines are wanted: general liability is assumed"
-                " until the application is read",
-            )
-        ],
+        requested_coverage={
+            line: {"expiring_premium": fields.to_json(amount)} for line, amount in premiums.items()
+        },
+        attention=(
+            []
+            if lines
+            else [
+                _note(
+                    "lines_assumed",
+                    "The email does not say which lines are wanted: general liability is assumed"
+                    " until the application is read",
+                )
+            ]
+        )
+        + unclear,
     )
     submission.insured = insured
     submission.broker = broker
@@ -495,6 +501,15 @@ def _create_submission(
         stated.append(("submission", submission.id, "lines", lines))
     if effective:
         stated.append(("submission", submission.id, "effective_date", effective.isoformat()))
+    for line, amount in premiums.items():
+        stated.append(
+            (
+                "submission",
+                submission.id,
+                f"requested_coverage.{line}.expiring_premium",
+                fields.to_json(amount),
+            )
+        )
     for subject_type, subject_id, field, value in stated:
         db.add(
             Fact(
@@ -525,6 +540,46 @@ def _create_submission(
         details={"subject": email.subject, "inbound_email_id": str(email.id)},
     )
     return submission
+
+
+PREMIUM_UNCLEAR = "premium_unclear"
+
+
+def _premiums(
+    entry: dict[str, Any], lines: list[str]
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Each requested line's expiring premium as the email states it, typed as the field
+    reads money (depth contract T7), and an attention item for each line the email leaves
+    unclear: an amount that cannot be read, or two different amounts for one line. Neither
+    is chosen between or guessed: a person gives the figure."""
+    group = {g.prefix.split(".", 1)[1]: g for g in fields.COVERAGE_GROUPS}
+    found: dict[str, Any] = {}
+    unclear: dict[str, str] = {}
+    for item in entry.get("expiring_premiums") or []:
+        line = str((item or {}).get("line", ""))
+        spec = group[line].field("expiring_premium") if line in group else None
+        if spec is None or line not in lines or line in unclear:
+            continue
+        words = line.replace("_", " ")
+        try:
+            amount = fields.coerce(spec, item.get("amount"))
+        except ValueError:
+            amount = None
+        if amount is None:
+            found.pop(line, None)
+            unclear[line] = f"The email's expiring premium for {words} cannot be read as an amount"
+        elif line in found and found[line] != amount:
+            found.pop(line)
+            unclear[line] = f"The email gives two different expiring premiums for {words}"
+        else:
+            found[line] = amount
+    notes: list[dict[str, Any]] = [
+        {**_note(PREMIUM_UNCLEAR, f"{message}: a person gives the figure"), "fields": [
+            f"requested_coverage.{line}.expiring_premium"
+        ]}
+        for line, message in unclear.items()
+    ]  # fmt: skip
+    return found, notes
 
 
 def _route(db: Session, email: InboundEmail, attention: list[dict[str, str]]) -> None:

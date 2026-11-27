@@ -6,6 +6,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import uuid
 from collections.abc import Callable
 from datetime import datetime
 from typing import Any
@@ -528,3 +529,29 @@ def test_a_contact_that_fits_two_brokers_waits_for_a_person(
     out = _post(client, key, body).json()
     assert out["status"] == "received" and out["submission_id"] is None
     assert "more than one broker" in out["error"]
+
+
+def test_a_delivery_cannot_mark_an_estimate(
+    client: TestClient, db: Session, key: str, batch: dict[str, Any]
+) -> None:
+    """Only a person marks an estimate (depth contract T8): a value sent marked lands
+    unmarked, and the delivery says so."""
+    body = json.loads(json.dumps(batch["general_liability"]))
+    path = "coverage.general_liability.expiring_premium"
+    body["values"] = [v for v in body["values"] if v["path"] != path]
+    body["values"].append({"path": path, "value": "41000", "estimated": True})
+    response = _post(client, key, body)
+    assert response.status_code == 201, response.text
+    out = response.json()
+    submission = _submission(db, out)
+    fact = db.scalars(
+        select(Fact).where(
+            Fact.submission_id == submission.id,
+            Fact.field == "requested_coverage.general_liability.expiring_premium",
+        )
+    ).one()
+    assert fact.estimated is False and fact.source_type == FactSource.DELIVERY
+    delivery = db.get_one(IngestionDelivery, uuid.UUID(out["id"]))
+    assert [f["code"] for f in delivery.findings if f["code"] == "estimated_not_taken"] == [
+        "estimated_not_taken"
+    ]

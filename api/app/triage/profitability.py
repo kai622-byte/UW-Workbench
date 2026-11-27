@@ -1,5 +1,6 @@
 """The profitability table: a tier label and a note per line, state and industry type
-(contract P14, plan design decision 6). A lookup for triage; never a premium.
+(contract P14, plan design decision 6). Loadable and shown to the configuration owner;
+no score reads it (depth contract T19). Never a premium.
 
 The CUO loads a table from a CSV file with the columns `line`, `state`, `industry_type`,
 `tier` and `note`. A load replaces the current table and is logged; it needs no
@@ -160,24 +161,6 @@ def current_load(db: Session, organisation_id: uuid.UUID) -> ProfitabilityLoad |
         select(ProfitabilityLoad).where(
             ProfitabilityLoad.organisation_id == organisation_id,
             ProfitabilityLoad.is_current.is_(True),
-        )
-    )
-    return found
-
-
-def lookup(
-    db: Session, load: ProfitabilityLoad | None, line: Line, state: str, industry_type_key: str
-) -> ProfitabilityRow | None:
-    """The row for a line, its governing state and the industry type, if the table has one."""
-    if load is None:
-        return None
-    found: ProfitabilityRow | None = db.scalar(
-        select(ProfitabilityRow).where(
-            ProfitabilityRow.organisation_id == load.organisation_id,
-            ProfitabilityRow.load_id == load.id,
-            ProfitabilityRow.line == line,
-            ProfitabilityRow.state == state.upper(),
-            ProfitabilityRow.industry_type_key == industry_type_key,
         )
     )
     return found

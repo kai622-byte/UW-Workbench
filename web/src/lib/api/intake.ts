@@ -76,6 +76,10 @@ export interface Fact {
   flags: string[];
   original_value: FactValue;
   override_reason: string | null;
+  /** A person gave it as their own estimate. */
+  estimated?: boolean;
+  /** The field allows a person's estimate (the expiring premium). */
+  may_be_estimated?: boolean;
   reviewed_by: string | null;
   reviewed_at: string | null;
 }
@@ -223,6 +227,9 @@ export const intakeApi = {
     post<FactList>(`/submissions/${submissionId}/facts/confirm`, {
       fact_ids: factIds,
     }),
-  overrideFact: (id: string, value: FactValue, reason: string) =>
-    post<FactList>(`/facts/${id}/override`, { value, reason }),
+  overrideFact: (id: string, value: FactValue, reason: string, estimated?: boolean) =>
+    post<FactList>(
+      `/facts/${id}/override`,
+      estimated === undefined ? { value, reason } : { value, reason, estimated },
+    ),
 };

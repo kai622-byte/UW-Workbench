@@ -9,7 +9,7 @@ from app.enums import RoleKey as R
 from app.enums import Stage
 from app.models import Submission, User
 from app.workflow import clearance as clearance_actions
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 # Everyone who reads submissions: every role but the technical lead (depth contract 2).
@@ -95,6 +95,8 @@ def PREPARE(db: Session) -> None:
             Submission.stage.in_((Stage.CLEARED, Stage.TRIAGED)),
             Submission.assigned_underwriter_id.is_(None),
             Submission.reference.startswith("SUB-"),
+            # The seed's one dropped line stays triaged, so `restore_line` is offered.
+            func.jsonb_array_length(Submission.dropped_lines) == 0,
         )
         .order_by(Submission.reference)
         .limit(1)

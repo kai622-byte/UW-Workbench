@@ -384,7 +384,7 @@ class ScoreSettings(Base, IdMixin, TenantMixin):
 
 
 class BindModel(Base, IdMixin, TenantMixin):
-    """The likelihood to bind of one `bind_model` version (depth contract D6). Fitted at
+    """The likelihood model of one `bind_model` version (depth contract D6). Fitted at
     work; it never refits itself. With no approved version, section 9b's adjusted ratio
     stands."""
 

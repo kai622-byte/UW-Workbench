@@ -61,7 +61,27 @@ KEPT_ATTENTION = {
     # a broker's office or retailer that matched no single known one.
     "office_not_matched",
     "retailer_not_matched",
+    # an expiring premium the opening email left unclear, until its line has a figure
+    "premium_unclear",
 }
+
+
+def settle_premium_attention(submission: Submission) -> None:
+    """An unclear expiring premium stays on the submission until its line has a figure
+    (depth contract T7); then it goes."""
+    coverage = submission.requested_coverage or {}
+    kept = [
+        a
+        for a in submission.attention or []
+        if a.get("code") != "premium_unclear"
+        or not any(
+            (coverage.get(field.split(".")[1]) or {}).get("expiring_premium") not in (None, "")
+            for field in a.get("fields") or []
+            if field.count(".") == 2
+        )
+    ]
+    if kept != (submission.attention or []):
+        submission.attention = kept
 
 
 @dataclass(frozen=True)
@@ -242,9 +262,11 @@ def _watch_facts(session: Session, _context: Any, _instances: Any) -> None:
         state = inspect(fact)
         value = state.attrs.value.history
         status = state.attrs.status.history
-        if not value.has_changes() and not status.has_changes():
+        # The estimated mark weighs as the tier's count of estimates (depth contract T9).
+        estimated = state.attrs.estimated.history
+        if not value.has_changes() and not status.has_changes() and not estimated.has_changes():
             continue
         previous = value.deleted[0] if value.deleted else fact.value
-        changes.append((fact, previous, status.has_changes()))
+        changes.append((fact, previous, status.has_changes() or estimated.has_changes()))
     if changes:
         fact_changed(session, changes)

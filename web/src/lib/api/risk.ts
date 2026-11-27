@@ -15,7 +15,7 @@ import type {
   Summary,
   Verdict,
 } from "./contract";
-import type { PassageRef } from "./triage";
+import type { LineTier, PassageRef } from "./triage";
 import type { Loss, SubmissionDetail } from "./submission";
 
 /** Where a claim was read from: a place in a document, a delivery, or a person. */
@@ -93,9 +93,11 @@ export interface FiredRule {
   name: string;
   rule_set: string | null;
   outcome: string;
-  tier: string;
-  /** Attractive, Caution, Adverse or Note, as the rule's outcome reads. */
+  tier: LineTier;
+  /** Preferred, Considered, N/A, Undesirable, Decline suggested or Note, as the rule's outcome reads. */
   word: string;
+  /** The rule applies to the submission itself, not to a line or its records. */
+  on_submission: boolean;
   message: string | null;
   /** The rule in plain words, written by code. */
   wording: string | null;

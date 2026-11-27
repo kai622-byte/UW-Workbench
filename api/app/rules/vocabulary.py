@@ -74,6 +74,8 @@ class Vocabulary:
     # The industry types rules may name, by key; None when no appetite version is known.
     industries: dict[str, IndustryType] | None = None
     endorsements: dict[str, Endorsement] = field(default_factory=dict)
+    # The kind of the version the rules belong to, which words their outcomes.
+    kind: ConfigKind | None = None
 
     def field(self, subject: S, key: str, line: Line | None = None) -> CatalogueField | None:
         found = self.fields.get(key)
@@ -144,4 +146,10 @@ def vocabulary(
             select(Endorsement).where(Endorsement.organisation_id == organisation_id)
         )
     }
-    return Vocabulary(fields, added, industries, endorsements)
+    return Vocabulary(
+        fields,
+        added,
+        industries,
+        endorsements,
+        ConfigKind(version.kind) if version is not None else None,
+    )

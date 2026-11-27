@@ -3,24 +3,40 @@
 
 import type { QueryClient } from "@tanstack/react-query";
 
-import type { MarkKind } from "@/components/ui/marks";
+import type { FilledTier, MarkKind, RuleGave } from "@/components/ui/marks";
 import type { Line, RuleOutcome, RuleRow, RuleSubject, VersionDetail } from "@/lib/api";
 
-// The workbench's own words for what a rule says (docs/screens.md, "The words").
+// What a rule says, in the appetite guide's words for an appetite rule (depth contract T1, T2).
 export const OUTCOME_WORDS: Record<RuleOutcome, string> = {
-  prefer: "Attractive",
-  flag: "Caution",
-  decline: "Adverse",
+  prefer: "Preferred",
   consider: "Considered",
   na: "N/A",
+  decline: "Undesirable",
+  flag: "Red flag",
   comment: "Note",
   recommend: "Recommend",
 };
-// A tier carries a mark only when it asks for attention.
-export const OUTCOME_MARK: Partial<Record<RuleOutcome, MarkKind>> = { flag: "waiting", decline: "held" };
-export const APPETITE_OUTCOMES: RuleOutcome[] = ["prefer", "flag", "decline", "comment"];
-/** What a playbook rule may give (depth contract D4): a flag or a comment. */
-export const PLAYBOOK_OUTCOMES: RuleOutcome[] = ["flag", "comment"];
+// A playbook rule raises a red or a green flag, or comments (T13).
+const PLAYBOOK_WORDS: Partial<Record<RuleOutcome, string>> = { flag: "Red flag", prefer: "Green flag", comment: "Note" };
+// The tier an appetite rule gives (T2, T11): a decline on a line gives Undesirable.
+const APPETITE_TIER: Partial<Record<RuleOutcome, FilledTier>> = {
+  prefer: "preferred",
+  consider: "considered",
+  na: "na",
+  decline: "undesirable",
+};
+/** What an appetite rule may give (T2): a tier, or a comment. It takes no points. */
+export const APPETITE_OUTCOMES: RuleOutcome[] = ["prefer", "consider", "na", "decline", "comment"];
+/** What a playbook rule may give (T13): a red flag, a green flag or a comment. */
+export const PLAYBOOK_OUTCOMES: RuleOutcome[] = ["flag", "prefer", "comment"];
+export const ENDORSEMENT_OUTCOMES: RuleOutcome[] = ["recommend"];
+
+/** The outcomes a rule of this kind of version may give. */
+export function outcomesFor(kind: VersionDetail["kind"]): RuleOutcome[] {
+  if (kind === "playbook") return PLAYBOOK_OUTCOMES;
+  if (kind === "endorsement_rules") return ENDORSEMENT_OUTCOMES;
+  return APPETITE_OUTCOMES;
+}
 
 export const LINES: Line[] = [
   "general_liability",
@@ -60,9 +76,21 @@ export const STATUS_WORDS: Record<VersionDetail["status"], string> = {
   discarded: "Discarded",
 };
 
-export function outcomeWords(rule: Pick<RuleRow, "outcome" | "applies_to">): string {
+/** A rule's outcome in words; a playbook's `prefer` is a green flag. */
+export function outcomeWords(rule: Pick<RuleRow, "outcome" | "applies_to">, kind?: VersionDetail["kind"]): string {
+  if (kind === "playbook") return PLAYBOOK_WORDS[rule.outcome] ?? OUTCOME_WORDS[rule.outcome];
   if (rule.outcome === "decline" && rule.applies_to === "submission") return "Decline suggested";
   return OUTCOME_WORDS[rule.outcome];
+}
+
+/** A rule of a version as `RuleMark` draws it. */
+export function ruleGave(rule: Pick<RuleRow, "outcome" | "applies_to">, kind: VersionDetail["kind"]): RuleGave {
+  return {
+    outcome: rule.outcome,
+    tier: kind === "appetite_rules" ? (APPETITE_TIER[rule.outcome] ?? null) : null,
+    on_submission: rule.applies_to === "submission",
+    word: outcomeWords(rule, kind),
+  };
 }
 
 export function versionName(version: Pick<VersionDetail, "kind" | "number">): string {

@@ -226,6 +226,9 @@ class PropertyCoverage(Model):
     governing_state: str
     deductible: Decimal
     valuation: Literal["replacement_cost", "actual_cash_value"]
+    # As the broker reports it, invented (depth contract T7): renewals and some new
+    # business only.
+    expiring_premium: Decimal | None = None
 
 
 class LiabilityCoverage(Model):
@@ -234,22 +237,34 @@ class LiabilityCoverage(Model):
     general_aggregate: Decimal
     products_aggregate: Decimal
     deductible: Decimal
+    # As the broker reports it, invented (depth contract T7): renewals and some new
+    # business only.
+    expiring_premium: Decimal | None = None
 
 
 class AutoCoverage(Model):
     governing_state: str
     liability_limit: Decimal
+    # As the broker reports it, invented (depth contract T7): renewals and some new
+    # business only.
+    expiring_premium: Decimal | None = None
 
 
 class WorkersCompensationCoverage(Model):
     governing_state: str
     employers_liability_limit: Decimal
+    # As the broker reports it, invented (depth contract T7): renewals and some new
+    # business only.
+    expiring_premium: Decimal | None = None
 
 
 class ExcessCoverage(Model):
     governing_state: str
     limit: Decimal
     attachment_point: Decimal | None = None
+    # As the broker reports it, invented (depth contract T7): renewals and some new
+    # business only.
+    expiring_premium: Decimal | None = None
 
 
 class RequestedCoverage(Model):

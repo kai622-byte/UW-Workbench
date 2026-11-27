@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from app.enums import Line, RuleOutcome, RuleSubject
+from app.enums import ConfigKind, Line, RuleOutcome, RuleSubject
 from app.models import Endorsement, IndustryType
 from app.rules.catalogue import BY_KEY
 from app.rules.vocabulary import Vocabulary
@@ -49,18 +49,23 @@ HVAC = [{"field": "industry_type", "is": "equals", "value": "hvac"}]
         (
             RuleOutcome.PREFER,
             RuleSubject.LINE,
-            "On general liability, when the industry type is HVAC: Attractive.",
+            "On general liability, when the industry type is HVAC: Preferred.",
         ),
         (
-            RuleOutcome.FLAG,
+            RuleOutcome.CONSIDER,
             RuleSubject.LINE,
-            "On general liability, when the industry type is HVAC: Caution.",
+            "On general liability, when the industry type is HVAC: Considered.",
+        ),
+        (
+            RuleOutcome.NA,
+            RuleSubject.LINE,
+            "On general liability, when the industry type is HVAC: N/A.",
         ),
         (
             RuleOutcome.DECLINE,
             RuleSubject.LINE,
-            "On general liability, when the industry type is HVAC: Adverse (suggest declining "
-            "this line).",
+            "On general liability, when the industry type is HVAC: Undesirable (suggest "
+            "declining this line).",
         ),
         (
             RuleOutcome.DECLINE,
@@ -82,6 +87,23 @@ HVAC = [{"field": "industry_type", "is": "equals", "value": "hvac"}]
 def test_each_outcome(outcome: RuleOutcome, applies_to: RuleSubject, expected: str) -> None:
     line = Line.GENERAL_LIABILITY if applies_to == RuleSubject.LINE else None
     assert words(applies_to, line, HVAC, outcome, code="4") == expected
+
+
+@pytest.mark.parametrize(
+    ("outcome", "expected"),
+    [(RuleOutcome.FLAG, "Red flag"), (RuleOutcome.PREFER, "Green flag")],
+)
+def test_a_playbook_rule_is_worded_as_its_flags_colour(outcome: RuleOutcome, expected: str) -> None:
+    playbook = Vocabulary(dict(BY_KEY), industries=VOCAB.industries, kind=ConfigKind.PLAYBOOK)
+    said = rule_words(
+        playbook,
+        applies_to=RuleSubject.LINE,
+        line=Line.GENERAL_LIABILITY,
+        conditions=HVAC,
+        outcome=outcome,
+        message="A flag",
+    )
+    assert said == f"On general liability, when the industry type is HVAC: {expected}."
 
 
 @pytest.mark.parametrize(
@@ -112,8 +134,8 @@ def test_each_outcome(outcome: RuleOutcome, applies_to: RuleSubject, expected: s
     ],
 )
 def test_each_comparison(condition: dict[str, Any], expected: str) -> None:
-    said = words(RuleSubject.SUBMISSION, None, [condition], RuleOutcome.FLAG)
-    assert said == f"When {expected}: Caution."
+    said = words(RuleSubject.SUBMISSION, None, [condition], RuleOutcome.CONSIDER)
+    assert said == f"When {expected}: Considered."
 
 
 def test_records_and_several_conditions() -> None:
@@ -124,20 +146,20 @@ def test_records_and_several_conditions() -> None:
             {"field": "year_built", "is": "less_than", "value": "1950"},
             {"field": "construction_type", "is": "equals", "value": "joisted_masonry"},
         ],
-        RuleOutcome.FLAG,
+        RuleOutcome.CONSIDER,
     ) == (
         "On any building (property), when the year built is less than 1950 and the "
-        "construction is joisted masonry: Caution."
+        "construction is joisted masonry: Considered."
     )
     assert words(
         RuleSubject.LINE,
         None,
         [{"field": "governing_state", "is": "equals", "value": "TX"}],
-        RuleOutcome.FLAG,
+        RuleOutcome.CONSIDER,
     ).startswith("On every requested line, when the governing state")
     assert words(
         RuleSubject.CLAIM,
         Line.COMMERCIAL_AUTO,
         [{"field": "incurred", "is": "greater_than", "value": "100000"}],
-        RuleOutcome.FLAG,
-    ) == ("On any commercial auto claim, when the incurred is more than $100,000: Caution.")
+        RuleOutcome.CONSIDER,
+    ) == ("On any commercial auto claim, when the incurred is more than $100,000: Considered.")

@@ -4,7 +4,7 @@
   worked out (a fact changed while nothing listened) is scored again under the versions
   it was triaged under.
 - `weekly`: once a week, the appetite replay of the current versions over the open book,
-  and the calibration memo: how tiers and the likelihood level compared with recorded
+  and the calibration memo: how tiers and the winnability level compared with recorded
   outcomes on the closed history, every figure with its counts.
 
 Both are written by code. Neither changes a point or a weight, moves a stage or declines
@@ -39,7 +39,7 @@ from app.models import (
     User,
 )
 from app.rules.loader import current_version
-from app.triage import replay, run
+from app.triage import replay, run, tiers
 
 log = logging.getLogger(__name__)
 
@@ -51,16 +51,7 @@ LEVEL_WORDS = {
     "high": "High",
     None: "Not enough history",
 }
-TIER_WORDS = {
-    "preferred": "Preferred",
-    "considered": "Considered",
-    "undesirable": "Undesirable",
-    "na": "N/A",
-    "attractive": "Attractive",
-    "caution": "Caution",
-    "adverse": "Adverse",
-    "none": "No tier",
-}
+TIER_WORDS = tiers.WORDS
 
 
 def _monday(day: date) -> date:
@@ -160,7 +151,7 @@ def _order(words: dict[Any, str], key: Any) -> int:
 
 def sections(db: Session, closed: ReplayRun) -> list[dict[str, Any]]:
     """The memo's figures, from a replay of the current versions over the closed history:
-    for each tier and each likelihood level, quotes and binds, with the submissions."""
+    for each tier and each winnability level, quotes and binds, with the submissions."""
     rows = db.scalars(
         select(ReplayResult).where(
             ReplayResult.run_id == closed.id,
@@ -227,8 +218,8 @@ def sections(db: Session, closed: ReplayRun) -> list[dict[str, Any]]:
             "rows": table(lambda r: str(r.tier), TIER_WORDS),
         },
         {
-            "key": "likelihood",
-            "title": "Bound of quoted, by the likelihood to bind the current versions give",
+            "key": "winnability",
+            "title": "Bound of quoted, by the winnability the current versions give",
             "rows": table(lambda r: r.factors.get("level"), LEVEL_WORDS),
         },
     ]

@@ -11,6 +11,7 @@ import random
 import re
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
+from typing import Any
 from uuid import UUID, uuid5
 
 from uw_synth import depth, vocab
@@ -72,7 +73,11 @@ from uw_synth.vocab import IndustryProfile, SubIndustry
 # own, so 0.6.0's book is unchanged.
 # 0.6.2 (depth contract 14): a make and model on every listed vehicle, from a stream seeded
 # by its number, so nothing else moves. (0.6.1 is the clearance plants of #81.)
-GENERATOR_VERSION = "0.6.2"
+# 0.7.0 (depth contract 20, T7): an expiring premium by line, invented, in the broker's
+# email: every line of a renewal, every line of about a third of new business, all lines
+# but one of about one in six, and none for the rest, so the plain average is exercised.
+# Drawn from a stream of its own, seeded by the submission, so nothing else moves.
+GENERATOR_VERSION = "0.7.0"
 _NAMESPACE = UUID("6f0c8a52-3d1e-4c7b-9a40-5b1d2e7f9c11")
 INBOX = "submissions@workbench.example"
 
@@ -1132,6 +1137,7 @@ def generate(seed: int = 20261114, as_of: date | None = None, count: int = 50) -
         submissions = _letter_on_competing(gen, submissions)
     submissions = depth.plant_near_match(submissions, _PLANTS_AMONG)
     submissions = depth.plant_bad_vin(submissions, _PLANTS_AMONG)
+    submissions = [_expiring_premiums(seed, s) for s in submissions]
     history = depth.history_times(seed, history)
     return Dataset(
         generator_version=GENERATOR_VERSION,
@@ -1145,4 +1151,59 @@ def generate(seed: int = 20261114, as_of: date | None = None, count: int = 50) -
         factor_rows=depth.factor_rows(),
         sanctions=depth.sanctions(),
         outcome_import=depth.outcome_import(seed, history, insureds + history_insureds),
+    )
+
+
+# A line's invented expiring premium, in whole hundreds of dollars (T7): never a rate,
+# never worked out from anything.
+_PREMIUM_RANGE: dict[Line, tuple[int, int]] = {
+    "general_liability": (40, 900),
+    "commercial_auto": (80, 1600),
+    "workers_compensation": (60, 1300),
+    "excess": (30, 700),
+    "property": (40, 1100),
+}
+
+
+def _expiring_premiums(seed: int, submission: Submission) -> Submission:
+    """The broker's expiring premium by line, said in the email: every line of a renewal,
+    of about a third of new business, or all lines but the last of about one in six."""
+    rng = random.Random(f"{seed}:expiring-premium:{submission.id}")
+    draw = rng.random()
+    lines = list(submission.lines)
+    if submission.planted == "renewal" or draw < 0.33:
+        given = lines
+    elif draw < 0.5 and len(lines) > 1:
+        given = lines[:-1]
+    else:
+        return submission
+    coverage = submission.requested_coverage
+    blocks: dict[str, Any] = {}
+    amounts: list[tuple[Line, Decimal]] = []
+    for line in given:
+        block = getattr(coverage, line)
+        if block is None:
+            continue
+        low, high = _PREMIUM_RANGE[line]
+        amount = Decimal(rng.randint(low, high) * 100)
+        blocks[line] = block.model_copy(update={"expiring_premium": amount})
+        amounts.append((line, amount))
+    if not amounts:
+        return submission
+    said = [f"${amount:,.0f} for {LINE_WORDS[line]}" for line, amount in amounts]
+    sentence = (
+        "The expiring premium is "
+        + (said[0] if len(said) == 1 else ", ".join(said[:-1]) + " and " + said[-1])
+        + ".\n\n"
+    )
+    body = submission.email.body
+    marker = "Let me know if you need anything else"
+    body = (
+        body.replace(marker, sentence + marker, 1) if marker in body else body + "\n\n" + sentence
+    )
+    return submission.model_copy(
+        update={
+            "requested_coverage": coverage.model_copy(update=blocks),
+            "email": submission.email.model_copy(update={"body": body}),
+        }
     )

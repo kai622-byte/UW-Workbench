@@ -145,7 +145,10 @@ def _keys(
         {
             k
             for k in (*earlier, *now)
-            if k[0] == "submission" and k[1].startswith("requested_coverage.")
+            if k[0] == "submission"
+            and k[1].startswith("requested_coverage.")
+            # A line's expiring premium weighs its tier and is compared with nothing (T7).
+            and not k[1].endswith(".expiring_premium")
         },
         key=by_line,
     )

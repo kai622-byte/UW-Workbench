@@ -631,6 +631,19 @@ def _group(
             )
             continue
         seen.add(item.path)
+        if item.estimated:
+            findings.append(
+                {
+                    **_finding(
+                        "estimated_not_taken",
+                        "warning",
+                        f"The delivery marks {item.path} as an estimate; only a person marks "
+                        "an estimate, so the value is kept unmarked",
+                        [item.path],
+                    ).as_dict(),
+                    "document": None,
+                }
+            )
         name = item.evidence.document if item.evidence else None
         by_document.setdefault(name if name in documents else None, []).append(item)
     groups: list[tuple[_Held | None, list[DeliveryValueIn]]] = [

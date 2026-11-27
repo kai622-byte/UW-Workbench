@@ -734,7 +734,7 @@ def test_the_recorded_example_says_less(db: Session, insured: str) -> None:
         db.flush()
     written = summary.write(db, submission, client=_recorded())
     sections = written.sections
-    assert written.prompt_version == "summary-4"
+    assert written.prompt_version == PROMPT_VERSION
     sources = summary.gather(db, submission)
     every = _every(sections)
     # Every kept sentence still passes its checks and leads to its sources.
@@ -814,12 +814,12 @@ def test_only_a_summary_kept_within_the_limits_is_said_to_be(
         submission,
         client=Constructed(_answer({"text": f"A claim was paid {found[1]}.", "cites": [claim.id]})),
     )
-    # Read from the prompt it was written under, so a summary-4 summary kept before this
-    # was read says so too; nothing is stored for it.
+    # Read from the prompt it was written under, so a summary-4 or later summary kept before
+    # this was read says so too; nothing is stored for it.
     assert "limited" not in written.sections
     url = f"/api/submissions/{submission.id}/summary"
     shown = client.get(url, headers=sign_in("priya")).json()["summary"]
-    assert shown["prompt_version"] == "summary-4"
+    assert shown["prompt_version"] == "summary-5"
     assert shown["sections"]["limited"] is True
     # One kept before the limits (K12) was kept under none: the screen must not say it was.
     written.prompt_version = "summary-3"

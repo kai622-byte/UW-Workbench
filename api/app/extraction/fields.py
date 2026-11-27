@@ -56,6 +56,9 @@ class FieldSpec:
     maximum: int | None = None
     # Below zero is allowed (recoveries net into paid) but flagged for data quality.
     flag_negative: bool = False
+    # A person may give it as their own estimate, ticking "estimated" (depth contract T8).
+    # Only a person sets the mark; a reader or a delivery never does.
+    may_be_estimated: bool = False
 
 
 @dataclass(frozen=True)
@@ -170,6 +173,15 @@ _GOVERNING_STATE = _state(
     "Governing state",
     hint="two-letter abbreviation of the state the line is written in",
 )
+# Held exactly as the submission reports it or a person gives it, and never checked
+# against anything (depth contract T7): only a weight for the line's tier (T6).
+_EXPIRING_PREMIUM = _money(
+    "expiring_premium",
+    "Expiring premium",
+    hint="the line's premium on the expiring policy, as the broker reports it; omit when not given",
+    minimum=None,
+    may_be_estimated=True,
+)
 
 COVERAGE_PROPERTY = Group(
     "coverage.property",
@@ -184,6 +196,7 @@ COVERAGE_PROPERTY = Group(
             "Valuation",
             choices=("replacement_cost", "actual_cash_value"),
         ),
+        _EXPIRING_PREMIUM,
     ),
 )
 COVERAGE_LIABILITY = Group(
@@ -196,19 +209,24 @@ COVERAGE_LIABILITY = Group(
         _money("products_aggregate", "Products and completed operations aggregate"),
         _money("deductible", "Deductible"),
         _GOVERNING_STATE,
+        _EXPIRING_PREMIUM,
     ),
 )
 COVERAGE_AUTO = Group(
     "coverage.commercial_auto",
     "Commercial auto coverage requested",
     False,
-    (_GOVERNING_STATE, _money("liability_limit", "Liability limit requested")),
+    (_GOVERNING_STATE, _money("liability_limit", "Liability limit requested"), _EXPIRING_PREMIUM),
 )
 COVERAGE_WORKERS_COMPENSATION = Group(
     "coverage.workers_compensation",
     "Workers compensation coverage requested",
     False,
-    (_GOVERNING_STATE, _money("employers_liability_limit", "Employers liability limit requested")),
+    (
+        _GOVERNING_STATE,
+        _money("employers_liability_limit", "Employers liability limit requested"),
+        _EXPIRING_PREMIUM,
+    ),
 )
 COVERAGE_EXCESS = Group(
     "coverage.excess",
@@ -222,6 +240,7 @@ COVERAGE_EXCESS = Group(
             "Excess attaches at",
             hint="the amount of underlying insurance the excess sits above",
         ),
+        _EXPIRING_PREMIUM,
     ),
 )
 # The groups of requested coverage, one per line; their values live in

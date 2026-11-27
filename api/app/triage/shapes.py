@@ -33,6 +33,7 @@ from app.models import (
     ReplayRun,
     RuleEvaluation,
     Score,
+    ScoreSettings,
     Submission,
     User,
 )
@@ -49,7 +50,7 @@ from app.schemas import (
     IndustryOut,
     ProfitabilityRowOut,
     ReasonOut,
-    ScoreFactorOut,
+    ScoreComponentOut,
     ScoreOut,
     ScoreSettingsOut,
 )
@@ -68,11 +69,11 @@ from app.triage.schemas import (
     DroppedLineOut,
     EarlierScoreOut,
     EnterableOut,
+    FlagScoreOut,
     GroupRecordOut,
     HitRatiosOut,
     IndustryTypesOut,
     LikelihoodModelsOut,
-    LikelihoodOut,
     ModelInputOut,
     ModelVersionOut,
     NamedOption,
@@ -88,7 +89,9 @@ from app.triage.schemas import (
     SettingsOverviewOut,
     SettingsVersionOut,
     TriageOut,
+    WinnabilityOut,
 )
+from app.triage.tiers import line_order as tiers_line_order
 
 # -- a submission's triage ---------------------------------------------------------------
 
@@ -101,19 +104,93 @@ def owned(db: Session, model: Any, record_id: uuid.UUID | None, org: uuid.UUID) 
 
 
 def score_out(score: Score, appetite_version_id: uuid.UUID | None) -> ScoreOut:
-    """A score with its factors and reasons, as an answer shows it."""
+    """A score with its components and reasons; one kept from before has its reasons."""
     factors = score.factors or {}
     return ScoreOut(
         id=score.id,
         state=score.state,
         value=score.value,
         tier=score.tier,
-        factors=[ScoreFactorOut.model_validate(f) for f in factors.get("factors", [])],
+        structure=score.structure,
+        components=[ScoreComponentOut.model_validate(c) for c in factors.get("components", [])],
         reasons=[ReasonOut.model_validate(r) for r in factors.get("reasons", [])],
         appetite_version_id=appetite_version_id,
         settings_version_id=score.settings_version_id,
         computed_at=score.computed_at,
     )
+
+
+def _winnability(found: dict[str, Any] | None) -> WinnabilityOut | None:
+    if not found:
+        return None
+    record = found["hit_ratio"]
+    return WinnabilityOut(
+        level=found["level"],
+        level_words=found["level_words"],
+        words=found["words"],
+        helps=found["helps"],
+        since=found["since"],
+        until=found["until"],
+        days_to_effective_date=found.get("days_to_effective_date"),
+        records=found.get("records", []),
+        model=found.get("model"),
+        in_score=bool(found.get("in_score")),
+        hit_ratio=HitRatioOut(
+            broker_id=uuid.UUID(record["broker_id"]),
+            binds=record["binds"],
+            quotes=record["quotes"],
+            ratio=record["ratio"],
+            adjusted_ratio=record["adjusted_ratio"],
+            book_average=record["book_average"],
+            level=record["level"],
+            enough_history=record["enough_history"],
+        ),
+    )
+
+
+def _flags(factors: dict[str, Any]) -> FlagScoreOut | None:
+    found = factors.get("flags")
+    if not found:
+        return None
+    read = found.get("read") or {}
+    return FlagScoreOut(
+        start=found["start"],
+        value=found["value"],
+        playbook_version=(found.get("playbook") or {}).get("number"),
+        read_at=read.get("at"),
+        passages=factors.get("playbook_flags", []),
+        words=found["words"],
+    )
+
+
+def _premiums(submission: Submission, user: User) -> list[EnterableOut]:
+    """Each requested line's expiring premium not given yet, when this person may give it
+    (depth contract T10): from extracted to in review, with or without a score yet."""
+    from app.workflow import ownership
+
+    if ownership.may_give_expiring_premium(submission, user) is not None:
+        return []
+    coverage = submission.requested_coverage or {}
+    found = []
+    for line in sorted(set(submission.lines) - submission.dropped, key=tiers_line_order):
+        if (coverage.get(line) or {}).get("expiring_premium") not in (None, ""):
+            continue
+        group = next(
+            (g for g in schema_fields.COVERAGE_GROUPS if g.prefix == f"coverage.{line}"), None
+        )
+        spec = group.field("expiring_premium") if group else None
+        if spec is None:
+            continue
+        found.append(
+            EnterableOut(
+                path=f"coverage.{line}.expiring_premium",
+                label=f"{LINE_LABELS.get(line, line)}: {spec.label.lower()}",
+                kind=spec.type,
+                hint=spec.hint,
+                may_be_estimated=spec.may_be_estimated,
+            )
+        )
+    return found
 
 
 def _enterable(db: Session, submission: Submission, factors: dict[str, Any]) -> list[EnterableOut]:
@@ -252,7 +329,7 @@ def triage_out(db: Session, user: User, submission: Submission) -> TriageOut:
         None,
     )
     if score is None:
-        return TriageOut(score=None, waiting=waiting)
+        return TriageOut(score=None, waiting=waiting, enterable=_premiums(submission, user))
     factors = score.factors or {}
     org = submission.organisation_id
     evaluation = owned(db, RuleEvaluation, score.evaluation_id, org)
@@ -260,19 +337,8 @@ def triage_out(db: Session, user: User, submission: Submission) -> TriageOut:
     settings_now = current_version(db, submission.organisation_id, ConfigKind.SCORE_SETTINGS)
     settings_version = owned(db, ConfigVersion, score.settings_version_id, org)
     settings_used = score_settings.settings_of(db, settings_version) if settings_version else None
-    evidence: dict[str, Any] = next(
-        (f.get("evidence", {}) for f in factors.get("factors", []) if f["key"] == "hit_ratio"), {}
-    )
-    likelihood = factors.get("likelihood")
     industry = factors.get("industry") or {}
-    table = next(
-        (
-            f.get("evidence", {}).get("table")
-            for f in factors.get("factors", [])
-            if f["key"] == "profitability"
-        ),
-        None,
-    )
+    structure = score.structure
     mine = db.scalar(
         select(Feedback.verdict).where(
             Feedback.organisation_id == user.organisation_id,
@@ -310,39 +376,21 @@ def triage_out(db: Session, user: User, submission: Submission) -> TriageOut:
             for d in submission.dropped_lines or []
         ],
         assigned_by=assignment.assigned_by(db, submission),
+        structure=structure,
+        earlier_structure=scoring.EARLIER_STRUCTURE if structure == 1 else None,
+        tier=factors.get("tier") if structure == 2 else None,
+        flags=_flags(factors) if structure == 2 else None,
         playbook_version=(factors.get("playbook") or {}).get("number"),
-        playbook_flags=factors.get("playbook_flags", []),
-        lines=factors.get("lines", []),
-        submission_rules=factors.get("submission_rules", []),
+        lines=factors.get("lines", []) if structure == 2 else [],
+        submission_rules=factors.get("submission_rules", []) if structure == 2 else [],
         unevaluated=factors.get("unevaluated", []),
         missing=factors.get("missing", []),
-        enterable=_enterable(db, submission, factors),
+        enterable=[
+            *_enterable(db, submission, factors),
+            *(_premiums(submission, user) if structure == 2 else []),
+        ],
         notes=factors.get("notes", []),
-        likelihood=(
-            LikelihoodOut(
-                level=likelihood["level"],
-                level_words=likelihood["level_words"],
-                words=likelihood["words"],
-                helps=likelihood["helps"],
-                since=likelihood["since"],
-                until=likelihood["until"],
-                days_to_effective_date=likelihood.get("days_to_effective_date"),
-                records=likelihood.get("records", []),
-                model=likelihood.get("model"),
-                hit_ratio=HitRatioOut(
-                    broker_id=uuid.UUID(evidence["broker_id"]),
-                    binds=evidence["binds"],
-                    quotes=evidence["quotes"],
-                    ratio=evidence["ratio"],
-                    adjusted_ratio=evidence["adjusted_ratio"],
-                    book_average=evidence["book_average"],
-                    level=evidence["level"],
-                    enough_history=evidence["enough_history"],
-                ),
-            )
-            if likelihood and evidence
-            else None
-        ),
+        winnability=_winnability(factors.get("winnability")) if structure == 2 else None,
         facts_read=factors.get("facts_read", {}),
         industry=IndustryOut(**industry) if industry.get("key") else None,
         industry_missing=industry.get("words"),
@@ -353,7 +401,6 @@ def triage_out(db: Session, user: User, submission: Submission) -> TriageOut:
         ),
         settings_is_current=bool(settings_now and settings_now.id == score.settings_version_id),
         how_worked_out=score_settings.words(settings_used) if settings_used else [],
-        profitability_synthetic=table.get("synthetic") if table else None,
         my_feedback=mine,
         earlier=[
             EarlierScoreOut(
@@ -361,6 +408,7 @@ def triage_out(db: Session, user: User, submission: Submission) -> TriageOut:
                 state=s.state,
                 value=s.value,
                 tier=s.tier,
+                structure=s.structure,
                 computed_at=s.computed_at,
                 trigger=e.trigger if e else None,
                 appetite_version=(s.factors or {}).get("appetite_version", {}).get("number"),
@@ -407,6 +455,34 @@ def hit_ratio_out(db: Session, user: User, broker_id: uuid.UUID, as_of: date | N
 # -- the score settings ------------------------------------------------------------------
 
 
+def settings_out(settings: score_settings.Settings) -> ScoreSettingsOut:
+    """A version's numbers, of either structure."""
+    return ScoreSettingsOut(
+        version_id=settings.version_id,
+        structure=settings.structure,
+        components=[
+            ScoreComponentOut(
+                key=c.key,
+                label=c.label,
+                on=c.on,
+                available=c.available,
+                always_on=c.always_on,
+                weight=c.weight,
+            )
+            for c in settings.components
+        ],
+        tier_values=settings.tier_values,
+        points_prefer=settings.points_prefer,
+        points_flag=settings.points_flag,
+        hit_ratio_k=settings.hit_ratio_k,
+        hit_ratio_min_quotes=settings.hit_ratio_min_quotes,
+        weight_appetite=settings.weight_appetite,
+        weight_profitability=settings.weight_profitability,
+        weight_hit_ratio=settings.weight_hit_ratio,
+        tier_points=settings.tier_points,
+    )
+
+
 def _settings_version(db: Session, version: ConfigVersion) -> SettingsVersionOut | None:
     """A settings version with its numbers, in words, and what keeps a draft back."""
     settings = score_settings.settings_of(db, version)
@@ -417,21 +493,21 @@ def _settings_version(db: Session, version: ConfigVersion) -> SettingsVersionOut
         if version.status == VersionStatus.DRAFT
         else []
     )
+    starts_from = None
+    if version.status == VersionStatus.DRAFT and not settings.scorable:
+        start = score_settings.Settings.of(
+            version,
+            ScoreSettings(
+                **score_settings.stored(score_settings.check(score_settings.start_values(settings)))
+            ),
+        )
+        starts_from = settings_out(start)
     return SettingsVersionOut(
         version=version_out(db, version),
-        settings=ScoreSettingsOut(
-            version_id=version.id,
-            weight_appetite=settings.weight_appetite,
-            weight_profitability=settings.weight_profitability,
-            weight_hit_ratio=settings.weight_hit_ratio,
-            points_prefer=settings.points_prefer,
-            points_flag=settings.points_flag,
-            tier_points=settings.tier_points,
-            hit_ratio_k=settings.hit_ratio_k,
-            hit_ratio_min_quotes=settings.hit_ratio_min_quotes,
-        ),
+        settings=settings_out(settings),
         words=score_settings.words(settings),
         blockers=blockers,
+        starts_from=starts_from,
     )
 
 
@@ -536,7 +612,6 @@ def profitability_page(
     ).all()
     tiers = sorted(db.scalars(select(ProfitabilityRow.tier).where(*conditions[:2]).distinct()))
     states = sorted(db.scalars(select(ProfitabilityRow.state).where(*conditions[:2]).distinct()))
-    current = score_settings.current(db, user.organisation_id)
     appetite = current_appetite_version(db, user.organisation_id)
     names = (
         dict(
@@ -563,7 +638,6 @@ def profitability_page(
         page_size=page_size,
         tiers=tiers,
         states=states,
-        tiers_without_points=[t for t in tiers if current and t not in current.tier_points],
     )
 
 
@@ -878,17 +952,25 @@ def replay_page(
                 current_value=now.get("value"),
                 current_tier=now.get("tier", ""),
                 current_rank=int(now.get("rank", 0)),
+                current_kept=bool(now.get("kept")),
                 outcome=f.get("outcome"),
                 reasons=f.get("reasons", []),
             )
         )
-    if changed:
+    # Compared as the run's own counts compare (20.4): a kept score of the earlier
+    # structure by its order and state only, its tier words never set beside the new ones;
+    # with nothing to compare, nothing changes and the order is the replayed one.
+    beside = (run.counts or {}).get("compared_with", replays.APPROVED)
+    if changed and beside != replays.NOTHING:
         items = [
             i
             for i in items
-            if i.rank != i.current_rank
-            or str(i.tier) != i.current_tier
-            or str(i.state) != i.current_state
+            if i.current_state
+            and (
+                i.rank != i.current_rank
+                or str(i.state) != i.current_state
+                or (beside == replays.APPROVED and str(i.tier) != i.current_tier)
+            )
         ]
     keys = {
         "rank": lambda i: (i.rank, i.reference),
@@ -896,6 +978,8 @@ def replay_page(
         "moved": lambda i: (abs(i.rank - i.current_rank), i.reference),
         "reference": lambda i: (i.reference,),
     }
+    if beside == replays.NOTHING:
+        keys["current_rank"] = keys["moved"] = keys["rank"]
     items.sort(key=keys[sort], reverse=order == "desc")
     total = len(items)
     start = (page - 1) * page_size

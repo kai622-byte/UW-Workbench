@@ -12,9 +12,10 @@ The navy theme (the owner, 20 November 2026). A navy top bar with the product an
 
 | On screen | Means |
 |---|---|
-| Attractive, Caution, Adverse, Note | What a rule says about a line. Adverse suggests declining that line |
+| Preferred, Considered, Undesirable, N/A | A line's appetite tier, in the appetite guide's own words (depth contract 20). Undesirable suggests declining that line. Attractive, Caution and Adverse are the words of scores kept from before 26 November 2026 and appear only on those |
+| Red flag, Green flag, Note | What a playbook rule or a playbook reading says. A red flag takes points off the score and a green one adds them |
 | Decline suggested, Needs information | Shown in place of a score |
-| Likelihood to bind: low, below average, average, above average, high | The broker's record against the book |
+| Winnability: low, below average, average, above average, high | The broker's record against the book, shown beside the score. Called "likelihood to bind" until 26 November 2026 |
 | Reasons | What is behind a score, each leading to its evidence |
 | Conflicts | Values that disagree across documents |
 | Submission file, topics | One submission, organised by subject |
@@ -327,6 +328,26 @@ Loss runs      [As reported: undeveloped, untrended | Developed and trended]    
 ```
 
 The second view applies the development and trend factors for the line, loaded by the pricing actuary and by nobody else, and sets the result against the year's exposure. It shows which factors it used. It never produces a premium. A year without a loss run, or without its exposure, stays "no loss run" or "unknown".
+
+### The three readings (depth contract 20; the owner, 26 November 2026)
+
+This replaces what sections 2, 3, 4, 8 and 10 draw of the tier, the score and the likelihood to bind. Their drawings stand for everything else.
+
+```
+Work queue
+ Score              Tier          Winnability          Insured            Lines
+ 65                 Preferred     Above average        Larchmere Hot…     [GL] [Prop]          each on its tier's colour
+ 50  not read yet   Considered    Not enough history   Ironvale Buil…     [GL] [XS] [Prop]
+ Decline suggested  Undesirable   Average              Yarrowdale Co…     [XS]
+```
+
+- **The queue.** Three columns: the score, the submission's tier and the winnability. Each line of business is its short name alone (GL, CA, WC, XS, Prop) on its tier's colour (Preferred `#67909B`, Considered `#E9A04D`, Undesirable `#D37061`, N/A `#CFC2B7`; the name in the first text ink). The tier's word is not written in the Lines column (the owner, 26 November 2026); it is given on hover and to a screen reader, and the Tier column beside it still says the submission's tier in words. Scored submissions are ordered by tier (Preferred, Considered, N/A, Undesirable, unknown), then score, then reference. A file no playbook reading has run on says "not read yet" beside its 50. Hovering or focusing "decline suggested" lists the rule behind every line.
+- **The Score card and the Triage topic** show the three readings apart. *Appetite tier*: the submission's tier as the average of its lines', and for each line its tier, the rules behind it with their passages, its value, its weight, and its expiring premium with its source and "estimated" where a person ticked it; the lines left out (N/A, unknown, dropped) are listed with why; it says whether the average was weighted and, when not, why. *Score*: 50, then each playbook passage counted, red or green, with its points, its rules and spotted flags and whether a person confirmed each; then the components with their weights, and what counted as 50 and why. *Winnability*: the level, with the broker's record behind it. No profitability tier is shown.
+- **Giving the expiring premium.** On a line of the Triage topic and in the value review: an amount, and a tick "estimated". Offered to the assigned underwriter and to a person who may assign.
+- **A score kept from before** shows its number and its earlier tier word, and says it was worked out under the earlier structure, where the worst line set the tier.
+- **"How the score is worked out"** (the configuration owner's view): the components, each with a tick and a weight, the flag score always ticked, winnability and profitability drawn "Not available yet"; the value of each tier; the points of a green and of a red flag; and the hit ratio's two numbers. The rule form offers Preferred, Considered, N/A, Undesirable and Note for an appetite rule, and Red flag, Green flag and Note for a playbook rule; an appetite rule takes no points. A "look for" passage takes its colour from the configuration owner. The Profitability page is out of the menu.
+- **The portfolio and operations** count by the four tiers and unknown; "Share Attractive" is "Share Preferred".
+- **The agent's panel** lists what an agent found under "Additional findings outside the playbook": they move nothing and are left to the underwriter.
 
 ### Flags from the playbook (depth contract)
 

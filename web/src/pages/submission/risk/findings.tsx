@@ -4,10 +4,9 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Marked, NoticeList, rowTint } from "@/components/ui/marks";
+import { Marked, NoticeList, rowTint, RuleMark, ruleMarkKind } from "@/components/ui/marks";
 import { Failed, Loading } from "@/components/ui/states";
 import { type FiredRule } from "@/lib/api";
-import { TIER_MARK } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
 import { WebFindingsCard } from "../agent";
@@ -19,10 +18,9 @@ import { WaitingControl } from "./waiting";
 
 function RuleItem({ rule }: { rule: FiredRule }) {
   return (
-    // A rule that fired Adverse or Caution is itself the exception: its row is tinted.
-    <li className={cn("space-y-0.5 border-t border-subtle px-3 py-2 first:border-t-0", rowTint(TIER_MARK[rule.tier]))}>
+    <li className={cn("space-y-0.5 border-t border-subtle px-3 py-2 first:border-t-0", rowTint(ruleMarkKind(rule)))}>
       <p className="flex flex-wrap items-baseline gap-x-2">
-        <Marked kind={TIER_MARK[rule.tier] ?? null}>{rule.word}</Marked>
+        <RuleMark rule={rule} />
         <span>{rule.name}</span>
         {rule.lines.length > 0 && <span className="text-xs text-faint">{rule.lines.join(", ")}</span>}
       </p>

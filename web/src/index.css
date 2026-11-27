@@ -18,6 +18,8 @@
  *   --text-quaternary  T4  sources, timestamps, IDs, helper text (400, 12px)
  * A header is never lighter than the text beneath it; a value outranks its label.
  *
+ * The appetite tier has four fills of its own, not signals, drawn only by the marks.
+ *
  * Signal colours appear only on exceptions (src/components/ui/marks.tsx draws them),
  * always with an icon and a word. Components never read --signal-* directly: they use
  * the --chip-*, --row-*-bg and --signal-hot-text aliases below. Navy is for chrome (top
@@ -181,6 +183,21 @@
 }
 
 /*
+ * The appetite tier's colours (depth contract T22, T23): the owner's four fills, the same
+ * in both themes. They are not signals, and only src/components/ui/marks.tsx draws them,
+ * always with the tier's word. The word is in the light theme's first text ink in both
+ * themes, since the dark theme's first ink is light: 5.03:1, 7.99:1, 5.21:1 and 10.03:1.
+ * The owner's swatches print it in white, which falls short of 4.5:1 on all four.
+ */
+:root {
+  --tier-preferred: #67909B;
+  --tier-considered: #E9A04D;
+  --tier-undesirable: #D37061;
+  --tier-na: #CFC2B7;
+  --tier-ink: #0B1A2E;
+}
+
+/*
  * Fields, disabled states and charts (the owner's second tokens file).
  * Fields: the edge reaches 3:1 against the field fill and the panel. Rest --border-field,
  *   hover --border-field-hover, focus a 2px --focus-ring outline with 2px offset, invalid
@@ -289,6 +306,12 @@
   --color-hot: var(--signal-hot-text);
   --radius-chip: var(--chip-radius);
   --font-weight-chip-pass: var(--chip-pass-weight);
+  /* the appetite tier (src/components/ui/marks.tsx only) */
+  --color-tier-preferred: var(--tier-preferred);
+  --color-tier-considered: var(--tier-considered);
+  --color-tier-undesirable: var(--tier-undesirable);
+  --color-tier-na: var(--tier-na);
+  --color-tier-ink: var(--tier-ink);
   /* charts (src/components/ui/chart.tsx only) */
   --color-chart-series-1: var(--chart-series-1);
   --color-chart-series-2: var(--chart-series-2);

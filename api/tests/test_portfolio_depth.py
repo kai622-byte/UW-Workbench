@@ -190,11 +190,11 @@ def test_every_new_count_opens_exactly_its_submissions(
     check_indications(get("overview")["indications"])
     for by in ("month", "quarter"):
         for p in get("over-time", by=by)["points"]:
-            for key in ("submissions", "triaged", "attractive", "quoted", "bound"):
+            for key in ("submissions", "triaged", "preferred", "quoted", "bound"):
                 check(p[key])
-            # The share Attractive is of those triaged; the rates rest on their counts.
-            assert p["share_attractive"]["whole"] == p["triaged"]["count"]
-            assert p["share_attractive"]["part"] == p["attractive"]["count"]
+            # The share Preferred is of those triaged; the rates rest on their counts.
+            assert p["share_preferred"]["whole"] == p["triaged"]["count"]
+            assert p["share_preferred"]["part"] == p["preferred"]["count"]
             assert p["quote_rate"]["whole"] == p["submissions"]["count"]
             check_indications(p["indications"])
     for path in ("brokers", "offices", "producers"):
