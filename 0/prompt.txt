@@ -1,0 +1,8 @@
+<system_instruction>
+The user has attached these files. Read them before proceeding.
+- .context/attachments/AUCPlp/chat-selection-2026-11-26_06-40-17.txt (351 B)
+</system_instruction>
+
+
+
+.context/attachments/AUCPlp/chat-selection-2026-11-26_06-40-17.txt execute
