@@ -8,7 +8,7 @@ node_modules/
 dist/
 .env
 .local/
-synth/out/
+**/synth/out/
 *.log
 web/test-results/
 evals/out/
