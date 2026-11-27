@@ -862,24 +862,53 @@ def test_a_claim_or_period_served_unchanged_is_current(db: Session) -> None:
     assert not [s for s in finding.sides if s["source"].get("changed_since_read")]
 
 
-def test_a_period_no_longer_held_is_not_found(db: Session) -> None:
+@pytest.mark.parametrize(
+    ("gone", "side", "words"), [("period", 0, "loss run period"), ("claim", 1, "claim")]
+)
+def test_a_claim_or_period_no_longer_held_is_not_found(
+    db: Session, gone: str, side: int, words: str
+) -> None:
     from app.models import AgentFinding
 
     underwriter = person(db, RoleKey.UNDERWRITER)
     submission = replay_submission(db)
-    _claim, period = _claim_and_period(db, submission, underwriter)
+    claim, period = _claim_and_period(db, submission, underwriter)
     run = run_row(db, submission, underwriter)
     ctx = context(db, run)
     losses = json.loads(tools.call(ctx, "get_losses", {}).text)
-    reference = losses["loss_run_periods"][0]["period"]
-    db.delete(period)
+    reference = (
+        losses["loss_run_periods"][0]["period"] if gone == "period" else losses["items"][0]["claim"]
+    )
+    db.delete(period if gone == "period" else claim)
     db.flush()
     _cite_both(ctx, losses)
     finding = db.scalars(select(AgentFinding).where(AgentFinding.run_id == run.id)).one()
-    period_side = finding.sides[0]
-    assert period_side["evidence"] == "not_found" and period_side["value"] is None
-    assert period_side["why"] == f"The loss run period {reference} is no longer held"
+    held = finding.sides[side]
+    assert held["evidence"] == "not_found" and held["value"] is None
+    assert held["why"] == f"The {words} {reference} is no longer held"
     assert finding.evidence == "not_found"
+
+
+def test_a_claim_excluded_since_it_was_served_is_out_of_date_from_the_start(
+    db: Session,
+) -> None:
+    """A person excluding the claim between the reading and the finding: the finding is
+    written out of date, on the values the run was given."""
+    from app.models import AgentFinding
+
+    underwriter = person(db, RoleKey.UNDERWRITER)
+    submission = replay_submission(db)
+    claim, _period = _claim_and_period(db, submission, underwriter)
+    run = run_row(db, submission, underwriter)
+    ctx = context(db, run)
+    losses = json.loads(tools.call(ctx, "get_losses", {}).text)
+    assert losses["items"][0]["excluded"] is False
+    claim.excluded = True
+    db.flush()
+    assert not _cite_both(ctx, losses).is_error
+    finding = db.scalars(select(AgentFinding).where(AgentFinding.run_id == run.id)).one()
+    assert finding.sides[1]["source"].get("changed_since_read") is True
+    assert finding.stale_since is not None
 
 
 def test_a_claims_source_says_what_kind_it_is(db: Session) -> None:
@@ -949,6 +978,29 @@ def test_get_losses_reads_only_the_loss_records(
     losses = json.loads(tools.call(ctx, "get_losses", {}).text)
     assert losses["items"][0]["flags"] == {"paid": [CLAIM_FLAG]}
     assert losses["loss_run_periods"][0]["flags"] == {"carrier": [PERIOD_FLAG]}
+
+
+def test_the_flags_are_read_without_the_facts_values(db: Session) -> None:
+    """The flags' query takes the subject, the field and the flags, not whole rows."""
+    from sqlalchemy import event
+
+    underwriter = person(db, RoleKey.UNDERWRITER)
+    submission = replay_submission(db)
+    _claim_and_period(db, submission, underwriter)
+    ctx = context(db, run_row(db, submission, underwriter))
+    statements: list[str] = []
+
+    def seen(_conn: Any, _cursor: Any, statement: str, *_: Any) -> None:
+        statements.append(statement)
+
+    bind = db.connection()
+    event.listen(bind, "before_cursor_execute", seen)
+    try:
+        tools.call(ctx, "get_losses", {})
+    finally:
+        event.remove(bind, "before_cursor_execute", seen)
+    [flags] = [s for s in statements if "fact.subject_type IN" in s]
+    assert "fact.flags" in flags and "fact.value" not in flags
 
 
 def test_placeholder_steps_do_nothing() -> None:

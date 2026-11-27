@@ -13,12 +13,18 @@ from __future__ import annotations
 import base64
 import binascii
 import contextlib
+import logging
 import math
 import multiprocessing
+import pickle
 import signal
+import threading
 import time
+from collections.abc import Callable
 from multiprocessing.connection import Connection
 from typing import Any
+
+log = logging.getLogger(__name__)
 
 PDF_UNREAD = "The page reading returned a PDF with no text that could be read"
 PDF_TOO_LARGE = "The page reading returned a PDF too large to read"
@@ -27,11 +33,14 @@ PDF_TOO_LARGE = "The page reading returned a PDF too large to read"
 MAX_PDF_BYTES = 10 * 1024 * 1024
 MAX_PDF_PAGES = 300
 MAX_PDF_CHARS = 2_000_000
-MAX_PDF_SECONDS = 20.0  # in all, the child's start included
-MAX_PDF_MEMORY = 1024**3  # the child's address space, where the platform enforces it
+MAX_PDF_SECONDS = 20.0  # in all, from when the reader is free, the child's start included
+MAX_PDF_MEMORY = 512 * 1024**2  # the child's address space, where the platform enforces it
 EXIT_SECONDS = 1.0  # how long a child that answered is given to exit before it is killed
 
 _TEXT, _TOO_LARGE, _UNREAD = "text", "too_large", "unread"
+
+# One PDF at a time in an API process: the agents' threads share one container's memory.
+_ONE_AT_A_TIME = threading.BoundedSemaphore(1)
 
 
 def text_of(encoded: str) -> tuple[str | None, str | None]:
@@ -42,7 +51,8 @@ def text_of(encoded: str) -> tuple[str | None, str | None]:
         data = base64.b64decode(encoded, validate=True)
     except (binascii.Error, ValueError):
         return None, PDF_UNREAD
-    outcome, texts = _in_child(data)
+    with _ONE_AT_A_TIME:
+        outcome, texts = _in_child(data)
     if outcome == _TOO_LARGE:
         return None, PDF_TOO_LARGE
     if outcome != _TEXT or not any(text.strip() for text in texts):
@@ -50,12 +60,18 @@ def text_of(encoded: str) -> tuple[str | None, str | None]:
     return "\n\n".join(texts), None
 
 
-def _in_child(data: bytes) -> tuple[str, list[str]]:
+def _in_child(data: bytes, target: Callable[..., None] | None = None) -> tuple[str, list[str]]:
+    """Whatever goes wrong with the child is one failed page reading, never a failed run.
+    `target` is what the child runs, `_read` but in tests."""
     deadline = time.monotonic() + MAX_PDF_SECONDS
     context = multiprocessing.get_context("spawn")
-    receiving, sending = context.Pipe(duplex=False)
+    try:
+        receiving, sending = context.Pipe(duplex=False)
+    except OSError as exc:  # no file descriptors left
+        log.warning("the PDF reader could not start (%s)", type(exc).__name__)
+        return _UNREAD, []
     child = context.Process(
-        target=_read,
+        target=target or _read,
         args=(
             data,
             MAX_PDF_PAGES,
@@ -68,13 +84,20 @@ def _in_child(data: bytes) -> tuple[str, list[str]]:
     )
     answered = False
     try:
-        child.start()
+        try:
+            child.start()
+        except Exception as exc:  # no process, no memory, a pipe refused: kinds vary
+            log.warning("the PDF reader could not start (%s)", type(exc).__name__)
+            return _UNREAD, []
         sending.close()  # the child's end: its exit is then seen here as the pipe closing
         if not receiving.poll(max(deadline - time.monotonic(), 0)):
             return _TOO_LARGE, []
         answered = True  # it answered or it died: either way it is ending by itself
         try:
             outcome, texts = receiving.recv()
+        except (OSError, pickle.UnpicklingError) as exc:
+            log.warning("the PDF reader's answer could not be read (%s)", type(exc).__name__)
+            return _UNREAD, []
         except EOFError:
             # It died without answering: past its processor limit, or broken by the file.
             child.join(timeout=EXIT_SECONDS)

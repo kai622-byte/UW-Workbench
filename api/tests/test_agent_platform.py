@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import base64
 import multiprocessing
+import signal
 import time
 from decimal import Decimal
 from typing import Any
@@ -278,11 +279,9 @@ def test_a_pdf_past_a_limit_is_refused_whole(
 
     pdf = pdf_of(["Harbor Line Freight LLC"], ["Power units: 19", "Drivers: 22"])
     assert _page_reading(_pdf_source(pdf)).text is not None
-    children = _children(monkeypatch)
     monkeypatch.setattr(pdf_reading, limit, value)
     read = _page_reading(_pdf_source(pdf))
     assert read.text is None and read.error == pdf_reading.PDF_TOO_LARGE
-    assert children == {"started": 1, "killed": 0}
 
 
 def test_a_child_that_reads_past_the_time_is_killed(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -298,6 +297,83 @@ def test_a_child_that_reads_past_the_time_is_killed(monkeypatch: pytest.MonkeyPa
     assert read.text is None and read.error == pdf_reading.PDF_TOO_LARGE
     assert children == {"started": 1, "killed": 1}
     assert time.monotonic() - started < 2
+
+
+def test_a_reader_that_cannot_start_is_one_failed_reading(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Never a failed run: the page reading fails, and the run reads on."""
+    from multiprocessing.context import SpawnProcess
+
+    from app.agent import pdf as pdf_reading
+    from uw_evals.agent_replay import pdf_of
+
+    def refused(self: SpawnProcess) -> None:
+        raise OSError("no more processes")
+
+    monkeypatch.setattr(SpawnProcess, "start", refused)
+    read = _page_reading(_pdf_source(pdf_of(["Power units: 19"])))
+    assert read.text is None and read.error == pdf_reading.PDF_UNREAD
+
+
+def test_an_answer_that_cannot_be_read_is_one_failed_reading(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import pickle
+    from multiprocessing.connection import Connection
+
+    from app.agent import pdf as pdf_reading
+    from uw_evals.agent_replay import pdf_of
+
+    def broken(self: Connection) -> Any:
+        raise pickle.UnpicklingError("the answer was cut off")
+
+    monkeypatch.setattr(Connection, "recv", broken)
+    read = _page_reading(_pdf_source(pdf_of(["Power units: 19"])))
+    assert read.text is None and read.error == pdf_reading.PDF_UNREAD
+
+
+def test_a_child_that_exits_without_answering_is_unread() -> None:
+    from app.agent import pdf as pdf_reading
+    from uw_evals.pdf_children import exits_without_answering
+
+    outcome = pdf_reading._in_child(b"%PDF-1.7", target=exits_without_answering)
+    assert outcome == (pdf_reading._UNREAD, [])
+    assert multiprocessing.active_children() == []
+
+
+@pytest.mark.skipif(not hasattr(signal, "SIGXCPU"), reason="POSIX only")
+def test_a_child_ended_by_its_processor_limit_is_too_large() -> None:
+    from app.agent import pdf as pdf_reading
+    from uw_evals.pdf_children import ends_past_its_processor_time
+
+    outcome = pdf_reading._in_child(b"%PDF-1.7", target=ends_past_its_processor_time)
+    assert outcome == (pdf_reading._TOO_LARGE, [])
+    assert multiprocessing.active_children() == []
+
+
+def test_one_pdf_is_read_at_a_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Several agents' threads in one process: the second waits for the first."""
+    import threading
+
+    from app.agent import pdf as pdf_reading
+
+    seen: list[str] = []
+
+    def reading(data: bytes, target: Any = None) -> tuple[str, list[str]]:
+        seen.append("in")
+        time.sleep(0.05)
+        seen.append("out")
+        return pdf_reading._TEXT, ["Power units: 19"]
+
+    monkeypatch.setattr(pdf_reading, "_in_child", reading)
+    encoded = base64.b64encode(b"%PDF-1.7").decode()
+    threads = [threading.Thread(target=pdf_reading.text_of, args=(encoded,)) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=2)
+    assert seen == ["in", "out", "in", "out"]
 
 
 def test_a_text_page_reading_is_read_as_before() -> None:

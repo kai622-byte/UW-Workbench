@@ -30,6 +30,8 @@ def claim_values(claim: LossOut) -> dict[str, Any]:
         "policy_period_end": known(claim.policy_period_end),
         "valuation_date": known(claim.valuation_date),
         "date_reported": known(claim.date_reported),
+        # A person excludes or includes it again: a change the check must see.
+        "excluded": claim.excluded,
     }
 
 

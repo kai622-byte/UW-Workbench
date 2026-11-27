@@ -407,7 +407,6 @@ def get_losses(ctx: ToolContext, args: dict[str, Any]) -> str:
                 **values,
                 "proposed": claim.proposed,
                 "flags": flagged.get(claim.id, {}),
-                "excluded": claim.excluded,
                 "source": {
                     "kind": claim.source.kind,
                     # A document's label is its filename: the reference stands for it.
@@ -426,8 +425,8 @@ def _loss_flags(ctx: ToolContext, submission: Submission) -> dict[uuid.UUID, dic
     """The flags on a claim's and a loss run period's values, by subject and then by
     value: `get_facts` serves none of these facts, so they reach the agent here."""
     flagged: dict[uuid.UUID, dict[str, list[str]]] = {}
-    for fact in ctx.db.scalars(
-        select(Fact)
+    for subject_id, field, flags in ctx.db.execute(
+        select(Fact.subject_id, Fact.field, Fact.flags)
         .where(
             Fact.organisation_id == submission.organisation_id,
             Fact.submission_id == submission.id,
@@ -435,8 +434,8 @@ def _loss_flags(ctx: ToolContext, submission: Submission) -> dict[uuid.UUID, dic
         )
         .order_by(Fact.created_at, Fact.id)
     ):
-        if fact.flags:
-            flagged.setdefault(fact.subject_id, {}).setdefault(fact.field, []).extend(fact.flags)
+        if flags:
+            flagged.setdefault(subject_id, {}).setdefault(field, []).extend(flags)
     return flagged
 
 
