@@ -122,8 +122,14 @@ def gives_expiring_premium(path: str) -> bool:
     )
 
 
+PREMIUM_NOT_YOURS = "Only a person who confirms or corrects values gives an expiring premium"
+
+
 def may_give_expiring_premium(submission: Submission, user: User) -> str | None:
-    """Why this person may not give or correct a line's expiring premium, or None."""
+    """Why this person may not give or correct a line's expiring premium, or None: the one
+    test for offering the entry and for taking it."""
+    if not has_permission(user.role_keys, Permission.FACT_REVIEW):
+        return PREMIUM_NOT_YOURS
     if submission.stage not in PREMIUM_STAGES:
         return PREMIUM_NOT_NOW
     return assigned_to_you(submission, user)
