@@ -289,7 +289,7 @@ def _more_liability(
         area = next((e.amount for e in submission.exposures if e.measure == "area"), None)
         units = float(area) / rng.uniform(850, 1100) if area else revenue / 14_000
         row("units", Decimal(max(4, round(units))))
-    if sub.key == "golf_courses_golf_facilities_eagle_3sm":
+    if sub.key == "golf_courses_golf_facilities":
         row("each", Decimal(rng.choice([9, 18, 18, 27, 36])), "holes")
     if sub.key == "hospitality_non_hotel_restaurant" and rng.random() < 0.7:
         row("admissions", _money(revenue / rng.uniform(25, 60), 100))

@@ -3,7 +3,7 @@
     "look_fors": [
       {
         "passage": "P2",
-        "text": "A driver with an at-fault crash, reckless driving or failure to yield in the last three years, in the driver list or the loss notes."
+        "text": "Any driver with an at-fault crash, reckless driving or failure to yield in the last three years, in the driver list or loss notes."
       },
       {
         "passage": "P3",
@@ -31,7 +31,7 @@
       },
       {
         "passage": "P21",
-        "text": "Homes built for sale (condominiums, townhouses or tract housing) in the project list or the description of operations."
+        "text": "Homes built for sale (condominiums, townhouses or tract housing) in the project list or description of operations."
       },
       {
         "passage": "P22",
@@ -245,59 +245,59 @@
     "notes": [
       {
         "passage": "P11",
-        "text": "For general liability, where the premises are matters as much as the class: note the state and county of each, since a few venues account for most very large verdicts."
+        "text": "Where the premises are matters as much as the class; note the state and county of each, since a few venues account for most very large verdicts."
       },
       {
         "passage": "P12",
-        "text": "Compare the driver count with the power unit count on auto; more drivers than power units suggests vehicles shared without control."
+        "text": "Compare the driver count with the power unit count; more drivers than power units suggests vehicles shared without control."
       },
       {
         "passage": "P19",
-        "text": "Alarm contractors excess: a person hurt when a life-safety system fails is not bound by the customer's contract cap, so weigh the occupancies served."
+        "text": "A person hurt when a life-safety system fails is not bound by the customer's contract cap; weigh the occupancies served."
       },
       {
         "passage": "P24",
-        "text": "Construction excess: defect claims arrive years later and are combined; ask for ten years of completed projects before judging the excess."
+        "text": "Defect claims arrive years later and are combined; ask for ten years of completed projects before judging the excess."
       },
       {
         "passage": "P42",
-        "text": "Hospitality (Non-Hotel/Restaurant) workers compensation: seasonal and event staff are first-year workers every year, so expect frequency and read the loss run by cause before judging the count."
+        "text": "Seasonal and event staff are first-year workers every year; expect frequency and read the loss run by cause before judging the count."
       },
       {
         "passage": "P49",
-        "text": "Restaurants workers compensation: cuts and burns are routine and cheap, strains and falls cost; read the loss run by cause before judging the count."
+        "text": "Cuts and burns are routine and cheap; strains and falls cost. Read the loss run by cause before judging the count."
       },
       {
         "passage": "P52",
-        "text": "Insurance agents and companies general liability: office premises with little to find; any slip-and-fall frequency is unusual for the class."
+        "text": "Office premises with little to find; any slip-and-fall frequency is unusual for the class."
       },
       {
         "passage": "P56",
-        "text": "Insurance agents and companies property: in an office the loss is water from above; note the storeys and the floor occupied."
+        "text": "In an office the loss is water from above; note the storeys and the floor occupied."
       },
       {
         "passage": "P60",
-        "text": "Security brokers excess: high earners make large wage-loss claims, and one road injury can reach the excess."
+        "text": "High earners make large wage-loss claims; one road injury can reach the excess."
       },
       {
         "passage": "P68",
-        "text": "Commercial property owners auto: mostly hired and non-owned auto, with little to find."
+        "text": "Auto for commercial property owners is mostly hired and non-owned, with little to find."
       },
       {
         "passage": "P86",
-        "text": "Real estate owners and managers workers compensation: maintenance and janitorial payroll drives the result, not leasing staff; read the payroll by class."
+        "text": "Maintenance and janitorial payroll drives the workers compensation result, not leasing staff; read the payroll by class."
       },
       {
         "passage": "P88",
-        "text": "Real estate owners and managers property: values not appraised lately are usually too low; compare building value with square feet across the schedule."
+        "text": "Values not appraised lately are usually too low; compare building value with square feet across the schedule."
       },
       {
         "passage": "P91",
-        "text": "Auto and truck dealers workers compensation: the technicians' share of payroll sets the injury pattern, and lot attendants turn over fast."
+        "text": "The technicians' share of payroll sets the injury pattern, and lot attendants turn over fast."
       },
       {
         "passage": "P106",
-        "text": "Equipment dealers excess: machines sold to builders and farmers can kill; products severity is the excess exposure here."
+        "text": "Machines sold to builders and farmers can kill; products severity is the excess exposure here."
       }
     ],
     "rules": [
@@ -330,7 +330,7 @@
         ],
         "line": "excess",
         "message": "Excess attaching below $1,000,000.",
-        "name": "All industries: Excess attachment",
+        "name": "All industries: Umbrella/Excess attachment",
         "outcome": "flag",
         "passage": "P4",
         "rule_set": "Playbook"
@@ -351,7 +351,7 @@
             "values": []
           }
         ],
-        "line": "property",
+        "line": "",
         "message": "A frame building without sprinklers.",
         "name": "All industries: Property frame unsprinklered",
         "outcome": "flag",
@@ -370,7 +370,7 @@
         ],
         "line": "general_liability",
         "message": "In business under three years. There is no loss history to judge.",
-        "name": "All industries: General Liability new business",
+        "name": "All industries: General Liability years in business",
         "outcome": "flag",
         "passage": "P6",
         "rule_set": "Playbook"
@@ -394,7 +394,7 @@
             "values": []
           }
         ],
-        "line": "commercial_auto",
+        "line": "",
         "message": "Heavy or extra-heavy trucks on long distance.",
         "name": "All industries: Auto heavy long distance",
         "outcome": "flag",
@@ -434,9 +434,9 @@
             "values": []
           }
         ],
-        "line": "excess",
+        "line": "",
         "message": "Underlying auto liability limit below $1,000,000.",
-        "name": "All industries: Underlying auto limit",
+        "name": "All industries: Umbrella/Excess underlying auto limit",
         "outcome": "flag",
         "passage": "P9",
         "rule_set": "Playbook"
@@ -451,7 +451,7 @@
             "values": []
           }
         ],
-        "line": "property",
+        "line": "",
         "message": "A roof more than 20 years old.",
         "name": "All industries: Property roof age",
         "outcome": "flag",
@@ -470,7 +470,7 @@
         ],
         "line": "excess",
         "message": "Excess limit above $10,000,000: senior review of capacity.",
-        "name": "All industries: Excess limit",
+        "name": "All industries: Umbrella/Excess limit",
         "outcome": "comment",
         "passage": "P14",
         "rule_set": "Playbook"
@@ -539,7 +539,7 @@
         ],
         "line": "excess",
         "message": "Governing state New York. Liability for falls from height is strict there.",
-        "name": "Construction: Umbrella/ Excess",
+        "name": "Construction: Umbrella/Excess",
         "outcome": "flag",
         "passage": "P28",
         "rule_set": "Playbook"
@@ -565,7 +565,7 @@
         ],
         "line": "property",
         "message": "A premises graded high or very high for theft. Machines in a yard are rarely recovered.",
-        "name": "Construction: Property theft",
+        "name": "Construction: Property",
         "outcome": "flag",
         "passage": "P29",
         "rule_set": "Playbook"
@@ -586,7 +586,7 @@
             "values": []
           }
         ],
-        "line": "commercial_auto",
+        "line": "",
         "message": "A vehicle more than 12 years old.",
         "name": "HVAC: Auto",
         "outcome": "comment",
@@ -599,7 +599,7 @@
           {
             "field": "industry_type",
             "is": "equals",
-            "value": "Golf Courses & Golf Facilities \u2013 Eagle 3SM",
+            "value": "Golf Courses & Golf Facilities",
             "values": []
           },
           {
@@ -609,9 +609,9 @@
             "values": []
           }
         ],
-        "line": "commercial_auto",
+        "line": "",
         "message": "Passenger-carrying vehicles on the schedule. Guest shuttles roll over when full.",
-        "name": "Golf Courses & Golf Facilities \u2013 Eagle 3SM: Auto",
+        "name": "Golf Courses & Golf Facilities: Auto",
         "outcome": "flag",
         "passage": "P36",
         "rule_set": "Playbook"
@@ -637,7 +637,7 @@
         ],
         "line": "general_liability",
         "message": "A premises graded high or very high for assault.",
-        "name": "Hospitality (Non-Hotel/Restaurant): General Liability assault",
+        "name": "Hospitality (Non-Hotel/Restaurant): General Liability",
         "outcome": "flag",
         "passage": "P45",
         "rule_set": "Playbook"
@@ -658,7 +658,7 @@
             "values": []
           }
         ],
-        "line": "property",
+        "line": "",
         "message": "A building without sprinklers.",
         "name": "Hospitality (Non-Hotel/Restaurant): Property",
         "outcome": "flag",
@@ -687,9 +687,9 @@
             "values": []
           }
         ],
-        "line": "excess",
+        "line": "",
         "message": "Underlying general liability limit below $1,000,000.",
-        "name": "Restaurants: Umbrella/ Excess",
+        "name": "Restaurants: Umbrella/Excess",
         "outcome": "flag",
         "passage": "P50",
         "rule_set": "Playbook"
@@ -733,7 +733,7 @@
             "values": []
           }
         ],
-        "line": "property",
+        "line": "",
         "message": "A building built before 1980. Ask whether the wiring has been renewed.",
         "name": "Security Brokers: Property",
         "outcome": "comment",
@@ -758,7 +758,7 @@
         ],
         "line": "excess",
         "message": "More than five named insureds. Check each is named on the underlying policies.",
-        "name": "Trusts: Umbrella/ Excess",
+        "name": "Trusts: Umbrella/Excess",
         "outcome": "flag",
         "passage": "P65",
         "rule_set": "Playbook"
@@ -784,7 +784,7 @@
         ],
         "line": "general_liability",
         "message": "A premises graded high or very high for robbery.",
-        "name": "Commercial Property Owners (Non-Residential): General Liability robbery",
+        "name": "Commercial Property Owners (Non-Residential): General Liability",
         "outcome": "flag",
         "passage": "P72",
         "rule_set": "Playbook"
@@ -810,7 +810,7 @@
         ],
         "line": "property",
         "message": "A premises graded high or very high for hail. Ask the roof year.",
-        "name": "Commercial Property Owners (Non-Residential): Property hail",
+        "name": "Commercial Property Owners (Non-Residential): Property",
         "outcome": "comment",
         "passage": "P73",
         "rule_set": "Playbook"
@@ -831,7 +831,7 @@
             "values": []
           }
         ],
-        "line": "commercial_auto",
+        "line": "",
         "message": "Passenger-carrying vehicles on the schedule.",
         "name": "Habitational: Auto",
         "outcome": "flag",
@@ -854,7 +854,7 @@
             "values": []
           }
         ],
-        "line": "property",
+        "line": "",
         "message": "A building without sprinklers.",
         "name": "Habitational: Property sprinklers",
         "outcome": "flag",
@@ -882,7 +882,7 @@
         ],
         "line": "general_liability",
         "message": "A premises graded high or very high for assault.",
-        "name": "Habitational: General Liability assault",
+        "name": "Habitational: General Liability",
         "outcome": "flag",
         "passage": "P79",
         "rule_set": "Playbook"
@@ -905,7 +905,7 @@
         ],
         "line": "excess",
         "message": "Excess attaching below $2,000,000.",
-        "name": "Habitational: Umbrella/ Excess",
+        "name": "Habitational: Umbrella/Excess",
         "outcome": "flag",
         "passage": "P80",
         "rule_set": "Playbook"
@@ -926,9 +926,9 @@
             "values": []
           }
         ],
-        "line": "property",
+        "line": "",
         "message": "A building built before 1975. Expect aluminium wiring and old pipe.",
-        "name": "Habitational: Property age",
+        "name": "Habitational: Property year built",
         "outcome": "flag",
         "passage": "P81",
         "rule_set": "Playbook"
@@ -951,7 +951,7 @@
         ],
         "line": "excess",
         "message": "More than ten named insureds. Many single-purpose entities under one policy can leave gaps.",
-        "name": "Real Estate Owners and Managers: Umbrella/ Excess",
+        "name": "Real Estate Owners and Managers: Umbrella/Excess",
         "outcome": "comment",
         "passage": "P87",
         "rule_set": "Playbook"
@@ -974,7 +974,7 @@
         ],
         "line": "commercial_auto",
         "message": "Six or more auto claims in the last five years.",
-        "name": "Auto and Truck Dealers: Auto claims",
+        "name": "Auto and Truck Dealers: Auto",
         "outcome": "flag",
         "passage": "P94",
         "rule_set": "Playbook"
@@ -1000,7 +1000,7 @@
         ],
         "line": "property",
         "message": "A premises graded high or very high for hail. The stock stands in the open.",
-        "name": "Auto and Truck Dealers: Property hail",
+        "name": "Auto and Truck Dealers: Property",
         "outcome": "flag",
         "passage": "P95",
         "rule_set": "Playbook"
@@ -1024,7 +1024,7 @@
             ]
           }
         ],
-        "line": "commercial_auto",
+        "line": "",
         "message": "Heavy or extra-heavy trucks. Ask how machines are loaded and secured.",
         "name": "Equipment and Party Rental: Auto",
         "outcome": "comment",
@@ -1052,7 +1052,7 @@
         ],
         "line": "property",
         "message": "A premises graded high or very high for theft.",
-        "name": "Equipment and Party Rental: Property theft",
+        "name": "Equipment and Party Rental: Property",
         "outcome": "flag",
         "passage": "P102",
         "rule_set": "Playbook"
@@ -1073,7 +1073,7 @@
             "values": []
           }
         ],
-        "line": "commercial_auto",
+        "line": "",
         "message": "Extra-heavy trucks. Machines moved on the road are the severity.",
         "name": "Equipment Dealers: Auto",
         "outcome": "flag",
@@ -1101,20 +1101,22 @@
         ],
         "line": "property",
         "message": "A premises graded high or very high for theft. Machines stand on an open lot.",
-        "name": "Equipment Dealers: Property theft",
+        "name": "Equipment Dealers: Property",
         "outcome": "flag",
         "passage": "P109",
         "rule_set": "Playbook"
       }
     ]
   },
+  "effort": "high",
   "model": "claude-opus-5-5",
-  "prompt_version": "playbook-draft-1",
+  "prompt_version": "playbook-draft-2",
+  "route": "anthropic",
   "task": "playbook.draft",
   "usage": {
-    "cache_creation_input_tokens": 5944,
+    "cache_creation_input_tokens": 5931,
     "cache_read_input_tokens": 0,
-    "input_tokens": 7997,
-    "output_tokens": 10618
+    "input_tokens": 7952,
+    "output_tokens": 10300
   }
 }

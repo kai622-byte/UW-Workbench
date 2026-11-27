@@ -86,7 +86,7 @@ Strength: **measured** (a study or claims data gives an effect), **practitioner*
 | Umbrella/ Excess | Look for apartment buildings, schools or care homes among the customers. One carbon monoxide event there injures many. | look for | An agency source reports settlements into the millions; no dataset found. Unverified. | judgement | [1](https://contractorsliability.com/blog/hvac-contractor-liability-insurance-9-common-claims-and-how-it-keeps-your-business-safe) |
 | Property | Look for copper coil, tubing or condensing units stored in an open yard. | look for | The same copper theft exposure; vendor figure, unverified. | judgement | [1](https://pro-vigil.com/blog/cost-of-construction-site-theft/) |
 
-### Golf Courses & Golf Facilities – Eagle 3SM
+### Golf Courses & Golf Facilities
 
 | Line | The playbook says | Becomes | What the research found | Strength | Sources |
 |---|---|---|---|---|---|

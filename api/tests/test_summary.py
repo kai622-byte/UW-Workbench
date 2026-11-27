@@ -84,7 +84,7 @@ def test_figures_are_read_as_written() -> None:
     assert summary.figures("a loss of -$1,234")[0].value == Decimal(-1234)
     assert summary.figures("from 2022-2026")[1].value == Decimal(2026)  # a range, not a sign
     # An identifier and a name that holds a digit are not figures.
-    assert summary.figures("[F12] Eagle 3SM") == []
+    assert summary.figures("[F12] Lakeview 7RD") == []
 
 
 def test_a_sentence_is_kept_only_if_its_citations_resolve_and_its_figures_match(

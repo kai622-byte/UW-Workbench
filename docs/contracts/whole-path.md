@@ -30,7 +30,7 @@ Each row is a decision the lanes build on. "Confirmed" rows carry the owner's an
 | C12 | Property is a fifth line now | Locations, buildings and the statement-of-values reader stay live. The Property column of both grids applies. Property topics and hazard and crime grades are built in the first iteration (`m2i-property`) |
 | C13 | The summary written by a model is in the first iteration | At the top of the submission file. Every statement cites the facts behind it, it says what is missing, it is labelled as written by AI, and it takes feedback |
 | C14 | Text for the broker waits for the depth pass, and is only ever a draft to copy | Now: a "waiting on broker" status that a follow-up email clears, and a list of missing documents. Amended 17 November 2026: the workbench never sends anything to a broker, even with a person pressing send; in the depth pass it drafts text for a person to copy into their own mail (plan, design decision 17) |
-| C15 | The sub-industry names are kept as the owner wrote them | Including the one named for a golf programme |
+| C15 | The sub-industry names are kept as the owner wrote them | Amended 26 November 2026: the owner renamed the golf type to "Golf Courses & Golf Facilities" (key `golf_courses_golf_facilities`), dropping the programme name it carried. The other names stand as written |
 | C16 | Our own words | The workbench borrows what the requirements document asks for, not its wording. Tiers, levels and screen names are those of this contract and `docs/screens.md` |
 
 ### Proposed as defaults, approved by the owner (16 November 2026)
