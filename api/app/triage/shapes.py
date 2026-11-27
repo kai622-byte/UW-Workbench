@@ -957,13 +957,20 @@ def replay_page(
                 reasons=f.get("reasons", []),
             )
         )
-    if changed:
+    # Compared as the run's own counts compare (20.4): a kept score of the earlier
+    # structure by its order and state only, its tier words never set beside the new ones;
+    # with nothing to compare, nothing changes and the order is the replayed one.
+    beside = (run.counts or {}).get("compared_with", replays.APPROVED)
+    if changed and beside != replays.NOTHING:
         items = [
             i
             for i in items
-            if i.rank != i.current_rank
-            or str(i.tier) != i.current_tier
-            or str(i.state) != i.current_state
+            if i.current_state
+            and (
+                i.rank != i.current_rank
+                or str(i.state) != i.current_state
+                or (beside == replays.APPROVED and str(i.tier) != i.current_tier)
+            )
         ]
     keys = {
         "rank": lambda i: (i.rank, i.reference),
@@ -971,6 +978,8 @@ def replay_page(
         "moved": lambda i: (abs(i.rank - i.current_rank), i.reference),
         "reference": lambda i: (i.reference,),
     }
+    if beside == replays.NOTHING:
+        keys["current_rank"] = keys["moved"] = keys["rank"]
     items.sort(key=keys[sort], reverse=order == "desc")
     total = len(items)
     start = (page - 1) * page_size

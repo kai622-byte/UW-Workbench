@@ -337,11 +337,8 @@ def start(
     for kind in chosen:
         if kind not in {k.value for k in KINDS}:
             raise Refused(f"A {kind} version cannot be replayed")
-    versions = chosen_versions(db, organisation_id, chosen)  # refuse now, not in the background
+    chosen_versions(db, organisation_id, chosen)  # refuse now, not in the background
     kept: dict[str, Any] = {"quoted_only": True} if quoted_only else {}
-    if ConfigKind.SCORE_SETTINGS.value in {str(k) for k in chosen}:
-        # The numbers replayed, so submitting knows they are the numbers held (T15).
-        kept[SETTINGS_DIGEST] = score_settings.digest(versions.settings)
     run = ReplayRun(
         id=uuid.uuid4(),
         organisation_id=organisation_id,
@@ -370,6 +367,10 @@ def execute(db: Session, run: ReplayRun) -> ReplayRun:
     with hr.reading(db, org), scoring.caching():
         rows = _rows(db, run, chosen, baseline, today, same, beside)
     _keep(db, run, rows, beside)
+    if ConfigKind.SCORE_SETTINGS.value in run.versions:
+        # The numbers the rows were worked out with, so submitting knows they are the
+        # numbers the draft holds (depth contract T15).
+        run.counts = {**run.counts, SETTINGS_DIGEST: score_settings.digest(chosen.settings)}
     return run
 
 
@@ -461,11 +462,9 @@ def _keep(db: Session, run: ReplayRun, rows: list[dict[str, Any]], beside: str) 
                 },
             )
         )
-    digest = (run.counts or {}).get(SETTINGS_DIGEST)
     run.counts = {
         **_counts(rows, rank_now, rank_then, ReplayScope(run.scope), beside),
         **({"quoted_only": True} if quoted_only else {}),
-        **({SETTINGS_DIGEST: digest} if digest else {}),
     }
     run.status = ReplayStatus.DONE
     run.ran_at = datetime.now(UTC)

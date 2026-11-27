@@ -162,17 +162,19 @@ def _sources(db: Session, submission: Submission) -> dict[str, list[str]]:
     }
 
 
-def last_reading(db: Session, submission: Submission) -> ActivityEvent | None:
-    """The last time the submission was read for the playbook."""
+def last_reading(
+    db: Session, submission: Submission, version_id: uuid.UUID | None = None
+) -> ActivityEvent | None:
+    """The last time the submission was read for the playbook, or for that version of it."""
+    query = select(ActivityEvent).where(
+        ActivityEvent.organisation_id == submission.organisation_id,
+        ActivityEvent.submission_id == submission.id,
+        ActivityEvent.action == READ,
+    )
+    if version_id is not None:
+        query = query.where(ActivityEvent.details["version_id"].astext == str(version_id))
     found: ActivityEvent | None = db.scalar(
-        select(ActivityEvent)
-        .where(
-            ActivityEvent.organisation_id == submission.organisation_id,
-            ActivityEvent.submission_id == submission.id,
-            ActivityEvent.action == READ,
-        )
-        .order_by(ActivityEvent.occurred_at.desc())
-        .limit(1)
+        query.order_by(ActivityEvent.occurred_at.desc()).limit(1)
     )
     return found
 

@@ -43,7 +43,6 @@ from app.models import (
     Fact,
     GuideNote,
     GuidePassage,
-    InboundEmail,
     Insured,
     ReplayResult,
     Score,
@@ -1125,71 +1124,47 @@ def test_the_emails_premiums_become_facts_and_unclear_ones_go_to_a_person() -> N
     ]
 
 
-def test_a_premium_in_a_later_email_lands_and_leaves_a_persons_figure_alone(
-    db: Session, person: Person
+def test_an_unclear_premium_stays_on_the_file_until_its_line_has_a_figure(
+    upload: Callable[..., dict[str, Any]],
+    model: Any,
+    inbox: Any,
+    db: Session,
+    client: TestClient,
+    sign_in: SignIn,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from types import SimpleNamespace
+    """Through `process_email`, as intake runs it: the check across documents rewrites the
+    attention, and the unclear premium is kept until its line has a figure."""
+    rendered = inbox.standard
+    truth, _ = inbox.truth(rendered.submission_references[0])
+    line = truth.lines[0]
+    read = model._read
 
-    from app.intake import pipeline
+    def unclear(text: str) -> dict[str, Any]:
+        found: dict[str, Any] = read(text)
+        for entry in found.get("submissions", []):
+            entry["expiring_premiums"] = [{"line": line, "amount": "about forty thousand"}]
+        return found
 
-    submission = _two_lines(db, person)
-    first, second = submission.lines[:2]
-    user = person(RoleKey.UNDERWRITER)
-    db.add(
-        Fact(
-            organisation_id=submission.organisation_id,
-            submission_id=submission.id,
-            subject_type="submission",
-            subject_id=submission.id,
-            field=f"requested_coverage.{second}.expiring_premium",
-            value="9000",
-            source_type=FactSource.USER,
-            source_user_id=user.id,
-            confidence=Decimal(1),
-            status="confirmed",
-            reviewed_by_user_id=user.id,
-            reviewed_at=submission.received_at,
-        )
+    monkeypatch.setattr(model, "_read", unclear)
+    email = upload(rendered)
+    assert email["status"] == "processed", email["attention"]
+    submission = db.get_one(Submission, uuid.UUID(email["submissions"][0]["id"]))
+    db.refresh(submission)
+    held = [a for a in submission.attention if a["code"] == "premium_unclear"]
+    assert [a["fields"] for a in held] == [[f"requested_coverage.{line}.expiring_premium"]]
+    assert "cannot be read as an amount" in held[0]["message"]
+    # A person gives the figure: the item goes.
+    from app import facts
+
+    facts.enter_value(
+        db, submission, f"coverage.{line}.expiring_premium", "40000", sign_in_user(db, "constance")
     )
-    db.flush()
-    email = SimpleNamespace(
-        reading={
-            "by": "model",
-            "model": "stand-in",
-            "prompt_version": "email-read-5",
-            "confidence": 0.9,
-        }
-    )
-    entry = {
-        "expiring_premiums": [
-            {"line": first, "amount": "$12,500"},
-            {"line": second, "amount": "$11,000"},
-        ]
-    }
-    for _ in range(2):  # safe to run again
-        pipeline._later_premiums(db, cast(InboundEmail, email), submission, entry)
-        db.flush()
+    assert not [a for a in submission.attention if a["code"] == "premium_unclear"]
 
-    def held(line: str) -> list[Any]:
-        return [
-            f.value
-            for f in db.scalars(
-                select(Fact).where(
-                    Fact.submission_id == submission.id,
-                    Fact.field == f"requested_coverage.{line}.expiring_premium",
-                )
-            )
-        ]
 
-    assert held(first) == ["12500"] and held(second) == ["9000"]
-    assert submission.requested_coverage[first]["expiring_premium"] == "12500"
-    pipeline._later_premiums(
-        db,
-        cast(InboundEmail, email),
-        submission,
-        {"expiring_premiums": [{"line": first, "amount": "lots"}]},
-    )
-    assert [a["code"] for a in submission.attention].count("premium_unclear") == 1
+def sign_in_user(db: Session, first: str) -> User:
+    return db.scalars(select(User).where(User.name.startswith(first.title()))).one()
 
 
 def test_an_emails_premium_lands_through_process_email(
@@ -1679,3 +1654,133 @@ def test_confirming_a_second_colour_is_refused_and_so_is_submitting_one(
     assert any("both a red and a green flag" in b for b in versions.blockers(db, version))
     versions.decide_rule(db, owner, green, Decision.REJECTED)
     assert not any("both a red and a green flag" in b for b in versions.blockers(db, version))
+
+
+def test_a_replay_certifies_the_numbers_it_ran_with(db: Session, person: Person) -> None:
+    """The draft changed between asking for the replay and running it: what ran is what
+    is certified, so the changed draft is the one that may be submitted."""
+    owner = person(RoleKey.CONFIGURATION_OWNER)
+    draft = score_settings.create_draft(db, owner)
+    run_row = replay.start(
+        db,
+        owner,
+        owner.organisation_id,
+        {ConfigKind.SCORE_SETTINGS.value: str(draft.id)},
+        ReplayScope.CLOSED_HISTORY,
+    )
+    held = score_settings.settings_of(db, draft)
+    assert held is not None
+    score_settings.edit_draft(db, owner, draft, {**held.values(), "points_prefer": Decimal(12)})
+    replay.execute(db, run_row)
+    approval.submit(db, owner, draft)
+    assert draft.status == VersionStatus.SUBMITTED
+
+
+def test_a_renewal_comparison_leaves_out_the_expiring_premium(db: Session, person: Person) -> None:
+    from app import facts
+    from app.clearance import renewal
+
+    later = _two_lines(db, person)
+    earlier = next(
+        s
+        for s in db.scalars(
+            select(Submission)
+            .where(Submission.stage == Stage.TRIAGED, Submission.id != later.id)
+            .order_by(Submission.reference)
+        )
+        if set(later.lines) <= set(s.lines)
+        and not any(
+            ((s.requested_coverage or {}).get(line) or {}).get("expiring_premium")
+            for line in s.lines
+        )
+    )
+    manager = person(RoleKey.UNDERWRITING_MANAGER)
+    line = later.lines[0]
+    facts.enter_value(db, earlier, f"coverage.{line}.expiring_premium", "30000", manager)
+    facts.enter_value(db, later, f"coverage.{line}.expiring_premium", "90000", manager)
+    db.flush()
+    comparison = renewal.compare(db, later, earlier)
+    assert [
+        r.field for r in comparison.values if r.field.startswith("submission.requested_coverage.")
+    ]
+    assert not [r for r in comparison.values if r.field.endswith(".expiring_premium")]
+    assert not [f for f in renewal.largest(comparison, count=99) if "expiring_premium" in f]
+
+
+def test_a_reading_counts_for_the_version_it_was_read_under_whatever_came_after(
+    db: Session,
+) -> None:
+    """A file read under one playbook version, then under the next, is still read for the
+    first: a score kept under it, or replayed under it, says so."""
+    from types import SimpleNamespace
+
+    from app import activity
+    from app.guide import spotting
+    from app.triage import score
+
+    submission = db.scalars(select(Submission).order_by(Submission.reference)).first()
+    assert submission is not None
+    first, second = uuid.uuid4(), uuid.uuid4()
+    for version in (first, second):
+        activity.record(
+            db,
+            organisation_id=submission.organisation_id,
+            action=spotting.READ,
+            subject_type="submission",
+            subject_id=submission.id,
+            submission_id=submission.id,
+            summary="Read for the playbook",
+            actor_type=ActorType.SYSTEM,
+            actor_label="test",
+            details={"version_id": str(version)},
+        )
+    db.flush()
+    under_first = cast(Any, SimpleNamespace(version=SimpleNamespace(id=first, number=1)))
+    unread = cast(Any, SimpleNamespace(version=SimpleNamespace(id=uuid.uuid4(), number=3)))
+    assert (score._reading(db, submission, under_first) or {}).get("version") == 1
+    assert score._reading(db, submission, unread) is None
+    with score.caching():
+        assert (score._reading(db, submission, under_first) or {}).get("version") == 1
+        assert score._reading(db, submission, unread) is None
+
+
+def test_a_replay_s_changes_are_those_its_own_counts_compare(db: Session, person: Person) -> None:
+    """Against kept scores of the earlier structure, only the order and the state are set
+    beside the replay, never the tier words; with nothing to compare, nothing is a change
+    and the order is the replayed one (20.4)."""
+    from app.triage import shapes
+
+    earlier = _structure_1_world(db, person)
+    org = earlier.organisation_id
+    words = {
+        Tier.PREFERRED: Tier.ATTRACTIVE,
+        Tier.CONSIDERED: Tier.CAUTION,
+        Tier.NA: Tier.CAUTION,
+        Tier.UNDESIRABLE: Tier.ADVERSE,
+    }
+    for kept_score in db.scalars(
+        select(Score).where(Score.organisation_id == org, Score.is_current.is_(True))
+    ):
+        kept_score.structure = 1
+        kept_score.tier = words.get(kept_score.tier, Tier.NONE)
+    db.flush()
+    owner = person(RoleKey.CONFIGURATION_OWNER)
+    chosen = {ConfigKind.SCORE_SETTINGS.value: str(score_settings.create_draft(db, owner).id)}
+
+    kept = replay.execute(db, replay.start(db, owner, org, chosen, ReplayScope.OPEN_BOOK))
+    assert kept.counts["compared_with"] == "kept"
+    every = shapes.replay_page(db, kept, "reference", "asc", False, 1, 10_000).items
+    changes = shapes.replay_page(db, kept, "reference", "asc", True, 1, 10_000).items
+    in_order = {
+        i.submission_id
+        for i in every
+        if i.rank == i.current_rank and str(i.state) == i.current_state
+    }
+    assert {i.submission_id for i in changes} == {i.submission_id for i in every} - in_order
+    assert any(i.submission_id in in_order and str(i.tier) != i.current_tier for i in every)
+
+    alone = replay.execute(db, replay.start(db, owner, org, chosen, ReplayScope.CLOSED_HISTORY))
+    assert alone.counts["compared_with"] == "nothing"
+    page = shapes.replay_page(db, alone, "moved", "desc", True, 1, 10_000)
+    assert page.total == alone.counts["submissions"]
+    assert [i.rank for i in page.items] == sorted((i.rank for i in page.items), reverse=True)

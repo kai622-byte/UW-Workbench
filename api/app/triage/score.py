@@ -707,26 +707,27 @@ def _reading(
         return None
     from app.guide import spotting
 
+    version_id = playbook.version.id
     if _CACHE.get() is None:
-        found = spotting.last_reading(db, submission)
-        last = (found.occurred_at, (found.details or {}).get("version_id")) if found else None
+        found = spotting.last_reading(db, submission, version_id)
+        at = found.occurred_at if found else None
     else:
         # A replay reads every submission's last reading once.
-        last = _cached(
+        at = _cached(
             ("readings", submission.organisation_id),
             lambda: _last_readings(db, submission.organisation_id),
-        ).get(submission.id)
-    if last is None or last[1] != str(playbook.version.id):
+        ).get((submission.id, str(version_id)))
+    if at is None:
         return None
-    return {"at": last[0].isoformat(), "version": playbook.version.number}
+    return {"at": at.isoformat(), "version": playbook.version.number}
 
 
-def _last_readings(db: Session, organisation_id: uuid.UUID) -> dict[uuid.UUID, Any]:
-    """Each submission's last playbook reading: when, and under which version."""
+def _last_readings(db: Session, organisation_id: uuid.UUID) -> dict[tuple[uuid.UUID, str], Any]:
+    """When each submission was last read under each playbook version."""
     from app.guide import spotting
     from app.models import ActivityEvent
 
-    found: dict[uuid.UUID, Any] = {}
+    found: dict[tuple[uuid.UUID, str], Any] = {}
     for event in db.scalars(
         select(ActivityEvent)
         .where(
@@ -736,11 +737,9 @@ def _last_readings(db: Session, organisation_id: uuid.UUID) -> dict[uuid.UUID, A
         )
         .order_by(ActivityEvent.occurred_at)
     ):
-        if event.submission_id is not None:
-            found[event.submission_id] = (
-                event.occurred_at,
-                (event.details or {}).get("version_id"),
-            )
+        version = (event.details or {}).get("version_id")
+        if event.submission_id is not None and version:
+            found[(event.submission_id, version)] = event.occurred_at
     return found
 
 
