@@ -94,7 +94,7 @@ function LoadForm() {
       </div>
       <p className="text-xs text-faint">
         A CSV file with the columns line, state, industry_type, tier and note. It replaces the current table at
-        once, and the load is logged. Scores change when the submissions are re-scored.
+        once, and the load is logged.
       </p>
       {load.error && (
         <div role="alert" className="max-w-2xl">
@@ -152,8 +152,8 @@ export function ProfitabilityPanel() {
       <div>
         <h2 className="type-section-header">Profitability table</h2>
         <p className="text-muted-foreground">
-          A tier for each line, governing state and industry type, which triage looks up for each requested
-          line. It never holds or estimates a premium.
+          A tier label and a note for each line, governing state and industry type. No score reads it for now; it
+          stays loadable. It never holds or estimates a premium.
         </p>
       </div>
       {current ? (
@@ -164,13 +164,7 @@ export function ProfitabilityPanel() {
           {current.synthetic && <Tag>Synthetic</Tag>}
         </p>
       ) : (
-        table.isSuccess && <Notice kind="waiting">No table is loaded: no line has a profitability tier.</Notice>
-      )}
-      {table.data && table.data.tiers_without_points.length > 0 && (
-        <Notice kind="waiting">
-          The current score settings give no points to tier {table.data.tiers_without_points.join(", ")}: lines
-          with it show no tier until the settings do.
-        </Notice>
+        table.isSuccess && <p className="text-muted-foreground">No table is loaded.</p>
       )}
       {canLoad && <LoadForm />}
 

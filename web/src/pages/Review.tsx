@@ -24,6 +24,8 @@ import { useOpenFile } from "@/lib/open-file";
 import { attentionMark, findingMark, runMark } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
+import { PremiumEntries } from "./submission/triage";
+
 type Filter = "all" | "attention" | "document";
 const DOCUMENT_TYPES: DocumentType[] = [
   "application",
@@ -77,6 +79,7 @@ export function ReviewPage() {
   });
   const reading = stillReading(documents.data);
   const facts = useQuery({ queryKey: ["facts", id], queryFn: () => api.facts(id) });
+  const triage = useQuery({ queryKey: ["triage", id], queryFn: () => api.triage(id) });
   const finished = waitingFor !== null && !reading;
   useEffect(() => {
     // The new run's values and the submission's stage are now out of date.
@@ -337,6 +340,7 @@ export function ReviewPage() {
           )}
           <div ref={listRef} className="relative min-h-0 flex-1 overflow-auto">
             {s.attention.length > 0 && <Findings title="Across documents" items={s.attention} />}
+            <PremiumEntries submission={s} triage={triage.data} can={can} className="border-b px-3 py-2" />
             {groups.length === 0 && (
               <p className="p-4 text-muted-foreground">
                 {all.length === 0 ? "Nothing has been extracted yet." : "No values match."}
@@ -549,6 +553,7 @@ function FactRow(props: {
           <span className="block text-xs text-muted-foreground">{fact.label}</span>
           <span className="block truncate font-medium text-foreground">
             {formatValue(fact.value, fact.value_type)}
+            {fact.estimated && <span className="font-normal text-muted-foreground"> estimated</span>}
           </span>
         </span>
         <StatusBadge fact={fact} />
@@ -649,8 +654,10 @@ function OverrideForm(props: {
   const { fact } = props;
   const [value, setValue] = useState<FactValue>(fact.value);
   const [reason, setReason] = useState("");
+  const [estimated, setEstimated] = useState(fact.estimated ?? false);
   const override = useMutation({
-    mutationFn: () => api.overrideFact(fact.id, value, reason.trim()),
+    mutationFn: () =>
+      api.overrideFact(fact.id, value, reason.trim(), fact.may_be_estimated ? estimated : undefined),
     onSuccess: props.onDone,
   });
   function submit(event: FormEvent) {
@@ -714,6 +721,12 @@ function OverrideForm(props: {
           value={text}
           onChange={(event) => setValue(event.target.value)}
         />
+      )}
+      {fact.may_be_estimated && (
+        <label className="flex items-center gap-1.5">
+          <input type="checkbox" checked={estimated} onChange={(event) => setEstimated(event.target.checked)} />
+          Estimated
+        </label>
       )}
       <Input
         aria-label="Reason for the correction"

@@ -85,6 +85,11 @@ class Findings:
         return len(self.unevaluated) + len(self.notes) + len(self.missing) + len(self.documents)
 
 
+# A fired rule that suggests nothing: the guide's commentary, and the Considered and N/A
+# a line's tier shows already (depth contract T2).
+_SAYS_ONLY = (RuleOutcome.COMMENT.value, RuleOutcome.CONSIDER.value, RuleOutcome.NA.value)
+
+
 def _rules(factors: dict[str, Any]) -> list[dict[str, Any]]:
     """Each appetite rule that fired, once, with the lines it fired on."""
     seen: dict[str, dict[str, Any]] = {}
@@ -205,8 +210,8 @@ def findings(db: Session, submission: Submission, score: Score | None,
         version = factors.get("appetite_version") or {}
         result.appetite_version = version.get("number")
         fired = _rules(factors)
-        result.rules = [r for r in fired if r["outcome"] != RuleOutcome.COMMENT.value]
-        result.comments = [r for r in fired if r["outcome"] == RuleOutcome.COMMENT.value]
+        result.rules = [r for r in fired if r["outcome"] not in _SAYS_ONLY]
+        result.comments = [r for r in fired if r["outcome"] in _SAYS_ONLY]
         result.unevaluated = list(factors.get("unevaluated", []))
         result.notes = list(factors.get("notes", []))
 

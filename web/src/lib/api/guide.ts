@@ -8,7 +8,7 @@
 
 import { download, post, request } from "./client";
 import type { UserSummary } from "./account";
-import type { CustomField, Message, Note, Passage, Rule, VersionStatus } from "./contract";
+import type { CustomField, FlagColour, Message, Note, Passage, Rule, VersionStatus } from "./contract";
 
 /** What is uploaded as a document to draft from. */
 export type UploadedKind = "appetite_rules" | "playbook";
@@ -152,6 +152,8 @@ export interface SpottedFlag {
   evidence: "verified" | "not_found" | "unevidenced";
   /** It moves the score: its words were found on its page and nobody dismissed it. */
   counts: boolean;
+  /** Its passage's colour, the configuration owner's; empty reads as red. */
+  colour?: FlagColour | null;
   statement: string;
   quote: string;
   page: number | null;

@@ -298,7 +298,19 @@ def test_the_snapshot_holds_the_versions_in_force_and_is_not_rewritten(
     assert appetite is not None
     assert taken.known["versions"]["appetite_rules"]["id"] == str(appetite.id)
     assert taken.known["broker"]["name"] == ready.broker.name
-    assert "premium" not in str(taken.known).lower()
+
+    # No premium: neither a premium's key nor the weights a line's expiring premium gives.
+    def keys(value: Any) -> set[str]:
+        if isinstance(value, dict):
+            return {str(k) for k in value} | {k for v in value.values() for k in keys(v)}
+        if isinstance(value, list):
+            return {k for v in value for k in keys(v)}
+        return set()
+
+    assert not {k for k in keys(taken.known) if "premium" in k.lower()}
+    factors = taken.known["score"]["factors"]
+    rows = [*factors.get("lines", []), *(factors.get("tier") or {}).get("lines", [])]
+    assert rows and not any("weight" in row for row in rows)
     before = dict(taken.known)
     ready.effective_date = (ready.effective_date or _today(db, ready)) + timedelta(days=30)
     db.flush()

@@ -164,7 +164,11 @@ _MAY_BE_NEGATIVE = {
     "loss_run.total_reserved",
     "loss_run.total_incurred",
     "underlying.premium",
-}
+    # A line's expiring premium has the underlying premium's limits (depth contract 20.2).
+    *(f"coverage.{line}.expiring_premium" for line in (
+        "general_liability", "commercial_auto", "workers_compensation", "excess", "property",
+    )),
+}  # fmt: skip
 
 
 def test_every_stored_field_is_limited_to_what_its_column_holds() -> None:
@@ -191,7 +195,7 @@ def test_every_stored_field_is_limited_to_what_its_column_holds() -> None:
     assert checked > 50
 
 
-def test_only_loss_amounts_and_the_underlying_premium_may_be_negative() -> None:
+def test_only_loss_amounts_and_the_premiums_as_reported_may_be_negative() -> None:
     negative = {
         f"{group.prefix}.{spec.name}"
         for group in fields.GROUPS.values()
@@ -205,7 +209,8 @@ def test_only_loss_amounts_and_the_underlying_premium_may_be_negative() -> None:
         for spec in group.fields
         if spec.flag_negative
     }
-    assert flagged == _MAY_BE_NEGATIVE - {"underlying.premium"}
+    # A premium as reported is never flagged.
+    assert flagged == {f for f in _MAY_BE_NEGATIVE if not f.endswith("premium")}
 
 
 def _check(model: type, name: str) -> str:

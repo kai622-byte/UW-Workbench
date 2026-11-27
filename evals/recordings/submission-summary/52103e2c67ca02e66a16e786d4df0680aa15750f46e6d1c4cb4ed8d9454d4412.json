@@ -1,0 +1,189 @@
+{
+  "data": {
+    "lines": [
+      {
+        "claims": [
+          {
+            "cites": [
+              "C1",
+              "L6"
+            ],
+            "text": "The only claim, THI-22-21538, was a visitor struck by a forklift on 30 January 2022 and is closed."
+          }
+        ],
+        "exposure": [
+          {
+            "cites": [
+              "F83",
+              "F84",
+              "F86",
+              "F80",
+              "F81",
+              "F82"
+            ],
+            "text": "Payroll is reported under class GL-5210, while the subcontracted cost of $1,141,000 sits in a class with no class code given."
+          }
+        ],
+        "financials": [],
+        "flags": [
+          {
+            "cites": [
+              "R2",
+              "S3"
+            ],
+            "text": "The appetite rules found general liability Undesirable for HVAC."
+          },
+          {
+            "cites": [
+              "R1"
+            ],
+            "text": "The HVAC appetite rule carries the note to refer for assessment."
+          },
+          {
+            "cites": [
+              "S6"
+            ],
+            "text": "The playbook rules ran on the file's values without reading its documents, and no passage was flagged."
+          }
+        ],
+        "line": "General liability"
+      },
+      {
+        "claims": [],
+        "exposure": [
+          {
+            "cites": [
+              "F28",
+              "F50"
+            ],
+            "text": "The underlying schedule includes a lead excess layer of $5,000,000 over the policies listed."
+          }
+        ],
+        "financials": [
+          {
+            "cites": [
+              "F9",
+              "F7"
+            ],
+            "text": "The excess limit requested is $25,000,000, attaching at $7,000,000."
+          }
+        ],
+        "flags": [
+          {
+            "cites": [
+              "R3",
+              "S4"
+            ],
+            "text": "The appetite rules found excess N/A for this class."
+          }
+        ],
+        "line": "Excess"
+      },
+      {
+        "claims": [],
+        "exposure": [
+          {
+            "cites": [
+              "F87",
+              "F89",
+              "F91",
+              "F94",
+              "F96",
+              "F97"
+            ],
+            "text": "The single building is listed as a non combustible Metalworking shop built in 1997, with 4 stories, and it is not sprinklered."
+          }
+        ],
+        "financials": [],
+        "flags": [
+          {
+            "cites": [
+              "R4",
+              "S5"
+            ],
+            "text": "The appetite rules found property Preferred for HVAC."
+          }
+        ],
+        "line": "Property"
+      }
+    ],
+    "missing": [
+      {
+        "cites": [
+          "M2"
+        ],
+        "text": "The application has not been received for any line requested."
+      },
+      {
+        "cites": [
+          "M3"
+        ],
+        "text": "The property statement of values has not been received."
+      },
+      {
+        "cites": [
+          "M4"
+        ],
+        "text": "The schedule of named insureds, or the broker's list of them, has not been received."
+      },
+      {
+        "cites": [
+          "M1",
+          "F4"
+        ],
+        "text": "The SIC code 7834 is proposed and not confirmed."
+      },
+      {
+        "cites": [
+          "S6"
+        ],
+        "text": "The playbook has not yet read the file's documents."
+      },
+      {
+        "cites": [
+          "S7"
+        ],
+        "text": "There is not enough history to judge likelihood to bind, as Greywether Risk Partners has fewer than 10 quotes."
+      }
+    ],
+    "opening": [
+      {
+        "cites": [
+          "F98",
+          "F99",
+          "F101",
+          "F1",
+          "F6"
+        ],
+        "text": "Emberton Climate Services LLC is a Colorado plumbing, heating and air-conditioning contractor requesting general liability, excess and property effective 1 January 2027."
+      },
+      {
+        "cites": [
+          "R2",
+          "R3",
+          "R4",
+          "S1"
+        ],
+        "text": "The appetite rules found general liability Undesirable, excess N/A for this class and property Preferred, and triage gives a score of 50 with tier Considered."
+      },
+      {
+        "cites": [
+          "O3",
+          "O1"
+        ],
+        "text": "Outside data matches 2 planned workplace safety inspections with 2 serious violations each, on 4 February 2024 with penalties of $6,300 and on 19 October 2026 with penalties of $8,400."
+      }
+    ]
+  },
+  "effort": "high",
+  "model": "claude-opus-5-5",
+  "prompt_version": "summary-6",
+  "route": "anthropic",
+  "task": "submission-summary",
+  "usage": {
+    "cache_creation_input_tokens": 2227,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 3637,
+    "output_tokens": 2794
+  }
+}

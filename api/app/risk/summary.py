@@ -19,7 +19,9 @@ are imported here under their names, so a caller finds them where they always we
 
 from __future__ import annotations
 
+import json
 import uuid
+from collections import defaultdict
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -33,6 +35,7 @@ from app.config import get_settings
 from app.decisions import FactChange
 from app.enums import ActorType, FactStatus, Line, OutsideSource, Stage
 from app.extraction import fields
+from app.guide.flags import counts as flag_counts
 from app.models import Fact, OutsideFinding, Submission, SubmissionSummary, User
 from app.risk import findings as risk_findings
 from app.risk import outside
@@ -55,6 +58,7 @@ from app.risk.summary_check import numbers as numbers
 from app.risk.summary_check import why_dropped as why_dropped
 from app.risk.summary_check import with_numbers as with_numbers
 from app.rules.values import LINE_LABELS
+from app.triage import tiers
 from app.triage.score import current_score
 from app.workflow.moves import Move
 
@@ -213,23 +217,26 @@ def _depth_sources(db: Session, submission: Submission, found: Sources) -> None:
                 class_code=total.class_code,
                 unit_label=total.unit_label,
             )
-    flags = db.scalars(
-        select(SpottedFlag)
-        .where(
-            SpottedFlag.organisation_id == submission.organisation_id,
-            SpottedFlag.submission_id == submission.id,
-            SpottedFlag.is_current.is_(True),
-            SpottedFlag.status != "dismissed",
-            SpottedFlag.evidence != "not_found",
+    flags = [
+        flag
+        for flag in db.scalars(
+            select(SpottedFlag)
+            .where(
+                SpottedFlag.organisation_id == submission.organisation_id,
+                SpottedFlag.submission_id == submission.id,
+                SpottedFlag.is_current.is_(True),
+            )
+            .order_by(SpottedFlag.created_at)
         )
-        .order_by(SpottedFlag.created_at)
-    ).all()
+        if flag_counts(flag)
+    ]
     for flag in flags:
         state = "confirmed by a person" if flag.status == "confirmed" else "not yet confirmed"
+        colour = "Green" if flag.colour == "green" else "Red"
         found.add(
             "P",
             "flag",
-            f"Playbook flag a model spotted ({state})",
+            f"{colour} playbook flag a model spotted ({state})",
             flag.statement,
             spotted_flag_id=str(flag.id),
         )
@@ -269,6 +276,8 @@ def gather(db: Session, submission: Submission) -> Sources:
             Fact.field != "lines",
             # A vehicle's make and model are shown, never summarised (depth contract 14, V3).
             ~((Fact.subject_type == "vehicle") & Fact.field.in_(("make", "model"))),
+            # A line's expiring premium weighs its tier and is never cited (20.5, T7).
+            ~Fact.field.endswith(".expiring_premium"),
         )
         .order_by(Fact.subject_type, Fact.field)
     ).all()
@@ -282,9 +291,34 @@ def gather(db: Session, submission: Submission) -> Sources:
     removed = _removed_rows(submission)
     facts = [f for f in latest.values() if f.subject_id not in removed]
     order = {"insured": 0, "submission": 1}
+    # Records with no label (an exposure's periods, the underlying policies) tie on the key
+    # above, so they are told apart by what they hold: a period's start, then every value
+    # in field order. Never by an id or a time, so the prompt, and the recording it is
+    # replayed from, do not depend on where the database keeps the rows.
+    held: dict[uuid.UUID, list[tuple[str, str, bool]]] = defaultdict(list)
+    for fact in facts:
+        held[fact.subject_id].append(
+            (
+                fact.field,
+                json.dumps(fact.value, sort_keys=True, default=str),
+                fact.status != FactStatus.PROPOSED,
+            )
+        )
+    record = {
+        subject: (
+            next((v for f, v, _ in values if f == "period_start"), ""),
+            tuple(sorted(values)),
+        )
+        for subject, values in held.items()
+    }
     for fact in sorted(
         facts,
-        key=lambda f: (order.get(f.subject_type, 2), labels.get(f.subject_id, ""), f.field),
+        key=lambda f: (
+            order.get(f.subject_type, 2),
+            labels.get(f.subject_id, ""),
+            f.field,
+            record[f.subject_id],
+        ),
     ):
         spec = _spec(fact.subject_type, fact.field)
         name = risk_findings.field_label(fact.subject_type, fact.field)
@@ -307,8 +341,13 @@ def gather(db: Session, submission: Submission) -> Sources:
         factors = score.factors or {}
         state = str(score.state).replace("_", " ")
         value = f"score {round(score.value)}" if score.value is not None else state
-        tier = str(score.tier).replace("_", " ")
-        found.add("S", "score", "Triage", f"{value}, tier {tier}", score_id=str(score.id))
+        found.add(
+            "S",
+            "score",
+            "Triage",
+            f"{value}, tier {tiers.word(score.tier)}",
+            score_id=str(score.id),
+        )
         industry = factors.get("industry") or {}
         if industry.get("name"):
             found.add(
@@ -319,13 +358,22 @@ def gather(db: Session, submission: Submission) -> Sources:
             )
         elif industry.get("words"):
             found.add("S", "score", "Industry type", f"unknown: {industry['words']}")
-        for row in factors.get("lines", []):
-            p = row.get("profitability") or {}
-            words = f"tier {p['tier']}" if p.get("tier") else (p.get("why_none") or "no tier")
-            found.add("S", "score", f"{row['label']}: profitability", str(words), line=row["line"])
-        likelihood = factors.get("likelihood") or {}
-        if likelihood.get("words"):
-            found.add("S", "score", "Likelihood to bind", str(likelihood["words"]))
+        if score.structure == 2:
+            for row in factors.get("lines", []):
+                found.add(
+                    "S", "score", f"{row['label']}: appetite tier", row["word"], line=row["line"]
+                )
+            flags = factors.get("flags") or {}
+            if flags.get("words"):
+                found.add("S", "score", "Flag score", str(flags["words"]))
+            likelihood_to_bind = factors.get("likelihood_to_bind") or {}
+            if likelihood_to_bind.get("words"):
+                found.add(
+                    "S",
+                    "score",
+                    "Likelihood to bind",
+                    f"{likelihood_to_bind['level_words']}: {likelihood_to_bind['words']}",
+                )
         seen: set[tuple[str, str]] = set()
         entries = [(e, "") for e in factors.get("submission_rules", [])] + [
             (e, row["label"]) for row in factors.get("lines", []) for e in row.get("rules", [])

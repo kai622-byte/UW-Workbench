@@ -8,12 +8,15 @@ import type { UserSummary } from "./account";
 import { queryString, request } from "./client";
 import type { Line, Stage } from "./submission";
 
-export type Tier = "attractive" | "caution" | "adverse" | "none";
+// The appetite guide's four tiers (depth contract T1), then the words a score of structure 1 keeps.
+export type Tier =
+  | "preferred" | "considered" | "undesirable" | "na"
+  | "attractive" | "caution" | "adverse" | "none"; // prettier-ignore
 export type ScoreState = "scored" | "needs_information" | "decline_suggested";
 export type RuleSubject =
   | "submission" | "line" | "vehicle_group" | "exposure" | "location" | "building"
   | "claim" | "vehicle" | "underlying_policy" | "named_insured"; // prettier-ignore
-export type RuleOutcome = "decline" | "flag" | "prefer" | "comment" | "recommend";
+export type RuleOutcome = "decline" | "flag" | "prefer" | "consider" | "na" | "comment" | "recommend";
 export type RuleOrigin = "drafted" | "clarified" | "loaded" | "manual" | "carried";
 export type Decision = "undecided" | "confirmed" | "rejected";
 export type ConfigKind =
@@ -39,8 +42,11 @@ export interface Reason {
   text: string;
   /** true helps, false hurts, null neither. */
   helps: boolean | null;
+  /** tier, flags, hit_ratio, likelihood_to_bind; appetite and profitability on a kept score. */
   factor: string;
   link: string | null;
+  /** A suggested decline, of the submission or one line. */
+  decline?: boolean;
 }
 
 export interface VehicleGroup {
@@ -141,7 +147,11 @@ export interface Note {
   text: string;
   origin: RuleOrigin;
   decision: Decision;
+  /** A playbook's "look for": the colour of the flag it raises; empty is red. */
+  colour?: FlagColour | null;
 }
+
+export type FlagColour = "red" | "green";
 
 export interface Message {
   id: string;
@@ -176,14 +186,22 @@ export interface RuleResult {
   facts_read: { field: string; status: "proposed" | "confirmed" | "overridden" }[];
 }
 
-export interface ScoreFactor {
-  key: string;
+export type ScoreComponentKey = "flags" | "hit_ratio" | "likelihood_to_bind" | "profitability";
+
+/** A component of a score of structure 2: ticked or not, with its weight and value. */
+export interface ScoreComponent {
+  key: ScoreComponentKey;
   label: string;
-  value: string | null;
+  on: boolean;
+  available: boolean;
+  /** Always ticked, with a weight above zero (the flag score). */
+  always_on: boolean;
   weight: string;
-  weight_used: string;
-  left_out_because: string | null;
-  evidence: Record<string, unknown>;
+  value?: string | null;
+  /** Its value in the average, or 50 when it could not be worked out. */
+  counts_as?: string | null;
+  counts_as_50_because?: string | null;
+  why_not_worked_out?: string | null;
 }
 
 export interface Score {
@@ -191,23 +209,32 @@ export interface Score {
   state: ScoreState;
   value: string | null;
   tier: Tier;
-  factors: ScoreFactor[];
+  /** 2 for the three readings; 1 for a score kept from the earlier structure. */
+  structure: number;
+  components: ScoreComponent[];
   reasons: Reason[];
   appetite_version_id: string | null;
   settings_version_id: string;
   computed_at: string;
 }
 
+/** A version's numbers: structure 2 holds the components and the tier values; a version
+ * kept from structure 1 the three weights and the tier points. */
 export interface ScoreSettings {
   version_id: string;
-  weight_appetite: string;
-  weight_profitability: string;
-  weight_hit_ratio: string;
+  structure: number;
+  components: ScoreComponent[];
+  tier_values: Record<string, string>;
+  /** The points of a green flag. */
   points_prefer: string;
+  /** The points of a red flag. */
   points_flag: string;
-  tier_points: Record<string, string>;
   hit_ratio_k: string;
   hit_ratio_min_quotes: number;
+  weight_appetite: string | null;
+  weight_profitability: string | null;
+  weight_hit_ratio: string | null;
+  tier_points: Record<string, string> | null;
 }
 
 export interface HitRatio {

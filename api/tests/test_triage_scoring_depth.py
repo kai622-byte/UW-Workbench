@@ -42,6 +42,8 @@ from app.rules import versions
 from app.rules.loader import load_rules_file
 from app.triage import bind_model, replay, run
 from app.triage import hit_ratio as hr
+from app.triage import score as scoring
+from app.triage import settings as score_settings
 from app.triage.score import current_score
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
@@ -145,9 +147,11 @@ def test_a_playbook_passage_counts_once_and_says_whether_confirmed(
     assert flags[str(first)]["counted"] and len(flags[str(first)]["spotted"]) == 2
     assert flags[str(first)]["confirmation"] == "not yet confirmed"
     assert not flags[str(second)]["counted"] and not flags[str(third)]["counted"]
-    appetite = score.factors["factors"][0]["evidence"]
-    assert appetite["playbook_flags"].count(f"playbook:{first}") == 1
-    assert f"playbook:{second}" not in appetite["points"]
+    counted = [f["key"] for f in score.factors["playbook_flags"] if f["counted"]]
+    assert counted.count(f"playbook:{first}") == 1
+    assert f"playbook:{second}" not in counted and f"playbook:{third}" not in counted
+    points = sum(Decimal(f["points"]) for f in score.factors["playbook_flags"] if f["counted"])
+    assert Decimal(score.factors["flags"]["value"]) == max(Decimal(0), Decimal(50) + points)
     assert any("not yet confirmed" in r["text"] for r in score.factors["reasons"])
     # A person confirms one: the reason says who.
     flag = db.scalars(
@@ -167,11 +171,17 @@ def test_a_playbook_passage_counts_once_and_says_whether_confirmed(
     assert any(f"confirmed by {underwriter.name}" in r["text"] for r in score.factors["reasons"])
 
 
-def test_without_a_playbook_the_score_names_none(db: Session) -> None:
+def test_without_a_playbook_the_score_names_none_and_the_flag_score_is_50(db: Session) -> None:
     submission = _with_documents(db)
     score = current_score(db, submission)
     assert score is not None
-    assert score.playbook_version_id is None and score.factors["playbook_flags"] == []
+    evaluation = db.get(RuleEvaluation, score.evaluation_id)
+    settings = score_settings.current(db, submission.organisation_id)
+    assert evaluation is not None and settings is not None
+    worked = scoring.work_out(db, submission, evaluation, settings, playbook=None)
+    assert worked.playbook_version_id is None and worked.factors["playbook_flags"] == []
+    assert worked.factors["flags"]["value"] == "50.00"
+    assert worked.factors["flags"]["words"].startswith("No playbook is approved")
 
 
 # -- the likelihood model -------------------------------------------------------------------
@@ -246,7 +256,9 @@ def test_a_model_file_is_refused_with_its_faults(change: Any, fault: str) -> Non
     assert any(fault in f for f in refused.value.faults), refused.value.faults
 
 
-def test_a_model_scores_only_once_approved(db: Session, person: Person) -> None:
+def test_a_model_gives_the_likelihood_to_bind_only_once_approved(
+    db: Session, person: Person
+) -> None:
     owner = person(RoleKey.CONFIGURATION_OWNER)
     submission = db.scalars(
         select(Submission)
@@ -264,8 +276,10 @@ def test_a_model_scores_only_once_approved(db: Session, person: Person) -> None:
     run.rescore(db, submission)
     before = current_score(db, submission)
     assert before is not None and before.bind_model_version_id is None
-    record = before.factors["factors"][2]
-    assert record["label"] == "Hit ratio", "with no model, section 9b's factor"
+    level = before.factors["likelihood_to_bind"]["level"]
+    assert before.factors["likelihood_to_bind"]["model"] is None, (
+        "with no model, section 9b's record"
+    )
     # A draft changes nothing.
     version = bind_model.load(db, owner, LIKELIHOOD_MODEL.read_bytes(), "model.json")
     with pytest.raises(bind_model.ModelRefused):
@@ -273,8 +287,9 @@ def test_a_model_scores_only_once_approved(db: Session, person: Person) -> None:
     run.rescore(db, submission)
     draft_score = current_score(db, submission)
     assert draft_score is not None and draft_score.bind_model_version_id is None
-    assert draft_score.factors["factors"][2]["value"] == record["value"]
-    # Approved by someone else, it gives the factor, capped, and names the version.
+    assert draft_score.factors["likelihood_to_bind"]["level"] == level
+    # Approved by someone else, it gives the likelihood to bind and names the version; the score,
+    # which ticks only the flag score, does not move.
     approval.submit(db, owner, version)
     with pytest.raises(approval.ApprovalRefused):
         approval.approve(db, owner, version)
@@ -282,15 +297,15 @@ def test_a_model_scores_only_once_approved(db: Session, person: Person) -> None:
     run.rescore(db, submission)
     after = current_score(db, submission)
     assert after is not None
-    model = after.factors["likelihood"]["model"]
+    model = after.factors["likelihood_to_bind"]["model"]
     assert model["evaluated"], model.get("missing")
     assert after.bind_model_version_id == version.id
-    factor = Decimal(after.factors["factors"][2]["value"])
-    assert Decimal(25) <= factor <= Decimal(75)
-    assert after.factors["factors"][2]["label"] == "Likelihood model"
+    assert Decimal(25) <= Decimal(model["factor"]) <= Decimal(75)
+    assert after.factors["likelihood_to_bind"]["level"] == hr.level(Decimal(model["factor"]))
+    assert after.value == draft_score.value
     expected = [i["name"] for i in bind_model.parse(LIKELIHOOD_MODEL.read_bytes())["inputs"]]
     assert [i["name"] for i in model["inputs"]] == expected
-    assert "synthetic" in after.factors["likelihood"]["words"]
+    assert "synthetic" in after.factors["likelihood_to_bind"]["words"]
 
 
 # -- replays ----------------------------------------------------------------------------------
@@ -450,7 +465,7 @@ def test_a_stale_score_is_worked_out_again_under_its_versions(db: Session) -> No
 
 class AssistantStandIn:
     """Answers the assistant's task the same way every time, like the answer-key stand-in:
-    a flag on a short time to the effective date, and a heavier appetite weight."""
+    a Considered on a short time to the effective date, and the hit ratio ticked."""
 
     model = "answer-key-stand-in"
 
@@ -472,22 +487,22 @@ class AssistantStandIn:
             "conditions": [
                 {"field": "days_to_effective_date", "is": "less_than", "value": "15", "values": []}
             ],
-            "outcome": "flag",
+            "outcome": "consider",
             "message": "Less than 15 days to the effective date",
             "replaces": "",
         }
-        unchanged = (
-            "weight_profitability", "weight_hit_ratio", "points_prefer", "points_flag",
-            "hit_ratio_k", "hit_ratio_min_quotes",
-        )  # fmt: skip
+        unchanged = ("points_prefer", "points_flag", "hit_ratio_k", "hit_ratio_min_quotes")
         settings = self.settings or {
             **dict.fromkeys(unchanged),
-            "weight_appetite": 60,
-            "tier_points": None,
+            "components": [
+                {"key": "flags", "on": True, "weight": 60},
+                {"key": "hit_ratio", "on": True, "weight": 40},
+            ],
+            "tier_values": None,
         }
         return llm.Reply(
             data={
-                "reply": "Flag short notice, and weigh appetite a little more.",
+                "reply": "Consider short notice only, and weigh the broker's record in.",
                 "rules": [rule],
                 "notes": [],
                 "settings": settings,
@@ -527,7 +542,7 @@ def test_the_assistants_draft_goes_through_the_usual_decision_and_approval(
         said = client.post(
             "/api/triage/assistant/messages",
             headers=owner,
-            data={"text": "What if we cared more about appetite?"},
+            data={"text": "What if the broker's record counted?"},
             files=[("files", ("notes.txt", b"Short notice business binds less.", "text/plain"))],
         )
         assert said.status_code == 201, said.text
@@ -535,7 +550,10 @@ def test_the_assistants_draft_goes_through_the_usual_decision_and_approval(
         reply = thread["messages"][-1]
         assert reply["author"] == "model"
         assert [r["decision"] for r in reply["rules"]] == ["undecided"]
-        assert reply["settings"] == {"weight_appetite": "60"}
+        assert reply["settings"] == {
+            "component flags": "ticked, weight 60",
+            "component hit_ratio": "ticked, weight 40",
+        }
         assert reply["replay"]["scope"] == "closed_history" and reply["replay"]["status"] == "done"
         assert thread["messages"][0]["files"] == ["notes.txt"]
         assert "Short notice business" in stand_in.calls[0]["parts"][1].text
@@ -566,21 +584,31 @@ def test_the_assistants_draft_goes_through_the_usual_decision_and_approval(
         app.dependency_overrides.pop(assistant.get_scheduler, None)
 
 
-def test_the_assistant_proposes_no_new_factor(db: Session, person: Person) -> None:
+def test_the_assistant_proposes_no_new_component(db: Session, person: Person) -> None:
     from app.triage import assistant
     from app.triage.settings import NUMBERS
 
     properties = assistant.SCHEMA["properties"]["settings"]["properties"]
-    assert set(properties) == {*NUMBERS, "tier_points"}
+    assert set(properties) == {*NUMBERS, "components", "tier_values"}
     assert assistant.SCHEMA["properties"]["settings"]["additionalProperties"] is False
+    keys = properties["components"]["items"]["properties"]["key"]["enum"]
+    assert keys == ["flags", "hit_ratio", "likelihood_to_bind", "profitability"]
     # A key outside the settings is ignored, never stored.
     owner = person(RoleKey.CONFIGURATION_OWNER)
     version = assistant.start(db, owner)
     kept = assistant._settings(db, owner, version, {"weight_size_of_premium": 40})
     assert kept == {}
+    # A component that is not available yet is refused by the settings' own check.
+    refused = assistant._settings(
+        db,
+        owner,
+        version,
+        {"components": [{"key": "likelihood_to_bind", "on": True, "weight": 10}]},
+    )
+    assert "likelihood to bind is not available yet" in refused["settings_problem"]
 
 
-def test_the_assistants_tier_points_are_a_list_both_model_routes_take(
+def test_the_assistants_components_and_tier_values_are_lists_both_model_routes_take(
     db: Session, person: Person
 ) -> None:
     from app import llm
@@ -592,30 +620,31 @@ def test_the_assistants_tier_points_are_a_list_both_model_routes_take(
     assert llm.schema_misfits(assistant.SCHEMA, "anthropic") == []
     owner = person(RoleKey.CONFIGURATION_OWNER)
     version = assistant.start(db, owner)
-    current = score_settings.current(db, owner.organisation_id)
-    tiers = sorted(current.tier_points) if current else sorted(score_settings.FIRST["tier_points"])
 
-    def propose(points: Any) -> dict[str, Any]:
-        return assistant._settings(db, owner, version, {"tier_points": points})
+    def propose(**values: Any) -> dict[str, Any]:
+        return assistant._settings(db, owner, version, values)
 
-    # A tier given twice, or one the settings do not hold, is refused with its reason.
-    twice = propose([{"tier": tiers[0], "points": 50}, {"tier": tiers[0], "points": 60}])
-    assert twice == {"settings_problem": f"tier {tiers[0]} given more than once"}
-    unknown = propose([*({"tier": t, "points": 10} for t in tiers), {"tier": "9z", "points": 5}])
-    assert unknown == {"settings_problem": "tier 9z: not a tier the score settings hold"}
-    # The list replaces the tiers the settings hold, so one left out is refused too.
-    left_out = propose([{"tier": t, "points": 10} for t in tiers[1:]])
-    assert left_out == {"settings_problem": f"tier {tiers[0]} left out"}
+    # An entry given twice is refused with its reason, never merged.
+    twice = propose(
+        tier_values=[{"tier": "preferred", "value": 4}, {"tier": "preferred", "value": 5}]
+    )
+    assert twice == {"settings_problem": "preferred given more than once in the tier values"}
+    again = propose(components=[{"key": "flags", "on": True, "weight": 50}] * 2)
+    assert again == {"settings_problem": "flags given more than once in the components"}
+    unknown = propose(components=[{"key": "size", "on": True, "weight": 5}])
+    assert unknown == {"settings_problem": "size: not a component the score settings hold"}
     assert score_settings.draft_version(db, owner.organisation_id) is None
 
-    # Every tier with its points is kept as the map the settings hold.
-    kept = propose([{"tier": t, "points": 70 - n} for n, t in enumerate(tiers)])
+    # Kept as the settings hold them, the rest as they were.
+    kept = propose(tier_values=[{"tier": "preferred", "value": 5}])
     assert "settings_problem" not in kept, kept
     draft = score_settings.draft_version(db, owner.organisation_id)
     assert draft is not None
     held = score_settings.settings_of(db, draft)
-    assert held is not None and held.tier_points == {
-        t: Decimal(70 - n) for n, t in enumerate(tiers)
+    assert held is not None and held.tier_values == {
+        "preferred": Decimal(5),
+        "considered": Decimal(2),
+        "undesirable": Decimal(1),
     }
 
 

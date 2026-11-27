@@ -1,0 +1,717 @@
+{
+  "data": {
+    "values": [
+      {
+        "confidence": 0.98,
+        "field": "insured.legal_name",
+        "page": 1,
+        "quote": "Fennimoor Investments Co.",
+        "value": "Fennimoor Investments Co."
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.tax_id",
+        "page": 1,
+        "quote": "00-3883407",
+        "value": "00-3883407"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.street",
+        "page": 1,
+        "quote": "6496 Granary Blvd",
+        "value": "6496 Granary Blvd"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.city",
+        "page": 1,
+        "quote": "Fort Collins",
+        "value": "Fort Collins"
+      },
+      {
+        "confidence": 0.97,
+        "field": "insured.state",
+        "page": 1,
+        "quote": "CO",
+        "value": "CO"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.postal_code",
+        "page": 1,
+        "quote": "80524",
+        "value": "80524"
+      },
+      {
+        "confidence": 0.97,
+        "field": "insured.industry_description",
+        "page": 1,
+        "quote": "Investment banking and securities intermediation",
+        "value": "Investment banking and securities intermediation"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.industry_code",
+        "page": 1,
+        "quote": "523150",
+        "value": "523150"
+      },
+      {
+        "confidence": 0.95,
+        "field": "insured.sic_code",
+        "page": 1,
+        "quote": "1044",
+        "value": "1044"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.year_established",
+        "page": 1,
+        "quote": "1974",
+        "value": "1974"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.annual_revenue",
+        "page": 1,
+        "quote": "$4,844,000",
+        "value": "4844000"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.annual_payroll",
+        "page": 1,
+        "quote": "$2,879,000",
+        "value": "2879000"
+      },
+      {
+        "confidence": 0.97,
+        "field": "insured.employees",
+        "page": 1,
+        "quote": "48",
+        "value": "48"
+      },
+      {
+        "confidence": 0.97,
+        "field": "submission.lines",
+        "page": 1,
+        "quote": "Workers Compensation",
+        "value": "workers_compensation"
+      },
+      {
+        "confidence": 0.98,
+        "field": "submission.effective_date",
+        "page": 1,
+        "quote": "January 1, 2027",
+        "value": "2027-01-01"
+      },
+      {
+        "confidence": 0.98,
+        "field": "submission.expiration_date",
+        "page": 1,
+        "quote": "January 1, 2028",
+        "value": "2028-01-01"
+      },
+      {
+        "confidence": 0.97,
+        "field": "submission.prior_carrier",
+        "page": 1,
+        "quote": "Larkmoor Casualty",
+        "value": "Larkmoor Casualty"
+      },
+      {
+        "confidence": 0.95,
+        "field": "broker.office",
+        "page": 1,
+        "quote": "Wilmington",
+        "value": "Wilmington"
+      },
+      {
+        "confidence": 0.97,
+        "field": "named_insureds[0].name",
+        "page": 1,
+        "quote": "Fennimoor Investments Co.",
+        "value": "Fennimoor Investments Co."
+      },
+      {
+        "confidence": 0.97,
+        "field": "named_insureds[0].relation",
+        "page": 1,
+        "quote": "First named insured",
+        "value": "first_named"
+      },
+      {
+        "confidence": 0.93,
+        "field": "named_insureds[0].operations",
+        "page": 1,
+        "quote": "Investment banking and securities intermediation",
+        "value": "Investment banking and securities intermediation"
+      },
+      {
+        "confidence": 0.95,
+        "field": "named_insureds[0].state",
+        "page": 1,
+        "quote": "CO",
+        "value": "CO"
+      },
+      {
+        "confidence": 0.96,
+        "field": "named_insureds[0].tax_id",
+        "page": 1,
+        "quote": "00-3883407",
+        "value": "00-3883407"
+      },
+      {
+        "confidence": 0.95,
+        "field": "locations[0].number",
+        "page": 1,
+        "quote": "1",
+        "value": "1"
+      },
+      {
+        "confidence": 0.97,
+        "field": "locations[0].street",
+        "page": 1,
+        "quote": "6496 Granary Blvd",
+        "value": "6496 Granary Blvd"
+      },
+      {
+        "confidence": 0.97,
+        "field": "locations[0].city",
+        "page": 1,
+        "quote": "Fort Collins",
+        "value": "Fort Collins"
+      },
+      {
+        "confidence": 0.96,
+        "field": "locations[0].state",
+        "page": 1,
+        "quote": "CO",
+        "value": "CO"
+      },
+      {
+        "confidence": 0.97,
+        "field": "locations[0].postal_code",
+        "page": 1,
+        "quote": "80524",
+        "value": "80524"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[0].line",
+        "page": 1,
+        "quote": "Workers Compensation",
+        "value": "workers_compensation"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[0].class_code",
+        "page": 1,
+        "quote": "WC-0120",
+        "value": "WC-0120"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[0].class_description",
+        "page": 1,
+        "quote": "Outside sales and account staff",
+        "value": "Outside sales and account staff"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposures[0].state",
+        "page": 1,
+        "quote": "CO",
+        "value": "CO"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[0].measure",
+        "page": 1,
+        "quote": "Payroll",
+        "value": "payroll"
+      },
+      {
+        "confidence": 0.97,
+        "field": "exposures[0].amount",
+        "page": 1,
+        "quote": "$1,859,400",
+        "value": "1859400"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[1].line",
+        "page": 1,
+        "quote": "Workers Compensation",
+        "value": "workers_compensation"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[1].class_code",
+        "page": 1,
+        "quote": "WC-0120",
+        "value": "WC-0120"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[1].class_description",
+        "page": 1,
+        "quote": "Outside sales and account staff",
+        "value": "Outside sales and account staff"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposures[1].state",
+        "page": 1,
+        "quote": "CO",
+        "value": "CO"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[1].measure",
+        "page": 1,
+        "quote": "Employees",
+        "value": "employees"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[1].amount",
+        "page": 1,
+        "quote": "27",
+        "value": "27"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[2].line",
+        "page": 1,
+        "quote": "Workers Compensation",
+        "value": "workers_compensation"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[2].class_code",
+        "page": 1,
+        "quote": "WC-0120",
+        "value": "WC-0120"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[2].class_description",
+        "page": 1,
+        "quote": "Outside sales and account staff",
+        "value": "Outside sales and account staff"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposures[2].state",
+        "page": 1,
+        "quote": "ID",
+        "value": "ID"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[2].measure",
+        "page": 1,
+        "quote": "Payroll",
+        "value": "payroll"
+      },
+      {
+        "confidence": 0.97,
+        "field": "exposures[2].amount",
+        "page": 1,
+        "quote": "$634,000",
+        "value": "634000"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[3].line",
+        "page": 1,
+        "quote": "Workers Compensation",
+        "value": "workers_compensation"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[3].class_code",
+        "page": 1,
+        "quote": "WC-0120",
+        "value": "WC-0120"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[3].class_description",
+        "page": 1,
+        "quote": "Outside sales and account staff",
+        "value": "Outside sales and account staff"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposures[3].state",
+        "page": 1,
+        "quote": "ID",
+        "value": "ID"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[3].measure",
+        "page": 1,
+        "quote": "Employees",
+        "value": "employees"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposures[3].amount",
+        "page": 1,
+        "quote": "9",
+        "value": "9"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[4].line",
+        "page": 1,
+        "quote": "Workers Compensation",
+        "value": "workers_compensation"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[4].class_code",
+        "page": 1,
+        "quote": "WC-0110",
+        "value": "WC-0110"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[4].class_description",
+        "page": 1,
+        "quote": "Office and clerical staff",
+        "value": "Office and clerical staff"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposures[4].state",
+        "page": 1,
+        "quote": "CO",
+        "value": "CO"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[4].measure",
+        "page": 1,
+        "quote": "Payroll",
+        "value": "payroll"
+      },
+      {
+        "confidence": 0.97,
+        "field": "exposures[4].amount",
+        "page": 1,
+        "quote": "$247,300",
+        "value": "247300"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[5].line",
+        "page": 1,
+        "quote": "Workers Compensation",
+        "value": "workers_compensation"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[5].class_code",
+        "page": 1,
+        "quote": "WC-0110",
+        "value": "WC-0110"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[5].class_description",
+        "page": 1,
+        "quote": "Office and clerical staff",
+        "value": "Office and clerical staff"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposures[5].state",
+        "page": 1,
+        "quote": "CO",
+        "value": "CO"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[5].measure",
+        "page": 1,
+        "quote": "Employees",
+        "value": "employees"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposures[5].amount",
+        "page": 1,
+        "quote": "5",
+        "value": "5"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[6].line",
+        "page": 1,
+        "quote": "Workers Compensation",
+        "value": "workers_compensation"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[6].class_code",
+        "page": 1,
+        "quote": "WC-0110",
+        "value": "WC-0110"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[6].class_description",
+        "page": 1,
+        "quote": "Office and clerical staff",
+        "value": "Office and clerical staff"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposures[6].state",
+        "page": 1,
+        "quote": "ID",
+        "value": "ID"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[6].measure",
+        "page": 1,
+        "quote": "Payroll",
+        "value": "payroll"
+      },
+      {
+        "confidence": 0.97,
+        "field": "exposures[6].amount",
+        "page": 1,
+        "quote": "$96,600",
+        "value": "96600"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[7].line",
+        "page": 1,
+        "quote": "Workers Compensation",
+        "value": "workers_compensation"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[7].class_code",
+        "page": 1,
+        "quote": "WC-0110",
+        "value": "WC-0110"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[7].class_description",
+        "page": 1,
+        "quote": "Office and clerical staff",
+        "value": "Office and clerical staff"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposures[7].state",
+        "page": 1,
+        "quote": "ID",
+        "value": "ID"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[7].measure",
+        "page": 1,
+        "quote": "Employees",
+        "value": "employees"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposures[7].amount",
+        "page": 1,
+        "quote": "2",
+        "value": "2"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposure_periods[0].line",
+        "page": 1,
+        "quote": "Workers Compensation",
+        "value": "workers_compensation"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposure_periods[0].measure",
+        "page": 1,
+        "quote": "Payroll",
+        "value": "payroll"
+      },
+      {
+        "confidence": 0.97,
+        "field": "exposure_periods[0].period_start",
+        "page": 1,
+        "quote": "January 1, 2022",
+        "value": "2022-01-01"
+      },
+      {
+        "confidence": 0.97,
+        "field": "exposure_periods[0].period_end",
+        "page": 1,
+        "quote": "January 1, 2023",
+        "value": "2023-01-01"
+      },
+      {
+        "confidence": 0.97,
+        "field": "exposure_periods[0].amount",
+        "page": 1,
+        "quote": "$2,555,000",
+        "value": "2555000"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposure_periods[0].kind",
+        "page": 1,
+        "quote": "Audited",
+        "value": "audited"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposure_periods[1].line",
+        "page": 1,
+        "quote": "Workers Compensation",
+        "value": "workers_compensation"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposure_periods[1].measure",
+        "page": 1,
+        "quote": "Payroll",
+        "value": "payroll"
+      },
+      {
+        "confidence": 0.97,
+        "field": "exposure_periods[1].period_start",
+        "page": 1,
+        "quote": "January 1, 2023",
+        "value": "2023-01-01"
+      },
+      {
+        "confidence": 0.97,
+        "field": "exposure_periods[1].period_end",
+        "page": 1,
+        "quote": "January 1, 2024",
+        "value": "2024-01-01"
+      },
+      {
+        "confidence": 0.97,
+        "field": "exposure_periods[1].amount",
+        "page": 1,
+        "quote": "$2,512,000",
+        "value": "2512000"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposure_periods[1].kind",
+        "page": 1,
+        "quote": "Audited",
+        "value": "audited"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposure_periods[2].line",
+        "page": 2,
+        "quote": "Workers Compensation",
+        "value": "workers_compensation"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposure_periods[2].measure",
+        "page": 2,
+        "quote": "Payroll",
+        "value": "payroll"
+      },
+      {
+        "confidence": 0.97,
+        "field": "exposure_periods[2].period_start",
+        "page": 2,
+        "quote": "January 1, 2024",
+        "value": "2024-01-01"
+      },
+      {
+        "confidence": 0.97,
+        "field": "exposure_periods[2].period_end",
+        "page": 2,
+        "quote": "January 1, 2025",
+        "value": "2025-01-01"
+      },
+      {
+        "confidence": 0.97,
+        "field": "exposure_periods[2].amount",
+        "page": 2,
+        "quote": "$2,596,000",
+        "value": "2596000"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposure_periods[2].kind",
+        "page": 2,
+        "quote": "Audited",
+        "value": "audited"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposure_periods[3].line",
+        "page": 2,
+        "quote": "Workers Compensation",
+        "value": "workers_compensation"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposure_periods[3].measure",
+        "page": 2,
+        "quote": "Payroll",
+        "value": "payroll"
+      },
+      {
+        "confidence": 0.97,
+        "field": "exposure_periods[3].period_start",
+        "page": 2,
+        "quote": "January 1, 2026",
+        "value": "2026-01-01"
+      },
+      {
+        "confidence": 0.97,
+        "field": "exposure_periods[3].period_end",
+        "page": 2,
+        "quote": "January 1, 2027",
+        "value": "2027-01-01"
+      },
+      {
+        "confidence": 0.97,
+        "field": "exposure_periods[3].amount",
+        "page": 2,
+        "quote": "$2,795,000",
+        "value": "2795000"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposure_periods[3].kind",
+        "page": 2,
+        "quote": "Estimated",
+        "value": "estimated"
+      }
+    ]
+  },
+  "effort": "high",
+  "model": "claude-opus-5-5",
+  "prompt_version": "application-4",
+  "route": "anthropic",
+  "task": "extract.application",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 3045,
+    "input_tokens": 4127,
+    "output_tokens": 4855
+  }
+}

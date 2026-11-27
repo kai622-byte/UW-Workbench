@@ -121,6 +121,20 @@ class _Labels:
         return (subject, self._labels.get(fact.subject_id, (0, ""))[0], position, fact.field)
 
 
+def _label(fact: Fact, spec: fields.FieldSpec | None) -> str:
+    """A field's label; a line's expiring premium names its line, since the five read
+    alike under the submission's heading."""
+    from app.rules.values import LINE_LABELS
+    from app.workflow import ownership
+
+    if spec is None:
+        return fact.field.replace("_", " ").capitalize()
+    if ownership.gives_expiring_premium(fact.field):
+        line = fact.field.split(".")[1]
+        return f"{LINE_LABELS.get(line, line)}: {spec.label.lower()}"
+    return spec.label
+
+
 def _fact_out(fact: Fact, labels: _Labels, reviewers: dict[uuid.UUID, str]) -> FactOut:
     found = fields.spec_for_fact(fact.subject_type, fact.field)
     spec = found[1] if found else None
@@ -130,7 +144,7 @@ def _fact_out(fact: Fact, labels: _Labels, reviewers: dict[uuid.UUID, str]) -> F
         subject_id=fact.subject_id,
         subject_label=labels.label(fact),
         field=fact.field,
-        label=spec.label if spec else fact.field.replace("_", " ").capitalize(),
+        label=_label(fact, spec),
         value=fact.value,
         value_type=spec.type if spec else "text",
         choices=list(spec.choices) if spec else [],
@@ -149,6 +163,8 @@ def _fact_out(fact: Fact, labels: _Labels, reviewers: dict[uuid.UUID, str]) -> F
         override_reason=fact.override_reason,
         reviewed_by=reviewers.get(fact.reviewed_by_user_id) if fact.reviewed_by_user_id else None,
         reviewed_at=fact.reviewed_at,
+        estimated=fact.estimated,
+        may_be_estimated=bool(spec and spec.may_be_estimated),
     )
 
 
@@ -255,10 +271,17 @@ def override(
     typed: Any,
     new_value: Any,
     reason: str,
+    estimated: bool = False,
 ) -> None:
     """Replace a fact's value with a reviewer's checked one, with a reason, keeping the
-    value first proposed beside it, and write it to the record the fact is about."""
+    value first proposed beside it, and write it to the record the fact is about. A value
+    the reviewer gives as their own estimate (depth contract T8) is theirs: the fact then
+    names them as its source, keeping the reader's provider beside the first value."""
     before = fact.value
+    if estimated:
+        fact.source_type = FactSource.USER
+        fact.source_user_id = user.id
+    fact.estimated = estimated
     # The first proposed value is the one kept, however many times it is corrected.
     if fact.status != FactStatus.OVERRIDDEN:
         fact.original_value = before
@@ -293,5 +316,6 @@ def override(
             "reason": fact.override_reason,
             "provider": fact.provider,
             "provider_version": fact.provider_version,
+            "estimated": estimated,
         },
     )

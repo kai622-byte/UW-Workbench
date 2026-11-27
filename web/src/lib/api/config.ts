@@ -10,6 +10,7 @@ import type {
   Condition,
   CustomField,
   Decision,
+  FlagColour,
   IndustryType,
   Note,
   Rule,
@@ -142,8 +143,9 @@ export const configApi = {
   decideAll: (versionId: string, decision: "confirmed" | "rejected") =>
     post<VersionDetail>(`/config/versions/${versionId}/decide-all`, { decision }),
   notes: (versionId: string) => request<Note[]>(`/config/versions/${versionId}/notes`),
-  decideNote: (noteId: string, decision: Decision) =>
-    post<Note>(`/config/notes/${noteId}/decision`, { decision }),
+  /** `colour` only on a playbook's "look for", in a draft. */
+  decideNote: (noteId: string, decision: Decision, colour?: FlagColour) =>
+    post<Note>(`/config/notes/${noteId}/decision`, colour ? { decision, colour } : { decision }),
   /** The fields a rule may test; given what it applies to and its line, only those. */
   catalogue: (query: { version_id?: string; applies_to?: RuleSubject; line?: Line | null } = {}) =>
     request<Catalogue>(`/config/catalogue${queryString({ ...query, line: query.line ?? "" })}`),

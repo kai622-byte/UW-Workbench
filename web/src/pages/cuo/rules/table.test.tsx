@@ -28,9 +28,9 @@ function rule(n: number): RuleRow {
     applies_to: "line",
     line: "property",
     conditions: [],
-    outcome: "flag",
+    outcome: "consider",
     message: "",
-    points: "2.00",
+    points: null,
     endorsement_code: null,
     passage_id: null,
     origin: "loaded",
@@ -48,9 +48,11 @@ const matching = Array.from({ length: 501 }, (_, i) => rule(i + 1));
 
 let requests: URL[];
 let downloaded: Blob | null;
+let served: RuleRow[];
 
 beforeEach(() => {
   requests = [];
+  served = matching;
   downloaded = null;
   session.set("test-token");
   vi.stubGlobal(
@@ -63,8 +65,8 @@ beforeEach(() => {
       const size = Number(url.searchParams.get("page_size") ?? 50);
       if (size > API_PAGE_CAP) return new Response(JSON.stringify({ detail: "page_size" }), { status: 422 });
       const body: RulePage = {
-        items: matching.slice((page - 1) * size, page * size),
-        total: matching.length,
+        items: served.slice((page - 1) * size, page * size),
+        total: served.length,
         page,
         page_size: size,
         sets: ["Roofing"],
@@ -112,7 +114,9 @@ it("exports every matching rule, past the API's largest page, with the same filt
 
   const lines = (await readText(downloaded!)).split("\r\n");
   // One header, then every match in the API's order: the last rule is there.
-  expect(lines[0]).toBe("Name,Set,Line,In plain words,Result,Points,Decision,Fired on");
+  // No rule carries points of its own (depth contract T2), so there is no Points column.
+  expect(lines[0]).toBe("Name,Set,Line,In plain words,Result,Decision,Fired on");
+  expect(lines[1]).toContain(",Considered,");
   expect(lines.filter((line) => line.startsWith("Name,"))).toHaveLength(1);
   expect(lines).toHaveLength(1 + 501);
   expect(lines.slice(1).map((line) => line.split(",")[0])).toEqual(matching.map((r) => r.name));
@@ -134,4 +138,53 @@ it("exports every matching rule, past the API's largest page, with the same filt
       order: "asc",
     });
   }
+});
+
+function renderTable(rows: RuleRow[], kind: VersionDetail["kind"]) {
+  served = rows;
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter>
+        <RulesTable version={{ ...version, kind }} canEdit={false} />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+const resultOf = (name: string) => screen.getByText(name).closest("tr")!.querySelectorAll("td")[4]!;
+
+it("draws an appetite rule's tier in its fill, and holds only a decline on the submission", async () => {
+  const of = (n: number, outcome: RuleRow["outcome"], applies_to: RuleRow["applies_to"] = "line") => ({
+    ...rule(n),
+    outcome,
+    applies_to,
+  });
+  renderTable(
+    [of(1, "prefer"), of(2, "consider"), of(3, "na"), of(4, "decline"), of(5, "decline", "submission"), of(6, "comment")],
+    "appetite_rules",
+  );
+  await screen.findByText("6 rules");
+  for (const [name, tier] of [
+    ["Rule 001", "preferred"],
+    ["Rule 002", "considered"],
+    ["Rule 003", "na"],
+    ["Rule 004", "undesirable"],
+  ] as const) {
+    expect(resultOf(name).querySelector("[data-tier]")).toHaveAttribute("data-tier", tier);
+    expect(resultOf(name).querySelector("[data-mark]")).toBeNull();
+  }
+  expect(resultOf("Rule 005")).toHaveTextContent("Decline suggested");
+  expect(resultOf("Rule 005").querySelector('[data-mark="held"]')).not.toBeNull();
+  expect(resultOf("Rule 005").querySelector("[data-tier]")).toBeNull();
+  expect(resultOf("Rule 006")).toHaveTextContent("Note");
+  expect(resultOf("Rule 006").querySelector("[data-mark], [data-tier]")).toBeNull();
+});
+
+it("marks a playbook's red flag as waiting and words a green flag plainly", async () => {
+  renderTable([{ ...rule(1), outcome: "flag" }, { ...rule(2), outcome: "prefer" }], "playbook");
+  await screen.findByText("2 rules");
+  expect(resultOf("Rule 001")).toHaveTextContent("Red flag");
+  expect(resultOf("Rule 001").querySelector('[data-mark="waiting"]')).not.toBeNull();
+  expect(resultOf("Rule 002")).toHaveTextContent("Green flag");
+  expect(resultOf("Rule 002").querySelector("[data-mark], [data-tier]")).toBeNull();
 });

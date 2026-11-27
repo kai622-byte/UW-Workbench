@@ -31,6 +31,7 @@ from app.enums import (
     ConfigKind,
     CustomFieldStatus,
     Decision,
+    FlagColour,
     Line,
     RuleOutcome,
     RuleSubject,
@@ -70,6 +71,11 @@ MAX_FILE_BYTES = 10 * 1024 * 1024
 
 class DecisionIn(BaseModel):
     decision: Literal["confirmed", "rejected", "undecided"]
+
+
+class NoteDecisionIn(DecisionIn):
+    # A "look for" of a playbook: the colour of the flag it raises (depth contract T13).
+    colour: FlagColour | None = None
 
 
 class DecideAllIn(BaseModel):
@@ -268,6 +274,8 @@ def decide_rule(
         versions.decide_rule(db, user, rule, Decision(body.decision))
     except versions.NotADraft as exc:
         raise _conflict(exc) from None
+    except RuleRefused as exc:
+        raise _refused(exc) from None
     version = db.get_one(ConfigVersion, rule.version_id)
     db.commit()  # before answering, so the next read sees it
     return shapes.rule_row(db, vocabulary(db, user.organisation_id, version), rule)
@@ -293,12 +301,14 @@ def list_notes(db: DbSession, user: Reader, version_id: uuid.UUID) -> list[NoteO
 
 
 @router.post("/notes/{note_id}/decision")
-def decide_note(db: DbSession, user: Editor, note_id: uuid.UUID, body: DecisionIn) -> NoteOut:
+def decide_note(db: DbSession, user: Editor, note_id: uuid.UUID, body: NoteDecisionIn) -> NoteOut:
     note: GuideNote = _owned(db, user, GuideNote, note_id, "note")
     try:
-        versions.decide_note(db, user, note, Decision(body.decision))
+        versions.decide_note(db, user, note, Decision(body.decision), body.colour)
     except versions.NotADraft as exc:
         raise _conflict(exc) from None
+    except versions.NotALookFor as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
     db.commit()  # before answering, so the next read sees it
     return NoteOut.model_validate(note)
 

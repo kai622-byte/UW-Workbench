@@ -218,6 +218,7 @@ def _note_step(note: GuideNote) -> NoteStep:
         kind=note.kind,
         origin=note.origin,
         decision=note.decision,
+        colour=note.colour,
         # Drafted, clarified or carried here: every note of an uploaded guide's draft that
         # a person did not write came back from the model.
         by_model=note.origin in (RuleOrigin.DRAFTED, RuleOrigin.CLARIFIED, RuleOrigin.CARRIED),

@@ -16,10 +16,12 @@ never the derived files.
 The owner's grid as rules (contract section 5):
 
     Preferred    on that line, industry type equals the row's   prefer   "Preferred"
-    Considered   the same                                       comment  "Considered"
+    Considered   the same                                       consider "Considered"
     Undesirable  the same                                       decline  "Undesirable"
-    N/A          the same                                       comment  "N/A for this class"
+    N/A          the same                                       na       "N/A for this class"
     Commentary   on the submission, the same condition          comment  the text as written
+
+Each status is a tier of its own (depth contract T1, T2); a rule takes no points.
 """
 
 from __future__ import annotations
@@ -58,9 +60,9 @@ LINE_COLUMNS = {
 }
 STATUS_RULES = {
     "Preferred": ("prefer", "Preferred"),
-    "Considered": ("comment", "Considered"),
+    "Considered": ("consider", "Considered"),
     "Undesirable": ("decline", "Undesirable"),
-    "N/A": ("comment", "N/A for this class"),
+    "N/A": ("na", "N/A for this class"),
 }
 LINE_NAMES = {
     "general_liability": "general liability",
@@ -344,7 +346,7 @@ PLAYBOOK_SHEET = "Synthetic Playbook"
 ALL_INDUSTRIES = "All industries"  # a row for every industry type: no industry condition
 PLAYBOOK_COLUMNS = {
     "Rules": RULE_COLUMNS,
-    "Look for": ["Look for", "Passage", "Industry type", "Line", "Text"],
+    "Look for": ["Look for", "Passage", "Industry type", "Line", "Text", "Colour"],
     "Notes": ["Passage", "Text"],
 }
 
@@ -406,8 +408,9 @@ def playbook_flags(path: Path = PLAYBOOK) -> dict[str, list[list[Any]]]:
                 "" if cell.sub_industry == ALL_INDUSTRIES else industry_key(cell.sub_industry)
             )
             sheets["Look for"].append(
-                [f"L{len(sheets['Look for']) + 1:03d}", cell.locator, industry, line, entry.text]
-            )
+                [f"L{len(sheets['Look for']) + 1:03d}", cell.locator, industry, line, entry.text,
+                 entry.colour]
+            )  # fmt: skip
         else:
             sheets["Notes"].append([cell.locator, cell.text])
     return sheets

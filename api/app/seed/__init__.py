@@ -30,13 +30,14 @@ STEPS = (
     "ingestion",  # a sender, and a submission in each line delivered through its route
     "clearance",  # clearance run on the extracted book
     "triage",  # the profitability table, the first score settings, the book triaged
-    "risk",  # workplace safety for the book in review, one waiting on the broker, summaries
+    "risk",  # workplace safety for the book in review, one waiting on the broker
     "property",  # hazard and crime grades for the property submissions in review
     "playbook",  # the expected playbook approved; the book in review read from recordings
     "agent",  # the underwriter agents' skill files approved; no run
     "handoff",  # the endorsement rules approved, recommendations, hand-offs, outcomes
     "brief",  # a second missing-information draft at one contact; the brief's jobs
     "portfolio",  # a few targets for the year, set by the CUO
+    "summaries",  # the risk stage's summaries, from recordings, once the book stands
 )
 
 

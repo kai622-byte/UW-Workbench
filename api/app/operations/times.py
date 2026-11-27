@@ -50,6 +50,7 @@ from app.portfolio.indications import indications, ratio
 from app.portfolio.over_time import label_of, period_of, within
 from app.portfolio.schemas import Count, Queue
 from app.rules.values import LINE_LABELS
+from app.triage import tiers
 
 MILESTONES: tuple[str, ...] = (
     "received", "extracted", "cleared", "triaged", "in_review", "completed", "quoted", "closed",
@@ -339,7 +340,7 @@ def _groups(
     if by == "month":
         out.sort(key=lambda r: (r[0] == "unknown", r[0]), reverse=False)
     elif by == "tier":
-        order = [*(t.value for t in Tier), "not_triaged"]
+        order = [*(t.value for t in tiers.ORDER), *(t.value for t in Tier), "not_triaged"]
         out.sort(key=lambda r: order.index(r[0]))
     elif by == "line":
         order = [line.value for line in Line]

@@ -1,0 +1,19 @@
+{
+  "data": {
+    "confidence": 0.97,
+    "kind": "unrelated",
+    "reason": "This is a broker announcement about office hours and a new team member; it asks for no terms and names no insured.",
+    "submissions": []
+  },
+  "effort": "high",
+  "model": "claude-opus-5-5",
+  "prompt_version": "email-read-5",
+  "route": "anthropic",
+  "task": "email.read",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 1619,
+    "input_tokens": 197,
+    "output_tokens": 65
+  }
+}

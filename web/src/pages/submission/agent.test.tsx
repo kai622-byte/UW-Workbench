@@ -174,7 +174,7 @@ describe("the Underwriter agent topic", () => {
     expect(within(steps).getByRole("switch", { name: "Schedule modification criteria" })).toBeDisabled();
     expect(within(steps).getByText(/2 findings · 1 from the web · 1 source not found/)).toBeInTheDocument();
     expect(screen.getByText(/took 120 seconds · cost \$0\.14 of a \$3\.00 cap/)).toBeInTheDocument();
-    const findings = screen.getByRole("region", { name: "Findings" });
+    const findings = screen.getByRole("region", { name: "Additional findings outside the playbook" });
     expect(within(findings).getAllByRole("region", { name: "Written by AI" }).length).toBeGreaterThan(0);
     expect(within(findings).getByText("The application states 14 power units; the vehicle schedule lists 19.")).toBeInTheDocument();
     expect(within(findings).getByText("Source not found (1)")).toBeInTheDocument();
@@ -192,7 +192,7 @@ describe("the Underwriter agent topic", () => {
     const notice = await screen.findByRole("alert");
     expect(notice).toHaveTextContent(failure);
     expect(notice.textContent!.match(/kept/g)).toHaveLength(1);
-    expect(screen.getByRole("region", { name: "Findings" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Additional findings outside the playbook" })).toBeInTheDocument();
   });
 
   it("says so on a finished run whose record of events could not be stored, with one full stop", async () => {

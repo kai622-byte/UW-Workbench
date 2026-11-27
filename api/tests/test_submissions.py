@@ -45,6 +45,7 @@ def test_queue_lists_the_open_book(client: TestClient, sign_in: SignIn) -> None:
         "stage_label", "stage_entered_at", "received_at", "assigned_underwriter",
         "waiting_on_broker_since", "waiting_reason", "is_renewal", "simulated", "sic_code",
         "office", "industry_type", "industry_missing", "score", "score_state", "tier", "reasons",
+        "structure", "line_tiers", "likelihood_to_bind", "likelihood_to_bind_words", "flags_read",
     }  # fmt: skip
     # Triage's seed step scored every cleared submission; one not yet
     # cleared has no score. The seed approves the expected appetite rules,

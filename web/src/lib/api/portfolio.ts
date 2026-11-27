@@ -229,12 +229,12 @@ export interface SeriesPoint {
   end: string;
   submissions: PortfolioCount;
   triaged: PortfolioCount;
-  attractive: PortfolioCount;
+  preferred: PortfolioCount;
   quoted: PortfolioCount;
   bound: PortfolioCount;
   quote_rate: Ratio;
   bind_rate: Ratio;
-  share_attractive: Ratio;
+  share_preferred: Ratio;
   indications: Indications;
 }
 

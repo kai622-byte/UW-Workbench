@@ -4,7 +4,9 @@ later learns from.
 Written once, by code, when a quoted outcome is recorded, and never written again: a
 value that changes afterwards leaves it as it was. For an imported or historic outcome it
 is written from the file as it then stands and marked `reconstructed`, so a model can
-leave those out. It holds no premium (design decision 6).
+leave those out. It holds no premium (design decision 6): the expiring premium a score
+weighs a line's tier by (depth contract T6) is left out of the score it keeps, with the
+weights that are those premiums.
 """
 
 from __future__ import annotations
@@ -20,6 +22,22 @@ from app.models import Outcome, QuoteSnapshot, Submission
 from app.rules.industry import industry_of
 from app.rules.loader import current_version
 from app.triage.score import current_score
+
+
+def _without_premiums(factors: dict[str, Any]) -> dict[str, Any]:
+    """A score's factors with each line's expiring premium and premium weight left out."""
+    kept = dict(factors)
+    kept["lines"] = [
+        {k: v for k, v in row.items() if k not in ("premium", "weight")}
+        for row in factors.get("lines", [])
+    ]
+    if isinstance(factors.get("tier"), dict):
+        tier = dict(factors["tier"])
+        tier["lines"] = [
+            {k: v for k, v in x.items() if k != "weight"} for x in tier.get("lines", [])
+        ]
+        kept["tier"] = tier
+    return kept
 
 
 def known(db: Session, submission: Submission, outcome: Outcome) -> dict[str, Any]:
@@ -59,7 +77,7 @@ def known(db: Session, submission: Submission, outcome: Outcome) -> dict[str, An
             {
                 "state": score.state.value,
                 "value": str(score.value) if score.value is not None else None,
-                "factors": score.factors,
+                "factors": _without_premiums(score.factors or {}),
             }
             if score is not None
             else None

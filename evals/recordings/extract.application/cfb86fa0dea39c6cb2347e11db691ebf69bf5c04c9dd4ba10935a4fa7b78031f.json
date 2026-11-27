@@ -1,0 +1,1088 @@
+{
+  "data": {
+    "values": [
+      {
+        "confidence": 0.98,
+        "field": "insured.legal_name",
+        "page": 1,
+        "quote": "Fennimoor Realty Partners Ltd.",
+        "value": "Fennimoor Realty Partners Ltd."
+      },
+      {
+        "confidence": 0.97,
+        "field": "insured.dba",
+        "page": 1,
+        "quote": "Fennimoor's",
+        "value": "Fennimoor's"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.tax_id",
+        "page": 1,
+        "quote": "00-1775111",
+        "value": "00-1775111"
+      },
+      {
+        "confidence": 0.97,
+        "field": "insured.street",
+        "page": 1,
+        "quote": "703 Orchard Ave",
+        "value": "703 Orchard Ave"
+      },
+      {
+        "confidence": 0.97,
+        "field": "insured.city",
+        "page": 1,
+        "quote": "Duluth",
+        "value": "Duluth"
+      },
+      {
+        "confidence": 0.97,
+        "field": "insured.state",
+        "page": 1,
+        "quote": "MN",
+        "value": "MN"
+      },
+      {
+        "confidence": 0.97,
+        "field": "insured.postal_code",
+        "page": 1,
+        "quote": "55802",
+        "value": "55802"
+      },
+      {
+        "confidence": 0.96,
+        "field": "insured.industry_description",
+        "page": 1,
+        "quote": "Lessors of residential buildings and dwellings",
+        "value": "Lessors of residential buildings and dwellings"
+      },
+      {
+        "confidence": 0.97,
+        "field": "insured.industry_code",
+        "page": 1,
+        "quote": "531110",
+        "value": "531110"
+      },
+      {
+        "confidence": 0.97,
+        "field": "insured.sic_code",
+        "page": 1,
+        "quote": "6517",
+        "value": "6517"
+      },
+      {
+        "confidence": 0.97,
+        "field": "insured.year_established",
+        "page": 1,
+        "quote": "1970",
+        "value": "1970"
+      },
+      {
+        "confidence": 0.97,
+        "field": "insured.annual_revenue",
+        "page": 1,
+        "quote": "$2,587,000",
+        "value": "2587000"
+      },
+      {
+        "confidence": 0.97,
+        "field": "insured.annual_payroll",
+        "page": 1,
+        "quote": "$238,000",
+        "value": "238000"
+      },
+      {
+        "confidence": 0.95,
+        "field": "insured.employees",
+        "page": 1,
+        "quote": "4",
+        "value": "4"
+      },
+      {
+        "confidence": 0.96,
+        "field": "submission.lines",
+        "page": 1,
+        "quote": "General Liability, Commercial Auto, Workers Compensation",
+        "value": "general_liability,commercial_auto,workers_compensation"
+      },
+      {
+        "confidence": 0.97,
+        "field": "submission.effective_date",
+        "page": 1,
+        "quote": "December 1, 2026",
+        "value": "2026-12-01"
+      },
+      {
+        "confidence": 0.97,
+        "field": "submission.expiration_date",
+        "page": 1,
+        "quote": "December 1, 2027",
+        "value": "2027-12-01"
+      },
+      {
+        "confidence": 0.97,
+        "field": "submission.prior_carrier",
+        "page": 1,
+        "quote": "Thistledown Mutual",
+        "value": "Thistledown Mutual"
+      },
+      {
+        "confidence": 0.97,
+        "field": "coverage.general_liability.each_occurrence",
+        "page": 1,
+        "quote": "$1,000,000",
+        "value": "1000000"
+      },
+      {
+        "confidence": 0.96,
+        "field": "coverage.general_liability.general_aggregate",
+        "page": 1,
+        "quote": "$2,000,000",
+        "value": "2000000"
+      },
+      {
+        "confidence": 0.96,
+        "field": "coverage.general_liability.products_aggregate",
+        "page": 1,
+        "quote": "$2,000,000",
+        "value": "2000000"
+      },
+      {
+        "confidence": 0.96,
+        "field": "coverage.general_liability.deductible",
+        "page": 1,
+        "quote": "$1,000",
+        "value": "1000"
+      },
+      {
+        "confidence": 0.92,
+        "field": "coverage.general_liability.governing_state",
+        "page": 1,
+        "quote": "MN",
+        "value": "MN"
+      },
+      {
+        "confidence": 0.96,
+        "field": "broker.office",
+        "page": 1,
+        "quote": "Rochester",
+        "value": "Rochester"
+      },
+      {
+        "confidence": 0.96,
+        "field": "named_insureds[0].name",
+        "page": 1,
+        "quote": "Fennimoor Realty Partners Ltd.",
+        "value": "Fennimoor Realty Partners Ltd."
+      },
+      {
+        "confidence": 0.97,
+        "field": "named_insureds[0].relation",
+        "page": 1,
+        "quote": "First named insured",
+        "value": "first_named"
+      },
+      {
+        "confidence": 0.93,
+        "field": "named_insureds[0].operations",
+        "page": 1,
+        "quote": "Lessors of residential buildings and dwellings",
+        "value": "Lessors of residential buildings and dwellings"
+      },
+      {
+        "confidence": 0.95,
+        "field": "named_insureds[0].state",
+        "page": 1,
+        "quote": "MN",
+        "value": "MN"
+      },
+      {
+        "confidence": 0.96,
+        "field": "named_insureds[0].tax_id",
+        "page": 1,
+        "quote": "00-1775111",
+        "value": "00-1775111"
+      },
+      {
+        "confidence": 0.95,
+        "field": "locations[0].number",
+        "page": 1,
+        "quote": "1",
+        "value": "1"
+      },
+      {
+        "confidence": 0.96,
+        "field": "locations[0].street",
+        "page": 1,
+        "quote": "703 Orchard Ave",
+        "value": "703 Orchard Ave"
+      },
+      {
+        "confidence": 0.96,
+        "field": "locations[0].city",
+        "page": 1,
+        "quote": "Duluth",
+        "value": "Duluth"
+      },
+      {
+        "confidence": 0.96,
+        "field": "locations[0].state",
+        "page": 1,
+        "quote": "MN",
+        "value": "MN"
+      },
+      {
+        "confidence": 0.96,
+        "field": "locations[0].postal_code",
+        "page": 1,
+        "quote": "55802",
+        "value": "55802"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[0].line",
+        "page": 1,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.97,
+        "field": "exposures[0].class_code",
+        "page": 1,
+        "quote": "GL-6410",
+        "value": "GL-6410"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[0].class_description",
+        "page": 1,
+        "quote": "Apartment buildings, lessor's risk",
+        "value": "Apartment buildings, lessor's risk"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[0].measure",
+        "page": 1,
+        "quote": "Area (sq ft)",
+        "value": "area"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[0].amount",
+        "page": 1,
+        "quote": "139,400",
+        "value": "139400"
+      },
+      {
+        "confidence": 0.93,
+        "field": "exposures[1].line",
+        "page": 1,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.88,
+        "field": "exposures[1].measure",
+        "page": 1,
+        "quote": "Living units",
+        "value": "units"
+      },
+      {
+        "confidence": 0.94,
+        "field": "exposures[1].amount",
+        "page": 1,
+        "quote": "136",
+        "value": "136"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposures[2].line",
+        "page": 1,
+        "quote": "Commercial Auto",
+        "value": "commercial_auto"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposures[2].measure",
+        "page": 1,
+        "quote": "Drivers",
+        "value": "drivers"
+      },
+      {
+        "confidence": 0.94,
+        "field": "exposures[2].amount",
+        "page": 1,
+        "quote": "7",
+        "value": "7"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[3].line",
+        "page": 1,
+        "quote": "Workers Compensation",
+        "value": "workers_compensation"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[3].class_code",
+        "page": 1,
+        "quote": "WC-0420",
+        "value": "WC-0420"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[3].class_description",
+        "page": 1,
+        "quote": "Residential building leasing and cleaning staff",
+        "value": "Residential building leasing and cleaning staff"
+      },
+      {
+        "confidence": 0.94,
+        "field": "exposures[3].state",
+        "page": 1,
+        "quote": "MN",
+        "value": "MN"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[3].measure",
+        "page": 1,
+        "quote": "Payroll",
+        "value": "payroll"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[3].amount",
+        "page": 1,
+        "quote": "$100,500",
+        "value": "100500"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[4].line",
+        "page": 1,
+        "quote": "Workers Compensation",
+        "value": "workers_compensation"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[4].class_code",
+        "page": 1,
+        "quote": "WC-0420",
+        "value": "WC-0420"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[4].class_description",
+        "page": 1,
+        "quote": "Residential building leasing and cleaning staff",
+        "value": "Residential building leasing and cleaning staff"
+      },
+      {
+        "confidence": 0.94,
+        "field": "exposures[4].state",
+        "page": 1,
+        "quote": "MN",
+        "value": "MN"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[4].measure",
+        "page": 1,
+        "quote": "Employees",
+        "value": "employees"
+      },
+      {
+        "confidence": 0.94,
+        "field": "exposures[4].amount",
+        "page": 1,
+        "quote": "3",
+        "value": "3"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[5].line",
+        "page": 1,
+        "quote": "Workers Compensation",
+        "value": "workers_compensation"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[5].class_code",
+        "page": 1,
+        "quote": "WC-0410",
+        "value": "WC-0410"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[5].class_description",
+        "page": 1,
+        "quote": "Building maintenance and repair staff",
+        "value": "Building maintenance and repair staff"
+      },
+      {
+        "confidence": 0.94,
+        "field": "exposures[5].state",
+        "page": 1,
+        "quote": "MN",
+        "value": "MN"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[5].measure",
+        "page": 1,
+        "quote": "Payroll",
+        "value": "payroll"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[5].amount",
+        "page": 1,
+        "quote": "$81,600",
+        "value": "81600"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[6].line",
+        "page": 1,
+        "quote": "Workers Compensation",
+        "value": "workers_compensation"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[6].class_code",
+        "page": 1,
+        "quote": "WC-0410",
+        "value": "WC-0410"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[6].class_description",
+        "page": 1,
+        "quote": "Building maintenance and repair staff",
+        "value": "Building maintenance and repair staff"
+      },
+      {
+        "confidence": 0.94,
+        "field": "exposures[6].state",
+        "page": 1,
+        "quote": "MN",
+        "value": "MN"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[6].measure",
+        "page": 1,
+        "quote": "Employees",
+        "value": "employees"
+      },
+      {
+        "confidence": 0.94,
+        "field": "exposures[6].amount",
+        "page": 1,
+        "quote": "2",
+        "value": "2"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[7].line",
+        "page": 1,
+        "quote": "Workers Compensation",
+        "value": "workers_compensation"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[7].class_code",
+        "page": 1,
+        "quote": "WC-0110",
+        "value": "WC-0110"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[7].class_description",
+        "page": 1,
+        "quote": "Office and clerical staff",
+        "value": "Office and clerical staff"
+      },
+      {
+        "confidence": 0.94,
+        "field": "exposures[7].state",
+        "page": 1,
+        "quote": "MN",
+        "value": "MN"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[7].measure",
+        "page": 1,
+        "quote": "Payroll",
+        "value": "payroll"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[7].amount",
+        "page": 1,
+        "quote": "$54,000",
+        "value": "54000"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[8].line",
+        "page": 2,
+        "quote": "Workers Compensation",
+        "value": "workers_compensation"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[8].class_code",
+        "page": 2,
+        "quote": "WC-0110",
+        "value": "WC-0110"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[8].class_description",
+        "page": 2,
+        "quote": "Office and clerical staff",
+        "value": "Office and clerical staff"
+      },
+      {
+        "confidence": 0.94,
+        "field": "exposures[8].state",
+        "page": 2,
+        "quote": "MN",
+        "value": "MN"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[8].measure",
+        "page": 2,
+        "quote": "Employees",
+        "value": "employees"
+      },
+      {
+        "confidence": 0.94,
+        "field": "exposures[8].amount",
+        "page": 2,
+        "quote": "1",
+        "value": "1"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[0].line",
+        "page": 2,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[0].measure",
+        "page": 2,
+        "quote": "Area (sq ft)",
+        "value": "area"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[0].period_start",
+        "page": 2,
+        "quote": "December 1, 2022",
+        "value": "2022-12-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[0].period_end",
+        "page": 2,
+        "quote": "December 1, 2023",
+        "value": "2023-12-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[0].amount",
+        "page": 2,
+        "quote": "139,400",
+        "value": "139400"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[0].kind",
+        "page": 2,
+        "quote": "Estimated",
+        "value": "estimated"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[1].line",
+        "page": 2,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[1].measure",
+        "page": 2,
+        "quote": "Area (sq ft)",
+        "value": "area"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[1].period_start",
+        "page": 2,
+        "quote": "December 1, 2023",
+        "value": "2023-12-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[1].period_end",
+        "page": 2,
+        "quote": "December 1, 2024",
+        "value": "2024-12-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[1].amount",
+        "page": 2,
+        "quote": "139,400",
+        "value": "139400"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[1].kind",
+        "page": 2,
+        "quote": "Not stated",
+        "value": "not_stated"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[2].line",
+        "page": 2,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[2].measure",
+        "page": 2,
+        "quote": "Area (sq ft)",
+        "value": "area"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[2].period_start",
+        "page": 2,
+        "quote": "December 1, 2024",
+        "value": "2024-12-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[2].period_end",
+        "page": 2,
+        "quote": "December 1, 2025",
+        "value": "2025-12-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[2].amount",
+        "page": 2,
+        "quote": "139,400",
+        "value": "139400"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[2].kind",
+        "page": 2,
+        "quote": "Not stated",
+        "value": "not_stated"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[3].line",
+        "page": 2,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[3].measure",
+        "page": 2,
+        "quote": "Area (sq ft)",
+        "value": "area"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[3].period_start",
+        "page": 2,
+        "quote": "December 1, 2025",
+        "value": "2025-12-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[3].period_end",
+        "page": 2,
+        "quote": "December 1, 2026",
+        "value": "2026-12-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[3].amount",
+        "page": 2,
+        "quote": "139,400",
+        "value": "139400"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[3].kind",
+        "page": 2,
+        "quote": "Estimated",
+        "value": "estimated"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[4].line",
+        "page": 2,
+        "quote": "Commercial Auto",
+        "value": "commercial_auto"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[4].measure",
+        "page": 2,
+        "quote": "Power units",
+        "value": "power_units"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[4].period_start",
+        "page": 2,
+        "quote": "December 1, 2021",
+        "value": "2021-12-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[4].period_end",
+        "page": 2,
+        "quote": "December 1, 2022",
+        "value": "2022-12-01"
+      },
+      {
+        "confidence": 0.94,
+        "field": "exposure_periods[4].amount",
+        "page": 2,
+        "quote": "5",
+        "value": "5"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[4].kind",
+        "page": 2,
+        "quote": "Not stated",
+        "value": "not_stated"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[5].line",
+        "page": 2,
+        "quote": "Commercial Auto",
+        "value": "commercial_auto"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[5].measure",
+        "page": 2,
+        "quote": "Power units",
+        "value": "power_units"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[5].period_start",
+        "page": 2,
+        "quote": "December 1, 2022",
+        "value": "2022-12-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[5].period_end",
+        "page": 2,
+        "quote": "December 1, 2023",
+        "value": "2023-12-01"
+      },
+      {
+        "confidence": 0.94,
+        "field": "exposure_periods[5].amount",
+        "page": 2,
+        "quote": "4",
+        "value": "4"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[5].kind",
+        "page": 2,
+        "quote": "Estimated",
+        "value": "estimated"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[6].line",
+        "page": 2,
+        "quote": "Commercial Auto",
+        "value": "commercial_auto"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[6].measure",
+        "page": 2,
+        "quote": "Power units",
+        "value": "power_units"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[6].period_start",
+        "page": 2,
+        "quote": "December 1, 2023",
+        "value": "2023-12-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[6].period_end",
+        "page": 2,
+        "quote": "December 1, 2024",
+        "value": "2024-12-01"
+      },
+      {
+        "confidence": 0.94,
+        "field": "exposure_periods[6].amount",
+        "page": 2,
+        "quote": "4",
+        "value": "4"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[6].kind",
+        "page": 2,
+        "quote": "Not stated",
+        "value": "not_stated"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[7].line",
+        "page": 2,
+        "quote": "Commercial Auto",
+        "value": "commercial_auto"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[7].measure",
+        "page": 2,
+        "quote": "Power units",
+        "value": "power_units"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[7].period_start",
+        "page": 2,
+        "quote": "December 1, 2024",
+        "value": "2024-12-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[7].period_end",
+        "page": 2,
+        "quote": "December 1, 2025",
+        "value": "2025-12-01"
+      },
+      {
+        "confidence": 0.94,
+        "field": "exposure_periods[7].amount",
+        "page": 2,
+        "quote": "5",
+        "value": "5"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[7].kind",
+        "page": 2,
+        "quote": "Not stated",
+        "value": "not_stated"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[8].line",
+        "page": 2,
+        "quote": "Workers Compensation",
+        "value": "workers_compensation"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[8].measure",
+        "page": 2,
+        "quote": "Payroll",
+        "value": "payroll"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[8].period_start",
+        "page": 2,
+        "quote": "December 1, 2021",
+        "value": "2021-12-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[8].period_end",
+        "page": 2,
+        "quote": "December 1, 2022",
+        "value": "2022-12-01"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposure_periods[8].amount",
+        "page": 2,
+        "quote": "$161,000",
+        "value": "161000"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[8].kind",
+        "page": 2,
+        "quote": "Audited",
+        "value": "audited"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[9].line",
+        "page": 2,
+        "quote": "Workers Compensation",
+        "value": "workers_compensation"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[9].measure",
+        "page": 2,
+        "quote": "Payroll",
+        "value": "payroll"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[9].period_start",
+        "page": 2,
+        "quote": "December 1, 2023",
+        "value": "2023-12-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[9].period_end",
+        "page": 2,
+        "quote": "December 1, 2024",
+        "value": "2024-12-01"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposure_periods[9].amount",
+        "page": 2,
+        "quote": "$184,000",
+        "value": "184000"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[9].kind",
+        "page": 2,
+        "quote": "Audited",
+        "value": "audited"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[10].line",
+        "page": 2,
+        "quote": "Workers Compensation",
+        "value": "workers_compensation"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[10].measure",
+        "page": 2,
+        "quote": "Payroll",
+        "value": "payroll"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[10].period_start",
+        "page": 2,
+        "quote": "December 1, 2024",
+        "value": "2024-12-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[10].period_end",
+        "page": 2,
+        "quote": "December 1, 2025",
+        "value": "2025-12-01"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposure_periods[10].amount",
+        "page": 2,
+        "quote": "$207,000",
+        "value": "207000"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[10].kind",
+        "page": 2,
+        "quote": "Audited",
+        "value": "audited"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[11].line",
+        "page": 2,
+        "quote": "Workers Compensation",
+        "value": "workers_compensation"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[11].measure",
+        "page": 2,
+        "quote": "Payroll",
+        "value": "payroll"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[11].period_start",
+        "page": 2,
+        "quote": "December 1, 2025",
+        "value": "2025-12-01"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[11].period_end",
+        "page": 2,
+        "quote": "December 1, 2026",
+        "value": "2026-12-01"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposure_periods[11].amount",
+        "page": 2,
+        "quote": "$222,000",
+        "value": "222000"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[11].kind",
+        "page": 2,
+        "quote": "Estimated",
+        "value": "estimated"
+      }
+    ]
+  },
+  "effort": "high",
+  "model": "claude-opus-5-5",
+  "prompt_version": "application-4",
+  "route": "anthropic",
+  "task": "extract.application",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 3045,
+    "input_tokens": 4504,
+    "output_tokens": 7629
+  }
+}

@@ -1,0 +1,220 @@
+{
+  "data": {
+    "lines": [
+      {
+        "claims": [
+          {
+            "cites": [
+              "C1"
+            ],
+            "text": "Claim ORC-26-74338, a truck driver who fell from a dock plate on 17 March 2026, is open with $1,400 reserved."
+          },
+          {
+            "cites": [
+              "C5",
+              "C6",
+              "C4"
+            ],
+            "text": "The same cause appears in closed claim ORC-23-76036, and 2 claims, ORC-23-17383 and ORC-24-57256, are visitors who tripped over a pallet."
+          },
+          {
+            "cites": [
+              "C4"
+            ],
+            "text": "Claim ORC-24-57256 has been reopened, with $100 reserved."
+          }
+        ],
+        "exposure": [
+          {
+            "cites": [
+              "F86",
+              "F78"
+            ],
+            "text": "The insured's operations are given as commercial and institutional building construction, but the only building's occupancy is given as Warehouse, general merchandise."
+          }
+        ],
+        "financials": [
+          {
+            "cites": [
+              "R2",
+              "S3"
+            ],
+            "text": "The appetite rule for Construction finds general liability Considered."
+          },
+          {
+            "cites": [
+              "R1"
+            ],
+            "text": "The rule commentary reads: Note: Synthetic example: routine review only."
+          }
+        ],
+        "flags": [
+          {
+            "cites": [
+              "S6"
+            ],
+            "text": "The playbook flagged nothing; its rules ran on the file's values and its documents are not read yet."
+          }
+        ],
+        "line": "General liability"
+      },
+      {
+        "claims": [],
+        "exposure": [],
+        "financials": [
+          {
+            "cites": [
+              "R3",
+              "S4"
+            ],
+            "text": "The appetite rule for Construction finds excess Undesirable."
+          }
+        ],
+        "flags": [
+          {
+            "cites": [
+              "S6"
+            ],
+            "text": "The playbook flagged nothing; its rules ran on the file's values and its documents are not read yet."
+          }
+        ],
+        "line": "Excess"
+      },
+      {
+        "claims": [
+          {
+            "cites": [
+              "C2"
+            ],
+            "text": "Claim ORC-26-99451, a forklift striking racking with stock collapse on 12 March 2026, is open with $6,600 reserved."
+          },
+          {
+            "cites": [
+              "C7"
+            ],
+            "text": "Closed claim ORC-22-64455 had the same cause."
+          }
+        ],
+        "exposure": [
+          {
+            "cites": [
+              "F76",
+              "F78",
+              "F83",
+              "F84",
+              "F80",
+              "F81"
+            ],
+            "text": "The building is a masonry non combustible warehouse of 4 stories, built in 1962, with a roof year of 2013, and it is not sprinklered."
+          },
+          {
+            "cites": [
+              "F17"
+            ],
+            "text": "Valuation asked for is actual cash value."
+          }
+        ],
+        "financials": [
+          {
+            "cites": [
+              "R4",
+              "S5"
+            ],
+            "text": "The appetite rule for Construction finds property Preferred."
+          }
+        ],
+        "flags": [
+          {
+            "cites": [
+              "S6"
+            ],
+            "text": "The playbook flagged nothing; its rules ran on the file's values and its documents are not read yet."
+          }
+        ],
+        "line": "Property"
+      }
+    ],
+    "missing": [
+      {
+        "cites": [
+          "L6",
+          "L1",
+          "M1"
+        ],
+        "text": "No loss run covers general liability for the five policy years before 1 January 2027, and the 2022 general liability loss run is missing."
+      },
+      {
+        "cites": [
+          "M3"
+        ],
+        "text": "The application has not been received for any line asked for."
+      },
+      {
+        "cites": [
+          "M4"
+        ],
+        "text": "The property statement of values has not been received."
+      },
+      {
+        "cites": [
+          "M5"
+        ],
+        "text": "The schedule of named insureds, or the broker's list of them, has not been received."
+      },
+      {
+        "cites": [
+          "M2",
+          "F4",
+          "F2",
+          "F3",
+          "F5"
+        ],
+        "text": "The SIC code 7025 is proposed, not confirmed, as are the NAICS code, legal name and federal tax ID."
+      },
+      {
+        "cites": [
+          "S7"
+        ],
+        "text": "The likelihood to bind rests on too little history: Hollowell Commercial Insurance Services has fewer than 10 quotes."
+      }
+    ],
+    "opening": [
+      {
+        "cites": [
+          "F85",
+          "F86",
+          "F88",
+          "F1",
+          "F6"
+        ],
+        "text": "Ironvale Builders Group LLC, an Ohio firm in commercial and institutional building construction, asks for general liability, excess and property effective 1 January 2027."
+      },
+      {
+        "cites": [
+          "R2",
+          "R3",
+          "R4",
+          "S1"
+        ],
+        "text": "The appetite rules find property Preferred, general liability Considered and excess Undesirable, and triage scores the submission 50, tier Considered."
+      },
+      {
+        "cites": [
+          "L6"
+        ],
+        "text": "No loss run covers general liability for the five policy years before 1 January 2027, although 5 claims are listed."
+      }
+    ]
+  },
+  "effort": "high",
+  "model": "claude-opus-5-5",
+  "prompt_version": "summary-6",
+  "route": "anthropic",
+  "task": "submission-summary",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 2227,
+    "input_tokens": 3683,
+    "output_tokens": 2825
+  }
+}

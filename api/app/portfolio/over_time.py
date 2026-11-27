@@ -1,5 +1,5 @@
 """Over time (docs/screens.md section 12): the quote rate, the bind rate, the share
-Attractive and the submissions, by month or by quarter of the effective date, with the
+Preferred and the submissions, by month or by quarter of the effective date, with the
 indications beside them. The same filters as every other view; choosing an underwriter
 on the bar gives that person's series (the view is read by the roles that read the
 portfolio, which may read it by underwriter).
@@ -108,7 +108,7 @@ def over_time(
             members = grouped.get(key, [])
             queue = within(f, first, last)
             triaged = [e for e in members if e.tier is not None]
-            attractive = [e for e in triaged if e.tier == Tier.ATTRACTIVE]
+            preferred = [e for e in triaged if e.tier == Tier.PREFERRED]
             quoted = [e for e in members if e.quoted]
             bound = [e for e in members if e.bound]
             points.append(
@@ -119,14 +119,14 @@ def over_time(
                     end=last,
                     submissions=_count("submissions", "Submissions", members, queue),
                     triaged=_count("triaged", "Triaged", triaged, {**queue, "triaged": "true"}),
-                    attractive=_count(
-                        "attractive", "Attractive", attractive, {**queue, "tier": "attractive"}
+                    preferred=_count(
+                        "preferred", "Preferred", preferred, {**queue, "tier": "preferred"}
                     ),
                     quoted=_count("quoted", "Quoted", quoted, {**queue, "outcome": "quoted"}),
                     bound=_count("bound", "Bound", bound, {**queue, "outcome": "bound"}),
                     quote_rate=ratio(len(quoted), len(members)),
                     bind_rate=ratio(len(bound), len(quoted)),
-                    share_attractive=ratio(len(attractive), len(triaged)),
+                    share_preferred=ratio(len(preferred), len(triaged)),
                     indications=indications(members, queue),
                 )
             )

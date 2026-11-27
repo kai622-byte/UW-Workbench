@@ -635,7 +635,6 @@ def store_reply(
             conditions=checked.conditions,
             outcome=checked.outcome,
             message=checked.message,
-            points=checked.points,
             origin=RuleOrigin.CLARIFIED,
             source_message_id=message.id,
             decision=Decision.UNDECIDED,
