@@ -6,12 +6,12 @@ section 3).
    (`app.seed.intake`), before intake reads the classes against them.
 2. Workplace safety history is requested for every submission in review, as an
    underwriter would on opening it. The source is the synthetic stand-in.
-3. The summary is written for every submission in review from recorded responses only
-   (`app.risk.summary.write_for_seed`); where none is recorded, none is written. The
-   seed never calls a model.
-4. One submission in review waits on the broker for its loss runs, by a date, so the
+3. One submission in review waits on the broker for its loss runs, by a date, so the
    queue's tab and the file's header have something to show; another has a draft of what
    is missing, written by code from its ask items, for a person to copy. Nothing is sent.
+
+The summaries are the risk stage's too, but written last (`app.seed.summaries`), once the
+book's scores are final.
 
 Nothing is written by hand: each record comes from the code a person's action runs.
 """
@@ -25,7 +25,7 @@ from sqlalchemy import select
 from app import clock
 from app.enums import DraftTemplate, OutsideSource, RoleKey, Stage, WaitingParty
 from app.models import Submission
-from app.risk import drafts, factors, outside, summary, waiting
+from app.risk import drafts, factors, outside, waiting
 from app.seed.context import SeedContext
 
 WAITING_REASON = "the loss runs for the last five years, by line of business"
@@ -59,8 +59,6 @@ def run(context: SeedContext) -> None:
     for submission in in_review:
         outside.request(db, submission, underwriter, OutsideSource.WORKPLACE_SAFETY)
     db.flush()
-    for submission in in_review:
-        summary.write_for_seed(db, submission)
     if in_review:
         waits = in_review[-1]
         due = clock.today(db, org.id) + timedelta(days=10)
