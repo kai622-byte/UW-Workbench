@@ -1,0 +1,22 @@
+{
+  "tool_use_id": "toolu_014wPF9Pxr4g1uAAwtYbHTm7",
+  "agent_id": "a2b3d000215aeac74",
+  "subagent_type": "general-purpose",
+  "task_description": "Add-broker form: say why disabled",
+  "files": [
+    "api/app/intake/brokers.py",
+    "api/tests/test_intake_brokers.py",
+    "web/shot-tmp.mjs",
+    "web/src/components/AddBrokerForm.test.tsx",
+    "web/src/components/AddBrokerForm.tsx"
+  ],
+  "token_usage": {
+    "input_tokens": 64,
+    "cache_creation_tokens": 90887,
+    "cache_read_tokens": 2188248,
+    "output_tokens": 19170,
+    "api_call_count": 31
+  },
+  "started_at": "2026-11-27T11:14:52.093229-05:00",
+  "completed_at": "2026-11-27T11:18:42.68181-05:00"
+}

@@ -1,0 +1,62 @@
+This is great, but I noticed that when I try to add a broker, the "Add to the list of brokers" button is grayed out, even though I filled out everything except contact email, which is optional. What is the rule for add to the list of brokers to be available?
+
+---
+
+Okay, so implement this change in a sub-agent using Opus 5.5 on high.
+
+---
+
+error "Give the email domain alone, such as agency.example"  can't understand what it means
+
+---
+
+<task-notification>
+<task-id>a2b3d000215aeac74</task-id>
+<tool-use-id>toolu_014wPF9Pxr4g1uAAwtYbHTm7</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-conductor-workspaces-uw-workbench-bandung/21a82b87-a24a-48d3-a769-7491b0f9d19e/tasks/a2b3d000215aeac74.output</output-file>
+<status>completed</status>
+<summary>Agent "Add-broker form: say why disabled" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>Both fixes are in place: the contact fields and the "Still needed" line in the form, and the clearer email domain refusals in the API. Type-check, lint, the whole vitest suite and the three pytest files all pass. Nothing is committed.
+
+**Files changed**
+- `/Users/kai622/conductor/workspaces/uw-workbench/bandung/web/src/components/AddBrokerForm.tsx`
+- `/Users/kai622/conductor/workspaces/uw-workbench/bandung/web/src/components/AddBrokerForm.test.tsx`
+- `/Users/kai622/conductor/workspaces/uw-workbench/bandung/web/src/components/ResolveEmailForm.test.tsx` (one label updated)
+- `/Users/kai622/conductor/workspaces/uw-workbench/bandung/api/app/intake/brokers.py`
+- `/Users/kai622/conductor/workspaces/uw-workbench/bandung/api/tests/test_intake_brokers.py`
+
+`docs/screens.md` also shows as modified, but I did not change it. Someone else made that edit and I left it alone.
+
+**Words on screen**
+- A line above the two contact fields: "Contact (optional). Give a name and an email, or leave both empty." The two fields sit in a group labelled by that line, and are labelled "Contact name" and "Contact email". "Email domain (optional)" is unchanged.
+- After Cancel on the button row: "Still needed: " followed by the missing items in form order, joined with commas and "and", ending with a full stop. For example: "Still needed: the broker's name, the office's city and the state, as two letters." It is plain muted text with no icon. It shows whenever the button is disabled for something missing, including when the form first opens, and not while a request is pending. While it shows, the button is described by it.
+- The old line "Give both the contact's name and email, or neither." and its wiring are gone.
+- The domain help line now reads: `The part after the "@" in the broker's addresses, such as agency.example. Every email from it is then matched to this broker. Leave it empty for a public mail service.` It is held to the readable width and still tied to the input. The placeholder is `agency.example`.
+
+**New API messages (422, `detail` is a string)**
+- An address whose part after the "@" is a well-formed domain: `"Imogen.Vale@Harrowgate.Example" is an address, not a domain. The email domain is the part after the "@": enter harrowgate.example, or leave the field empty.`
+- Anything else that is not a domain: `"&lt;entered&gt;" is not an email domain. Enter the part after the "@" in the broker's addresses, such as agency.example, or leave the field empty.`
+
+A well-formed domain goes on to the same own-organisation, public-mail and clash checks as before, in the same order.
+
+**Check results**
+- **Type-check:** no errors.
+- **Lint:** 0 errors and 82 warnings across the codebase; the three changed web files lint clean on their own.
+- **Vitest:** all 544 tests passed (31 in the two form test files).
+- **Python:** ruff format and ruff check are clean, the comment-policy script exits 0, and mypy finds no issues in 474 files.
+- **Pytest** on `test_intake_brokers.py`, `test_attached_email.py` and `test_brokers_remove.py`: all 79 passed.
+- **Browser spec:** not run. It refers to no label I renamed and I did not change it.
+
+**New tests**
+- Web: the contact group and its line, each missing item's exact words with the button disabled and described by them, a state with only one letter, a name without an email and an email without a name, sentences with two, three and four items, nothing shown once the form is complete, and nothing shown while a request is pending (held open in the test).
+- API: the two old "Give the email domain alone" cases are replaced by exact-message cases: a whole address, addresses with a malformed domain part, a URL, a domain with a path, a single word, a space inside, a leading or trailing hyphen on a label, an empty label, and an over-long entry. Three well-formed domains are still accepted.
+
+**Choices that differ from the briefs**
+- An entry longer than 60 characters is shown as its first 59 characters plus "…", so it is 60 characters in all. I added the "…" so a person can tell it was cut.
+- The new lines carry no `aria-live`, so a screen reader is not interrupted on every keystroke. They are read when the person reaches the button or the contact fields.
+
+**Screenshot**
+`/Users/kai622/conductor/workspaces/uw-workbench/bandung/.context/intake-add-broker-still-needed.png` shows the form on "Referral: Netherby Supply Co." with "Still needed: the contact's email (or clear the contact's name)." beside the disabled button. The script clicked Cancel afterwards and has been deleted; no broker was added and no decision saved, so the owner's Netherby emails and Kestrel Point Brokers are untouched.</result>
+<usage><subagent_tokens>93451</subagent_tokens><tool_uses>46</tool_uses><duration_ms>230741</duration_ms></usage>
+</task-notification>
