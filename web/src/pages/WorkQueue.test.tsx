@@ -15,7 +15,7 @@ import type {
 import { AuthProvider } from "@/lib/auth";
 import { session } from "@/lib/api";
 import { WorkQueuePage } from "@/pages/WorkQueue";
-import { scoreExportText } from "@/pages/queue-score";
+import { linesExportText, scoreExportText } from "@/pages/queue-score";
 
 const me: Me = {
   id: "u1",
@@ -410,14 +410,19 @@ describe("WorkQueuePage", () => {
     expect(first.getByText("not read yet")).toBeInTheDocument();
     // The submission's tier in its own fill, with its word.
     expect(first.getByText("Considered")).toHaveAttribute("data-tier", "considered");
-    // Each line in its tier's colour, with its code and the tier's word.
+    // Each line is its code alone on its tier's colour; the tier's word is its hover text
+    // and its name for a screen reader, never written in the cell.
     const lines = first.getByRole("list", { name: "Lines" });
-    expect(within(lines).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["PropUndesirable", "GLPreferred"]);
-    expect(within(lines).getByRole("listitem", { name: "Property: Undesirable" }).querySelector("[data-tier]")).toHaveAttribute(
-      "data-tier",
-      "undesirable",
-    );
+    expect(within(lines).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Prop", "GL"]);
+    expect(within(lines).queryByText(/Undesirable|Preferred/)).not.toBeInTheDocument();
+    const property = within(lines).getByRole("img", { name: "Property: Undesirable" });
+    expect(property).toHaveTextContent(/^Prop$/);
+    expect(property).toHaveAttribute("title", "Property: Undesirable");
+    expect(property).toHaveAttribute("data-tier", "undesirable");
+    expect(property).toHaveClass("bg-tier-undesirable");
+    expect(within(lines).getByLabelText("General liability: Preferred")).toHaveAttribute("data-tier", "preferred");
     expect(lines).toHaveAttribute("title", "Property: Undesirable, General liability: Preferred");
+    expect(linesExportText(rows[0]!)).toBe("Property (Undesirable); General liability (Preferred)");
     expect(first.getByText("Above average")).toHaveAttribute("title", expect.stringContaining("bound 7 of 31"));
     expect(first.getByText("HVAC")).toBeInTheDocument();
     // Hovering the score shows its reasons, one list for each reading.
@@ -435,6 +440,36 @@ describe("WorkQueuePage", () => {
     expect(second.getByText("Unknown")).toHaveAttribute("data-tier", "none");
     expect(second.getByText("unknown: no SIC code")).toBeInTheDocument();
     expect(second.queryByText("not read yet")).not.toBeInTheDocument();
+  });
+
+  it("draws a line whose tier is unknown as its code in plain words, and says so", async () => {
+    const unknown = row(5, {
+      score: "50.00",
+      score_state: "scored",
+      tier: "preferred",
+      structure: 2,
+      lines: ["property", "general_liability"],
+      line_tiers: [
+        { line: "property", label: "Property", tier: "preferred" },
+        { line: "general_liability", label: "General liability", tier: "none" },
+      ],
+      flags_read: true,
+    });
+    rows.push(unknown);
+    try {
+      renderQueue();
+      const cell = within((await screen.findByText("Insured 5 LLC")).closest("tr")!);
+      const lines = cell.getByRole("list", { name: "Lines" });
+      expect(within(lines).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Prop", "GL"]);
+      const gl = within(lines).getByRole("img", { name: "General liability: tier unknown" });
+      expect(gl).toHaveAttribute("title", "General liability: tier unknown");
+      expect(gl).toHaveAttribute("data-tier", "none");
+      expect(gl).toHaveClass("text-muted-foreground");
+      expect(gl.className).not.toMatch(/bg-tier/);
+    } finally {
+      rows.pop();
+    }
+    expect(linesExportText(unknown)).toBe("Property (Preferred); General liability (tier unknown)");
   });
 
   it("says a score kept from the earlier structure is of the earlier structure, on screen and in the export", async () => {

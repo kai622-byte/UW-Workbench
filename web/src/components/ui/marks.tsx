@@ -284,6 +284,10 @@ const TIER_MARK_WORDS: Record<FilledTier | "none", string> = {
 export const isFilledTier = (tier: string | null | undefined): tier is FilledTier =>
   typeof tier === "string" && Object.hasOwn(TIER_FILL, tier);
 
+const TIER_CHIP =
+  "inline-flex items-center gap-1 rounded-chip border border-transparent px-1.5 py-px text-xs font-semibold whitespace-nowrap text-tier-ink";
+const TIER_PLAIN = "text-xs whitespace-nowrap text-muted-foreground";
+
 /**
  * An appetite tier: the tier's fill with its word in the first text ink, in both themes.
  * `label` goes before the word (a line's code). An unknown tier is drawn plainly.
@@ -297,24 +301,44 @@ export function TierMark({
   const word = TIER_MARK_WORDS[tier];
   if (!isFilledTier(tier)) {
     return (
-      <span data-tier="none" className={cn("text-xs whitespace-nowrap text-muted-foreground", className)} {...props}>
+      <span data-tier="none" className={cn(TIER_PLAIN, className)} {...props}>
         {label && <>{label} </>}
         {word}
       </span>
     );
   }
   return (
-    <span
-      data-tier={tier}
-      className={cn(
-        "inline-flex items-center gap-1 rounded-chip border border-transparent px-1.5 py-px text-xs font-semibold whitespace-nowrap text-tier-ink",
-        TIER_FILL[tier],
-        className,
-      )}
-      {...props}
-    >
+    <span data-tier={tier} className={cn(TIER_CHIP, TIER_FILL[tier], className)} {...props}>
       {label && <span className="font-medium">{label}</span>}
       {word}
+    </span>
+  );
+}
+
+/**
+ * A line in the queue's Lines column: its short code alone on its tier's fill. The tier's
+ * word is not written; it is the hover text and the name a screen reader gives, so the tier
+ * is never told by colour alone. An unknown tier is the code in plain words.
+ */
+export function LineTierMark({
+  tier,
+  code,
+  name,
+  className,
+  ...props
+}: { tier: FilledTier | "none"; code: string; name: string } & Omit<ComponentProps<"span">, "children">) {
+  const filled = isFilledTier(tier);
+  const said = `${name}: ${filled ? TIER_MARK_WORDS[tier] : "tier unknown"}`;
+  return (
+    <span
+      role="img"
+      aria-label={said}
+      title={said}
+      data-tier={tier}
+      className={cn(filled ? [TIER_CHIP, TIER_FILL[tier]] : TIER_PLAIN, className)}
+      {...props}
+    >
+      {code}
     </span>
   );
 }

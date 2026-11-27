@@ -19,7 +19,7 @@ import { StageBadge } from "@/components/StageBadge";
 import { matchingRows } from "@/components/table-export";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Marked, Notice, Tag, Working } from "@/components/ui/marks";
+import { isFilledTier, LineTierMark, Marked, Notice, Tag, Working } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
 import { TabNav } from "@/components/ui/tab-nav";
 import { api, type QueueQuery, type QueueTab, type SubmissionListItem } from "@/lib/api";
@@ -29,7 +29,7 @@ import { useUrlSearch, useUrlState } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 
 import { cutWords } from "./portfolio/cuts";
-import { EARLIER, scoreExportText } from "./queue-score";
+import { EARLIER, linesExportText, scoreExportText } from "./queue-score";
 import { NotReadYet, ReasonLists, ScoreWords, STATE_WORDS, TIER_WORDS, TierWords } from "./submission/triage";
 
 /** Filters a portfolio count brings with it; shown in words, cleared
@@ -315,22 +315,31 @@ function OneLine({ value, className }: { value: string; className?: string }) {
 }
 
 /**
- * Every line as its short code, on one line, in its tier's colour with the tier's word once
- * triage has given it one; every line in full on hover. The cut-short columns give way.
+ * Every line as its short code, on one line, on its tier's colour once triage has given it
+ * one, the tier's word on hover and for a screen reader; every line in full on hover. The
+ * cut-short columns give way.
  */
 function Lines({ lines, tiers }: { lines: SubmissionListItem["lines"]; tiers: NonNullable<SubmissionListItem["line_tiers"]> }) {
   const tierOf = (line: string) => tiers.find((t) => t.line === line);
   const words = lines.map((line) => {
     const found = tierOf(line);
-    return found ? `${label(line)}: ${TIER_WORDS[found.tier]}` : label(line);
+    if (!found) return label(line);
+    return `${label(line)}: ${found.tier === "none" ? "tier unknown" : TIER_WORDS[found.tier]}`;
   });
   return (
     <ul aria-label="Lines" className="flex gap-1 whitespace-nowrap" title={words.join(", ")}>
       {lines.map((line, index) => {
-        const found = tierOf(line);
+        const tier = tierOf(line)?.tier;
+        if (tier && (isFilledTier(tier) || tier === "none")) {
+          return (
+            <li key={line}>
+              <LineTierMark tier={tier} code={lineCode(line)} name={label(line)} />
+            </li>
+          );
+        }
         return (
           <li key={line} aria-label={words[index]}>
-            {found ? <TierWords tier={found.tier} label={lineCode(line)} /> : <Tag>{lineCode(line)}</Tag>}
+            {tier ? <TierWords tier={tier} label={lineCode(line)} /> : <Tag>{lineCode(line)}</Tag>}
           </li>
         );
       })}
@@ -631,12 +640,7 @@ export function WorkQueuePage() {
         r.insured.legal_name,
         r.broker.name,
         r.office?.name ?? "unknown",
-        r.lines
-          .map((line) => {
-            const found = r.line_tiers?.find((t) => t.line === line);
-            return found ? `${label(line)} (${TIER_WORDS[found.tier]})` : label(line);
-          })
-          .join("; "),
+        linesExportText(r),
         r.industry_type?.name ?? "unknown",
         r.sic_code ?? "unknown",
         r.effective_date ?? "",

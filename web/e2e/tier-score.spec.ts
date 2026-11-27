@@ -58,14 +58,16 @@ test("the queue shows the tier, each line in its tier's colour, the score and th
   // The submission's tier, in its fill with its word.
   const tier = file.tier ?? "none";
   await expect(row.locator(`[data-tier="${tier}"]`).first()).toHaveText(TIER_WORDS[tier] ?? tier);
-  // Each line in its tier's colour, with the tier's word beside its code.
+  // Each line is its code alone on its tier's colour, the tier's word its name and hover text.
   const lines = row.getByRole("list", { name: "Lines" });
   const lineTiers = file.line_tiers ?? [];
   await expect(lines.locator("[data-tier]")).toHaveCount(lineTiers.length);
-  for (const t of new Set(lineTiers.map((l) => l.tier))) {
-    const marks = lines.locator(`[data-tier="${t}"]`);
-    await expect(marks).toHaveCount(lineTiers.filter((l) => l.tier === t).length);
-    for (const mark of await marks.all()) await expect(mark).toContainText(TIER_WORDS[t] ?? t);
+  for (const line of lineTiers) {
+    const said = `${line.label}: ${line.tier === "none" ? "tier unknown" : TIER_WORDS[line.tier]}`;
+    const mark = lines.getByRole("img", { name: said, exact: true });
+    await expect(mark).toHaveAttribute("data-tier", line.tier);
+    await expect(mark).toHaveAttribute("title", said);
+    await expect(mark).not.toContainText(TIER_WORDS[line.tier] ?? line.tier);
   }
   // The score, with "not read yet" when no reading stands behind it, and the winnability.
   await expect(row.locator("td").first()).toContainText(/\d+/);

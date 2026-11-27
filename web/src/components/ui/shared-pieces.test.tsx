@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BarChart } from "@/components/ui/chart";
 import { FeedbackControl } from "@/components/ui/feedback";
-import { RuleMark, ruleMarkKind, TierMark } from "@/components/ui/marks";
+import { LineTierMark, RuleMark, ruleMarkKind, TierMark } from "@/components/ui/marks";
 import { WrittenByAI } from "@/components/ui/written-by-ai";
 import { session } from "@/lib/api";
 
@@ -58,6 +58,32 @@ describe("TierMark", () => {
     render(<TierMark tier="none" />);
     const mark = screen.getByText("Unknown");
     expect(mark).toHaveAttribute("data-tier", "none");
+    expect(mark.className).not.toMatch(/bg-tier/);
+  });
+});
+
+describe("LineTierMark", () => {
+  it.each([
+    ["preferred", "Preferred", "bg-tier-preferred"],
+    ["considered", "Considered", "bg-tier-considered"],
+    ["undesirable", "Undesirable", "bg-tier-undesirable"],
+    ["na", "N/A", "bg-tier-na"],
+  ] as const)("writes only the code on %s's fill, the word on hover and for a screen reader", (tier, word, fill) => {
+    render(<LineTierMark tier={tier} code="GL" name="General liability" />);
+    const mark = screen.getByRole("img", { name: `General liability: ${word}` });
+    expect(mark).toHaveTextContent(/^GL$/);
+    expect(mark).toHaveAttribute("title", `General liability: ${word}`);
+    expect(mark).toHaveAttribute("data-tier", tier);
+    expect(mark).toHaveClass(fill, "text-tier-ink");
+    expect(screen.queryByText(word)).not.toBeInTheDocument();
+  });
+
+  it("draws a line of unknown tier as its code in plain words, and says the tier is unknown", () => {
+    render(<LineTierMark tier="none" code="XS" name="Excess" />);
+    const mark = screen.getByLabelText("Excess: tier unknown");
+    expect(mark).toHaveTextContent(/^XS$/);
+    expect(mark).toHaveAttribute("title", "Excess: tier unknown");
+    expect(mark).toHaveClass("text-muted-foreground");
     expect(mark.className).not.toMatch(/bg-tier/);
   });
 });
