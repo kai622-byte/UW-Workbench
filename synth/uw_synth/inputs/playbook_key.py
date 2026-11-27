@@ -6,8 +6,10 @@ cannot be read mechanically from the cell. Each passage, keyed by its cell ("Syn
 Playbook!D5", the locator the upload splitter gives it), is one of:
 
 - a rule: what it applies to, the line, up to four conditions (field, comparison, value) and
-  an outcome that is only ever `flag` or `comment`, with the message a person sees;
-- a "look for": the one sentence saying what to find in the documents;
+  an outcome that is only ever `flag` (a red flag), `prefer` (a green flag) or `comment`,
+  with the message a person sees;
+- a "look for": the one sentence saying what to find in the documents, and the colour of
+  the flag it raises: red, unless the passage plainly names a good sign (green);
 - a note, kept as written.
 
 `derive.py` joins this key to the cells and writes `playbook-flags.xlsx`. Change a passage in
@@ -28,13 +30,14 @@ class Rule:
     applies_to: str
     line: str
     conditions: tuple[Condition, ...]
-    outcome: Literal["flag", "comment"]
+    outcome: Literal["flag", "prefer", "comment"]
     message: str
 
 
 @dataclass(frozen=True)
 class LookFor:
     text: str  # the one sentence saying what to find
+    colour: Literal["red", "green"] = "red"
 
 
 @dataclass(frozen=True)

@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BarChart } from "@/components/ui/chart";
 import { FeedbackControl } from "@/components/ui/feedback";
+import { LineTierMark, RuleMark, ruleMarkKind, TierMark } from "@/components/ui/marks";
 import { WrittenByAI } from "@/components/ui/written-by-ai";
 import { session } from "@/lib/api";
 
@@ -32,6 +33,101 @@ function wrap(children: ReactNode) {
   const client = new QueryClient();
   return render(<QueryClientProvider client={client}>{children}</QueryClientProvider>);
 }
+
+describe("TierMark", () => {
+  it.each([
+    ["preferred", "Preferred", "bg-tier-preferred"],
+    ["considered", "Considered", "bg-tier-considered"],
+    ["undesirable", "Undesirable", "bg-tier-undesirable"],
+    ["na", "N/A", "bg-tier-na"],
+  ] as const)("draws %s in its own fill, always with its word", (tier, word, fill) => {
+    render(<TierMark tier={tier} />);
+    const mark = screen.getByText(word);
+    expect(mark).toHaveAttribute("data-tier", tier);
+    expect(mark).toHaveClass(fill, "text-tier-ink");
+    // Not a signal: no signal icon beside it.
+    expect(mark.querySelector("[data-mark]")).toBeNull();
+  });
+
+  it("keeps the word beside a line's code", () => {
+    render(<TierMark tier="considered" label="GL" />);
+    expect(screen.getByText("GL").closest("[data-tier]")).toHaveTextContent("GLConsidered");
+  });
+
+  it("draws an unknown tier plainly, in words", () => {
+    render(<TierMark tier="none" />);
+    const mark = screen.getByText("Unknown");
+    expect(mark).toHaveAttribute("data-tier", "none");
+    expect(mark.className).not.toMatch(/bg-tier/);
+  });
+});
+
+describe("LineTierMark", () => {
+  it.each([
+    ["preferred", "Preferred", "bg-tier-preferred"],
+    ["considered", "Considered", "bg-tier-considered"],
+    ["undesirable", "Undesirable", "bg-tier-undesirable"],
+    ["na", "N/A", "bg-tier-na"],
+  ] as const)("writes only the code on %s's fill, the word on hover and for a screen reader", (tier, word, fill) => {
+    render(<LineTierMark tier={tier} code="GL" name="General liability" />);
+    const mark = screen.getByRole("img", { name: `General liability: ${word}` });
+    expect(mark).toHaveTextContent(/^GL$/);
+    expect(mark).toHaveAttribute("title", `General liability: ${word}`);
+    expect(mark).toHaveAttribute("data-tier", tier);
+    expect(mark).toHaveClass(fill, "text-tier-ink");
+    expect(screen.queryByText(word)).not.toBeInTheDocument();
+  });
+
+  it("draws a line of unknown tier as its code in plain words, and says the tier is unknown", () => {
+    render(<LineTierMark tier="none" code="XS" name="Excess" />);
+    const mark = screen.getByLabelText("Excess: tier unknown");
+    expect(mark).toHaveTextContent(/^XS$/);
+    expect(mark).toHaveAttribute("title", "Excess: tier unknown");
+    expect(mark).toHaveClass("text-muted-foreground");
+    expect(mark.className).not.toMatch(/bg-tier/);
+  });
+});
+
+describe("RuleMark", () => {
+  const gave = (outcome: string, tier: string | null, on_submission: boolean, word: string) => ({
+    outcome,
+    tier,
+    on_submission,
+    word,
+  });
+
+  it("holds a decline on the submission itself, and nothing else", () => {
+    const { container } = render(<RuleMark rule={gave("decline", "undesirable", true, "Decline suggested")} />);
+    expect(screen.getByText("Decline suggested")).toBeInTheDocument();
+    expect(container.querySelector('[data-mark="held"]')).not.toBeNull();
+    expect(container.querySelector("[data-tier]")).toBeNull();
+    expect(ruleMarkKind({ outcome: "decline", on_submission: false })).toBeNull();
+  });
+
+  it("draws a decline on a line as Undesirable in its fill", () => {
+    const { container } = render(<RuleMark rule={gave("decline", "undesirable", false, "Undesirable")} />);
+    expect(screen.getByText("Undesirable")).toHaveAttribute("data-tier", "undesirable");
+    expect(container.querySelector("[data-mark]")).toBeNull();
+  });
+
+  it("marks a red flag as waiting, as a chip when asked", () => {
+    const { container } = render(<RuleMark rule={gave("flag", null, false, "Red flag")} chip />);
+    expect(screen.getByText("Red flag")).toHaveClass("rounded-chip");
+    expect(container.querySelector('[data-mark="waiting"]')).not.toBeNull();
+  });
+
+  it("words a green flag and a Note plainly", () => {
+    const { container } = render(
+      <>
+        <RuleMark rule={gave("prefer", null, false, "Green flag")} />
+        <RuleMark rule={gave("comment", "none", true, "Note")} />
+      </>,
+    );
+    expect(screen.getByText("Green flag")).toBeInTheDocument();
+    expect(screen.getByText("Note")).toBeInTheDocument();
+    expect(container.querySelector("[data-mark], [data-tier]")).toBeNull();
+  });
+});
 
 describe("FeedbackControl", () => {
   it("sends a thumbs up, then a comment with it", async () => {

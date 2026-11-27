@@ -4,7 +4,8 @@ import { cn } from "@/lib/utils";
 
 /*
  * The only place the exception signals are drawn (src/design-rules.test.ts checks it):
- * the chip colours, the row tints and the out-of-guideline ink. Each kind has its own
+ * the chip colours, the row tints and the out-of-guideline ink; and the only place the
+ * appetite tier's four fills are drawn (`TierMark`), which are not signals. Each kind has its own
  * stroked icon shape and always words beside it, so colour is
  * never the only signal:
  *
@@ -259,6 +260,123 @@ export function HotNumber({
       {children}
     </span>
   );
+}
+
+/** The appetite guide's four tiers, which have fills of their own (not signals). */
+export type FilledTier = "preferred" | "considered" | "undesirable" | "na";
+
+const TIER_FILL: Record<FilledTier, string> = {
+  preferred: "bg-tier-preferred",
+  considered: "bg-tier-considered",
+  undesirable: "bg-tier-undesirable",
+  na: "bg-tier-na",
+};
+
+/** A tier in the appetite guide's own words; "none" is an unknown tier. */
+const TIER_MARK_WORDS: Record<FilledTier | "none", string> = {
+  preferred: "Preferred",
+  considered: "Considered",
+  undesirable: "Undesirable",
+  na: "N/A",
+  none: "Unknown",
+};
+
+export const isFilledTier = (tier: string | null | undefined): tier is FilledTier =>
+  typeof tier === "string" && Object.hasOwn(TIER_FILL, tier);
+
+const TIER_CHIP =
+  "inline-flex items-center gap-1 rounded-chip border border-transparent px-1.5 py-px text-xs font-semibold whitespace-nowrap text-tier-ink";
+const TIER_PLAIN = "text-xs whitespace-nowrap text-muted-foreground";
+
+/**
+ * An appetite tier: the tier's fill with its word in the first text ink, in both themes.
+ * `label` goes before the word (a line's code). An unknown tier is drawn plainly.
+ */
+export function TierMark({
+  tier,
+  label,
+  className,
+  ...props
+}: { tier: FilledTier | "none"; label?: ReactNode } & Omit<ComponentProps<"span">, "children">) {
+  const word = TIER_MARK_WORDS[tier];
+  if (!isFilledTier(tier)) {
+    return (
+      <span data-tier="none" className={cn(TIER_PLAIN, className)} {...props}>
+        {label && <>{label} </>}
+        {word}
+      </span>
+    );
+  }
+  return (
+    <span data-tier={tier} className={cn(TIER_CHIP, TIER_FILL[tier], className)} {...props}>
+      {label && <span className="font-medium">{label}</span>}
+      {word}
+    </span>
+  );
+}
+
+/**
+ * A line in the queue's Lines column: its short code alone on its tier's fill. The tier's
+ * word is not written; it is the hover text and the name a screen reader gives, so the tier
+ * is never told by colour alone. An unknown tier is the code in plain words.
+ */
+export function LineTierMark({
+  tier,
+  code,
+  name,
+  className,
+  ...props
+}: { tier: FilledTier | "none"; code: string; name: string } & Omit<ComponentProps<"span">, "children">) {
+  const filled = isFilledTier(tier);
+  const said = `${name}: ${filled ? TIER_MARK_WORDS[tier] : "tier unknown"}`;
+  return (
+    <span
+      role="img"
+      aria-label={said}
+      title={said}
+      data-tier={tier}
+      className={cn(filled ? [TIER_CHIP, TIER_FILL[tier]] : TIER_PLAIN, className)}
+      {...props}
+    >
+      {code}
+    </span>
+  );
+}
+
+/** What a rule gave, as the API says it: its outcome, its tier, whether it is on the submission itself. */
+export interface RuleGave {
+  outcome: string;
+  tier: string | null;
+  on_submission: boolean;
+  word: string;
+}
+
+/**
+ * The signal a rule's result carries, if any: a decline on the submission itself
+ * ("Decline suggested") is held, a red flag waits; a tier or anything else carries none.
+ */
+export function ruleMarkKind(rule: Pick<RuleGave, "outcome" | "on_submission">): MarkKind | null {
+  if (rule.outcome === "decline" && rule.on_submission) return "held";
+  if (rule.outcome === "flag") return "waiting";
+  return null;
+}
+
+/**
+ * A rule's result wherever rules are listed: "Decline suggested" held, a red flag waiting,
+ * an appetite tier in its fill, and anything else (a green flag, a Note) in words alone.
+ * `chip` draws the signals as chips rather than an icon beside the words.
+ */
+export function RuleMark({ rule, chip = false, className }: { rule: RuleGave; chip?: boolean; className?: string }) {
+  const kind = ruleMarkKind(rule);
+  if (kind) {
+    return chip ? (
+      <Tag kind={kind} className={className}>{rule.word}</Tag>
+    ) : (
+      <Marked kind={kind} className={cn("whitespace-nowrap", className)}>{rule.word}</Marked>
+    );
+  }
+  if (isFilledTier(rule.tier)) return <TierMark tier={rule.tier} className={className} />;
+  return <span className={cn("whitespace-nowrap", className)}>{rule.word}</span>;
 }
 
 /** Work in progress: three dots in the link ink rising in turn, beside the words. */

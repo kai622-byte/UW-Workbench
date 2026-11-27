@@ -132,7 +132,7 @@ def mix(
 def series_over_time(
     db: DbSession, user: Reader, f: Filters, by: over_time.By = "month"
 ) -> OverTimeOut:
-    """The quote rate, the bind rate, the share Attractive and the submissions by month or
+    """The quote rate, the bind rate, the share Preferred and the submissions by month or
     quarter of the effective date, with the indications; narrowed to one underwriter by
     the bar."""
     return over_time.over_time(db, user.organisation_id, f, by)

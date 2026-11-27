@@ -1,0 +1,38 @@
+{
+  "data": {
+    "confidence": 0.97,
+    "kind": "new_submission",
+    "reason": "No open submissions exist and the broker is requesting general liability terms for a new account, Driftwood Bay Lounge LLC.",
+    "submissions": [
+      {
+        "attachments": [
+          "driftwood_bay_lounge_llc_application.pdf",
+          "driftwood_bay_lounge_llc_loss_runs.pdf"
+        ],
+        "effective_date": "2027-01-04",
+        "existing_reference": "",
+        "expiring_premiums": [
+          {
+            "amount": "$33,500",
+            "line": "general_liability"
+          }
+        ],
+        "insured_name": "Driftwood Bay Lounge LLC",
+        "lines": [
+          "general_liability"
+        ]
+      }
+    ]
+  },
+  "effort": "high",
+  "model": "claude-opus-5-5",
+  "prompt_version": "email-read-5",
+  "route": "anthropic",
+  "task": "email.read",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 1619,
+    "input_tokens": 1654,
+    "output_tokens": 215
+  }
+}

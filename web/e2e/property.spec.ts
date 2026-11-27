@@ -186,7 +186,7 @@ test("a rule on a premises' grade fires on the premises with that grade", async 
   const values = form.getByRole("group", { name: "Value 1" });
   for (const word of level ? ["high", "very high"] : ["very low", "low", "moderate", "high", "very high"])
     await values.getByLabel(word, { exact: true }).check();
-  await form.getByLabel("Then").selectOption("flag");
+  await form.getByLabel("Then").selectOption("consider");
   await form.getByLabel("Message").fill(`A premises graded for ${subject}, ${name}`);
   await form.getByRole("button", { name: "Add the rule" }).click();
   // Confirm only once the added rule is in the draft, or it stays undecided.

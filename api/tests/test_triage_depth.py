@@ -51,6 +51,14 @@ def _triaged(db: Session, *, lines: int = 1, state: ScoreState | None = None) ->
     return next(s for s in db.scalars(query) if len(s.lines) >= lines and not s.dropped_lines)
 
 
+def _assigned_to_priya(db: Session, submission: Submission) -> Submission:
+    """Deciding is the assigned underwriter's, whichever way the seed assigned the book."""
+    priya = db.scalars(select(User).where(User.name.startswith("Priya"))).one()
+    submission.assigned_underwriter_id = priya.id
+    db.flush()
+    return submission
+
+
 # -- assignment rules ----------------------------------------------------------------------
 
 
@@ -174,7 +182,7 @@ def test_the_seed_dropped_one_line(db: Session) -> None:
 def test_a_dropped_line_leaves_the_score_and_is_restored(
     client: TestClient, sign_in: SignIn, db: Session
 ) -> None:
-    submission = _triaged(db, lines=2)
+    submission = _assigned_to_priya(db, _triaged(db, lines=2))
     before = current_score(db, submission)
     assert before is not None
     line = submission.lines[0]
@@ -212,7 +220,7 @@ def test_a_dropped_line_leaves_the_score_and_is_restored(
 
 
 def test_the_last_line_cannot_be_dropped(client: TestClient, sign_in: SignIn, db: Session) -> None:
-    submission = _triaged(db, lines=2)
+    submission = _assigned_to_priya(db, _triaged(db, lines=2))
     headers = sign_in("priya")
     for line in submission.lines[:-1]:
         response = _drop(client, headers, submission, line=line, reason="Not wanted")
@@ -321,10 +329,10 @@ def test_hit_ratio_by_broker_office_and_industry_type_with_counts(
                 assert item["name"], (by, item)
         totals.add(body["book_quotes"])
     assert len(totals) == 1, "the same book whatever the grouping"
-    # A scored submission lists its three records; only the broker's reaches the score.
+    # A scored submission's likelihood to bind lists its three records.
     submission = _triaged(db, state=ScoreState.SCORED)
     triage = client.get(f"/api/submissions/{submission.id}/triage", headers=headers).json()
-    records = triage["likelihood"]["records"]
+    records = triage["likelihood_to_bind"]["records"]
     assert [r["by"] for r in records] == ["broker", "office", "industry_type"]
 
 

@@ -200,7 +200,7 @@ def test_a_full_draft_from_excel_equals_the_expected_rules(
     hvac = next(r for r in _rules(guide) if r["name"] == "HVAC: general liability")
     assert hvac["wording"] == (
         "On general liability, when the industry type is HVAC: "
-        "Adverse (suggest declining this line)."
+        "Undesirable (suggest declining this line)."
     )
 
 
@@ -315,10 +315,10 @@ def test_one_changed_cell_carries_89_rules_and_offers_one_change_then_submits(
     assert len(changed) == 1
     rule = changed[0]
     assert rule["decision"] == "undecided" and rule["outcome"] == "prefer"
-    assert rule["wording"] == "On general liability, when the industry type is HVAC: Attractive."
+    assert rule["wording"] == "On general liability, when the industry type is HVAC: Preferred."
     assert rule["was"] == (
         "On general liability, when the industry type is HVAC: "
-        "Adverse (suggest declining this line)."
+        "Undesirable (suggest declining this line)."
     )
     # Only the HVAC row and the sentences before the grid wait on the CUO.
     waiting = [s["title"] for s in guide["steps"] if s["changed"]]
@@ -573,7 +573,7 @@ def test_a_rule_from_a_plain_instruction_proposes_a_field_and_confirming_confirm
     assert proposed["proposes"] == ["Share of sales from liquor"]
     assert proposed["wording"] == (
         "When the industry type is Restaurants and the share of sales from liquor is more "
-        "than 50: Caution."
+        "than 50: Considered."
     )
     assert guide["proposed_fields"][0]["rules"] == 1
 

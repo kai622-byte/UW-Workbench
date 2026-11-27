@@ -4,8 +4,9 @@ book in review read for its "look for" passages.
 
 The CUO uploads the owner's invented playbook and, in place of drafting, loads its
 expected flags (`playbook-flags.xlsx`, derived from the playbook and its answer key) onto
-its passages; confirms them and submits; the head of the profit centre approves. The book
-in review is read only from recorded responses, never by calling a model; where none is
+its passages; confirms them and submits; the head of the profit centre approves. The
+configuration owner re-scores the scored book, so the playbook's rules count. The book in
+review is read only from recorded responses, never by calling a model; where none is
 recorded, nothing is read (tests read with the answer-key stand-in themselves).
 """
 
@@ -23,6 +24,7 @@ from app.guide import playbook, spotting, upload
 from app.models import Submission
 from app.rules import versions
 from app.seed.context import SeedContext
+from app.triage import run as triage_run
 
 
 def run(context: SeedContext) -> None:
@@ -36,6 +38,16 @@ def run(context: SeedContext) -> None:
     versions.decide_all(db, owner, version, Decision.CONFIRMED)
     approval.submit(db, owner, version, "The expected flags from the playbook")
     approval.approve(db, approver, version)
+    db.flush()
+
+    # The book was triaged before any playbook was approved: the configuration owner
+    # re-scores it, so its scores read the playbook's rules on the values.
+    for submission in db.scalars(
+        select(Submission)
+        .where(Submission.organisation_id == org.id, Submission.stage.in_(triage_run.SCORED_STAGES))
+        .order_by(Submission.reference)
+    ):
+        triage_run.rescore(db, submission, owner, as_of=context.dataset.as_of)
     db.flush()
 
     settings = get_settings()

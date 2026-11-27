@@ -76,7 +76,7 @@ test("the CUO reads a replay: how tiers and order would differ, each row opening
   await page.goto("/cuo/replays");
   const panel = page.getByRole("region", { name: "Replays" });
   await expect(panel.getByRole("combobox", { name: "Replay" })).toContainText("closed history");
-  await expect(panel.getByText(/\d+ submissions: \d+ change tier, \d+ move up, \d+ move down/)).toBeVisible();
+  await expect(panel.getByText(/\d+ submissions(: (\d+ change tier, )?\d+ move up, \d+ move down|, the chosen side alone)/)).toBeVisible();
   const table = panel.getByRole("table", { name: "Replayed submissions" });
   await expect(table.locator("tbody tr").first()).toBeVisible();
   await expect(panel.getByRole("region", { name: "Calibration memo" })).toBeVisible();

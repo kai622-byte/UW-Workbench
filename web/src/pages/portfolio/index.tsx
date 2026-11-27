@@ -237,7 +237,7 @@ export function FilterBar({ url, screen = "portfolio" }: { url: UrlState; screen
           onChange={(event) => set({ tier: event.target.value })}
         >
           <option value="">Any tier</option>
-          {(["attractive", "caution", "adverse", "none"] as const).map((tier) => (
+          {(["preferred", "considered", "na", "undesirable", "none"] as const).map((tier) => (
             <option key={tier} value={tier}>
               {TIER_WORDS[tier]}
             </option>

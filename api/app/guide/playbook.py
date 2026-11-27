@@ -3,11 +3,12 @@ versions, beside the appetite guide, uploaded, drafted, walked through, submitte
 approved through the same code (`app.guide.upload`, `walkthrough`, `chat`,
 `app.approval`), with the kind `playbook`.
 
-A playbook passage becomes one of three things: a rule that returns a flag or a comment
-(the evaluator runs it at triage), a "look for" (`guide_note` of kind
-`look_for`) that a model reads a submission's documents for (`app.guide.spotting`), or a
-note. This module says which industry type and line a "look for" is about, and which
-"look for" passages a submission is read against.
+A playbook passage becomes one of three things: a rule that returns a red flag, a green
+flag or a comment (the evaluator runs it at triage), a "look for" (`guide_note` of kind
+`look_for`, with the colour the configuration owner gives it) that a model reads a
+submission's documents for (`app.guide.spotting`), or a note. This module says which
+industry type and line a "look for" is about, and which "look for" passages a submission is
+read against.
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from app import activity
 from app.enums import (
     ConfigKind,
     Decision,
+    FlagColour,
     GuideNoteKind,
     Line,
     RuleOrigin,
@@ -188,15 +190,14 @@ def load_expected(
                 conditions=rule.conditions,
                 outcome=rule.outcome,
                 message=rule.message,
-                points=rule.points,
                 origin=RuleOrigin.LOADED,
                 decision=Decision.UNDECIDED,
             )
         )
-    notes = [(r, t, GuideNoteKind.NOTE) for r, t in parsed.notes] + [
-        (r, t, GuideNoteKind.LOOK_FOR) for r, t in parsed.look_fors
-    ]
-    for reference, text, kind in notes:
+    notes: list[tuple[str | None, str, GuideNoteKind, FlagColour | None]] = [
+        (r, t, GuideNoteKind.NOTE, None) for r, t in parsed.notes
+    ] + [(r, t, GuideNoteKind.LOOK_FOR, c) for r, t, c in parsed.look_fors]
+    for reference, text, kind, colour in notes:
         db.add(
             GuideNote(
                 organisation_id=version.organisation_id,
@@ -204,6 +205,7 @@ def load_expected(
                 passage_id=passage_id(reference),
                 text=text,
                 kind=kind,
+                colour=colour,
                 origin=RuleOrigin.LOADED,
                 decision=Decision.UNDECIDED,
             )

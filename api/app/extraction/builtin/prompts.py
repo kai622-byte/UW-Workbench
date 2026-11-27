@@ -15,8 +15,9 @@ from app.extraction.fields import DOCUMENT_GROUPS, FieldSpec, Group
 # run gained the depth contract's fields, the schedules are new.
 # pdf-extract-2: SIC code, governing states, excess, periods (all three kinds, before).
 PDF_PROMPT_VERSIONS: dict[DocumentType, str] = {
-    # Exposure for every line, earlier years, underlying, named insureds, broker's office.
-    DocumentType.APPLICATION: "application-3",
+    # Each line's expiring premium (depth contract T7); before it, exposure for every line,
+    # earlier years, underlying, named insureds, broker's office.
+    DocumentType.APPLICATION: "application-4",
     DocumentType.STATEMENT_OF_VALUES: "sov-3",  # roof year
     DocumentType.LOSS_RUN: "loss-run-3",  # valuation date per period, a year's exposure
     DocumentType.NAMED_INSURED_SCHEDULE: "named-insureds-1",

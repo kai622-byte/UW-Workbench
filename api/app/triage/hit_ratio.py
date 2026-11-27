@@ -353,7 +353,7 @@ def book(db: Session, organisation_id: uuid.UUID, as_of: date) -> Counts:
 
 
 def level(factor: Decimal | None) -> str | None:
-    """The likelihood to bind read from the factor (contract section 6)."""
+    """The likelihood to bind's level read from the factor (depth contract T18)."""
     if factor is None:
         return None
     if factor < 35:

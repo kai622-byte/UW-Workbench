@@ -54,6 +54,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from uw_evals.answer_key_model import AnswerKeyModel
 from uw_evals.dataset import SampleInbox as Inbox
+from uw_synth import Dataset
 from uw_synth.cases import load_cases, render_cases
 from uw_synth.documents.package import SIMULATED_HEADER as RENDERED_HEADER
 
@@ -192,7 +193,23 @@ def _refused(db: Session, add: Callable[[], object]) -> None:
 # -- the migration ---------------------------------------------------------------------
 
 
-def test_0031_goes_down_with_rows_of_the_new_kinds_and_up_again(engine: Engine) -> None:
+def _rebuild(engine: Engine, dataset: Dataset) -> None:
+    """Going down through 0033 takes the seeded book's scores and settings of structure 2,
+    which the earlier schema cannot hold: rebuild and seed again, as `test_migrations`
+    does, so the tests after this one see the seeded book."""
+    from app.seed import seed
+
+    config = _alembic_config()
+    command.downgrade(config, "base")
+    command.upgrade(config, "head")
+    with Session(engine) as session:
+        seed(session, dataset)
+        session.commit()
+
+
+def test_0031_goes_down_with_rows_of_the_new_kinds_and_up_again(
+    engine: Engine, dataset: Dataset
+) -> None:
     """Rows of the kinds 0031 added are removed on the way down, so the narrower CHECKs
     take; on the way up the tables and the column come back, empty and false."""
     config = _alembic_config()
@@ -246,7 +263,7 @@ def test_0031_goes_down_with_rows_of_the_new_kinds_and_up_again(engine: Engine) 
         assert one("SELECT count(*) FROM agent_finding") == 0
         assert one("SELECT count(*) FROM submission WHERE simulated") == 0
     finally:
-        command.upgrade(config, "head")
+        _rebuild(engine, dataset)
 
 
 # -- the records -----------------------------------------------------------------------

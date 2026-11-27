@@ -125,6 +125,7 @@ function FlagItem({
   const decided = flag.decided_by ? ` by ${flag.decided_by.name}` : "";
   return (
     <li aria-label={`Flag: ${flag.statement}`} className="space-y-2 rounded-lg border p-3 animate-enter">
+      <p className="type-value">{flag.colour === "green" ? "Green flag" : "Red flag"}</p>
       <WrittenByAI model={flag.model} writtenAt={flag.spotted_at}>
         <p>{flag.statement}</p>
         <p className="text-muted-foreground">

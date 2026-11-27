@@ -30,15 +30,17 @@ COMPARISONS = (
 LIST_COMPARISONS = ("is_one_of", "is_not_one_of")
 
 OUTCOMES: dict[ConfigKind, tuple[RuleOutcome, ...]] = {
+    # An appetite rule gives a line its tier (depth contract T2, T3).
     ConfigKind.APPETITE_RULES: (
-        RuleOutcome.DECLINE,
-        RuleOutcome.FLAG,
         RuleOutcome.PREFER,
+        RuleOutcome.CONSIDER,
+        RuleOutcome.NA,
+        RuleOutcome.DECLINE,
         RuleOutcome.COMMENT,
     ),
     ConfigKind.ENDORSEMENT_RULES: (RuleOutcome.RECOMMEND,),
-    # A playbook rule only flags or comments (depth contract D4).
-    ConfigKind.PLAYBOOK: (RuleOutcome.FLAG, RuleOutcome.COMMENT),
+    # A playbook rule raises a red flag, a green flag, or comments (T13).
+    ConfigKind.PLAYBOOK: (RuleOutcome.FLAG, RuleOutcome.PREFER, RuleOutcome.COMMENT),
 }
 
 # Kinds whose values are numbers, read the way extraction reads money.
@@ -84,7 +86,6 @@ class CheckedRule:
     conditions: list[dict[str, Any]]
     outcome: RuleOutcome
     message: str
-    points: Decimal | None
     endorsement_code: str | None
     # Added fields a condition tests that are not active yet.
     inactive_fields: list[str] = field(default_factory=list)
@@ -220,7 +221,9 @@ def check_rule(vocab: Vocabulary, kind: ConfigKind, spec: RuleSpec) -> CheckedRu
         outcome = None
         reasons.append(f"no outcome called {spec.outcome!r}")
     if outcome is not None and outcome not in OUTCOMES.get(kind, ()):
-        reasons.append(f"a {kind.value.replace('_', ' ')} version cannot hold a {outcome} rule")
+        kind_words = kind.value.replace("_", " ")
+        article = "an" if kind_words[0] in "aeiou" else "a"
+        reasons.append(f"{article} {kind_words} version cannot hold a {outcome} rule")
 
     endorsement_code = None if _blank(spec.endorsement_code) else str(spec.endorsement_code)
     if endorsement_code is not None:
@@ -230,20 +233,14 @@ def check_rule(vocab: Vocabulary, kind: ConfigKind, spec: RuleSpec) -> CheckedRu
     if outcome not in (None, RuleOutcome.RECOMMEND) and endorsement_code is not None:
         reasons.append("only a recommendation names an endorsement")
 
-    points: Decimal | None = None
+    # No rule takes points (depth contract T2, T12): the settings give a flag its points.
     if not _blank(spec.points):
-        try:
-            points = schema.coerce(schema.FieldSpec("points", "money", "Points"), spec.points)
-        except ValueError:
-            reasons.append(f"points must be a number, not {spec.points!r}")
+        if outcome in (RuleOutcome.COMMENT, RuleOutcome.RECOMMEND):
+            reasons.append(f"a {outcome} rule does not move the score, so it has no points")
+        elif kind == ConfigKind.PLAYBOOK:
+            reasons.append("a playbook flag takes the points the score settings set for its colour")
         else:
-            if points < 0:
-                reasons.append("points are a positive number; the outcome gives the sign")
-            if outcome in (RuleOutcome.COMMENT, RuleOutcome.RECOMMEND):
-                reasons.append(f"a {outcome} rule does not move the score, so it has no points")
-            elif kind == ConfigKind.PLAYBOOK:
-                # Design decision 19: a playbook flag takes the points set for a flag.
-                reasons.append("a playbook flag takes the points the score settings set for a flag")
+            reasons.append("an appetite rule gives a tier, not points")
 
     conditions: list[dict[str, Any]] = []
     if not spec.conditions:
@@ -266,7 +263,6 @@ def check_rule(vocab: Vocabulary, kind: ConfigKind, spec: RuleSpec) -> CheckedRu
         conditions=conditions,
         outcome=outcome,
         message=message,
-        points=points,
         endorsement_code=endorsement_code,
         inactive_fields=[c["field"] for c in conditions if not vocab.is_active(c["field"])],
     )

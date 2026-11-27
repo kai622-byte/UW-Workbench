@@ -43,8 +43,32 @@ class ApprovalRefused(ValueError):
 
 
 def _score_settings_blockers(db: Session, version: ConfigVersion) -> list[str]:
-    found = db.scalar(select(ScoreSettings.id).where(ScoreSettings.version_id == version.id))
-    return [] if found else ["it has no score settings"]
+    """What the version holds, and a finished replay of exactly those numbers (depth
+    contract T15), unless no settings are approved yet to replay against."""
+    from app.triage.replay import replayed_as_held
+    from app.triage.settings import Settings, problems_of
+
+    found = db.scalar(select(ScoreSettings).where(ScoreSettings.version_id == version.id))
+    if found is None:
+        return ["it has no score settings"]
+    settings = Settings.of(version, found)
+    problems = problems_of(settings)
+    if problems:
+        return problems
+    approved = db.scalar(
+        select(ConfigVersion.id).where(
+            ConfigVersion.organisation_id == version.organisation_id,
+            ConfigVersion.kind == ConfigKind.SCORE_SETTINGS,
+            ConfigVersion.status == VersionStatus.APPROVED,
+            ConfigVersion.id != version.id,
+        )
+    )
+    if approved is not None and not replayed_as_held(db, version, settings):
+        return [
+            "replay it first: no finished replay holds the numbers it holds now, so its effect "
+            "on the order has not been seen"
+        ]
+    return []
 
 
 def _bind_model_blockers(db: Session, version: ConfigVersion) -> list[str]:
@@ -158,8 +182,14 @@ def _decidable(db: Session, user: User, version: ConfigVersion) -> Approval:
 def approve(
     db: Session, user: User, version: ConfigVersion, comment: str | None = None
 ) -> Approval:
-    """Approve a submitted version: it becomes current and the one before is superseded."""
+    """Approve a submitted version: it becomes current and the one before is superseded.
+    A score settings version is held to what submitting it is (one of the earlier structure
+    submitted before that structure was refused is returned, not approved)."""
     approval = _decidable(db, user, version)
+    if version.kind == ConfigKind.SCORE_SETTINGS:
+        reasons = READY[ConfigKind.SCORE_SETTINGS](db, version)
+        if reasons:
+            raise ApprovalRefused(reasons)
     now = datetime.now(UTC)
     approval.decision = ApprovalDecision.APPROVED
     approval.decided_by_user_id = user.id

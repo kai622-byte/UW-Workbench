@@ -5,6 +5,7 @@
  *   - a signal colour (--signal-*) anywhere but index.css, or a chip, row-tint or
  *     out-of-guideline colour outside the shared marks (src/components/ui/marks.tsx);
  *   - a chart colour outside the shared chart (src/components/ui/chart.tsx);
+ *   - an appetite tier's colour (--tier-*) outside the shared marks, which draw it with its word;
  *   - weight above 600, except the out-of-guideline number in the marks; <b> or <strong>;
  *   - text, chips, fields or charts below WCAG AA contrast, in the light or the dark theme;
  *   - the disabled colours on anything but a control that cannot be used.
@@ -63,6 +64,13 @@ const RULES: { name: string; pattern: RegExp; allowedIn?: string[] }[] = [
     pattern: /(?:^|[\s"'`{(])(?!(?:[\w-]+:)*(?:aria-|peer-|group-)?disabled:)(?:[\w-]+:)*(text|bg|border|fill|stroke)-(disabled|surface-disabled|border-disabled)\b/,
   },
   {
+    // Depth contract T22: the tier's four fills are not signals, and only the marks draw
+    // them, always with the tier's word.
+    name: "a tier colour outside the shared marks",
+    pattern: /--tier-|\b(bg|text|border|fill|stroke|ring|outline|decoration)-tier-[\w-]+\b/,
+    allowedIn: [MARKS_FILE],
+  },
+  {
     name: "a chart colour outside the shared chart",
     pattern: /\bchart-(series-[1-9]|other|seq-[1-9]|grid|axis|label|threshold)\b/,
     allowedIn: [CHART_FILE],
@@ -98,6 +106,9 @@ describe("design rules in the source", () => {
     expect(breaches('className="text-hot"')).toContain("a signal colour outside the shared marks");
     expect(breaches('className="rounded-chip"')).toContain("a signal colour outside the shared marks");
     expect(breaches('className="bg-row-fail text-hot"', MARKS_FILE)).toEqual([]);
+    expect(breaches('className="bg-tier-preferred text-tier-ink"')).toContain("a tier colour outside the shared marks");
+    expect(breaches('style={{ background: "var(--tier-na)" }}')).toContain("a tier colour outside the shared marks");
+    expect(breaches('className="bg-tier-undesirable text-tier-ink"', MARKS_FILE)).toEqual([]);
     expect(breaches('className="bg-chart-series-2"')).toContain("a chart colour outside the shared chart");
     expect(breaches('className="bg-chart-other"', CHART_FILE)).toEqual([]);
     expect(breaches('className="text-disabled"')).toContain("the disabled colours outside a disabled state");
@@ -269,12 +280,20 @@ const SURFACES = ["surface-ground", "surface-panel", "surface-table-header", "su
 const ROWS = ["row-fail-bg", "row-refer-bg"];
 const CHIPS = ["pass", "refer", "fail"];
 const SERIES = ["chart-series-1", "chart-series-2", "chart-series-3", "chart-series-4", "chart-other"];
+// Depth contract T23: the word on each tier's fill, in the first text ink of the light theme.
+const TIER_FILLS: [string, number][] = [
+  ["tier-preferred", 5.03],
+  ["tier-considered", 7.99],
+  ["tier-undesirable", 5.21],
+  ["tier-na", 10.03],
+];
 const COLOUR_TOKENS = [
   ...SURFACES, "border-strong", "border-subtle", ...TEXT, "text-link",
   "chrome-bar", "chrome-bar-text", "chrome-bar-text-muted", "button-primary-bg", "button-primary-text",
   "surface-field", "border-field", "border-field-hover", "border-field-invalid", "focus-ring",
   "text-disabled", "surface-disabled", "border-disabled", "paper", "highlight",
   "chip-pass-bg", "chip-pass-fg", "chip-refer-bg", "chip-refer-border", "chip-refer-fg", "chip-fail-bg", "chip-fail-fg", ...ROWS, "signal-hot-text",
+  ...TIER_FILLS.map(([fill]) => fill), "tier-ink",
   ...SERIES, "chart-seq-1", "chart-seq-2", "chart-seq-3", "chart-seq-4", "chart-seq-5",
   "chart-grid", "chart-axis", "chart-label", "chart-threshold",
 ]; // prettier-ignore
@@ -328,6 +347,17 @@ describe.each(MODES)("the theme in %s", (_, mode) => {
         expect(ratio(ink, surface), `${ink} on ${surface}`).toBeGreaterThanOrEqual(3);
       }
     }
+  });
+
+  it.each(TIER_FILLS)("the tier's word reads on %s (4.5:1, %s:1)", (fill, expected) => {
+    expect(ratio("tier-ink", fill)).toBeGreaterThanOrEqual(4.5);
+    expect(ratio("tier-ink", fill)).toBeCloseTo(expected, 1);
+  });
+
+  it("the tier's fills and their word are the same in both themes", () => {
+    const light = tokensFor({ theme: "light" });
+    for (const token of [...TIER_FILLS.map(([fill]) => fill), "tier-ink"]) expect(theme[token], token).toBe(light[token]);
+    expect(theme["tier-ink"]).toBe(light["text-primary"]);
   });
 
   it("there is one signal mode: no data-signals block", () => {

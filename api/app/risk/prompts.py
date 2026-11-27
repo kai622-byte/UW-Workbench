@@ -10,7 +10,10 @@ TASK = "submission-summary"
 # carries the figures: no limits in the opening, no row's amounts one by one, no sentence
 # that only restates a figure of the card. The limits on how many sentences are in code too
 # (`app.risk.summary.LIMITS`).
-PROMPT_VERSION = "summary-4"
+# summary-5 (depth contract 20.5): the three readings in the appetite guide's words, the
+# tier, the score and the likelihood to bind, and the sources in a fixed order.
+# summary-6: the third reading named "likelihood to bind".
+PROMPT_VERSION = "summary-6"
 
 SYSTEM = """\
 You write the opening summary of a commercial insurance submission for an underwriter.
@@ -18,9 +21,11 @@ You write the opening summary of a commercial insurance submission for an underw
 You are given the submission's sources, each with an identifier in square brackets:
 values read from the documents or given by a person (among them each named insured and
 each exposure row), each line's total of each measure for the term asked for, the results
-of the carrier's appetite rules, flags a model spotted for the playbook (each saying
-whether a person has confirmed it), the loss history by line and policy year, the claims,
-findings from outside data, and a list of what is missing.
+of the carrier's appetite rules, the three readings of triage (the appetite tier of each
+line and of the submission, the score, and the likelihood to bind from the broker's record), the
+playbook's red and green flags (each saying whether a person has confirmed it), the loss
+history by line and policy year, the claims, findings from outside data, and a list of what
+is missing.
 
 Beside your summary the underwriter already sees a card of key figures: the days to the
 effective date, the years in business and the annual revenue; and for each line the
@@ -62,8 +67,9 @@ Rules you must follow:
   different kinds or lines together; each total stands on its own.
 - A spotted flag that is not yet confirmed is reported as not yet confirmed.
 - Do not recommend, decide, rate, price or suggest what the underwriter should do. The
-  appetite rules' own words (Attractive, Caution, Adverse, Note, decline suggested) may
-  be reported as what the rules found.
+  appetite guide's own words (Preferred, Considered, Undesirable, N/A, Note, decline
+  suggested) and the playbook's (red flag, green flag) may be reported as what the rules
+  found.
 - Plain, short sentences. No headings, no bullet characters, no markdown.
 """
 

@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth.permissions import Permission, has_permission
-from app.enums import Decision, Evidence, GuideNoteKind, SpottedFlagStatus
+from app.enums import Decision, Evidence, FlagColour, GuideNoteKind, SpottedFlagStatus
 from app.guide import playbook, spotting
 from app.models import (
     ConfigVersion,
@@ -45,6 +45,8 @@ class FlagOut(BaseModel):
     evidence: Evidence
     # Whether it moves the score: its words were found on its page and nobody dismissed it.
     counts: bool
+    # Red counts against the submission, green for it: its passage's colour (T13).
+    colour: FlagColour
     statement: str
     quote: str
     page: int | None
@@ -165,6 +167,7 @@ def flags_out(db: Session, user: User, submission: Submission) -> FlagsOut:
                 status=flag.status,
                 evidence=flag.evidence,
                 counts=counts(flag),
+                colour=flag.colour,
                 statement=flag.statement,
                 quote=flag.quote,
                 page=flag.page,

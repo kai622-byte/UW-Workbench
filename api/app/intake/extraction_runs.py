@@ -187,6 +187,7 @@ def refresh_submission(db: Session, submission: Submission) -> None:
     # The checks' findings are rewritten each time; items others raised are kept.
     others = [a for a in submission.attention if a.get("code") in decisions.KEPT_ATTENTION]
     submission.attention = others + [f.as_dict() for f in findings]
+    decisions.settle_premium_attention(submission)
 
     facts = db.scalars(select(Fact).where(Fact.submission_id == submission.id)).all()
     for fact in facts:

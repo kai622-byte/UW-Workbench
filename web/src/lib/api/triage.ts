@@ -1,6 +1,7 @@
 /**
- * Triage's calls: a submission's score explained, the decisions at
- * triage, re-scoring, the score settings and the profitability table. Shapes only these
+ * Triage's calls: a submission's three readings (the tier, the score and the
+ * likelihood to bind), the decisions at triage, re-scoring, the score settings and the
+ * profitability table. Shapes only these
  * routes return live here; the shared ones (`Score`, `Reason`, `HitRatio`,
  * `ScoreSettings`) are in `./contract.ts`.
  */
@@ -8,9 +9,11 @@
 import { post, queryString, request, VERSION_HEADER } from "./client";
 import type { UserSummary } from "./account";
 import type {
+  FlagColour,
   HitRatio,
   IndustryType,
   Score,
+  ScoreComponentKey,
   ScoreSettings,
   ScoreState,
   Tier,
@@ -19,8 +22,8 @@ import type {
 } from "./contract";
 import type { Line, SubmissionDetail } from "./submission";
 
-/** A line's tier: the submission's tiers, and Note for a comment that applied. */
-export type LineTier = Tier | "note";
+/** A served line's or rule's tier: the appetite guide's four, or unknown. */
+export type LineTier = "preferred" | "considered" | "undesirable" | "na" | "none";
 
 export interface PassageRef {
   id: string;
@@ -42,18 +45,16 @@ export interface RuleApplied {
   rule_set: string;
   outcome: string;
   tier: LineTier;
-  /** Attractive, Caution, Adverse, Note or Decline suggested. */
+  /** Preferred, Considered, N/A, Undesirable, Note or Decline suggested. */
   word: string;
+  /** The rule applies to the submission itself, not to a line or its records. */
+  on_submission: boolean;
   message: string;
   /** The rule in plain words, written by code. */
   wording: string;
   passage: PassageRef | null;
   subjects: string[];
   facts: FactRead[];
-  /** What it moved appetite fit by, signed. */
-  points: string | null;
-  /** False when its passage was already counted. */
-  counted: boolean;
 }
 
 export interface ProfitabilityRow {
@@ -64,25 +65,43 @@ export interface ProfitabilityRow {
   note: string | null;
 }
 
-export interface LineProfitability {
-  tier: string | null;
-  points: string | null;
-  note: string | null;
-  row: { line: string; state: string; industry_type: string; tier: string; note: string | null } | null;
-  why_none: string | null;
-  /** The lowest tier among the lines: the one the factor uses. */
-  lowest: boolean;
+/** A line's expiring premium as held: a weight for the tier and nothing else. */
+export interface Premium {
+  amount: string;
+  source: string | null;
+  /** A person gave it as their own estimate. */
+  estimated: boolean;
+  fact_id: string | null;
 }
 
 export interface TriageLine {
   line: Line;
   label: string;
   tier: LineTier;
+  word: string;
   decline_suggested: boolean;
   rules: RuleApplied[];
   governing_state: string | null;
   governing_state_facts: FactRead[];
-  profitability: LineProfitability;
+  /** Its value and weight in the submission's average, or why it is left out of it. */
+  value: string | null;
+  weight: string | null;
+  left_out: string | null;
+  premium: Premium | null;
+}
+
+/** The submission's appetite tier: the average of its lines' tiers. */
+export interface TierReading {
+  tier: LineTier;
+  word: string;
+  value: string | null;
+  weighted: boolean;
+  why_not_weighted: string | null;
+  /** How many of the weights are estimates. */
+  estimates: number;
+  lines: { line: Line; label: string; tier: LineTier; word: string; value: string; weight: string }[];
+  left_out: { line: Line; label: string; why: string }[];
+  words: string;
 }
 
 export interface Unevaluated {
@@ -111,6 +130,8 @@ export interface Enterable {
   /** It has a value the rules cannot use: corrected on the review screen. */
   has_value: boolean;
   value: string | null;
+  /** A person may give it as their own estimate (the expiring premium). */
+  may_be_estimated?: boolean;
 }
 
 /** A broker's, office's or industry type's hit ratio, with its own counts. */
@@ -142,7 +163,9 @@ export interface HitRatios {
   until: string;
 }
 
-export interface Likelihood {
+/** The likelihood to bind: a level from the broker's record, or from the likelihood model when
+ * one is approved. Part of the score only when the hit ratio is ticked (`in_score`). */
+export interface LikelihoodToBind {
   level: HitRatio["level"];
   level_words: string;
   words: string;
@@ -152,8 +175,9 @@ export interface Likelihood {
   days_to_effective_date: number | null;
   hit_ratio: HitRatio;
   records: GroupRecord[];
-  /** The likelihood model the score used or tried, with each input and its value. */
+  /** The likelihood model tried, with each input and its value. */
   model: ModelPart | null;
+  in_score: boolean;
 }
 
 export interface ModelInput {
@@ -193,27 +217,43 @@ export interface FittedOn {
   method?: string;
 }
 
-/** A playbook passage the score counted, or listed as moving nothing. */
+/** A playbook passage the flag score counted, or listed as moving nothing. */
 export interface PlaybookFlag {
   key: string;
+  colour: FlagColour;
+  /** "Red flag" or "Green flag". */
+  colour_words: string;
   passage: { id: string; locator: string | null; text: string } | null;
   passage_words: string;
   statement: string;
   confirmation: string;
   counted: boolean;
   points: string | null;
-  rules: { rule_id: string; name: string; message: string; subjects: string[] }[];
+  rules: { rule_id: string; name: string; message: string; subjects: (string | null)[] }[];
   spotted: {
     id: string;
+    colour: FlagColour;
     statement: string;
-    quote: string;
+    quote: string | null;
     page: number | null;
+    document_id: string | null;
     status: "recorded" | "confirmed" | "dismissed";
     evidence: string;
     counts: boolean;
     confirmed_by: string | null;
     reason: string | null;
   }[];
+}
+
+/** The flag score: 50 moved by the playbook's flags, and what it rests on. */
+export interface FlagScore {
+  start: string;
+  value: string;
+  playbook_version: number | null;
+  /** When the file was last read for the playbook in force; null when not yet. */
+  read_at: string | null;
+  passages: PlaybookFlag[];
+  words: string;
 }
 
 /** A line a person dropped: on the file, out of the tier, the score and the missing list. */
@@ -230,6 +270,7 @@ export interface EarlierScore {
   state: ScoreState;
   value: string | null;
   tier: Tier;
+  structure: number;
   computed_at: string;
   trigger: "triage" | "fact_changed" | "rescore" | "review_started" | null;
   appetite_version: number | null;
@@ -240,13 +281,19 @@ export interface Triage {
   score: Score | null;
   /** Why triage has not run yet. */
   waiting: string | null;
+  /** 2 for the three readings; 1 for a score kept from the earlier structure. */
+  structure: number | null;
+  /** Said of a score kept from the earlier structure. */
+  earlier_structure: string | null;
+  tier: TierReading | null;
+  flags: FlagScore | null;
   lines: TriageLine[];
   submission_rules: RuleApplied[];
   unevaluated: Unevaluated[];
   missing: MissingValue[];
   enterable: Enterable[];
   notes: { text: string; passage: PassageRef | null }[];
-  likelihood: Likelihood | null;
+  likelihood_to_bind: LikelihoodToBind | null;
   facts_read: Record<string, number>;
   industry: IndustryType | null;
   industry_missing: string | null;
@@ -255,14 +302,12 @@ export interface Triage {
   appetite_is_current: boolean;
   settings_is_current: boolean;
   how_worked_out: string[];
-  profitability_synthetic: boolean | null;
   my_feedback: Verdict | null;
   earlier: EarlierScore[];
   dropped: DroppedLine[];
   /** The assignment rule that assigned the current underwriter, when one did. */
   assigned_by: { rule_ordinal: number | null; rule: string | null; at: string } | null;
   playbook_version: number | null;
-  playbook_flags: PlaybookFlag[];
 }
 
 // -- the likelihood model, replays and the calibration memo -----------------------------------
@@ -305,8 +350,11 @@ export interface ReplayRun {
   versions: ReplayVersion[];
   counts: {
     submissions?: number;
-    tier_changed?: number;
-    state_changed?: number;
+    tier_changed?: number | null;
+    state_changed?: number | null;
+    /** What the chosen side was set beside: approved versions, scores kept from the
+     * earlier structure, or nothing (the closed history holds no kept score). */
+    compared_with?: "approved" | "kept" | "nothing";
     moved_up?: number;
     moved_down?: number;
     tiers?: { current: Record<string, number>; replayed: Record<string, number> };
@@ -328,10 +376,12 @@ export interface ReplayRow {
   value: string | null;
   tier: Tier;
   rank: number;
-  current_state: ScoreState;
+  current_state: ScoreState | "";
   current_value: string | null;
-  current_tier: Tier;
+  current_tier: Tier | "";
   current_rank: number;
+  /** The other side is a score kept from the earlier structure: shown by its order only. */
+  current_kept: boolean;
   outcome: string | null;
 }
 
@@ -419,6 +469,8 @@ export interface SettingsVersion {
   settings: ScoreSettings;
   words: string[];
   blockers: string[];
+  /** Only for a draft of the earlier structure: the values its form starts from. */
+  starts_from?: ScoreSettings | null;
 }
 
 export interface SettingsOverview {
@@ -428,7 +480,14 @@ export interface SettingsOverview {
   can_edit: boolean;
 }
 
-export type SettingsInput = Omit<ScoreSettings, "version_id">;
+export interface SettingsInput {
+  components: { key: ScoreComponentKey; on: boolean; weight: string }[];
+  tier_values: Record<string, string>;
+  points_prefer: string;
+  points_flag: string;
+  hit_ratio_k: string;
+  hit_ratio_min_quotes: number;
+}
 
 export interface ProfitabilityLoad {
   id: string;
@@ -449,7 +508,6 @@ export interface ProfitabilityPage {
   page_size: number;
   tiers: string[];
   states: string[];
-  tiers_without_points: string[];
 }
 
 export interface ProfitabilityQuery {
@@ -474,8 +532,8 @@ export const triageApi = {
   withdraw: (id: string, reason: string) =>
     post<SubmissionDetail>(`/submissions/${id}/withdraw`, { reason }),
   rescore: (id: string) => post<Triage>(`/submissions/${id}/triage/rescore`),
-  enterValue: (id: string, path: string, value: string) =>
-    post<Triage>(`/submissions/${id}/values`, { path, value }),
+  enterValue: (id: string, path: string, value: string, estimated?: boolean) =>
+    post<Triage>(`/submissions/${id}/values`, estimated === undefined ? { path, value } : { path, value, estimated }),
   dropLine: (id: string, line: Line, reason: string) =>
     post<Triage>(`/submissions/${id}/triage/drop-line`, { line, reason }),
   restoreLine: (id: string, line: Line) =>

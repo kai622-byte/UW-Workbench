@@ -21,9 +21,9 @@ OLD_BUILDINGS: dict[str, Any] = {
     "applies_to": "building",
     "line": "property",
     "conditions": [{"field": "year_built", "is": "less_than", "value": 1950}],
-    "outcome": "flag",
+    "outcome": "consider",
     "message": "Built before 1950",
-    "points": "12",
+    "points": None,
 }
 
 
@@ -47,15 +47,26 @@ def _current(db: Session) -> ConfigVersion:
     ).one()
 
 
-def test_a_rule_by_hand_keeps_its_points_and_is_worded(client: TestClient, sign_in: SignIn) -> None:
+def test_a_rule_by_hand_is_worded_and_takes_no_points(client: TestClient, sign_in: SignIn) -> None:
     owner = sign_in("margarethe")
     vid = _draft(client, owner)
     response = client.post(f"/api/config/versions/{vid}/rules", headers=owner, json=OLD_BUILDINGS)
     assert response.status_code == 201, response.text
     rule = response.json()
-    assert (rule["origin"], rule["decision"], rule["points"]) == ("manual", "undecided", "12.00")
+    assert (rule["origin"], rule["decision"], rule["points"]) == ("manual", "undecided", None)
     assert rule["wording"] == (
-        "On any building (property), when the year built is less than 1950: Caution."
+        "On any building (property), when the year built is less than 1950: Considered."
+    )
+    # An appetite rule gives a tier, never points, and never a flag (depth contract T2, T3).
+    refused = client.post(
+        f"/api/config/versions/{vid}/rules",
+        headers=owner,
+        json={**OLD_BUILDINGS, "outcome": "flag", "points": "12"},
+    )
+    assert refused.status_code == 422
+    assert refused.json()["detail"] == (
+        "The rule cannot be taken: an appetite rules version cannot hold a flag rule; an "
+        "appetite rule gives a tier, not points."
     )
     # Edit it; remove it.
     changed = client.put(
@@ -220,11 +231,11 @@ def test_an_added_field_is_offered_to_rules_and_cannot_be_retired_in_use(
             "rule_set": "My rules",
             "applies_to": "submission",
             "conditions": [{"field": "custom.liquor_share", "is": "greater_than", "value": "50"}],
-            "outcome": "flag",
+            "outcome": "consider",
             "message": "Mostly liquor",
         },
     ).json()
-    assert rule["wording"] == "When the share of sales from liquor is more than 50: Caution."
+    assert rule["wording"] == "When the share of sales from liquor is more than 50: Considered."
     client.post(
         f"/api/config/versions/{vid}/decide-all", headers=owner, json={"decision": "confirmed"}
     )

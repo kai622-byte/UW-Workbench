@@ -58,7 +58,17 @@ export interface SubmissionListItem {
   score: string | null;
   score_state: ScoreState | null;
   tier: Tier | null;
+  /** For a suggested decline, every decline reason; else the first three. */
   reasons: Reason[];
+  /** 2 for the three readings; 1 for a score kept from the earlier structure. */
+  structure?: number | null;
+  /** Each requested line with its tier. */
+  line_tiers?: { line: Line; label: string; tier: Tier }[];
+  /** The likelihood to bind level in words ("Above average", "Not enough history"). */
+  likelihood_to_bind?: string | null;
+  likelihood_to_bind_words?: string | null;
+  /** False: the file has not been read for the playbook in force ("not read yet"). */
+  flags_read?: boolean | null;
 }
 export interface SubmissionPage {
   items: SubmissionListItem[];

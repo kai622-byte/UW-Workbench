@@ -1,0 +1,500 @@
+{
+  "data": {
+    "values": [
+      {
+        "confidence": 0.98,
+        "field": "insured.legal_name",
+        "page": 1,
+        "quote": "Ironvale Investments Inc.",
+        "value": "Ironvale Investments Inc."
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.tax_id",
+        "page": 1,
+        "quote": "00-6568559",
+        "value": "00-6568559"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.street",
+        "page": 1,
+        "quote": "2282 Sawmill St",
+        "value": "2282 Sawmill St"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.city",
+        "page": 1,
+        "quote": "Lexington",
+        "value": "Lexington"
+      },
+      {
+        "confidence": 0.97,
+        "field": "insured.state",
+        "page": 1,
+        "quote": "KY",
+        "value": "KY"
+      },
+      {
+        "confidence": 0.98,
+        "field": "insured.postal_code",
+        "page": 1,
+        "quote": "40507",
+        "value": "40507"
+      },
+      {
+        "confidence": 0.97,
+        "field": "insured.industry_description",
+        "page": 1,
+        "quote": "Investment banking and securities intermediation",
+        "value": "Investment banking and securities intermediation"
+      },
+      {
+        "confidence": 0.97,
+        "field": "insured.industry_code",
+        "page": 1,
+        "quote": "523150",
+        "value": "523150"
+      },
+      {
+        "confidence": 0.95,
+        "field": "insured.sic_code",
+        "page": 1,
+        "quote": "1044",
+        "value": "1044"
+      },
+      {
+        "confidence": 0.97,
+        "field": "insured.year_established",
+        "page": 1,
+        "quote": "2002",
+        "value": "2002"
+      },
+      {
+        "confidence": 0.97,
+        "field": "insured.annual_revenue",
+        "page": 1,
+        "quote": "1,901,000.00",
+        "value": "1901000"
+      },
+      {
+        "confidence": 0.97,
+        "field": "insured.annual_payroll",
+        "page": 1,
+        "quote": "970,000.00",
+        "value": "970000"
+      },
+      {
+        "confidence": 0.97,
+        "field": "insured.employees",
+        "page": 1,
+        "quote": "22",
+        "value": "22"
+      },
+      {
+        "confidence": 0.96,
+        "field": "submission.lines",
+        "page": 1,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.97,
+        "field": "submission.effective_date",
+        "page": 1,
+        "quote": "12/28/2026",
+        "value": "2026-12-28"
+      },
+      {
+        "confidence": 0.97,
+        "field": "submission.expiration_date",
+        "page": 1,
+        "quote": "12/28/2027",
+        "value": "2027-12-28"
+      },
+      {
+        "confidence": 0.97,
+        "field": "submission.prior_carrier",
+        "page": 1,
+        "quote": "Greyfriars Indemnity",
+        "value": "Greyfriars Indemnity"
+      },
+      {
+        "confidence": 0.97,
+        "field": "coverage.general_liability.each_occurrence",
+        "page": 1,
+        "quote": "1,000,000.00",
+        "value": "1000000"
+      },
+      {
+        "confidence": 0.96,
+        "field": "coverage.general_liability.general_aggregate",
+        "page": 1,
+        "quote": "2,000,000.00",
+        "value": "2000000"
+      },
+      {
+        "confidence": 0.96,
+        "field": "coverage.general_liability.products_aggregate",
+        "page": 1,
+        "quote": "2,000,000.00",
+        "value": "2000000"
+      },
+      {
+        "confidence": 0.93,
+        "field": "coverage.general_liability.deductible",
+        "page": 1,
+        "quote": "0.00",
+        "value": "0"
+      },
+      {
+        "confidence": 0.96,
+        "field": "coverage.general_liability.governing_state",
+        "page": 1,
+        "quote": "KY",
+        "value": "KY"
+      },
+      {
+        "confidence": 0.95,
+        "field": "broker.office",
+        "page": 1,
+        "quote": "Des Moines",
+        "value": "Des Moines"
+      },
+      {
+        "confidence": 0.92,
+        "field": "broker.retailer",
+        "page": 1,
+        "quote": "Birchline Risk Partners",
+        "value": "Birchline Risk Partners"
+      },
+      {
+        "confidence": 0.96,
+        "field": "named_insureds[0].name",
+        "page": 1,
+        "quote": "Ironvale Investments Inc.",
+        "value": "Ironvale Investments Inc."
+      },
+      {
+        "confidence": 0.96,
+        "field": "named_insureds[0].relation",
+        "page": 1,
+        "quote": "First named insured",
+        "value": "first_named"
+      },
+      {
+        "confidence": 0.94,
+        "field": "named_insureds[0].operations",
+        "page": 1,
+        "quote": "Investment banking and securities intermediation",
+        "value": "Investment banking and securities intermediation"
+      },
+      {
+        "confidence": 0.94,
+        "field": "named_insureds[0].state",
+        "page": 1,
+        "quote": "KY",
+        "value": "KY"
+      },
+      {
+        "confidence": 0.95,
+        "field": "named_insureds[0].tax_id",
+        "page": 1,
+        "quote": "00-6568559",
+        "value": "00-6568559"
+      },
+      {
+        "confidence": 0.95,
+        "field": "locations[0].number",
+        "page": 1,
+        "quote": "1",
+        "value": "1"
+      },
+      {
+        "confidence": 0.97,
+        "field": "locations[0].street",
+        "page": 1,
+        "quote": "2282 Sawmill St",
+        "value": "2282 Sawmill St"
+      },
+      {
+        "confidence": 0.97,
+        "field": "locations[0].city",
+        "page": 1,
+        "quote": "Lexington",
+        "value": "Lexington"
+      },
+      {
+        "confidence": 0.96,
+        "field": "locations[0].state",
+        "page": 1,
+        "quote": "KY",
+        "value": "KY"
+      },
+      {
+        "confidence": 0.97,
+        "field": "locations[0].postal_code",
+        "page": 1,
+        "quote": "40507",
+        "value": "40507"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposures[0].line",
+        "page": 1,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[0].class_code",
+        "page": 1,
+        "quote": "GL-7120",
+        "value": "GL-7120"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposures[0].class_description",
+        "page": 1,
+        "quote": "Securities brokers' offices",
+        "value": "Securities brokers' offices"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[0].measure",
+        "page": 1,
+        "quote": "Area (sq ft)",
+        "value": "area"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposures[0].amount",
+        "page": 1,
+        "quote": "11,500",
+        "value": "11500"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[0].line",
+        "page": 2,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[0].measure",
+        "page": 2,
+        "quote": "Area (sq ft)",
+        "value": "area"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposure_periods[0].period_start",
+        "page": 2,
+        "quote": "12/28/2021",
+        "value": "2021-12-28"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposure_periods[0].period_end",
+        "page": 2,
+        "quote": "12/28/2022",
+        "value": "2022-12-28"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[0].amount",
+        "page": 2,
+        "quote": "11,500",
+        "value": "11500"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[0].kind",
+        "page": 2,
+        "quote": "Estimated",
+        "value": "estimated"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[1].line",
+        "page": 2,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[1].measure",
+        "page": 2,
+        "quote": "Area (sq ft)",
+        "value": "area"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposure_periods[1].period_start",
+        "page": 2,
+        "quote": "12/28/2022",
+        "value": "2022-12-28"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposure_periods[1].period_end",
+        "page": 2,
+        "quote": "12/28/2023",
+        "value": "2023-12-28"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[1].amount",
+        "page": 2,
+        "quote": "11,500",
+        "value": "11500"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[1].kind",
+        "page": 2,
+        "quote": "Estimated",
+        "value": "estimated"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[2].line",
+        "page": 2,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[2].measure",
+        "page": 2,
+        "quote": "Area (sq ft)",
+        "value": "area"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposure_periods[2].period_start",
+        "page": 2,
+        "quote": "12/28/2023",
+        "value": "2023-12-28"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposure_periods[2].period_end",
+        "page": 2,
+        "quote": "12/28/2024",
+        "value": "2024-12-28"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[2].amount",
+        "page": 2,
+        "quote": "11,500",
+        "value": "11500"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[2].kind",
+        "page": 2,
+        "quote": "Estimated",
+        "value": "estimated"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[3].line",
+        "page": 2,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[3].measure",
+        "page": 2,
+        "quote": "Area (sq ft)",
+        "value": "area"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposure_periods[3].period_start",
+        "page": 2,
+        "quote": "12/28/2024",
+        "value": "2024-12-28"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposure_periods[3].period_end",
+        "page": 2,
+        "quote": "12/28/2025",
+        "value": "2025-12-28"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[3].amount",
+        "page": 2,
+        "quote": "11,500",
+        "value": "11500"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[3].kind",
+        "page": 2,
+        "quote": "Not stated",
+        "value": "not_stated"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[4].line",
+        "page": 2,
+        "quote": "General Liability",
+        "value": "general_liability"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[4].measure",
+        "page": 2,
+        "quote": "Area (sq ft)",
+        "value": "area"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposure_periods[4].period_start",
+        "page": 2,
+        "quote": "12/28/2025",
+        "value": "2025-12-28"
+      },
+      {
+        "confidence": 0.96,
+        "field": "exposure_periods[4].period_end",
+        "page": 2,
+        "quote": "12/28/2026",
+        "value": "2026-12-28"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[4].amount",
+        "page": 2,
+        "quote": "11,500",
+        "value": "11500"
+      },
+      {
+        "confidence": 0.95,
+        "field": "exposure_periods[4].kind",
+        "page": 2,
+        "quote": "Estimated",
+        "value": "estimated"
+      }
+    ]
+  },
+  "effort": "high",
+  "model": "claude-opus-5-5",
+  "prompt_version": "application-4",
+  "route": "anthropic",
+  "task": "extract.application",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 3045,
+    "input_tokens": 4192,
+    "output_tokens": 3417
+  }
+}

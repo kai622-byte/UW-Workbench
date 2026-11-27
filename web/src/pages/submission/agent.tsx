@@ -267,6 +267,9 @@ function FindingItem({
   );
 }
 
+/** The agent's findings other than the playbook's flags (depth contract T14). */
+const OUTSIDE_THE_PLAYBOOK = "Additional findings outside the playbook";
+
 function Findings({
   run,
   submissionId,
@@ -303,9 +306,9 @@ function Findings({
     return <p className="text-muted-foreground">No findings recorded.</p>;
   }
   return (
-    <section className="space-y-3" aria-label="Findings">
+    <section className="space-y-3" aria-label={OUTSIDE_THE_PLAYBOOK}>
       <div className="flex flex-wrap items-center gap-3">
-        <h3 className="type-subheading">Findings</h3>
+        <h3 className="type-subheading">{OUTSIDE_THE_PLAYBOOK}</h3>
         <NativeSelect aria-label="Kind" value={kind} onChange={(e) => setKind(e.target.value)}>
           <option value="">Every kind</option>
           {kinds.map((k) => (
@@ -323,6 +326,10 @@ function Findings({
           ))}
         </NativeSelect>
       </div>
+      <p className="text-muted-foreground">
+        They move nothing in the tier or the score: each is left to the underwriter. Only what the playbook&apos;s
+        reading spots counts as a flag.
+      </p>
       {counted.length > 0 && <ul>{counted.map(item)}</ul>}
       {(run.web_findings.length > 0 || run.web_answers.length > 0) && (
         <div className="space-y-1">

@@ -619,6 +619,8 @@ def test_the_definition_version_names_its_instructions_and_tools() -> None:
     held = {
         "agent-definition-1": "205b61fc443756f992c8be0cb7deb524e5510473fbc1f861bf49546db7cdd89f",
         "agent-definition-2": "099b091bbe116cc6f119e30f4528187bd0ab2af49c59f8d69a6a3061fd0cde62",
+        "agent-definition-3": "baae07f082dd9738e299ef5de970a542c3c39cfb3fcf2a623f11f8cd915c6ce1",
+        "agent-definition-4": "f92d56112c93c0cd35cbdd32eec80c740f98adb4b075c0f1cdfad67b2795897d",
     }
     assert definition.fingerprint() == held[definition.DEFINITION_VERSION]
 
@@ -676,3 +678,59 @@ def test_a_label_of_the_files_history_is_kept(db: Session) -> None:
 
     for label in ("Prior carrier declined to renew", "Binder, premium", "Reference F7"):
         assert not findings.DECIDING.search(label), label
+
+
+def _hold_premium(db: Session, submission: Submission, line: str, amount: str, user: User) -> None:
+    """Give a line an expiring premium of a known amount, as a person gives it."""
+    from app import facts
+    from app.models import Fact
+
+    field = f"requested_coverage.{line}.expiring_premium"
+    found = db.scalar(
+        select(Fact).where(
+            Fact.submission_id == submission.id,
+            Fact.subject_type == "submission",
+            Fact.field == field,
+        )
+    )
+    if found is None:
+        facts.person_fact(db, submission, "submission", submission.id, field, Decimal(amount), user)
+    else:
+        found.value = amount
+    coverage = dict(submission.requested_coverage or {})
+    coverage[line] = {**(coverage.get(line) or {}), "expiring_premium": amount}
+    submission.requested_coverage = coverage
+    db.flush()
+
+
+def test_no_tool_returns_a_lines_expiring_premium(db: Session) -> None:
+    """Depth contract T7: a line's expiring premium weighs its tier and nothing else; no
+    tool of an underwriter agent returns it, on the file or on the earlier one it renews."""
+    from app.agent.tools.reading import TOPICS
+
+    later = db.scalars(
+        select(Submission)
+        .where(Submission.renewal_of_submission_id.is_not(None))
+        .order_by(Submission.reference)
+    ).first()
+    assert later is not None, "the seeded book holds a renewal"
+    earlier = db.get_one(Submission, later.renewal_of_submission_id)
+    line = next(x for x in later.lines if x in earlier.lines)
+    underwriter = next(u for u in db.scalars(select(User)) if RoleKey.UNDERWRITER in u.role_keys)
+    _hold_premium(db, later, line, "987654.32", underwriter)
+    _hold_premium(db, earlier, line, "876543.21", underwriter)
+    ctx = context(db, run_row(db, later, underwriter))
+    said = "\n".join(
+        [
+            *(
+                p
+                for topic in (*TOPICS, "other")
+                for p in every_page(ctx, "get_facts", {"topic": topic})
+            ),
+            *every_page(ctx, "get_earlier_submissions"),
+            *every_page(ctx, "get_standing"),
+        ]
+    )
+    assert "Annual revenue" in said or "annual_revenue" in said, "the tools answered"
+    for amount in ("987654", "987,654", "876543", "876,543"):
+        assert amount not in said, amount

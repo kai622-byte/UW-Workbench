@@ -59,7 +59,9 @@ from app.triage.schemas import (
     SettingsOverviewOut,
     TriageOut,
 )
+from app.workflow import ownership
 from app.workflow import triage as actions
+from app.workflow import version as file_version
 
 router = APIRouter(tags=["triage"])
 
@@ -80,8 +82,9 @@ MAX_FILE_BYTES = 10 * 1024 * 1024
 
 @router.get("/submissions/{submission_id}/triage")
 def get_triage(db: DbSession, user: Reader, submission_id: uuid.UUID) -> TriageOut:
-    """The score with everything behind it: each line's tier and rules, the profitability
-    rows, the broker's record, what is missing, and how the score is worked out."""
+    """The three readings apart (depth contract 20.4): the tier with each line's tier and
+    rules, the score with its components and flags, and the likelihood to bind with the broker's
+    record; what is missing, and how the score is worked out."""
     return shapes.triage_out(db, user, get_submission_or_404(db, user, submission_id))
 
 
@@ -179,11 +182,22 @@ def restore_line(db: DbSession, user: Decider, submission_id: uuid.UUID, body: L
 def enter_value(
     db: DbSession, user: Reviewer, submission_id: uuid.UUID, body: EnterValueIn
 ) -> TriageOut:
-    """Give a missing value (a SIC code, a line's governing state); triage runs again
-    under the versions the submission was triaged under."""
-    submission = submission_for(db, user, submission_id, actions.ENTER_VALUE)
+    """Give a missing value (a SIC code, a line's governing state, a line's expiring
+    premium, which may be the person's own estimate); triage runs again under the versions
+    the submission was triaged under."""
+    if ownership.gives_expiring_premium(body.path):
+        # A line's expiring premium is given from extracted on, not only at triage (T10).
+        submission = get_submission_or_404(db, user, submission_id)
+        file_version.check(submission)
+        refused = ownership.may_give_expiring_premium(submission, user)
+        if refused:
+            raise HTTPException(status.HTTP_409_CONFLICT, refused)
+    else:
+        submission = submission_for(db, user, submission_id, actions.ENTER_VALUE)
     try:
-        actions.enter_value(db, submission, user, body.path, body.value)
+        actions.enter_value(db, submission, user, body.path, body.value, body.estimated)
+    except actions.NotYours as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
     except actions.Refused as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
     db.flush()

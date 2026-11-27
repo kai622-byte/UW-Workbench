@@ -724,3 +724,127 @@ The Summary card, with the owner's example as it reads once it says less. The nu
 8. **Should the summary say less (K12).** Yes. Read here as: in this lane, as its second pull request, since it needs a new prompt version and new recordings.
 
 **Read by the planner, for the owner to correct if wrong.** Three readings in this section are not in the owner's words. The days to the effective date count from today, not from receipt (K3a). Dates stay plain in a sentence while every number stands out (K10). And the limits of K12 on how much the summary says are numbers chosen here.
+
+## 20. Amendment: the appetite tier, the score and the likelihood to bind (the owner, 26 November 2026)
+
+**Approved** by the owner on 26 November 2026. The decisions are the owner's of that day (plan section 14, points 43 to 55); the rows that were proposed here were put to the owner as the twelve questions of 20.7 and approved as proposed the same day. Nothing below is built until the contract code of 20.6 has merged.
+
+**Why.** Triage is the part the carrier is likeliest to take over as built, and the owner worked the tier and the score out again before the move. Three things were wrong for that purpose. The appetite guide was counted twice, once as the tier and again as points, so the tiers started the score at 60, 50 and 35. The profitability table, which rests on no history yet, moved the order more than any rule. And a factor left out shared its weight, so in the seeded book a broker with no record outranked a broker with a good one (58.75 against 57.73, the rest equal). From now there are three readings, each worked out by itself: the appetite tier, the score and the likelihood to bind.
+
+### 20.1 Decisions
+
+| | Decision | What it means | Standing |
+|---|---|---|---|
+| T1 | Four appetite tiers | `preferred`, `considered`, `undesirable`, `na`, shown in the appetite guide's own words: Preferred, Considered, Undesirable, N/A. `none` stays and means only that the tier is unknown. `attractive`, `caution` and `adverse` are no longer tiers | Decided (43, 44) |
+| T2 | An appetite rule returns a tier | The outcomes of an appetite rule are `prefer`, `consider` (new), `na` (new), `decline` and `comment`. `consider` and `na` take the place of the two `comment` rules told apart by their message; `comment` stays for the commentary. An appetite rule gives no points: `points` on one is refused. `na` is the guide's status, not the rule result "not applicable" | Decided (44) |
+| T3 | `flag` leaves the appetite rules | The check refuses `flag` on an appetite rule from now. No version at home holds one | Decided (20.7) |
+| T4 | A line's tier | From the appetite rules that fired on the line: a rule about that line, a rule on one of its records (a vehicle group, an exposure, a premises, a building), and a rule that applies to the submission itself, which counts on every requested line. A rule that fired only on records of a line that is not requested, or was dropped, gives no line a tier. When several fired, the worst stands, in the order `undesirable`, `na`, `considered`, `preferred`, so a rule the CUO writes for one case can set aside the grid's cell. No rule fired: `none` | Decided (20.7) |
+| T5 | The submission's tier is an average | Over the lines that are requested and not dropped and whose tier has a value. The values are the CUO's, in the score settings (`tier_values`; at first preferred 3, considered 2, undesirable 1). `na` has no value and is left out; a line with no tier is left out and counted. The average is read back as the tier whose value is nearest, and a result halfway between two takes the lower. No line with a value: `na` when every line is `na`, otherwise `none` | Decided (46) |
+| T6 | Weighted by the expiring premium | When every line in the average holds an expiring premium above zero, each line weighs by it. Otherwise each line weighs the same and the tier says why. The premium is used as a weight and for nothing else | Decided (47) |
+| T7 | The expiring premium by line | A field of each requested line, `requested_coverage.<line>.expiring_premium`, money, held exactly as the submission reports it or a person gives it and never checked against anything. Read by the built-in reader from the broker's email and the submission's documents, delivered by an outside product, or given by a person. It is not a rule field, no component of the score reads it, the summary does not cite it, the comparison of a renewal with its earlier term leaves it out, and no tool of an underwriter agent returns the held figure. A page an agent reads is the document as it arrived, so an agent may still meet the figure where the broker's email prints it, as it may any premium printed in a broker's document (the owner, 22 November 2026). It is read from the email that opens the submission. A premium the broker gives in a later email is not read: the underwriter enters it, which is left for depth with the reason (20.6). One that cannot be read, or two different figures for one line, is not chosen between: the submission gets an attention item naming the line, and keeps it until the line has a figure | Decided (47, 48) |
+| T8 | An estimate is marked | A person may give the expiring premium as their own estimate and tick "estimated". The mark is kept with the fact (`fact.estimated`) and shown wherever the value is. Only a person sets it, only on a field that allows it (`FieldSpec.may_be_estimated`, at first this field alone). The workbench estimates nothing | Decided (48) |
+| T9 | An estimate weighs as a reported figure does | The tier says how many of its weights are estimates, and how many are figures a reader gave that no person has confirmed | Decided (20.7) |
+| T10 | Who gives it, and when | The underwriter the submission is assigned to, or a person who may assign, from extracted to in review: the refusal sits in `app/workflow/ownership.py`. Triage never waits for it. When one arrives or changes, triage runs again under the versions it ran under, as for any value it read | Decided (48; 20.7) |
+| T11 | Undesirable suggests a decline | A `decline` on a line gives the tier `undesirable` and suggests declining that line. Every requested line `undesirable`, or a `decline` on the submission itself: "decline suggested" in place of a score. Its reasons list every line's rule, not the first two | Decided (49) |
+| T12 | The flag score | 50 for every submission, whatever its tier. Each playbook passage with a red flag takes off `points_flag`; each with a green flag adds `points_prefer`. The points are the settings' alone: no rule carries points of its own (T2 for an appetite rule; a playbook rule never could). Once per passage, and once per rule where two passages hold the same rule (section 6). Held between 0 and 100. With no approved playbook it is 50 and says so | Decided (50) |
+| T13 | Green flags | A playbook rule returns `flag` (red), `prefer` (green) or `comment`. A "look for" passage carries the colour the CUO gives it; the model that reads a submission against it never chooses the colour and never gives a number. A spotted flag carries its passage's colour. A passage has one colour: a rule or a "look for" that would give a passage a second colour is refused, and where a version kept from before holds both, the red stands. Only what counts gives a passage its colour, so a dismissed flag gives none. Finding no red flag is never a green one. Recorded, confirmed, dismissed and "source not found" work for a green flag as for a red one. Amends D4 and section 4 | Decided (50; 20.7) |
+| T14 | Which flags count | The playbook's alone: its rules on the fields, and what the playbook reading spots, whoever started the reading. An agent's other findings are shown under "Additional findings outside the playbook", move nothing and are left to the underwriter. A13 and A15 stand | Decided (51) |
+| T15 | The score is composed by the CUO | `score_settings.components`: a list of components, each ticked or not, each with a weight. The score is the weighted average of the ticked ones. `flags` is always ticked with a weight above zero, and at first holds the whole weight. `hit_ratio` may be ticked now. `likelihood_to_bind` and `profitability` are drawn "Not available yet". A component is tested code; the CUO chooses and weighs and writes no formula. A change is a version of the score settings: replayed, then submitted, then approved by the second person. Submitting is refused until the draft has a finished replay of the numbers it holds now, so a version changed after its replay is replayed again; the one exception is an organisation with no approved score settings yet, which has nothing to replay against | Decided (54) |
+| T16 | A ticked component that cannot be worked out counts as 50 | It is listed with why, and its weight is not shared among the rest. This replaces "the weights of those left out shared among the rest" of whole-path section 6 | Decided (20.7) |
+| T17 | One reading of the broker's record in the score | `hit_ratio` and `likelihood_to_bind` are never both ticked while the likelihood to bind rests on the hit ratio alone | Decided (20.7) |
+| T18 | Likelihood to bind | A reading of its own, under the name the owner confirmed on 27 November 2026: the level (low, below average, average, above average, high, or not enough history), with the broker's record behind it, and from the likelihood model when one is approved (section 6). It is shown beside the score and is not part of it unless `hit_ratio` is ticked | Decided (52) |
+| T19 | Profitability is set aside | No score reads the table and no screen of a submission shows a profitability tier. The table, its loads, its routes and their rows in `api/tests/access/` stay; the CUO's Profitability page leaves the menu | Decided (53; 20.7) |
+| T20 | A 50 says what it rests on | The score says whether the playbook has been read against the file under the playbook version in force, and when. A file nobody has read shows "not read yet" beside its 50. Every completed reading works the score out again, one that spotted nothing included, so the score never says "not read yet" of a file that was read | Decided (20.7) |
+| T21 | The queue | Each line is shown by its short name alone (GL, CA, WC, XS, Prop) on its tier's colour: the colour says the tier and the tier's word is not written in the cell (the owner, 26 November 2026). The word is given on hover and to a screen reader, so the tier is never told by colour alone; the submission's tier, the score and the likelihood to bind each have a column. Within the scored submissions the order is the tier (Preferred, Considered, N/A, Undesirable, unknown), then the score, then the reference | Decided (45; 20.7) |
+| T22 | The tier's colours | The owner's four fills: Preferred `#67909B`, Considered `#E9A04D`, Undesirable `#D37061`, N/A `#CFC2B7`. Tokens of their own in `index.css`, drawn only by `components/ui/marks.tsx`, in both themes, with the tier's word beside or on the colour everywhere but one place: a line in the queue's Lines column carries its short name on the colour, and the tier's word on hover and for a screen reader (T21). They are not signals, and the pass and fail chips no longer stand for a tier | Decided (45) |
+| T23 | The word on a tier's colour | The first text ink, `#0B1A2E`: 5.03:1, 7.99:1, 5.21:1 and 10.03:1. The owner's swatches print it in white, which gives 3.48:1, 2.19:1, 3.35:1 and 1.74:1 against the 4.5:1 a chip is held to. Reported, not changed: the fills are the owner's as given | Decided (20.7) |
+
+### 20.2 Records
+
+Amends whole-path section 4.2 and section 4 of this contract. Two migrations in sequence: 0033 with the first part of the build, for every row below but the last, and the next with the second part, for `fact.estimated`. They are apart because a new column on `fact` moves its rows, and the summary's sources, which followed the order the database returned them in, then change the prompt of every recorded summary; the second part gives the sources a fixed order and makes those recordings again once, with the summary's new wording.
+
+| Record | Change |
+|---|---|
+| `rule` | `outcome` gains `consider` and `na` |
+| `score` | `tier` gains `preferred`, `considered`, `undesirable` and `na`; a score of structure 2 takes one of those or `none`. `structure` (1 or 2): 1 is the three-factor average of whole-path section 6, 2 is this amendment. `factors` under structure 2 is section 20.3 |
+| `score_settings` | `structure` (1 or 2). `components` (JSON: a list of `key`, `on`, `weight`). `tier_values` (JSON: tier to value). `weight_appetite`, `weight_profitability`, `weight_hit_ratio` and `tier_points` may be empty and are empty under structure 2, as `components` and `tier_values` are under structure 1; the CHECK holds each JSON value to its kind (a list of components, an object for the tier values and for the tier points), so a JSON null does not pass for a value. `points_prefer` is the points of a green flag and `points_flag` of a red one; `hit_ratio_k` and `hit_ratio_min_quotes` stand |
+| `replay_result` | `tier` gains the same four words, since a replay of structure 2 keeps them |
+| `replay_run` | `structure` (1 or 2), with the second migration: a run whose results are all `none` could not otherwise be told from one of the earlier structure |
+| `spotted_flag` | `colour` (`red`, `green`; red for every row before this amendment) |
+| `guide_note` | `colour` (`red`, `green`; empty unless the note is a "look for") |
+| `fact` | `estimated` (yes or no; no by default) |
+
+**Rows kept from before.** A score kept under structure 1 stays as it was worked out: its number, its `factors` and its tier in the words of that structure (`attractive`, `caution`, `adverse`), which `score.tier` goes on accepting for those rows and no new score is given. Wherever it is shown it says it was worked out under the earlier structure, where the worst line set the tier. A score settings version of structure 1 is never rewritten by the migration, since that would change an approved version without its two people, and no submission is scored under one from now: triage waits, saying so, until a version of structure 2 is approved. No deployment at work holds a score yet; at home the seed writes structure 2 and the databases are seeded again.
+
+**The field schema** (amends 4.3). `requested_coverage.<line>.expiring_premium` for each of the five lines, with the limits of the premium already held for a policy under an excess submission: no minimum, never flagged. `FieldSpec` gains `may_be_estimated`. The renderer's labels and the published shape of a delivery (`docs/contracts/delivery.md`) gain the field; a delivery cannot mark a value estimated: one that tries has the value land unmarked and a finding on the delivery that says so.
+
+**The fields a rule can test** (amends 4.4). Unchanged: the expiring premium is not one (E18).
+
+### 20.3 What a score holds
+
+Under structure 2, `score.factors` holds:
+
+- `tier`: the average, whether it was weighted and, when not, why; and for each line its tier, the rules behind it with their passages, its governing state, its value, its weight, and its expiring premium with its source and whether it is an estimate. Lines left out are listed with why (N/A, no tier, dropped).
+- `components`: for each one in the settings, whether it is ticked, its weight, its value, and why it counts as 50 when it could not be worked out.
+- `flags`: the start, each passage counted with its colour, its points, its rules and spotted flags and whether a person confirmed each, and what was read and when (T20).
+- `likelihood_to_bind`: the level, the words, the broker's record, the model's part when one is approved.
+- `reasons`, `unevaluated`, `missing`, `notes`, `facts_read`, `dropped`, `industry` and the versions, as today.
+
+The states stand: scored, needs information (a rule that could suggest a decline could not be evaluated), decline suggested (T11).
+
+### 20.4 Actions and routes
+
+No permission and no grant changes; no route is added, so `api/tests/access/` gains no row.
+
+- `POST /submissions/{id}/values` and the value review take `estimated` (yes or no), refused on a field that does not allow it. Giving the expiring premium is refused to anyone but the assigned underwriter or a person who may assign (T10).
+- `GET /submissions/{id}/triage` answers the three readings: `tier` with its lines, `score` with its components and flags, and `likelihood_to_bind` in place of `likelihood`.
+- The queue's rows gain each line's tier and the likelihood to bind level; the tier filter takes the four tiers and unknown.
+- The score settings routes take and answer `components` and `tier_values` in place of the three weights and the tier points.
+- A replay works out its chosen side under structure 2, and a version of structure 1 cannot be chosen. Its other side is the approved versions. Where the approved settings are of structure 2 it is worked out the same way. Where they are still of structure 1, which is how the first settings version of structure 2 is replayed before it is approved (T15), the other side is each open submission's score as kept, with its earlier tier word, set beside the new tier and score by order and never by number, since the two structures' numbers do not measure the same thing. The closed history holds no kept score, so there the first replay shows the chosen side alone and says so.
+
+### 20.5 Who else reads the tier or the score
+
+Each is corrected by the lane that owns it, from this list, and none works out a tier or a score of its own.
+
+| Reader | Change |
+|---|---|
+| The rules file and its loader | The new outcomes; `Points` refused on an appetite rule; the playbook's "Look for" sheet gains `Colour`, red when empty |
+| `synth/uw_synth/inputs/derive.py` and the files it derives | Considered becomes `consider` and N/A `na`; the playbook key gains green passages; the rules files are derived again, never edited by hand |
+| The generator | An expiring premium by line, invented, in the broker's email for renewals and for some new business; none for the rest, so the plain average is exercised. Its version moves |
+| The drafting, playbook and reading prompts | `guide.draft`, the playbook's drafting and spotting prompts, and the email and application readers each change their wording and so their version; their recordings are made again for each route |
+| Key figures (section 19, K9) | A figure is out of line when an appetite rule that fired Undesirable, or a playbook rule that fired a red flag, read a value it rests on |
+| The summary | Cites the tier in the new words, the score and the likelihood to bind; never the expiring premium |
+| The portfolio, operations and the calibration memo | Count by the four tiers and unknown; "attractive" becomes "preferred" |
+| Assignment rules | Read no tier. They read the industry type and each line's governing state from `score.factors`, which keeps both (20.3) |
+| The agents' `get_standing` | Answers the three readings in the new words; the agents' instructions change their version if they name a tier |
+| `docs/screens.md`, `AGENTS.md`, plan sections 2, 6, 9b and 10, whole-path sections 5 and 6 | Corrected in the contract step's own pull request: the tier's words; the premium rule's new exception, in the owner's wording (T6, T7); points counted once per playbook passage; the score as section 20 |
+
+### 20.6 The build
+
+All of it is contract code, since it writes a migration, the field schema, the rule check and vocabularies every stage shares. One work order, `docs/lanes/tier-score-contract.md`, in two parts, each a pull request of its own, coded on Opus at high effort and reviewed with `/review` and then by Codex before the owner judges it.
+
+1. **The records.** Migration 0033, the vocabularies and the models of 20.2, the estimated mark excepted. Every new column has a default and every new word joins the words there are, so nothing is scored, shown or loaded differently when it merges.
+2. **The three readings.** Everything else in this section: the second migration, the summary's sources in one fixed order, the outcomes in the check and the loader, the expiring premium and the estimated mark, the line and submission tiers, the flag score and the components, the likelihood to bind apart, the queue, the Triage topic and the CUO's score page, the seed, the derived inputs and the generator, the readers of 20.5 and the documents of its last row.
+
+Two things the second part waits on. Pull request 135 changes the same derived inputs and the `guide.draft` recordings, so it lands first. And making recordings again calls the model, which needs the owner's leave for the key each time.
+
+**Left for depth:** reading an expiring premium from a later email on the same submission. Doing it safely means knowing, for each email and line, whether it was already applied, which of several submissions a reply speaks of, and what a retried older email may no longer change; until that is built a later figure is entered by the underwriter. And printing an expiring premium on a synthetic application, which changes the recordings of document classification and of the application reader.
+
+**Not in this amendment:** the underwriting guideline as gates and the letter of authority (plan section 14, points 14 to 18, 21 and 22, still a proposal); a profitability table built from history; the hit ratio's own constants (50, two points for a percentage point, 25 to 75, 24 months), which stay in code as plan section 9b states them; counting only quotes that have had time to bind.
+
+### 20.7 The owner's answers
+
+Put to the owner on 26 November 2026 and approved as proposed the same day, all twelve.
+
+1. **T23.** The word on the four colours in the first text ink, since white falls short of 4.5:1 on all four? And the same fills in the dark theme?
+2. **T16.** A ticked component that cannot be worked out counts as 50?
+3. **T21.** The queue ordered by tier, then score?
+4. **T9.** An estimated premium weighs as a reported one, with the count of estimates shown?
+5. **T3.** `flag` refused on an appetite rule from now?
+6. **T17.** The hit ratio and the likelihood to bind never both ticked for now?
+7. **T4.** When two appetite rules fire on one line, the worst stands?
+8. **T13.** The colour of a "look for" passage is the CUO's, set on the passage, never the model's?
+9. **T10.** The expiring premium given by the assigned underwriter or a person who may assign, from extracted to in review?
+10. **T19.** The CUO's Profitability page leaves the menu while the table stays loadable through the API?
+11. **T20.** A file no reading has run on shows "not read yet" beside its 50?
+12. **Rows kept from before.** A structure 1 score keeps its number and is marked as the earlier structure, and no file is scored under structure 1 settings again?

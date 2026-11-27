@@ -48,21 +48,19 @@ test("load, confirm and submit as the owner; approve as the approver", async ({ 
   await form.getByLabel("Field 1").selectOption("year_built");
   await form.getByLabel("Comparison 1").selectOption("less_than");
   await form.getByLabel("Value 1").fill("1950");
-  await form.getByLabel("Then").selectOption("flag");
+  // An appetite rule gives a tier or a comment, and takes no points (depth contract T2, T3).
+  await expect(form.getByLabel("Then").locator("option")).toHaveText([
+    "Preferred", "Considered", "N/A", "Undesirable", "Note",
+  ]); // prettier-ignore
+  await expect(form.getByLabel("Points")).toHaveCount(0);
+  await form.getByLabel("Then").selectOption("consider");
   await form.getByLabel("Message").fill("Built before 1950");
-  // Regression: ISSUE-003 — negative points reached the API and came back as a bare
-  // "Unprocessable Content"; the field now refuses them before the form is sent.
-  // Found by /qa on 2026-11-17
-  await form.getByLabel("Points").fill("-5");
-  expect(await form.getByLabel("Points").evaluate((el: HTMLInputElement) => el.validity.valid)).toBe(false);
-  await form.getByLabel("Points").fill("10");
   await form.getByRole("button", { name: "Add the rule" }).click();
   const row = page.getByRole("row", { name: /Old buildings/ });
   await page.getByLabel("Search rules").fill("old buildings");
   await expect(row).toContainText(
-    "On any building (property), when the year built is less than 1950: Caution.",
+    "On any building (property), when the year built is less than 1950: Considered.",
   );
-  await expect(row).toContainText("10 off");
 
   await page.getByRole("button", { name: "Confirm all undecided" }).click();
   await expect(page.getByText(/^91 rules · undecided 0/)).toBeVisible();

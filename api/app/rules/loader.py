@@ -1,10 +1,12 @@
 """The rules file: an Excel workbook the CUO can read and write (contract section 5).
 
 Sheet `Rules`: one row per rule with its name, set, passage, what it applies to, the
-line it is about, up to four conditions (field, comparison, value), the outcome, its own
-points, the endorsement for a recommendation, and the message. For an appetite version
-also sheet `Industry types` (SIC code, description, industry type, name, segment) and
-sheet `Notes` (passage, text).
+line it is about, up to four conditions (field, comparison, value), the outcome, the
+endorsement for a recommendation, and the message; no rule takes points (depth contract
+T2, T12). For an appetite version also sheet `Industry types` (SIC code, description,
+industry type, name, segment) and sheet `Notes` (passage, text); for a playbook sheet
+`Notes` and sheet `Look for` (passage, text, and the colour of the flag it raises, red
+when empty).
 
 Loading makes a draft version whose rules and notes are undecided. Every row is checked
 first, with the same check as the rule form; a row that names an unknown field, a
@@ -18,7 +20,6 @@ import io
 import re
 import uuid
 from dataclasses import dataclass, field
-from decimal import Decimal
 from typing import Any
 
 from openpyxl import load_workbook
@@ -29,6 +30,7 @@ from app import activity
 from app.enums import (
     ConfigKind,
     Decision,
+    FlagColour,
     GuideNoteKind,
     PassageDisposition,
     PassageKind,
@@ -85,8 +87,9 @@ class _Parsed:
     mapping: list[tuple[str, str | None, str]] = field(default_factory=list)
     rules: list[tuple[CheckedRule, str | None]] = field(default_factory=list)
     notes: list[tuple[str | None, str]] = field(default_factory=list)
-    # A playbook's "look for" passages: what a model reads submissions for (D4).
-    look_fors: list[tuple[str | None, str]] = field(default_factory=list)
+    # A playbook's "look for" passages: what a model reads submissions for (D4), each
+    # with the colour of the flag it raises (T13).
+    look_fors: list[tuple[str | None, str, FlagColour]] = field(default_factory=list)
 
 
 def industry_key(name: str) -> str:
@@ -185,13 +188,25 @@ def _notes(workbook: Any, problems: list[Problem], parsed: _Parsed, title: str =
     if body and "text" not in header:
         problems.append(Problem(sheet.title, 1, "no column headed 'Text'"))
         return
-    into = parsed.look_fors if title == "Look for" else parsed.notes
+    look_for = title == "Look for"
     for number, row in body:
         text = _text(_get(row, header, "Text"))
         if not text:
             problems.append(Problem(sheet.title, number, "a note needs its text"))
             continue
-        into.append((_text(_get(row, header, "Passage")) or None, text))
+        passage = _text(_get(row, header, "Passage")) or None
+        if not look_for:
+            parsed.notes.append((passage, text))
+            continue
+        written = _text(_get(row, header, "Colour")).casefold()
+        try:
+            colour = FlagColour(written) if written else FlagColour.RED
+        except ValueError:
+            problems.append(
+                Problem(sheet.title, number, f"a colour is red or green, not {written!r}")
+            )
+            continue
+        parsed.look_fors.append((passage, text, colour))
 
 
 _RULE_COLUMNS = ("Name", "Set", "Applies to", "Line", "Outcome", "Message")
@@ -231,7 +246,7 @@ def _rules(
             k: IndustryType(key=k, name=i.name, segment=i.segment)
             for k, i in parsed.industries.items()
         }
-    by_passage: dict[str, tuple[int, str, Decimal | None]] = {}
+    by_passage: dict[str, tuple[int, str]] = {}
     for number, row in body:
         extra = [h for h in beyond if _text(_get(row, header, h))]
         if extra:
@@ -264,14 +279,13 @@ def _rules(
         passage = _text(_get(row, header, "Passage")) or None
         if passage is not None:
             # Rules that share a passage count once, so they say the same (contract P8).
-            first = by_passage.setdefault(passage, (number, checked.outcome, checked.points))
-            if (first[1], first[2]) != (checked.outcome, checked.points):
+            first = by_passage.setdefault(passage, (number, checked.outcome))
+            if first[1] != checked.outcome:
                 problems.append(
                     Problem(
                         sheet.title,
                         number,
-                        f"it shares passage {passage} with row {first[0]} but not its "
-                        "outcome and points",
+                        f"it shares passage {passage} with row {first[0]} but not its outcome",
                     )
                 )
                 continue
@@ -295,9 +309,34 @@ def parse(db: Session, organisation_id: uuid.UUID, kind: ConfigKind, content: by
         _notes(workbook, problems, parsed)
         _notes(workbook, problems, parsed, "Look for")
     _rules(db, organisation_id, kind, workbook, problems, parsed)
+    if kind == ConfigKind.PLAYBOOK:
+        _one_colour_a_passage(problems, parsed)
     if problems:
         raise LoadRefused(problems)
     return parsed
+
+
+_RULE_COLOURS = {"flag": FlagColour.RED, "prefer": FlagColour.GREEN}
+
+
+def _one_colour_a_passage(problems: list[Problem], parsed: _Parsed) -> None:
+    """A passage raises one colour of flag (depth contract T13): its rules and its "look
+    for" may not give it two."""
+    colours: dict[str, set[FlagColour]] = {}
+    for rule, passage in parsed.rules:
+        colour = _RULE_COLOURS.get(str(rule.outcome))
+        if passage is not None and colour is not None:
+            colours.setdefault(passage, set()).add(colour)
+    for passage, _, colour in parsed.look_fors:
+        if passage is not None:
+            colours.setdefault(passage, set()).add(colour)
+    for passage, held in colours.items():
+        if len(held) > 1:
+            problems.append(
+                Problem(
+                    "Look for", None, f"passage {passage} would raise both a red and a green flag"
+                )
+            )
 
 
 def next_number(db: Session, organisation_id: uuid.UUID, kind: ConfigKind) -> int:
@@ -422,16 +461,15 @@ def load_rules_file(
                 conditions=rule.conditions,
                 outcome=rule.outcome,
                 message=rule.message,
-                points=rule.points,
                 endorsement_id=endorsement_id,
                 origin=RuleOrigin.LOADED,
                 decision=Decision.UNDECIDED,
             )
         )
-    notes = [(r, t, GuideNoteKind.NOTE) for r, t in parsed.notes] + [
-        (r, t, GuideNoteKind.LOOK_FOR) for r, t in parsed.look_fors
-    ]
-    for reference, text, note_kind in notes:
+    notes: list[tuple[str | None, str, GuideNoteKind, FlagColour | None]] = [
+        (r, t, GuideNoteKind.NOTE, None) for r, t in parsed.notes
+    ] + [(r, t, GuideNoteKind.LOOK_FOR, c) for r, t, c in parsed.look_fors]
+    for reference, text, note_kind, colour in notes:
         db.add(
             GuideNote(
                 organisation_id=organisation_id,
@@ -439,6 +477,7 @@ def load_rules_file(
                 passage_id=passage_for(reference),
                 text=text,
                 kind=note_kind,
+                colour=colour,
                 origin=RuleOrigin.LOADED,
                 decision=Decision.UNDECIDED,
             )

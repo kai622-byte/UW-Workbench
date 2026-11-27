@@ -29,7 +29,7 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app import activity, decisions, llm
-from app.enums import ActorType, Evidence, OutsideSource, SpottedFlagStatus, Stage
+from app.enums import ActorType, Evidence, FlagColour, OutsideSource, SpottedFlagStatus, Stage
 from app.extraction.interface import ExtractedValue
 from app.guide import playbook, prompts
 from app.intake import checks
@@ -80,11 +80,15 @@ class Reading:
     # Flags read under another version, no longer current after this reading.
     retired: int = 0
     ignored: list[str] = field(default_factory=list)
+    # The documents were read and the reading recorded (not only flags retired).
+    completed: bool = False
 
     @property
     def changed(self) -> bool:
-        """Whether what counts for the score may have changed."""
-        return bool(self.kept or self.not_found or self.retired)
+        """Whether the score must be worked out again: what counts for it may have changed,
+        or a completed reading changes when the file was read (depth contract T20), one
+        that spotted nothing included."""
+        return bool(self.completed or self.kept or self.not_found or self.retired)
 
 
 def _squash(text: str) -> str:
@@ -158,17 +162,19 @@ def _sources(db: Session, submission: Submission) -> dict[str, list[str]]:
     }
 
 
-def last_reading(db: Session, submission: Submission) -> ActivityEvent | None:
-    """The last time the submission was read for the playbook."""
+def last_reading(
+    db: Session, submission: Submission, version_id: uuid.UUID | None = None
+) -> ActivityEvent | None:
+    """The last time the submission was read for the playbook, or for that version of it."""
+    query = select(ActivityEvent).where(
+        ActivityEvent.organisation_id == submission.organisation_id,
+        ActivityEvent.submission_id == submission.id,
+        ActivityEvent.action == READ,
+    )
+    if version_id is not None:
+        query = query.where(ActivityEvent.details["version_id"].astext == str(version_id))
     found: ActivityEvent | None = db.scalar(
-        select(ActivityEvent)
-        .where(
-            ActivityEvent.organisation_id == submission.organisation_id,
-            ActivityEvent.submission_id == submission.id,
-            ActivityEvent.action == READ,
-        )
-        .order_by(ActivityEvent.occurred_at.desc())
-        .limit(1)
+        query.order_by(ActivityEvent.occurred_at.desc()).limit(1)
     )
     return found
 
@@ -375,7 +381,7 @@ def store(
     user: User | None = None,
 ) -> Reading:
     """Check the model's answer and store each thing found as a `spotted_flag`."""
-    reading = Reading(version, look_fors=len(look_refs))
+    reading = Reading(version, look_fors=len(look_refs), completed=True)
     # One reading at a time per submission: a second waits here, then sees the first's flags.
     db.execute(select(Submission.id).where(Submission.id == submission.id).with_for_update())
     existing = db.scalars(
@@ -466,6 +472,8 @@ def store(
             quote=quote,
             evidence=evidence,
             statement=statement,
+            # The passage's colour, the configuration owner's; never the model's (T13).
+            colour=look_for.note.colour or FlagColour.RED,
             model=reply.model[:100],
             prompt_version=prompts.SPOT_VERSION,
             is_current=True,

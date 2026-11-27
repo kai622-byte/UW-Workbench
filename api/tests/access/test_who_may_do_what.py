@@ -287,3 +287,54 @@ def test_allowed_actions_match_the_rows(
     for name, row in rows.items():
         assert offered[name]["allowed"] is (role in row.roles), name
         assert offered[name]["needs_person"] is row.needs_person, name
+
+
+def test_a_premium_entry_is_offered_only_to_a_person_the_route_takes_it_from(
+    client: TestClient, sign_in: SignIn, db: Session
+) -> None:
+    """One test decides both the offer of a line's expiring premium and the write (depth
+    contract T10): whoever is offered the entry may post it, and no one else is offered it.
+    A person who may assign but not confirm values is the case this guards."""
+    from app.enums import Stage
+    from app.models import User
+
+    submission = db.scalars(
+        select(Submission).where(Submission.stage == Stage.TRIAGED).order_by(Submission.reference)
+    ).first()
+    assert submission is not None, "the seeded book has a triaged submission"
+    line = sorted(set(submission.lines) - submission.dropped)[0]
+    offered_to: set[RoleKey] = set()
+    taken_from: set[RoleKey] = set()
+    for role, login in USER_FOR_ROLE.items():
+        user = db.scalars(select(User).where(User.email.startswith(f"{login}."))).one()
+        submission.assigned_underwriter_id = user.id
+        submission.requested_coverage = {
+            k: {**v, "expiring_premium": None}
+            for k, v in (submission.requested_coverage or {}).items()
+        }
+        db.commit()
+        headers = sign_in(login)
+        triage = client.get(f"/api/submissions/{submission.id}/triage", headers=headers)
+        if triage.status_code == 200 and any(
+            e["path"] == f"coverage.{line}.expiring_premium" for e in triage.json()["enterable"]
+        ):
+            offered_to.add(role)
+        db.refresh(submission)
+        answer = client.post(
+            f"/api/submissions/{submission.id}/values",
+            headers={**headers, "X-Submission-Version": str(submission.version)},
+            json={"path": f"coverage.{line}.expiring_premium", "value": "5000"},
+        )
+        if answer.status_code == 200:
+            taken_from.add(role)
+        db.rollback()
+    assert offered_to == taken_from
+    assert RoleKey.UNDERWRITER in offered_to
+    assert not has_fact_review(RoleKey.CONFIGURATION_OWNER)
+    assert RoleKey.CONFIGURATION_OWNER in GRANTS[Permission.SUBMISSION_ASSIGN]
+    assert RoleKey.CONFIGURATION_OWNER not in offered_to
+    assert all(has_fact_review(role) for role in offered_to)
+
+
+def has_fact_review(role: RoleKey) -> bool:
+    return role in GRANTS[Permission.FACT_REVIEW]

@@ -73,12 +73,13 @@ const answer: KeyFigures = {
           unit: "count",
           topic: "liability_classes",
           out_of_line: {
+            kind: "playbook",
             tier: "flag",
-            word: "Caution",
+            word: "Red flag",
             rule_id: "r1",
             rule_name: "Fleets",
-            passage_id: null,
-            words: "On commercial auto, when power units is greater than 20: Caution.",
+            passage_id: "pb7",
+            words: "On commercial auto, when power units is greater than 20: Red flag.",
           },
         }),
       ],
@@ -143,9 +144,11 @@ describe("the key figures card", () => {
     await screen.findByText("41 days");
     const hot = cell("commercial_auto.vehicles.power_units");
     expect(hot.querySelector("[data-hot]")).toHaveTextContent("23");
-    const rule = within(hot).getByRole("link", { name: /Caution: Fleets/ });
-    expect(rule).toHaveAttribute("href", "/submissions/s1?topic=triage#rule-r1");
-    expect(rule).toHaveTextContent("Caution");
+    const rule = within(hot).getByRole("link", { name: /Red flag: Fleets/ });
+    // A red flag opens its playbook passage, with the waiting mark.
+    expect(rule).toHaveAttribute("href", "/submissions/s1?topic=triage#playbook-pb7");
+    expect(rule).toHaveTextContent("Red flag");
+    expect(rule.querySelector('[data-mark="waiting"]')).not.toBeNull();
     // Only there: nothing else on the card carries a signal.
     expect(document.querySelectorAll("[data-hot]")).toHaveLength(1);
   });
@@ -170,7 +173,7 @@ describe("the card's own reading", () => {
     const figure = cell("commercial_auto.vehicles.power_units");
     expect(figure.querySelector("[data-hot]")).toBeNull();
     expect(within(figure).getByText("unknown")).toHaveClass("text-faint");
-    expect(within(figure).getByRole("link", { name: /Caution: Fleets/ })).toBeInTheDocument();
+    expect(within(figure).getByRole("link", { name: /Red flag: Fleets/ })).toBeInTheDocument();
     hot.amounts = saved;
   });
 
@@ -200,6 +203,48 @@ describe("the card's own reading", () => {
     });
     await vi.waitFor(() => expect(calls()).toBe(before + 1));
     vi.useRealTimers();
+  });
+});
+
+describe("the rule beside an out-of-line figure", () => {
+  const appetite = (on_submission: boolean, word: string) => ({
+    kind: "appetite" as const,
+    tier: "decline" as const,
+    word,
+    on_submission,
+    rule_id: "r2",
+    rule_name: "Hauling",
+    passage_id: "p2",
+    words: "On commercial auto, when the radius is more than 500 miles: Undesirable.",
+  });
+
+  function withRule(out: ReturnType<typeof appetite>) {
+    const hot = answer.lines[1]!.exposure[0]!;
+    const saved = hot.out_of_line;
+    hot.out_of_line = out;
+    renderCard();
+    return () => {
+      hot.out_of_line = saved;
+    };
+  }
+
+  it("draws an Undesirable appetite rule in the tier's fill, opening the rule", async () => {
+    const restore = withRule(appetite(false, "Undesirable"));
+    await screen.findByText("41 days");
+    const rule = within(cell("commercial_auto.vehicles.power_units")).getByRole("link", { name: /Undesirable: Hauling/ });
+    expect(rule).toHaveAttribute("href", "/submissions/s1?topic=triage#rule-r2");
+    expect(within(rule).getByText("Undesirable")).toHaveAttribute("data-tier", "undesirable");
+    expect(rule.querySelector("[data-mark]")).toBeNull();
+    restore();
+  });
+
+  it("holds a decline on the submission itself: Decline suggested", async () => {
+    const restore = withRule(appetite(true, "Decline suggested"));
+    await screen.findByText("41 days");
+    const rule = within(cell("commercial_auto.vehicles.power_units")).getByRole("link", { name: /Decline suggested: Hauling/ });
+    expect(rule.querySelector('[data-mark="held"]')).not.toBeNull();
+    expect(rule.querySelector("[data-tier]")).toBeNull();
+    restore();
   });
 });
 

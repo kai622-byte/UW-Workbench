@@ -81,12 +81,14 @@ def book(db: Session) -> Book:
     one building each (as in `test_property`, smaller)."""
     submission = db.scalars(
         select(Submission)
-        .where(Submission.stage == Stage.IN_REVIEW)
+        .where(Submission.stage == Stage.IN_REVIEW, ~Submission.lines.contains([Line.PROPERTY]))
         .order_by(Submission.reference)
         .limit(1)
     ).one()
     submission.lines = sorted({*submission.lines, Line.PROPERTY})
     for location in list(submission.locations):
+        for building in list(location.buildings):
+            db.delete(building)
         db.delete(location)
     db.flush()
     for number, street, city, state, postal in [

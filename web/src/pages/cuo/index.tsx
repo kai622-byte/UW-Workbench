@@ -38,6 +38,8 @@ export interface CuoPanel {
   render: () => ReactNode;
   /** Shown only to people whose roles hold it, beyond reading the view. */
   permission?: string;
+  /** Out of the menu, still reachable at its address. */
+  unlisted?: boolean;
 }
 
 const CUO_PANELS: CuoPanel[] = [
@@ -46,8 +48,9 @@ const CUO_PANELS: CuoPanel[] = [
   { key: "playbook", label: "Playbook", render: () => <PlaybookPanel /> },
   { key: "skills", label: "Skill files", render: () => <SkillFilesPanel /> },
   { key: "fields", label: "Added fields", render: () => <AddedFieldsPanel /> },
-  { key: "score", label: "Score settings", render: () => <ScoreSettingsPanel /> },
-  { key: "profitability", label: "Profitability table", render: () => <ProfitabilityPanel /> },
+  { key: "score", label: "How the score is worked out", render: () => <ScoreSettingsPanel /> },
+  // No score reads the profitability table for now (depth contract T19); the table stays loadable.
+  { key: "profitability", label: "Profitability table", render: () => <ProfitabilityPanel />, unlisted: true },
   { key: "class-tables", label: "Class tables", render: () => <ClassTablesPanel /> },
   { key: "endorsements", label: "Endorsement rules", render: () => <EndorsementRulesPanel /> },
   { key: "targets", label: "Portfolio targets", render: () => <TargetsPanel /> },
@@ -80,6 +83,7 @@ export function CuoPage() {
   );
   const current = panels.find((p) => p.key === panel);
   if (!current) return <Navigate to={`/cuo/${panels[0]?.key ?? "rules"}`} replace />;
+  const listed = panels.filter((p) => !p.unlisted);
   return (
     <div>
       <h1 className="type-page-title">
@@ -92,7 +96,7 @@ export function CuoPage() {
       )}
       <div className="mt-4 flex flex-col gap-6 md:flex-row">
         <nav aria-label="Panels" className="flex gap-1 md:w-48 md:shrink-0 md:flex-col md:gap-0.5">
-          {panels.map((p) => (
+          {listed.map((p) => (
             <NavLink
               key={p.key}
               to={`/cuo/${p.key}`}
