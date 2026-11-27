@@ -27,6 +27,7 @@ export * from "./suggestions";
 export * from "./followups";
 export * from "./agent";
 export * from "./key-figures";
+export * from "./brokers";
 
 import { accountApi } from "./account";
 import { submissionApi } from "./submission";
@@ -49,6 +50,7 @@ import { suggestionsApi } from "./suggestions";
 import { followupsApi } from "./followups";
 import { agentApi } from "./agent";
 import { keyFiguresApi } from "./key-figures";
+import { brokersApi } from "./brokers";
 
 export const api = {
   ...accountApi,
@@ -72,4 +74,5 @@ export const api = {
   ...followupsApi,
   ...agentApi,
   ...keyFiguresApi,
+  ...brokersApi,
 };

@@ -31,7 +31,8 @@ class Permission(StrEnum):
     SUBMISSION_CLAIM = "submission:claim"  # assign to yourself
     SUBMISSION_NOTE = "submission:note"
     USER_READ = "user:read"  # full user list with roles and authority limits
-    # Upload emails, resolve the intake queue, reclassify and re-read documents.
+    # Upload emails, resolve the intake queue, add a broker to the list of brokers,
+    # reclassify and re-read documents.
     INTAKE_MANAGE = "intake:manage"
     FACT_REVIEW = "fact:review"  # confirm, correct or enter values
     # Delete any received email, not only one you uploaded yourself.
@@ -63,6 +64,7 @@ class Permission(StrEnum):
     CLOCK_SET = "clock:set"  # set "today" on a review link (DP17)
     # Depth contract section 17: start an underwriter agent; hide or show its finding.
     AGENT_RUN = "agent:run"
+    BROKER_REMOVE = "broker:remove"  # remove a broker nothing refers to from the list of brokers
 
 
 GRANTS: dict[Permission, frozenset[RoleKey]] = {
@@ -98,6 +100,7 @@ GRANTS: dict[Permission, frozenset[RoleKey]] = {
     Permission.OPERATIONS_READ: frozenset({_MGR, _ACT, _CUO, _HPC}),
     Permission.CLOCK_SET: frozenset({_ADM}),
     Permission.AGENT_RUN: frozenset({_UW, _UA, _MGR}),
+    Permission.BROKER_REMOVE: frozenset({_CUO, _HPC}),
 }
 
 

@@ -43,18 +43,27 @@ class ParsedEmail:
     # The email carries `SIMULATED_HEADER: yes`: a demonstration case that names a real
     # business (depth contract A20). Any other value is not yes.
     simulated: bool = False
+    # False when the email has no Date header that can be read: `received_at` is then the
+    # time it was read, not a date the email gives.
+    dated: bool = True
+    # What the file holds that was not read, in plain words for a person: an Outlook
+    # message file's attachment held by reference, one too deep, a body in rich text.
+    notes: list[str] = field(default_factory=list)
 
 
 # Written by the renderer of the real-business cases into each of their emails, and by
 # nothing else (`uw_synth.documents.package.SIMULATED_HEADER`).
 SIMULATED_HEADER = "X-Workbench-Simulated"
 
+# How deep attached emails are opened: an email attached to an attached email, and so on.
+ATTACHED_EMAIL_DEPTH = 3
+
 
 class NotAnEmail(ValueError):
     """The file has none of the headers an email must have."""
 
 
-def _ids(header: str | None) -> list[str]:
+def message_ids(header: str | None) -> list[str]:
     return re.findall(r"<[^<>\s]+>", header or "")
 
 
@@ -79,11 +88,15 @@ def _body(message: EmailMessage) -> str:
     if not isinstance(text, str):
         return ""
     if part.get_content_subtype() == "html":
-        # Block-level tags end a line, so header lines a client writes above a forward
-        # ("From: …", "Sent: …") stay on lines of their own.
-        text = re.sub(r"(?i)<br\s*/?>|</(?:p|div|tr|li|h\d)>|<hr[^>]*>", "\n", text)
-        text = unescape(re.sub(r"<[^>]+>", " ", text))
+        return html_to_text(text)
     return text.strip()
+
+
+def html_to_text(html: str) -> str:
+    # Block-level tags end a line, so header lines a client writes above a forward
+    # ("From: …", "Sent: …") stay on lines of their own.
+    text = re.sub(r"(?i)<br\s*/?>|</(?:p|div|tr|li|h\d)>|<hr[^>]*>", "\n", html)
+    return unescape(re.sub(r"<[^>]+>", " ", text)).strip()
 
 
 _FORWARD_SUBJECT = re.compile(r"^\s*(?:fwd?|fw)\s*:\s*", re.IGNORECASE)
@@ -127,7 +140,7 @@ def _forwarded_headers(body: str) -> dict[str, str] | None:
     return None
 
 
-def _apply_forward(parsed: ParsedEmail) -> ParsedEmail:
+def apply_forward(parsed: ParsedEmail) -> ParsedEmail:
     """If the email is a forward, take the sender and subject from the original."""
     looks_forwarded = bool(_FORWARD_SUBJECT.match(parsed.subject))
     # Forwarded as an attachment: the original travels whole, with its own headers.
@@ -136,9 +149,11 @@ def _apply_forward(parsed: ParsedEmail) -> ParsedEmail:
         original = parse_eml(inner[0].data)
         original.forwarded_by = parsed.sender
         original.received_at = parsed.received_at
+        original.dated = parsed.dated
         original.message_id = parsed.message_id or original.message_id
         original.recipient = parsed.recipient
         original.body = (parsed.body + "\n\n" + original.body).strip()
+        original.notes = parsed.notes + original.notes
         original.attachments = [a for a in parsed.attachments if a is not inner[0]] + list(
             original.attachments
         )
@@ -176,12 +191,14 @@ def parse_eml(raw: bytes) -> ParsedEmail:
     if not sender or not (message.get("Subject") or message.get("Date") or message.get("To")):
         raise NotAnEmail("This file is not an email: it has no sender")
     recipients = getaddresses([str(message.get("To", ""))])
+    dated = True
     try:
         received_at = parsedate_to_datetime(str(message["Date"]))
         if received_at.tzinfo is None:
             received_at = received_at.replace(tzinfo=UTC)
     except (TypeError, ValueError):
         received_at = datetime.now(UTC)
+        dated = False
 
     attachments = []
     for index, part in enumerate(message.iter_attachments(), start=1):
@@ -199,12 +216,12 @@ def parse_eml(raw: bytes) -> ParsedEmail:
                 data=data,
             )
         )
-    message_ids = _ids(str(message.get("Message-ID", "")))
-    reply_ids = _ids(str(message.get("In-Reply-To", "")))
+    own_ids = message_ids(str(message.get("Message-ID", "")))
+    reply_ids = message_ids(str(message.get("In-Reply-To", "")))
     parsed = ParsedEmail(
-        message_id=message_ids[0] if message_ids else None,
+        message_id=own_ids[0] if own_ids else None,
         in_reply_to=reply_ids[0] if reply_ids else None,
-        references=_ids(str(message.get("References", ""))),
+        references=message_ids(str(message.get("References", ""))),
         sender=sender.lower(),
         sender_name=sender_name or None,
         recipient=recipients[0][1].lower() if recipients and recipients[0][1] else None,
@@ -213,5 +230,6 @@ def parse_eml(raw: bytes) -> ParsedEmail:
         received_at=received_at,
         attachments=attachments,
         simulated=str(message.get(SIMULATED_HEADER, "")).strip().lower() == "yes",
+        dated=dated,
     )
-    return _apply_forward(parsed)
+    return apply_forward(parsed)

@@ -140,6 +140,7 @@ NOT_ACTIONS = {
     "class_table.id",  # a foreign key's target
     "outcome_import.id",  # a foreign key's target
     "follow_up.id",  # a foreign key's target
+    "broker.id", "broker.office", "broker.retailer",  # a foreign key's target, field paths
     "agent.custom_tool_use", "agent.tool_use", "agent.tool_result",  # the platform's events
 }  # fmt: skip
 

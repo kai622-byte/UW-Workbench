@@ -53,7 +53,11 @@ export function IntakePage() {
     refetchInterval: (query) =>
       query.state.data?.items.some((email) => email.status === "received") ? 2000 : false,
   });
-  const refresh = () => {
+  const refresh = async () => {
+    // The list's first read may still be on its way, asked before this change: invalidating
+    // joins a first read rather than asking again, so the change would never be listed.
+    // Cancel it first, and the list is read again.
+    await queryClient.cancelQueries({ queryKey: ["emails"] });
     void queryClient.invalidateQueries({ queryKey: ["emails"] });
     void queryClient.invalidateQueries({ queryKey: ["submissions"] });
   };
@@ -70,7 +74,7 @@ export function IntakePage() {
           ? `${repeats} of ${results.length} had been received before and were not stored again.`
           : null,
       );
-      refresh();
+      void refresh();
     },
     onSettled: () => {
       if (input.current) input.current.value = "";
@@ -197,7 +201,7 @@ export function IntakePage() {
                 onRetry={() => retry.mutate(email.id)}
                 onResolved={() => {
                   setResolving(null);
-                  refresh();
+                  void refresh();
                 }}
               />
             ))}
@@ -286,7 +290,7 @@ function EmailRow(props: {
           )}
           {canManage && correctable && (
             <Button size="sm" variant="outline" onClick={props.onResolve}>
-              {email.status === "unrelated" ? "Not unrelated?" : "Resolve"}
+              {email.status === "unrelated" ? "Treat as a submission" : "Resolve"}
             </Button>
           )}
         </TableCell>

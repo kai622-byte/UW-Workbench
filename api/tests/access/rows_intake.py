@@ -21,6 +21,8 @@ ROWS = [
     # Whoever uploaded the email may delete it, and a manager may delete any
     # (test_deletion.py); everyone else is refused here.
     ("POST", "/api/intake/emails/{email_id}/delete", MANAGE, WORKERS),
+    ("GET", "/api/intake/brokers", MANAGE, WORKERS),
+    ("POST", "/api/intake/brokers", MANAGE, WORKERS),
     ("GET", "/api/submissions/{submission_id}/documents", READ, EVERYONE),
     ("GET", "/api/documents/{document_id}", READ, EVERYONE),
     ("GET", "/api/documents/{document_id}/content", READ, EVERYONE),

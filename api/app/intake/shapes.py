@@ -10,7 +10,7 @@ from app import llm, storage, workflow
 from app.config import get_settings
 from app.enums import EmailStatus, ExtractionSlot
 from app.extraction import registry, sheets
-from app.intake import deletion, pipeline, text
+from app.intake import brokers, deletion, pipeline, text
 from app.intake.extraction_runs import latest_run
 from app.models import (
     Document,
@@ -21,6 +21,7 @@ from app.models import (
     User,
 )
 from app.schemas import (
+    BrokerSummary,
     DocumentOut,
     EmailDeleted,
     EmailDeletion,
@@ -132,7 +133,9 @@ def email_deleted(removal: deletion.Plan) -> EmailDeleted:
 def email_detail(
     db: Session, user: User, email: InboundEmail, duplicate: bool = False
 ) -> EmailDetail:
-    """An email in full: its body, reading, documents and what deleting it would take."""
+    """An email in full: its body, reading, documents, who the sender is and what deleting
+    it would take."""
+    sender_broker, _ = pipeline.match_sender(db, email)
     return EmailDetail(
         **list_item(email).model_dump(),
         body=email.body,
@@ -141,6 +144,8 @@ def email_detail(
         documents=[document_out(d) for d in email.documents],
         deletion=email_deletion(db, user, email),
         duplicate=duplicate,
+        sender_broker=BrokerSummary.model_validate(sender_broker) if sender_broker else None,
+        sender_internal=brokers.is_own_address(db, email.organisation_id, email.sender),
     )
 
 

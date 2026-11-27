@@ -628,7 +628,8 @@ def shown(value: Any) -> str:
     return text if len(text) <= 60 else f"{text[:57]}..."
 
 
-def _key(text: str) -> str:
+def match_key(text: str) -> str:
+    """A name as two names are compared: case, spacing and punctuation set aside."""
     return re.sub(r"[^a-z0-9]+", "_", text.strip().lower()).strip("_")
 
 
@@ -724,14 +725,14 @@ def coerce(spec: FieldSpec, value: Any) -> Any:
     if spec.type == "boolean":
         if isinstance(value, bool):
             return value
-        key = _key(str(value))
+        key = match_key(str(value))
         if key in _TRUE:
             return True
         if key in _FALSE:
             return False
         raise ValueError(f"not yes or no: {shown(value)}")
     if spec.type == "choice":
-        key = _key(str(value))
+        key = match_key(str(value))
         key = _SYNONYMS.get(spec.name, {}).get(key, key)
         if key not in spec.choices:
             raise ValueError(f"not one of {', '.join(spec.choices)}: {shown(value)}")
@@ -740,7 +741,7 @@ def coerce(spec: FieldSpec, value: Any) -> Any:
         items = value if isinstance(value, list) else re.split(r"[,;]| and ", str(value))
         lines = []
         for item in items:
-            key = _key(str(item))
+            key = match_key(str(item))
             if not key:
                 continue
             key = _SYNONYMS["line"].get(key, key)
@@ -831,7 +832,7 @@ def to_json(value: Any) -> Any:
 def same(spec: FieldSpec, left: Any, right: Any) -> bool:
     """Whether two typed values say the same thing. Text ignores case and spacing."""
     if spec.type == "text":
-        return _key(str(left)) == _key(str(right))
+        return match_key(str(left)) == match_key(str(right))
     return bool(left == right)
 
 

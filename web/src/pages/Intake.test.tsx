@@ -60,6 +60,7 @@ let config: IntakeConfig;
 let listed: EmailListItem[];
 let permissions: string[];
 let requests: { method: string; path: string; search: string; body: unknown }[];
+let holdFirstList: Promise<void> | null;
 
 beforeEach(() => {
   config = {
@@ -75,6 +76,7 @@ beforeEach(() => {
   permissions = me.permissions;
   listed = [email(1), waiting];
   requests = [];
+  holdFirstList = null;
   session.set("test-token");
   vi.stubGlobal(
     "fetch",
@@ -93,15 +95,22 @@ beforeEach(() => {
         new Response(JSON.stringify(value), { status });
       if (path === "/me") return json({ ...me, permissions });
       if (path === "/intake/config") return json(config);
-      if (path === "/submissions/filters") {
-        return json({ stages: [], lines: [], underwriters: [], brokers: [{ id: "b1", name: "Hollowell Insurance Agency" }] });
+      if (path === "/intake/brokers") {
+        return json([{ id: "b1", name: "Hollowell Insurance Agency", kind: "retailer", appointed: true, email_domain: null, offices: [] }]);
       } // prettier-ignore
       if (path === "/intake/emails" && method === "POST") {
+        listed = [...listed, email(3)];
         return json({ ...email(3), body: "", reading: null, documents: [], duplicate: false }, 201);
       }
       if (path === "/intake/emails") {
         const only = url.searchParams.getAll("status");
-        const items = listed.filter((e) => only.length === 0 || only.includes(e.status));
+        const asked = listed;
+        if (holdFirstList) {
+          const hold = holdFirstList;
+          holdFirstList = null;
+          await hold;
+        }
+        const items = asked.filter((e) => only.length === 0 || only.includes(e.status));
         return json({ items, total: items.length, page: 1, page_size: 50, needs_review: 1 } satisfies EmailPage);
       } // prettier-ignore
       if (path === "/intake/emails/e2") {
@@ -111,9 +120,11 @@ beforeEach(() => {
           documents: [],
           duplicate: false,
           reading: { reason: "A new account", submissions: [{ insured_name: "Insured 2 LLC" }] },
+          sender_broker: null,
+          sender_internal: false,
         });
       }
-      return json({ ...waiting, body: "", reading: null, documents: [], duplicate: false });
+      return json({ ...waiting, body: "", reading: null, documents: [], duplicate: false, sender_broker: null, sender_internal: false }); // prettier-ignore
     }),
   );
 });
@@ -220,6 +231,24 @@ describe("IntakePage", () => {
     );
   });
 
+  it("lists an upload that lands while the list is still being read for the first time", async () => {
+    let answerFirstList = () => {};
+    holdFirstList = new Promise((resolve) => {
+      answerFirstList = resolve;
+    });
+    const user = userEvent.setup();
+    renderIntake();
+    const file = new File(["From: a@b.example\n\nhello"], "broker.eml", { type: "message/rfc822" });
+    await user.upload(await screen.findByLabelText("Email files to upload"), file);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /Upload email/ })).toHaveTextContent("Upload email (.eml)"),
+    );
+    expect(requests.filter((r) => r.method === "POST")).toHaveLength(1);
+    answerFirstList();
+    expect(await screen.findByText("New submission: Insured 3 LLC")).toBeInTheDocument();
+    expect(screen.getByText("3 emails")).toBeInTheDocument();
+  });
+
   it("filters to the queue and resolves an email", async () => {
     const user = userEvent.setup();
     renderIntake();
@@ -235,6 +264,7 @@ describe("IntakePage", () => {
     await user.click(screen.getByRole("button", { name: "Resolve" }));
     const form = within(await screen.findByRole("form", { name: "Resolve email" }));
     expect(await form.findByText("The reading suggested: A new account")).toBeInTheDocument();
+    expect(form.getByRole("button", { name: "Save decision" })).toBeDisabled();
     await user.selectOptions(form.getByLabelText("Broker"), "Hollowell Insurance Agency");
     await user.click(form.getByRole("button", { name: "Save decision" }));
     await waitFor(() =>
@@ -247,12 +277,30 @@ describe("IntakePage", () => {
     );
   });
 
+  it("offers to treat an email read as not a submission as one", async () => {
+    listed = [
+      email(1),
+      email(4, { status: "unrelated", kind: "unrelated", submissions: [], subject: "Fwd: referral" }),
+    ];
+    renderIntake();
+    await screen.findByText("Fwd: referral");
+    expect(screen.getByRole("button", { name: "Treat as a submission" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Resolve" })).not.toBeInTheDocument();
+  });
+
   it("offers no upload or resolve without the permission", async () => {
     permissions = ["submission:read"];
+    listed = [
+      email(1),
+      waiting,
+      email(4, { status: "unrelated", kind: "unrelated", submissions: [], subject: "Fwd: referral" }),
+    ];
     renderIntake();
     await screen.findByText("New submission: Insured 1 LLC");
+    expect(screen.getByText("Fwd: referral")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Upload email/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Resolve" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Treat as a submission" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Try again/ })).not.toBeInTheDocument();
   });
 });

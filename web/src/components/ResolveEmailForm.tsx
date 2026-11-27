@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 
+import { AddBrokerForm } from "@/components/AddBrokerForm";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Notice } from "@/components/ui/marks";
@@ -13,8 +14,11 @@ export function ResolveForm({ emailId, onDone }: { emailId: string; onDone: () =
   const [brokerId, setBrokerId] = useState("");
   const [insuredName, setInsuredName] = useState("");
   const [submissionId, setSubmissionId] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [added, setAdded] = useState<string | null>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
   const detail = useQuery({ queryKey: ["email", emailId], queryFn: () => api.email(emailId) });
-  const filters = useQuery({ queryKey: ["queue-filters"], queryFn: api.queueFilters });
+  const brokers = useQuery({ queryKey: ["intake-brokers"], queryFn: api.intakeBrokers });
   const open = useQuery({
     queryKey: ["submissions", "open-for-follow-up"],
     queryFn: () => api.submissions({ sort: "reference", order: "desc", page_size: 200 }),
@@ -30,83 +34,142 @@ export function ResolveForm({ emailId, onDone }: { emailId: string; onDone: () =
       }),
     onSuccess: onDone,
   });
-  const suggested = detail.data?.reading?.submissions?.[0]?.insured_name ?? "";
+  const email = detail.data;
+  const suggested = email?.reading?.submissions?.[0]?.insured_name ?? "";
+  const matched = email?.sender_broker ?? null;
+  const brokerMissing = kind === "new_submission" && !matched && !brokerId;
   function submit(event: FormEvent) {
     event.preventDefault();
     resolve.mutate();
   }
   return (
-    <form onSubmit={submit} aria-label="Resolve email" className="animate-enter space-y-2 py-2">
-      {detail.data?.reading?.reason && (
-        <p className="text-xs text-muted-foreground">
-          The reading suggested: {detail.data.reading.reason}
-        </p>
-      )}
-      <div className="flex flex-wrap items-end gap-2">
-        <label className="w-full text-xs sm:w-auto">
-          <span className="mb-1 block text-faint">This email is</span>
-          <NativeSelect
-            value={kind}
-            onChange={(event) => setKind(event.target.value as ResolveEmail["kind"])}
-          >
-            <option value="new_submission">A new submission</option>
-            <option value="follow_up">A follow-up to a submission</option>
-            <option value="unrelated">Not a submission</option>
-          </NativeSelect>
-        </label>
-        {kind === "new_submission" && (
-          <>
+    <div className="animate-enter space-y-2 py-2">
+      <form onSubmit={submit} aria-label="Resolve email" className="space-y-2">
+        {email?.reading?.reason && email.reading.by !== "user" && (
+          <p className="text-xs text-muted-foreground">
+            The reading suggested: {email.reading.reason}
+          </p>
+        )}
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="w-full text-xs sm:w-auto">
+            <span className="mb-1 block text-faint">This email is</span>
+            <NativeSelect
+              value={kind}
+              onChange={(event) => setKind(event.target.value as ResolveEmail["kind"])}
+            >
+              <option value="new_submission">A new submission</option>
+              <option value="follow_up">A follow-up to a submission</option>
+              <option value="unrelated">Not a submission</option>
+            </NativeSelect>
+          </label>
+          {kind === "new_submission" && (
+            <>
+              <label className="w-full text-xs sm:w-auto">
+                <span className="mb-1 block text-faint">Broker</span>
+                <NativeSelect value={brokerId} onChange={(event) => setBrokerId(event.target.value)}>
+                  <option value="">
+                    {matched ? `Matched from the sender: ${matched.name}` : "Choose the broker"}
+                  </option>
+                  {brokers.data?.map((broker) => (
+                    <option key={broker.id} value={broker.id}>
+                      {broker.name}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </label>
+              <Button
+                ref={addButton}
+                type="button"
+                variant="ghost"
+                aria-expanded={adding}
+                disabled={!email}
+                onClick={() => {
+                  setAdded(null);
+                  setAdding(!adding);
+                }}
+              >
+                Add a broker
+              </Button>
+              <label className="w-full text-xs sm:w-auto">
+                <span className="mb-1 block text-faint">Insured</span>
+                <Input
+                  className="w-full sm:w-72"
+                  placeholder={suggested || "Legal name of the insured"}
+                  value={insuredName}
+                  onChange={(event) => setInsuredName(event.target.value)}
+                />
+              </label>
+            </>
+          )}
+          {kind === "follow_up" && (
             <label className="w-full text-xs sm:w-auto">
-              <span className="mb-1 block text-faint">Broker</span>
-              <NativeSelect value={brokerId} onChange={(event) => setBrokerId(event.target.value)}>
-                <option value="">Matched from the sender</option>
-                {filters.data?.brokers.map((broker) => (
-                  <option key={broker.id} value={broker.id}>
-                    {broker.name}
+              <span className="mb-1 block text-faint">Submission</span>
+              <NativeSelect
+                className="w-full sm:w-96"
+                value={submissionId}
+                onChange={(event) => setSubmissionId(event.target.value)}
+              >
+                <option value="">Choose a submission</option>
+                {open.data?.items.map((submission) => (
+                  <option key={submission.id} value={submission.id}>
+                    {submission.reference} · {submission.insured.legal_name}
                   </option>
                 ))}
               </NativeSelect>
             </label>
-            <label className="w-full text-xs sm:w-auto">
-              <span className="mb-1 block text-faint">Insured</span>
-              <Input
-                className="w-full sm:w-72"
-                placeholder={suggested || "Legal name of the insured"}
-                value={insuredName}
-                onChange={(event) => setInsuredName(event.target.value)}
-              />
-            </label>
-          </>
+          )}
+          <Button
+            type="submit"
+            disabled={
+              resolve.isPending ||
+              (kind === "follow_up" && !submissionId) ||
+              (kind === "new_submission" && (!email || brokerMissing))
+            }
+          >
+            Save decision
+          </Button>
+        </div>
+        {kind === "new_submission" && email && !matched && (
+          <p className="text-xs text-muted-foreground">
+            {email.sender} is not a known broker contact. Choose the broker, or add it to the list.
+          </p>
         )}
-        {kind === "follow_up" && (
-          <label className="w-full text-xs sm:w-auto">
-            <span className="mb-1 block text-faint">Submission</span>
-            <NativeSelect
-              className="w-full sm:w-96"
-              value={submissionId}
-              onChange={(event) => setSubmissionId(event.target.value)}
-            >
-              <option value="">Choose a submission</option>
-              {open.data?.items.map((submission) => (
-                <option key={submission.id} value={submission.id}>
-                  {submission.reference} · {submission.insured.legal_name}
-                </option>
-              ))}
-            </NativeSelect>
-          </label>
+        {detail.error && (
+          <Notice kind="failed" role="alert">
+            {detail.error.message}
+          </Notice>
         )}
-        <Button
-          type="submit"
-          disabled={resolve.isPending || (kind === "follow_up" && !submissionId)}
-        >
-          Save decision
-        </Button>
-      </div>
-      {resolve.error && (
-        <Notice kind="failed" role="alert">
-          {resolve.error.message}
+        {kind === "new_submission" && brokers.error && (
+          <Notice kind="failed" role="alert">
+            {brokers.error.message}
+          </Notice>
+        )}
+        {resolve.error && (
+          <Notice kind="failed" role="alert">
+            {resolve.error.message}
+          </Notice>
+        )}
+      </form>
+      {kind === "new_submission" && adding && (
+        <AddBrokerForm
+          email={email}
+          onCancel={() => {
+            setAdding(false);
+            addButton.current?.focus();
+          }}
+          onAdded={(broker) => {
+            setBrokerId(broker.id);
+            setAdding(false);
+            setAdded(broker.name);
+            addButton.current?.focus();
+          }}
+        />
+      )}
+      {added && (
+        <Notice kind="done" role="status">
+          {added} was added to the list of brokers.
         </Notice>
       )}
-    </form>
+    </div>
   );
 }

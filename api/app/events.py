@@ -252,6 +252,8 @@ NOT_EVENTS: frozenset[str] = frozenset(
         "config.drafted",
         "config.edited",
         "config.returned",
+        "broker.added",  # the list of brokers, not a submission's
+        "broker.removed",
         "delivery.failed",
         "delivery.processed",
         "delivery.rejected",
@@ -259,6 +261,7 @@ NOT_EVENTS: frozenset[str] = frozenset(
         "delivery.waiting",
         "document.classified",
         "document.extraction_failed",
+        "email.attachment_opened",  # documents taken from an attached email, not received
         "email.deleted",
         "email.read",
         "email.resolved",

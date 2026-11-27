@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import shutil
+import uuid
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -27,6 +29,20 @@ class Store(Protocol):
     def get(self, key: str) -> bytes: ...
     # Only for deleting a received email at a person's request (app.intake.deletion).
     def delete(self, key: str) -> None: ...
+    # Everything stored under `prefix`, which ends with "/": files a pass wrote before it
+    # was rolled back have no rows to name them.
+    def delete_prefix(self, prefix: str) -> None: ...
+
+
+def email_prefix(organisation_id: uuid.UUID, email_id: uuid.UUID) -> str:
+    """Where an email and every file taken from it are stored."""
+    return f"{organisation_id}/emails/{email_id}/"
+
+
+def _checked_prefix(prefix: str) -> str:
+    if not prefix.endswith("/") or not prefix.strip("/") or prefix.startswith("/"):
+        raise ValueError(f"not a storage folder: {prefix!r}")
+    return prefix
 
 
 class BlobStore:
@@ -48,6 +64,10 @@ class BlobStore:
     def delete(self, key: str) -> None:
         with contextlib.suppress(ResourceNotFoundError):
             self._container.delete_blob(key, delete_snapshots="include")
+
+    def delete_prefix(self, prefix: str) -> None:
+        for name in self._container.list_blob_names(name_starts_with=_checked_prefix(prefix)):
+            self.delete(name)
 
 
 class LocalStore:
@@ -72,6 +92,13 @@ class LocalStore:
 
     def delete(self, key: str) -> None:
         self._path(key).unlink(missing_ok=True)
+
+    def delete_prefix(self, prefix: str) -> None:
+        folder = self._path(_checked_prefix(prefix))
+        if folder == self._root.resolve():
+            raise ValueError(f"not a storage folder: {prefix!r}")
+        if folder.is_dir():
+            shutil.rmtree(folder)
 
 
 def get_container() -> ContainerClient | None:

@@ -14,15 +14,17 @@ from app import storage
 from app.auth.deps import DbSession, require
 from app.auth.permissions import Permission
 from app.enums import EmailKind, EmailSource, EmailStatus
-from app.intake import deletion, pipeline, shapes
+from app.intake import brokers, deletion, pipeline, shapes
 from app.intake.emails import NotAnEmail
 from app.intake.jobs import IntakeScheduler
 from app.models import Broker, InboundEmail, Submission, User
 from app.schemas import (
+    AddBrokerRequest,
     DeleteEmailRequest,
     EmailDeleted,
     EmailDetail,
     EmailPage,
+    IntakeBroker,
     IntakeConfig,
     ResolveEmailRequest,
 )
@@ -132,6 +134,11 @@ def resolve_email(
             )
             if broker is None:
                 raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown broker")
+        elif pipeline.match_sender(db, email)[0] is None:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                f"Choose the broker: {email.sender} is not a known broker contact",
+            )
         suggested = ((email.reading or {}).get("submissions") or [{}])[0]
         if not (body.insured_name or suggested.get("insured_name")):
             raise HTTPException(
@@ -185,6 +192,7 @@ def delete_email(
         )
     removal = deletion.plan(db, email)
     result = shapes.email_deleted(removal)
+    prefix = storage.email_prefix(email.organisation_id, email.id)
     keys = deletion.delete_email(db, email, user, body.reason.strip())
     db.commit()
     # Files go once the records are gone; one that fails to go is reported, not retried.
@@ -194,4 +202,28 @@ def delete_email(
             store.delete(key)
         except Exception:
             log.exception("could not delete stored file %s", key)
+    # Files a pass stored before it was rolled back, or before its process died, have no
+    # rows to name them; they are under the email's own folder.
+    try:
+        store.delete_prefix(prefix)
+    except Exception:
+        log.exception("could not delete stored files under %s", prefix)
     return result
+
+
+@router.get("/brokers")
+def list_brokers(db: DbSession, user: Manager) -> list[IntakeBroker]:
+    """Every broker of the organisation by name, to name who sent an email."""
+    return [IntakeBroker.model_validate(b) for b in brokers.list_brokers(db, user.organisation_id)]
+
+
+@router.post("/brokers", status_code=status.HTTP_201_CREATED)
+def add_broker(db: DbSession, user: Manager, body: AddBrokerRequest) -> IntakeBroker:
+    """Add a broker that is not in the list yet, with its office and, when given, the
+    contact who writes from it, so an email from it can be placed."""
+    try:
+        broker = brokers.add_broker(db, user, body)
+    except brokers.Refused as exc:
+        raise HTTPException(exc.status_code, exc.message) from exc
+    db.commit()
+    return IntakeBroker.model_validate(broker)

@@ -144,6 +144,27 @@ export interface EmailDetail extends EmailListItem {
   documents: DocumentInfo[];
   deletion: EmailDeletion;
   duplicate: boolean;
+  /** The broker the sender is matched to, if any. */
+  sender_broker: { id: string; name: string } | null;
+  /** The sender is one of the organisation's own people. */
+  sender_internal: boolean;
+}
+export type BrokerKind = "retailer" | "wholesaler";
+export interface IntakeBroker {
+  id: string;
+  name: string;
+  kind: BrokerKind;
+  appointed: boolean;
+  email_domain: string | null;
+  offices: { id: string; name: string; city: string | null; state: string | null }[];
+}
+export interface AddBroker {
+  name: string;
+  kind?: BrokerKind;
+  appointed?: boolean;
+  email_domain?: string | null;
+  office: { name: string; city: string; state: string };
+  contact?: { name: string; email: string; phone?: string | null } | null;
 }
 export interface SubmissionRef {
   id: string;
@@ -210,6 +231,8 @@ export const intakeApi = {
     post<EmailDeleted>(`/intake/emails/${id}/delete`, { reason }),
   resolveEmail: (id: string, decision: ResolveEmail) =>
     post<EmailDetail>(`/intake/emails/${id}/resolve`, decision),
+  intakeBrokers: () => request<IntakeBroker[]>("/intake/brokers"),
+  addBroker: (body: AddBroker) => post<IntakeBroker>("/intake/brokers", body),
 
   documents: (submissionId: string) =>
     request<DocumentInfo[]>(`/submissions/${submissionId}/documents`),

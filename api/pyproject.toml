@@ -22,6 +22,7 @@ dependencies = [
     "python-multipart>=0.0.33",
     "azure-identity>=1.27.0",
     "httpx>=0.28",
+    "olefile>=0.47",
 ]
 
 [tool.uv.sources]
