@@ -3,6 +3,7 @@ platform that answers in the SDK's shapes: no test reaches the platform (A18).""
 
 from __future__ import annotations
 
+import base64
 import time
 from decimal import Decimal
 from typing import Any
@@ -129,7 +130,7 @@ def test_a_run_past_its_time_opens_no_session() -> None:
 def test_a_run_that_does_not_end_in_time_is_interrupted() -> None:
     platform = Platform([[{"id": "e1", "type": "session.status_running", "processed_at": "t"}]])
     ending, _ = run(platform, deadline=time.monotonic() + 0.05)
-    assert ending.status == "failed" and "five minutes" in (ending.failure or "")
+    assert ending.status == "failed" and "ten minutes" in (ending.failure or "")
     assert platform.interrupted == 1
 
 
@@ -162,6 +163,80 @@ def test_the_event_reader_reads_the_live_runs_events() -> None:
     assert len(searches) == 4 and sum(len(s.results) for s in searches) == 4
     [read] = [e for e in taken if isinstance(e, PageRead)]
     assert read.text is None and "url_not_in_prior_context" in (read.error or "")
+
+
+def _page_reading(source: dict[str, Any]) -> Any:
+    from app.agent.managed import Follower
+    from app.agent.runner import PageRead
+
+    taken: list[Any] = []
+    Follower(taken.append).feed(
+        [
+            {
+                "id": "sevt_fetch",
+                "type": "agent.tool_use",
+                "processed_at": "t1",
+                "name": "web_fetch",
+                "input": {"url": "https://carrier-registry.example/report.pdf"},
+            },
+            {
+                "id": "sevt_fetched",
+                "type": "agent.tool_result",
+                "processed_at": "t2",
+                "tool_use_id": "sevt_fetch",
+                "content": [{"type": "document", "source": source, "title": None, "context": None}],
+                "is_error": False,
+            },
+        ]
+    )
+    [read] = [e for e in taken if isinstance(e, PageRead)]
+    return read
+
+
+def _pdf_source(data: bytes | str) -> dict[str, Any]:
+    encoded = data if isinstance(data, str) else base64.b64encode(data).decode()
+    return {"type": "base64", "media_type": "application/pdf", "data": encoded}
+
+
+def test_a_pdf_the_page_reading_returns_is_read_as_text() -> None:
+    from uw_evals.agent_replay import pdf_of
+
+    pdf = pdf_of(["Harbor Line Freight LLC", "Power units: 19"], ["Drivers: 22"])
+    read = _page_reading(_pdf_source(pdf))
+    assert read.error is None and read.text is not None
+    assert "Power units: 19" in read.text
+    first, second = read.text.split("\n\n", 1)
+    assert "Drivers" not in first and second.strip() == "Drivers: 22"
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"",
+        b"%PDF-1.7 broken",
+        "not base64 at all!",
+    ],
+)
+def test_a_pdf_with_no_text_that_can_be_read_is_a_failed_reading(data: bytes | str) -> None:
+    from app.agent.managed import PDF_UNREAD
+
+    read = _page_reading(_pdf_source(data))
+    assert read.text is None and read.error == PDF_UNREAD
+
+
+def test_a_pdf_of_blank_pages_is_a_failed_reading() -> None:
+    from app.agent.managed import PDF_UNREAD
+    from uw_evals.agent_replay import pdf_of
+
+    read = _page_reading(_pdf_source(pdf_of([], [])))
+    assert read.text is None and read.error == PDF_UNREAD
+
+
+def test_a_text_page_reading_is_read_as_before() -> None:
+    read = _page_reading({"type": "text", "media_type": "text/plain", "data": "Power units: 19"})
+    assert read.text == "Power units: 19" and read.error is None
+    read = _page_reading({"type": "url", "url": "https://carrier-registry.example/"})
+    assert read.text is None and read.error == "The page reading returned no text"
 
 
 def test_a_session_is_opened_without_the_clients_retries() -> None:

@@ -5,6 +5,7 @@ nothing of the sanctions source, which is clearance's alone."""
 
 from __future__ import annotations
 
+import uuid
 from typing import Any
 
 from sqlalchemy import select
@@ -27,7 +28,7 @@ from app.clearance.shapes import clearance, renewal_out
 from app.guide.flags import flags_out
 from app.intake.review import fact_list
 from app.intake.shapes import document_out
-from app.models import Document, DocumentPage, Submission
+from app.models import Document, DocumentPage, Submission, User
 from app.outside import web
 from app.property.grades import grades
 from app.queue.shapes import submission_detail
@@ -257,8 +258,10 @@ TOPICS: dict[str, tuple[str, ...]] = {
     "vehicles": ("vehicle", "vehicle_group", "driver"),
     "premises": ("location", "building"),
     "excess_policies": ("underlying_policy",),
-    "losses": ("loss", "loss_period"),
 }
+# A claim's and a loss run period's values are served whole by `get_losses`, never as
+# facts under any topic (amendment point 21).
+LOSS_SUBJECTS = ("loss", "loss_period")
 
 
 def _topic_of(subject_type: str) -> str:
@@ -272,12 +275,17 @@ def get_facts(ctx: ToolContext, args: dict[str, Any]) -> str:
     user = ctx.user(READ)
     submission = ctx.submission(user)
     topic = str(args.get("topic", ""))
+    if topic == "losses":
+        raise Refused(
+            "get_facts has no topic for losses: get_losses gives the loss run periods and "
+            "each claim whole"
+        )
     if topic not in (*TOPICS, "other"):
         raise Refused(f"No topic {topic!r}. The topics are: {', '.join((*TOPICS, 'other'))}")
     documents = {d.id: d for d in submission.documents}
     items: list[dict[str, Any]] = []
     for fact in fact_list(ctx.db, submission).facts:
-        if _topic_of(fact.subject_type) != topic:
+        if fact.subject_type in LOSS_SUBJECTS or _topic_of(fact.subject_type) != topic:
             continue
         # No tool of an underwriter agent returns a line's expiring premium (T7).
         if ownership.gives_expiring_premium(fact.field):
@@ -326,6 +334,7 @@ def get_losses(ctx: ToolContext, args: dict[str, Any]) -> str:
     if not 1 <= page <= pages:
         raise Refused(f"There are {pages} pages; there is no page {page}")
     header: dict[str, Any] = {"claims": shown.total, "page": page, "pages": pages}
+    flagged = _loss_flags(ctx, submission)
     if page == 1:
         grid = []
         for line, years in shown.grid.cells.items() if shown.grid else []:
@@ -341,6 +350,7 @@ def get_losses(ctx: ToolContext, args: dict[str, Any]) -> str:
                     "loss", f"{line}:{year}", f"Loss grid, {line} {year}", value=values
                 )
                 grid.append({"total": ref, "line": line, "policy_year": year, **values})
+        header["loss_run_periods"] = _periods(ctx, user, submission, flagged)
         header["grid_as_reported"] = grid
         header["claims_outside_the_years"] = shown.outside_years
         header["claims_not_placed"] = shown.unplaced
@@ -381,6 +391,11 @@ def get_losses(ctx: ToolContext, args: dict[str, Any]) -> str:
             "reserved": known(claim.reserved),
             "incurred": known(claim.incurred),
             "description": known(claim.description),
+            "carrier": known(claim.carrier),
+            "policy_period_start": known(claim.policy_period_start),
+            "policy_period_end": known(claim.policy_period_end),
+            "valuation_date": known(claim.valuation_date),
+            "date_reported": known(claim.date_reported),
         }
         ref = ctx.ledger.issue(
             "loss", f"claim:{claim.id}", f"Claim {values['claim_number']}", value=values
@@ -390,6 +405,8 @@ def get_losses(ctx: ToolContext, args: dict[str, Any]) -> str:
             {
                 "claim": ref,
                 **values,
+                "proposed": claim.proposed,
+                "flags": flagged.get(claim.id, {}),
                 "excluded": claim.excluded,
                 "source": {
                     "document": _document_ref(ctx, document) if document else None,
@@ -399,6 +416,46 @@ def get_losses(ctx: ToolContext, args: dict[str, Any]) -> str:
             }
         )
     return text({**header, "items": claims})
+
+
+def _loss_flags(ctx: ToolContext, submission: Submission) -> dict[uuid.UUID, dict[str, list[str]]]:
+    """The flags on a claim's and a loss run period's values, by subject and then by
+    value: `get_facts` serves none of these facts, so they reach the agent here."""
+    flagged: dict[uuid.UUID, dict[str, list[str]]] = {}
+    for fact in fact_list(ctx.db, submission).facts:
+        if fact.subject_type in LOSS_SUBJECTS and fact.flags:
+            flagged.setdefault(fact.subject_id, {}).setdefault(fact.field, []).extend(fact.flags)
+    return flagged
+
+
+def _periods(
+    ctx: ToolContext,
+    user: User,
+    submission: Submission,
+    flagged: dict[uuid.UUID, dict[str, list[str]]],
+) -> list[dict[str, Any]]:
+    """The loss run periods, as the submission's own route gives them."""
+    periods = sorted(
+        submission_detail(ctx.db, user, submission).loss_periods,
+        key=lambda p: (str(p.line), p.period_start),
+    )
+    served = []
+    for period in periods:
+        values = {
+            "line": known(period.line),
+            "period_start": known(period.period_start),
+            "period_end": known(period.period_end),
+            "carrier": known(period.carrier),
+            "valuation_date": known(period.valuation_date),
+        }
+        ref = ctx.ledger.issue(
+            "loss",
+            f"period:{period.id}",
+            f"Loss run period, {values['line']} {values['period_start']} to {values['period_end']}",
+            value=values,
+        )
+        served.append({"period": ref, **values, "flags": flagged.get(period.id, {})})
+    return served
 
 
 def get_conflicts(ctx: ToolContext, args: dict[str, Any]) -> str:
@@ -648,8 +705,12 @@ TOOLS = (
     ),
     Tool(
         "get_losses",
-        "The loss grid by line and policy year as reported, developed and trended where "
-        "factors are loaded, and the claims behind it, one page at a time.",
+        "The loss run periods (line, period, carrier, valuation date); the loss grid by "
+        "line and policy year as reported, developed and trended where factors are loaded; "
+        "and the claims behind it, one item a claim with every value (carrier, policy "
+        "period, dates of loss and report, valuation date, amounts, status), which of its "
+        "values no person has confirmed, and the flags on a claim's or a period's values, "
+        "one page at a time.",
         schema({"page": PAGE}),
         2,
         get_losses,

@@ -10,7 +10,7 @@ from __future__ import annotations
 from app.agent.kinds import LINES_OF
 from app.enums import AgentKind
 
-INSTRUCTIONS_VERSION = "instructions-2"
+INSTRUCTIONS_VERSION = "instructions-3"
 
 _LINE_WORDS = {
     "general_liability": "general liability",
@@ -92,6 +92,11 @@ from two places, no shortening a figure. The value of a side that is a quote mus
 in its quote. For a side that is a fact, give its reference and nothing more: code reads \
 the value from the fact. When a tool says a side did not check, read the page again; \
 record again only if the words are there, and never reword a side to make it pass.
+
+Record together. When you have several things to record, send their calls in one turn, \
+as you do with reads, and not one call a turn: every `record_web_finding` together first, \
+then every `record_finding` together, since a finding that cites a web finding needs the \
+reference (W1) its recording gave. Each call is checked and answered by itself.
 
 A premium. When you quote a premium printed on a page, name the field the premium \
 belongs to (the field path `get_facts` shows for the premium of a policy under an excess \

@@ -38,6 +38,8 @@ from app.models import (
     AgentRun,
     Base,
     Fact,
+    Loss,
+    LossPeriod,
     Organisation,
     Outcome,
     OutcomeLinePremium,
@@ -573,6 +575,177 @@ def test_a_premium_finding_says_as_the_submission_reports_it(db: Session) -> Non
     assert shown.as_reported and "as the submission reports them" in shown.worded
 
 
+CLAIM_FLAG = "ZZ-CLAIM-FLAG: the paid amount is negative on the page"
+PERIOD_FLAG = "ZZ-PERIOD-FLAG: the carrier is printed twice"
+
+
+def _claim_and_period(db: Session, submission: Submission, user: User) -> tuple[Loss, LossPeriod]:
+    """A loss run period and a claim in it, each with a fact behind a value; the claim's
+    paid amount is proposed and flagged, its carrier confirmed and not flagged."""
+    period = LossPeriod(
+        organisation_id=submission.organisation_id,
+        submission_id=submission.id,
+        line=Line.COMMERCIAL_AUTO,
+        period_start=date(2025, 1, 1),
+        period_end=date(2026, 1, 1),
+        carrier="Northwind Mutual",
+        valuation_date=date(2026, 9, 30),
+    )
+    claim = Loss(
+        organisation_id=submission.organisation_id,
+        submission_id=submission.id,
+        line=Line.COMMERCIAL_AUTO,
+        policy_year=2025,
+        policy_period_start=date(2025, 1, 1),
+        policy_period_end=date(2026, 1, 1),
+        carrier="Harbor Casualty",
+        claim_number="CA-0001",
+        date_of_loss=date(2025, 6, 2),
+        date_reported=date(2025, 6, 9),
+        paid=Decimal("12500.00"),
+        reserved=Decimal("0.00"),
+        valuation_date=date(2026, 8, 31),
+    )
+    db.add_all([period, claim])
+    db.flush()
+    for subject_type, subject_id, field, value, status, flags in (
+        (
+            "loss_period",
+            period.id,
+            "carrier",
+            "Northwind Mutual",
+            FactStatus.CONFIRMED,
+            [PERIOD_FLAG],
+        ),
+        ("loss", claim.id, "carrier", "Harbor Casualty", FactStatus.CONFIRMED, []),
+        ("loss", claim.id, "paid", "12500.00", FactStatus.PROPOSED, [CLAIM_FLAG]),
+    ):
+        db.add(
+            Fact(
+                organisation_id=submission.organisation_id,
+                submission_id=submission.id,
+                subject_type=subject_type,
+                subject_id=subject_id,
+                field=field,
+                value=value,
+                source_type=FactSource.USER,
+                source_user_id=user.id,
+                confidence=Decimal("1"),
+                status=status,
+                reviewed_by_user_id=user.id if status == FactStatus.CONFIRMED else None,
+                reviewed_at=datetime.now(UTC) if status == FactStatus.CONFIRMED else None,
+                flags=flags,
+            )
+        )
+    db.flush()
+    db.refresh(submission)
+    return claim, period
+
+
+def test_get_facts_serves_no_value_of_a_claim_or_a_loss_run_period(db: Session) -> None:
+    """Amendment point 21: under no topic, and the topic for losses is refused in words
+    that send the agent to `get_losses`."""
+    underwriter = person(db, RoleKey.UNDERWRITER)
+    submission = replay_submission(db)
+    _claim_and_period(db, submission, underwriter)
+    db.add(
+        Fact(
+            organisation_id=submission.organisation_id,
+            submission_id=submission.id,
+            subject_type="insured",
+            subject_id=submission.insured_id,
+            field="state",
+            value="TX",
+            source_type=FactSource.USER,
+            source_user_id=underwriter.id,
+            confidence=Decimal("1"),
+            status=FactStatus.PROPOSED,
+        )
+    )
+    db.flush()
+    ctx = context(db, run_row(db, submission, underwriter))
+    served = []
+    for topic in (*tools.reading.TOPICS, "other"):
+        for answer in every_page(ctx, "get_facts", {"topic": topic}):
+            served += json.loads(answer)["items"]
+    assert [f["field"] for f in served] == ["insured.state"]
+    assert not [f for f in served if f["field"].startswith(("loss.", "loss_period."))]
+    said = json.dumps(served)
+    assert CLAIM_FLAG not in said and PERIOD_FLAG not in said
+    refused = tools.call(ctx, "get_facts", {"topic": "losses"})
+    assert refused.is_error and "get_losses" in refused.text
+    [get_facts] = [t for t in platform_tools(True)[1:] if t.get("name") == "get_facts"]
+    assert "losses" not in get_facts["input_schema"]["properties"]["topic"]["enum"]
+    assert "losses" not in get_facts["description"]
+
+
+def test_get_losses_gives_the_periods_and_each_claim_whole(db: Session) -> None:
+    underwriter = person(db, RoleKey.UNDERWRITER)
+    submission = replay_submission(db)
+    _claim_and_period(db, submission, underwriter)
+    run = run_row(db, submission, underwriter)
+    ctx = context(db, run)
+    losses = json.loads(tools.call(ctx, "get_losses", {}).text)
+    [period] = losses["loss_run_periods"]
+    assert {k: period[k] for k in ("line", "period_start", "period_end", "carrier")} == {
+        "line": "commercial_auto",
+        "period_start": "2025-01-01",
+        "period_end": "2026-01-01",
+        "carrier": "Northwind Mutual",
+    }
+    assert period["valuation_date"] == "2026-09-30"
+    assert ctx.ledger.get(period["period"]).label == (  # type: ignore[union-attr]
+        "Loss run period, commercial_auto 2025-01-01 to 2026-01-01"
+    )
+    [claim] = losses["items"]
+    assert claim["carrier"] == "Harbor Casualty"
+    assert (claim["policy_period_start"], claim["policy_period_end"]) == (
+        "2025-01-01",
+        "2026-01-01",
+    )
+    assert (claim["valuation_date"], claim["date_reported"]) == ("2026-08-31", "2025-06-09")
+    assert claim["description"] == "unknown"
+    assert claim["proposed"] == ["paid"]
+    assert claim["flags"] == {"paid": [CLAIM_FLAG]}
+    assert period["flags"] == {"carrier": [PERIOD_FLAG]}
+    served = ctx.ledger.get(claim["claim"])
+    assert served is not None and "flags" not in served.value
+
+    answer = tools.call(
+        ctx,
+        "record_finding",
+        {
+            "kind": "disagreement",
+            "line": "commercial_auto",
+            "sides": [
+                {"label": "Loss run period", "reference": period["period"], "part": "carrier"},
+                {"label": "Claim", "reference": claim["claim"], "part": "carrier"},
+            ],
+            "statement": "The loss run's period names one carrier; the claim names another.",
+        },
+    )
+    assert not answer.is_error, answer.text
+    from app.models import AgentFinding
+
+    finding = db.scalars(select(AgentFinding).where(AgentFinding.run_id == run.id)).one()
+    assert finding.evidence == "verified"
+    assert [s["value"] for s in finding.sides] == ["Northwind Mutual", "Harbor Casualty"]
+    dated = tools.call(
+        ctx,
+        "record_finding",
+        {
+            "kind": "disagreement",
+            "line": "commercial_auto",
+            "sides": [
+                {"label": "Period", "reference": period["period"], "part": "valuation_date"},
+                {"label": "Claim", "reference": claim["claim"], "part": "valuation_date"},
+            ],
+            "statement": "The period and the claim are valued at different dates.",
+        },
+    )
+    assert not dated.is_error, dated.text
+
+
 def test_placeholder_steps_do_nothing() -> None:
     now = datetime.now(UTC)
     every = [Call(t.name, t.step, None, now) for t in tools.REGISTRY.values()]
@@ -621,6 +794,7 @@ def test_the_definition_version_names_its_instructions_and_tools() -> None:
         "agent-definition-2": "099b091bbe116cc6f119e30f4528187bd0ab2af49c59f8d69a6a3061fd0cde62",
         "agent-definition-3": "baae07f082dd9738e299ef5de970a542c3c39cfb3fcf2a623f11f8cd915c6ce1",
         "agent-definition-4": "f92d56112c93c0cd35cbdd32eec80c740f98adb4b075c0f1cdfad67b2795897d",
+        "agent-definition-5": "d025b97b8951dc56a48245fa0e86e0a22719f73989e97b2b3968cbf5e4f03af4",
     }
     assert definition.fingerprint() == held[definition.DEFINITION_VERSION]
 
