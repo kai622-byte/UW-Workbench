@@ -27,7 +27,6 @@ from app.enums import (
     EmailSource,
     EmailStatus,
     FactSource,
-    FactStatus,
     Line,
     RunStatus,
     Stage,
@@ -219,44 +218,6 @@ def _email_dates(db: Session, submission_ids: list[uuid.UUID]) -> dict[uuid.UUID
     return {row[0]: (row[1].date().isoformat(), row[2].date().isoformat()) for row in rows}
 
 
-def _body_of_reply(db: Session, email: InboundEmail, submission_id: uuid.UUID) -> dict[str, Any]:
-    """A reply matched by its thread is still read for what its body gives (a line's
-    expiring premium, T7); its kind stays the header's. Without a model it gives nothing
-    more, and the reply is linked as ever."""
-    submission = db.get(Submission, submission_id)
-    if submission is None:
-        return {}
-    try:
-        result = reading.read_email(
-            sender=f"{email.sender_name or ''} <{email.sender}>".strip(),
-            received=email.received_at.date().isoformat(),
-            forwarded_by=email.forwarded_by,
-            subject=email.subject,
-            body=email.body,
-            attachments=[(d.filename, d.pages[0].text if d.pages else "") for d in email.documents],
-            open_submissions=[
-                {
-                    "reference": submission.reference,
-                    "insured_name": submission.insured.legal_name,
-                    "effective_date": (
-                        submission.effective_date.isoformat() if submission.effective_date else None
-                    ),
-                    "broker": submission.broker.name if submission.broker else None,
-                }
-            ],
-        )
-    except (llm.ModelUnavailable, llm.ModelError):
-        return {}
-    entries = [e for e in result.submissions if e.get("expiring_premiums")][:1]
-    return {
-        "body_read_by": "model",
-        "model": result.model,
-        "prompt_version": reading.EMAIL_PROMPT_VERSION,
-        "confidence": result.confidence,
-        "submissions": entries,
-    }
-
-
 def _read(db: Session, email: InboundEmail, attention: list[dict[str, str]]) -> None:
     """Decide what kind of email this is. A reply to a known thread about one submission
     is a follow-up without asking the model; everything else is read by the model."""
@@ -268,7 +229,6 @@ def _read(db: Session, email: InboundEmail, attention: list[dict[str, str]]) -> 
             "kind": EmailKind.FOLLOW_UP.value,
             "reason": "A reply to the email that started the submission",
             "submission_ids": [str(thread[0])],
-            **_body_of_reply(db, email, thread[0]),
         }
         return
 
@@ -622,58 +582,6 @@ def _premiums(
     return found, notes
 
 
-def _later_premiums(
-    db: Session, email: InboundEmail, submission: Submission, entry: dict[str, Any]
-) -> None:
-    """A premium the broker gives in a later email lands as the first does (T7): never over
-    a figure a person gave or confirmed, and only where it differs from what is held. Safe
-    to run again."""
-    premiums, unclear = _premiums(entry, list(submission.lines))
-    read = email.reading or {}
-    by_model = "model" in (read.get("by"), read.get("body_read_by"))
-    version = f"{read.get('prompt_version')}+{read.get('model')}" if by_model else None
-    coverage = {k: dict(v) for k, v in (submission.requested_coverage or {}).items()}
-    for line, amount in premiums.items():
-        field = f"requested_coverage.{line}.expiring_premium"
-        held = db.scalars(
-            select(Fact).where(
-                Fact.organisation_id == submission.organisation_id,
-                Fact.submission_id == submission.id,
-                Fact.subject_type == "submission",
-                Fact.subject_id == submission.id,
-                Fact.field == field,
-            )
-        ).all()
-        if any(f.source_type == FactSource.USER or f.status != FactStatus.PROPOSED for f in held):
-            continue
-        value = fields.to_json(amount)
-        if (coverage.get(line) or {}).get("expiring_premium") == value:
-            continue
-        coverage.setdefault(line, {})["expiring_premium"] = value
-        db.add(
-            Fact(
-                organisation_id=submission.organisation_id,
-                submission_id=submission.id,
-                subject_type="submission",
-                subject_id=submission.id,
-                field=field,
-                value=value,
-                source_type=FactSource.PROVIDER if version else FactSource.USER,
-                provider=EMAIL_READING_PROVIDER if version else None,
-                provider_version=version,
-                source_user_id=None if version else read.get("user_id"),
-                confidence=round(float(read.get("confidence", 0.5)), 3) if version else 1,
-                flags=[],
-            )
-        )
-    submission.requested_coverage = coverage
-    if unclear:
-        kept = list(submission.attention or [])
-        said = {(a.get("code"), a.get("message")) for a in kept}
-        kept += [n for n in unclear if (n["code"], n["message"]) not in said]
-        submission.attention = kept
-
-
 def _route(db: Session, email: InboundEmail, attention: list[dict[str, str]]) -> None:
     read = dict(email.reading or {})
     entries: list[dict[str, Any]] = [dict(e) for e in read.get("submissions", [])]
@@ -728,10 +636,6 @@ def _route(db: Session, email: InboundEmail, attention: list[dict[str, str]]) ->
             )
             if found is not None:
                 targets.append((found, entry.get("attachments") if len(entries) > 1 else None))
-                _later_premiums(db, email, found, entry)
-        if len(targets) == 1 and read.get("submission_ids") and len(entries) == 1:
-            # A reply matched by its thread: the body read says what it gives.
-            _later_premiums(db, email, targets[0][0], entries[0])
         if not targets:
             attention.append(
                 _note("follow_up_unmatched", "The submission this email follows up was not found")
