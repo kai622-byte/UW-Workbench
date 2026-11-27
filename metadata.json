@@ -1,0 +1,42 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01M8EDGDNGJGAKH69QGZN0A81N",
+  "strategy": "manual-commit",
+  "branch": "kai622-byte/pasted-text-v2",
+  "checkpoints_count": 2,
+  "files_touched": [
+    "evals/recordings/guide.draft/3866ec609592ff5554fa5d983c66713f6eecb704480439f0d1290c320f090d04.json",
+    "evals/recordings/guide.draft/84aa5e2b25134a39d7620ce5a26d7c59b61211c837da3f37b3fac0e31e7e9e9c.json",
+    "evals/recordings/playbook.draft/7f7055e5664224c350053e65c36e483cdced092d7a0ad933a3f8b56a88918bb5.json"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 42,
+    "cache_creation_tokens": 18229,
+    "cache_read_tokens": 7283706,
+    "output_tokens": 12116,
+    "api_call_count": 21
+  },
+  "redaction": {
+    "replacements": 20,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 4,
+      "credentialed_uri": 2,
+      "entropy": 4,
+      "key_context": 10,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
