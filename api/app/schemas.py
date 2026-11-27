@@ -249,11 +249,11 @@ class SubmissionListItem(Out):
     reasons: list[ReasonOut] = []
     # 2 for the three readings (depth contract section 20), 1 for a score kept from before.
     structure: int | None = None
-    # Each requested line with its tier (T21), the winnability level, and whether the
+    # Each requested line with its tier (T21), the likelihood to bind level, and whether the
     # file has been read for the playbook in force (T20).
     line_tiers: list[LineTierOut] = []
-    winnability: str | None = None
-    winnability_words: str | None = None
+    likelihood_to_bind: str | None = None
+    likelihood_to_bind_words: str | None = None
     flags_read: bool | None = None
 
 
@@ -754,7 +754,7 @@ class ReasonOut(BaseModel):
 
     text: str
     helps: bool | None = Field(description="true helps, false hurts, null neither")
-    # tier, flags, hit_ratio, winnability; appetite and profitability on a kept score.
+    # tier, flags, hit_ratio, likelihood_to_bind; appetite and profitability on a kept score.
     factor: str
     link: str | None = None  # what it leads to: a rule, a passage, a broker's record
     # A suggested decline, of the submission or one line: the queue lists every one (T11).

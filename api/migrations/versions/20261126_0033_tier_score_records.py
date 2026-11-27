@@ -1,4 +1,4 @@
-"""the appetite tier, the score and winnability: the records (depth contract 20.2)
+"""the appetite tier, the score and the likelihood to bind: the records (depth contract 20.2)
 
 `rule.outcome` gains `consider` and `na`. `score.tier` and `replay_result.tier` gain the
 appetite guide's four tiers and keep the earlier words, which a score kept under structure

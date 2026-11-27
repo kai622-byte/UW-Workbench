@@ -1,4 +1,4 @@
-"""The records of the appetite tier, the score and winnability (depth contract 20.2):
+"""The records of the appetite tier, the score and the likelihood to bind (depth contract 20.2):
 migration 0033, its constraints, the widened vocabularies and their words, and the seed
 writing structure 2. The tests that go down through 0033 end by rebuilding and seeding
 the database again: the seeded book is of structure 2, which the earlier schema cannot

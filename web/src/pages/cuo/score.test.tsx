@@ -28,7 +28,7 @@ const structure2 = (id: string): ScoreSettings => ({
   components: [
     { key: "flags", label: "Flag score", on: true, available: true, always_on: true, weight: "100" },
     { key: "hit_ratio", label: "Hit ratio", on: false, available: true, always_on: false, weight: "0" },
-    { key: "winnability", label: "Winnability", on: false, available: false, always_on: false, weight: "0" },
+    { key: "likelihood_to_bind", label: "Likelihood to bind", on: false, available: false, always_on: false, weight: "0" },
     { key: "profitability", label: "Profitability", on: false, available: false, always_on: false, weight: "0" },
   ],
   tier_values: { preferred: "3", considered: "2", undesirable: "1" },
@@ -111,7 +111,7 @@ function renderPanel() {
 }
 
 describe("How the score is worked out", () => {
-  it("offers the components: the flag score always ticked, winnability and profitability not available yet", async () => {
+  it("offers the components: the flag score always ticked, the likelihood to bind and profitability not available yet", async () => {
     renderPanel();
     expect(await screen.findByRole("heading", { name: "How the score is worked out" })).toBeInTheDocument();
     const form = screen.getByRole("form", { name: "Draft score settings" });
@@ -121,7 +121,7 @@ describe("How the score is worked out", () => {
     expect(flags.getByRole("checkbox")).toBeDisabled();
     expect(flags.getByRole("textbox", { name: "Flag score weight" })).toHaveValue("100");
 
-    for (const name of ["Winnability", "Profitability"]) {
+    for (const name of ["Likelihood to bind", "Profitability"]) {
       const item = within(within(form).getByRole("listitem", { name }));
       expect(item.getByRole("checkbox")).not.toBeChecked();
       expect(item.getByRole("checkbox")).toBeDisabled();
@@ -156,7 +156,7 @@ describe("How the score is worked out", () => {
         components: [
           { key: "flags", on: true, weight: "100" },
           { key: "hit_ratio", on: true, weight: "20" },
-          { key: "winnability", on: false, weight: "0" },
+          { key: "likelihood_to_bind", on: false, weight: "0" },
           { key: "profitability", on: false, weight: "0" },
         ],
         tier_values: { preferred: "3", considered: "2", undesirable: "1" },
@@ -232,7 +232,7 @@ describe("How the score is worked out", () => {
       components: [
         { key: "flags", on: true, weight: "100" },
         { key: "hit_ratio", on: false, weight: "0" },
-        { key: "winnability", on: false, weight: "0" },
+        { key: "likelihood_to_bind", on: false, weight: "0" },
         { key: "profitability", on: false, weight: "0" },
       ],
       tier_values: { preferred: "3", considered: "2", undesirable: "1" },

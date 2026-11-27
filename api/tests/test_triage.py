@@ -397,7 +397,7 @@ def test_the_triage_topic_answers_the_three_readings_apart(
     assert [c["key"] for c in score["components"]] == [
         "flags",
         "hit_ratio",
-        "winnability",
+        "likelihood_to_bind",
         "profitability",
     ]
     assert "factors" not in score
@@ -409,9 +409,9 @@ def test_the_triage_topic_answers_the_three_readings_apart(
     assert body["tier"]["word"] in ("Preferred", "Considered", "Undesirable", "N/A", "Unknown")
     assert body["tier"]["words"]
     assert body["flags"]["start"] == "50.00" and body["flags"]["words"]
-    winnability = body["winnability"]
-    assert winnability["level_words"] and winnability["words"]
-    assert winnability["hit_ratio"]["quotes"] >= 0
+    likelihood_to_bind = body["likelihood_to_bind"]
+    assert likelihood_to_bind["level_words"] and likelihood_to_bind["words"]
+    assert likelihood_to_bind["hit_ratio"]["quotes"] >= 0
     assert "likelihood" not in body and "profitability_synthetic" not in body
     assert body["how_worked_out"] and "three readings" in body["how_worked_out"][0].lower()
     assert body["appetite_version"] and body["settings_version"]
@@ -539,14 +539,14 @@ def test_settings_are_checked(client: TestClient, sign_in: SignIn) -> None:
         "components": [
             {"key": "flags", "on": False, "weight": "100"},
             {"key": "hit_ratio", "on": True, "weight": "50"},
-            {"key": "winnability", "on": True, "weight": "10"},
+            {"key": "likelihood_to_bind", "on": True, "weight": "10"},
         ],
     }  # fmt: skip
     response = client.put(f"/api/triage/settings/{draft['version']['id']}", headers=owner, json=bad)
     assert response.status_code == 422
     detail = response.json()["detail"]
     assert "the flag score is always ticked" in detail
-    assert "winnability is not available yet" in detail
+    assert "likelihood to bind is not available yet" in detail
     assert "cannot both be ticked" in detail
     assert "Preferred must have the highest value" in detail
 

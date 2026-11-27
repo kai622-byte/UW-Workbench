@@ -290,7 +290,7 @@ def rerun_kept(
         else current_version(db, org, ConfigKind.PLAYBOOK)
     )
     # The likelihood model the score used, or tried and could not evaluate.
-    tried = (((current.factors or {}).get("winnability") or {}).get("model") or {}).get(
+    tried = (((current.factors or {}).get("likelihood_to_bind") or {}).get("model") or {}).get(
         "version_id"
     )
     kept_model = None

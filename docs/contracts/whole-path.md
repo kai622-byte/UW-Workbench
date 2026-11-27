@@ -374,7 +374,7 @@ Either is "could not be evaluated" unless `loss_period` rows cover all five year
 
 ## 6. The score
 
-**Replaced by depth contract section 20** (the owner, 26 November 2026) for every score worked out from then on: the appetite tier, the score and the winnability are three readings worked out apart. What follows is structure 1, the structure of the scores kept from before, which are shown as worked out and never worked out again.
+**Replaced by depth contract section 20** (the owner, 26 November 2026) for every score worked out from then on: the appetite tier, the score and the likelihood to bind are three readings worked out apart. What follows is structure 1, the structure of the scores kept from before, which are shown as worked out and never worked out again.
 
 As plan section 9b, with the grid's statuses. Every score lists its factors, weights, counts and what was left out.
 

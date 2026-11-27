@@ -1,0 +1,222 @@
+{
+  "data": {
+    "lines": [
+      {
+        "claims": [
+          {
+            "cites": [
+              "C1"
+            ],
+            "text": "Claim STO-26-11920, a visitor who slipped on an icy walkway on 23 May 2026, is open with $1,600 paid and $2,800 reserved."
+          },
+          {
+            "cites": [
+              "L5"
+            ],
+            "text": "This claim is listed for the policy year from 1 January 2026, which no loss run covers."
+          }
+        ],
+        "exposure": [
+          {
+            "cites": [
+              "F95",
+              "F96",
+              "F98",
+              "E1"
+            ],
+            "text": "The only class is GL-7110, Insurance agents' offices, rated on area."
+          }
+        ],
+        "financials": [
+          {
+            "cites": [
+              "F26",
+              "F11",
+              "F101",
+              "F21",
+              "F29"
+            ],
+            "text": "The governing state is given as MO, while the insured, its location and the other two lines are in NM."
+          }
+        ],
+        "flags": [
+          {
+            "cites": [
+              "S3",
+              "R2"
+            ],
+            "text": "The appetite rule finds this line N/A for this class."
+          },
+          {
+            "cites": [
+              "S1",
+              "S3"
+            ],
+            "text": "The submission's triage tier is Preferred with a score of 50, even though this line is N/A."
+          }
+        ],
+        "line": "General liability"
+      },
+      {
+        "claims": [],
+        "exposure": [
+          {
+            "cites": [
+              "F41",
+              "F20"
+            ],
+            "text": "The exposure rows describe a lead excess layer of $5,000,000 over the policies above, and the requested layer attaches at $6,000,000."
+          }
+        ],
+        "financials": [],
+        "flags": [
+          {
+            "cites": [
+              "S4",
+              "R3"
+            ],
+            "text": "The appetite rule finds this line N/A for this class."
+          }
+        ],
+        "line": "Excess"
+      },
+      {
+        "claims": [],
+        "exposure": [
+          {
+            "cites": [
+              "F105",
+              "F107",
+              "F108",
+              "F110",
+              "F112",
+              "F113"
+            ],
+            "text": "The one building is a sprinklered, 1-story, masonry non combustible professional office built in 2010, in protection class 2."
+          }
+        ],
+        "financials": [
+          {
+            "cites": [
+              "F30",
+              "F28"
+            ],
+            "text": "Valuation is replacement cost with a $2,500 deductible."
+          }
+        ],
+        "flags": [
+          {
+            "cites": [
+              "S5",
+              "R4"
+            ],
+            "text": "The appetite rule finds this line Preferred."
+          }
+        ],
+        "line": "Property"
+      }
+    ],
+    "missing": [
+      {
+        "cites": [
+          "M1",
+          "M2",
+          "M3",
+          "M4",
+          "M5"
+        ],
+        "text": "General liability loss runs for 2022 through 2026 are missing."
+      },
+      {
+        "cites": [
+          "M17",
+          "M6",
+          "M7",
+          "M8",
+          "M9",
+          "M10"
+        ],
+        "text": "Excess loss runs have not been received, so 2022 through 2026 are missing."
+      },
+      {
+        "cites": [
+          "M18",
+          "M11",
+          "M12",
+          "M13",
+          "M14",
+          "M15"
+        ],
+        "text": "Property loss runs have not been received, so 2022 through 2026 are missing."
+      },
+      {
+        "cites": [
+          "M19"
+        ],
+        "text": "The schedule of named insureds, or the broker's list of them, has not been received."
+      },
+      {
+        "cites": [
+          "M16",
+          "F10"
+        ],
+        "text": "The SIC code 9328 is proposed, not confirmed."
+      },
+      {
+        "cites": [
+          "S6"
+        ],
+        "text": "The playbook has run only on the file's values; its documents have not been read yet."
+      },
+      {
+        "cites": [
+          "S7",
+          "F16"
+        ],
+        "text": "Likelihood to bind has not enough history and is counted for Kingsmere Commercial Insurance Services, while the retailer named on the submission is Lodestar Row Insurance Agency."
+      }
+    ],
+    "opening": [
+      {
+        "cites": [
+          "F8",
+          "F7",
+          "F4",
+          "F11",
+          "F1",
+          "F17"
+        ],
+        "text": "Yarrowdale Assurance Partners LLC is an insurance agency and brokerage in Albuquerque, NM, requesting general liability, excess and property effective 1 January 2027."
+      },
+      {
+        "cites": [
+          "S2",
+          "R2",
+          "R3",
+          "R4",
+          "R1"
+        ],
+        "text": "The appetite rules for Insurance - Agents, Companies, etc. find general liability and excess N/A for this class and property Preferred, with a Note to refer for assessment."
+      },
+      {
+        "cites": [
+          "L6",
+          "L12",
+          "L18"
+        ],
+        "text": "No loss run covers any of the three lines for the five policy years before 1 January 2027."
+      }
+    ]
+  },
+  "effort": "high",
+  "model": "claude-opus-5-5",
+  "prompt_version": "summary-6",
+  "route": "anthropic",
+  "task": "submission-summary",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 2227,
+    "input_tokens": 4161,
+    "output_tokens": 3623
+  }
+}

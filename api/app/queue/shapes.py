@@ -222,7 +222,7 @@ def _to_list_item(
         if score is not None and score.state == ScoreState.DECLINE_SUGGESTED
         else reasons[:3]
     )
-    winnability = factors.get("winnability") or {}
+    likelihood_to_bind = factors.get("likelihood_to_bind") or {}
     return SubmissionListItem(
         id=submission.id,
         reference=submission.reference,
@@ -257,8 +257,8 @@ def _to_list_item(
             if structure == 2
             else []
         ),
-        winnability=winnability.get("level_words") if structure == 2 else None,
-        winnability_words=winnability.get("words") if structure == 2 else None,
+        likelihood_to_bind=likelihood_to_bind.get("level_words") if structure == 2 else None,
+        likelihood_to_bind_words=likelihood_to_bind.get("words") if structure == 2 else None,
         flags_read=_flags_read(factors) if structure == 2 else None,
     )
 

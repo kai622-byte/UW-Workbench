@@ -1,4 +1,4 @@
-"""Triage: the appetite tier, the score and the winnability (depth contract section 20),
+"""Triage: the appetite tier, the score and the likelihood to bind (depth contract section 20),
 the score settings, the broker's hit ratio, the profitability table, and the triage run.
 
 - `tiers.py`: each line's appetite tier and the submission's average, the one place a

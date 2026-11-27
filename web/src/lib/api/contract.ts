@@ -42,7 +42,7 @@ export interface Reason {
   text: string;
   /** true helps, false hurts, null neither. */
   helps: boolean | null;
-  /** tier, flags, hit_ratio, winnability; appetite and profitability on a kept score. */
+  /** tier, flags, hit_ratio, likelihood_to_bind; appetite and profitability on a kept score. */
   factor: string;
   link: string | null;
   /** A suggested decline, of the submission or one line. */
@@ -186,7 +186,7 @@ export interface RuleResult {
   facts_read: { field: string; status: "proposed" | "confirmed" | "overridden" }[];
 }
 
-export type ScoreComponentKey = "flags" | "hit_ratio" | "winnability" | "profitability";
+export type ScoreComponentKey = "flags" | "hit_ratio" | "likelihood_to_bind" | "profitability";
 
 /** A component of a score of structure 2: ticked or not, with its weight and value. */
 export interface ScoreComponent {

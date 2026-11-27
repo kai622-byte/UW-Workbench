@@ -1,8 +1,8 @@
 /**
- * The winnability panel of the CUO view (depth contract D6, DP15):
+ * The likelihood to bind panel of the CUO view (depth contract D6, DP15):
  * the likelihood model in versions (load a fitted model file as a draft, submit it; the
  * head of the profit centre approves it in Approvals), and the hit ratio by broker, by
- * office and by industry type, each with its counts. The winnability reads the broker's
+ * office and by industry type, each with its counts. The likelihood to bind reads the broker's
  * (plan section 9b) until a model is approved. Nothing here fits a model.
  */
 
@@ -214,9 +214,9 @@ export function LikelihoodPanel() {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="type-section-header">Winnability</h2>
+        <h2 className="type-section-header">Likelihood to bind</h2>
         <p className="measure text-muted-foreground">
-          A submission&apos;s winnability comes from the approved likelihood model, or else the broker&apos;s adjusted
+          A submission&apos;s likelihood to bind comes from the approved likelihood model, or else the broker&apos;s adjusted
           hit ratio (plan section 9b). It is shown beside the score, and is part of it only when the hit ratio is
           ticked in how the score is worked out. The office&apos;s and the industry type&apos;s hit ratios are shown
           beside it.

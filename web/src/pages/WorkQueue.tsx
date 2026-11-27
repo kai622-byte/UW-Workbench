@@ -168,15 +168,15 @@ const columns = helper.columns([
       return tier ? <TierWords tier={tier} className="whitespace-nowrap" /> : <span className="text-faint">-</span>;
     },
   }),
-  helper.accessor("winnability", {
-    header: "Winnability",
+  helper.accessor("likelihood_to_bind", {
+    header: "Likelihood to bind",
     enableSorting: false,
     cell: ({ row }) => {
-      const { winnability, winnability_words: words, score_state: state, structure } = row.original;
+      const { likelihood_to_bind, likelihood_to_bind_words: words, score_state: state, structure } = row.original;
       if (state === null || structure !== 2) return <span className="text-faint">-</span>;
-      return winnability ? (
+      return likelihood_to_bind ? (
         <span className="whitespace-nowrap" title={words ?? undefined}>
-          {winnability}
+          {likelihood_to_bind}
         </span>
       ) : (
         <span className="text-faint">unknown</span>
@@ -629,13 +629,13 @@ export function WorkQueuePage() {
         return { rows: result.items, matching: result.total };
       },
       header: [
-        "Score", "Tier", "Winnability", "Reference", "Insured", "Broker", "Office", "Lines", "Industry type",
+        "Score", "Tier", "Likelihood to bind", "Reference", "Insured", "Broker", "Office", "Lines", "Industry type",
         "SIC code", "Effective", "Stage", "Assigned to", "In stage since",
       ], // prettier-ignore
       cells: (r) => [
         scoreExportText(r),
         r.tier ? TIER_WORDS[r.tier] : "",
-        r.winnability ?? "",
+        r.likelihood_to_bind ?? "",
         r.reference,
         r.insured.legal_name,
         r.broker.name,

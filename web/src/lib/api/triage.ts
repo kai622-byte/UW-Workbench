@@ -1,6 +1,6 @@
 /**
  * Triage's calls: a submission's three readings (the tier, the score and the
- * winnability), the decisions at triage, re-scoring, the score settings and the
+ * likelihood to bind), the decisions at triage, re-scoring, the score settings and the
  * profitability table. Shapes only these
  * routes return live here; the shared ones (`Score`, `Reason`, `HitRatio`,
  * `ScoreSettings`) are in `./contract.ts`.
@@ -163,9 +163,9 @@ export interface HitRatios {
   until: string;
 }
 
-/** The winnability: a level from the broker's record, or from the likelihood model when
+/** The likelihood to bind: a level from the broker's record, or from the likelihood model when
  * one is approved. Part of the score only when the hit ratio is ticked (`in_score`). */
-export interface Winnability {
+export interface LikelihoodToBind {
   level: HitRatio["level"];
   level_words: string;
   words: string;
@@ -293,7 +293,7 @@ export interface Triage {
   missing: MissingValue[];
   enterable: Enterable[];
   notes: { text: string; passage: PassageRef | null }[];
-  winnability: Winnability | null;
+  likelihood_to_bind: LikelihoodToBind | null;
   facts_read: Record<string, number>;
   industry: IndustryType | null;
   industry_missing: string | null;

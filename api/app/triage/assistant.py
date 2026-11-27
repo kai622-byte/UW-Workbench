@@ -59,7 +59,7 @@ from app.triage import settings as score_settings
 log = logging.getLogger(__name__)
 
 TASK = "triage.assistant"
-PROMPT_VERSION = "triage-assistant-3"  # 3: the components and the tier values (20.2)
+PROMPT_VERSION = "triage-assistant-4"  # 4: the third reading named "likelihood to bind"
 STARTED = "assistant.started"
 MAX_FILES = 5
 MAX_FILE_BYTES = 10 * 1024 * 1024
@@ -294,8 +294,8 @@ weighted average of the components the settings tick: the flag score (always tic
 50 moved by the playbook's flags: points_prefer for a passage with a green flag, \
 points_flag off for one with a red flag) and the broker's hit ratio (adjusted toward the \
 book average with hit_ratio_k extra quotes, not enough history below \
-hit_ratio_min_quotes); winnability and profitability are not available yet and cannot be \
-ticked. The winnability is shown beside the score. You may propose new values for the \
+hit_ratio_min_quotes); likelihood to bind and profitability are not available yet and cannot be \
+ticked. The likelihood to bind is shown beside the score. You may propose new values for the \
 numbers the score settings hold, and only those: {", ".join(score_settings.NUMBERS)}; \
 components, as a list of every component with whether it is ticked and its weight; and \
 tier_values, as a list of the three tiers with their values. Give null for anything you \

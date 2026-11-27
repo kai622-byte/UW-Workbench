@@ -1,7 +1,7 @@
 /**
  * Triage in the submission file (docs/screens.md sections 3 and 4): the Triage topic,
  * with the three readings apart (depth contract section 20): the appetite tier as the
- * average of the lines' tiers, the score from 50, and the winnability; the decisions at
+ * average of the lines' tiers, the score from 50, and the likelihood to bind; the decisions at
  * triage, the missing values a person can give, and how the score is worked out; and the
  * score card on the overview. Every word about a rule or a reason comes from the API,
  * worded by code; every decision is the API's to allow.
@@ -34,7 +34,7 @@ import {
   type TierReading,
   type Triage,
   type TriageLine,
-  type Winnability,
+  type LikelihoodToBind,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatAsReported, formatDate, formatDateTime, plural } from "@/lib/format";
@@ -143,7 +143,7 @@ export function reasonAnchor(link: string | null): string | null {
   const [kind, target] = link.split(":");
   if (kind === "rule" && target) return `rule-${target}`;
   if (kind === "profitability" && target) return `line-${target}`;
-  if (kind === "broker") return "winnability";
+  if (kind === "broker") return "likelihood_to_bind";
   if (kind === "playbook" && target) return `playbook-${target}`;
   if (kind === "component" && target) return `component-${target}`;
   if (kind === "tier") return "tier";
@@ -158,12 +158,12 @@ const SIGN = (helps: boolean | null) => (helps === true ? "+" : helps === false 
 const REASON_PARTS: [string, (factor: string) => boolean][] = [
   ["Appetite tier", (f) => f === "tier" || f === "appetite"],
   ["Score", (f) => f === "flags" || f === "hit_ratio" || f === "profitability"],
-  ["Winnability", (f) => f === "winnability"],
+  ["Likelihood to bind", (f) => f === "likelihood_to_bind"],
 ];
 
 /**
  * Reasons in short lists, one for each reading: the appetite tier, the score and the
- * winnability. Each leads to its evidence on the Triage topic when `submissionId` is given.
+ * likelihood to bind. Each leads to its evidence on the Triage topic when `submissionId` is given.
  */
 export function ReasonLists({
   reasons,
@@ -982,10 +982,10 @@ function ScoreSection({ triage: t }: { triage: Triage }) {
   );
 }
 
-/** The winnability, with the broker's record behind it; part of the score only when ticked. */
-function WinnabilitySection({ winnability: w }: { winnability: Winnability | null }) {
+/** The likelihood to bind, with the broker's record behind it; part of the score only when ticked. */
+function LikelihoodToBindSection({ likelihood: w }: { likelihood: LikelihoodToBind | null }) {
   return (
-    <Section title="Winnability" id="winnability">
+    <Section title="Likelihood to bind" id="likelihood_to_bind">
       {w ? (
         // A two-up row: the words (2) beside the records table (3), stacked when narrow.
         <div className="flex flex-wrap items-start gap-6">
@@ -1016,7 +1016,7 @@ function WinnabilitySection({ winnability: w }: { winnability: Winnability | nul
             <div className="min-w-0 flex-[3_1_420px] space-y-1">
               <p className="text-xs text-faint">
                 Hit ratio by broker, office and industry type.{" "}
-                {w.model?.evaluated ? "The likelihood model reads its own inputs, listed beside." : "The winnability reads the broker's."}
+                {w.model?.evaluated ? "The likelihood model reads its own inputs, listed beside." : "The likelihood to bind reads the broker's."}
               </p>
               <RecordsTable records={w.records} caption="Hit ratio by broker, office and industry type" />
             </div>
@@ -1099,8 +1099,8 @@ export function TriagePanel(props: PanelProps) {
               </p>
             </div>
             <div className="space-y-1">
-              <p className="type-label">Winnability</p>
-              <p className="type-value">{t.winnability?.level_words ?? "unknown"}</p>
+              <p className="type-label">Likelihood to bind</p>
+              <p className="type-value">{t.likelihood_to_bind?.level_words ?? "unknown"}</p>
             </div>
             <ScoreFeedback scoreId={score.id} given={t.my_feedback} />
           </div>
@@ -1108,7 +1108,7 @@ export function TriagePanel(props: PanelProps) {
             {score.state === "scored" ? "scored" : "triaged"} under appetite guide v{t.appetite_version} and score
             settings v{t.settings_version}
             {t.playbook_version !== null && `, playbook v${t.playbook_version}`}
-            {t.winnability?.model?.evaluated && `, likelihood model v${t.winnability.model.number}`}
+            {t.likelihood_to_bind?.model?.evaluated && `, likelihood model v${t.likelihood_to_bind.model.number}`}
             {(!t.appetite_is_current || !t.settings_is_current) && " (newer versions are approved: re-score to use them)"}
           </p>
           {score.state === "decline_suggested" && (
@@ -1136,7 +1136,7 @@ export function TriagePanel(props: PanelProps) {
 
       <TierSection {...props} triage={t} />
       <ScoreSection triage={t} />
-      <WinnabilitySection winnability={t.winnability} />
+      <LikelihoodToBindSection likelihood={t.likelihood_to_bind} />
 
       {t.missing.length > 0 && (
         <Section title="What is missing" id="missing">
@@ -1225,16 +1225,16 @@ function ScoreCard({ submission: s }: PanelProps) {
               <p className="text-muted-foreground">{t.earlier_structure ?? "Worked out under the earlier structure."}</p>
             ) : (
               <p className="text-muted-foreground">
-                Winnability <span className="type-value">{t.winnability?.level_words.toLowerCase() ?? "unknown"}</span>
+                Likelihood to bind <span className="type-value">{t.likelihood_to_bind?.level_words.toLowerCase() ?? "unknown"}</span>
               </p>
             )}
             <ReasonLists reasons={t.score.reasons} submissionId={s.id} />
-            {t.winnability && (
+            {t.likelihood_to_bind && (
               <p className="text-muted-foreground">
                 {/* From receipt, so it does not move as days pass; the Key figures card counts from today (K3a). */}
-                {t.winnability.days_to_effective_date === null
+                {t.likelihood_to_bind.days_to_effective_date === null
                   ? "Days from receipt to the effective date unknown"
-                  : `${t.winnability.days_to_effective_date} days from receipt to the effective date`}
+                  : `${t.likelihood_to_bind.days_to_effective_date} days from receipt to the effective date`}
               </p>
             )}
             <Link to={`/submissions/${s.id}?topic=triage`} className="link block text-xs">

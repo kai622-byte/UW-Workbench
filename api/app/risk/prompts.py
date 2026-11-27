@@ -11,8 +11,9 @@ TASK = "submission-summary"
 # that only restates a figure of the card. The limits on how many sentences are in code too
 # (`app.risk.summary.LIMITS`).
 # summary-5 (depth contract 20.5): the three readings in the appetite guide's words, the
-# tier, the score and the winnability, and the sources in a fixed order.
-PROMPT_VERSION = "summary-5"
+# tier, the score and the likelihood to bind, and the sources in a fixed order.
+# summary-6: the third reading named "likelihood to bind".
+PROMPT_VERSION = "summary-6"
 
 SYSTEM = """\
 You write the opening summary of a commercial insurance submission for an underwriter.
@@ -21,7 +22,7 @@ You are given the submission's sources, each with an identifier in square bracke
 values read from the documents or given by a person (among them each named insured and
 each exposure row), each line's total of each measure for the term asked for, the results
 of the carrier's appetite rules, the three readings of triage (the appetite tier of each
-line and of the submission, the score, and the winnability from the broker's record), the
+line and of the submission, the score, and the likelihood to bind from the broker's record), the
 playbook's red and green flags (each saying whether a person has confirmed it), the loss
 history by line and policy year, the claims, findings from outside data, and a list of what
 is missing.

@@ -43,13 +43,13 @@ const triage: Triage = {
     components: [
       { key: "flags", label: "Flag score", on: true, available: true, always_on: true, weight: "80", value: "35.00", counts_as: "35.00", counts_as_50_because: null, why_not_worked_out: null },
       { key: "hit_ratio", label: "Hit ratio", on: true, available: true, always_on: false, weight: "20", value: null, counts_as: "50.00", counts_as_50_because: "not enough history: 3 of the 10 quotes needed", why_not_worked_out: "not enough history: 3 of the 10 quotes needed" },
-      { key: "winnability", label: "Winnability", on: false, available: false, always_on: false, weight: "0", value: null, counts_as: null, counts_as_50_because: null, why_not_worked_out: "not available yet" },
+      { key: "likelihood_to_bind", label: "Likelihood to bind", on: false, available: false, always_on: false, weight: "0", value: null, counts_as: null, counts_as_50_because: null, why_not_worked_out: "not available yet" },
       { key: "profitability", label: "Profitability", on: false, available: false, always_on: false, weight: "0", value: null, counts_as: null, counts_as_50_because: null, why_not_worked_out: "not available yet" },
     ],
     reasons: [
       { text: "Red flag: a liquor claim (passage B4), not yet confirmed", helps: false, factor: "flags", link: "playbook:pb4" },
       { text: "Tier Considered: the average of general liability Preferred, excess Undesirable.", helps: null, factor: "tier", link: "tier" },
-      { text: "Winnability not enough history", helps: null, factor: "winnability", link: "broker:b1" },
+      { text: "Likelihood to bind not enough history", helps: null, factor: "likelihood_to_bind", link: "broker:b1" },
     ],
     appetite_version_id: "v1",
     settings_version_id: "v2",
@@ -144,7 +144,7 @@ const triage: Triage = {
     { path: "coverage.excess.expiring_premium", label: "Excess: expiring premium", kind: "money", hint: null, choices: [], has_value: false, value: null, may_be_estimated: true },
   ],
   notes: [],
-  winnability: {
+  likelihood_to_bind: {
     level: null,
     level_words: "Not enough history",
     words: "Aldergate bound 1 of 3 quotes in the last 24 months (33%). Book average 18%.",
@@ -189,7 +189,7 @@ const kept: Triage = {
   flags: null,
   lines: [],
   submission_rules: [],
-  winnability: null,
+  likelihood_to_bind: null,
 };
 
 let answer: Triage = triage;
@@ -239,11 +239,11 @@ function renderPanel(allowed: string[], onChanged = vi.fn(), on: SubmissionDetai
 }
 
 describe("the Triage topic", () => {
-  it("shows the three readings apart: the tier as an average, the score from 50, the winnability", async () => {
+  it("shows the three readings apart: the tier as an average, the score from 50, the likelihood to bind", async () => {
     renderPanel([]);
     const tier = await screen.findByRole("heading", { name: "Appetite tier" });
     expect(screen.getByRole("heading", { name: "Score" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Winnability" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Likelihood to bind" })).toBeInTheDocument();
     expect(screen.getByText(/scored under appetite guide v1 and score settings v2, playbook v3/)).toBeInTheDocument();
 
     // The tier: the average in words, why it is not weighted, each line's tier with its rule.
@@ -277,7 +277,7 @@ describe("the Triage topic", () => {
     expect(score.getAllByText("not read yet").length).toBeGreaterThan(0);
     const hit = within(score.getByText("Hit ratio").closest("tr")!);
     expect(hit.getByText(/not enough history: 3 of the 10 quotes needed/)).toBeInTheDocument();
-    expect(within(score.getByText("Winnability").closest("tr")!).getByText("Not available yet")).toBeInTheDocument();
+    expect(within(score.getByText("Likelihood to bind").closest("tr")!).getByText("Not available yet")).toBeInTheDocument();
     // The flag score: a red passage with its points, a green one that moves nothing.
     expect(score.getByRole("heading", { name: /Flag score 35, from 50/ })).toBeInTheDocument();
     expect(score.getByText(/Red flag: A liquor claim/)).toBeInTheDocument();
@@ -286,11 +286,11 @@ describe("the Triage topic", () => {
     expect(score.getByText(/confirmed by Priya Venkataraman/)).toBeInTheDocument();
     expect(score.getByText("Values the rules read: 4 proposed, 1 confirmed")).toBeInTheDocument();
 
-    // The winnability, with the broker's record; ticked into the score here.
-    const winnability = within(document.getElementById("winnability")!);
-    expect(winnability.getByText("Not enough history")).toBeInTheDocument();
-    expect(winnability.getByText(/Part of the score: the hit ratio is ticked/)).toBeInTheDocument();
-    expect(winnability.getByText("45 days from receipt to the effective date")).toBeInTheDocument();
+    // The likelihood to bind, with the broker's record; ticked into the score here.
+    const likelihood = within(document.getElementById("likelihood_to_bind")!);
+    expect(likelihood.getByText("Not enough history")).toBeInTheDocument();
+    expect(likelihood.getByText(/Part of the score: the hit ratio is ticked/)).toBeInTheDocument();
+    expect(likelihood.getByText("45 days from receipt to the effective date")).toBeInTheDocument();
 
     expect(screen.queryByText(/Profitability tier|Tier 2|synthetic table/)).not.toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Thumbs up" })).toBeInTheDocument();
@@ -346,7 +346,7 @@ describe("the Triage topic", () => {
       flags: null,
       lines: [],
       submission_rules: [],
-      winnability: null,
+      likelihood_to_bind: null,
       enterable: [
         { path: "coverage.general_liability.expiring_premium", label: "General liability: expiring premium", kind: "money", hint: null, choices: [], has_value: false, value: null, may_be_estimated: true },
         { path: "coverage.excess.expiring_premium", label: "Excess: expiring premium", kind: "money", hint: null, choices: [], has_value: false, value: null, may_be_estimated: true },
@@ -411,7 +411,7 @@ describe("the Triage topic", () => {
     expect(screen.getByText(/Worked out under the earlier structure/).closest("[data-notice]")).toBeNull();
     expect(screen.getByText("Excess: Adverse, suggested: decline this line")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Appetite tier" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Winnability" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Likelihood to bind" })).not.toBeInTheDocument();
     expect(screen.queryByText(/Appetite fit/)).not.toBeInTheDocument();
   });
 
@@ -459,7 +459,7 @@ describe("the Triage topic", () => {
   it("leads each reason to its evidence on the topic", () => {
     expect(reasonAnchor("rule:r1")).toBe("rule-r1");
     expect(reasonAnchor("profitability:excess")).toBe("line-excess");
-    expect(reasonAnchor("broker:b1")).toBe("winnability");
+    expect(reasonAnchor("broker:b1")).toBe("likelihood_to_bind");
     expect(reasonAnchor("playbook:pb4")).toBe("playbook-pb4");
     expect(reasonAnchor("component:hit_ratio")).toBe("component-hit_ratio");
     expect(reasonAnchor("tier")).toBe("tier");

@@ -1,0 +1,139 @@
+{
+  "data": {
+    "lines": [
+      {
+        "claims": [
+          {
+            "cites": [
+              "C1"
+            ],
+            "text": "Claim ORC-23-92652, a vehicle striking unit doors, has been reopened and still carries $1,400 reserved."
+          },
+          {
+            "cites": [
+              "C2"
+            ],
+            "text": "Claim ORC-22-52814, wind damage to a perimeter fence, is closed."
+          }
+        ],
+        "exposure": [
+          {
+            "cites": [
+              "F32",
+              "F33",
+              "F35",
+              "F44"
+            ],
+            "text": "The only building listed is an unsprinklered self-storage facility in protection class 9, while the first named insured describes its operations as residential property managers."
+          },
+          {
+            "cites": [
+              "F49",
+              "F28"
+            ],
+            "text": "Foxglove Estates Leasing Inc. is said to run the second location, but only location 1 is given."
+          }
+        ],
+        "financials": [
+          {
+            "cites": [
+              "F28",
+              "F12",
+              "F15",
+              "F24"
+            ],
+            "text": "The building value of $7,085,000 alone is above the insured value of 7015000 for the period ending 2026-12-01, which is marked estimated rather than audited."
+          }
+        ],
+        "flags": [
+          {
+            "cites": [
+              "S4"
+            ],
+            "text": "The playbook rules ran on the file's values with the documents not read yet, and no passage was flagged."
+          },
+          {
+            "cites": [
+              "S5"
+            ],
+            "text": "Likelihood to bind is Average: Lodestar Row Insurance Brokers bound 6 of 16 quotes in the last 24 months (38%) against a book average of 40%."
+          }
+        ],
+        "line": "Property"
+      }
+    ],
+    "missing": [
+      {
+        "cites": [
+          "M2"
+        ],
+        "text": "The application has not been received for the Property line."
+      },
+      {
+        "cites": [
+          "M3"
+        ],
+        "text": "The property statement of values has not been received."
+      },
+      {
+        "cites": [
+          "M1"
+        ],
+        "text": "The SIC code is proposed and not confirmed."
+      },
+      {
+        "cites": [
+          "F39",
+          "F40",
+          "F41",
+          "F42"
+        ],
+        "text": "No tax ID is given for Foxglove Estates Equipment Co."
+      }
+    ],
+    "opening": [
+      {
+        "cites": [
+          "F43",
+          "F44",
+          "F46",
+          "F39",
+          "F48",
+          "F53",
+          "F58",
+          "F63",
+          "F68",
+          "F70"
+        ],
+        "text": "Foxglove Estates Group LLC is a Nevada residential property manager filing with 6 other named insureds and a trading name."
+      },
+      {
+        "cites": [
+          "F1",
+          "F6"
+        ],
+        "text": "It asks for Property effective 1 December 2026."
+      },
+      {
+        "cites": [
+          "R1",
+          "R2",
+          "S3",
+          "S1"
+        ],
+        "text": "The appetite rule places property as Considered with a note to refer for assessment, and triage scores the submission 50 in the Considered tier."
+      }
+    ]
+  },
+  "effort": "high",
+  "model": "claude-opus-5-5",
+  "prompt_version": "summary-6",
+  "route": "anthropic",
+  "task": "submission-summary",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 2227,
+    "input_tokens": 2867,
+    "output_tokens": 2020
+  }
+}

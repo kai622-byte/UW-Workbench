@@ -477,7 +477,7 @@ class ScoreComponent(StrEnum):
 
     FLAGS = "flags"
     HIT_RATIO = "hit_ratio"
-    WINNABILITY = "winnability"
+    LIKELIHOOD_TO_BIND = "likelihood_to_bind"
     PROFITABILITY = "profitability"
 
 

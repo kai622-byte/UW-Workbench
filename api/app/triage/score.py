@@ -7,7 +7,7 @@ the appetite rules, the playbook and the broker's record, each by itself.
   flag score starts at 50 for every submission and moves only by the playbook's red and
   green flags, once per passage, held between 0 and 100. A ticked component that cannot
   be worked out counts as 50 and says why (T16).
-- **The winnability**: the broker's record (and the likelihood model, when one is
+- **The likelihood to bind**: the broker's record (and the likelihood model, when one is
   approved), shown beside the score and part of it only when the hit ratio is ticked.
 
 Three states. **Decline suggested** when every requested line is Undesirable, or a rule
@@ -494,7 +494,7 @@ def work_out_from(
         )
     broker_name = submission.broker.name if submission.broker else "This broker"
 
-    # -- the likelihood model, when one is approved (D6), for the winnability ---------------
+    # -- the likelihood model, when one is approved (D6), for the likelihood to bind ---------------
     model_part: dict[str, Any] | None = None
     model_factor: Decimal | None = None
     if bind_model is not None:
@@ -565,14 +565,14 @@ def work_out_from(
     else:
         state = ScoreState.SCORED
 
-    # -- the winnability (T18) ------------------------------------------------------------------
+    # -- the likelihood to bind (T18) -----------------------------------------------------------
     days = reader.read(
         Subject(RuleSubject.SUBMISSION, submission, None, "The submission", submission.id),
         "days_to_effective_date",
     )
     shown_factor = model_factor if model_factor is not None else record.factor
     level = hr.level(model_factor) if model_factor is not None else record.level
-    winnability = {
+    likelihood_to_bind = {
         "level": level,
         "level_words": hr.LEVEL_WORDS[level] if level else "Not enough history",
         "words": _model_words(model_part) or _not_evaluated(model_part, broker_name, record),
@@ -611,7 +611,7 @@ def work_out_from(
         missing,
         average,
         components,
-        winnability,
+        likelihood_to_bind,
         submission.broker_id,
     )
 
@@ -653,7 +653,7 @@ def work_out_from(
             "tier": average.as_dict(),
             "components": components,
             "flags": flags,
-            "winnability": winnability,
+            "likelihood_to_bind": likelihood_to_bind,
             "reasons": reasons,
             "lines": line_rows,
             "submission_rules": on_submission,
@@ -894,7 +894,7 @@ def _records(
     broker: hr.HitRatio,
 ) -> list[dict[str, Any]]:
     """The submission's broker's, office's and industry type's hit ratio, each with its
-    own counts, shown with the winnability. Only the broker's is the hit ratio component,
+    own counts, shown with the likelihood to bind. Only the broker's is the hit ratio component,
     and only when the score settings tick it (depth contract T17)."""
     org = submission.organisation_id
     out: list[dict[str, Any]] = [
@@ -1192,13 +1192,13 @@ def _reasons(
     missing: list[dict[str, Any]],
     average: tiers.Average,
     components: list[dict[str, Any]],
-    winnability: dict[str, Any],
+    likelihood_to_bind: dict[str, Any],
     broker_id: uuid.UUID,
 ) -> list[dict[str, Any]]:
     """Each reason behind the readings, in words written by code, most telling first.
     Every suggested decline comes first, one for each line (T11), so the queue's hover can
     list them all; then the flags, what could not be evaluated and the tier; the
-    winnability is third when there are more."""
+    likelihood_to_bind is third when there are more."""
     declines: list[dict[str, Any]] = []
     for entry in on_submission:
         if entry["outcome"] == RuleOutcome.DECLINE.value and entry["on_submission"]:
@@ -1271,20 +1271,19 @@ def _reasons(
                     "link": f"component:{component['key']}",
                 }
             )
-    winnable = {
-        "text": (
-            f"Winnability {winnability['level_words'].lower()}: {winnability['words']}"
-            if winnability["level"]
-            else winnability["words"]
-        ),
-        "helps": winnability["helps"],
-        "factor": "winnability",
+    text = likelihood_to_bind["words"]
+    if likelihood_to_bind["level"]:
+        text = f"Likelihood to bind {likelihood_to_bind['level_words'].lower()}: {text}"
+    likelihood_reason = {
+        "text": text,
+        "helps": likelihood_to_bind["helps"],
+        "factor": "likelihood_to_bind",
         "link": f"broker:{broker_id}",
     }
     rest = red + green + other
     if declines:
-        return [*declines, winnable, *rest]
-    return [*rest[:2], winnable, *rest[2:]]
+        return [*declines, likelihood_reason, *rest]
+    return [*rest[:2], likelihood_reason, *rest[2:]]
 
 
 def store(

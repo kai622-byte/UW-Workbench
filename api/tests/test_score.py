@@ -2,7 +2,7 @@
 a line's tier from one rule and from two, the submission's tier as their average, the
 flag score from 50 moved by red and green flags once per passage, the components and a
 ticked one that cannot be worked out counting as 50, the hit-ratio worked example, the
-cap, the winnability level at each boundary, the three states, and reasons worded by code
+cap, the likelihood to bind level at each boundary, the three states, and reasons worded by code
 that each lead to their evidence."""
 
 from __future__ import annotations
@@ -75,7 +75,7 @@ def settings(**changes: Any) -> Settings:
         "components": (
             Component(ScoreComponent.FLAGS, True, Decimal(100)),
             Component(ScoreComponent.HIT_RATIO, False, Decimal(0)),
-            Component(ScoreComponent.WINNABILITY, False, Decimal(0)),
+            Component(ScoreComponent.LIKELIHOOD_TO_BIND, False, Decimal(0)),
             Component(ScoreComponent.PROFITABILITY, False, Decimal(0)),
         ),
         "tier_values": {
@@ -92,7 +92,7 @@ def weighted(flags: int, hit_ratio: int | None) -> tuple[Component, ...]:
     return (
         Component(ScoreComponent.FLAGS, True, Decimal(flags)),
         Component(ScoreComponent.HIT_RATIO, hit_ratio is not None, Decimal(hit_ratio or 0)),
-        Component(ScoreComponent.WINNABILITY, False, Decimal(0)),
+        Component(ScoreComponent.LIKELIHOOD_TO_BIND, False, Decimal(0)),
         Component(ScoreComponent.PROFITABILITY, False, Decimal(0)),
     )
 
@@ -414,7 +414,7 @@ def test_the_cap_holds_the_hit_ratio_between_25_and_75(adjusted: str, expected: 
         ("75", "high"),
     ],
 )
-def test_the_winnability_level_at_each_boundary(factor_value: str, level: str) -> None:
+def test_the_likelihood_to_bind_level_at_each_boundary(factor_value: str, level: str) -> None:
     assert hr.level(Decimal(factor_value)) == level
 
 
@@ -853,15 +853,15 @@ def test_the_score_is_the_weighted_average_of_the_ticked_components(
         assert worked.value == mean.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
-def test_winnability_is_its_own_reading(book: Book) -> None:
+def test_likelihood_to_bind_is_its_own_reading(book: Book) -> None:
     book.history(quotes=20, binds=10)
     worked = book.score(book.submission([GL]))
-    winnability = worked.factors["winnability"]
-    assert winnability["level"] in ("above_average", "high")
-    assert winnability["helps"] is True and winnability["in_score"] is False
+    likelihood_to_bind = worked.factors["likelihood_to_bind"]
+    assert likelihood_to_bind["level"] in ("above_average", "high")
+    assert likelihood_to_bind["helps"] is True and likelihood_to_bind["in_score"] is False
     assert worked.value == Decimal(50)  # not part of the score unless the hit ratio is ticked
     reasons = worked.factors["reasons"]
-    assert any(r["factor"] == "winnability" for r in reasons)
+    assert any(r["factor"] == "likelihood_to_bind" for r in reasons)
 
 
 # -- the reasons --------------------------------------------------------------------------------
@@ -882,9 +882,9 @@ def test_reasons_are_worded_by_code_and_each_leads_to_its_evidence(book: Book) -
             assert target in rule_ids
         if kind == "playbook":
             assert target in passages
-    # Every suggested decline first, then the winnability.
+    # Every suggested decline first, then the likelihood to bind.
     assert reasons[0]["decline"] is True and "Undesirable" in reasons[0]["text"]
-    assert reasons[1]["factor"] == "winnability"
+    assert reasons[1]["factor"] == "likelihood_to_bind"
     gl = next(x for x in worked.factors["lines"] if x["line"] == "general_liability")
     rule = gl["rules"][0]
     assert rule["wording"].startswith("On general liability, when the industry type is HVAC")

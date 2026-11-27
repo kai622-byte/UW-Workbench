@@ -81,15 +81,15 @@ const rows = [
       { line: "property", label: "Property", tier: "undesirable" },
       { line: "general_liability", label: "General liability", tier: "preferred" },
     ],
-    winnability: "Above average",
-    winnability_words: "Aldergate bound 7 of 31 quotes in the last 24 months (23%). Book average 18%.",
+    likelihood_to_bind: "Above average",
+    likelihood_to_bind_words: "Aldergate bound 7 of 31 quotes in the last 24 months (23%). Book average 18%.",
     flags_read: false,
     industry_type: { key: "hvac", name: "HVAC", segment: "Construction" },
     industry_missing: null,
     reasons: [
       { text: "Tier Considered: the average of property Undesirable, general liability Preferred.", helps: null, factor: "tier", link: "tier" },
       { text: "Red flag: a liquor claim (passage B4), not yet confirmed", helps: false, factor: "flags", link: "playbook:pb4" },
-      { text: "Winnability above average: bound 7 of 31 quotes", helps: true, factor: "winnability", link: "broker:b1" },
+      { text: "Likelihood to bind above average: bound 7 of 31 quotes", helps: true, factor: "likelihood_to_bind", link: "broker:b1" },
     ],
   }),
   row(2, {
@@ -115,13 +115,13 @@ const rows = [
       { line: "general_liability", label: "General liability", tier: "undesirable" },
       { line: "excess", label: "Excess", tier: "undesirable" },
     ],
-    winnability: "Not enough history",
+    likelihood_to_bind: "Not enough history",
     flags_read: true,
     reasons: [
       { text: "Property: Undesirable, suggested: decline this line (HVAC: property)", helps: false, factor: "tier", link: "rule:r1", decline: true },
       { text: "General liability: Undesirable, suggested: decline this line (HVAC: GL)", helps: false, factor: "tier", link: "rule:r2", decline: true },
       { text: "Excess: Undesirable, suggested: decline this line (HVAC: excess)", helps: false, factor: "tier", link: "rule:r3", decline: true },
-      { text: "Winnability: not enough history", helps: null, factor: "winnability", link: "broker:b1" },
+      { text: "Likelihood to bind: not enough history", helps: null, factor: "likelihood_to_bind", link: "broker:b1" },
     ],
   }),
 ];
@@ -218,7 +218,7 @@ describe("WorkQueuePage", () => {
     // sees the office the work came from.
     const headers = screen.getAllByRole("columnheader").map((h) => h.textContent);
     expect(headers).toEqual([
-      "Score", "Tier", "Winnability", "Insured", "Broker", "Office", "Lines", "Industry type", "SIC code",
+      "Score", "Tier", "Likelihood to bind", "Insured", "Broker", "Office", "Lines", "Industry type", "SIC code",
       "Effective", "Stage",
     ]); // prettier-ignore
 
@@ -380,7 +380,7 @@ describe("WorkQueuePage", () => {
     await screen.findByText("Insured 1 LLC");
     const headers = screen.getAllByRole("columnheader").map((h) => h.textContent);
     expect(headers).toEqual([
-      "Score", "Tier", "Winnability", "Insured", "Broker", "Office", "Lines", "Industry type", "SIC code",
+      "Score", "Tier", "Likelihood to bind", "Insured", "Broker", "Office", "Lines", "Industry type", "SIC code",
       "Effective", "Stage", "Assigned to", "Time in stage",
     ]); // prettier-ignore
     const first = within(screen.getAllByRole("row")[1]!);
@@ -401,7 +401,7 @@ describe("WorkQueuePage", () => {
     expect(lastQueueRequest().get("order")).toBe("desc");
   });
 
-  it("shows the tier, each line in its tier's colour, the score and the winnability, and the reasons on hover", async () => {
+  it("shows the tier, each line in its tier's colour, the score and the likelihood to bind, and the reasons on hover", async () => {
     renderQueue();
     await screen.findByText("Insured 1 LLC");
     const first = within(screen.getAllByRole("row")[1]!);
@@ -430,7 +430,7 @@ describe("WorkQueuePage", () => {
     const tooltip = await screen.findByRole("tooltip");
     expect(within(tooltip).getByText("Appetite tier")).toBeInTheDocument();
     expect(within(tooltip).getByText("Score")).toBeInTheDocument();
-    expect(within(tooltip).getByText("Winnability")).toBeInTheDocument();
+    expect(within(tooltip).getByText("Likelihood to bind")).toBeInTheDocument();
     expect(within(tooltip).getByText(/Red flag: a liquor claim/)).toBeInTheDocument();
     // In place of a score, the state in short words; the full words on hover and for
     // screen readers. Its tier is unknown, drawn plainly.

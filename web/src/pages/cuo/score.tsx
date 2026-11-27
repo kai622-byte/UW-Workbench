@@ -263,7 +263,7 @@ function DraftForm({
         </ul>
         <p className="text-xs text-faint">
           A ticked component that cannot be worked out for a submission counts as 50, and says why. The hit ratio and
-          winnability are never both ticked while winnability rests on the hit ratio alone.
+          likelihood_to_bind are never both ticked while likelihood_to_bind rests on the hit ratio alone.
         </p>
       </fieldset>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] gap-x-8 gap-y-4">

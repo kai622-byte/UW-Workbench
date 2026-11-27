@@ -329,10 +329,10 @@ def test_hit_ratio_by_broker_office_and_industry_type_with_counts(
                 assert item["name"], (by, item)
         totals.add(body["book_quotes"])
     assert len(totals) == 1, "the same book whatever the grouping"
-    # A scored submission's winnability lists its three records.
+    # A scored submission's likelihood to bind lists its three records.
     submission = _triaged(db, state=ScoreState.SCORED)
     triage = client.get(f"/api/submissions/{submission.id}/triage", headers=headers).json()
-    records = triage["winnability"]["records"]
+    records = triage["likelihood_to_bind"]["records"]
     assert [r["by"] for r in records] == ["broker", "office", "industry_type"]
 
 

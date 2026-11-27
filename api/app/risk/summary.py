@@ -366,13 +366,13 @@ def gather(db: Session, submission: Submission) -> Sources:
             flags = factors.get("flags") or {}
             if flags.get("words"):
                 found.add("S", "score", "Flag score", str(flags["words"]))
-            winnability = factors.get("winnability") or {}
-            if winnability.get("words"):
+            likelihood_to_bind = factors.get("likelihood_to_bind") or {}
+            if likelihood_to_bind.get("words"):
                 found.add(
                     "S",
                     "score",
-                    "Winnability",
-                    f"{winnability['level_words']}: {winnability['words']}",
+                    "Likelihood to bind",
+                    f"{likelihood_to_bind['level_words']}: {likelihood_to_bind['words']}",
                 )
         seen: set[tuple[str, str]] = set()
         entries = [(e, "") for e in factors.get("submission_rules", [])] + [

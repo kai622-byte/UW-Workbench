@@ -157,7 +157,7 @@ def test_priority_puts_the_best_tier_and_the_highest_score_first(
     first = rows[0]
     assert first["tier"] in tiers and first["structure"] == 2
     assert first["line_tiers"] and {x["line"] for x in first["line_tiers"]} <= set(first["lines"])
-    assert first["winnability"]
+    assert first["likelihood_to_bind"]
     assert first["reasons"], "the top reasons travel with the row"
     assert all(r["score"] is None for r in rows if r["score_state"] != "scored")
 

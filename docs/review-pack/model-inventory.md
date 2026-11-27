@@ -64,10 +64,10 @@ Where a model call can go.
 | `guide.reply`, playbook | `playbook-reply-3` | `api/app/guide/prompts.py` (`playbook_reply_system`) | `api/app/guide/chat.py` (`reply`) |
 | `playbook.draft` | `playbook-draft-2` | `api/app/guide/prompts.py` (`playbook_draft_system`) | `api/app/guide/drafting.py` (`request`) |
 | `playbook.spot` | `playbook-spot-2` | `api/app/guide/prompts.py` (`spot_system`) | `api/app/guide/spotting.py` (`read`) |
-| `triage.assistant` | `triage-assistant-3` | `api/app/triage/assistant.py` (`system`) | `api/app/triage/assistant.py` (`reply`) |
-| `submission-summary` | `summary-5` | `api/app/risk/prompts.py` (`SYSTEM`) | `api/app/risk/summary.py` (`write`) |
+| `triage.assistant` | `triage-assistant-4` | `api/app/triage/assistant.py` (`system`) | `api/app/triage/assistant.py` (`reply`) |
+| `submission-summary` | `summary-6` | `api/app/risk/prompts.py` (`SYSTEM`) | `api/app/risk/summary.py` (`write`) |
 | `draft.follow_up` | `follow-up-1` | `api/app/risk/drafts.py` (`SYSTEM`) | `api/app/risk/drafts.py` (`_model_wording`) |
-| `suggestion.restate` | `suggestion-restate-2` | `api/app/suggestions/prompts.py` (`SYSTEM`) | `api/app/suggestions/__init__.py` (`restate`) |
+| `suggestion.restate` | `suggestion-restate-3` | `api/app/suggestions/prompts.py` (`SYSTEM`) | `api/app/suggestions/__init__.py` (`restate`) |
 
 ### `email.read`
 
@@ -233,7 +233,7 @@ Reads a submission's documents for what the approved playbook says to look for, 
 
 The triage design assistant: in a chat on a draft of the appetite rules, proposes rules and score settings from a plain instruction, then replays the draft over the closed history.
 
-- **Prompt:** `api/app/triage/assistant.py` (`system`), version `triage-assistant-3`, read from `api/app/triage/assistant.py` (`PROMPT_VERSION`).
+- **Prompt:** `api/app/triage/assistant.py` (`system`), version `triage-assistant-4`, read from `api/app/triage/assistant.py` (`PROMPT_VERSION`).
 - **Called from:** `api/app/triage/assistant.py` (`reply`).
 - **What is sent:** The score settings, the draft's rules and the appetite guide's passages behind them, the counts of the last replay, the conversation, the person's message, and up to five files the person attached to it (a PDF whole, a text file's first 60,000 characters). No submission is sent by the code; a file a person attaches may hold anything.
 - **What checks the answer:** Proposed rules are stored undecided, as the chat's are. Proposed score settings become a draft version, which applies only after it is submitted and approved by a second person; settings the format refuses are reported and not kept (`api/app/triage/assistant.py`, `settings_problem`). The replay that follows is code, not the model.
@@ -243,7 +243,7 @@ The triage design assistant: in a chat on a draft of the appetite rules, propose
 
 Writes the summary of a submission when it enters review, again when a person asks, and from the scheduled work when a value it cited changed (`api/app/tick/__init__.py`, `rewrite_stale`): an opening, then exposure, financials, claims and flags for each line.
 
-- **Prompt:** `api/app/risk/prompts.py` (`SYSTEM`), version `summary-5`, read from `api/app/risk/prompts.py` (`PROMPT_VERSION`).
+- **Prompt:** `api/app/risk/prompts.py` (`SYSTEM`), version `summary-6`, read from `api/app/risk/prompts.py` (`PROMPT_VERSION`).
 - **Called from:** `api/app/risk/summary.py` (`write`).
 - **What is sent:** The submission's facts, rule results, claims and outside findings as text, each with an identifier to cite (`api/app/risk/summary.py`, `gather`). No document is sent.
 - **What checks the answer:** Code keeps a sentence only if every source it cites exists and every figure and date in it equals a cited value (`api/app/risk/summary_check.py`, `why_dropped`), and only up to each part's limit, in order: the opening three sentences, a line's exposure and financials two each, its claims three (`LIMITS`, depth contract 19, K12); with no opening sentence left, nothing is kept. The model is never asked for a recommendation. On screen the text sits inside the written-by-AI label with the model and the time, and a person can mark it up or down.
@@ -263,7 +263,7 @@ Words the opening and the closing courtesy of a follow-up to a broker, when a pe
 
 Restates a person's suggestion about the workbench in the workbench's own words and sorts it under a subject.
 
-- **Prompt:** `api/app/suggestions/prompts.py` (`SYSTEM`), version `suggestion-restate-2`, read from `api/app/suggestions/prompts.py` (`PROMPT_VERSION`).
+- **Prompt:** `api/app/suggestions/prompts.py` (`SYSTEM`), version `suggestion-restate-3`, read from `api/app/suggestions/prompts.py` (`PROMPT_VERSION`).
 - **Called from:** `api/app/suggestions/__init__.py` (`restate`).
 - **What is sent:** What the person wrote (at most 4,000 characters) and the address of the screen they were on. No submission data unless the person typed it.
 - **What checks the answer:** The person confirms or edits the wording before it is kept. Nothing acts on a suggestion. With no model, the person's own words are kept as written.

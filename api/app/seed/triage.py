@@ -123,7 +123,7 @@ def run(context: SeedContext) -> None:
         reason = (
             "Every requested line is Undesirable for this class"
             if score.state == ScoreState.DECLINE_SUGGESTED
-            else "Weak fit for our appetite and a low winnability"
+            else "Weak fit for our appetite and a low likelihood to bind"
         )
         actions.decline(db, submission, underwriter, reason)
     db.flush()

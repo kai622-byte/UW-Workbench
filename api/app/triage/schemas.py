@@ -2,7 +2,7 @@
 from the contract's shapes). Anything another lane reads is the contract's: `ScoreOut`,
 `ReasonOut`, `HitRatioOut`, `ScoreSettingsOut`, `ProfitabilityRowOut`. The Triage topic
 answers the three readings of depth contract section 20: the tier, the score and the
-winnability."""
+likelihood_to_bind."""
 
 from __future__ import annotations
 
@@ -231,8 +231,8 @@ class HitRatiosOut(BaseModel):
     until: date
 
 
-class WinnabilityOut(BaseModel):
-    """The winnability (T18): a level from the broker's record, or from the likelihood
+class LikelihoodToBindOut(BaseModel):
+    """The likelihood to bind (T18): a level from the broker's record, or from the likelihood
     model when one is approved, with the counts. Part of the score only when the hit
     ratio is ticked (`in_score`)."""
 
@@ -294,7 +294,7 @@ class TriageOut(BaseModel):
     missing: list[MissingOut] = []
     enterable: list[EnterableOut] = []
     notes: list[TriageNoteOut] = []
-    winnability: WinnabilityOut | None = None
+    likelihood_to_bind: LikelihoodToBindOut | None = None
     facts_read: dict[str, int] = {}
     industry: IndustryOut | None = None
     industry_missing: str | None = None

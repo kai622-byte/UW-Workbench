@@ -171,7 +171,7 @@ def _values(**changes: Any) -> dict[str, Any]:
 def _components(**on: Any) -> list[dict[str, Any]]:
     return [
         {"key": key, "on": key in on, "weight": on.get(key, 0)}
-        for key in ("flags", "hit_ratio", "winnability", "profitability")
+        for key in ("flags", "hit_ratio", "likelihood_to_bind", "profitability")
     ]
 
 
@@ -180,11 +180,11 @@ def _components(**on: Any) -> list[dict[str, Any]]:
     [
         (_components(hit_ratio=100), "the flag score is always ticked"),
         (_components(flags=0), "the flag score needs a weight above zero"),
-        (_components(flags=50, winnability=50), "winnability is not available yet"),
+        (_components(flags=50, likelihood_to_bind=50), "likelihood to bind is not available yet"),
         (_components(flags=50, profitability=50), "profitability is not available yet"),
         (
-            _components(flags=40, hit_ratio=30, winnability=30),
-            "the hit ratio and winnability cannot both be ticked",
+            _components(flags=40, hit_ratio=30, likelihood_to_bind=30),
+            "the hit ratio and the likelihood to bind cannot both be ticked",
         ),
     ],
 )
@@ -209,7 +209,7 @@ def test_the_check_holds_the_tier_values_in_order_and_na_has_none() -> None:
     assert [(c["key"], c["on"], c["weight"]) for c in checked["components"]] == [
         ("flags", True, Decimal(70)),
         ("hit_ratio", True, Decimal(30)),
-        ("winnability", False, Decimal(0)),
+        ("likelihood_to_bind", False, Decimal(0)),
         ("profitability", False, Decimal(0)),
     ]
 
@@ -310,7 +310,7 @@ def test_a_score_kept_from_the_earlier_structure_is_shown_as_kept_and_never_work
     body = client.get(f"/api/submissions/{submission.id}/triage", headers=sign_in("priya")).json()
     assert (body["structure"], body["score"]["tier"]) == (1, "caution")
     assert body["earlier_structure"].startswith("Worked out under the earlier structure")
-    assert body["tier"] is None and body["winnability"] is None and body["flags"] is None
+    assert body["tier"] is None and body["likelihood_to_bind"] is None and body["flags"] is None
     assert "factors" not in body["score"] and body["score"]["reasons"][0]["text"]
     assert body["how_worked_out"][0].startswith("Worked out under the earlier structure")
     # A changed value does not work it out again under settings no submission is scored under.
@@ -323,7 +323,7 @@ def test_a_score_kept_from_the_earlier_structure_is_shown_as_kept_and_never_work
         ).json()["items"]
         if r["id"] == str(submission.id)
     )
-    assert (row["structure"], row["line_tiers"], row["winnability"]) == (1, [], None)
+    assert (row["structure"], row["line_tiers"], row["likelihood_to_bind"]) == (1, [], None)
 
 
 # -- the first replay of structure 2 (20.4) ------------------------------------------------------

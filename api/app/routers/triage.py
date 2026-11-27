@@ -83,7 +83,7 @@ MAX_FILE_BYTES = 10 * 1024 * 1024
 @router.get("/submissions/{submission_id}/triage")
 def get_triage(db: DbSession, user: Reader, submission_id: uuid.UUID) -> TriageOut:
     """The three readings apart (depth contract 20.4): the tier with each line's tier and
-    rules, the score with its components and flags, and the winnability with the broker's
+    rules, the score with its components and flags, and the likelihood to bind with the broker's
     record; what is missing, and how the score is worked out."""
     return shapes.triage_out(db, user, get_submission_or_404(db, user, submission_id))
 

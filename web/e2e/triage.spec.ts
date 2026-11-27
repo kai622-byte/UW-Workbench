@@ -5,7 +5,7 @@ import { assignTo, everyonesQueue, fileId, signIn } from "./helpers";
 /*
  * Triage on the seeded book: the seed's triage step scored every
  * cleared submission. "To work" is ranked by priority (the tier, then the score) with the
- * tier, the score and the winnability on each row and its reasons on hover; a
+ * tier, the score and the likelihood to bind on each row and its reasons on hover; a
  * submission's Triage topic shows the three readings apart; a person declines one whose
  * decline is suggested, with a reason.
  */
@@ -36,7 +36,7 @@ test("To work is ranked by tier, then score, with the reasons on hover", async (
 
   await firstCells.first().hover();
   const tooltip = page.getByRole("tooltip");
-  await expect(tooltip).toContainText("Winnability");
+  await expect(tooltip).toContainText("Likelihood to bind");
 });
 
 test("a submission's Triage topic shows the three readings apart", async ({ page }) => {
@@ -45,14 +45,14 @@ test("a submission's Triage topic shows the three readings apart", async ({ page
   const row = page.getByRole("row").nth(1);
   await row.getByRole("link").first().click();
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Overview" }).getByText(/^Winnability/).first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "Overview" }).getByText(/^Likelihood to bind/).first()).toBeVisible();
 
   await page.getByRole("navigation", { name: "Topics" }).getByRole("button", { name: "Triage" }).click();
   const topic = page.getByRole("region", { name: "Triage" });
   await expect(topic.getByText(/scored under appetite guide v\d+ and score settings v\d+/)).toBeVisible();
   await expect(topic.getByRole("heading", { name: "Appetite tier" })).toBeVisible();
   await expect(topic.getByRole("heading", { name: "Score", exact: true })).toBeVisible();
-  await expect(topic.getByRole("heading", { name: "Winnability" })).toBeVisible();
+  await expect(topic.getByRole("heading", { name: "Likelihood to bind" })).toBeVisible();
   await expect(topic.getByRole("table", { name: "The score's components" })).toContainText("Flag score");
   await topic.getByText(/How the score is worked out/).click();
   await expect(topic.getByText(/Three readings are worked out apart/)).toBeVisible();

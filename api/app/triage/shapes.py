@@ -74,6 +74,7 @@ from app.triage.schemas import (
     HitRatiosOut,
     IndustryTypesOut,
     LikelihoodModelsOut,
+    LikelihoodToBindOut,
     ModelInputOut,
     ModelVersionOut,
     NamedOption,
@@ -89,7 +90,6 @@ from app.triage.schemas import (
     SettingsOverviewOut,
     SettingsVersionOut,
     TriageOut,
-    WinnabilityOut,
 )
 from app.triage.tiers import line_order as tiers_line_order
 
@@ -120,11 +120,11 @@ def score_out(score: Score, appetite_version_id: uuid.UUID | None) -> ScoreOut:
     )
 
 
-def _winnability(found: dict[str, Any] | None) -> WinnabilityOut | None:
+def _likelihood_to_bind(found: dict[str, Any] | None) -> LikelihoodToBindOut | None:
     if not found:
         return None
     record = found["hit_ratio"]
-    return WinnabilityOut(
+    return LikelihoodToBindOut(
         level=found["level"],
         level_words=found["level_words"],
         words=found["words"],
@@ -390,7 +390,9 @@ def triage_out(db: Session, user: User, submission: Submission) -> TriageOut:
             *(_premiums(submission, user) if structure == 2 else []),
         ],
         notes=factors.get("notes", []),
-        winnability=_winnability(factors.get("winnability")) if structure == 2 else None,
+        likelihood_to_bind=_likelihood_to_bind(factors.get("likelihood_to_bind"))
+        if structure == 2
+        else None,
         facts_read=factors.get("facts_read", {}),
         industry=IndustryOut(**industry) if industry.get("key") else None,
         industry_missing=industry.get("words"),

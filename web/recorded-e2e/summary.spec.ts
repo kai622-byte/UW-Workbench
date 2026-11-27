@@ -17,5 +17,5 @@ test("the recorded opening sets the score and the figures apart and leaves the d
   await page.goto(`/submissions/${file.id}`);
   const opening = page.getByRole("region", { name: "Written by AI" }).locator("ul").first();
   await expect(opening).toContainText("effective 1 January 2027");
-  await expect(opening.locator(".type-figure")).toHaveText(["50", "2", "$8,400", "2", "$6,300"]);
+  await expect(opening.locator(".type-figure")).toHaveText(["50", "2", "2", "$6,300", "$8,400"]);
 });

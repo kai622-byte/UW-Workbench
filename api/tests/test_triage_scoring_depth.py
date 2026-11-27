@@ -256,7 +256,9 @@ def test_a_model_file_is_refused_with_its_faults(change: Any, fault: str) -> Non
     assert any(fault in f for f in refused.value.faults), refused.value.faults
 
 
-def test_a_model_gives_the_winnability_only_once_approved(db: Session, person: Person) -> None:
+def test_a_model_gives_the_likelihood_to_bind_only_once_approved(
+    db: Session, person: Person
+) -> None:
     owner = person(RoleKey.CONFIGURATION_OWNER)
     submission = db.scalars(
         select(Submission)
@@ -274,8 +276,10 @@ def test_a_model_gives_the_winnability_only_once_approved(db: Session, person: P
     run.rescore(db, submission)
     before = current_score(db, submission)
     assert before is not None and before.bind_model_version_id is None
-    level = before.factors["winnability"]["level"]
-    assert before.factors["winnability"]["model"] is None, "with no model, section 9b's record"
+    level = before.factors["likelihood_to_bind"]["level"]
+    assert before.factors["likelihood_to_bind"]["model"] is None, (
+        "with no model, section 9b's record"
+    )
     # A draft changes nothing.
     version = bind_model.load(db, owner, LIKELIHOOD_MODEL.read_bytes(), "model.json")
     with pytest.raises(bind_model.ModelRefused):
@@ -283,8 +287,8 @@ def test_a_model_gives_the_winnability_only_once_approved(db: Session, person: P
     run.rescore(db, submission)
     draft_score = current_score(db, submission)
     assert draft_score is not None and draft_score.bind_model_version_id is None
-    assert draft_score.factors["winnability"]["level"] == level
-    # Approved by someone else, it gives the winnability and names the version; the score,
+    assert draft_score.factors["likelihood_to_bind"]["level"] == level
+    # Approved by someone else, it gives the likelihood to bind and names the version; the score,
     # which ticks only the flag score, does not move.
     approval.submit(db, owner, version)
     with pytest.raises(approval.ApprovalRefused):
@@ -293,15 +297,15 @@ def test_a_model_gives_the_winnability_only_once_approved(db: Session, person: P
     run.rescore(db, submission)
     after = current_score(db, submission)
     assert after is not None
-    model = after.factors["winnability"]["model"]
+    model = after.factors["likelihood_to_bind"]["model"]
     assert model["evaluated"], model.get("missing")
     assert after.bind_model_version_id == version.id
     assert Decimal(25) <= Decimal(model["factor"]) <= Decimal(75)
-    assert after.factors["winnability"]["level"] == hr.level(Decimal(model["factor"]))
+    assert after.factors["likelihood_to_bind"]["level"] == hr.level(Decimal(model["factor"]))
     assert after.value == draft_score.value
     expected = [i["name"] for i in bind_model.parse(LIKELIHOOD_MODEL.read_bytes())["inputs"]]
     assert [i["name"] for i in model["inputs"]] == expected
-    assert "synthetic" in after.factors["winnability"]["words"]
+    assert "synthetic" in after.factors["likelihood_to_bind"]["words"]
 
 
 # -- replays ----------------------------------------------------------------------------------
@@ -588,7 +592,7 @@ def test_the_assistant_proposes_no_new_component(db: Session, person: Person) ->
     assert set(properties) == {*NUMBERS, "components", "tier_values"}
     assert assistant.SCHEMA["properties"]["settings"]["additionalProperties"] is False
     keys = properties["components"]["items"]["properties"]["key"]["enum"]
-    assert keys == ["flags", "hit_ratio", "winnability", "profitability"]
+    assert keys == ["flags", "hit_ratio", "likelihood_to_bind", "profitability"]
     # A key outside the settings is ignored, never stored.
     owner = person(RoleKey.CONFIGURATION_OWNER)
     version = assistant.start(db, owner)
@@ -596,9 +600,12 @@ def test_the_assistant_proposes_no_new_component(db: Session, person: Person) ->
     assert kept == {}
     # A component that is not available yet is refused by the settings' own check.
     refused = assistant._settings(
-        db, owner, version, {"components": [{"key": "winnability", "on": True, "weight": 10}]}
+        db,
+        owner,
+        version,
+        {"components": [{"key": "likelihood_to_bind", "on": True, "weight": 10}]},
     )
-    assert "winnability is not available yet" in refused["settings_problem"]
+    assert "likelihood to bind is not available yet" in refused["settings_problem"]
 
 
 def test_the_assistants_components_and_tier_values_are_lists_both_model_routes_take(

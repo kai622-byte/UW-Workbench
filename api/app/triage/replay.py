@@ -458,7 +458,7 @@ def _keep(db: Session, run: ReplayRun, rows: list[dict[str, Any]], beside: str) 
                     "current": current,
                     "outcome": r["outcome"],
                     "reasons": (after.factors.get("reasons") or [])[:3],
-                    "level": (after.factors.get("winnability") or {}).get("level"),
+                    "level": (after.factors.get("likelihood_to_bind") or {}).get("level"),
                 },
             )
         )

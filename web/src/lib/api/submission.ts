@@ -64,9 +64,9 @@ export interface SubmissionListItem {
   structure?: number | null;
   /** Each requested line with its tier. */
   line_tiers?: { line: Line; label: string; tier: Tier }[];
-  /** The winnability level in words ("Above average", "Not enough history"). */
-  winnability?: string | null;
-  winnability_words?: string | null;
+  /** The likelihood to bind level in words ("Above average", "Not enough history"). */
+  likelihood_to_bind?: string | null;
+  likelihood_to_bind_words?: string | null;
   /** False: the file has not been read for the playbook in force ("not read yet"). */
   flags_read?: boolean | null;
 }

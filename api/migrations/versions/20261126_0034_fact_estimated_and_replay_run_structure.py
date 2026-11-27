@@ -1,4 +1,4 @@
-"""the appetite tier, the score and winnability: the estimated mark and a replay's structure
+"""the appetite tier, the score and the likelihood to bind: the estimated mark and a replay's structure
 (depth contract 20.2)
 
 - `fact.estimated`: a person gave the value as their own estimate (T8). Not null, false by

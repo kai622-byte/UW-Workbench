@@ -3,7 +3,7 @@
  * rules, the playbook, the score settings or the likelihood model over the open book or
  * the closed history, and see how tiers and order would differ, each row opening its
  * submission. A replay is never current and changes no score. Below, the weekly
- * calibration memo, written by code: how tiers and the winnability compared with
+ * calibration memo, written by code: how tiers and the likelihood to bind compared with
  * recorded outcomes, every figure with its counts.
  */
 

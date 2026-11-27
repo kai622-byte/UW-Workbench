@@ -5,8 +5,8 @@ import { everyonesQueue, sessionOf, signIn, topic } from "./helpers";
 /*
  * The three readings (depth contract section 20) on the seeded book, as the owner judges
  * them: the queue shows each file's tier, each line in its tier's colour, the score and
- * the winnability; a file with two lines shows the tier as an average, the score from 50
- * and the winnability apart, and takes a line's expiring premium ticked "estimated"; the
+ * the likelihood to bind; a file with two lines shows the tier as an average, the score from 50
+ * and the likelihood to bind apart, and takes a line's expiring premium ticked "estimated"; the
  * configuration owner sees how the score is worked out. Files are chosen by what the API
  * answers, never by an insured's name or a row's place in the queue.
  */
@@ -18,7 +18,7 @@ interface Row {
   tier: string | null;
   structure?: number | null;
   line_tiers?: { line: string; label: string; tier: string }[];
-  winnability?: string | null;
+  likelihood_to_bind?: string | null;
   flags_read?: boolean | null;
 }
 
@@ -44,12 +44,12 @@ async function twoLineFile(page: Page): Promise<Row> {
   return found;
 }
 
-test("the queue shows the tier, each line in its tier's colour, the score and the winnability", async ({ page }) => {
+test("the queue shows the tier, each line in its tier's colour, the score and the likelihood to bind", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
   const file = await twoLineFile(page);
   await page.goto(everyonesQueue(`tab=to_work&q=${encodeURIComponent(file.reference)}`));
   const table = page.getByRole("table", { name: "Work queue: To work" });
-  for (const name of ["Score", "Tier", "Winnability"]) {
+  for (const name of ["Score", "Tier", "Likelihood to bind"]) {
     await expect(table.getByRole("columnheader", { name })).toBeVisible();
   }
   const row = table.locator("tbody tr").filter({ hasText: file.reference });
@@ -69,10 +69,10 @@ test("the queue shows the tier, each line in its tier's colour, the score and th
     await expect(mark).toHaveAttribute("title", said);
     await expect(mark).not.toContainText(TIER_WORDS[line.tier] ?? line.tier);
   }
-  // The score, with "not read yet" when no reading stands behind it, and the winnability.
+  // The score, with "not read yet" when no reading stands behind it, and the likelihood to bind.
   await expect(row.locator("td").first()).toContainText(/\d+/);
   if (file.flags_read === false) await expect(row.getByText("not read yet")).toBeVisible();
-  await expect(row.getByText(file.winnability ?? "unknown", { exact: true })).toBeVisible();
+  await expect(row.getByText(file.likelihood_to_bind ?? "unknown", { exact: true })).toBeVisible();
 });
 
 /** As `twoLineFile`, with a requested line whose expiring premium is not given yet. */
@@ -118,10 +118,10 @@ test("a file with two lines shows the three readings apart, and takes an estimat
   const score = triage.locator("#score");
   await expect(score.getByRole("table", { name: "The score's components" })).toContainText("Flag score");
   await expect(score.getByRole("heading", { name: /Flag score \d+, from 50/ })).toBeVisible();
-  // The winnability with the broker's record.
-  const winnability = triage.locator("#winnability");
-  await expect(winnability.getByRole("heading", { name: "Winnability" })).toBeVisible();
-  await expect(winnability.getByText(/Shown beside the score|Part of the score/)).toBeVisible();
+  // The likelihood to bind with the broker's record.
+  const likelihood = triage.locator("#likelihood_to_bind");
+  await expect(likelihood.getByRole("heading", { name: "Likelihood to bind" })).toBeVisible();
+  await expect(likelihood.getByText(/Shown beside the score|Part of the score/)).toBeVisible();
   // No profitability tier on a submission.
   await expect(triage.getByText(/Profitability tier|synthetic table/)).toHaveCount(0);
 
@@ -162,7 +162,7 @@ test("the configuration owner sees how the score is worked out, with its compone
 
   const current = page.getByRole("region", { name: "Current score settings" });
   await expect(current).toBeVisible();
-  for (const name of ["Flag score", "Hit ratio", "Winnability", "Profitability"]) {
+  for (const name of ["Flag score", "Hit ratio", "Likelihood to bind", "Profitability"]) {
     await expect(current.getByText(new RegExp(`^${name}`)).first()).toBeVisible();
   }
   await expect(current.getByText("Not available yet").first()).toBeVisible();
@@ -184,7 +184,7 @@ test("a draft of the score settings keeps the flag score ticked and the rest not
   const flags = form.getByRole("listitem", { name: "Flag score" });
   await expect(flags.getByRole("checkbox")).toBeChecked();
   await expect(flags.getByRole("checkbox")).toBeDisabled();
-  for (const name of ["Winnability", "Profitability"]) {
+  for (const name of ["Likelihood to bind", "Profitability"]) {
     const item = form.getByRole("listitem", { name });
     await expect(item.getByRole("checkbox")).toBeDisabled();
     await expect(item.getByText("Not available yet")).toBeVisible();

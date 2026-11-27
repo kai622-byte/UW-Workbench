@@ -150,7 +150,7 @@ class KeyFiguresOut(BaseModel):
 def days_to_effective(db: Session, submission: Submission, as_of: date | None = None) -> int | None:
     """Days from `as_of` (today by `app.clock`) to the effective date: negative once it has
     passed, None when it is not given. The brief's "effective in N days" and the key figure
-    both count this way. The figure the rules and the winnability read
+    both count this way. The figure the rules and the likelihood to bind read
     (`days_to_effective_date`) counts from the day of receipt instead, and does not move."""
     if submission.effective_date is None:
         return None

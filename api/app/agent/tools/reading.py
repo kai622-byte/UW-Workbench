@@ -111,9 +111,12 @@ def get_standing(ctx: ToolContext, args: dict[str, Any]) -> str:
             },
         },
         "not_scored_because": triage.waiting,
-        "winnability": None
-        if triage.winnability is None
-        else {"level": triage.winnability.level_words, "words": triage.winnability.words},
+        "likelihood_to_bind": None
+        if triage.likelihood_to_bind is None
+        else {
+            "level": triage.likelihood_to_bind.level_words,
+            "words": triage.likelihood_to_bind.words,
+        },
         "open_wait": None
         if waiting is None
         else {
@@ -605,7 +608,7 @@ TOOLS = (
         "get_standing",
         "Where the submission stands: its stage, lines and the three readings (the appetite "
         "tier of each line and of the submission, the score with its components, flags and "
-        "reasons, and the winnability), each rule result with its passage "
+        "reasons, and the likelihood to bind), each rule result with its passage "
         "(and, for one that could not be evaluated, its missing fields), what is missing, "
         "the attention items and the open wait.",
         schema({"page": PAGE}),

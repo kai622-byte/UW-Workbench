@@ -19,7 +19,7 @@ from typing import Any
 from app.agent import instructions, tools
 from app.enums import AgentKind
 
-DEFINITION_VERSION = "agent-definition-3"  # 3: get_standing answers the three readings
+DEFINITION_VERSION = "agent-definition-4"  # 4: the third reading named "likelihood to bind"
 MODEL = "claude-opus-5-5"
 EFFORT = "high"
 TOOLSET = "agent_toolset_20260401"

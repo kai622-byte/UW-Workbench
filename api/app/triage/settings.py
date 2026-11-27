@@ -30,7 +30,7 @@ FIRST: dict[str, Any] = {
     "components": [
         {"key": ScoreComponent.FLAGS.value, "on": True, "weight": Decimal(100)},
         {"key": ScoreComponent.HIT_RATIO.value, "on": False, "weight": Decimal(0)},
-        {"key": ScoreComponent.WINNABILITY.value, "on": False, "weight": Decimal(0)},
+        {"key": ScoreComponent.LIKELIHOOD_TO_BIND.value, "on": False, "weight": Decimal(0)},
         {"key": ScoreComponent.PROFITABILITY.value, "on": False, "weight": Decimal(0)},
     ],
     "tier_values": dict(tiers.FIRST_VALUES),
@@ -45,11 +45,11 @@ _LARGEST_COUNT = 2_147_483_647
 COMPONENT_WORDS: dict[str, str] = {
     ScoreComponent.FLAGS: "Flag score",
     ScoreComponent.HIT_RATIO: "Hit ratio",
-    ScoreComponent.WINNABILITY: "Winnability",
+    ScoreComponent.LIKELIHOOD_TO_BIND: "Likelihood to bind",
     ScoreComponent.PROFITABILITY: "Profitability",
 }
 # Drawn "Not available yet" (T15): no code works them out, so neither can be ticked.
-NOT_AVAILABLE = (ScoreComponent.WINNABILITY, ScoreComponent.PROFITABILITY)
+NOT_AVAILABLE = (ScoreComponent.LIKELIHOOD_TO_BIND, ScoreComponent.PROFITABILITY)
 
 # The hit ratio factor (plan section 9b): 50 at the book average, 2 points per
 # percentage point, held between 25 and 75. Fixed in code, as the plan states them.
@@ -250,11 +250,11 @@ def _components(problems: list[str], raw: Any) -> list[dict[str, Any]]:
             problems.append(f"{COMPONENT_WORDS[key].lower()} is not available yet")
     if (
         by_key[ScoreComponent.HIT_RATIO.value]["on"]
-        and by_key[ScoreComponent.WINNABILITY.value]["on"]
+        and by_key[ScoreComponent.LIKELIHOOD_TO_BIND.value]["on"]
     ):
         problems.append(
-            "the hit ratio and winnability cannot both be ticked: winnability rests on the hit "
-            "ratio alone"
+            "the hit ratio and the likelihood to bind cannot both be ticked: the likelihood to "
+            "bind rests on the hit ratio alone"
         )
     return out
 
@@ -500,7 +500,8 @@ def words(s: Settings) -> list[str]:
     values = ", ".join(f"{tiers.word(t)} {_n(s.tier_values[t.value])}" for t in tiers.VALUED
                        if t.value in s.tier_values)  # fmt: skip
     out = [
-        "Three readings are worked out apart: the appetite tier, the score and the winnability.",
+        "Three readings are worked out apart: the appetite tier, the score and the likelihood "
+        "to bind.",
         f"The appetite tier of each line is the worst of the appetite rules that fired on it: "
         f"Undesirable, then N/A, then Considered, then Preferred. The submission's tier is the "
         f"average of its lines' tiers, valued {values}. A line that is N/A, or whose tier is "
@@ -521,7 +522,7 @@ def words(s: Settings) -> list[str]:
         + (
             " It is part of the score."
             if (c := s.component(ScoreComponent.HIT_RATIO)) is not None and c.on
-            else " It is shown as the winnability and is not part of the score."
+            else " It is shown as the likelihood to bind and is not part of the score."
         ),
         "When every requested line is Undesirable, or a rule suggests declining the whole "
         "submission, it shows Decline suggested in place of a score. When a rule that could "

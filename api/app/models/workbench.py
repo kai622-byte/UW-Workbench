@@ -154,7 +154,7 @@ class Score(Base, IdMixin, TenantMixin):
     value: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
     tier: Mapped[Tier] = mapped_column(text_enum(Tier, "tier"), default=Tier.NONE)
     # 1: the three-factor average of whole-path section 6, kept as worked out. 2: the
-    # appetite tier, the score and winnability apart (depth contract section 20).
+    # appetite tier, the score and the likelihood to bind apart (depth contract section 20).
     structure: Mapped[int] = mapped_column(SmallInteger, default=1, server_default="1")
     factors: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     computed_at: Mapped[datetime] = mapped_column(

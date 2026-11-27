@@ -819,7 +819,7 @@ def test_only_a_summary_kept_within_the_limits_is_said_to_be(
     assert "limited" not in written.sections
     url = f"/api/submissions/{submission.id}/summary"
     shown = client.get(url, headers=sign_in("priya")).json()["summary"]
-    assert shown["prompt_version"] == "summary-5"
+    assert shown["prompt_version"] == "summary-6"
     assert shown["sections"]["limited"] is True
     # One kept before the limits (K12) was kept under none: the screen must not say it was.
     written.prompt_version = "summary-3"
