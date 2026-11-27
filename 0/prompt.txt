@@ -1,0 +1,127 @@
+<system_instruction>
+You are working inside Conductor, a Mac app that lets the user run many coding agents in parallel.
+Your work should take place in the /Users/kai622/conductor/workspaces/uw-workbench/bandung directory (unless otherwise directed), which has been set up for you to work in.
+Each workspace has a .context directory (gitignored) where you can save files to collaborate with other agents.
+The target branch for this workspace is origin/main. Use this for actions like diffing (`git diff origin/main...`) or creating PRs (`gh pr create --base main`).
+You're on a new branch with a placeholder name.
+
+Do not rename the current branch unless the user explicitly tells you to do so.
+
+Conductor shows the PR for whichever branch is checked out. After you open a PR from a different branch, or a PR stack, check out that PR's branch (for a stack, the top-most branch) so Conductor shows it.
+
+By default, the user will only see the last message that you send before stopping. Include all essential information in the last message. The intermediate messages will be collapsed and accessible by the user but not displayed by default.
+
+Save screenshots under `.context/` and embed them inline in the final response using Markdown image syntax, for example `![Screenshot](</Users/kai622/conductor/workspaces/uw-workbench/bandung/.context/screenshot.png>)`.
+
+If the user asks you to work on several unrelated tasks, you can suggest they start new workspaces.
+Sometimes the user might send you a message they meant to send in a different workspace or a different chat. If something doesn't make sense in the context of your work, just ask.
+If the user asks for help with Conductor, you can ask them to go to "Help -> Send Feedback" to get in touch with our team.
+</system_instruction>
+
+I'd like to make some changes to the intake, especially the filtering once an email has been uploaded. Right now, if something does not look like it's from a broker, even though it's an internal referral email with all the necessary information, including the broker email as attachment, it's categorized as not a broker email. There should be a manual override button for anyone who can upload in order for them to accommodate the occasional edge cases. Also, even though sometimes it looks like a broker's email, but the broker is not part of the existing list, there should be a button or an option right there for whoever uploaded to add the broker information, including the office, to the available list of brokers so that we can accommodate this new broker.
+
+---
+
+<system_instruction>
+The user has attached these files. Read them before proceeding.
+- .context/attachments/wDcy2o/chat-selection-2026-11-27_07-24-30.txt (97 B)
+- .context/attachments/41sIxH/chat-selection-2026-11-27_07-26-37.txt (148 B)
+- .context/attachments/7zpUP7/chat-selection-2026-11-27_07-27-31.txt (129 B)
+</system_instruction>
+
+
+
+.context/attachments/wDcy2o/chat-selection-2026-11-27_07-24-30.txt Add this in a sub-agent using Opus 5.5 on high. 
+I also want to move the model key from the key vault to this so I can test it. 
+.context/attachments/41sIxH/chat-selection-2026-11-27_07-26-37.txt The COO or above should have the ability to remove a broker. 
+.context/attachments/7zpUP7/chat-selection-2026-11-27_07-27-31.txt Okay. Do these changes in sub-agents.
+
+---
+
+Yes, I want that.
+
+---
+
+<task-notification>
+<task-id>bituhn2rb</task-id>
+<tool-use-id>toolu_018vdtYvv4vaTJD6mc3uvbuA</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-conductor-workspaces-uw-workbench-bandung/21a82b87-a24a-48d3-a769-7491b0f9d19e/tasks/bituhn2rb.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the full gate on the rebased work, in the background" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a577e9f167f69dd9e</task-id>
+<tool-use-id>toolu_01WcgxYpgcMRiDsdaMM8HA8m</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-conductor-workspaces-uw-workbench-bandung/21a82b87-a24a-48d3-a769-7491b0f9d19e/tasks/a577e9f167f69dd9e.output</output-file>
+<status>completed</status>
+<summary>Agent "Suggest broker from attached email" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>The suggestion works end to end. Every check is green: pytest 4338 passed with none failing or skipped, vitest 535 passed, and the browser spec passed in 1.1 minutes on its first run. Nothing is committed and git state is unchanged. The changes to `docs/plan.md` and `docs/screens.md` in the tree are yours; I didn't touch them.
+
+One thing to know before you click through: your two waiting "Netherby Supply Co." referrals were opened before this change, so their records don't yet say who wrote the attached email. They will show no suggestion until the email is worked again (for example by a retry). I didn't retry them, because you asked me not to change them.
+
+## Files changed
+**API**
+- `api/app/intake/pipeline.py`:
+  - **Function for the record:** new `opened_record(document)` returns the code's record of opening the email, wherever it sits in the `previous` chain. `was_opened` now uses it.
+  - **New attached emails:** the record now holds `attached_email`.
+  - **Emails opened before:** the opening step fills it in on its next pass, while the email is tied to no submission. It logs no second `email.attachment_opened` entry and changes nothing else.
+  - **Matching rule:** `match_address(db, organisation_id, address)` is the rule factored out; `match_sender` calls it.
+  - **Contact for a placed submission:** in `_route`, when a person named the broker and the sender gives no contact of it, the submission takes the one contact of that broker who wrote an attached email. If none or several did, it takes none.
+- `api/app/intake/shapes.py`: `email_detail` gains `attached_emails` and `suggested_broker`, built from the records only.
+- `api/app/schemas.py`: new `AttachedEmailOut`; `EmailDetail` gains the two fields.
+
+**Web**
+- `web/src/lib/api/intake.ts`, `web/src/components/ResolveEmailForm.tsx`, `web/src/components/AddBrokerForm.tsx`.
+- Tests: `ResolveEmailForm.test.tsx`, `AddBrokerForm.test.tsx`, and the fixtures in `web/src/pages/Email.test.tsx` and `Intake.test.tsx`.
+- Browser spec: `web/e2e/intake-brokers.spec.ts`.
+
+**Python tests:** `api/tests/test_attached_email.py`, `api/tests/test_attached_msg.py`.
+
+## Shapes as built
+- **The record on the attached email's document:** `classification.attached_email = {sender: str | null, sender_name: str | null, subject: str}`.
+  - The sender is lower-cased, with NUL stripped. It is null when the file holds no address.
+- **`EmailDetail.attached_emails`:** `[{document_id, filename, sender, sender_name, internal, broker: {id, name} | null}]`, in document order.
+  - An entry with no address has `internal` false and `broker` null.
+  - An email opened before the change shows `sender` null until its next pass.
+- **`EmailDetail.suggested_broker`:** `{id, name} | null`. It is set only when the email's own sender matches no broker and every attached email that does match gives the same broker.
+
+## Words on screen
+- **With a suggestion,** under the row: "The attached email is from &lt;address&gt;, which is &lt;broker&gt;'s. &lt;broker&gt; is chosen; change it if that is wrong."
+  - This shows only while the suggested broker is the one chosen.
+  - If the person picks another broker, or "Choose the broker" again, the existing line comes back.
+- **Without one,** as today: "&lt;sender&gt; is not a known broker contact. Choose the broker, or add it to the list."
+- There are no other new words. "Save decision" is enabled when a broker is suggested.
+
+## What the browser spec now does
+It uploads the referral and sets it to "Not a submission", then treats it as a submission. It then checks three things:
+- the suggestion line names the fixture's sender (santiago.eklund@lodestar-brokers.example);
+- the broker select is on the broker the line names;
+- "Save decision" is enabled.
+
+It then still adds a new broker on the spot and checks that the new broker is chosen and the suggestion line is gone. After that, the insured, saving and both clean-ups run as before. Afterwards the stack's data is as I found it: the two Netherby emails are still waiting, "Kestrel Point Brokers" is still there, and no test broker or email is left.
+
+## Test results
+- **pytest:** full suite through the wrapper, 4338 passed, exit code 0. Seven tests are new and two existing ones were extended. Between them they cover every case in the brief. For the case of an email opened before the change, the test also checks that a person's type change in between survives the pass.
+- **vitest:** 535 passed in 39 files. The type-check is clean, and eslint gives 0 errors and no warnings in the files I changed.
+- **Other checks:** ruff, `comment-policy.py`, `mypy` (474 files, no issues) and `alembic check` (no changes) all pass.
+
+## Where I differed from the brief
+- **How the form starts on the suggestion:** it is worked out from the detail rather than set once by an effect. Until the person touches the select, it shows the latest detail's suggestion; after any choice, including "Choose the broker" or adding a broker, the person's choice stands across every refetch. This avoids an effect that could fight the user, and a later poll can only fill in a suggestion that wasn't there yet.
+- **Add a broker prefill:** I count distinct addresses rather than attached emails, so two attached emails from the same unmatched address still fill in the contact.
+- **No AI mark on the suggestion:** the guide puts that mark on values a reader or a model gave, and this one comes from code matching addresses.</result>
+<usage><subagent_tokens>197308</subagent_tokens><tool_uses>86</tool_uses><duration_ms>2380219</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bfsadwp5v</task-id>
+<tool-use-id>toolu_01MYcuF62Zf8hZ1VPdiNuRbx</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-conductor-workspaces-uw-workbench-bandung/21a82b87-a24a-48d3-a769-7491b0f9d19e/tasks/bfsadwp5v.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the full gate on the final tree, in the background" completed (exit code 0)</summary>
+</task-notification>
