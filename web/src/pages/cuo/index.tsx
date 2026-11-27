@@ -17,6 +17,7 @@ import { SuggestionsPanel } from "@/pages/Suggestions";
 
 import { AssignmentRulesPanel } from "./assignment";
 import { AssistantPanel } from "./assistant";
+import { BrokersPanel } from "./brokers";
 import { ClassTablesPanel } from "./class-tables";
 import { ClearanceSettingsPanel } from "./clearance";
 import { EndorsementRulesPanel } from "./endorsements";
@@ -62,6 +63,7 @@ const CUO_PANELS: CuoPanel[] = [
   { key: "assistant", label: "Design assistant", render: () => <AssistantPanel /> },
   { key: "feedback", label: "Feedback", render: () => <FeedbackPanel /> },
   { key: "suggestions", label: "Suggestions", render: () => <SuggestionsPanel />, permission: "suggestion:read" },
+  { key: "brokers", label: "Brokers", render: () => <BrokersPanel />, permission: "broker:remove" },
 ];
 
 function useConfigOverview() {

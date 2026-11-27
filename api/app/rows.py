@@ -213,9 +213,9 @@ def _prepare(
         _refuse_held(held, key, "That underlying policy is already held")
     elif kind.name == "named_insureds":
         present = [n for n in held if n.removed_at is None]
-        if any(fields._key(n.name) == fields._key(typed["name"]) for n in present):
+        if any(fields.match_key(n.name) == fields.match_key(typed["name"]) for n in present):
             raise Refused(f"{typed['name']} is already a named insured")
-        if any(fields._key(n.name) == fields._key(typed["name"]) for n in held):
+        if any(fields.match_key(n.name) == fields.match_key(typed["name"]) for n in held):
             raise Refused(f"{typed['name']} was removed: restore it instead")
         if typed["relation"] == NamedInsuredRelation.FIRST_NAMED and any(
             n.relation == NamedInsuredRelation.FIRST_NAMED for n in present

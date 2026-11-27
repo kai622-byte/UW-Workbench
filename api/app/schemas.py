@@ -670,6 +670,20 @@ class EmailDeletion(BaseModel):
     other_emails: int  # emails whose documents go with a deleted submission
 
 
+class AttachedEmailOut(BaseModel):
+    """An email attached to the email that intake opened, and who wrote it."""
+
+    document_id: uuid.UUID
+    filename: str
+    # None when the file holds no internet address, as an Outlook file may.
+    sender: str | None
+    sender_name: str | None
+    # The address is one of the organisation's own users'.
+    internal: bool
+    # The broker the address is a contact of, or whose email domain it has; else None.
+    broker: BrokerSummary | None
+
+
 class EmailDetail(EmailListItem):
     body: str
     reading: dict[str, Any] | None
@@ -679,6 +693,14 @@ class EmailDetail(EmailListItem):
     deletion: EmailDeletion
     # True when the same email had been received before and was not stored again.
     duplicate: bool = False
+    # The broker the sender is a contact of, or whose email domain it has; else None.
+    sender_broker: BrokerSummary | None
+    # The sender's address, or its domain, is one of the organisation's own users'.
+    sender_internal: bool
+    attached_emails: list[AttachedEmailOut]
+    # A suggestion for a person, never acted on by itself: when the sender is matched to
+    # no broker, the one broker every attached email matched to a broker is matched to.
+    suggested_broker: BrokerSummary | None
 
 
 class EmailPage(BaseModel):
@@ -711,6 +733,78 @@ class ResolveEmailRequest(BaseModel):
     effective_date: date | None = None
     # For a follow-up: the submission it belongs to.
     submission_id: uuid.UUID | None = None
+
+
+class IntakeBroker(Out):
+    """A broker in the list a person chooses from when naming who sent an email."""
+
+    id: uuid.UUID
+    name: str
+    kind: BrokerKind
+    appointed: bool
+    email_domain: str | None
+    offices: list[BrokerOfficeOut]
+
+
+class NewBrokerOffice(BaseModel):
+    name: str = Field(max_length=200)
+    city: str = Field(max_length=100)
+    # Two letters; surrounding spaces and case are forgiven where it is read.
+    state: str = Field(max_length=20)
+
+
+class NewBrokerContact(BaseModel):
+    name: str = Field(max_length=200)
+    email: str = Field(max_length=320)
+    phone: str | None = Field(default=None, max_length=40)
+
+
+class AddBrokerRequest(BaseModel):
+    """A broker that is not in the list yet, with the office it works from and, when
+    known, the contact who writes from it. What a person may type wrongly is checked,
+    with words, by `app.intake.brokers`."""
+
+    name: str = Field(max_length=200)
+    kind: BrokerKind = BrokerKind.RETAILER
+    appointed: bool = False
+    email_domain: str | None = Field(default=None, max_length=255)
+    office: NewBrokerOffice
+    contact: NewBrokerContact | None = None
+
+
+class BrokerContactOut(Out):
+    id: uuid.UUID
+    name: str
+    email: str
+
+
+class ListedBroker(Out):
+    """A broker in the list the configuration owner and approver remove brokers from."""
+
+    id: uuid.UUID
+    name: str
+    kind: BrokerKind
+    appointed: bool
+    email_domain: str | None
+    offices: list[BrokerOfficeOut]
+    contacts: list[BrokerContactOut]
+    added_at: datetime
+    removable: bool
+    # Why it cannot be removed, in the words a refusal gives; None when it can.
+    refusal: str | None
+
+
+class RemoveBrokerRequest(BaseModel):
+    # Checked where it is read (`app.brokers`), so a missing or short reason is refused
+    # in words rather than as a validation list.
+    reason: str | None = None
+
+
+class BrokerRemoved(BaseModel):
+    id: uuid.UUID
+    name: str
+    offices_removed: int
+    contacts_removed: int
 
 
 class SlotConfig(BaseModel):

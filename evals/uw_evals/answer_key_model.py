@@ -92,6 +92,8 @@ class AnswerKeyModel:
             data = self._extract(parts)
         elif task == "spreadsheet.map":
             data = self._map(self._by_filename(text))
+        elif task == "spreadsheet.cells":
+            data = self._cells(self._by_filename(text))
         elif task == "document.classify":
             data = self._classify(text)
         elif task == "email.read":
@@ -156,6 +158,14 @@ class AnswerKeyModel:
                 sheet_name, _, address = (label.cell or "").rpartition("!")
                 cells.append({"field": label.field, "sheet": sheet_name, "cell": address})
         return {"tables": tables, "cells": cells}
+
+    def _cells(self, document: RenderedDocument | None) -> dict[str, Any]:
+        cells = []
+        for label in document.labels if document else []:
+            sheet_name, _, address = (label.cell or "").rpartition("!")
+            if sheet_name:
+                cells.append({"field": label.field, "sheet": sheet_name, "cell": address})
+        return {"cells": cells}
 
     def _classify(self, text: str) -> dict[str, Any]:
         document = self._by_filename(text)

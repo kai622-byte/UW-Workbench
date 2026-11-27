@@ -61,6 +61,10 @@ const base: EmailDetail = {
   uploaded_by: "Dexter Lindgren",
   reading: null,
   duplicate: false,
+  sender_broker: { id: "b1", name: "Hollowell Insurance Agency" },
+  sender_internal: false,
+  attached_emails: [],
+  suggested_broker: null,
   deletion: {
     allowed: true,
     reason: null,
@@ -136,8 +140,8 @@ beforeEach(() => {
         const done = { submissions_deleted: ["SUB-2026-00051"], submissions_changed: [], documents_deleted: 3 };
         return new Response(JSON.stringify(done), { status: 200 });
       } // prettier-ignore
-      const body = path === "/api/me" ? { ...me, permissions } : path === "/api/submissions/filters"
-        ? { stages: [], lines: [], brokers: [], underwriters: [] }
+      const body = path === "/api/me" ? { ...me, permissions } : path === "/api/intake/brokers"
+        ? [{ id: "b1", name: "Hollowell Insurance Agency", kind: "retailer", appointed: true, email_domain: null, offices: [] }]
         : detail; // prettier-ignore
       return new Response(JSON.stringify(body), { status: 200 });
     }),
@@ -231,10 +235,40 @@ describe("EmailPage", () => {
       ),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { name: "Is this a submission after all?" }),
+      screen.getByRole("heading", { name: "Treat this email as a submission" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("form", { name: "Resolve email" }),
+      screen.getByText(
+        "Read as not a submission. If it is one, for example a colleague's referral with the broker's email attached, say so here and it is worked as a submission.",
+      ),
+    ).toBeInTheDocument();
+    const form = within(screen.getByRole("form", { name: "Resolve email" }));
+    expect(
+      await form.findByRole("option", {
+        name: "Matched from the sender: Hollowell Insurance Agency",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("asks a person to decide what an email waiting for one is", async () => {
+    detail = {
+      ...base,
+      status: "needs_review",
+      kind: "unknown",
+      submissions: [],
+      sender_broker: null,
+    };
+    renderEmail();
+    expect(
+      await screen.findByRole("heading", { name: "Decide what this email is" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Read as not a submission/),
+    ).not.toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        "tamsin@hollowell-brokers.example is not a known broker contact. Choose the broker, or add it to the list.",
+      ),
     ).toBeInTheDocument();
   });
 

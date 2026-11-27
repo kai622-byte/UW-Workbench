@@ -149,3 +149,42 @@ def extract_spreadsheet(document: StoredDocument, kind: DocumentType) -> list[Ex
                 )
             index += 1
     return values
+
+
+CELLS_TASK = "spreadsheet.cells"
+_MAX_LISTED_ROWS = 2000
+
+
+def extract_cells(document: StoredDocument, kind: DocumentType) -> list[ExtractedValue]:
+    """A workbook laid out as a form (an application, a renewal questionnaire): the model says
+    which cell holds each field, anywhere in the workbook, and code reads the cell."""
+    workbook = sheets.open_workbook(document.data)
+    listing = "\n\n".join(
+        f"Sheet {sheet.title!r}:\n{sheets.preview(sheet, rows=_MAX_LISTED_ROWS)}"
+        for sheet in workbook.worksheets
+    )
+    try:
+        reply = llm.get_client().structured(
+            task=CELLS_TASK,
+            prompt_version=prompts.CELLS_PROMPT_VERSION,
+            system=prompts.cells_system(kind),
+            parts=[llm.Part.of_text(f"File name: {document.filename}\n\n{listing}")],
+            schema=prompts.CELLS_SCHEMA,
+            max_tokens=32000,
+        )
+    except llm.ModelUnavailable as exc:
+        raise ProviderUnavailable(str(exc)) from exc
+
+    values: list[ExtractedValue] = []
+    for item in reply.data.get("cells", []):
+        path = str(item.get("field", ""))
+        sheet_name = str(item.get("sheet", ""))
+        address = str(item.get("cell", "")).rpartition("!")[2]
+        if fields.parse_path(path, kind) is None or sheet_name not in workbook.sheetnames:
+            continue
+        try:
+            target = workbook[sheet_name][address]
+        except (ValueError, KeyError):
+            continue
+        _emit(values, path, kind, workbook, workbook[sheet_name], target.column, target.row)
+    return values

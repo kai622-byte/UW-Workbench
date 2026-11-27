@@ -578,6 +578,8 @@ _SYNONYMS: dict[str, dict[str, str]] = {
         "commercial_automobile": "commercial_auto",
         "wc": "workers_compensation", "workers_comp": "workers_compensation",
         "workers_compensation_and_employers_liability": "workers_compensation",
+        "workers_compensation_payroll": "workers_compensation",
+        "workers_compensation_supplemental": "workers_compensation",
         "umbrella": "excess", "umbrella_excess": "excess", "excess_liability": "excess",
         "xs": "excess", "umbrella_liability": "excess",
     },
@@ -604,7 +606,9 @@ _SYNONYMS: dict[str, dict[str, str]] = {
     "measure": {
         "gross_sales": "sales", "receipts": "sales", "revenue": "sales",
         "area_sq_ft": "area", "square_feet": "area", "sq_ft": "area",
-        "remuneration": "payroll", "living_units": "units", "dwelling_units": "units",
+        "remuneration": "payroll", "annual_remuneration": "payroll",
+        "employee_payroll": "payroll", "historical_payrolls": "payroll",
+        "living_units": "units", "dwelling_units": "units",
         "subcontract_cost": "subcontracted_cost", "subcontractors": "subcontracted_cost",
         "number_of_employees": "employees", "headcount": "employees",
         "number_of_drivers": "drivers", "hired_auto_cost": "cost_of_hire",
@@ -628,7 +632,8 @@ def shown(value: Any) -> str:
     return text if len(text) <= 60 else f"{text[:57]}..."
 
 
-def _key(text: str) -> str:
+def match_key(text: str) -> str:
+    """A name as two names are compared: case, spacing and punctuation set aside."""
     return re.sub(r"[^a-z0-9]+", "_", text.strip().lower()).strip("_")
 
 
@@ -724,14 +729,14 @@ def coerce(spec: FieldSpec, value: Any) -> Any:
     if spec.type == "boolean":
         if isinstance(value, bool):
             return value
-        key = _key(str(value))
+        key = match_key(str(value))
         if key in _TRUE:
             return True
         if key in _FALSE:
             return False
         raise ValueError(f"not yes or no: {shown(value)}")
     if spec.type == "choice":
-        key = _key(str(value))
+        key = match_key(str(value))
         key = _SYNONYMS.get(spec.name, {}).get(key, key)
         if key not in spec.choices:
             raise ValueError(f"not one of {', '.join(spec.choices)}: {shown(value)}")
@@ -740,7 +745,7 @@ def coerce(spec: FieldSpec, value: Any) -> Any:
         items = value if isinstance(value, list) else re.split(r"[,;]| and ", str(value))
         lines = []
         for item in items:
-            key = _key(str(item))
+            key = match_key(str(item))
             if not key:
                 continue
             key = _SYNONYMS["line"].get(key, key)
@@ -831,7 +836,7 @@ def to_json(value: Any) -> Any:
 def same(spec: FieldSpec, left: Any, right: Any) -> bool:
     """Whether two typed values say the same thing. Text ignores case and spacing."""
     if spec.type == "text":
-        return _key(str(left)) == _key(str(right))
+        return match_key(str(left)) == match_key(str(right))
     return bool(left == right)
 
 

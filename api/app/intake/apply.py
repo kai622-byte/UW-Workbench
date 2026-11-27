@@ -646,7 +646,7 @@ def _named_insureds(w: _Writer, values: list[CheckedValue]) -> None:
     """Every organisation the submission asks to cover. The insured's own name is the first
     named insured; any other name needs its relation, which is never guessed."""
     db, submission = w.db, w.submission
-    insured_name = fields._key(submission.insured.legal_name or "")
+    insured_name = fields.match_key(submission.insured.legal_name or "")
     for index, item in _grouped(values, "named_insureds").items():
         if "name" not in item:
             w.skip(
@@ -657,7 +657,7 @@ def _named_insureds(w: _Writer, values: list[CheckedValue]) -> None:
             continue
         name = item["name"].value
         relation = _value(item, "relation")
-        if relation is None and fields._key(name) == insured_name:
+        if relation is None and fields.match_key(name) == insured_name:
             relation = NamedInsuredRelation.FIRST_NAMED.value
         existing = [
             n
@@ -666,7 +666,9 @@ def _named_insureds(w: _Writer, values: list[CheckedValue]) -> None:
             )
             if n.removed_at is None
         ]
-        named = next((n for n in existing if fields._key(n.name) == fields._key(name)), None)
+        named = next(
+            (n for n in existing if fields.match_key(n.name) == fields.match_key(name)), None
+        )
         if named is None and relation is None:
             w.skip(
                 "named_insured_without_relation",
@@ -863,12 +865,14 @@ def _broker(w: _Writer, values: list[CheckedValue]) -> None:
     if "office" in given:
         checked = given["office"]
         if w.write(submission, "submission", None, "broker.office", checked):
-            wanted = fields._key(checked.value)
+            wanted = fields.match_key(checked.value)
             offices = db.scalars(
                 select(BrokerOffice).where(BrokerOffice.broker_id == submission.broker_id)
             ).all()
             found = [
-                o for o in offices if wanted in (fields._key(o.name), fields._key(o.city or ""))
+                o
+                for o in offices
+                if wanted in (fields.match_key(o.name), fields.match_key(o.city or ""))
             ]
             if len(found) == 1:
                 submission.office_id = found[0].id
@@ -883,11 +887,11 @@ def _broker(w: _Writer, values: list[CheckedValue]) -> None:
     if "retailer" in given:
         checked = given["retailer"]
         if w.write(submission, "submission", None, "broker.retailer", checked):
-            wanted = fields._key(checked.value)
+            wanted = fields.match_key(checked.value)
             brokers = db.scalars(
                 select(Broker).where(Broker.organisation_id == submission.organisation_id)
             ).all()
-            found_brokers = [b for b in brokers if fields._key(b.name) == wanted]
+            found_brokers = [b for b in brokers if fields.match_key(b.name) == wanted]
             if len(found_brokers) == 1 and found_brokers[0].id != submission.broker_id:
                 submission.retail_broker_id = found_brokers[0].id
             else:

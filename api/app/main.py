@@ -21,6 +21,7 @@ from app.routers import (
     agent,
     agent_config,
     auth,
+    brokers,
     clearance,
     config,
     documents,
@@ -139,6 +140,7 @@ def create_app() -> FastAPI:
     api.include_router(users.router)
     api.include_router(submissions.router)
     api.include_router(intake.router)
+    api.include_router(brokers.router)
     api.include_router(documents.router)
     api.include_router(facts.router)
     api.include_router(views.router)

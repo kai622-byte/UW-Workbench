@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
 import uuid
 from datetime import UTC, date, datetime
+from email.utils import format_datetime
 from typing import Any
 
 from sqlalchemy import func, select
@@ -34,13 +36,15 @@ from app.enums import (
 )
 from app.extraction import fields
 from app.intake import reading, text
-from app.intake.emails import parse_eml
+from app.intake.emails import ATTACHED_EMAIL_DEPTH as ATTACHED_EMAIL_DEPTH
+from app.intake.emails import Attachment, ParsedEmail, parse_eml
 from app.intake.extraction_runs import (
     is_extractable,
     latest_run,
     refresh_submission,
     run_extraction,
 )
+from app.intake.msg import is_compound_file, parse_msg
 from app.models import (
     Broker,
     Document,
@@ -108,40 +112,13 @@ def receive_email(
         kind=EmailKind.UNKNOWN,
         attention=[],
     )
-    email.storage_key = f"{organisation_id}/emails/{email.id}/message.eml"
+    email.storage_key = storage.email_prefix(organisation_id, email.id) + "message.eml"
     store.put(email.storage_key, raw, "message/rfc822")
     db.add(email)
     db.flush()
 
     for number, attachment in enumerate(parsed.attachments, start=1):
-        document = Document(
-            id=uuid.uuid4(),
-            organisation_id=organisation_id,
-            inbound_email_id=email.id,
-            type=DocumentType.UNKNOWN,
-            filename=attachment.filename[:300],
-            content_type=attachment.content_type[:100],
-            size_bytes=len(attachment.data),
-            sha256=attachment.sha256,
-        )
-        document.storage_key = (
-            f"{organisation_id}/emails/{email.id}/"
-            f"{number:02d}-{storage.safe_name(attachment.filename)}"
-        )
-        store.put(document.storage_key, attachment.data, attachment.content_type)
-        pages = text.extract_pages(attachment.filename, attachment.content_type, attachment.data)
-        document.page_count = len(pages) or None
-        db.add(document)
-        db.flush()
-        for page_number, page_text in enumerate(pages, start=1):
-            db.add(
-                DocumentPage(
-                    organisation_id=organisation_id,
-                    document_id=document.id,
-                    page_number=page_number,
-                    text=page_text.replace("\x00", ""),
-                )
-            )
+        _store_attachment(db, store, email, attachment, number)
     db.flush()
     db.refresh(email, ["documents"])
     count = len(parsed.attachments)
@@ -161,26 +138,370 @@ def receive_email(
     return email, True
 
 
+# RFC 2045 section 5.1: a content type is a type and a subtype, each a token.
+_CONTENT_TYPE = re.compile(r"[!#$%&'*+\-.^_`|~0-9a-z]+/[!#$%&'*+\-.^_`|~0-9a-z]+")
+_CONTENT_TYPE_MAX = 100
+_FILENAME_MAX = 300
+UNKNOWN_CONTENT_TYPE = "application/octet-stream"
+
+
+def _held_content_type(content_type: str) -> str:
+    """A sender writes the content type, and an Outlook message file's own, with a NUL
+    inside or anything else around it; what is held is a plain `type/subtype`, or
+    `UNKNOWN_CONTENT_TYPE` when it is not one. PostgreSQL holds no NUL in text."""
+    plain = content_type.replace("\x00", "").strip().lower()
+    if len(plain) <= _CONTENT_TYPE_MAX and _CONTENT_TYPE.fullmatch(plain):
+        return plain
+    return UNKNOWN_CONTENT_TYPE
+
+
+def _store_attachment(
+    db: Session, store: storage.Store, email: InboundEmail, attachment: Attachment, number: int
+) -> Document:
+    """Store one attachment unchanged as a document of `email`, with its page text.
+    `number` orders the stored files of the email. Its name and content type are held
+    without a NUL, which a sender can write into either and PostgreSQL refuses."""
+    filename = _no_nul(attachment.filename).strip()[:_FILENAME_MAX] or f"attachment-{number}"
+    content_type = _held_content_type(attachment.content_type)
+    document = Document(
+        id=uuid.uuid4(),
+        organisation_id=email.organisation_id,
+        inbound_email_id=email.id,
+        type=DocumentType.UNKNOWN,
+        filename=filename,
+        content_type=content_type,
+        size_bytes=len(attachment.data),
+        sha256=attachment.sha256,
+    )
+    document.storage_key = (
+        storage.email_prefix(email.organisation_id, email.id)
+        + f"{number:02d}-{storage.safe_name(filename)}"
+    )
+    store.put(document.storage_key, attachment.data, content_type)
+    pages = text.extract_pages(filename, content_type, attachment.data)
+    document.page_count = len(pages) or None
+    document.pages = [
+        DocumentPage(
+            organisation_id=email.organisation_id,
+            page_number=page_number,
+            text=page_text.replace("\x00", ""),
+        )
+        for page_number, page_text in enumerate(pages, start=1)
+    ]
+    db.add(document)
+    db.flush()
+    return document
+
+
+# -- 1b. open an email attached to the email -------------------------------------------
+
+ATTACHED_EMAIL_REASON = (
+    "An email attached to the email; its own attachments were taken as documents"
+)
+
+OUTLOOK_MESSAGE_TYPE = "application/vnd.ms-outlook"
+
+UNREADABLE = "attached_email_unreadable"
+TOO_DEEP = "attached_email_too_deep"
+PARTLY_READ = "attached_email_partly_read"
+# Notes on what intake could not see inside an attached email.
+ATTACHED_EMAIL_NOTES = frozenset({UNREADABLE, TOO_DEEP, PARTLY_READ})
+
+
+def is_attached_email(document: Document) -> bool:
+    """An .eml or an Outlook message file (.msg), by its content type or its name; which
+    of the two it is, is read from its bytes (`_parse_email_file`)."""
+    return document.content_type in (
+        "message/rfc822",
+        OUTLOOK_MESSAGE_TYPE,
+    ) or document.filename.lower().endswith((".eml", ".msg"))
+
+
+def _parse_email_file(data: bytes, filename: str) -> ParsedEmail:
+    """An attached email read by the parser its bytes call for: an Outlook message file
+    is a compound file, whatever its name says, and anything else is read as an .eml.
+    `filename` words what the file did not give up (`ParsedEmail.notes`)."""
+    return parse_msg(data, filename) if is_compound_file(data) else parse_eml(data)
+
+
+def _is_opened_record(classification: dict[str, Any]) -> bool:
+    return (
+        classification.get("by") == "code" and classification.get("reason") == ATTACHED_EMAIL_REASON
+    )
+
+
+def opened_record(document: Document) -> dict[str, Any] | None:
+    """The record intake wrote when it opened the document as an attached email, whatever
+    a person has set its type to since (a person's choice keeps the earlier one as
+    `previous`). Its `attached_email` holds who wrote that email and its subject; a record
+    written before that was kept has none until the email's next pass fills it in."""
+    classification = document.classification
+    while classification:
+        if _is_opened_record(classification):
+            return classification
+        classification = classification.get("previous")
+    return None
+
+
+def was_opened(document: Document) -> bool:
+    """Whether intake opened the document as an attached email."""
+    return opened_record(document) is not None
+
+
+def _no_nul(value: str) -> str:
+    """PostgreSQL holds no NUL in text, and an encoded header can carry one."""
+    return value.replace("\x00", "")
+
+
+def _attached_email_record(parsed: ParsedEmail) -> dict[str, str | None]:
+    """Who wrote an attached email, kept with the record of opening it so the email's
+    detail can say whose it is without reading the stored file again. An Outlook file
+    may hold no internet address: the sender is then None, never made up."""
+    sender = _no_nul(parsed.sender).strip().lower()
+    return {
+        "sender": sender or None,
+        "sender_name": _no_nul(parsed.sender_name or "").strip() or None,
+        "subject": _no_nul(parsed.subject),
+    }
+
+
+def _with_attached_email(
+    classification: dict[str, Any], record: dict[str, str | None]
+) -> dict[str, Any]:
+    """`classification` with `record` added to the opening record in its chain, copied so
+    the column is written as a new value; everything else is kept as it was."""
+    if _is_opened_record(classification):
+        return {**classification, "attached_email": record}
+    previous = classification.get("previous")
+    if not previous:
+        return classification
+    return {**classification, "previous": _with_attached_email(previous, record)}
+
+
+def _sender_words(parsed: ParsedEmail) -> str:
+    """Who sent an attached email. An Outlook message file sent inside one Exchange
+    organisation may hold no internet address, only a name: it is said so."""
+    if not parsed.sender:
+        if parsed.sender_name:
+            return f"{parsed.sender_name} (no internet address in the file)"
+        return "an unknown sender"
+    return parsed.sender
+
+
+def _attached_email_page(parsed: ParsedEmail) -> str:
+    sender = _sender_words(parsed)
+    if parsed.sender and parsed.sender_name:
+        sender = f"{parsed.sender_name} <{parsed.sender}>"
+    lines = [
+        f"From: {sender}",
+        f"To: {parsed.recipient or ''}",
+        f"Date: {format_datetime(parsed.received_at) if parsed.dated else 'unknown'}",
+        f"Subject: {parsed.subject}",
+        "",
+        parsed.body,
+    ]
+    return _no_nul("\n".join(lines))
+
+
+def _unreadable(document: Document) -> dict[str, str]:
+    return _note(
+        UNREADABLE,
+        f"{document.filename} could not be opened as an email; it is kept as a document",
+    )
+
+
+def _parse_attached(
+    document: Document, data: bytes, attention: list[dict[str, str]]
+) -> ParsedEmail | None:
+    """The attached email, or None with a note when the file cannot be read as one. A
+    sender can attach anything under an .eml or .msg name, nested past what the parser
+    can follow (RecursionError), damaged or not an email at all: that one file stays a
+    document, and the rest of the email carries on."""
+    try:
+        return _parse_email_file(data, document.filename)
+    except Exception as exc:  # one attached file must not stop the whole email
+        log.warning(
+            "could not open %s (document %s) as an email: %r", document.filename, document.id, exc
+        )
+        attention.append(_unreadable(document))
+        return None
+
+
+def _open_attached_emails(
+    db: Session, email: InboundEmail, attention: list[dict[str, str]]
+) -> None:
+    """Take the attachments of an email attached to `email` (an internal referral that
+    carries the broker's email as a file) as documents of `email`, so they are read like
+    the email's own. Safe to run again: an attachment already among the email's documents,
+    by its content, is not taken twice.
+
+    Depth is counted from the attached emails no other attached email holds, so a run
+    after the first does not open, as if at the top, an email that was too deep before.
+
+    A stored file that cannot be read raises: the pass fails and a retry starts again
+    here, where a note would let the email be placed with its documents never taken."""
+    store = storage.get_store()
+    by_sha = {d.sha256: d for d in email.documents}
+    parsed: dict[uuid.UUID, ParsedEmail] = {}
+    for document in email.documents:
+        if not is_attached_email(document):
+            continue
+        found = _parse_attached(document, store.get(document.storage_key), attention)
+        if found is not None:
+            parsed[document.id] = found
+    if not parsed:
+        return
+    held = {a.sha256 for p in parsed.values() for a in p.attachments}
+    queue = [(d, 1) for d in email.documents if d.id in parsed and d.sha256 not in held]
+    seen = {d.id for d, _ in queue}
+    number = len(email.documents)
+
+    while queue:
+        document, depth = queue.pop(0)
+        inner = parsed[document.id]
+        attention.extend(_note(PARTLY_READ, _no_nul(note)) for note in inner.notes)
+        added: list[Document] = []
+        for attachment in inner.attachments:
+            child = by_sha.get(attachment.sha256)
+            if child is None:
+                number += 1
+                child = _store_attachment(db, store, email, attachment, number)
+                by_sha[child.sha256] = child
+                added.append(child)
+            if child.id in seen or not is_attached_email(child):
+                continue
+            if depth >= ATTACHED_EMAIL_DEPTH:
+                attention.append(
+                    _note(
+                        TOO_DEEP,
+                        f"{child.filename} was not opened: it sits more than three emails deep",
+                    )
+                )
+                continue
+            if child.id not in parsed:
+                found = _parse_attached(child, attachment.data, attention)
+                if found is None:
+                    continue
+                parsed[child.id] = found
+            seen.add(child.id)
+            queue.append((child, depth + 1))
+
+        opened_now = not document.pages
+        if not document.pages:
+            document.pages.append(
+                DocumentPage(
+                    organisation_id=email.organisation_id,
+                    page_number=1,
+                    text=_attached_email_page(inner),
+                )
+            )
+            document.page_count = 1
+        if document.type == DocumentType.UNKNOWN and document.classification is None:
+            document.type = DocumentType.OTHER
+            document.classification = {
+                "by": "code",
+                "type": DocumentType.OTHER.value,
+                "confidence": 1.0,
+                "reason": ATTACHED_EMAIL_REASON,
+                "attached_email": _attached_email_record(inner),
+            }
+            opened_now = True
+        elif document.classification is not None:
+            record = opened_record(document)
+            if record is not None and "attached_email" not in record:
+                document.classification = _with_attached_email(
+                    document.classification, _attached_email_record(inner)
+                )
+        if added or opened_now:
+            sender = _no_nul(inner.sender)
+            if added:
+                taken = f"{len(added)} document(s) taken from it"
+            elif inner.attachments:
+                taken = (
+                    "no documents were taken from it: its attachments were already among the"
+                    " email's documents"
+                )
+            else:
+                taken = "no documents were taken from it: it has no attachments"
+            activity.record(
+                db,
+                organisation_id=email.organisation_id,
+                action="email.attachment_opened",
+                subject_type="inbound_email",
+                subject_id=email.id,
+                summary=(
+                    f"Opened {document.filename}, an email from"
+                    f" {_no_nul(_sender_words(inner))}: {taken}"
+                ),
+                actor_type=ActorType.SYSTEM,
+                actor_label=ACTOR,
+                details={
+                    "document_id": str(document.id),
+                    "sender": sender,
+                    "subject": _no_nul(inner.subject),
+                    "document_ids": [str(d.id) for d in added],
+                },
+            )
+    db.flush()
+    db.refresh(email, ["documents"])
+
+
 # -- 2. read the email -------------------------------------------------------------
 
 
-def _match_sender(db: Session, email: InboundEmail) -> tuple[Broker | None, Producer | None]:
+def match_address(
+    db: Session, organisation_id: uuid.UUID, address: str
+) -> tuple[Broker | None, Producer | None]:
+    """The broker, and the producer when the address is a contact's, that a lower-cased
+    email address is: a producer by address, else a broker by the address's domain."""
+    if not address:
+        return None, None
     producer = db.scalar(
         select(Producer).where(
-            Producer.organisation_id == email.organisation_id,
-            func.lower(Producer.email) == email.sender,
+            Producer.organisation_id == organisation_id,
+            func.lower(Producer.email) == address,
         )
     )
     if producer is not None:
         return producer.broker, producer
-    domain = email.sender.rpartition("@")[2]
+    domain = address.rpartition("@")[2]
     broker = db.scalar(
         select(Broker).where(
-            Broker.organisation_id == email.organisation_id,
+            Broker.organisation_id == organisation_id,
             func.lower(Broker.email_domain) == domain,
         )
     )
     return broker, None
+
+
+def match_sender(db: Session, email: InboundEmail) -> tuple[Broker | None, Producer | None]:
+    """The broker, and the producer when the address is a contact's, that the email's
+    sender is (`match_address`)."""
+    return match_address(db, email.organisation_id, email.sender)
+
+
+def attached_senders(email: InboundEmail) -> list[tuple[Document, dict[str, Any]]]:
+    """Each attached email intake opened, in document order, with who wrote it as the
+    opening record holds it (`opened_record`); empty for a record that holds none yet.
+    Read from the records alone: no stored file is read."""
+    found = []
+    for document in email.documents:
+        record = opened_record(document)
+        if record is not None:
+            found.append((document, dict(record.get("attached_email") or {})))
+    return found
+
+
+def _attached_contact(db: Session, email: InboundEmail, broker: Broker) -> Producer | None:
+    """The one contact of `broker` who wrote an attached email intake opened, or None
+    when none did or more than one did: a person named the broker, and the contact, and
+    so the office, follows from who wrote the email that was passed on."""
+    contacts: dict[uuid.UUID, Producer] = {}
+    for _document, sender in attached_senders(email):
+        _matched, producer = match_address(db, email.organisation_id, sender.get("sender") or "")
+        if producer is not None and producer.broker_id == broker.id:
+            contacts[producer.id] = producer
+    return next(iter(contacts.values())) if len(contacts) == 1 else None
 
 
 def _thread_submissions(db: Session, email: InboundEmail) -> list[uuid.UUID]:
@@ -242,7 +563,7 @@ def _read(db: Session, email: InboundEmail, attention: list[dict[str, str]]) -> 
         )
         return
 
-    broker, _ = _match_sender(db, email)
+    broker, _ = match_sender(db, email)
     conditions = [
         Submission.organisation_id == email.organisation_id,
         Submission.stage.in_(workflow.OPEN_STAGES),
@@ -409,12 +730,22 @@ def _assign(
 
 
 def _is_simulated(email: InboundEmail) -> bool:
-    """Whether the original email carries the header of the real-business cases. A
-    sender writes the header, so it is honoured only on an email a person uploaded: the
-    cases are rendered and uploaded by a person, and never reach the mailbox (A20)."""
+    """Whether the original email, or an email attached to it that intake opened, carries
+    the header of the real-business cases: a referral passes a case on as a file, as a
+    forward passes it on inline. A sender writes the header, so it is honoured only on an
+    email a person uploaded: the cases are rendered and uploaded by a person, and never
+    reach the mailbox (A20). An Outlook message file carries it only in the internet
+    headers it keeps (`msg.parse_msg`)."""
     if email.source != EmailSource.UPLOAD:
         return False
-    return parse_eml(storage.get_store().get(email.storage_key)).simulated
+    store = storage.get_store()
+    if parse_eml(store.get(email.storage_key)).simulated:
+        return True
+    return any(
+        _parse_email_file(store.get(d.storage_key), d.filename).simulated
+        for d in email.documents
+        if was_opened(d)
+    )
 
 
 def _create_submission(
@@ -589,12 +920,14 @@ def _route(db: Session, email: InboundEmail, attention: list[dict[str, str]]) ->
 
     if email.kind == EmailKind.NEW_SUBMISSION:
         if not any(link.role == EmailLinkRole.ORIGIN for link in email.links):
-            broker, producer = _match_sender(db, email)
+            broker, producer = match_sender(db, email)
             if read.get("broker_id"):
                 broker = db.get(Broker, uuid.UUID(read["broker_id"]))
                 producer = (
                     producer if producer and broker and producer.broker_id == broker.id else None
                 )
+                if producer is None and broker is not None:
+                    producer = _attached_contact(db, email, broker)
             if broker is None or broker.organisation_id != email.organisation_id:
                 attention.append(
                     _note("unknown_sender", f"{email.sender} is not a known broker contact")
@@ -677,16 +1010,28 @@ def _route(db: Session, email: InboundEmail, attention: list[dict[str, str]]) ->
 # -- the whole pass ----------------------------------------------------------------
 
 
+def _distinct(attention: list[dict[str, str]]) -> list[dict[str, str]]:
+    """The same problem with several documents is one line in the queue."""
+    return list({(n["code"], n["message"]): n for n in attention}.values())
+
+
 def process_email(db: Session, email: InboundEmail) -> None:
     """Work an email as far as it will go. Safe to run again."""
     attention: list[dict[str, str]] = []
     db.refresh(email, ["documents", "links"])
+    # Once the email is placed its documents are settled; nothing new is given to it.
+    if not email.links:
+        _open_attached_emails(db, email, attention)
 
     if email.kind == EmailKind.UNKNOWN:
         _read(db, email, attention)
     if email.kind == EmailKind.UNRELATED:
-        email.status = EmailStatus.UNRELATED
-        email.attention = []
+        # A model may read an email as unrelated because it could not see inside an
+        # attached email; then a person is told. A person's own decision stands quietly.
+        decided_by_person = (email.reading or {}).get("by") == "user"
+        unseen = [n for n in attention if n["code"] in ATTACHED_EMAIL_NOTES]
+        email.attention = [] if decided_by_person else _distinct(unseen)
+        email.status = EmailStatus.NEEDS_REVIEW if email.attention else EmailStatus.UNRELATED
         db.flush()
         return
 
@@ -726,8 +1071,7 @@ def process_email(db: Session, email: InboundEmail) -> None:
     for link in email.links:
         refresh_submission(db, link.submission)
 
-    # The same problem with several documents is one line in the queue.
-    email.attention = list({(n["code"], n["message"]): n for n in attention}.values())
+    email.attention = _distinct(attention)
     email.status = EmailStatus.NEEDS_REVIEW if email.attention else EmailStatus.PROCESSED
     db.flush()
 

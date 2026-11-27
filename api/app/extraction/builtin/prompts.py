@@ -24,6 +24,7 @@ PDF_PROMPT_VERSIONS: dict[DocumentType, str] = {
     DocumentType.VEHICLE_SCHEDULE: "vehicles-2",  # make and model
 }
 SHEET_PROMPT_VERSION = "sheet-map-3"  # make and model on the vehicle schedule
+CELLS_PROMPT_VERSION = "sheet-cells-1"
 
 DOCUMENT_NAMES = {
     DocumentType.APPLICATION: "commercial insurance application",
@@ -100,6 +101,13 @@ MAPPING_SCHEMA: dict[str, Any] = {
         },
     },
     "required": ["tables", "cells"],
+    "additionalProperties": False,
+}
+
+CELLS_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {"cells": MAPPING_SCHEMA["properties"]["cells"]},
+    "required": ["cells"],
     "additionalProperties": False,
 }
 
@@ -218,3 +226,32 @@ address of the cell that holds the value itself (not the cell with its caption).
 
 Brokers and carriers abbreviate headings heavily ("DOL" is date of loss, "O/S" is outstanding \
 reserve, "Clm" is claim). Map a column only when you are confident what it holds."""
+
+
+def cells_system(kind: DocumentType) -> str:
+    return f"""You help read spreadsheets that insurance brokers send to an insurer's \
+underwriting team. This workbook is a {DOCUMENT_NAMES[kind]}, laid out as a form: captions \
+with their values beside or below them, and small tables. You are shown every cell of each \
+sheet that holds something, each written as ADDRESS='content'.
+
+You do not read any values. Code reads the cells. Your job is only to say where each value \
+is: for each field below that the workbook states, give the field path, the sheet name and \
+the address of the cell that holds the value itself (not the cell with its caption).
+
+Rules:
+
+- For a group with [i], give one entry per item (a row of a table, a location, a class of \
+payroll), i counting from 0 in the workbook's order, and the same i for every field of that \
+item.
+- Leave out a field the workbook does not state. A row of a form left unfilled (only its \
+number, or a zero a formula put there) is not an item.
+- Point at a total only for a field that is itself a total. Never point at a cell for a \
+field it does not hold.
+- An exposure is one measure of one line: each class, state or premises row of each line is \
+its own entry.
+- When the workbook gives a field of an item only once, as a heading (the measure a column of \
+amounts is in, the line a sheet or table is for), point at that heading's cell for each item \
+it applies to. Never point at a cell whose words do not say it.
+
+Fields:
+{_field_list(DOCUMENT_GROUPS[kind])}"""

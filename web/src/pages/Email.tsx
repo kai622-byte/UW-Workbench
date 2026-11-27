@@ -105,12 +105,20 @@ export function EmailPage() {
           <CardHeader>
             <CardTitle>
               {e.status === "unrelated"
-                ? "Is this a submission after all?"
+                ? "Treat this email as a submission"
                 : "Decide what this email is"}
             </CardTitle>
           </CardHeader>
           <CardContent>
+            {e.status === "unrelated" && (
+              <p className="measure text-muted-foreground">
+                Read as not a submission. If it is one, for example a
+                colleague's referral with the broker's email attached, say so
+                here and it is worked as a submission.
+              </p>
+            )}
             <ResolveForm
+              key={e.status}
               emailId={e.id}
               onDone={() => {
                 void queryClient.invalidateQueries({ queryKey: ["email", id] });

@@ -2,7 +2,7 @@
 
 PDFs are sent to the model whole; every value comes back with its page and a
 verbatim quote. Spreadsheets are read by code; the model only says which
-column holds which field, so no number is ever retyped by a model.
+column, or which cell, holds which field, so no number is ever retyped by a model.
 """
 
 from app import llm

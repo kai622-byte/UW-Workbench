@@ -152,7 +152,7 @@ def test_the_cases_are_not_in_the_generated_book() -> None:
 
 
 # -- the sender is a broker contact the seed knows ----------------------------------------
-# Intake stops an uploaded email at "unknown sender" unless `_match_sender`
+# Intake stops an uploaded email at "unknown sender" unless `match_sender`
 # (api/app/intake/pipeline.py) finds a producer whose email equals the sender, lowercased, or
 # else a broker whose email_domain is the sender's domain. The seed's brokers and producers are
 # those of `generate(seed=..., as_of=..., count=...)` with the defaults of `python -m app.seed`

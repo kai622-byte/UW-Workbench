@@ -91,9 +91,10 @@ Permissions, declared in `app/auth/permissions.py` by the contract's code. A lan
 | `submission:claim` | Assign to yourself | yes | | | | | | |
 | `submission:note` | Add a note | yes | yes | yes | | | yes | |
 | `user:read` | The user list | | | yes | | yes | yes | |
-| `intake:manage` | Upload emails, resolve the intake queue, re-read documents | yes | yes | yes | | | | |
+| `intake:manage` | Upload emails, resolve the intake queue, re-read documents, add a broker with its office to the list (plan section 14, point 58) | yes | yes | yes | | | | |
 | `fact:review` | Confirm, correct or enter a value | yes | yes | yes | | | | |
 | `intake:delete_any` | Delete any received email | | | yes | | | | |
+| `broker:remove` (added 27 November 2026 on the owner's ruling; plan section 14, point 61) | Remove a broker that nothing refers to (no submission, open or closed, broker of record letter, follow-up or assignment rule names it, its offices or its contacts) from the list of brokers, with its offices and contacts; logged with a reason | | | | | | yes | yes |
 | `clearance:resolve` (new) | Resolve a clearance flag; set or clear the renewal mark | yes | yes | yes | | | | |
 | `triage:decide` (new) | Move on to review, decline, withdraw | yes | | yes | | | | |
 | `triage:rescore` (new) | Re-score one submission or all open ones | | | yes | | | yes | |

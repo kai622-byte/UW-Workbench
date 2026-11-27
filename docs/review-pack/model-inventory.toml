@@ -151,6 +151,16 @@ checked_by = "A mapping to a field, a sheet or a column that does not exist is d
 recorded_in = "As `extract.application`, with the same open point."
 
 [[tasks]]
+task = "spreadsheet.cells"
+purpose = "For an application sent as a workbook laid out as a form (a renewal questionnaire), says which cell holds each field, anywhere in the workbook. Code then reads every value from its cell, so no number is retyped by a model."
+version_from = "app.extraction.builtin.prompts:CELLS_PROMPT_VERSION"
+prompt = "`api/app/extraction/builtin/prompts.py` (`cells_system`)"
+called_from = "`api/app/extraction/builtin/spreadsheet.py` (`extract_cells`)"
+sent = "The file name and every cell that holds something on each sheet, with its address, up to 2,000 rows a sheet (`api/app/extraction/sheets.py`, `preview`). This is the whole of the insured's data in the workbook."
+checked_by = "A mapping to a field, a sheet or a cell that does not exist, or to an empty cell, is dropped, and the values come from the cells themselves; they then go through the same checks as any reading (`api/app/intake/checks.py`, `check_result`), where a cell that cannot be read as its field's type is a finding and is not stored. A workbook is refused before it is opened if it unpacks too large (`api/app/extraction/sheets.py`, `check_size`)."
+recorded_in = "As `extract.application`, with the same open point."
+
+[[tasks]]
 task = "judge.critical"
 purpose = "A second, independent reading of the fields that matter most, to catch a wrong first reading. It can flag a value and never changes one."
 version_from = "app.intake.reading:JUDGE_PROMPT_VERSION"

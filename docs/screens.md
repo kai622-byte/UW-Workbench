@@ -256,6 +256,69 @@ Every count opens the queue with the same filters. Premium appears only as a lis
 
 Built in milestone 1 and unchanged, except that the review screen now shows the new fields (SIC code, each line's governing state, vehicles, loss periods) and that the loss-run topic reuses its document view.
 
+### Deciding an email, and adding a broker (27 November 2026; plan section 14, points 56 to 58)
+
+For whoever may upload. On the Intake page the form opens under the email's row; on the email's page it is a card.
+
+```
+Received  From                     Subject                          Read as      Status        Submission
+09:14     a colleague              Referral: Acme Print LLC         Unrelated    Unrelated     -            [Treat as a submission]
+09:20     someone@new-agency…      New submission: Birch Foods      New subm…    Needs review  -            [Try again] [Resolve]
+            ⚠ someone@new-agency.example is not a known broker contact
+
+ This email is [A new submission ▾]   Broker [Choose the broker ▾] [Add a broker]   Insured [                 ]   [Save decision]
+ someone@new-agency.example is not a known broker contact. Choose the broker, or add it to the list.
+
+ ┌ Add a broker ────────────────────────────────────────────────────────────────────────────────────┐
+ │ Broker name [            ]  Kind [Retailer ▾]  ☐ Appointed                                        │
+ │ Office name [            ]  City [          ]  State [  ]                                          │
+ │ Contact (optional). Give a name and an email, or leave both empty.                                 │
+ │ Contact name [           ]  Contact email [              ]                                         │
+ │ Email domain (optional) [agency.example]  The part after the "@" in the broker's addresses, such as │
+ │      agency.example. Every email from it is then matched to this broker. Leave it empty for a      │
+ │      public mail service.                                                                          │
+ │ [Add to the list of brokers] [Cancel]   Still needed: the contact's email (or clear the contact's name). │
+ └────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+- An email read as not a submission offers "Treat as a submission"; on its page the card is headed "Treat this email as a submission" and says when to use it. Any other email that waits offers "Resolve", and its card is headed "Decide what this email is".
+- The broker list holds every broker of the organisation. Its first choice is "Matched from the sender: <broker>" when the sender is a known contact; otherwise "Choose the broker", and the decision cannot be saved for a new submission until one is chosen.
+- When the sender is matched to no broker but an email attached to it is from a known broker's address, the list starts on that broker and the line under the row reads "The attached email is from <address>, which is <broker>'s. <broker> is chosen; change it if that is wrong." (plan section 14, point 62).
+- "Add a broker" opens the form under the row. The contact is filled in from the email's sender unless the sender is one of the organisation's own people. When the sender is one of them and an attached email is from an address no broker has, the contact is filled in from the attached email instead. Once added, the broker is the one chosen, and the page says "<name> was added to the list of brokers." A refusal (a name already in the list, an address that is another broker's or the organisation's own) is shown in the API's words.
+- An email attached to the email is listed with the attachments, and so are the files inside it.
+- An attached email that could not be opened, or sits more than three emails deep, is named among the reasons the email needs a person, and stays in the list as a document.
+- Opening the add form puts the cursor in "Broker name"; closing it returns to "Add a broker".
+- The email domain is refused in words when it is not one: a whole address typed there is answered with the domain to enter, and anything else that is not a domain (a web address, a single word) says what the field takes.
+- A contact is a name and an email together, or neither. While "Add to the list of brokers" cannot be pressed, the form says beside it what is still needed, in the order of the form: the broker's name, the office's name, the office's city, the state as two letters, and the half of a contact that is missing.
+
+### Brokers, in the configuration view (27 November 2026; plan section 14, point 61)
+
+A panel of the configuration view, listed only for those who may remove a broker.
+
+```
+Brokers   9 brokers
+ Every broker in the list, with its offices and contacts. A broker can be removed only while nothing refers to it: no
+ submission, open or closed, and no broker of record letter, follow-up or assignment rule names it, its offices or its
+ contacts. Removing it takes its offices and contacts with it, for good.
+
+ Birchline Risk Partners      Retailer, appointed
+   Offices   Atlanta office (Atlanta, GA); Savannah office (Savannah, GA)      Contacts   <name> <address>; …
+   Email domain   birchline.example      Added   Nov 14, 2026
+   Birchline Risk Partners has 192 submissions and 1 broker of record letter; it cannot be removed
+
+ Tidewater Agency             Retailer, not appointed
+   Offices   Savannah office (Savannah, GA)      Contacts   <name> <address>
+   Email domain   unknown       Added   Nov 27, 2026                                                        [Remove]
+
+   This removes Tidewater Agency, its 1 office and its 1 contact from the list of brokers, for good.
+   The activity history records the removal with your reason.
+   Reason for removing [ Why is it being removed? (required)        ]      [Remove for good] [Cancel]
+```
+
+- A broker that something refers to shows why it stays, in the API's words, and has no button.
+- "Remove" opens the confirmation under the broker, with the cursor in the reason; "Remove for good" waits for a reason of three characters; Cancel returns to "Remove".
+- After removing, the page says "<name> was removed from the list of brokers." and the list is read again. A refusal is shown in the API's words.
+
 ## 12. Decided for the depth pass (18 November 2026)
 
 From the owner's notes after walking the review link. None of it is built before the demo, except the words "undeveloped, untrended" on the loss grid (section 5). "depth contract" in the margin means the part waits for the depth contract step (plan section 11, Step 5), because it needs a record, a field or an action the workbench does not have yet; the other parts need only the screen and the API.
