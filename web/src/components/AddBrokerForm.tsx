@@ -19,7 +19,8 @@ export function AddBrokerForm({
 }) {
   const queryClient = useQueryClient();
   const domainHelp = useId();
-  const contactHelp = useId();
+  const contactLabel = useId();
+  const neededHelp = useId();
   const prefill = contactToPrefill(email);
   const [name, setName] = useState("");
   const [kind, setKind] = useState<BrokerKind>("retailer");
@@ -32,13 +33,19 @@ export function AddBrokerForm({
   const [domain, setDomain] = useState("");
 
   const contactGiven = contactName.trim() !== "" && contactEmail.trim() !== "";
-  const contactHalf = !contactGiven && (contactName.trim() !== "" || contactEmail.trim() !== "");
-  const complete =
-    name.trim() !== "" &&
-    officeName.trim() !== "" &&
-    city.trim() !== "" &&
-    state.length === 2 &&
-    !contactHalf;
+  const missing = [
+    name.trim() === "" && "the broker's name",
+    officeName.trim() === "" && "the office's name",
+    city.trim() === "" && "the office's city",
+    state.length !== 2 && "the state, as two letters",
+    contactName.trim() !== "" &&
+      contactEmail.trim() === "" &&
+      "the contact's email (or clear the contact's name)",
+    contactEmail.trim() !== "" &&
+      contactName.trim() === "" &&
+      "the contact's name (or clear the contact's email)",
+  ].filter((item) => item !== false);
+  const complete = missing.length === 0;
 
   const add = useMutation({
     mutationFn: () =>
@@ -64,6 +71,8 @@ export function AddBrokerForm({
       onAdded(broker);
     },
   });
+
+  const showNeeded = !complete && !add.isPending;
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -136,31 +145,29 @@ export function AddBrokerForm({
           />
         </Field>
       </div>
-      <div className="flex flex-wrap items-end gap-2">
-        <Field label="Contact name (optional)">
-          <Input
-            className="w-full sm:w-64"
-            maxLength={200}
-            aria-describedby={contactHalf ? contactHelp : undefined}
-            value={contactName}
-            onChange={(event) => setContactName(event.target.value)}
-          />
-        </Field>
-        <Field label="Contact email (optional)">
-          <Input
-            className="w-full sm:w-72"
-            type="email"
-            maxLength={320}
-            aria-describedby={contactHalf ? contactHelp : undefined}
-            value={contactEmail}
-            onChange={(event) => setContactEmail(event.target.value)}
-          />
-        </Field>
-        {contactHalf && (
-          <p id={contactHelp} className="w-full text-xs text-muted-foreground">
-            Give both the contact's name and email, or neither.
-          </p>
-        )}
+      <div role="group" aria-labelledby={contactLabel} className="space-y-1">
+        <p id={contactLabel} className="text-xs text-muted-foreground">
+          Contact (optional). Give a name and an email, or leave both empty.
+        </p>
+        <div className="flex flex-wrap items-end gap-2">
+          <Field label="Contact name">
+            <Input
+              className="w-full sm:w-64"
+              maxLength={200}
+              value={contactName}
+              onChange={(event) => setContactName(event.target.value)}
+            />
+          </Field>
+          <Field label="Contact email">
+            <Input
+              className="w-full sm:w-72"
+              type="email"
+              maxLength={320}
+              value={contactEmail}
+              onChange={(event) => setContactEmail(event.target.value)}
+            />
+          </Field>
+        </div>
       </div>
       <div className="flex flex-wrap items-end gap-x-3 gap-y-1">
         <Field label="Email domain (optional)">
@@ -168,23 +175,33 @@ export function AddBrokerForm({
             className="w-full sm:w-64"
             maxLength={255}
             aria-describedby={domainHelp}
-            placeholder="broker.example"
+            placeholder="agency.example"
             value={domain}
             onChange={(event) => setDomain(event.target.value)}
           />
         </Field>
-        <p id={domainHelp} className="pb-2 text-xs text-muted-foreground">
-          Every email from this domain is then matched to this broker. Leave it empty for a
-          public mail service.
+        <p id={domainHelp} className="measure min-w-60 flex-1 pb-2 text-xs text-muted-foreground">
+          The part after the "@" in the broker's addresses, such as agency.example. Every email
+          from it is then matched to this broker. Leave it empty for a public mail service.
         </p>
       </div>
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" variant="outline" disabled={!complete || add.isPending}>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="submit"
+          variant="outline"
+          disabled={!complete || add.isPending}
+          aria-describedby={showNeeded ? neededHelp : undefined}
+        >
           Add to the list of brokers
         </Button>
         <Button type="button" variant="ghost" onClick={onCancel}>
           Cancel
         </Button>
+        {showNeeded && (
+          <p id={neededHelp} className="text-xs text-muted-foreground">
+            Still needed: {inWords(missing)}.
+          </p>
+        )}
       </div>
       {add.error && (
         <Notice kind="failed" role="alert">
@@ -212,6 +229,11 @@ function contactToPrefill(email: EmailDetail | undefined): { name: string; email
   const first = unmatched[0];
   if (!first?.sender || new Set(unmatched.map((attached) => attached.sender)).size !== 1) return null;
   return { name: first.sender_name ?? "", email: first.sender };
+}
+
+function inWords(items: string[]): string {
+  if (items.length < 2) return items.join("");
+  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }
 
 function Field({ label, children }: { label: string; children: ReactNode }) {

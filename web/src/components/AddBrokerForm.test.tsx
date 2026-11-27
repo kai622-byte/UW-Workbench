@@ -49,10 +49,12 @@ const created: IntakeBroker = {
 
 let posted: { path: string; body: unknown }[];
 let refusal: string | null;
+let answerHeld: Promise<void> | null;
 
 beforeEach(() => {
   posted = [];
   refusal = null;
+  answerHeld = null;
   session.set("test-token");
   vi.stubGlobal(
     "fetch",
@@ -60,6 +62,7 @@ beforeEach(() => {
       const path = new URL(String(input), "http://localhost").pathname;
       if (init?.method === "POST") posted.push({ path, body: JSON.parse(String(init.body)) });
       if (path === "/api/intake/brokers" && init?.method === "POST") {
+        if (answerHeld) await answerHeld;
         return refusal
           ? new Response(JSON.stringify({ detail: refusal }), { status: 409 })
           : new Response(JSON.stringify(created), { status: 201 });
@@ -94,11 +97,15 @@ async function fillRequired(form: ReturnType<typeof within>) {
 describe("AddBrokerForm", () => {
   it("fills in the contact from a sender outside the organisation, and leaves the domain empty", () => {
     const { form } = renderForm();
-    expect(form.getByLabelText("Contact name (optional)")).toHaveValue("Rowan Pell");
-    expect(form.getByLabelText("Contact email (optional)")).toHaveValue("rowan@birch-agency.example");
+    expect(form.getByLabelText("Contact name")).toHaveValue("Rowan Pell");
+    expect(form.getByLabelText("Contact email")).toHaveValue("rowan@birch-agency.example");
     expect(form.getByLabelText("Email domain (optional)")).toHaveValue("");
     expect(form.getByLabelText("Email domain (optional)")).toHaveAccessibleDescription(
-      "Every email from this domain is then matched to this broker. Leave it empty for a public mail service.",
+      'The part after the "@" in the broker\'s addresses, such as agency.example. Every email from it is then matched to this broker. Leave it empty for a public mail service.',
+    );
+    expect(form.getByLabelText("Email domain (optional)")).toHaveAttribute(
+      "placeholder",
+      "agency.example",
     );
     expect(form.getByLabelText("Kind")).toHaveValue("retailer");
     expect(form.getByLabelText("Appointed")).not.toBeChecked();
@@ -107,12 +114,25 @@ describe("AddBrokerForm", () => {
   it("opens on the broker's name, and says which fields may be left out", () => {
     const { form } = renderForm();
     expect(form.getByLabelText("Broker name")).toHaveFocus();
-    for (const label of ["Contact name (optional)", "Contact email (optional)", "Email domain (optional)"]) {
+    for (const label of ["Contact name", "Contact email", "Email domain (optional)"]) {
       expect(form.getByLabelText(label)).not.toBeRequired();
     }
     for (const label of ["Broker name", "Office name", "City", "State"]) {
       expect(form.getByLabelText(label)).toBeRequired();
     }
+  });
+
+  it("presents the contact as one optional thing made of a name and an email", () => {
+    const { form } = renderForm();
+    const contact = form.getByRole("group", {
+      name: "Contact (optional). Give a name and an email, or leave both empty.",
+    });
+    expect(within(contact).getByLabelText("Contact name")).toBe(form.getByLabelText("Contact name"));
+    expect(within(contact).getByLabelText("Contact email")).toBe(form.getByLabelText("Contact email"));
+    expect(form.getByText(/\(optional\)/, { selector: "span" })).toHaveTextContent(
+      "Email domain (optional)",
+    );
+    expect(form.queryByText("Give both the contact's name and email, or neither.")).not.toBeInTheDocument();
   });
 
   it("holds no value longer than the API keeps", () => {
@@ -122,8 +142,8 @@ describe("AddBrokerForm", () => {
       ["Office name", "200"],
       ["City", "100"],
       ["State", "2"],
-      ["Contact name (optional)", "200"],
-      ["Contact email (optional)", "320"],
+      ["Contact name", "200"],
+      ["Contact email", "320"],
       ["Email domain (optional)", "255"],
     ];
     for (const [label, length] of lengths) {
@@ -138,8 +158,8 @@ describe("AddBrokerForm", () => {
       sender_name: "Priya Venkataraman",
       sender_internal: true,
     });
-    expect(form.getByLabelText("Contact name (optional)")).toHaveValue("");
-    expect(form.getByLabelText("Contact email (optional)")).toHaveValue("");
+    expect(form.getByLabelText("Contact name")).toHaveValue("");
+    expect(form.getByLabelText("Contact email")).toHaveValue("");
   });
 
   describe("a referral from one of the organisation's own people", () => {
@@ -166,8 +186,8 @@ describe("AddBrokerForm", () => {
     function contact(detail: EmailDetail) {
       const { form } = renderForm(detail);
       return [
-        form.getByLabelText("Contact name (optional)"),
-        form.getByLabelText("Contact email (optional)"),
+        form.getByLabelText("Contact name"),
+        form.getByLabelText("Contact email"),
       ].map((field) => (field as HTMLInputElement).value);
     }
 
@@ -205,8 +225,8 @@ describe("AddBrokerForm", () => {
 
   it("does not fill in the contact when the sender is already matched to a broker", () => {
     const { form } = renderForm({ ...email, sender_broker: { id: "b1", name: "Hollowell" } });
-    expect(form.getByLabelText("Contact name (optional)")).toHaveValue("");
-    expect(form.getByLabelText("Contact email (optional)")).toHaveValue("");
+    expect(form.getByLabelText("Contact name")).toHaveValue("");
+    expect(form.getByLabelText("Contact email")).toHaveValue("");
   });
 
   it("cannot be sent until the name, the office, its city and its state are given", async () => {
@@ -220,15 +240,128 @@ describe("AddBrokerForm", () => {
     expect(send).toBeDisabled();
     await user.type(form.getByLabelText("State"), "o");
     expect(send).toBeDisabled();
+    expect(send).toHaveAccessibleDescription("Still needed: the state, as two letters.");
     await user.type(form.getByLabelText("State"), "h");
     expect(form.getByLabelText("State")).toHaveValue("OH");
     expect(send).toBeEnabled();
 
-    await user.clear(form.getByLabelText("Contact email (optional)"));
+    await user.clear(form.getByLabelText("Contact email"));
     expect(send).toBeDisabled();
-    expect(form.getByText("Give both the contact's name and email, or neither.")).toBeInTheDocument();
-    await user.clear(form.getByLabelText("Contact name (optional)"));
+    expect(send).toHaveAccessibleDescription(
+      "Still needed: the contact's email (or clear the contact's name).",
+    );
+    await user.clear(form.getByLabelText("Contact name"));
     expect(send).toBeEnabled();
+  });
+
+  describe("says what is still needed, beside the button", () => {
+    function stillNeeded(form: ReturnType<typeof within>) {
+      return form.queryByText(/^Still needed: /);
+    }
+
+    async function expectNeeded(form: ReturnType<typeof within>, words: string) {
+      const send = form.getByRole("button", { name: "Add to the list of brokers" });
+      expect(stillNeeded(form)).toHaveTextContent(new RegExp(`^${words.replace(/[.()]/g, "\\$&")}$`));
+      expect(send).toBeDisabled();
+      expect(send).toHaveAccessibleDescription(words);
+    }
+
+    it("names each missing thing on its own", async () => {
+      const cases: [string, string][] = [
+        ["Broker name", "Still needed: the broker's name."],
+        ["Office name", "Still needed: the office's name."],
+        ["City", "Still needed: the office's city."],
+        ["State", "Still needed: the state, as two letters."],
+      ];
+      for (const [label, words] of cases) {
+        const { form } = renderForm();
+        const user = await fillRequired(form);
+        await user.clear(form.getByLabelText(label));
+        await expectNeeded(form, words);
+        cleanup();
+      }
+    });
+
+    it("asks for the state as two letters while only one is given", async () => {
+      const { form } = renderForm();
+      const user = await fillRequired(form);
+      await user.type(form.getByLabelText("State"), "{Backspace}");
+      expect(form.getByLabelText("State")).toHaveValue("O");
+      await expectNeeded(form, "Still needed: the state, as two letters.");
+    });
+
+    it("asks for the email of a contact given only a name", async () => {
+      const { form } = renderForm();
+      const user = await fillRequired(form);
+      await user.clear(form.getByLabelText("Contact email"));
+      expect(form.getByLabelText("Contact name")).toHaveValue("Rowan Pell");
+      await expectNeeded(form, "Still needed: the contact's email (or clear the contact's name).");
+    });
+
+    it("asks for the name of a contact given only an email", async () => {
+      const { form } = renderForm();
+      const user = await fillRequired(form);
+      await user.clear(form.getByLabelText("Contact name"));
+      expect(form.getByLabelText("Contact email")).toHaveValue("rowan@birch-agency.example");
+      await expectNeeded(form, "Still needed: the contact's name (or clear the contact's email).");
+    });
+
+    it("joins two things with and", async () => {
+      const { form } = renderForm();
+      const user = await fillRequired(form);
+      await user.clear(form.getByLabelText("Broker name"));
+      await user.clear(form.getByLabelText("Contact email"));
+      await expectNeeded(
+        form,
+        "Still needed: the broker's name and the contact's email (or clear the contact's name).",
+      );
+    });
+
+    it("joins three things or more in the order of the form", async () => {
+      const { form } = renderForm();
+      const user = userEvent.setup();
+      await user.type(form.getByLabelText("Office name"), "Head office");
+      await expectNeeded(
+        form,
+        "Still needed: the broker's name, the office's city and the state, as two letters.",
+      );
+      await user.clear(form.getByLabelText("Office name"));
+      await expectNeeded(
+        form,
+        "Still needed: the broker's name, the office's name, the office's city and the state, as two letters.",
+      );
+    });
+
+    it("shows nothing once the form is complete, with or without a contact", async () => {
+      const { form } = renderForm();
+      const user = await fillRequired(form);
+      const send = form.getByRole("button", { name: "Add to the list of brokers" });
+      expect(stillNeeded(form)).not.toBeInTheDocument();
+      expect(send).toBeEnabled();
+      expect(send).not.toHaveAttribute("aria-describedby");
+      await user.clear(form.getByLabelText("Contact name"));
+      await user.clear(form.getByLabelText("Contact email"));
+      expect(stillNeeded(form)).not.toBeInTheDocument();
+      expect(send).toBeEnabled();
+    });
+
+    it("shows nothing while the broker is being added", async () => {
+      let answer!: () => void;
+      answerHeld = new Promise((resolve) => (answer = resolve));
+      const { form, added } = renderForm();
+      const user = await fillRequired(form);
+      const send = form.getByRole("button", { name: "Add to the list of brokers" });
+      await user.click(send);
+      await waitFor(() => expect(send).toBeDisabled());
+      expect(stillNeeded(form)).not.toBeInTheDocument();
+      await user.clear(form.getByLabelText("Broker name"));
+      expect(stillNeeded(form)).not.toBeInTheDocument();
+      expect(send).not.toHaveAttribute("aria-describedby");
+
+      answer();
+      await waitFor(() => expect(added).toHaveBeenCalledWith(created));
+      await expectNeeded(form, "Still needed: the broker's name.");
+    });
   });
 
   it("sends what was given and hands back the broker the API made", async () => {

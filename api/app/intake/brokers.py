@@ -21,6 +21,8 @@ from app.schemas import AddBrokerRequest
 
 _ADDRESS = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 _STATE = re.compile(r"[A-Z]{2}")
+_DOMAIN = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?")
+_SHOWN_MAX = 60
 
 # Mail services anyone can write from. A broker's contact may write from one, but such a
 # domain is never a broker's: every sender there would be taken for that broker.
@@ -79,10 +81,32 @@ def _required(value: str, what: str) -> str:
     return value
 
 
+def _as_typed(value: str) -> str:
+    return value if len(value) <= _SHOWN_MAX else value[: _SHOWN_MAX - 1] + "…"
+
+
+def _checked_domain(typed: str | None) -> str | None:
+    typed = (typed or "").strip()
+    domain = typed.lower().removeprefix("@") or None
+    if domain is None or _DOMAIN.fullmatch(domain):
+        return domain
+    shown = _as_typed(typed)
+    after_at = domain.rpartition("@")[2]
+    if "@" in domain and _DOMAIN.fullmatch(after_at):
+        raise Refused(
+            422,
+            f'"{shown}" is an address, not a domain. The email domain is the part after the '
+            f'"@": enter {after_at}, or leave the field empty.',
+        )
+    raise Refused(
+        422,
+        f'"{shown}" is not an email domain. Enter the part after the "@" in the broker\'s '
+        "addresses, such as agency.example, or leave the field empty.",
+    )
+
+
 def _entered(request: AddBrokerRequest) -> _Entered:
-    domain = (request.email_domain or "").strip().lower().removeprefix("@") or None
-    if domain and ("@" in domain or any(c.isspace() for c in domain)):
-        raise Refused(422, "Give the email domain alone, such as agency.example")
+    domain = _checked_domain(request.email_domain)
     state = request.office.state.strip().upper()
     if not _STATE.fullmatch(state):
         raise Refused(422, "Give the office's state as its two letters, such as OH")

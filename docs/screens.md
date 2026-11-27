@@ -272,10 +272,12 @@ Received  From                     Subject                          Read as     
  ┌ Add a broker ────────────────────────────────────────────────────────────────────────────────────┐
  │ Broker name [            ]  Kind [Retailer ▾]  ☐ Appointed                                        │
  │ Office name [            ]  City [          ]  State [  ]                                          │
- │ Contact name (optional) [      ]  Contact email (optional) [          ]                          │
- │ Email domain (optional) [      ]  Every email from this domain is then matched to this broker.    │
- │                                   Leave it empty for a public mail service.                       │
- │ [Add to the list of brokers] [Cancel]                                                              │
+ │ Contact (optional). Give a name and an email, or leave both empty.                                 │
+ │ Contact name [           ]  Contact email [              ]                                         │
+ │ Email domain (optional) [agency.example]  The part after the "@" in the broker's addresses, such as │
+ │      agency.example. Every email from it is then matched to this broker. Leave it empty for a      │
+ │      public mail service.                                                                          │
+ │ [Add to the list of brokers] [Cancel]   Still needed: the contact's email (or clear the contact's name). │
  └────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -286,6 +288,8 @@ Received  From                     Subject                          Read as     
 - An email attached to the email is listed with the attachments, and so are the files inside it.
 - An attached email that could not be opened, or sits more than three emails deep, is named among the reasons the email needs a person, and stays in the list as a document.
 - Opening the add form puts the cursor in "Broker name"; closing it returns to "Add a broker".
+- The email domain is refused in words when it is not one: a whole address typed there is answered with the domain to enter, and anything else that is not a domain (a web address, a single word) says what the field takes.
+- A contact is a name and an email together, or neither. While "Add to the list of brokers" cannot be pressed, the form says beside it what is still needed, in the order of the form: the broker's name, the office's name, the office's city, the state as two letters, and the half of a contact that is missing.
 
 ### Brokers, in the configuration view (27 November 2026; plan section 14, point 61)
 

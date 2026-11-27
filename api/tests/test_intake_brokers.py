@@ -177,8 +177,6 @@ def test_an_address_of_the_organisation_is_never_a_brokers(
             {"office": {"name": "Main", "city": "Columbus", "state": "Ohio"}},
             "Give the office's state as its two letters, such as OH",
         ),
-        ({"email_domain": "imogen@harrowgate.example"}, "Give the email domain alone"),
-        ({"email_domain": "harrow gate.example"}, "Give the email domain alone"),
         (
             {"contact": {"name": "Imogen", "email": "imogen at harrowgate"}},
             "Give the contact's email address",
@@ -194,6 +192,55 @@ def test_what_a_person_types_wrongly_is_refused_in_words(
     detail = response.json()["detail"]
     # The screen shows a refusal only when it is words, not a validator's list.
     assert isinstance(detail, str) and detail.startswith(words)
+
+
+def _not_a_domain(shown: str) -> str:
+    return (
+        f'"{shown}" is not an email domain. Enter the part after the "@" in the broker\'s '
+        "addresses, such as agency.example, or leave the field empty."
+    )
+
+
+@pytest.mark.parametrize(
+    ("typed", "detail"),
+    [
+        (
+            " Imogen.Vale@Harrowgate.Example ",
+            '"Imogen.Vale@Harrowgate.Example" is an address, not a domain. The email domain '
+            'is the part after the "@": enter harrowgate.example, or leave the field empty.',
+        ),
+        ("imogen@harrowgate", _not_a_domain("imogen@harrowgate")),
+        ("imogen@-harrowgate.example", _not_a_domain("imogen@-harrowgate.example")),
+        ("https://harrowgate.example", _not_a_domain("https://harrowgate.example")),
+        ("harrowgate.example/contact", _not_a_domain("harrowgate.example/contact")),
+        ("harrowgate", _not_a_domain("harrowgate")),
+        ("harrow gate.example", _not_a_domain("harrow gate.example")),
+        ("-harrowgate.example", _not_a_domain("-harrowgate.example")),
+        ("harrowgate-.example", _not_a_domain("harrowgate-.example")),
+        ("harrowgate..example", _not_a_domain("harrowgate..example")),
+        ("x" * 70, _not_a_domain("x" * 59 + "…")),
+    ],
+)
+def test_what_is_not_an_email_domain_is_refused_with_what_to_enter(
+    db: Session, client: TestClient, sign_in: SignIn, typed: str, detail: str
+) -> None:
+    response = client.post(
+        URL, headers=sign_in("dexter"), json=_new(email_domain=typed, contact=None)
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"] == detail
+    assert db.scalars(select(Broker).where(Broker.name == "Harrowgate Risk Partners")).all() == []
+
+
+@pytest.mark.parametrize(
+    "typed", ["harrowgate.example", "mail.harrow-gate2.example", "@a1.example"]
+)
+def test_a_well_formed_domain_is_taken(client: TestClient, sign_in: SignIn, typed: str) -> None:
+    response = client.post(
+        URL, headers=sign_in("dexter"), json=_new(email_domain=typed, contact=None)
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["email_domain"] == typed.removeprefix("@")
 
 
 def test_who_may_list_and_add_brokers(client: TestClient, sign_in: SignIn) -> None:

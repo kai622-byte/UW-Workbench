@@ -220,7 +220,7 @@ describe("ResolveForm", () => {
     await form.findByText(/is not a known broker contact/);
     await user.click(form.getByRole("button", { name: "Add a broker" }));
     const add = within(screen.getByRole("form", { name: "Add a broker" }));
-    expect(add.getByLabelText("Contact email (optional)")).toHaveValue("rowan@birch-agency.example");
+    expect(add.getByLabelText("Contact email")).toHaveValue("rowan@birch-agency.example");
     await user.type(add.getByLabelText("Broker name"), "Birch Agency");
     await user.type(add.getByLabelText("Office name"), "Head office");
     await user.type(add.getByLabelText("City"), "Toledo");
