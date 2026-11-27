@@ -28,6 +28,7 @@ def _document() -> StoredDocument:
     insured["A2"] = "FEIN"
     insured["C2"] = "00-4417302"
     payroll = workbook.create_sheet("WC Payroll")
+    payroll.append(["Workers Compensation Payroll"])
     payroll.append(["State", "Class code", "Description", "Annual remuneration"])
     payroll.append(["CA", "L901", "Lamp assembly", 1250000.5])
     payroll.append(["CA", "L902", "Clerical", 310000])
@@ -65,9 +66,12 @@ def test_an_application_workbook_is_read_cell_by_cell(monkeypatch: pytest.Monkey
         [
             {"field": "insured.legal_name", "sheet": "Insured", "cell": "C1"},
             {"field": "insured.tax_id", "sheet": "Insured", "cell": "C2"},
-            {"field": "exposures[0].class_code", "sheet": "WC Payroll", "cell": "B2"},
-            {"field": "exposures[0].amount", "sheet": "WC Payroll", "cell": "D2"},
-            {"field": "exposures[1].amount", "sheet": "WC Payroll", "cell": "'WC Payroll'!D3"},
+            {"field": "exposures[0].class_code", "sheet": "WC Payroll", "cell": "B3"},
+            {"field": "exposures[0].amount", "sheet": "WC Payroll", "cell": "D3"},
+            {"field": "exposures[1].amount", "sheet": "WC Payroll", "cell": "'WC Payroll'!D4"},
+            # A value given once as a heading: the sheet's title, the column's caption.
+            {"field": "exposures[0].line", "sheet": "WC Payroll", "cell": "A1"},
+            {"field": "exposures[0].measure", "sheet": "WC Payroll", "cell": "D2"},
             # Dropped: an empty cell, a sheet that does not exist, a path not in the schema.
             {"field": "insured.dba", "sheet": "Insured", "cell": "C9"},
             {"field": "insured.employees", "sheet": "Staff", "cell": "B2"},
@@ -90,11 +94,15 @@ def test_an_application_workbook_is_read_cell_by_cell(monkeypatch: pytest.Monkey
         "exposures[0].class_code",
         "exposures[0].amount",
         "exposures[1].amount",
+        "exposures[0].line",
+        "exposures[0].measure",
     }
     assert read["insured.legal_name"].value == "Brackenridge Lamp Works, Inc"
     assert read["exposures[0].amount"].value == "1250000.50"
-    assert read["exposures[0].amount"].cell == "WC Payroll!D2"
+    assert read["exposures[0].amount"].cell == "WC Payroll!D3"
     assert read["exposures[0].amount"].page == 2
+    assert read["exposures[0].line"].value == "workers_compensation"
+    assert read["exposures[0].measure"].value == "payroll"
     assert read["exposures[1].amount"].value == "310000"
 
     evidence = checks._Evidence(document)
