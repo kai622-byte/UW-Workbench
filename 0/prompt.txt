@@ -1,0 +1,74 @@
+<task-notification>
+<task-id>bf7okja3x</task-id>
+<tool-use-id>toolu_01CqJKTqY72oS6F8XP9ADinC</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-conductor-workspaces-uw-workbench-bangkok/954132c4-c3d1-4827-b772-3eeb9cf3f3c9/tasks/bf7okja3x.output</output-file>
+<status>completed</status>
+<summary>Background command "Run Codex's review a third time, on the three commits" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>aead1becdbef354ed</task-id>
+<tool-use-id>toolu_01MWbfGKKN8cn26cRzRV2dnC</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-conductor-workspaces-uw-workbench-bangkok/954132c4-c3d1-4827-b772-3eeb9cf3f3c9/tasks/aead1becdbef354ed.output</output-file>
+<status>completed</status>
+<summary>Agent "Implement agent run fixes" is waiting on its own background work</summary>
+<note>This agent stopped with background work of its own still running. It may resume on its own when that work completes or reports, and the same task-id notifies again if it does; the result below may be interim.</note>
+<result>`make check` is running; I'll report when its notification arrives.</result>
+<usage><subagent_tokens>326481</subagent_tokens><tool_uses>17</tool_uses><duration_ms>352280</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>aead1becdbef354ed</task-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-conductor-workspaces-uw-workbench-bangkok/954132c4-c3d1-4827-b772-3eeb9cf3f3c9/tasks/aead1becdbef354ed.output</output-file>
+<status>completed</status>
+<summary>Agent "Implement agent run fixes" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>All five points are fixed and `make check` passes. Each fix has a test, and those tests fail against the 87501fe versions of `pdf.py`, `loss_values.py` and `reading.py`. The two "no longer held" cases pass at HEAD, as expected: that behaviour already existed. Nothing is committed or pushed, the stack was left alone, and I didn't edit `docs/`, `README.md` or `synth/`.
+
+**Point 3's question:** excluding or including a claim does reach `findings.on_facts`. I found this by reading the code; I did not run it end to end.
+- `claims.set_excluded` writes a fact (`loss`, the claim's id, field `excluded`) through the ORM.
+- The session hook in `decisions.fact_changed` turns it into a `FactChange` with `value_changed` (a new fact counts too, since its previous value is None) and queues it to `FACT_LISTENERS`, which include `app.agent.findings:on_facts`.
+- Since the last round, `on_facts` matches `loss` sides on the claim's subject type and id, so a finding that already cites the claim goes out of date. No listener was needed.
+
+**Files changed**
+- `api/app/agent/pdf.py`:
+  - **Point 1:** a child that cannot start (a failed `Pipe()` or `start()`) is `PDF_UNREAD`, never a failed run. So is an `OSError` or `pickle.UnpicklingError` from `recv`. Each logs a warning naming only the exception's kind, and the same kill, join and close runs on the way out.
+  - **Point 2:** `MAX_PDF_MEMORY` is 512 MB. A module-level `threading.BoundedSemaphore(1)` lets one PDF be read at a time in a process. The twenty seconds start inside `_in_child`, which runs only once the reader is free.
+  - **Point 4:** `_in_child(data, target=None)` runs `_read` unless a test passes its own target.
+- `api/app/agent/loss_values.py`: `claim_values` includes `excluded`, so the check in `checks._from_reference` sees an exclusion.
+- `api/app/agent/tools/reading.py`:
+  - **Point 3:** the claim item no longer adds `excluded` separately; it comes once, from the values.
+  - **Point 5:** `_loss_flags` selects only `Fact.subject_id, Fact.field, Fact.flags`.
+- `evals/uw_evals/pdf_children.py` (new, test-only, stdlib imports only):
+  - `exits_without_answering` and `ends_past_its_processor_time`. The second signals itself with SIGXCPU, then exits with code 4 if the signal didn't end it, so a failure can't hang the test.
+  - They live in a module because a spawned child imports its target by name, and a test file can't be imported that way.
+- `api/tests/test_agent_platform.py`:
+  - A child that cannot start is one failed reading.
+  - An answer that cannot be unpickled is one failed reading.
+  - A real child that exits without answering is `PDF_UNREAD`.
+  - A real child ended by SIGXCPU is `PDF_TOO_LARGE`; this test is skipped where SIGXCPU doesn't exist.
+  - Two threads reading at once do not overlap (in, out, in, out), using a patched `_in_child` that sleeps 0.05 s.
+  - `test_a_pdf_past_a_limit_is_refused_whole` no longer counts kills; it keeps the outcome and the no-child-left-alive check.
+- `api/tests/test_agent_bounds.py`:
+  - The "no longer held" test now covers a claim and a period.
+  - A claim excluded between `get_losses` and `record_finding` is recorded with `changed_since_read` and is out of date from the start.
+  - The flags query's SQL selects `fact.flags` and not `fact.value`, checked by capturing the statements.
+- The definition fingerprint is unchanged (`2fdc5b98…`), so the `agent-definition-5` hash stays.
+
+**`make check`:** exit 0.
+- Python lint and format: clean. mypy: no issues in 468 files.
+- Python tests: 4223 passed.
+- Web tests: 36 files and 503 tests passed.
+- Web lint: 0 errors and 82 warnings, as before.
+
+The 16 PDF and child-process tests in `test_agent_platform.py` take 1.25 s in all; the slowest is 0.21 s.
+
+**What I chose not to do**
+- There is no test that the twenty seconds start once the reader is free. That holds because the deadline is set inside `_in_child`, which runs under the semaphore.
+- The test for point 5 is a check on the SQL text, since the output is identical either way.</result>
+<usage><subagent_tokens>328793</subagent_tokens><tool_uses>18</tool_uses><duration_ms>1112559</duration_ms></usage>
+</task-notification>
