@@ -1,0 +1,103 @@
+<task-notification>
+<task-id>bc3mbqat3</task-id>
+<tool-use-id>toolu_01KBgyzsbvxmBfXduBmxNPo4</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-conductor-workspaces-uw-workbench-bangkok/954132c4-c3d1-4827-b772-3eeb9cf3f3c9/tasks/bc3mbqat3.output</output-file>
+<status>completed</status>
+<summary>Background command "Run Codex's review again on the fixed commits" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>aead1becdbef354ed</task-id>
+<tool-use-id>toolu_01CqLqJw7DFDPMvJ81reLADX</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-conductor-workspaces-uw-workbench-bangkok/954132c4-c3d1-4827-b772-3eeb9cf3f3c9/tasks/aead1becdbef354ed.output</output-file>
+<status>completed</status>
+<summary>Agent "Implement agent run fixes" is waiting on its own background work</summary>
+<note>This agent stopped with background work of its own still running. It may resume on its own when that work completes or reports, and the same task-id notifies again if it does; the result below may be interim.</note>
+<result>`make check` is running; I'll report when it finishes.</result>
+<usage><subagent_tokens>299464</subagent_tokens><tool_uses>59</tool_uses><duration_ms>1954972</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>aead1becdbef354ed</task-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-conductor-workspaces-uw-workbench-bangkok/954132c4-c3d1-4827-b772-3eeb9cf3f3c9/tasks/aead1becdbef354ed.output</output-file>
+<status>completed</status>
+<summary>Agent "Implement agent run fixes" is waiting on its own background work</summary>
+<note>This agent stopped with background work of its own still running. It may resume on its own when that work completes or reports, and the same task-id notifies again if it does; the result below may be interim.</note>
+<result>That notice is from the old monitor of the previous round, which is no longer needed. The current `make check` (task bppqmye0y) is still running; I'll report when its own notification arrives.</result>
+<usage><subagent_tokens>299253</subagent_tokens><tool_uses>59</tool_uses><duration_ms>2184384</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>aead1becdbef354ed</task-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-conductor-workspaces-uw-workbench-bangkok/954132c4-c3d1-4827-b772-3eeb9cf3f3c9/tasks/aead1becdbef354ed.output</output-file>
+<status>completed</status>
+<summary>Agent "Implement agent run fixes" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>All three fixes are in and `make check` passes. Each fix has tests, and I confirmed they fail against the 8732f09 versions of the changed source files. Nothing is committed or pushed, the stack was left alone, and I didn't edit `docs/`, `README.md` or `synth/`.
+
+**Files changed**
+- `api/app/agent/pdf.py` (new): reads the PDF in a spawned child process.
+  - It holds `PDF_UNREAD`, `PDF_TOO_LARGE`, the limits (`MAX_PDF_BYTES`, `MAX_PDF_PAGES`, `MAX_PDF_CHARS`, `MAX_PDF_SECONDS`, `MAX_PDF_MEMORY` = 1 GB), `EXIT_SECONDS` and `text_of(encoded)`.
+  - The byte limit is checked in the parent, before decoding and before any process starts.
+  - The child is started with `multiprocessing.get_context("spawn")` and is handed the limits as arguments, so a patched limit reaches it.
+  - The child sets its address-space and processor-time limits, enforces the page and character limits as it reads, and sends back either all the pages' text or which refusal applies.
+  - The parent waits at most `MAX_PDF_SECONDS` from before the start, then kills the child and answers `PDF_TOO_LARGE`. A child that dies without answering is `PDF_UNREAD`, or `PDF_TOO_LARGE` if it was killed for overrunning its processor time (SIGXCPU).
+  - The `finally` kills if needed, joins, closes the process and closes both pipe ends. A child that has answered gets up to `EXIT_SECONDS` to exit by itself first; without that it was being killed while still exiting.
+  - Nothing is ever returned in part.
+- `api/app/agent/managed.py`: the PDF constants and `_pdf_text` are gone; the Follower calls `pdf.text_of`.
+- `api/app/intake/text.py`: `pdf_pages` is removed, so the file now matches `origin/main`.
+- `api/app/agent/loss_values.py` (new):
+  - `claim_values(LossOut)` and `period_values(LossPeriod)` build the values `get_losses` serves.
+  - `held_now(db, organisation_id, subject_type, record_id)` builds them again from the record, or returns None when the record is gone or belongs to another organisation.
+  - It is its own module because `checks` cannot import from `app.agent.tools` (tools → reading → checks), so `checks` imports it inside the branch that needs it.
+- `api/app/agent/checks.py`: a `loss` side with a `record_id`:
+  - whose record is no longer held is `NOT_FOUND`, with "The claim L2 is no longer held" or "The loss run period L1 is no longer held". This is the same form as the fact's wording, with the right noun.
+  - whose values now differ from what the run was served gets `changed_since_read`, and the recorded value stays the served one. `findings.record` already makes any finding with `changed_since_read` on a side out of date from the start, whatever the side's kind, so it needed no change.
+- `api/app/agent/tools/reading.py`:
+  - It builds its served values with those two functions.
+  - A claim's `source` gains `kind`, `label` and `cell`, but `label` is None for a document source, because that label is `"{filename} p{page}"` and you asked for no filename beyond the document reference.
+- Tests:
+  - `test_agent_platform.py`:
+    - The readable and unreadable cases now go through a real child.
+    - Over the byte limit, no child is started.
+    - Over the page or character limit, the child refuses the whole PDF and is not killed.
+    - With `MAX_PDF_SECONDS` patched to 0.02, the child is killed, the answer is `PDF_TOO_LARGE`, and it returns in under 2 s.
+    - `_page_reading` asserts `multiprocessing.active_children() == []` after every case.
+  - `test_agent_bounds.py`:
+    - A claim changed between `get_losses` and `record_finding` (its paid amount, a value not cited) gets `changed_since_read`, keeps the served value, and is out of date from the start.
+    - An unchanged claim and period make a current finding.
+    - A deleted period is `NOT_FOUND` with the words above.
+    - A claim a person entered serves `{"kind": "person", "label": "Added by &lt;name&gt;", "document": None, "page": None, "quote": None, "cell": None}`.
+  - `test_agent_run.py`: `PDF_UNREAD` is now imported from `app.agent.pdf`.
+- The definition fingerprint did not change, so the `agent-definition-5` hash stays `2fdc5b98…`.
+
+**`make check`:** exit 0.
+- Python lint and format: clean. mypy: no issues in 467 files.
+- Python tests: 4215 passed.
+- Web tests: 36 files and 503 tests passed.
+- Web lint: 0 errors and 82 warnings, as before.
+
+**Where the child's code lives and what it imports**
+- It is all in `api/app/agent/pdf.py`. Its module-level imports are standard library only: `base64`, `binascii`, `contextlib`, `math`, `multiprocessing`, `signal`, `time`. `app/__init__.py` and `app/agent/__init__.py` are empty, so the child loads nothing else of the workbench.
+- Inside the child it imports `io`, `pypdf` and `resource`.
+- Spawn also re-runs the parent's entry script in the child under a guarded name: uvicorn's script in production, pytest's under test. That imports those tools' own packages, not the application.
+- A spawn read takes about 0.1 s on this Mac.
+
+**Memory limit, macOS versus Linux**
+- On macOS, `setrlimit(RLIMIT_AS)` raises `ValueError: current limit exceeds maximum limit`. It is suppressed, and the parent's kill at `MAX_PDF_SECONDS` is the bound. The CPU limit (`RLIMIT_CPU`) is set there.
+- On Linux both limits are set. A read that passes 1 GB raises `MemoryError` in the child, which answers `PDF_TOO_LARGE`. I could only run this on macOS, so the Linux memory path is untested here; CI runs on Linux.
+
+**How long the PDF tests take:** the 9 Follower PDF tests take 0.96 s in all. The two replay tests take 0.51 s and 0.23 s, both through a real child. The time-limit test takes 0.02 s.
+
+**What I chose not to do**
+- For point 2 I didn't read a whole `ClaimOut` with `claim_actions.rows`. That reads every claim's facts, documents and people on the submission, on every check. The served claim values come only from the `LossOut` part, which `losses_out` builds as `LossOut.model_validate(r.claim)`. So `held_now` reads the one `Loss` row and builds `LossOut` the same way: one row per check, and the comparison is like with like.
+- There is no test of a child that crashes in pypdf or dies out of memory. A spawned child can't be patched from the test, and macOS can't set the memory limit. That path is `PDF_UNREAD` by the code above.
+- I didn't add a document-source case to the claim-source test.</result>
+<usage><subagent_tokens>302991</subagent_tokens><tool_uses>60</tool_uses><duration_ms>2685154</duration_ms></usage>
+</task-notification>
