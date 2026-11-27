@@ -17,8 +17,6 @@ events; the replay stand-in for tests uses them on a recording.
 
 from __future__ import annotations
 
-import base64
-import binascii
 import logging
 import time
 from collections.abc import Callable
@@ -26,6 +24,7 @@ from decimal import Decimal
 from typing import Any
 
 from app import llm
+from app.agent import pdf
 from app.agent.definition import MODEL, Definition
 from app.agent.runner import (
     Cost,
@@ -42,7 +41,6 @@ from app.agent.runner import (
     cents,
     dollars,
 )
-from app.intake.text import pdf_pages
 
 log = logging.getLogger(__name__)
 
@@ -50,14 +48,6 @@ POLL_SECONDS = 1.0
 ENVIRONMENT_NAME = "underwriting-workbench-agents"
 WEB_TOOLS = ("web_search", "web_fetch")
 PDF = "application/pdf"
-PDF_UNREAD = "The page reading returned a PDF with no text that could be read"
-PDF_TOO_LARGE = "The page reading returned a PDF too large to read"
-# A PDF from the web is an untrusted file, read in the run's own thread, where the run's
-# deadline cannot interrupt it: past any of these it is refused whole.
-MAX_PDF_BYTES = 10 * 1024 * 1024
-MAX_PDF_PAGES = 300
-MAX_PDF_CHARS = 2_000_000
-MAX_PDF_SECONDS = 20.0
 
 
 class Follower:
@@ -164,42 +154,13 @@ class Follower:
 
 def _page_text(source: dict[str, Any]) -> tuple[str | None, str | None]:
     """A page reading's text, or why there is none. The platform gives a PDF as base64;
-    it is read by the workbench's own reader, so a quote from it can be checked
-    (amendment point 19)."""
+    its text is read by the workbench (`app.agent.pdf`), so a quote from it can be
+    checked (amendment point 19)."""
     if source.get("type") == "text" and source.get("data") is not None:
         return str(source["data"]), None
     if source.get("type") == "base64" and source.get("media_type") == PDF:
-        return _pdf_text(str(source.get("data") or ""))
+        return pdf.text_of(str(source.get("data") or ""))
     return None, "The page reading returned no text"
-
-
-def _pdf_text(encoded: str) -> tuple[str | None, str | None]:
-    """A PDF's text whole, or why there is none. Past a limit the whole PDF is refused,
-    never cut short: a quote from a page left out would read as "source not found"."""
-    if len(encoded) > 4 * -(-MAX_PDF_BYTES // 3):  # the base64 length of MAX_PDF_BYTES
-        return None, PDF_TOO_LARGE
-    try:
-        data = base64.b64decode(encoded, validate=True)
-    except (binascii.Error, ValueError):
-        return None, PDF_UNREAD
-    started = time.monotonic()
-    texts: list[str] = []
-    try:
-        count, pages = pdf_pages(data)
-        if count > MAX_PDF_PAGES:
-            return None, PDF_TOO_LARGE
-        chars = 0
-        for page in pages:
-            texts.append(page)
-            chars += len(page)
-            if chars > MAX_PDF_CHARS or time.monotonic() - started > MAX_PDF_SECONDS:
-                return None, PDF_TOO_LARGE
-    except Exception as exc:  # pypdf raises many kinds for a damaged file
-        log.warning("could not read text from a PDF the page reading returned: %s", exc)
-        return None, PDF_UNREAD
-    if not any(text.strip() for text in texts):
-        return None, PDF_UNREAD
-    return "\n\n".join(texts), None
 
 
 def _error_words(content: list[dict[str, Any]]) -> str:

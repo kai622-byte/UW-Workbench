@@ -734,7 +734,7 @@ def test_a_pdf_with_no_text_that_can_be_read_is_a_page_not_reached(
     agent_replay: Any,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from app.agent.managed import PDF_UNREAD
+    from app.agent.pdf import PDF_UNREAD
     from uw_evals.agent_replay import pdf_of
 
     skill_files(db)

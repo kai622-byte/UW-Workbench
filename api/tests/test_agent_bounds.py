@@ -802,6 +802,104 @@ def test_a_finding_on_a_claim_or_a_period_goes_out_of_date_when_it_changes(
     assert finding.stale_since is not None
 
 
+def _cite_both(ctx: ToolContext, losses: dict[str, Any]) -> Any:
+    return tools.call(
+        ctx,
+        "record_finding",
+        {
+            "kind": "disagreement",
+            "line": "commercial_auto",
+            "sides": [
+                {
+                    "label": "Period",
+                    "reference": losses["loss_run_periods"][0]["period"],
+                    "part": "carrier",
+                },
+                {"label": "Claim", "reference": losses["items"][0]["claim"], "part": "carrier"},
+            ],
+            "statement": "The period names one carrier; the claim names another.",
+        },
+    )
+
+
+def test_a_claim_changed_since_it_was_served_is_out_of_date_from_the_start(
+    db: Session,
+) -> None:
+    """As for a fact (A16): the value the run was given is recorded, the change is said,
+    and the finding is out of date as soon as it is written."""
+    from app.models import AgentFinding
+
+    underwriter = person(db, RoleKey.UNDERWRITER)
+    submission = replay_submission(db)
+    claim, _period = _claim_and_period(db, submission, underwriter)
+    run = run_row(db, submission, underwriter)
+    ctx = context(db, run)
+    losses = json.loads(tools.call(ctx, "get_losses", {}).text)
+    claim.paid = Decimal("13000.00")  # a value not cited: the claim's values are compared
+    db.flush()
+    answer = _cite_both(ctx, losses)
+    assert not answer.is_error, answer.text
+    finding = db.scalars(select(AgentFinding).where(AgentFinding.run_id == run.id)).one()
+    period_side, claim_side = finding.sides
+    assert claim_side["source"].get("changed_since_read") is True
+    assert "changed_since_read" not in period_side["source"]
+    assert claim_side["value"] == "Harbor Casualty"
+    assert finding.stale_since is not None
+
+
+def test_a_claim_or_period_served_unchanged_is_current(db: Session) -> None:
+    from app.models import AgentFinding
+
+    underwriter = person(db, RoleKey.UNDERWRITER)
+    submission = replay_submission(db)
+    _claim_and_period(db, submission, underwriter)
+    run = run_row(db, submission, underwriter)
+    ctx = context(db, run)
+    losses = json.loads(tools.call(ctx, "get_losses", {}).text)
+    assert not _cite_both(ctx, losses).is_error
+    finding = db.scalars(select(AgentFinding).where(AgentFinding.run_id == run.id)).one()
+    assert finding.stale_since is None
+    assert not [s for s in finding.sides if s["source"].get("changed_since_read")]
+
+
+def test_a_period_no_longer_held_is_not_found(db: Session) -> None:
+    from app.models import AgentFinding
+
+    underwriter = person(db, RoleKey.UNDERWRITER)
+    submission = replay_submission(db)
+    _claim, period = _claim_and_period(db, submission, underwriter)
+    run = run_row(db, submission, underwriter)
+    ctx = context(db, run)
+    losses = json.loads(tools.call(ctx, "get_losses", {}).text)
+    reference = losses["loss_run_periods"][0]["period"]
+    db.delete(period)
+    db.flush()
+    _cite_both(ctx, losses)
+    finding = db.scalars(select(AgentFinding).where(AgentFinding.run_id == run.id)).one()
+    period_side = finding.sides[0]
+    assert period_side["evidence"] == "not_found" and period_side["value"] is None
+    assert period_side["why"] == f"The loss run period {reference} is no longer held"
+    assert finding.evidence == "not_found"
+
+
+def test_a_claims_source_says_what_kind_it_is(db: Session) -> None:
+    """A claim a person entered has no document, page or quote: its kind and label say
+    where it came from."""
+    underwriter = person(db, RoleKey.UNDERWRITER)
+    submission = replay_submission(db)
+    _claim_and_period(db, submission, underwriter)
+    ctx = context(db, run_row(db, submission, underwriter))
+    [claim] = json.loads(tools.call(ctx, "get_losses", {}).text)["items"]
+    assert claim["source"] == {
+        "kind": "person",
+        "label": f"Added by {underwriter.name}",
+        "document": None,
+        "page": None,
+        "quote": None,
+        "cell": None,
+    }
+
+
 def test_get_losses_pages_the_loss_run_periods(
     db: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:

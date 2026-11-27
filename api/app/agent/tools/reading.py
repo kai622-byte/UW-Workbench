@@ -12,6 +12,7 @@ from sqlalchemy import select
 
 from app import decisions
 from app.agent import checks
+from app.agent.loss_values import claim_values, period_values
 from app.agent.tools.base import (
     PAGE,
     PAGE_ITEMS,
@@ -390,22 +391,7 @@ def get_losses(ctx: ToolContext, args: dict[str, Any]) -> str:
     documents = {d.id: d for d in submission.documents}
     claims = []
     for claim in shown.claims:
-        values = {
-            "claim_number": known(claim.claim_number),
-            "line": known(claim.line),
-            "policy_year": known(claim.policy_year),
-            "date_of_loss": known(claim.date_of_loss),
-            "status": known(claim.status),
-            "paid": known(claim.paid),
-            "reserved": known(claim.reserved),
-            "incurred": known(claim.incurred),
-            "description": known(claim.description),
-            "carrier": known(claim.carrier),
-            "policy_period_start": known(claim.policy_period_start),
-            "policy_period_end": known(claim.policy_period_end),
-            "valuation_date": known(claim.valuation_date),
-            "date_reported": known(claim.date_reported),
-        }
+        values = claim_values(claim)
         ref = ctx.ledger.issue(
             "loss",
             f"claim:{claim.id}",
@@ -423,9 +409,13 @@ def get_losses(ctx: ToolContext, args: dict[str, Any]) -> str:
                 "flags": flagged.get(claim.id, {}),
                 "excluded": claim.excluded,
                 "source": {
+                    "kind": claim.source.kind,
+                    # A document's label is its filename: the reference stands for it.
+                    "label": None if claim.source.kind == "document" else claim.source.label,
                     "document": _document_ref(ctx, document) if document else None,
                     "page": claim.source.page,
                     "quote": claim.source.quote,
+                    "cell": claim.source.cell,
                 },
             }
         )
@@ -458,13 +448,7 @@ def _periods(
     """One page of the loss run periods, as the submission holds them."""
     served = []
     for period in periods:
-        values = {
-            "line": known(period.line),
-            "period_start": known(period.period_start),
-            "period_end": known(period.period_end),
-            "carrier": known(period.carrier),
-            "valuation_date": known(period.valuation_date),
-        }
+        values = period_values(period)
         ref = ctx.ledger.issue(
             "loss",
             f"period:{period.id}",

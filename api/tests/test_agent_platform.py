@@ -4,6 +4,7 @@ platform that answers in the SDK's shapes: no test reaches the platform (A18).""
 from __future__ import annotations
 
 import base64
+import multiprocessing
 import time
 from decimal import Decimal
 from typing import Any
@@ -190,6 +191,7 @@ def _page_reading(source: dict[str, Any]) -> Any:
         ]
     )
     [read] = [e for e in taken if isinstance(e, PageRead)]
+    assert multiprocessing.active_children() == []  # no reading's child is left behind
     return read
 
 
@@ -218,45 +220,84 @@ def test_a_pdf_the_page_reading_returns_is_read_as_text() -> None:
     ],
 )
 def test_a_pdf_with_no_text_that_can_be_read_is_a_failed_reading(data: bytes | str) -> None:
-    from app.agent.managed import PDF_UNREAD
+    from app.agent.pdf import PDF_UNREAD
 
     read = _page_reading(_pdf_source(data))
     assert read.text is None and read.error == PDF_UNREAD
 
 
 def test_a_pdf_of_blank_pages_is_a_failed_reading() -> None:
-    from app.agent.managed import PDF_UNREAD
+    from app.agent.pdf import PDF_UNREAD
     from uw_evals.agent_replay import pdf_of
 
     read = _page_reading(_pdf_source(pdf_of([], [])))
     assert read.text is None and read.error == PDF_UNREAD
 
 
-def test_a_pdf_over_the_byte_limit_is_refused_before_it_is_decoded() -> None:
-    from app.agent import managed
+def _children(monkeypatch: pytest.MonkeyPatch) -> dict[str, int]:
+    """Counts of the reading's child processes started and killed."""
+    from multiprocessing.context import SpawnProcess
 
+    counted = {"started": 0, "killed": 0}
+    start, kill = SpawnProcess.start, SpawnProcess.kill
+
+    def started(self: SpawnProcess) -> None:
+        counted["started"] += 1
+        start(self)
+
+    def killed(self: SpawnProcess) -> None:
+        counted["killed"] += 1
+        kill(self)
+
+    monkeypatch.setattr(SpawnProcess, "start", started)
+    monkeypatch.setattr(SpawnProcess, "kill", killed)
+    return counted
+
+
+def test_a_pdf_over_the_byte_limit_is_refused_before_it_is_decoded(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.agent import pdf as pdf_reading
+
+    children = _children(monkeypatch)
     # Not base64 at all: decoded, it would be a PDF that cannot be read.
-    over = "!" * (4 * -(-managed.MAX_PDF_BYTES // 3) + 1)
+    over = "!" * (4 * -(-pdf_reading.MAX_PDF_BYTES // 3) + 1)
     read = _page_reading(_pdf_source(over))
-    assert read.text is None and read.error == managed.PDF_TOO_LARGE
+    assert read.text is None and read.error == pdf_reading.PDF_TOO_LARGE
+    assert children["started"] == 0
 
 
-@pytest.mark.parametrize(
-    ("limit", "value"),
-    [("MAX_PDF_PAGES", 1), ("MAX_PDF_CHARS", 30), ("MAX_PDF_SECONDS", -1.0)],
-)
+@pytest.mark.parametrize(("limit", "value"), [("MAX_PDF_PAGES", 1), ("MAX_PDF_CHARS", 30)])
 def test_a_pdf_past_a_limit_is_refused_whole(
     monkeypatch: pytest.MonkeyPatch, limit: str, value: float
 ) -> None:
-    """Never a part of its text: a quote from a page left out would not be found."""
-    from app.agent import managed
+    """Never a part of its text: a quote from a page left out would not be found. The
+    child enforces the limit as it reads, and answers."""
+    from app.agent import pdf as pdf_reading
     from uw_evals.agent_replay import pdf_of
 
     pdf = pdf_of(["Harbor Line Freight LLC"], ["Power units: 19", "Drivers: 22"])
     assert _page_reading(_pdf_source(pdf)).text is not None
-    monkeypatch.setattr(managed, limit, value)
+    children = _children(monkeypatch)
+    monkeypatch.setattr(pdf_reading, limit, value)
     read = _page_reading(_pdf_source(pdf))
-    assert read.text is None and read.error == managed.PDF_TOO_LARGE
+    assert read.text is None and read.error == pdf_reading.PDF_TOO_LARGE
+    assert children == {"started": 1, "killed": 0}
+
+
+def test_a_child_that_reads_past_the_time_is_killed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The time counts from before the child starts: a limit shorter than its start-up
+    is passed while it is still alive, and it is killed, not waited on."""
+    from app.agent import pdf as pdf_reading
+    from uw_evals.agent_replay import pdf_of
+
+    children = _children(monkeypatch)
+    monkeypatch.setattr(pdf_reading, "MAX_PDF_SECONDS", 0.02)
+    started = time.monotonic()
+    read = _page_reading(_pdf_source(pdf_of(["Power units: 19"])))
+    assert read.text is None and read.error == pdf_reading.PDF_TOO_LARGE
+    assert children == {"started": 1, "killed": 1}
+    assert time.monotonic() - started < 2
 
 
 def test_a_text_page_reading_is_read_as_before() -> None:
