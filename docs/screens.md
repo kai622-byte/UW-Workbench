@@ -336,12 +336,12 @@ This replaces what sections 2, 3, 4, 8 and 10 draw of the tier, the score and th
 ```
 Work queue
  Score              Tier          Winnability          Insured            Lines
- 65                 Preferred     Above average        Larchmere Hot…     [GL Preferred] [Prop Preferred]
- 50  not read yet   Considered    Not enough history   Ironvale Buil…     [GL Considered] [XS Undesirable] [Prop Preferred]
- Decline suggested  Undesirable   Average              Yarrowdale Co…     [XS Undesirable]
+ 65                 Preferred     Above average        Larchmere Hot…     [GL] [Prop]          each on its tier's colour
+ 50  not read yet   Considered    Not enough history   Ironvale Buil…     [GL] [XS] [Prop]
+ Decline suggested  Undesirable   Average              Yarrowdale Co…     [XS]
 ```
 
-- **The queue.** Three columns: the score, the submission's tier and the winnability. Each line of business carries its tier in the tier's colour with its word (Preferred `#67909B`, Considered `#E9A04D`, Undesirable `#D37061`, N/A `#CFC2B7`; the word in the first text ink). Scored submissions are ordered by tier (Preferred, Considered, N/A, Undesirable, unknown), then score, then reference. A file no playbook reading has run on says "not read yet" beside its 50. Hovering or focusing "decline suggested" lists the rule behind every line.
+- **The queue.** Three columns: the score, the submission's tier and the winnability. Each line of business is its short name alone (GL, CA, WC, XS, Prop) on its tier's colour (Preferred `#67909B`, Considered `#E9A04D`, Undesirable `#D37061`, N/A `#CFC2B7`; the name in the first text ink). The tier's word is not written in the Lines column (the owner, 26 November 2026); it is given on hover and to a screen reader, and the Tier column beside it still says the submission's tier in words. Scored submissions are ordered by tier (Preferred, Considered, N/A, Undesirable, unknown), then score, then reference. A file no playbook reading has run on says "not read yet" beside its 50. Hovering or focusing "decline suggested" lists the rule behind every line.
 - **The Score card and the Triage topic** show the three readings apart. *Appetite tier*: the submission's tier as the average of its lines', and for each line its tier, the rules behind it with their passages, its value, its weight, and its expiring premium with its source and "estimated" where a person ticked it; the lines left out (N/A, unknown, dropped) are listed with why; it says whether the average was weighted and, when not, why. *Score*: 50, then each playbook passage counted, red or green, with its points, its rules and spotted flags and whether a person confirmed each; then the components with their weights, and what counted as 50 and why. *Winnability*: the level, with the broker's record behind it. No profitability tier is shown.
 - **Giving the expiring premium.** On a line of the Triage topic and in the value review: an amount, and a tick "estimated". Offered to the assigned underwriter and to a person who may assign.
 - **A score kept from before** shows its number and its earlier tier word, and says it was worked out under the earlier structure, where the worst line set the tier.
