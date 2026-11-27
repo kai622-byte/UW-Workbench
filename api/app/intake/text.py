@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import logging
+from collections.abc import Iterator
 
 from pypdf import PdfReader
 
@@ -34,3 +35,11 @@ def extract_pages(filename: str, content_type: str, data: bytes) -> list[str]:
     if content_type.startswith("text/"):
         return [data.decode("utf-8", errors="replace")]
     return []
+
+
+def pdf_pages(data: bytes) -> tuple[int, Iterator[str]]:
+    """A PDF's page count, and the text of its pages read one at a time as the caller
+    asks, so a caller can stop before reading the rest. Raises what pypdf raises for a
+    file it cannot read, here or while the pages are read."""
+    pages = PdfReader(io.BytesIO(data)).pages
+    return len(pages), (page.extract_text() or "" for page in pages)

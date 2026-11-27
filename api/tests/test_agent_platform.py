@@ -232,6 +232,33 @@ def test_a_pdf_of_blank_pages_is_a_failed_reading() -> None:
     assert read.text is None and read.error == PDF_UNREAD
 
 
+def test_a_pdf_over_the_byte_limit_is_refused_before_it_is_decoded() -> None:
+    from app.agent import managed
+
+    # Not base64 at all: decoded, it would be a PDF that cannot be read.
+    over = "!" * (4 * -(-managed.MAX_PDF_BYTES // 3) + 1)
+    read = _page_reading(_pdf_source(over))
+    assert read.text is None and read.error == managed.PDF_TOO_LARGE
+
+
+@pytest.mark.parametrize(
+    ("limit", "value"),
+    [("MAX_PDF_PAGES", 1), ("MAX_PDF_CHARS", 30), ("MAX_PDF_SECONDS", -1.0)],
+)
+def test_a_pdf_past_a_limit_is_refused_whole(
+    monkeypatch: pytest.MonkeyPatch, limit: str, value: float
+) -> None:
+    """Never a part of its text: a quote from a page left out would not be found."""
+    from app.agent import managed
+    from uw_evals.agent_replay import pdf_of
+
+    pdf = pdf_of(["Harbor Line Freight LLC"], ["Power units: 19", "Drivers: 22"])
+    assert _page_reading(_pdf_source(pdf)).text is not None
+    monkeypatch.setattr(managed, limit, value)
+    read = _page_reading(_pdf_source(pdf))
+    assert read.text is None and read.error == managed.PDF_TOO_LARGE
+
+
 def test_a_text_page_reading_is_read_as_before() -> None:
     read = _page_reading({"type": "text", "media_type": "text/plain", "data": "Power units: 19"})
     assert read.text == "Power units: 19" and read.error is None

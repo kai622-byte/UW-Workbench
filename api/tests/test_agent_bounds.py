@@ -746,6 +746,113 @@ def test_get_losses_gives_the_periods_and_each_claim_whole(db: Session) -> None:
     assert not dated.is_error, dated.text
 
 
+@pytest.mark.parametrize(
+    ("subject", "field"), [("loss", "reserved"), ("loss_period", "valuation_date")]
+)
+def test_a_finding_on_a_claim_or_a_period_goes_out_of_date_when_it_changes(
+    db: Session, subject: str, field: str
+) -> None:
+    """A16: any value of the claim or the period changed, not only the part cited (a
+    claim's policy year and incurred are worked out from its other values)."""
+    from app.agent import findings, shapes
+    from app.decisions import FactChange
+    from app.models import AgentFinding
+
+    underwriter = person(db, RoleKey.UNDERWRITER)
+    submission = replay_submission(db)
+    claim, period = _claim_and_period(db, submission, underwriter)
+    run = run_row(db, submission, underwriter)
+    ctx = context(db, run)
+    losses = json.loads(tools.call(ctx, "get_losses", {}).text)
+    answer = tools.call(
+        ctx,
+        "record_finding",
+        {
+            "kind": "disagreement",
+            "line": "commercial_auto",
+            "sides": [
+                {
+                    "label": "Period",
+                    "reference": losses["loss_run_periods"][0]["period"],
+                    "part": "carrier",
+                },
+                {"label": "Claim", "reference": losses["items"][0]["claim"], "part": "carrier"},
+            ],
+            "statement": "The period names one carrier; the claim names another.",
+        },
+    )
+    assert not answer.is_error, answer.text
+    finding = db.scalars(select(AgentFinding).where(AgentFinding.run_id == run.id)).one()
+    assert [(s["source"]["subject_type"], s["source"]["record_id"]) for s in finding.sides] == [
+        ("loss_period", str(period.id)),
+        ("loss", str(claim.id)),
+    ]
+    shown = shapes.finding_out(finding, {}, {})
+    assert all("record_id" not in s.source for s in shown.sides)
+    assert [s.source["link"] for s in shown.sides] == [{"topic": "loss_runs"}] * 2
+    assert "the loss history (Claim CA-0001)" in shown.worded
+
+    other = uuid.uuid4()
+    findings.on_facts(db, submission, [FactChange(subject, other, field, 1, 2, "confirmed", True)])
+    assert finding.stale_since is None
+    subject_id = claim.id if subject == "loss" else period.id
+    findings.on_facts(
+        db, submission, [FactChange(subject, subject_id, field, 1, 2, "confirmed", True)]
+    )
+    assert finding.stale_since is not None
+
+
+def test_get_losses_pages_the_loss_run_periods(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    underwriter = person(db, RoleKey.UNDERWRITER)
+    submission = replay_submission(db)
+    _claim_and_period(db, submission, underwriter)
+    for year in (2023, 2024):
+        db.add(
+            LossPeriod(
+                organisation_id=submission.organisation_id,
+                submission_id=submission.id,
+                line=Line.COMMERCIAL_AUTO,
+                period_start=date(year, 1, 1),
+                period_end=date(year + 1, 1, 1),
+            )
+        )
+    db.flush()
+    db.refresh(submission)
+    monkeypatch.setattr(tools.reading, "PERIODS_PER_PAGE", 2)
+    ctx = context(db, run_row(db, submission, underwriter))
+    first = json.loads(tools.call(ctx, "get_losses", {}).text)
+    assert (first["pages"], first["loss_run_periods_in_all"]) == (2, 3)
+    assert [p["period_start"] for p in first["loss_run_periods"]] == ["2023-01-01", "2024-01-01"]
+    assert len(first["items"]) == 1
+    second = json.loads(tools.call(ctx, "get_losses", {"page": 2}).text)
+    assert [p["period_start"] for p in second["loss_run_periods"]] == ["2025-01-01"]
+    assert second["items"] == [] and "grid_as_reported" not in second
+    past = tools.call(ctx, "get_losses", {"page": 3})
+    assert past.is_error and "There are 2 pages" in past.text
+
+
+def test_get_losses_reads_only_the_loss_records(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Not every fact of the submission with its labels, nor the whole submission's
+    detail, on every page."""
+
+    def whole(*_: Any) -> Any:
+        raise AssertionError("get_losses read the whole submission")
+
+    underwriter = person(db, RoleKey.UNDERWRITER)
+    submission = replay_submission(db)
+    _claim_and_period(db, submission, underwriter)
+    ctx = context(db, run_row(db, submission, underwriter))
+    monkeypatch.setattr(tools.reading, "fact_list", whole)
+    monkeypatch.setattr(tools.reading, "submission_detail", whole)
+    losses = json.loads(tools.call(ctx, "get_losses", {}).text)
+    assert losses["items"][0]["flags"] == {"paid": [CLAIM_FLAG]}
+    assert losses["loss_run_periods"][0]["flags"] == {"carrier": [PERIOD_FLAG]}
+
+
 def test_placeholder_steps_do_nothing() -> None:
     now = datetime.now(UTC)
     every = [Call(t.name, t.step, None, now) for t in tools.REGISTRY.values()]
@@ -794,7 +901,7 @@ def test_the_definition_version_names_its_instructions_and_tools() -> None:
         "agent-definition-2": "099b091bbe116cc6f119e30f4528187bd0ab2af49c59f8d69a6a3061fd0cde62",
         "agent-definition-3": "baae07f082dd9738e299ef5de970a542c3c39cfb3fcf2a623f11f8cd915c6ce1",
         "agent-definition-4": "f92d56112c93c0cd35cbdd32eec80c740f98adb4b075c0f1cdfad67b2795897d",
-        "agent-definition-5": "d025b97b8951dc56a48245fa0e86e0a22719f73989e97b2b3968cbf5e4f03af4",
+        "agent-definition-5": "2fdc5b98494937f1695166c930ad32d9c320ed4a192260b377d49fbad02d499e",
     }
     assert definition.fingerprint() == held[definition.DEFINITION_VERSION]
 
