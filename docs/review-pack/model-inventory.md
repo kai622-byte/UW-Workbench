@@ -44,7 +44,7 @@ Where a model call can go.
 
 ## The tasks
 
-20 rows, 18 task names. The prompt version is read from the constant named under each task; the test that compares this page with the code also checks that every call to a model under `api/app` belongs to a row.
+21 rows, 19 task names. The prompt version is read from the constant named under each task; the test that compares this page with the code also checks that every call to a model under `api/app` belongs to a row.
 
 | Task | Prompt version | Prompt | Called from |
 |---|---|---|---|
@@ -56,6 +56,7 @@ Where a model call can go.
 | `extract.named_insured_schedule` | `named-insureds-1` | `api/app/extraction/builtin/prompts.py` (`pdf_system`) | `api/app/extraction/builtin/pdf.py` (`extract_pdf`) |
 | `extract.vehicle_schedule` | `vehicles-2` | `api/app/extraction/builtin/prompts.py` (`pdf_system`) | `api/app/extraction/builtin/pdf.py` (`extract_pdf`) |
 | `spreadsheet.map` | `sheet-map-3` | `api/app/extraction/builtin/prompts.py` (`sheet_system`) | `api/app/extraction/builtin/spreadsheet.py` (`extract_spreadsheet`) |
+| `spreadsheet.cells` | `sheet-cells-1` | `api/app/extraction/builtin/prompts.py` (`cells_system`) | `api/app/extraction/builtin/spreadsheet.py` (`extract_cells`) |
 | `judge.critical` | `judge-critical-1` | `api/app/intake/reading.py` (`JUDGE_SYSTEM`) | `api/app/intake/reading.py` (`judge`) |
 | `guide.draft` | `guide-draft-4` | `api/app/guide/prompts.py` (`draft_system`) | `api/app/guide/drafting.py` (`request`) |
 | `guide.ask`, appetite guide | `guide-ask-1` | `api/app/guide/prompts.py` (`ask_system`) | `api/app/guide/chat.py` (`ask`) |
@@ -147,6 +148,16 @@ For a workbook, says which column holds which field. Code then reads every value
 - **Called from:** `api/app/extraction/builtin/spreadsheet.py` (`extract_spreadsheet`).
 - **What is sent:** The file name and a preview of each sheet: its name, its number of rows and its first rows as text (`api/app/extraction/sheets.py`, `preview`). The preview is real rows of the insured's data, though not the whole sheet.
 - **What checks the answer:** A mapping to a field, a sheet or a column that does not exist is dropped, and the values come from the cells themselves; they then go through the same checks as any reading (`api/app/intake/checks.py`, `check_result`). A workbook is refused before it is opened if it unpacks too large (`api/app/extraction/sheets.py`, `check_size`).
+- **Where the model and the prompt version are recorded:** As `extract.application`, with the same open point.
+
+### `spreadsheet.cells`
+
+For an application sent as a workbook laid out as a form (a renewal questionnaire), says which cell holds each field, anywhere in the workbook. Code then reads every value from its cell, so no number is retyped by a model.
+
+- **Prompt:** `api/app/extraction/builtin/prompts.py` (`cells_system`), version `sheet-cells-1`, read from `api/app/extraction/builtin/prompts.py` (`CELLS_PROMPT_VERSION`).
+- **Called from:** `api/app/extraction/builtin/spreadsheet.py` (`extract_cells`).
+- **What is sent:** The file name and every cell that holds something on each sheet, with its address, up to 2,000 rows a sheet (`api/app/extraction/sheets.py`, `preview`). This is the whole of the insured's data in the workbook.
+- **What checks the answer:** A mapping to a field, a sheet or a cell that does not exist, or to an empty cell, is dropped, and the values come from the cells themselves; they then go through the same checks as any reading (`api/app/intake/checks.py`, `check_result`), where a cell that cannot be read as its field's type is a finding and is not stored. A workbook is refused before it is opened if it unpacks too large (`api/app/extraction/sheets.py`, `check_size`).
 - **Where the model and the prompt version are recorded:** As `extract.application`, with the same open point.
 
 ### `judge.critical`

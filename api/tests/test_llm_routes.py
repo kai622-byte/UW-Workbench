@@ -607,6 +607,7 @@ def test_claude_through_foundry_says_when_the_deployment_is_not_there() -> None:
 PRODUCT_SCHEMAS: dict[str, dict[str, Any]] = {
     "extraction VALUES_SCHEMA": extraction_prompts.VALUES_SCHEMA,
     "extraction MAPPING_SCHEMA": extraction_prompts.MAPPING_SCHEMA,
+    "extraction CELLS_SCHEMA": extraction_prompts.CELLS_SCHEMA,
     "guide DRAFT_SCHEMA": guide_prompts.DRAFT_SCHEMA,
     "guide ASK_SCHEMA": guide_prompts.ASK_SCHEMA,
     "guide REPLY_SCHEMA": guide_prompts.REPLY_SCHEMA,
@@ -628,7 +629,7 @@ KNOWN_MISFITS: dict[tuple[str, str], list[str]] = {}
 # passes there: each is in PRODUCT_SCHEMAS above.
 SENT_FROM = {
     "extraction/builtin/pdf.py": {"prompts.VALUES_SCHEMA"},
-    "extraction/builtin/spreadsheet.py": {"prompts.MAPPING_SCHEMA"},
+    "extraction/builtin/spreadsheet.py": {"prompts.CELLS_SCHEMA", "prompts.MAPPING_SCHEMA"},
     "guide/drafting.py": {"prompts.DRAFT_SCHEMA", "prompts.PLAYBOOK_DRAFT_SCHEMA"},
     "guide/chat.py": {
         "prompts.ASK_SCHEMA",
