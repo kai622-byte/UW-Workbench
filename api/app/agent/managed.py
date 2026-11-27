@@ -3,7 +3,7 @@
 Before a run it makes sure the platform holds the agent as defined, creating or updating
 it, and the one environment. It opens a session pinned to the agent's version, under the
 cap, and sends the submission's reference and lines and nothing else. It follows the
-session by listing its events every few seconds and answers when the session's last
+session by listing its events every second and answers when the session's last
 status is idle with `requires_action`: every pending custom tool call, matched by the
 `event_ids` given, run one after the other, all results sent in one request. A tool call
 is run once: its result is kept by the call's id and sent again if the send failed. The
@@ -24,6 +24,7 @@ from decimal import Decimal
 from typing import Any
 
 from app import llm
+from app.agent import pdf
 from app.agent.definition import MODEL, Definition
 from app.agent.runner import (
     Cost,
@@ -43,9 +44,10 @@ from app.agent.runner import (
 
 log = logging.getLogger(__name__)
 
-POLL_SECONDS = 3.0
+POLL_SECONDS = 1.0
 ENVIRONMENT_NAME = "underwriting-workbench-agents"
 WEB_TOOLS = ("web_search", "web_fetch")
+PDF = "application/pdf"
 
 
 class Follower:
@@ -115,10 +117,7 @@ class Follower:
         url = str(given.get("url", ""))
         text = None
         if error is None and content:
-            source = content[0].get("source") or {}
-            text = source.get("data") if source.get("type") == "text" else None
-            if text is None:
-                error = "The page reading returned no text"
+            text, error = _page_text(content[0].get("source") or {})
         self._take(
             PageRead(event["tool_use_id"], url, text, error or (None if text else "no content"), at)
         )
@@ -151,6 +150,17 @@ class Follower:
 
     def _words(self, first: str) -> str:
         return f"{first}: {self.last_error}" if self.last_error else first
+
+
+def _page_text(source: dict[str, Any]) -> tuple[str | None, str | None]:
+    """A page reading's text, or why there is none. The platform gives a PDF as base64;
+    its text is read by the workbench (`app.agent.pdf`), so a quote from it can be
+    checked (amendment point 19)."""
+    if source.get("type") == "text" and source.get("data") is not None:
+        return str(source["data"]), None
+    if source.get("type") == "base64" and source.get("media_type") == PDF:
+        return pdf.text_of(str(source.get("data") or ""))
+    return None, "The page reading returned no text"
 
 
 def _error_words(content: list[dict[str, Any]]) -> str:
@@ -249,8 +259,8 @@ class ManagedRunner:
         deadline: float,
     ) -> Ending:
         if time.monotonic() > deadline:
-            # It waited for a thread past its five minutes: no session is opened.
-            return Ending("failed", "The run could not start within five minutes. Run it again.")
+            # It waited for a thread past its ten minutes: no session is opened.
+            return Ending("failed", "The run could not start within ten minutes. Run it again.")
         try:
             session = self.platform.create_session(
                 agent_id=remote.agent_id,
@@ -287,7 +297,7 @@ class ManagedRunner:
         while ending is None:
             if time.monotonic() > deadline:
                 self._interrupt(session_id)
-                ending = Ending("failed", "The run did not end within five minutes and was stopped")
+                ending = Ending("failed", "The run did not end within ten minutes and was stopped")
                 break
             try:
                 follower.feed(self.platform.list_events(session_id, since=follower.since))

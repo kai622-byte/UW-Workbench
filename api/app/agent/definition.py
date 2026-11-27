@@ -19,7 +19,7 @@ from typing import Any
 from app.agent import instructions, tools
 from app.enums import AgentKind
 
-DEFINITION_VERSION = "agent-definition-4"  # 4: the third reading named "likelihood to bind"
+DEFINITION_VERSION = "agent-definition-5"  # 5: records sent together; losses through get_losses
 MODEL = "claude-opus-5-5"
 EFFORT = "high"
 TOOLSET = "agent_toolset_20260401"

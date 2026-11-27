@@ -38,6 +38,8 @@ from app.models import (
     AgentRun,
     Base,
     Fact,
+    Loss,
+    LossPeriod,
     Organisation,
     Outcome,
     OutcomeLinePremium,
@@ -573,6 +575,434 @@ def test_a_premium_finding_says_as_the_submission_reports_it(db: Session) -> Non
     assert shown.as_reported and "as the submission reports them" in shown.worded
 
 
+CLAIM_FLAG = "ZZ-CLAIM-FLAG: the paid amount is negative on the page"
+PERIOD_FLAG = "ZZ-PERIOD-FLAG: the carrier is printed twice"
+
+
+def _claim_and_period(db: Session, submission: Submission, user: User) -> tuple[Loss, LossPeriod]:
+    """A loss run period and a claim in it, each with a fact behind a value; the claim's
+    paid amount is proposed and flagged, its carrier confirmed and not flagged."""
+    period = LossPeriod(
+        organisation_id=submission.organisation_id,
+        submission_id=submission.id,
+        line=Line.COMMERCIAL_AUTO,
+        period_start=date(2025, 1, 1),
+        period_end=date(2026, 1, 1),
+        carrier="Northwind Mutual",
+        valuation_date=date(2026, 9, 30),
+    )
+    claim = Loss(
+        organisation_id=submission.organisation_id,
+        submission_id=submission.id,
+        line=Line.COMMERCIAL_AUTO,
+        policy_year=2025,
+        policy_period_start=date(2025, 1, 1),
+        policy_period_end=date(2026, 1, 1),
+        carrier="Harbor Casualty",
+        claim_number="CA-0001",
+        date_of_loss=date(2025, 6, 2),
+        date_reported=date(2025, 6, 9),
+        paid=Decimal("12500.00"),
+        reserved=Decimal("0.00"),
+        valuation_date=date(2026, 8, 31),
+    )
+    db.add_all([period, claim])
+    db.flush()
+    for subject_type, subject_id, field, value, status, flags in (
+        (
+            "loss_period",
+            period.id,
+            "carrier",
+            "Northwind Mutual",
+            FactStatus.CONFIRMED,
+            [PERIOD_FLAG],
+        ),
+        ("loss", claim.id, "carrier", "Harbor Casualty", FactStatus.CONFIRMED, []),
+        ("loss", claim.id, "paid", "12500.00", FactStatus.PROPOSED, [CLAIM_FLAG]),
+    ):
+        db.add(
+            Fact(
+                organisation_id=submission.organisation_id,
+                submission_id=submission.id,
+                subject_type=subject_type,
+                subject_id=subject_id,
+                field=field,
+                value=value,
+                source_type=FactSource.USER,
+                source_user_id=user.id,
+                confidence=Decimal("1"),
+                status=status,
+                reviewed_by_user_id=user.id if status == FactStatus.CONFIRMED else None,
+                reviewed_at=datetime.now(UTC) if status == FactStatus.CONFIRMED else None,
+                flags=flags,
+            )
+        )
+    db.flush()
+    db.refresh(submission)
+    return claim, period
+
+
+def test_get_facts_serves_no_value_of_a_claim_or_a_loss_run_period(db: Session) -> None:
+    """Amendment point 21: under no topic, and the topic for losses is refused in words
+    that send the agent to `get_losses`."""
+    underwriter = person(db, RoleKey.UNDERWRITER)
+    submission = replay_submission(db)
+    _claim_and_period(db, submission, underwriter)
+    db.add(
+        Fact(
+            organisation_id=submission.organisation_id,
+            submission_id=submission.id,
+            subject_type="insured",
+            subject_id=submission.insured_id,
+            field="state",
+            value="TX",
+            source_type=FactSource.USER,
+            source_user_id=underwriter.id,
+            confidence=Decimal("1"),
+            status=FactStatus.PROPOSED,
+        )
+    )
+    db.flush()
+    ctx = context(db, run_row(db, submission, underwriter))
+    served = []
+    for topic in (*tools.reading.TOPICS, "other"):
+        for answer in every_page(ctx, "get_facts", {"topic": topic}):
+            served += json.loads(answer)["items"]
+    assert [f["field"] for f in served] == ["insured.state"]
+    assert not [f for f in served if f["field"].startswith(("loss.", "loss_period."))]
+    said = json.dumps(served)
+    assert CLAIM_FLAG not in said and PERIOD_FLAG not in said
+    refused = tools.call(ctx, "get_facts", {"topic": "losses"})
+    assert refused.is_error and "get_losses" in refused.text
+    [get_facts] = [t for t in platform_tools(True)[1:] if t.get("name") == "get_facts"]
+    assert "losses" not in get_facts["input_schema"]["properties"]["topic"]["enum"]
+    assert "losses" not in get_facts["description"]
+
+
+def test_get_losses_gives_the_periods_and_each_claim_whole(db: Session) -> None:
+    underwriter = person(db, RoleKey.UNDERWRITER)
+    submission = replay_submission(db)
+    _claim_and_period(db, submission, underwriter)
+    run = run_row(db, submission, underwriter)
+    ctx = context(db, run)
+    losses = json.loads(tools.call(ctx, "get_losses", {}).text)
+    [period] = losses["loss_run_periods"]
+    assert {k: period[k] for k in ("line", "period_start", "period_end", "carrier")} == {
+        "line": "commercial_auto",
+        "period_start": "2025-01-01",
+        "period_end": "2026-01-01",
+        "carrier": "Northwind Mutual",
+    }
+    assert period["valuation_date"] == "2026-09-30"
+    assert ctx.ledger.get(period["period"]).label == (  # type: ignore[union-attr]
+        "Loss run period, commercial_auto 2025-01-01 to 2026-01-01"
+    )
+    [claim] = losses["items"]
+    assert claim["carrier"] == "Harbor Casualty"
+    assert (claim["policy_period_start"], claim["policy_period_end"]) == (
+        "2025-01-01",
+        "2026-01-01",
+    )
+    assert (claim["valuation_date"], claim["date_reported"]) == ("2026-08-31", "2025-06-09")
+    assert claim["description"] == "unknown"
+    assert claim["proposed"] == ["paid"]
+    assert claim["flags"] == {"paid": [CLAIM_FLAG]}
+    assert period["flags"] == {"carrier": [PERIOD_FLAG]}
+    served = ctx.ledger.get(claim["claim"])
+    assert served is not None and "flags" not in served.value
+
+    answer = tools.call(
+        ctx,
+        "record_finding",
+        {
+            "kind": "disagreement",
+            "line": "commercial_auto",
+            "sides": [
+                {"label": "Loss run period", "reference": period["period"], "part": "carrier"},
+                {"label": "Claim", "reference": claim["claim"], "part": "carrier"},
+            ],
+            "statement": "The loss run's period names one carrier; the claim names another.",
+        },
+    )
+    assert not answer.is_error, answer.text
+    from app.models import AgentFinding
+
+    finding = db.scalars(select(AgentFinding).where(AgentFinding.run_id == run.id)).one()
+    assert finding.evidence == "verified"
+    assert [s["value"] for s in finding.sides] == ["Northwind Mutual", "Harbor Casualty"]
+    dated = tools.call(
+        ctx,
+        "record_finding",
+        {
+            "kind": "disagreement",
+            "line": "commercial_auto",
+            "sides": [
+                {"label": "Period", "reference": period["period"], "part": "valuation_date"},
+                {"label": "Claim", "reference": claim["claim"], "part": "valuation_date"},
+            ],
+            "statement": "The period and the claim are valued at different dates.",
+        },
+    )
+    assert not dated.is_error, dated.text
+
+
+@pytest.mark.parametrize(
+    ("subject", "field"), [("loss", "reserved"), ("loss_period", "valuation_date")]
+)
+def test_a_finding_on_a_claim_or_a_period_goes_out_of_date_when_it_changes(
+    db: Session, subject: str, field: str
+) -> None:
+    """A16: any value of the claim or the period changed, not only the part cited (a
+    claim's policy year and incurred are worked out from its other values)."""
+    from app.agent import findings, shapes
+    from app.decisions import FactChange
+    from app.models import AgentFinding
+
+    underwriter = person(db, RoleKey.UNDERWRITER)
+    submission = replay_submission(db)
+    claim, period = _claim_and_period(db, submission, underwriter)
+    run = run_row(db, submission, underwriter)
+    ctx = context(db, run)
+    losses = json.loads(tools.call(ctx, "get_losses", {}).text)
+    answer = tools.call(
+        ctx,
+        "record_finding",
+        {
+            "kind": "disagreement",
+            "line": "commercial_auto",
+            "sides": [
+                {
+                    "label": "Period",
+                    "reference": losses["loss_run_periods"][0]["period"],
+                    "part": "carrier",
+                },
+                {"label": "Claim", "reference": losses["items"][0]["claim"], "part": "carrier"},
+            ],
+            "statement": "The period names one carrier; the claim names another.",
+        },
+    )
+    assert not answer.is_error, answer.text
+    finding = db.scalars(select(AgentFinding).where(AgentFinding.run_id == run.id)).one()
+    assert [(s["source"]["subject_type"], s["source"]["record_id"]) for s in finding.sides] == [
+        ("loss_period", str(period.id)),
+        ("loss", str(claim.id)),
+    ]
+    shown = shapes.finding_out(finding, {}, {})
+    assert all("record_id" not in s.source for s in shown.sides)
+    assert [s.source["link"] for s in shown.sides] == [{"topic": "loss_runs"}] * 2
+    assert "the loss history (Claim CA-0001)" in shown.worded
+
+    other = uuid.uuid4()
+    findings.on_facts(db, submission, [FactChange(subject, other, field, 1, 2, "confirmed", True)])
+    assert finding.stale_since is None
+    subject_id = claim.id if subject == "loss" else period.id
+    findings.on_facts(
+        db, submission, [FactChange(subject, subject_id, field, 1, 2, "confirmed", True)]
+    )
+    assert finding.stale_since is not None
+
+
+def _cite_both(ctx: ToolContext, losses: dict[str, Any]) -> Any:
+    return tools.call(
+        ctx,
+        "record_finding",
+        {
+            "kind": "disagreement",
+            "line": "commercial_auto",
+            "sides": [
+                {
+                    "label": "Period",
+                    "reference": losses["loss_run_periods"][0]["period"],
+                    "part": "carrier",
+                },
+                {"label": "Claim", "reference": losses["items"][0]["claim"], "part": "carrier"},
+            ],
+            "statement": "The period names one carrier; the claim names another.",
+        },
+    )
+
+
+def test_a_claim_changed_since_it_was_served_is_out_of_date_from_the_start(
+    db: Session,
+) -> None:
+    """As for a fact (A16): the value the run was given is recorded, the change is said,
+    and the finding is out of date as soon as it is written."""
+    from app.models import AgentFinding
+
+    underwriter = person(db, RoleKey.UNDERWRITER)
+    submission = replay_submission(db)
+    claim, _period = _claim_and_period(db, submission, underwriter)
+    run = run_row(db, submission, underwriter)
+    ctx = context(db, run)
+    losses = json.loads(tools.call(ctx, "get_losses", {}).text)
+    claim.paid = Decimal("13000.00")  # a value not cited: the claim's values are compared
+    db.flush()
+    answer = _cite_both(ctx, losses)
+    assert not answer.is_error, answer.text
+    finding = db.scalars(select(AgentFinding).where(AgentFinding.run_id == run.id)).one()
+    period_side, claim_side = finding.sides
+    assert claim_side["source"].get("changed_since_read") is True
+    assert "changed_since_read" not in period_side["source"]
+    assert claim_side["value"] == "Harbor Casualty"
+    assert finding.stale_since is not None
+
+
+def test_a_claim_or_period_served_unchanged_is_current(db: Session) -> None:
+    from app.models import AgentFinding
+
+    underwriter = person(db, RoleKey.UNDERWRITER)
+    submission = replay_submission(db)
+    _claim_and_period(db, submission, underwriter)
+    run = run_row(db, submission, underwriter)
+    ctx = context(db, run)
+    losses = json.loads(tools.call(ctx, "get_losses", {}).text)
+    assert not _cite_both(ctx, losses).is_error
+    finding = db.scalars(select(AgentFinding).where(AgentFinding.run_id == run.id)).one()
+    assert finding.stale_since is None
+    assert not [s for s in finding.sides if s["source"].get("changed_since_read")]
+
+
+@pytest.mark.parametrize(
+    ("gone", "side", "words"), [("period", 0, "loss run period"), ("claim", 1, "claim")]
+)
+def test_a_claim_or_period_no_longer_held_is_not_found(
+    db: Session, gone: str, side: int, words: str
+) -> None:
+    from app.models import AgentFinding
+
+    underwriter = person(db, RoleKey.UNDERWRITER)
+    submission = replay_submission(db)
+    claim, period = _claim_and_period(db, submission, underwriter)
+    run = run_row(db, submission, underwriter)
+    ctx = context(db, run)
+    losses = json.loads(tools.call(ctx, "get_losses", {}).text)
+    reference = (
+        losses["loss_run_periods"][0]["period"] if gone == "period" else losses["items"][0]["claim"]
+    )
+    db.delete(period if gone == "period" else claim)
+    db.flush()
+    _cite_both(ctx, losses)
+    finding = db.scalars(select(AgentFinding).where(AgentFinding.run_id == run.id)).one()
+    held = finding.sides[side]
+    assert held["evidence"] == "not_found" and held["value"] is None
+    assert held["why"] == f"The {words} {reference} is no longer held"
+    assert finding.evidence == "not_found"
+
+
+def test_a_claim_excluded_since_it_was_served_is_out_of_date_from_the_start(
+    db: Session,
+) -> None:
+    """A person excluding the claim between the reading and the finding: the finding is
+    written out of date, on the values the run was given."""
+    from app.models import AgentFinding
+
+    underwriter = person(db, RoleKey.UNDERWRITER)
+    submission = replay_submission(db)
+    claim, _period = _claim_and_period(db, submission, underwriter)
+    run = run_row(db, submission, underwriter)
+    ctx = context(db, run)
+    losses = json.loads(tools.call(ctx, "get_losses", {}).text)
+    assert losses["items"][0]["excluded"] is False
+    claim.excluded = True
+    db.flush()
+    assert not _cite_both(ctx, losses).is_error
+    finding = db.scalars(select(AgentFinding).where(AgentFinding.run_id == run.id)).one()
+    assert finding.sides[1]["source"].get("changed_since_read") is True
+    assert finding.stale_since is not None
+
+
+def test_a_claims_source_says_what_kind_it_is(db: Session) -> None:
+    """A claim a person entered has no document, page or quote: its kind and label say
+    where it came from."""
+    underwriter = person(db, RoleKey.UNDERWRITER)
+    submission = replay_submission(db)
+    _claim_and_period(db, submission, underwriter)
+    ctx = context(db, run_row(db, submission, underwriter))
+    [claim] = json.loads(tools.call(ctx, "get_losses", {}).text)["items"]
+    assert claim["source"] == {
+        "kind": "person",
+        "label": f"Added by {underwriter.name}",
+        "document": None,
+        "page": None,
+        "quote": None,
+        "cell": None,
+    }
+
+
+def test_get_losses_pages_the_loss_run_periods(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    underwriter = person(db, RoleKey.UNDERWRITER)
+    submission = replay_submission(db)
+    _claim_and_period(db, submission, underwriter)
+    for year in (2023, 2024):
+        db.add(
+            LossPeriod(
+                organisation_id=submission.organisation_id,
+                submission_id=submission.id,
+                line=Line.COMMERCIAL_AUTO,
+                period_start=date(year, 1, 1),
+                period_end=date(year + 1, 1, 1),
+            )
+        )
+    db.flush()
+    db.refresh(submission)
+    monkeypatch.setattr(tools.reading, "PERIODS_PER_PAGE", 2)
+    ctx = context(db, run_row(db, submission, underwriter))
+    first = json.loads(tools.call(ctx, "get_losses", {}).text)
+    assert (first["pages"], first["loss_run_periods_in_all"]) == (2, 3)
+    assert [p["period_start"] for p in first["loss_run_periods"]] == ["2023-01-01", "2024-01-01"]
+    assert len(first["items"]) == 1
+    second = json.loads(tools.call(ctx, "get_losses", {"page": 2}).text)
+    assert [p["period_start"] for p in second["loss_run_periods"]] == ["2025-01-01"]
+    assert second["items"] == [] and "grid_as_reported" not in second
+    past = tools.call(ctx, "get_losses", {"page": 3})
+    assert past.is_error and "There are 2 pages" in past.text
+
+
+def test_get_losses_reads_only_the_loss_records(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Not every fact of the submission with its labels, nor the whole submission's
+    detail, on every page."""
+
+    def whole(*_: Any) -> Any:
+        raise AssertionError("get_losses read the whole submission")
+
+    underwriter = person(db, RoleKey.UNDERWRITER)
+    submission = replay_submission(db)
+    _claim_and_period(db, submission, underwriter)
+    ctx = context(db, run_row(db, submission, underwriter))
+    monkeypatch.setattr(tools.reading, "fact_list", whole)
+    monkeypatch.setattr(tools.reading, "submission_detail", whole)
+    losses = json.loads(tools.call(ctx, "get_losses", {}).text)
+    assert losses["items"][0]["flags"] == {"paid": [CLAIM_FLAG]}
+    assert losses["loss_run_periods"][0]["flags"] == {"carrier": [PERIOD_FLAG]}
+
+
+def test_the_flags_are_read_without_the_facts_values(db: Session) -> None:
+    """The flags' query takes the subject, the field and the flags, not whole rows."""
+    from sqlalchemy import event
+
+    underwriter = person(db, RoleKey.UNDERWRITER)
+    submission = replay_submission(db)
+    _claim_and_period(db, submission, underwriter)
+    ctx = context(db, run_row(db, submission, underwriter))
+    statements: list[str] = []
+
+    def seen(_conn: Any, _cursor: Any, statement: str, *_: Any) -> None:
+        statements.append(statement)
+
+    bind = db.connection()
+    event.listen(bind, "before_cursor_execute", seen)
+    try:
+        tools.call(ctx, "get_losses", {})
+    finally:
+        event.remove(bind, "before_cursor_execute", seen)
+    [flags] = [s for s in statements if "fact.subject_type IN" in s]
+    assert "fact.flags" in flags and "fact.value" not in flags
+
+
 def test_placeholder_steps_do_nothing() -> None:
     now = datetime.now(UTC)
     every = [Call(t.name, t.step, None, now) for t in tools.REGISTRY.values()]
@@ -621,6 +1051,7 @@ def test_the_definition_version_names_its_instructions_and_tools() -> None:
         "agent-definition-2": "099b091bbe116cc6f119e30f4528187bd0ab2af49c59f8d69a6a3061fd0cde62",
         "agent-definition-3": "baae07f082dd9738e299ef5de970a542c3c39cfb3fcf2a623f11f8cd915c6ce1",
         "agent-definition-4": "f92d56112c93c0cd35cbdd32eec80c740f98adb4b075c0f1cdfad67b2795897d",
+        "agent-definition-5": "2fdc5b98494937f1695166c930ad32d9c320ed4a192260b377d49fbad02d499e",
     }
     assert definition.fingerprint() == held[definition.DEFINITION_VERSION]
 

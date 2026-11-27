@@ -11,6 +11,8 @@ live implementation or the refusal.
 
 from __future__ import annotations
 
+import base64
+import copy
 import hashlib
 import json
 import uuid
@@ -142,6 +144,47 @@ SCHEDULE = (
     + "\n".join(f"{n}. 2022 Tractor  VIN 00TEST{n:05d}" for n in range(1, 20))
     + "\nTotal vehicles scheduled: 19"
 )
+
+
+def pdf_of(*pages: list[str]) -> bytes:
+    """A PDF with these lines on its pages, the same bytes every time. A page given no
+    lines carries no text."""
+    from uw_synth.documents.pdf import PdfWriter
+
+    pdf = PdfWriter("Page read")
+    for n, lines in enumerate(pages):
+        if n:
+            pdf.new_page()
+        for line in lines:
+            pdf.line(line)
+    return pdf.finish()
+
+
+def as_pdf_reading(recording: dict[str, Any], pdf: bytes) -> dict[str, Any]:
+    """The recording with every page reading answered as the platform answers with a
+    PDF: one document block, its source the file in base64."""
+    played = copy.deepcopy(recording)
+    fetches = {
+        e["id"]
+        for e in played["events"]
+        if e["type"] == "agent.tool_use" and e.get("name") == "web_fetch"
+    }
+    for event in played["events"]:
+        if event["type"] == "agent.tool_result" and event.get("tool_use_id") in fetches:
+            event["is_error"] = False
+            event["content"] = [
+                {
+                    "type": "document",
+                    "source": {
+                        "type": "base64",
+                        "media_type": "application/pdf",
+                        "data": base64.b64encode(pdf).decode(),
+                    },
+                    "title": None,
+                    "context": None,
+                }
+            ]
+    return played
 
 
 # -- helpers ----------------------------------------------------------------------------------

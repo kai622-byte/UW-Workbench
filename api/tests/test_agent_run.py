@@ -686,6 +686,69 @@ def test_a_refused_search_and_an_unreached_page_are_kept_as_such(
     assert any("none did" in e["content"][0]["text"] for e in sent)
 
 
+def _replay_with_pdf(
+    monkeypatch: pytest.MonkeyPatch, agent_replay: Any, recording: str, pdf: bytes
+) -> Any:
+    """`recording` played with its page readings answered by the platform as a PDF."""
+    from uw_evals import agent_replay as replay
+
+    played = replay.as_pdf_reading(replay.load(recording), pdf)
+    loaded = replay.load
+    monkeypatch.setattr(replay, "load", lambda name: played if name == recording else loaded(name))
+    return agent_replay(recording)
+
+
+def test_a_quote_from_a_pdf_the_page_reading_returned_checks(
+    db: Session,
+    client: TestClient,
+    sign_in: Callable[[str], dict[str, str]],
+    agent_replay: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from uw_evals.agent_replay import pdf_of
+
+    skill_files(db)
+    registry = pdf_of(
+        ["Carrier registry (invented, for tests)", "Harbor Line Freight LLC"],
+        ["Address: 400 Pier Road, Galveston, TX", "Power units: 19", "Drivers: 22"],
+    )
+    _replay_with_pdf(monkeypatch, agent_replay, "main.json", registry)
+    submission = replay_submission(db, lines=("commercial_auto",))
+    start(client, sign_in, submission)
+    [run] = runs(db, submission)
+    assert run.status == AgentRunStatus.FINISHED, run.failure
+    [web_finding] = db.scalars(
+        select(OutsideFinding).where(OutsideFinding.result_id == run.web_result_id)
+    )
+    assert web_finding.details["quote"] == "Power units: 19"
+    assert web_finding.details["evidence"] == "verified"
+    result = db.get_one(OutsideDataResult, run.web_result_id)
+    assert result.payload is not None
+    assert [p["read"] for p in result.payload["pages"]] == [True]
+
+
+def test_a_pdf_with_no_text_that_can_be_read_is_a_page_not_reached(
+    db: Session,
+    client: TestClient,
+    sign_in: Callable[[str], dict[str, str]],
+    agent_replay: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.agent.pdf import PDF_UNREAD
+    from uw_evals.agent_replay import pdf_of
+
+    skill_files(db)
+    _replay_with_pdf(monkeypatch, agent_replay, "limited.json", pdf_of([]))
+    submission = replay_submission(db, lines=("commercial_auto",))
+    start(client, sign_in, submission)
+    [run] = runs(db, submission)
+    assert run.status == AgentRunStatus.FINISHED, run.failure
+    result = db.get_one(OutsideDataResult, run.web_result_id)
+    assert result.payload is not None
+    assert [a["outcome"] for a in result.payload["answers"]] == ["not_reached"]
+    assert result.payload["answers"][0]["error"] == PDF_UNREAD
+
+
 def test_the_playbook_reading_reads_the_web_findings_that_count(
     db: Session, client: TestClient, sign_in: Callable[[str], dict[str, str]], agent_replay: Any
 ) -> None:
@@ -1202,9 +1265,9 @@ def test_a_later_finished_run_retires_the_flags_on_the_earlier_runs_web_findings
     assert rescored  # scored again, by code
 
 
-def test_a_run_ten_minutes_old_is_left_working_by_the_reaper(db: Session) -> None:
-    """A platform call begun before the five minutes may run three more: the reaper waits
-    five minutes past the limit (amendment point 12)."""
+def test_a_run_past_its_ten_minutes_is_left_working_by_the_reaper(db: Session) -> None:
+    """A platform call begun before the ten minutes may run three more: the reaper waits
+    five minutes past the limit (amendment points 12 and 18)."""
     submission = replay_submission(db, lines=("commercial_auto",))
     inside = AgentRun(
         organisation_id=submission.organisation_id,
@@ -1214,10 +1277,11 @@ def test_a_run_ten_minutes_old_is_left_working_by_the_reaper(db: Session) -> Non
         requested_by_user_id=person(db, RoleKey.UNDERWRITER).id,
         run_cap=Decimal("3.00"),
         steps={},
-        requested_at=datetime.now(UTC) - timedelta(minutes=8),
+        requested_at=datetime.now(UTC) - timedelta(minutes=13),
     )
     db.add(inside)
     db.flush()
+    assert timedelta(minutes=10) == work.RUN_LIMIT
     assert work.RUN_LIMIT + timedelta(minutes=5) == work.REAP_AFTER
     assert work.reap(db, submission.organisation_id) == 0
     assert inside.status == AgentRunStatus.WORKING

@@ -22,7 +22,7 @@ A finding sets two or more sources side by side and says in one plain sentence w
 A side may name only what this run was given through a tool. Code resolves every source, so a page you did not read cannot be cited.
 
 - **A page of a document**, read with `read_page`, with the exact words copied from that page. The value of the side must appear in those words.
-- **A fact**, from `get_facts` or `get_losses`: a value of a premises or a building, a claim. Code reads the value from the fact, so name the fact and add nothing to it.
+- **A fact**, from `get_facts` or `get_losses`: a value of a premises or a building, a claim. Code reads the value from the fact, so name the fact and add nothing to it. A claim or a loss run period from `get_losses` holds several values: name the one you mean as its part.
 - **A value of an earlier submission**, from `get_earlier_submissions`.
 - **An outside finding**, from `get_outside_findings` (a public hazard finding such as the flood zone of a premises, an earlier web finding), or a web finding recorded with `record_web_finding` earlier in this run.
 

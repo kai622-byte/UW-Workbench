@@ -255,6 +255,19 @@ def _from_reference(
             # Where the screen leads: the page the fact was read from.
             source["document_id"] = str(fact.document_id)
             source["page"] = fact.page
+    if served.kind == "loss" and served.record_id is not None:
+        from app.agent import loss_values  # the reading tools import this module
+
+        subject = served.extra.get("subject_type")
+        now = loss_values.held_now(db, organisation_id, subject, served.record_id)
+        if now is None:
+            what = "claim" if subject == "loss" else "loss run period"
+            return Side(
+                label, None, source, Evidence.NOT_FOUND, f"The {what} {ref} is no longer held"
+            )
+        # As for a fact: the values the run was given stand, and a change since is said.
+        if now != held:
+            source["changed_since_read"] = True
     if isinstance(held, dict):
         key = str(part or "").strip()
         if key not in held:

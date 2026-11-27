@@ -9,9 +9,10 @@ of the kind `agent`. The work holds no database session while the platform is aw
 each tool call opens one, runs, commits and closes.
 
 Every raw event is kept and written once through `app.storage` when the run ends,
-however it ends. A run has five minutes (amendment point 4); a `working` run started
-more than ten minutes ago was left by a stopped workbench and is marked failed, at
-start-up and whenever a run is asked for. It is not resumed; nothing retries by itself.
+however it ends. A run has ten minutes (amendment points 4 and 18); a `working` run
+started more than fifteen minutes ago was left by a stopped workbench and is marked
+failed, at start-up and whenever a run is asked for. It is not resumed; nothing retries
+by itself.
 """
 
 from __future__ import annotations
@@ -80,9 +81,9 @@ from app.workflow import agent as agent_actions
 
 log = logging.getLogger(__name__)
 
-# Amendment point 4: a constant in code, not a setting.
-RUN_LIMIT = timedelta(minutes=5)
-# A run's own work ends it at five minutes, but a platform call begun before then may
+# Amendment points 4 and 18: a constant in code, not a setting.
+RUN_LIMIT = timedelta(minutes=10)
+# A run's own work ends it at ten minutes, but a platform call begun before then may
 # take up to three more (a minute, tried three times) and its close a little longer: the
 # reaper waits five minutes past the limit, so it never fails a run that is ending on its
 # own (amendment point 12).
@@ -212,7 +213,7 @@ def working(db: Session, submission_id: uuid.UUID, agent: AgentKind) -> AgentRun
 
 
 def reap(db: Session, organisation_id: uuid.UUID | None = None) -> int:
-    """Mark failed every `working` run started more than ten minutes ago: no run may
+    """Mark failed every `working` run started more than fifteen minutes ago: no run may
     work longer, so it was left by a workbench that stopped. Not resumed."""
     cutoff = datetime.now(UTC) - REAP_AFTER
     query = select(AgentRun).where(

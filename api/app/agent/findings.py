@@ -136,6 +136,7 @@ def on_facts(db: Session, submission: Submission, changes: list[Any]) -> None:
     changed = {(c.subject_type, c.subject_id, c.field) for c in changes if c.value_changed}
     if not changed:
         return
+    changed_records = {(subject_type, subject_id) for subject_type, subject_id, _ in changed}
     facts = {
         fact.id: (fact.subject_type, fact.subject_id, fact.field)
         for fact in db.scalars(
@@ -180,7 +181,15 @@ def on_facts(db: Session, submission: Submission, changes: list[Any]) -> None:
             for side in finding.sides
             if side.get("source", {}).get("kind") == "fact" and side["source"].get("record_id")
         }
-        if any(facts.get(fact_id) in changed for fact_id in cited):
+        # A claim or a loss run period (`get_losses`) is stale when any of its values
+        # changes, whatever the part cited: a claim's policy year and incurred are worked
+        # out from its other values.
+        records = {
+            (side["source"].get("subject_type"), uuid.UUID(side["source"]["record_id"]))
+            for side in finding.sides
+            if side.get("source", {}).get("kind") == "loss" and side["source"].get("record_id")
+        }
+        if any(facts.get(fact_id) in changed for fact_id in cited) or records & changed_records:
             finding.stale_since = now
 
 

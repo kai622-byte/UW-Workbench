@@ -24,7 +24,7 @@ Read the first page of each run with `read_page`, then check:
 | The named insured on the run | A run under another name may be another entity's history | Set the name against the named insureds (`get_facts`) |
 | Claims marked as record only, or with no amount | They are counts without cost and are read apart | Count them apart |
 
-The workbench has already checked that the claims add up to the stated totals. A value that failed that check carries a flag (`get_facts`, `get_losses`). Do not add a run up yourself.
+The workbench has already checked that the claims add up to the stated totals. A value that failed that check carries a flag (`get_losses`). Do not add a run up yourself.
 
 ## 2. The shape before the total
 
