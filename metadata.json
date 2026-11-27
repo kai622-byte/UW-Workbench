@@ -1,0 +1,57 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01M8EWPH7FW11WYGG7QA689EK3",
+  "strategy": "manual-commit",
+  "branch": "kai622-byte/underwrite-agent-deep-dive",
+  "checkpoints_count": 4,
+  "files_touched": [
+    "api/app/agent/findings.py",
+    "api/app/agent/managed.py",
+    "api/app/agent/tools/reading.py",
+    "api/app/intake/text.py",
+    "api/tests/test_agent_bounds.py",
+    "api/tests/test_agent_platform.py",
+    "docs/contracts/depth.md",
+    "synth/uw_synth/inputs/skills/casualty/reading-loss-runs/SKILL.md",
+    "synth/uw_synth/inputs/skills/casualty/recording-findings/SKILL.md",
+    "synth/uw_synth/inputs/skills/property/recording-findings/SKILL.md"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 28,
+    "cache_creation_tokens": 19663,
+    "cache_read_tokens": 7004682,
+    "output_tokens": 9172,
+    "api_call_count": 14,
+    "subagent_tokens": {
+      "input_tokens": 64,
+      "cache_creation_tokens": 493709,
+      "cache_read_tokens": 6571984,
+      "output_tokens": 19177,
+      "api_call_count": 30
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 19,
+    "layers": {
+      "betterleaks": 5,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 2,
+      "credentialed_uri": 6,
+      "entropy": 4,
+      "key_context": 6,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
