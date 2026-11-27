@@ -670,6 +670,20 @@ class EmailDeletion(BaseModel):
     other_emails: int  # emails whose documents go with a deleted submission
 
 
+class AttachedEmailOut(BaseModel):
+    """An email attached to the email that intake opened, and who wrote it."""
+
+    document_id: uuid.UUID
+    filename: str
+    # None when the file holds no internet address, as an Outlook file may.
+    sender: str | None
+    sender_name: str | None
+    # The address is one of the organisation's own users'.
+    internal: bool
+    # The broker the address is a contact of, or whose email domain it has; else None.
+    broker: BrokerSummary | None
+
+
 class EmailDetail(EmailListItem):
     body: str
     reading: dict[str, Any] | None
@@ -683,6 +697,10 @@ class EmailDetail(EmailListItem):
     sender_broker: BrokerSummary | None
     # The sender's address, or its domain, is one of the organisation's own users'.
     sender_internal: bool
+    attached_emails: list[AttachedEmailOut]
+    # A suggestion for a person, never acted on by itself: when the sender is matched to
+    # no broker, the one broker every attached email matched to a broker is matched to.
+    suggested_broker: BrokerSummary | None
 
 
 class EmailPage(BaseModel):

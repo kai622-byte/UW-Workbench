@@ -34,6 +34,8 @@ const base: EmailDetail = {
   duplicate: false,
   sender_broker: null,
   sender_internal: false,
+  attached_emails: [],
+  suggested_broker: null,
 };
 
 function broker(id: string, name: string): IntakeBroker {
@@ -89,7 +91,7 @@ function renderForm() {
       <ResolveForm emailId="e1" onDone={done} />
     </QueryClientProvider>,
   );
-  return { done, form: within(screen.getByRole("form", { name: "Resolve email" })) };
+  return { client, done, form: within(screen.getByRole("form", { name: "Resolve email" })) };
 }
 
 describe("ResolveForm", () => {
@@ -143,6 +145,73 @@ describe("ResolveForm", () => {
         body: { kind: "new_submission", broker_id: "b2", insured_name: "Birch Foods LLC" },
       }),
     );
+  });
+
+  describe("a referral whose attached email is from a known broker's address", () => {
+    const lodestar = { id: "b2", name: "Lodestar Row Insurance Brokers" };
+    const referral: EmailDetail = {
+      ...base,
+      sender: "priya.venkataraman@quillfeather.example",
+      sender_name: "Priya Venkataraman",
+      sender_internal: true,
+      attached_emails: [
+        {
+          document_id: "d1",
+          filename: "broker-email.eml",
+          sender: "santiago.eklund@lodestar-brokers.example",
+          sender_name: "Santiago Eklund",
+          internal: false,
+          broker: lodestar,
+        },
+      ],
+      suggested_broker: lodestar,
+    };
+    const line =
+      "The attached email is from santiago.eklund@lodestar-brokers.example, which is " +
+      "Lodestar Row Insurance Brokers's. Lodestar Row Insurance Brokers is chosen; change it if that is wrong.";
+
+    it("starts on the suggested broker, says where it came from, and saves with it", async () => {
+      detail = referral;
+      const { form, done } = renderForm();
+      expect(await form.findByText(line)).toBeInTheDocument();
+      await form.findByRole("option", { name: "Lodestar Row Insurance Brokers" });
+      expect(form.getByLabelText("Broker")).toHaveValue("b2");
+      expect(form.queryByText(/is not a known broker contact/)).not.toBeInTheDocument();
+      const save = form.getByRole("button", { name: "Save decision" });
+      expect(save).toBeEnabled();
+      await userEvent.setup().click(save);
+      await waitFor(() => expect(done).toHaveBeenCalled());
+      expect(posted).toEqual([
+        { path: "/intake/emails/e1/resolve", body: { kind: "new_submission", broker_id: "b2" } },
+      ]);
+    });
+
+    it("keeps a person's change away from it when the email is read again", async () => {
+      const user = userEvent.setup();
+      detail = referral;
+      const { client, form } = renderForm();
+      await form.findByText(line);
+      await form.findByRole("option", { name: "Hollowell Insurance Agency" });
+      await user.selectOptions(form.getByLabelText("Broker"), "Hollowell Insurance Agency");
+      expect(form.getByLabelText("Broker")).toHaveValue("b1");
+      expect(
+        form.getByText(
+          "priya.venkataraman@quillfeather.example is not a known broker contact. Choose the broker, or add it to the list.",
+        ),
+      ).toBeInTheDocument();
+
+      const reads = fetched.filter((path) => path === "/intake/emails/e1").length;
+      await client.refetchQueries({ queryKey: ["email", "e1"] });
+      await waitFor(() =>
+        expect(fetched.filter((path) => path === "/intake/emails/e1").length).toBeGreaterThan(reads),
+      );
+      expect(form.getByLabelText("Broker")).toHaveValue("b1");
+
+      await user.selectOptions(form.getByLabelText("Broker"), "Choose the broker");
+      await client.refetchQueries({ queryKey: ["email", "e1"] });
+      expect(form.getByLabelText("Broker")).toHaveValue("");
+      expect(form.getByRole("button", { name: "Save decision" })).toBeDisabled();
+    });
   });
 
   it("adds a broker on the spot, chooses it and says so", async () => {

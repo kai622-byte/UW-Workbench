@@ -224,22 +224,58 @@ def _parse_email_file(data: bytes, filename: str) -> ParsedEmail:
     return parse_msg(data, filename) if is_compound_file(data) else parse_eml(data)
 
 
-def was_opened(document: Document) -> bool:
-    """Whether intake opened the document as an attached email, whatever a person has
-    set its type to since (a person's choice keeps the earlier one as `previous`)."""
+def _is_opened_record(classification: dict[str, Any]) -> bool:
+    return (
+        classification.get("by") == "code" and classification.get("reason") == ATTACHED_EMAIL_REASON
+    )
+
+
+def opened_record(document: Document) -> dict[str, Any] | None:
+    """The record intake wrote when it opened the document as an attached email, whatever
+    a person has set its type to since (a person's choice keeps the earlier one as
+    `previous`). Its `attached_email` holds who wrote that email and its subject; a record
+    written before that was kept has none until the email's next pass fills it in."""
     classification = document.classification
     while classification:
-        if classification.get("by") == "code" and classification.get("reason") == (
-            ATTACHED_EMAIL_REASON
-        ):
-            return True
+        if _is_opened_record(classification):
+            return classification
         classification = classification.get("previous")
-    return False
+    return None
+
+
+def was_opened(document: Document) -> bool:
+    """Whether intake opened the document as an attached email."""
+    return opened_record(document) is not None
 
 
 def _no_nul(value: str) -> str:
     """PostgreSQL holds no NUL in text, and an encoded header can carry one."""
     return value.replace("\x00", "")
+
+
+def _attached_email_record(parsed: ParsedEmail) -> dict[str, str | None]:
+    """Who wrote an attached email, kept with the record of opening it so the email's
+    detail can say whose it is without reading the stored file again. An Outlook file
+    may hold no internet address: the sender is then None, never made up."""
+    sender = _no_nul(parsed.sender).strip().lower()
+    return {
+        "sender": sender or None,
+        "sender_name": _no_nul(parsed.sender_name or "").strip() or None,
+        "subject": _no_nul(parsed.subject),
+    }
+
+
+def _with_attached_email(
+    classification: dict[str, Any], record: dict[str, str | None]
+) -> dict[str, Any]:
+    """`classification` with `record` added to the opening record in its chain, copied so
+    the column is written as a new value; everything else is kept as it was."""
+    if _is_opened_record(classification):
+        return {**classification, "attached_email": record}
+    previous = classification.get("previous")
+    if not previous:
+        return classification
+    return {**classification, "previous": _with_attached_email(previous, record)}
 
 
 def _sender_words(parsed: ParsedEmail) -> str:
@@ -367,8 +403,15 @@ def _open_attached_emails(
                 "type": DocumentType.OTHER.value,
                 "confidence": 1.0,
                 "reason": ATTACHED_EMAIL_REASON,
+                "attached_email": _attached_email_record(inner),
             }
             opened_now = True
+        elif document.classification is not None:
+            record = opened_record(document)
+            if record is not None and "attached_email" not in record:
+                document.classification = _with_attached_email(
+                    document.classification, _attached_email_record(inner)
+                )
         if added or opened_now:
             sender = _no_nul(inner.sender)
             if added:
@@ -406,25 +449,59 @@ def _open_attached_emails(
 # -- 2. read the email -------------------------------------------------------------
 
 
-def match_sender(db: Session, email: InboundEmail) -> tuple[Broker | None, Producer | None]:
-    """The broker, and the producer when the address is a contact's, that the email's
-    sender is: a producer by address, else a broker by the address's domain."""
+def match_address(
+    db: Session, organisation_id: uuid.UUID, address: str
+) -> tuple[Broker | None, Producer | None]:
+    """The broker, and the producer when the address is a contact's, that a lower-cased
+    email address is: a producer by address, else a broker by the address's domain."""
+    if not address:
+        return None, None
     producer = db.scalar(
         select(Producer).where(
-            Producer.organisation_id == email.organisation_id,
-            func.lower(Producer.email) == email.sender,
+            Producer.organisation_id == organisation_id,
+            func.lower(Producer.email) == address,
         )
     )
     if producer is not None:
         return producer.broker, producer
-    domain = email.sender.rpartition("@")[2]
+    domain = address.rpartition("@")[2]
     broker = db.scalar(
         select(Broker).where(
-            Broker.organisation_id == email.organisation_id,
+            Broker.organisation_id == organisation_id,
             func.lower(Broker.email_domain) == domain,
         )
     )
     return broker, None
+
+
+def match_sender(db: Session, email: InboundEmail) -> tuple[Broker | None, Producer | None]:
+    """The broker, and the producer when the address is a contact's, that the email's
+    sender is (`match_address`)."""
+    return match_address(db, email.organisation_id, email.sender)
+
+
+def attached_senders(email: InboundEmail) -> list[tuple[Document, dict[str, Any]]]:
+    """Each attached email intake opened, in document order, with who wrote it as the
+    opening record holds it (`opened_record`); empty for a record that holds none yet.
+    Read from the records alone: no stored file is read."""
+    found = []
+    for document in email.documents:
+        record = opened_record(document)
+        if record is not None:
+            found.append((document, dict(record.get("attached_email") or {})))
+    return found
+
+
+def _attached_contact(db: Session, email: InboundEmail, broker: Broker) -> Producer | None:
+    """The one contact of `broker` who wrote an attached email intake opened, or None
+    when none did or more than one did: a person named the broker, and the contact, and
+    so the office, follows from who wrote the email that was passed on."""
+    contacts: dict[uuid.UUID, Producer] = {}
+    for _document, sender in attached_senders(email):
+        _matched, producer = match_address(db, email.organisation_id, sender.get("sender") or "")
+        if producer is not None and producer.broker_id == broker.id:
+            contacts[producer.id] = producer
+    return next(iter(contacts.values())) if len(contacts) == 1 else None
 
 
 def _thread_submissions(db: Session, email: InboundEmail) -> list[uuid.UUID]:
@@ -849,6 +926,8 @@ def _route(db: Session, email: InboundEmail, attention: list[dict[str, str]]) ->
                 producer = (
                     producer if producer and broker and producer.broker_id == broker.id else None
                 )
+                if producer is None and broker is not None:
+                    producer = _attached_contact(db, email, broker)
             if broker is None or broker.organisation_id != email.organisation_id:
                 attention.append(
                     _note("unknown_sender", f"{email.sender} is not a known broker contact")

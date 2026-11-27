@@ -21,6 +21,7 @@ from app.models import (
     User,
 )
 from app.schemas import (
+    AttachedEmailOut,
     BrokerSummary,
     DocumentOut,
     EmailDeleted,
@@ -136,6 +137,11 @@ def email_detail(
     """An email in full: its body, reading, documents, who the sender is and what deleting
     it would take."""
     sender_broker, _ = pipeline.match_sender(db, email)
+    attached = attached_emails(db, email)
+    matched = {a.broker.id: a.broker for a in attached if a.broker is not None}
+    suggested = (
+        next(iter(matched.values())) if sender_broker is None and len(matched) == 1 else None
+    )
     return EmailDetail(
         **list_item(email).model_dump(),
         body=email.body,
@@ -146,7 +152,30 @@ def email_detail(
         duplicate=duplicate,
         sender_broker=BrokerSummary.model_validate(sender_broker) if sender_broker else None,
         sender_internal=brokers.is_own_address(db, email.organisation_id, email.sender),
+        attached_emails=attached,
+        suggested_broker=suggested,
     )
+
+
+def attached_emails(db: Session, email: InboundEmail) -> list[AttachedEmailOut]:
+    """The attached emails intake opened and whose each is, from the records alone: the
+    email's detail is asked for every few seconds while it is worked."""
+    shown = []
+    for document, written in pipeline.attached_senders(email):
+        address: str = written.get("sender") or ""
+        broker, _ = pipeline.match_address(db, email.organisation_id, address)
+        shown.append(
+            AttachedEmailOut(
+                document_id=document.id,
+                filename=document.filename,
+                sender=address or None,
+                sender_name=written.get("sender_name"),
+                internal=bool(address)
+                and brokers.is_own_address(db, email.organisation_id, address),
+                broker=BrokerSummary.model_validate(broker) if broker else None,
+            )
+        )
+    return shown
 
 
 def email_page(

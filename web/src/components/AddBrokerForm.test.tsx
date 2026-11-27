@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -34,6 +34,8 @@ const email: EmailDetail = {
   duplicate: false,
   sender_broker: null,
   sender_internal: false,
+  attached_emails: [],
+  suggested_broker: null,
 };
 
 const created: IntakeBroker = {
@@ -138,6 +140,67 @@ describe("AddBrokerForm", () => {
     });
     expect(form.getByLabelText("Contact name (optional)")).toHaveValue("");
     expect(form.getByLabelText("Contact email (optional)")).toHaveValue("");
+  });
+
+  describe("a referral from one of the organisation's own people", () => {
+    const referral: EmailDetail = {
+      ...email,
+      sender: "priya.venkataraman@quillfeather.example",
+      sender_name: "Priya Venkataraman",
+      sender_internal: true,
+    };
+    function attached(
+      sender: string | null,
+      changes: Partial<EmailDetail["attached_emails"][number]> = {},
+    ): EmailDetail["attached_emails"][number] {
+      return {
+        document_id: `d-${sender}`,
+        filename: "broker-email.eml",
+        sender,
+        sender_name: "Rowan Pell",
+        internal: false,
+        broker: null,
+        ...changes,
+      };
+    }
+    function contact(detail: EmailDetail) {
+      const { form } = renderForm(detail);
+      return [
+        form.getByLabelText("Contact name (optional)"),
+        form.getByLabelText("Contact email (optional)"),
+      ].map((field) => (field as HTMLInputElement).value);
+    }
+
+    it("fills in the contact from the one attached email no broker has", () => {
+      expect(
+        contact({ ...referral, attached_emails: [attached("rowan@birch-agency.example")] }),
+      ).toEqual(["Rowan Pell", "rowan@birch-agency.example"]);
+    });
+
+    it("never fills in the contact from an attached email of the organisation's own", () => {
+      const own = attached("oren.pike@quillfeather.example", {
+        sender_name: "Oren Pike",
+        internal: true,
+      });
+      expect(contact({ ...referral, attached_emails: [own] })).toEqual(["", ""]);
+    });
+
+    it("leaves the contact empty when it cannot tell which attached email to take", () => {
+      for (const attached_emails of [
+        [attached("rowan@birch-agency.example"), attached("ivo@marsh-agency.example")],
+        [attached("rowan@birch-agency.example", { broker: { id: "b1", name: "Birch" } })],
+        [attached(null)],
+      ]) {
+        expect(contact({ ...referral, attached_emails })).toEqual(["", ""]);
+        cleanup();
+      }
+    });
+
+    it("takes an outside sender's own address before an attached email's", () => {
+      expect(
+        contact({ ...email, attached_emails: [attached("ivo@marsh-agency.example")] }),
+      ).toEqual(["Rowan Pell", "rowan@birch-agency.example"]);
+    });
   });
 
   it("does not fill in the contact when the sender is already matched to a broker", () => {

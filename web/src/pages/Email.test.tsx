@@ -63,6 +63,8 @@ const base: EmailDetail = {
   duplicate: false,
   sender_broker: { id: "b1", name: "Hollowell Insurance Agency" },
   sender_internal: false,
+  attached_emails: [],
+  suggested_broker: null,
   deletion: {
     allowed: true,
     reason: null,

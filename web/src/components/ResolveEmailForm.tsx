@@ -11,7 +11,8 @@ import { api, type ResolveEmail } from "@/lib/api";
 /** A person says what an email is, when the pipeline could not, or read it wrongly. */
 export function ResolveForm({ emailId, onDone }: { emailId: string; onDone: () => void }) {
   const [kind, setKind] = useState<ResolveEmail["kind"]>("new_submission");
-  const [brokerId, setBrokerId] = useState("");
+  // Null until the person chooses: the broker the attached emails suggest stands until then.
+  const [brokerChoice, setBrokerChoice] = useState<string | null>(null);
   const [insuredName, setInsuredName] = useState("");
   const [submissionId, setSubmissionId] = useState("");
   const [adding, setAdding] = useState(false);
@@ -24,6 +25,13 @@ export function ResolveForm({ emailId, onDone }: { emailId: string; onDone: () =
     queryFn: () => api.submissions({ sort: "reference", order: "desc", page_size: 200 }),
     enabled: kind === "follow_up",
   });
+  const email = detail.data;
+  const matched = email?.sender_broker ?? null;
+  const suggestion = matched ? null : (email?.suggested_broker ?? null);
+  const brokerId = brokerChoice ?? suggestion?.id ?? "";
+  const suggestedFrom = suggestion
+    ? email?.attached_emails.find((attached) => attached.broker?.id === suggestion.id)?.sender
+    : undefined;
   const resolve = useMutation({
     mutationFn: () =>
       api.resolveEmail(emailId, {
@@ -34,9 +42,7 @@ export function ResolveForm({ emailId, onDone }: { emailId: string; onDone: () =
       }),
     onSuccess: onDone,
   });
-  const email = detail.data;
   const suggested = email?.reading?.submissions?.[0]?.insured_name ?? "";
-  const matched = email?.sender_broker ?? null;
   const brokerMissing = kind === "new_submission" && !matched && !brokerId;
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -66,7 +72,7 @@ export function ResolveForm({ emailId, onDone }: { emailId: string; onDone: () =
             <>
               <label className="w-full text-xs sm:w-auto">
                 <span className="mb-1 block text-faint">Broker</span>
-                <NativeSelect value={brokerId} onChange={(event) => setBrokerId(event.target.value)}>
+                <NativeSelect value={brokerId} onChange={(event) => setBrokerChoice(event.target.value)}>
                   <option value="">
                     {matched ? `Matched from the sender: ${matched.name}` : "Choose the broker"}
                   </option>
@@ -131,7 +137,9 @@ export function ResolveForm({ emailId, onDone }: { emailId: string; onDone: () =
         </div>
         {kind === "new_submission" && email && !matched && (
           <p className="text-xs text-muted-foreground">
-            {email.sender} is not a known broker contact. Choose the broker, or add it to the list.
+            {suggestion && suggestedFrom && brokerId === suggestion.id
+              ? `The attached email is from ${suggestedFrom}, which is ${suggestion.name}'s. ${suggestion.name} is chosen; change it if that is wrong.`
+              : `${email.sender} is not a known broker contact. Choose the broker, or add it to the list.`}
           </p>
         )}
         {detail.error && (
@@ -158,7 +166,7 @@ export function ResolveForm({ emailId, onDone }: { emailId: string; onDone: () =
             addButton.current?.focus();
           }}
           onAdded={(broker) => {
-            setBrokerId(broker.id);
+            setBrokerChoice(broker.id);
             setAdding(false);
             setAdded(broker.name);
             addButton.current?.focus();

@@ -28,6 +28,7 @@ from app.models import (
     Document,
     EmailSubmission,
     InboundEmail,
+    Producer,
     Submission,
     User,
 )
@@ -225,6 +226,30 @@ def test_a_referral_read_as_a_new_submission_waits_for_the_broker(
     assert email["status"] == "needs_review"
     assert [a["code"] for a in email["attention"]] == ["unknown_sender"]
     assert email["sender_internal"] is True and email["sender_broker"] is None
+    # The attached email's own sender is a contact of a known broker: suggested, not acted on.
+    contact = db.scalars(
+        select(Producer).where(func.lower(Producer.email) == broker_email.sender)
+    ).one()
+    assert contact.broker_id == truth.broker_id and contact.office_id is not None
+    broker = {"id": str(truth.broker_id), "name": contact.broker.name}
+    attached_id = next(d["id"] for d in email["documents"] if d["filename"] == ATTACHED_NAME)
+    assert email["attached_emails"] == [
+        {
+            "document_id": attached_id,
+            "filename": ATTACHED_NAME,
+            "sender": broker_email.sender,
+            "sender_name": broker_email.sender_name,
+            "internal": False,
+            "broker": broker,
+        }
+    ]
+    assert email["suggested_broker"] == broker
+    record = pipeline.opened_record(db.get_one(Document, uuid.UUID(attached_id)))
+    assert record is not None and record["attached_email"] == {
+        "sender": broker_email.sender,
+        "sender_name": broker_email.sender_name,
+        "subject": broker_email.subject,
+    }
     # The broker's documents were classified while it waits; the attached email was not.
     types = {d["filename"]: d["type"] for d in email["documents"]}
     assert types[ATTACHED_NAME] == "other"
@@ -268,6 +293,10 @@ def test_a_referral_read_as_a_new_submission_waits_for_the_broker(
     assert submission.broker_id == truth.broker_id
     assert submission.insured.legal_name == insured.legal_name
     assert len(submission.documents) == 4
+    # Placed with that broker, it takes the contact who wrote the attached email, and so
+    # the contact's office.
+    assert submission.producer_id == contact.id
+    assert submission.office_id == contact.office_id
 
 
 def test_an_email_already_placed_is_not_opened(
@@ -804,3 +833,188 @@ def test_an_unrelated_reading_of_an_email_not_seen_whole_waits_for_a_person(
     stored = db.get_one(InboundEmail, stored.id)
     pipeline.process_email(db, stored)
     assert (stored.status, stored.attention) == ("unrelated", [])
+
+
+# -- whose the attached email is ---------------------------------------------------------------
+
+
+def _written_by(sender: str, subject: str = "A new account") -> bytes:
+    """An attached email from `sender` (a From header's value), with no attachments."""
+    return (
+        f"From: {sender}\r\nTo: {address_of(COLLEAGUE)}\r\nSubject: {subject}\r\n"
+        "Date: Mon, 09 Nov 2026 09:00:00 +0000\r\n\r\nPlease quote.\r\n"
+    ).encode()
+
+
+def _attached_eml(name: str, data: bytes) -> tuple[str, str, bytes]:
+    return (name, "application/octet-stream", data)
+
+
+def _by_file(email: dict[str, Any]) -> dict[str, tuple[str | None, bool, str | None]]:
+    return {
+        a["filename"]: (a["sender"], a["internal"], a["broker"]["id"] if a["broker"] else None)
+        for a in email["attached_emails"]
+    }
+
+
+def test_an_attached_email_from_no_broker_or_a_colleague_suggests_none(
+    inbox: Inbox,
+    use_model: Callable[..., AnswerKeyModel],
+    client: TestClient,
+    sign_in: SignIn,
+) -> None:
+    use_model(_read_as("new_submission", [_entry(inbox)]))
+    stranger = "ada.quint@unlisted-agency.example"
+    email = _upload(
+        client,
+        sign_in,
+        _referral_with(
+            _attached_eml("stranger.eml", _written_by(f"Ada Quint <{stranger.upper()}>")),
+            _attached_eml("colleague.eml", _written_by(f"Dexter <{address_of('dexter')}>")),
+        ),
+    )
+    assert [a["code"] for a in email["attention"]] == ["unknown_sender"]
+    assert _by_file(email) == {
+        "stranger.eml": (stranger, False, None),
+        "colleague.eml": (address_of("dexter"), True, None),
+    }
+    assert {a["filename"]: a["sender_name"] for a in email["attached_emails"]} == {
+        "stranger.eml": "Ada Quint",
+        "colleague.eml": "Dexter",
+    }
+    assert email["sender_broker"] is None and email["suggested_broker"] is None
+
+
+def _two_contacts(db: Session, *, same_broker: bool) -> tuple[Producer, Producer]:
+    producers = db.scalars(
+        select(Producer)
+        .join(User, User.organisation_id == Producer.organisation_id)
+        .where(User.email == address_of("dexter"))
+        .order_by(Producer.email)
+    ).all()
+    first = producers[0]
+    second = next(p for p in producers[1:] if (p.broker_id == first.broker_id) is same_broker)
+    return first, second
+
+
+@pytest.mark.parametrize("same_broker", [False, True])
+def test_two_attached_emails_suggest_a_broker_only_when_both_are_its(
+    inbox: Inbox,
+    use_model: Callable[..., AnswerKeyModel],
+    db: Session,
+    client: TestClient,
+    sign_in: SignIn,
+    same_broker: bool,
+) -> None:
+    use_model(_read_as("new_submission", [_entry(inbox)]))
+    one, other = _two_contacts(db, same_broker=same_broker)
+    email = _upload(
+        client,
+        sign_in,
+        _referral_with(
+            _attached_eml("one.eml", _written_by(f"{one.name} <{one.email}>")),
+            _attached_eml("other.eml", _written_by(f"{other.name} <{other.email}>")),
+            _attached_eml("stranger.eml", _written_by("ada.quint@unlisted-agency.example")),
+        ),
+    )
+    assert _by_file(email) == {
+        "one.eml": (one.email.lower(), False, str(one.broker_id)),
+        "other.eml": (other.email.lower(), False, str(other.broker_id)),
+        "stranger.eml": ("ada.quint@unlisted-agency.example", False, None),
+    }
+    if not same_broker:
+        assert email["suggested_broker"] is None
+        return
+    assert email["suggested_broker"] == {"id": str(one.broker_id), "name": one.broker.name}
+
+    # Placed with that broker, two of its contacts wrote: neither is taken.
+    response = client.post(
+        f"/api/intake/emails/{email['id']}/resolve",
+        headers=sign_in("dexter"),
+        json={"kind": "new_submission", "broker_id": str(one.broker_id)},
+    )
+    assert response.status_code == 200, response.text
+    done = client.get(f"/api/intake/emails/{email['id']}", headers=sign_in("dexter")).json()
+    submission = db.get_one(Submission, uuid.UUID(done["submissions"][0]["id"]))
+    assert submission.broker_id == one.broker_id
+    assert submission.producer_id is None and submission.office_id is None
+
+
+def test_who_wrote_an_attached_email_opened_before_it_was_kept_is_filled_in_on_the_next_pass(
+    inbox: Inbox,
+    use_model: Callable[..., AnswerKeyModel],
+    db: Session,
+    client: TestClient,
+    sign_in: SignIn,
+) -> None:
+    use_model(_read_as("new_submission", [_entry(inbox)]))
+    dexter = db.scalars(select(User).where(User.email == address_of("dexter"))).one()
+    email, _ = pipeline.receive_email(
+        db, dexter.organisation_id, _referral(inbox.standard.data), EmailSource.UPLOAD, dexter
+    )
+    pipeline.process_email(db, email)
+    attached = next(d for d in email.documents if d.filename == ATTACHED_NAME)
+    assert attached.classification is not None
+    kept = attached.classification["attached_email"]
+    # As intake wrote it before who wrote the attached email was kept; then a person
+    # sets its type, which keeps the code's record under `previous`.
+    older = {k: v for k, v in attached.classification.items() if k != "attached_email"}
+    attached.classification = older
+    pipeline.set_document_type(db, attached, DocumentType.BROKER_EMAIL, dexter)
+    person = dict(attached.classification)
+    pages = [p.text for p in attached.pages]
+    db.flush()
+    url = f"/api/intake/emails/{email.id}"
+    before = client.get(url, headers=sign_in("dexter")).json()
+    assert [(a["filename"], a["sender"], a["broker"]) for a in before["attached_emails"]] == [
+        (ATTACHED_NAME, None, None)
+    ]
+    assert before["suggested_broker"] is None
+    opened = len(_opened_events(db, email.id))
+    documents = len(email.documents)
+
+    pipeline.process_email(db, email)
+    db.flush()
+    db.expire_all()
+    attached = db.get_one(Document, attached.id)
+    assert attached.classification == {**person, "previous": {**older, "attached_email": kept}}
+    assert attached.type == DocumentType.BROKER_EMAIL
+    assert [p.text for p in attached.pages] == pages
+    assert len(_opened_events(db, email.id)) == opened == 1
+    assert len(db.get_one(InboundEmail, email.id).documents) == documents
+
+    # The person's type stands, and the broker is still suggested from the attached email.
+    truth, _insured = inbox.truth(inbox.standard.submission_references[0])
+    after = client.get(url, headers=sign_in("dexter")).json()
+    assert after["suggested_broker"]["id"] == str(truth.broker_id)
+    assert after["attached_emails"][0]["sender"] == parse_eml(inbox.standard.data).sender
+
+
+def test_the_email_detail_reads_no_stored_file_and_parses_no_email(
+    inbox: Inbox,
+    use_model: Callable[..., AnswerKeyModel],
+    client: TestClient,
+    sign_in: SignIn,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    use_model(_read_as("new_submission", [_entry(inbox)]))
+    email = _upload(client, sign_in, _referral(inbox.standard.data))
+    real = storage.get_store()
+
+    class NoReads:
+        def __getattr__(self, name: str) -> Any:
+            return getattr(real, name)
+
+        def get(self, key: str) -> bytes:
+            raise AssertionError(f"the detail read {key}")
+
+    def no_parsing(*args: Any) -> None:
+        raise AssertionError("the detail parsed an email")
+
+    monkeypatch.setattr(storage, "get_store", lambda: NoReads())
+    for name in ("parse_eml", "parse_msg", "_parse_email_file"):
+        monkeypatch.setattr(pipeline, name, no_parsing)
+    shown = client.get(f"/api/intake/emails/{email['id']}", headers=sign_in("dexter"))
+    assert shown.status_code == 200, shown.text
+    truth, _insured = inbox.truth(inbox.standard.submission_references[0])
+    assert shown.json()["suggested_broker"]["id"] == str(truth.broker_id)

@@ -122,9 +122,11 @@ beforeEach(() => {
           reading: { reason: "A new account", submissions: [{ insured_name: "Insured 2 LLC" }] },
           sender_broker: null,
           sender_internal: false,
+          attached_emails: [],
+          suggested_broker: null,
         });
       }
-      return json({ ...waiting, body: "", reading: null, documents: [], duplicate: false, sender_broker: null, sender_internal: false }); // prettier-ignore
+      return json({ ...waiting, body: "", reading: null, documents: [], duplicate: false, sender_broker: null, sender_internal: false, attached_emails: [], suggested_broker: null }); // prettier-ignore
     }),
   );
 });

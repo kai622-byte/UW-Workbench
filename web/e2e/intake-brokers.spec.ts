@@ -9,7 +9,9 @@ import { sessionOf, signIn } from "./helpers";
  * A colleague's referral: an email from one of the organisation's own people with the
  * broker's email attached. With no model it waits ("has not been read"); with one it may
  * be read as not a submission, or as a new submission from a sender who is no broker.
- * Either way a person treats it as a submission, adding the broker on the spot.
+ * Either way a person treats it as a submission. The attached email is from a seeded
+ * broker's contact, so the form starts on that broker; the person adds another on the
+ * spot and chooses it instead.
  */
 
 /** The seeded person who holds the configuration owner's role, who may remove a broker. */
@@ -18,6 +20,7 @@ const REMOVER = "Margarethe Oyelaran";
 const BROKER_EMAIL = readFileSync(
   fileURLToPath(new URL("./fixtures/broker-email.eml", import.meta.url)),
 );
+const ATTACHED_SENDER = /^From: .*<([^>]+)>\r?$/m.exec(BROKER_EMAIL.toString("utf8"))![1]!.toLowerCase();
 const ATTACHED_FILES = [...BROKER_EMAIL.toString("utf8").matchAll(/filename="([^"]+)"/g)].map(
   (match) => match[1]!,
 );
@@ -108,6 +111,20 @@ test("a colleague's referral is treated as a submission, with its broker added o
     await expect(page.getByText(/^Read as not a submission\. If it is one/)).toBeVisible();
 
     await expect(kind).toHaveValue("new_submission");
+    // The attached email's sender is a known broker's contact: that broker is suggested.
+    const brokerSelect = resolve.getByRole("combobox", { name: /^Broker/ });
+    const suggestion = resolve.getByText(
+      new RegExp(
+        `^The attached email is from ${ATTACHED_SENDER.replace(/[.]/g, "\\.")}, which is (.+)'s\\. \\1 is chosen; change it if that is wrong\\.$`,
+      ),
+    );
+    await expect(suggestion).toBeVisible();
+    const suggested = /, which is (.+)'s\. /.exec((await suggestion.textContent()) ?? "")?.[1];
+    expect(suggested).toBeTruthy();
+    await expect(brokerSelect.locator("option:checked")).toHaveText(suggested!);
+    await expect(resolve.getByRole("button", { name: "Save decision" })).toBeEnabled();
+
+    // The person decides it is another broker's, one not yet in the list, and adds it.
     await resolve.getByRole("button", { name: "Add a broker" }).click();
     const add = page.getByRole("form", { name: "Add a broker" });
     await add.getByRole("textbox", { name: /^Broker name/ }).fill(brokerName);
@@ -119,9 +136,8 @@ test("a colleague's referral is treated as a submission, with its broker added o
 
     await expect(page.getByText(`${brokerName} was added to the list of brokers.`)).toBeVisible();
     await expect(add).toHaveCount(0);
-    await expect(
-      resolve.getByRole("combobox", { name: /^Broker/ }).locator("option:checked"),
-    ).toHaveText(brokerName);
+    await expect(brokerSelect.locator("option:checked")).toHaveText(brokerName);
+    await expect(suggestion).toHaveCount(0);
 
     await resolve.getByRole("textbox", { name: /^Insured/ }).fill(insured);
     await resolve.getByRole("button", { name: "Save decision" }).click();

@@ -20,15 +20,15 @@ export function AddBrokerForm({
   const queryClient = useQueryClient();
   const domainHelp = useId();
   const contactHelp = useId();
-  const prefill = email !== undefined && !email.sender_internal && !email.sender_broker;
+  const prefill = contactToPrefill(email);
   const [name, setName] = useState("");
   const [kind, setKind] = useState<BrokerKind>("retailer");
   const [appointed, setAppointed] = useState(false);
   const [officeName, setOfficeName] = useState("");
   const [city, setCity] = useState("");
   const [state, setState] = useState("");
-  const [contactName, setContactName] = useState(prefill ? (email.sender_name ?? "") : "");
-  const [contactEmail, setContactEmail] = useState(prefill ? email.sender : "");
+  const [contactName, setContactName] = useState(prefill?.name ?? "");
+  const [contactEmail, setContactEmail] = useState(prefill?.email ?? "");
   const [domain, setDomain] = useState("");
 
   const contactGiven = contactName.trim() !== "" && contactEmail.trim() !== "";
@@ -193,6 +193,25 @@ export function AddBrokerForm({
       )}
     </form>
   );
+}
+
+/**
+ * The contact the new broker most likely has: the email's sender when it is someone outside
+ * the organisation that no broker has; when the sender is one of the organisation's own
+ * people, the one address outside it that wrote an attached email and no broker has. Never
+ * an address of the organisation's own.
+ */
+function contactToPrefill(email: EmailDetail | undefined): { name: string; email: string } | null {
+  if (email === undefined) return null;
+  if (!email.sender_internal) {
+    return email.sender_broker ? null : { name: email.sender_name ?? "", email: email.sender };
+  }
+  const unmatched = email.attached_emails.filter(
+    (attached) => attached.sender && !attached.internal && !attached.broker,
+  );
+  const first = unmatched[0];
+  if (!first?.sender || new Set(unmatched.map((attached) => attached.sender)).size !== 1) return null;
+  return { name: first.sender_name ?? "", email: first.sender };
 }
 
 function Field({ label, children }: { label: string; children: ReactNode }) {

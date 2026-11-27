@@ -30,10 +30,18 @@ from app.enums import DocumentType, EmailKind, EmailSource, Stage
 from app.intake import msg, pipeline
 from app.intake.emails import SIMULATED_HEADER, NotAnEmail, ParsedEmail, parse_eml
 from app.intake.msg import MAX_ATTACHMENTS, MAX_RECIPIENTS, parse_msg
-from app.models import ActivityEvent, Broker, Document, InboundEmail, Submission, User
+from app.models import (
+    ActivityEvent,
+    Broker,
+    Document,
+    InboundEmail,
+    Producer,
+    Submission,
+    User,
+)
 from app.seed import EMAIL_DOMAIN
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from uw_evals.answer_key_model import AnswerKeyModel
 from uw_evals.dataset import SampleInbox as Inbox
@@ -815,6 +823,61 @@ def test_an_outlook_message_with_no_internet_address_is_said_to_have_none(
     (event,) = _opened_events(db, uuid.UUID(email["id"]))
     assert event.details["sender"] == ""
     assert "an email from Tamsin Ure (no internet address in the file)" in event.summary
+    assert [
+        (a["filename"], a["sender"], a["sender_name"], a["internal"], a["broker"])
+        for a in email["attached_emails"]
+    ] == [(ATTACHED_NAME, None, "Tamsin Ure", False, None)]
+    assert email["suggested_broker"] is None
+    record = _document(db, email, ATTACHED_NAME).classification
+    assert record is not None
+    assert record["attached_email"]["sender"] is None
+
+
+def test_a_referral_carrying_an_outlook_message_from_a_contact_suggests_its_broker(
+    inbox: Inbox,
+    use_model: Callable[..., AnswerKeyModel],
+    db: Session,
+    client: TestClient,
+    sign_in: SignIn,
+) -> None:
+    truth, insured = inbox.truth(inbox.standard.submission_references[0])
+    broker = parse_eml(inbox.standard.data)
+    use_model(
+        _read_as(
+            "new_submission",
+            [
+                {
+                    "insured_name": insured.legal_name,
+                    "lines": list(truth.lines),
+                    "effective_date": truth.effective_date.isoformat(),
+                    "attachments": [],
+                    "existing_reference": "",
+                }
+            ],
+        )
+    )
+    email = _upload(client, sign_in, _referral((ATTACHED_NAME, OUTLOOK, _broker_msg(broker))))
+    assert [a["code"] for a in email["attention"]] == ["unknown_sender"]
+    assert email["sender_broker"] is None
+    contact = db.scalars(select(Producer).where(func.lower(Producer.email) == broker.sender)).one()
+    suggested = {"id": str(truth.broker_id), "name": contact.broker.name}
+    assert [
+        (a["filename"], a["sender"], a["sender_name"], a["internal"], a["broker"])
+        for a in email["attached_emails"]
+    ] == [(ATTACHED_NAME, broker.sender, broker.sender_name, False, suggested)]
+    assert email["suggested_broker"] == suggested
+
+    response = client.post(
+        f"/api/intake/emails/{email['id']}/resolve",
+        headers=sign_in("dexter"),
+        json={"kind": "new_submission", "broker_id": str(truth.broker_id)},
+    )
+    assert response.status_code == 200, response.text
+    done = client.get(f"/api/intake/emails/{email['id']}", headers=sign_in("dexter")).json()
+    assert done["status"] == "processed", done["attention"]
+    submission = db.get_one(Submission, uuid.UUID(done["submissions"][0]["id"]))
+    assert (submission.broker_id, submission.producer_id) == (truth.broker_id, contact.id)
+    assert contact.office_id is not None and submission.office_id == contact.office_id
 
 
 def test_an_embedded_message_in_a_referral_gives_up_the_broker_documents(

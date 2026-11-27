@@ -148,6 +148,19 @@ export interface EmailDetail extends EmailListItem {
   sender_broker: { id: string; name: string } | null;
   /** The sender is one of the organisation's own people. */
   sender_internal: boolean;
+  /** The emails attached to this one that intake opened, and who wrote each. */
+  attached_emails: AttachedEmail[];
+  /** When the sender is matched to no broker, the one broker the attached emails are. */
+  suggested_broker: { id: string; name: string } | null;
+}
+export interface AttachedEmail {
+  document_id: string;
+  filename: string;
+  /** Null when the file holds no internet address. */
+  sender: string | null;
+  sender_name: string | null;
+  internal: boolean;
+  broker: { id: string; name: string } | null;
 }
 export type BrokerKind = "retailer" | "wholesaler";
 export interface IntakeBroker {
