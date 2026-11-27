@@ -49,7 +49,7 @@ beforeEach(() => {
 });
 
 function renderPanel(address: string) {
-  render(
+  return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter initialEntries={[address]}>
         <ReplayPanel />
@@ -78,5 +78,27 @@ describe("Replays", () => {
     renderPanel("/cuo/replays?score_settings=gone");
     expect(await screen.findByRole("combobox", { name: "Score settings" })).toHaveValue("");
     expect(screen.getByRole("button", { name: "Run the replay" })).toBeDisabled();
+  });
+
+  it("offers the changes alone only where the replay has something to compare with", async () => {
+    const done = (compared_with: "approved" | "nothing"): ReplayRun => ({
+      ...made,
+      status: "done",
+      counts: { submissions: 3, compared_with } as ReplayRun["counts"],
+    });
+    replays.runs = [done("nothing")];
+    Object.assign(made, replays.runs[0]);
+    const { unmount } = renderPanel("/cuo/replays?run=r1&changed=true");
+    await waitFor(() => expect(sent.some((r) => r.url.includes("/triage/replays/r1"))).toBe(true));
+    expect(screen.queryByRole("checkbox", { name: "Only those that change" })).not.toBeInTheDocument();
+    const asked = new URL(sent.find((r) => r.url.includes("/triage/replays/r1"))!.url, "http://x");
+    expect(asked.searchParams.get("changed")).not.toBe("true");
+    unmount();
+    replays.runs = [done("approved")];
+    Object.assign(made, replays.runs[0]);
+    renderPanel("/cuo/replays?run=r1&changed=true");
+    expect(await screen.findByRole("checkbox", { name: "Only those that change" })).toBeChecked();
+    replays.runs = [];
+    Object.assign(made, { status: "running", counts: {} });
   });
 });

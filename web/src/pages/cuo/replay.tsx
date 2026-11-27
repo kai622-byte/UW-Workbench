@@ -253,7 +253,10 @@ export function Counts({ run }: { run: ReplayRun }) {
 function RunRows({ run }: { run: ReplayRun }) {
   const url = useUrlState();
   const page = Math.max(1, Number(url.get("page")) || 1);
-  const changed = url.get("changed") === "true";
+  // With nothing to compare (the closed history against scores of the earlier structure),
+  // nothing changes, so there is no change to show alone.
+  const comparable = run.counts.compared_with !== "nothing";
+  const changed = comparable && url.get("changed") === "true";
   const query = {
     sort: url.get("sort") || "moved",
     order: (url.get("order") === "asc" ? "asc" : "desc") as "asc" | "desc",
@@ -272,14 +275,16 @@ function RunRows({ run }: { run: ReplayRun }) {
   return (
     <div className="space-y-3">
       <Counts run={shown} />
-      <label className="inline-flex items-center gap-2">
-        <input
-          type="checkbox"
-          checked={changed}
-          onChange={(e) => url.update({ changed: e.target.checked ? "true" : "", page: "" })}
-        />
-        Only those that change
-      </label>
+      {comparable && (
+        <label className="inline-flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={changed}
+            onChange={(e) => url.update({ changed: e.target.checked ? "true" : "", page: "" })}
+          />
+          Only those that change
+        </label>
+      )}
       <DataTable
         table={table}
         label="Replayed submissions"

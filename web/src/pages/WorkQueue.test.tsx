@@ -15,6 +15,7 @@ import type {
 import { AuthProvider } from "@/lib/auth";
 import { session } from "@/lib/api";
 import { WorkQueuePage } from "@/pages/WorkQueue";
+import { scoreExportText } from "@/pages/queue-score";
 
 const me: Me = {
   id: "u1",
@@ -434,6 +435,23 @@ describe("WorkQueuePage", () => {
     expect(second.getByText("Unknown")).toHaveAttribute("data-tier", "none");
     expect(second.getByText("unknown: no SIC code")).toBeInTheDocument();
     expect(second.queryByText("not read yet")).not.toBeInTheDocument();
+  });
+
+  it("says a score kept from the earlier structure is of the earlier structure, on screen and in the export", async () => {
+    const kept = row(5, { score: "72.00", score_state: "scored", tier: "attractive", structure: 1, flags_read: null });
+    rows.push(kept);
+    try {
+      renderQueue();
+      const cell = within((await screen.findByText("Insured 5 LLC")).closest("tr")!);
+      expect(cell.getByText("72")).toBeInTheDocument();
+      expect(cell.getByText("earlier structure")).toBeInTheDocument();
+      const first = within(screen.getAllByRole("row")[1]!);
+      expect(first.queryByText("earlier structure")).not.toBeInTheDocument();
+    } finally {
+      rows.pop();
+    }
+    expect(scoreExportText(kept)).toBe("72 (earlier structure)");
+    expect(scoreExportText(rows[0]!)).toBe("50 (not read yet)");
   });
 
   it("lists every line's decline reason on hovering \"decline suggested\"", async () => {

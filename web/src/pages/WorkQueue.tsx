@@ -29,7 +29,8 @@ import { useUrlSearch, useUrlState } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 
 import { cutWords } from "./portfolio/cuts";
-import { NotReadYet, ReasonLists, ScoreWords, STATE_WORDS, TIER_WORDS, TierWords, wholeScore } from "./submission/triage";
+import { EARLIER, scoreExportText } from "./queue-score";
+import { NotReadYet, ReasonLists, ScoreWords, STATE_WORDS, TIER_WORDS, TierWords } from "./submission/triage";
 
 /** Filters a portfolio count brings with it; shown in words, cleared
  * with the others. */
@@ -83,6 +84,10 @@ const OPENING_ORDER: QueueTab[] = [
   "to_work", "in_review", "arriving", "waiting", "ready_for_rating", "bound", "closed",
 ]; // prettier-ignore
 
+function EarlierStructure() {
+  return <span className="ml-1.5 whitespace-nowrap text-xs text-muted-foreground">{EARLIER}</span>;
+}
+
 /**
  * The score, or the state in its place, with "not read yet" beside a score no reading of
  * the documents stands behind; hovering or focusing it shows its reasons, every line's for
@@ -113,6 +118,7 @@ function ScoreCell({ row }: { row: SubmissionListItem }) {
         <ScoreWords state={row.score_state} value={row.score} figure="type-value" short hint={!hasReasons} />
       </span>
       {row.score_state === "scored" && row.flags_read === false && <NotReadYet className="ml-1.5 whitespace-nowrap" />}
+      {row.structure === 1 && <EarlierStructure />}
       {hasReasons && (
         <span id={`reasons-${row.id}`} className="sr-only">
           {row.reasons.map((r) => r.text).join(". ")}
@@ -618,11 +624,7 @@ export function WorkQueuePage() {
         "SIC code", "Effective", "Stage", "Assigned to", "In stage since",
       ], // prettier-ignore
       cells: (r) => [
-        r.score_state === null
-          ? ""
-          : r.score_state === "scored"
-            ? `${wholeScore(r.score)}${r.flags_read === false ? " (not read yet)" : ""}`
-            : label(r.score_state),
+        scoreExportText(r),
         r.tier ? TIER_WORDS[r.tier] : "",
         r.winnability ?? "",
         r.reference,
