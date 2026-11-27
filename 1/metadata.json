@@ -1,0 +1,55 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01M8EYJW7V2QWKFE4YN984P3VV",
+  "session_id": "99203cf0-acd4-4e1c-be2b-2567cf28337c",
+  "strategy": "manual-commit",
+  "created_at": "2026-11-27T16:49:29.365651Z",
+  "branch": "kai622-byte/broker-email-override-add",
+  "checkpoints_count": 2,
+  "save_step_count": 2,
+  "files_touched": [
+    "api/app/extraction/builtin/__init__.py",
+    "api/app/extraction/builtin/prompts.py",
+    "api/app/extraction/builtin/spreadsheet.py",
+    "api/app/extraction/builtin/submission_documents.py",
+    "api/tests/test_llm_routes.py",
+    "docs/review-pack/model-inventory.md",
+    "docs/review-pack/model-inventory.toml",
+    "evals/uw_evals/answer_key_model.py"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "cb9a88c9c22f",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 144,
+    "cache_creation_tokens": 137449,
+    "cache_read_tokens": 7171153,
+    "output_tokens": 40875,
+    "api_call_count": 72
+  },
+  "session_token_usage": {
+    "input_tokens": 144,
+    "cache_creation_tokens": 137449,
+    "cache_read_tokens": 7171153,
+    "output_tokens": 40875,
+    "api_call_count": 72
+  },
+  "redaction": {
+    "replacements": 6,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 4,
+      "entropy": 0,
+      "key_context": 2,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 2
+  }
+}

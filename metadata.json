@@ -3,13 +3,15 @@
   "checkpoint_id": "01M8EYJW7V2QWKFE4YN984P3VV",
   "strategy": "manual-commit",
   "branch": "kai622-byte/broker-email-override-add",
-  "checkpoints_count": 4,
+  "checkpoints_count": 6,
   "files_touched": [
     "api/app/extraction/builtin/__init__.py",
     "api/app/extraction/builtin/prompts.py",
     "api/app/extraction/builtin/spreadsheet.py",
     "api/app/extraction/builtin/submission_documents.py",
     "api/tests/test_llm_routes.py",
+    "docs/review-pack/model-inventory.md",
+    "docs/review-pack/model-inventory.toml",
     "evals/uw_evals/answer_key_model.py"
   ],
   "sessions": [
@@ -19,25 +21,32 @@
       "compact_transcript": "/0/transcript.jsonl",
       "content_hash": "/0/content_hash.txt",
       "prompt": "/0/prompt.txt"
+    },
+    {
+      "metadata": "/1/metadata.json",
+      "transcript": "/1/full.jsonl",
+      "compact_transcript": "/1/transcript.jsonl",
+      "content_hash": "/1/content_hash.txt",
+      "prompt": "/1/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 16,
-    "cache_creation_tokens": 4929,
-    "cache_read_tokens": 4398927,
-    "output_tokens": 2174,
-    "api_call_count": 8
+    "input_tokens": 160,
+    "cache_creation_tokens": 142378,
+    "cache_read_tokens": 11570080,
+    "output_tokens": 43049,
+    "api_call_count": 80
   },
   "redaction": {
-    "replacements": 11,
+    "replacements": 17,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
       "credential_value": 4,
-      "credentialed_uri": 0,
+      "credentialed_uri": 4,
       "entropy": 1,
-      "key_context": 6,
+      "key_context": 8,
       "provider_token": 0,
       "shell_stdin": 0
     }
