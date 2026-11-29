@@ -94,7 +94,7 @@ Assigned to H. Varga [change]      (● Waiting on broker since 12 Nov: loss run
 
 Who builds which topic: Overview frame, Insured, Coverages, Vehicles, Liability classes, Files, Activity: contract. Clearance, Renewal: m2a. Triage: m2c. Loss runs, Findings, Workplace safety, the summary: m2d. Insured values, Construction and protection, Premises, Hazard and crime grades: m2i. Endorsements and hand-off, Outcomes: m2e.
 
-Later: a business description written by a model; text for the broker drafted here, to copy (the workbench sends nothing). Decided on 18 November 2026 for the depth pass (section 12): the file becomes one long page, with the topics on the left leading to their place on it; several files open at once, as tabs; and new topics for exposure and for the named insureds.
+Later: a business description written by a model; text for the broker drafted here, to copy (the workbench sends nothing). Decided on 18 November 2026 for the depth pass (section 12): the file becomes one long page, with the topics on the left leading to their place on it; several files open at once, as tabs; and new topics for exposure and for the named insureds. On 28 November 2026 the owner replaced the long page with one topic at a time, Overview first (section 12).
 
 ## 4. Triage topic (m2c)
 
@@ -323,29 +323,34 @@ Brokers   9 brokers
 
 From the owner's notes after walking the review link. None of it is built before the demo, except the words "undeveloped, untrended" on the loss grid (section 5). "depth contract" in the margin means the part waits for the depth contract step (plan section 11, Step 5), because it needs a record, a field or an action the workbench does not have yet; the other parts need only the screen and the API.
 
-### The submission file as one long page
+### The submission file, one topic at a time
+
+The owner, 28 November 2026: this replaces the long page decided on 18 November, where every topic followed on one page and it was hard to tell which boxes belonged to the topic chosen.
 
 ```
 ‹ Queue      [Larchmere Hotels LLC ×] [Ironvale HVAC Inc. ×] [Mossbank Rentals Co. ×]                     several files open, as tabs
 Larchmere Hotels LLC   Renewal   ·   Effective 01 Jan 2027   ·   …   ·   In review                         the header stays in view
 
-┌ Topics ─────────────────┐  Overview
-│ Overview                │   … score, summary, conflicts, renewal …
+┌ Topics ─────────────────┐
+│ Overview                │
 │ Insured                 │
-│ Named insureds          │  Insured
-│ Coverages               │   …
-│ Exposure       (●)      │
-│ Clearance               │  Named insureds                                                                depth contract
-│ …                       │   …
-└─────────────────────────┘  Coverages
-   stays in view; the topic      …
-   being read is the selected    every topic follows on the one page, in the order of the list
-   one (grey fill)
+│ Named insureds          │ ┌───────────────────────────────────────────────────────┐
+│ Coverages               │ │ Coverages                                              │  only the chosen topic's boxes,
+│ Exposure       (●)      │ │  …                                                     │  their middle level with its name
+│ Clearance               │ └───────────────────────────────────────────────────────┘
+│ …                       │
+└─────────────────────────┘
+   stays in view, and the names
+   never move; the chosen topic
+   has the reading fill
 ```
 
-- Choosing a topic on the left scrolls the page to it; the list follows the reader down the page.
-- A topic with nothing for this submission stays greyed in the list and has no part on the page. A topic that needs attention keeps its refer triangle in the list and says why where it sits on the page.
-- A topic's data is fetched as the reader nears it, so a long file opens as fast as a short one.
+- One topic at a time. The file opens on Overview; choosing a name shows that topic's boxes and nothing else, with the page at its top. The address names the topic, so a link or a reload opens it.
+- The names in the list stay where they are; each name that can be chosen keeps the room its chosen, heavier form needs, so choosing it re-wraps nothing. Where the chosen topic's boxes fit on the screen, their middle is level with its name, and no box is pushed off the screen to do it. Where they do not fit, the first box is at the top, under the header, and the page scrolls through the rest.
+- The chosen topic has a fill of its own, darker than the selected surface: on its name in the list and behind its boxes. The boxes keep the panel colour. Where the fill behind the boxes is beside the name, the name reaches across to it, so the two are one shape.
+- A topic keeps what a person typed in it while the file is open: going to another topic and back loses nothing.
+- A topic's data is fetched when it is first chosen, so a long file opens as fast as a short one. Only what the list needs to mark a topic that needs a person (the count of things Findings asks a person to look at) is read when the file opens, so that line is there before any name is chosen and no name moves when it comes.
+- A topic with nothing for this submission stays greyed in the list and cannot be opened. A topic that needs attention keeps its refer triangle in the list and says why at the top of its part.
 - Each open file is a tab above the header; the open files are part of the address, so a reload keeps them. Closing the last one returns to the queue.
 - The owner's name for this view is "UW analysis". Where the view needs a name on screen (the page title, the menu), that is the name; the documents go on calling it the submission file.
 

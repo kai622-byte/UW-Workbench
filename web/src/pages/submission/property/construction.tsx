@@ -156,7 +156,7 @@ export function ConstructionPanel({ submission: s }: PanelProps) {
         <Distribution title="Occupancy" dimension="occupancy" buckets={c.occupancy} />
         <RoofAges bands={c.roof_bands} effective={c.effective_date} />
       </div>
-      <p className="text-xs text-faint">
+      <p className="text-xs text-muted-foreground">
         Each bar gives the number of buildings and their insured value (≥: at least, a value was not
         given). Every building is counted, those with the value unknown included
         {c.removed_buildings > 0 ? `; ${plural(c.removed_buildings, "building")} removed by a person, counted in none` : ""}.

@@ -347,8 +347,9 @@ export function LossRunsPanel({ submission: s, can, onChanged }: PanelProps) {
             pageSize={data.page_size}
             total={data.matched}
             onPage={(next) => update({ page: next === 1 ? "" : String(next) })}
+            className="text-muted-foreground"
           />
-          <p className="text-xs text-faint">
+          <p className="text-xs text-muted-foreground">
             {data.matched === data.total
               ? `${plural(data.total, "claim")}`
               : `${data.matched} of ${data.total} claims match`}

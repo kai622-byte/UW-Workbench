@@ -45,6 +45,7 @@ export const RISK_TOPICS: Topic[] = [
         ? `${plural(count, "thing")} for a person to look at`
         : null;
     },
+    attentionQueries: FindingsPanel.queries,
   },
   {
     key: "workplace_safety",

@@ -2,9 +2,9 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState
 import { useSearchParams } from "react-router";
 
 /**
- * The part of the address a screen's state is kept under. The submission file shows
- * every topic on one page, so each topic keeps its own state under its key
- * (`premises.sort`, `loss_runs.page`) and two tables on the page do not move each other.
+ * The part of the address a screen's state is kept under. The submission file keeps every
+ * topic a person has opened, so each topic keeps its own state under its key
+ * (`premises.sort`, `loss_runs.page`) and two topics' tables do not move each other.
  * `topic` itself is the page's, never a topic's. Outside a scope keys are used as given.
  */
 export const UrlScope = createContext("");

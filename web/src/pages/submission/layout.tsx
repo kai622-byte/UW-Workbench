@@ -1,15 +1,24 @@
 /**
- * The submission file as one long page (`docs/screens.md` section 12): the open files as
- * tabs, the topics down the side following the reader, and each topic's part of the page
- * fetched as the reader nears it. The topics themselves are registered in `index.tsx`.
+ * The submission file (`docs/screens.md` section 12): the open files as tabs, the topics
+ * down the side, and one topic's part of the page at a time, beside its name, fetched when
+ * it is first chosen. The topics themselves are registered in `index.tsx`.
  */
 
 import { useQueries } from "@tanstack/react-query";
 import { X } from "lucide-react";
-import { useCallback, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 
-import { Marked, Notice, Working } from "@/components/ui/marks";
+import { Marked, Notice } from "@/components/ui/marks";
 import { api, ApiError } from "@/lib/api";
 import { UrlScope } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
@@ -156,90 +165,108 @@ export function FileTabs({ current, tabs }: { current: string; tabs: ReturnType<
 }
 
 // ---------------------------------------------------------------------------
-// The topics on one page
+// One topic at a time
 
 const sectionId = (key: string) => `topic-${key}`;
 
-/** How far ahead of the reader a topic's data is fetched. */
-const AHEAD = "800px 0px";
+/**
+ * The topic shown, and the topics drawn. The address names the topic (`?topic=`); with
+ * none, or one that is not among this file's topics, the first (the overview) is shown.
+ * A topic once shown stays drawn, hidden, while the file is open, so what a person typed
+ * in it survives going to another topic and back; one never shown is not drawn and fetches
+ * nothing. Another topic or file opens with the page at its top, unless the address names
+ * a place inside the topic (`#rule-…`), which the topic scrolls to itself once it is drawn.
+ */
+export function useShownTopic(file: string, keys: string[]) {
+  const [params] = useSearchParams();
+  const { hash } = useLocation();
+  const asked = params.get("topic") ?? "";
+  const shown = keys.includes(asked) ? asked : (keys[0] ?? "");
+
+  const [visited, setVisited] = useState({ file, keys: [] as string[] });
+  if (shown && (visited.file !== file || !visited.keys.includes(shown))) {
+    setVisited({ file, keys: visited.file === file ? [...visited.keys, shown] : [shown] });
+  }
+
+  useLayoutEffect(() => {
+    if (!hash) window.scrollTo?.(0, 0);
+  }, [file, shown, hash]);
+
+  const drawn = (key: string) => key === shown || (visited.file === file && visited.keys.includes(key));
+  return { shown, drawn };
+}
+
+/** How far the band reaches beyond its cards; a centred band keeps as much from the window's foot. */
+const BAND_EDGE = 12;
 
 /**
- * Which topic is being read, and a way to go to one. The topic being read is the last
- * whose start has passed under the header; one the person chose stays chosen until they
- * scroll by themselves (a short topic at the end may never reach the top).
+ * The room above the shown topic's part, so that its boxes sit beside its name. Where they
+ * fit on the screen, their middle is level with the name, kept so that no box is off the
+ * screen; where they do not, the first box is at the top and the page scrolls through the
+ * rest. It is worked out for the page at its top, where every topic opens, so the list
+ * never has to move. Where the address names a place inside the topic, the list is not
+ * beside the topics (below `md`), the name is not in the list's view, or nothing has a size
+ * (tests), there is no room added.
  */
-export function useLongPage(file: string, keys: string[], headerHeight: number) {
-  const [reading, setReading] = useState(keys[0] ?? "");
-  const chosen = useRef<string | null>(null);
-  const joined = keys.join(",");
-
-  // Another file opens at its top, with nothing chosen from the one before (a topic the
-  // address names is gone to after this).
-  const [shownFile, setShownFile] = useState(file);
-  if (shownFile !== file) {
-    setShownFile(file);
-    setReading(keys[0] ?? "");
-  }
-  useEffect(() => {
-    chosen.current = null;
-    window.scrollTo?.(0, 0);
-  }, [file]);
-
-  useEffect(() => {
-    const list = joined.split(",");
-    let frame = 0;
-    function measure() {
-      frame = 0;
-      if (chosen.current) return setReading(chosen.current);
-      const line = headerHeight + 24;
-      let found = list[0] ?? "";
-      for (const key of list) {
-        const element = document.getElementById(sectionId(key));
-        if (element && element.getBoundingClientRect().top <= line) found = key;
-      }
-      const atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
-      if (atEnd && window.scrollY > 0) found = list[list.length - 1] ?? found;
-      setReading(found);
+export function useBoxesBesideName(file: string, shown: string) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [padding, setPadding] = useState(0);
+  // A place inside the topic in the address (`#rule-…`) is scrolled to as the topic's data
+  // arrives; room taken away after that would carry the place up under the header.
+  const place = useLocation().hash !== "";
+  const measure = useCallback(() => {
+    const wrapper = ref.current;
+    const section = document.getElementById(sectionId(shown));
+    const nav = wrapper?.parentElement?.querySelector('nav[aria-label="Topics"]');
+    const button = nav?.querySelector(`[data-topic="${shown}"]`);
+    if (place || !wrapper || !section || !nav || !button) {
+      setPadding(0);
+      return;
     }
-    const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(measure);
+    const w = wrapper.getBoundingClientRect();
+    const n = nav.getBoundingClientRect();
+    const b = button.getBoundingClientRect();
+    const band = section.getBoundingClientRect().height;
+    // In the page's own coordinates, so the answer does not depend on where it is scrolled.
+    const rowTop = w.top + window.scrollY;
+    const bandTop = rowTop - BAND_EDGE;
+    const room = window.innerHeight - BAND_EDGE - band - bandTop;
+    const beside = n.width > 0 && b.height > 0 && n.right <= w.left + 1 && b.top >= n.top && b.bottom <= n.bottom;
+    if (room < 0 || !beside) {
+      setPadding(0);
+      return;
+    }
+    const nameCentre = rowTop + (b.top + b.bottom) / 2 - n.top;
+    setPadding(Math.max(0, Math.min(nameCentre - band / 2 - bandTop, room)));
+  }, [shown, place]);
+
+  // Another file draws new sections under the same topic's key.
+  useLayoutEffect(measure, [measure, file]);
+
+  useEffect(() => {
+    let frame: number | null = null;
+    const schedule = () => {
+      if (frame !== null) return;
+      frame = requestAnimationFrame(() => {
+        frame = null;
+        measure();
+      });
     };
-    // The person scrolling by themselves lets the list follow them again.
-    const release = () => {
-      chosen.current = null;
-    };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("wheel", release, { passive: true });
-    window.addEventListener("touchmove", release, { passive: true });
-    window.addEventListener("keydown", release);
-    // Dragging the scroll bar sends no wheel or key: a press anywhere lets go too (a
-    // press on a topic in the list chooses it again as it lands).
-    window.addEventListener("pointerdown", release);
-    measure();
+    window.addEventListener("resize", schedule);
+    // A topic grows as its data arrives; a name in the list gains a line when its topic
+    // needs a person.
+    const nav = ref.current?.parentElement?.querySelector('nav[aria-label="Topics"]');
+    const observed = [document.getElementById(sectionId(shown)), nav, nav?.firstElementChild];
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(schedule) : null;
+    for (const element of observed) if (element) observer?.observe(element);
     return () => {
-      if (frame) cancelAnimationFrame(frame);
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("wheel", release);
-      window.removeEventListener("touchmove", release);
-      window.removeEventListener("keydown", release);
-      window.removeEventListener("pointerdown", release);
+      if (frame !== null) cancelAnimationFrame(frame);
+      window.removeEventListener("resize", schedule);
+      observer?.disconnect();
     };
-  }, [joined, headerHeight]);
+  }, [measure, shown, file]);
 
-  const goTo = useCallback((key: string) => {
-    chosen.current = key;
-    setReading(key);
-    const align = () => {
-      if (chosen.current !== key) return;
-      document.getElementById(sectionId(key))?.scrollIntoView({ block: "start" });
-    };
-    align();
-    // The topics above it fill in as they are fetched; keep the chosen one in place
-    // while they do, unless the person has moved on.
-    for (const wait of [150, 400, 800, 1400]) setTimeout(align, wait);
-  }, []);
-
-  return { reading, goTo };
+  return { ref, padding };
 }
 
 /**
@@ -261,6 +288,67 @@ export function useHeight<T extends HTMLElement>() {
   return { ref, height };
 }
 
+/** The band's corner radius: the name joins the band only where the band's side is straight. */
+const BAND_CORNER = 8;
+
+/**
+ * Whether the band of the topic being read lies straight beside its name in the list, so
+ * the name can reach across to it. Below `md`, where the list stacks above the topics, and
+ * wherever nothing has a size (tests), it does not.
+ */
+function useBesideBand(reading: string, navRef: RefObject<HTMLElement | null>): boolean {
+  const [beside, setBeside] = useState(false);
+  const measure = useCallback(() => {
+    const nav = navRef.current;
+    const button = nav?.querySelector("[aria-current]");
+    const band = document.getElementById(sectionId(reading));
+    if (!nav || !button || !band) {
+      setBeside(false);
+      return;
+    }
+    const n = nav.getBoundingClientRect();
+    const b = button.getBoundingClientRect();
+    const s = band.getBoundingClientRect();
+    setBeside(
+      s.width > 0 &&
+        Math.abs(n.right - s.left) <= 1 &&
+        s.top + BAND_CORNER <= b.top &&
+        b.bottom <= s.bottom - BAND_CORNER,
+    );
+  }, [reading, navRef]);
+
+  // On every drawing of the list, not only when the topic changes: the room set above the
+  // topic's part (`useBoxesBesideName`) moves the band after the list has been drawn.
+  useLayoutEffect(measure);
+
+  useEffect(() => {
+    let frame: number | null = null;
+    const schedule = () => {
+      if (frame !== null) return;
+      frame = requestAnimationFrame(() => {
+        frame = null;
+        measure();
+      });
+    };
+    const nav = navRef.current;
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    nav?.addEventListener("scroll", schedule, { passive: true });
+    const wrapper = document.getElementById(sectionId(reading))?.parentElement;
+    const observer = wrapper && typeof ResizeObserver !== "undefined" ? new ResizeObserver(schedule) : null;
+    if (wrapper) observer?.observe(wrapper);
+    return () => {
+      if (frame !== null) cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      nav?.removeEventListener("scroll", schedule);
+      observer?.disconnect();
+    };
+  }, [measure, reading, navRef]);
+
+  return beside;
+}
+
 /** The list down the side: choosing a topic goes to it; the one being read is selected. */
 export function TopicList(props: {
   topics: Topic[];
@@ -270,10 +358,13 @@ export function TopicList(props: {
   onChoose: (key: string) => void;
   top: number;
 }) {
+  const navRef = useRef<HTMLElement>(null);
+  const beside = useBesideBand(props.reading, navRef);
   return (
     <nav
+      ref={navRef}
       aria-label="Topics"
-      className="shrink-0 md:sticky md:w-max md:max-w-[200px] md:self-start md:overflow-y-auto"
+      className="shrink-0 md:sticky md:w-max md:max-w-[212px] md:self-start md:overflow-y-auto"
       style={{ top: props.top + 16, maxHeight: `calc(100vh - ${props.top + 32}px)` }}
     >
       <ul className="space-y-0.5">
@@ -281,21 +372,36 @@ export function TopicList(props: {
           const enabled = props.available(topic);
           const why = enabled ? props.attention(topic) : null;
           const current = enabled && topic.key === props.reading;
+          const joined = current && beside;
           return (
-            <li key={topic.key}>
+            <li key={topic.key} className="flex flex-col">
               <button
                 type="button"
                 disabled={!enabled}
                 aria-current={current ? "location" : undefined}
+                data-topic={topic.key}
+                data-joined={joined || undefined}
                 title={enabled ? (why ?? undefined) : "Nothing here for this submission"}
                 onClick={() => props.onChoose(topic.key)}
+                // Joined, the button trades its right margin for padding: its words keep the
+                // same width, so nothing re-wraps and no height changes.
                 className={cn(
-                  "flex w-full flex-col items-start gap-0.5 rounded-md px-3 py-2 text-left",
-                  current ? "bg-accent font-semibold text-foreground" : "text-body",
+                  "flex flex-col items-start gap-0.5 rounded-md px-3 py-2 text-left",
+                  joined ? "md:mr-0 md:rounded-r-none md:pr-6" : "md:mr-3",
+                  current ? "bg-reading font-semibold text-foreground" : "text-body",
                   "hover:text-foreground disabled:cursor-default disabled:text-disabled",
                 )}
               >
-                <span>{topic.label}</span>
+                {/* A name that can be chosen takes the room of its chosen, heavier form, so
+                    choosing it re-wraps no name and moves none below it. */}
+                <span className="grid">
+                  <span className="col-start-1 row-start-1">{topic.label}</span>
+                  {enabled && (
+                    <span aria-hidden data-room className="invisible col-start-1 row-start-1 font-semibold">
+                      {topic.label}
+                    </span>
+                  )}
+                </span>
                 {why && (
                   <Marked kind="waiting" className="text-xs text-muted-foreground">
                     {why}
@@ -311,66 +417,29 @@ export function TopicList(props: {
 }
 
 /**
- * Whether the element is near the reader yet; once near, it stays so. Without a way to
- * tell (no IntersectionObserver), only what is asked for is drawn.
+ * One topic's part of the page, drawn on the band; hidden, not removed, while another topic
+ * is shown. Its state in the address is kept under its own key.
  */
-function useNear<T extends HTMLElement>(asked: boolean) {
-  const ref = useRef<T>(null);
-  const [seen, setSeen] = useState(false);
-  // Once asked for, a topic stays drawn when the person moves on.
-  if (asked && !seen) setSeen(true);
-  const near = seen || asked;
-  useEffect(() => {
-    if (near || typeof IntersectionObserver === "undefined") return;
-    const element = ref.current;
-    if (!element) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) setSeen(true);
-      },
-      { rootMargin: AHEAD },
-    );
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [near]);
-  return { ref, near };
-}
-
-/**
- * One topic's part of the page. Its data is fetched, and its content drawn, when the
- * reader comes near it; its state in the address is kept under its own key.
- */
-export function TopicSection(props: {
-  topic: Topic;
-  first: boolean;
-  /** Drawn now, whether near or not: the first topic, or the one the person went to. */
-  eager: boolean;
-  attention: string | null;
-  panel: PanelProps;
-}) {
+export function TopicSection(props: { topic: Topic; shown: boolean; attention: string | null; panel: PanelProps }) {
   const { topic, panel } = props;
-  const { ref, near } = useNear<HTMLElement>(props.eager);
   const Content = topic.content;
   return (
     <section
-      ref={ref}
       id={sectionId(topic.key)}
       aria-label={topic.label}
-      className="space-y-4"
+      hidden={!props.shown}
+      data-reading={props.shown || undefined}
+      // The band reaches 12px beyond the cards on every side; the margin keeps the cards in
+      // their place.
+      className="-m-3 space-y-4 rounded-lg bg-reading p-3"
     >
       {/* The section is named by its label already; the topic's own cards carry its headings. */}
       {props.attention && <Notice kind="waiting">{props.attention}</Notice>}
-      {near ? (
-        <UrlScope.Provider value={topic.key}>
-          <Fetched topic={topic} id={panel.submission.id}>
-            <Content {...panel} />
-          </Fetched>
-        </UrlScope.Provider>
-      ) : (
-        <p className="min-h-32 text-muted-foreground">
-          <Working>Loading…</Working>
-        </p>
-      )}
+      <UrlScope.Provider value={topic.key}>
+        <Fetched topic={topic} id={panel.submission.id}>
+          <Content {...panel} />
+        </Fetched>
+      </UrlScope.Provider>
     </section>
   );
 }
@@ -379,40 +448,4 @@ export function TopicSection(props: {
 function Fetched({ topic, id, children }: { topic: Topic; id: string; children: ReactNode }) {
   useQueries({ queries: topic.content.queries?.(id) ?? [] });
   return <div className="animate-enter">{children}</div>;
-}
-
-/** Scroll to the topic the address names when it first names it, or names another. */
-export function useTopicInAddress(file: string, available: string[], goTo: (key: string) => void) {
-  const [params] = useSearchParams();
-  const { hash } = useLocation();
-  const asked = params.get("topic") ?? "";
-  const ready = available.includes(asked);
-  useEffect(() => {
-    if (!ready || asked === "overview") return;
-    // A link to a place inside a topic (`#rule-…`): the page goes to the topic, so its
-    // content is drawn, and the topic scrolls to the place itself.
-    if (!hash) {
-      goTo(asked);
-      return;
-    }
-    // A place inside the topic: the topic first, so it is drawn; then the place, again as
-    // the topics above it fill in, until the person moves by themselves.
-    let moved = false;
-    const stop = () => {
-      moved = true;
-    };
-    const events = ["wheel", "touchmove", "keydown", "pointerdown"] as const;
-    for (const name of events) window.addEventListener(name, stop, { passive: true });
-    const align = () => {
-      if (moved) return;
-      const place = document.getElementById(decodeURIComponent(hash.slice(1)));
-      (place ?? document.getElementById(sectionId(asked)))?.scrollIntoView({ block: "start" });
-    };
-    align();
-    const timers = [150, 400, 800, 1400, 2200].map((wait) => setTimeout(align, wait));
-    return () => {
-      timers.forEach(clearTimeout);
-      for (const name of events) window.removeEventListener(name, stop);
-    };
-  }, [file, asked, ready, hash, goTo]);
 }

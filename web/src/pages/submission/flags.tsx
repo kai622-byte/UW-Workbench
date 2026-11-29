@@ -126,7 +126,7 @@ function FlagItem({
   return (
     <li aria-label={`Flag: ${flag.statement}`} className="space-y-2 rounded-lg border p-3 animate-enter">
       <p className="type-value">{flag.colour === "green" ? "Green flag" : "Red flag"}</p>
-      <WrittenByAI model={flag.model} writtenAt={flag.spotted_at}>
+      <WrittenByAI model={flag.model} writtenAt={flag.spotted_at} labelClassName="text-muted-foreground">
         <p>{flag.statement}</p>
         <p className="text-muted-foreground">
           {where(flag)}: “{flag.quote}”
@@ -150,7 +150,7 @@ function FlagItem({
         )}
         {!flag.is_current && <Tag>Playbook v{flag.version_number}</Tag>}
       </div>
-      <p className="text-xs text-faint">
+      <p className="text-xs text-muted-foreground">
         The playbook, v{flag.version_number}
         {flag.passage.context ? ` · ${flag.passage.context}` : ""}: {flag.passage.text}
         {flag.passage.look_for ? ` Looked for: ${flag.passage.look_for}` : ""}

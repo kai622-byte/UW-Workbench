@@ -417,8 +417,8 @@ export function GradesPanel({ submission: s, can }: PanelProps) {
                   })
                   .join(", ")}
                 :{" "}
-                <Unknown>unknown (no public source)</Unknown>
-                <span className="text-xs text-faint">
+                <Unknown className="text-muted-foreground">unknown (no public source)</Unknown>
+                <span className="text-xs text-muted-foreground">
                   {" "}
                   · {plural(g.premises, "premises", "premises")}, each counted unknown
                 </span>

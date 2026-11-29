@@ -394,8 +394,8 @@ export function PremisesPanel({ submission: s, can, onChanged }: PanelProps) {
         empty={data.total + data.removed === 0 ? "No premises on this submission." : "No premises match these filters."}
         rowClassName={(row) => (row.removal ? "text-muted-foreground line-through" : undefined)}
       />
-      <Pager page={page} pageSize={PAGE_SIZE} total={data.matched} onPage={(p) => update({ page: p > 1 ? String(p) : "" })} />
-      <p className="text-xs text-faint">
+      <Pager page={page} pageSize={PAGE_SIZE} total={data.matched} onPage={(p) => update({ page: p > 1 ? String(p) : "" })} className="text-muted-foreground" />
+      <p className="text-xs text-muted-foreground">
         {filtered ? `${data.matched} of ${data.total + data.removed} premises` : plural(data.total, "premises", "premises")}
         {data.removed > 0 ? ` · ${data.removed} removed, struck through, counted in no total` : ""}
         {data.unknown_value_left_out > 0

@@ -236,7 +236,7 @@ function ReasonForm({
   return (
     <form onSubmit={submit} className="flex flex-wrap items-end gap-2 animate-enter" aria-label={label}>
       <label className="block min-w-64 flex-1 text-xs">
-        <span className="mb-1 block text-faint">{label} (required)</span>
+        <span className="mb-1 block text-muted-foreground">{label} (required)</span>
         <Input
           autoFocus
           value={reason}
@@ -699,7 +699,7 @@ function EnterValue({ submission, item, can }: { submission: SubmissionDetail; i
       }}
     >
       <label className="block text-xs">
-        <span className="mb-1 block text-faint">
+        <span className="mb-1 block text-muted-foreground">
           {item.label}
           {item.hint ? `, ${item.hint}` : ""}
         </span>
@@ -765,7 +765,7 @@ export function PremiumEntries({
   if (entries.length === 0) return null;
   return (
     <section className={cn("space-y-2", className)} aria-label="Expiring premiums not given">
-      <p className="text-xs text-faint">
+      <p className="text-xs text-muted-foreground">
         Not given yet: a line&apos;s expiring premium, which weighs the line in the appetite tier and is used for
         nothing else. It may be your own estimate.
       </p>
@@ -1049,7 +1049,7 @@ function KeptScore(props: PanelProps & { triage: Triage }) {
           <Decisions {...props} />
         </header>
       </Card>
-      <p className="text-xs text-faint">Scored {formatDateTime(score.computed_at)}.</p>
+      <p className="text-xs text-muted-foreground">Scored {formatDateTime(score.computed_at)}.</p>
     </div>
   );
 }
@@ -1190,7 +1190,7 @@ export function TriagePanel(props: PanelProps) {
           </ul>
         </details>
       )}
-      <p className="text-xs text-faint">Scored {formatDateTime(score.computed_at)}.</p>
+      <p className="text-xs text-muted-foreground">Scored {formatDateTime(score.computed_at)}.</p>
     </div>
   );
 }

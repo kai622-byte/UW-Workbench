@@ -4,8 +4,8 @@ import { Notice, Working } from "@/components/ui/marks";
 import { cn } from "@/lib/utils";
 
 /** A value that was not given: "unknown" in the faint shade, never blank and never zero. */
-export function Unknown({ children = "unknown" }: { children?: ReactNode }) {
-  return <span className="text-faint">{children}</span>;
+export function Unknown({ children = "unknown", className }: { children?: ReactNode; className?: string }) {
+  return <span className={cn("text-faint", className)}>{children}</span>;
 }
 
 /** "Loading the findings…" while a query a panel needs is on its way. */
