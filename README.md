@@ -222,6 +222,8 @@ Without Docker, `scripts/local-postgres.sh start` runs a PostgreSQL 16 that is i
 
 `.conductor/settings.toml` gives every Conductor workspace its own databases and ports, so several can run and test at once. Its setup script (`scripts/conductor/setup.sh`, safe to run again) checks for uv, Node 22+, pnpm, PostgreSQL with PostGIS and the Playwright browser, and stops with a message naming what is missing. It installs the dependencies, starts the PostgreSQL server shared by all workspaces if it is not running (`~/.local/uw-pgdata`, port 5432), creates `uw_<workspace>_<checksum>_dev` and `uw_<workspace>_<checksum>_test` (the checksum is of the workspace folder, so two workspaces never share a database), writes `.env` (web app on `CONDUCTOR_PORT`, API on the next port; documents in `.local/documents`, no Azurite) and seeds the development database. Lines in `.env` it does not manage, such as `ANTHROPIC_API_KEY`, are kept. The Run button starts the API and the web app on those ports; archiving the workspace drops its two databases. `PG_BIN`, `UW_PGDATA` and `UW_PGPORT` point it at another PostgreSQL.
 
+`orca.yaml` runs the same setup script when Orca creates a workspace (an agent started there waits for it), and the same archive script when Orca removes one. Orca gives no ports, so outside Conductor the setup script takes ten from the workspace folder's checksum, between 20000 and 29999, and writes them to `.env`; `bash scripts/conductor/run.sh` then starts the stack on them.
+
 ## Test
 
 ```sh

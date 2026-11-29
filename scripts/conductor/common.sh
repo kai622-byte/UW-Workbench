@@ -2,7 +2,7 @@
 # for agents (sourced, not run).
 #
 # Each Conductor workspace gets its own pair of databases on one PostgreSQL server
-# shared by every workspace on the machine, its own ports (ten from CONDUCTOR_PORT)
+# shared by every workspace on the machine, its own ports (ten, see below)
 # and its own document and mailbox folders under .local/. Nothing else is shared.
 #
 # Conductor runs these scripts in a non-interactive shell, so tools installed in a
@@ -43,16 +43,18 @@ DB_DEV="uw_${SLUG}_${CHECKSUM}_dev"
 DB_TEST="uw_${SLUG}_${CHECKSUM}_test"
 
 # Ten ports per workspace: the web app on the first, the API on the second. The rest
-# are spare. Outside Conductor, the usual 5173 and 8000.
+# are spare. Conductor gives them in CONDUCTOR_PORT. Elsewhere (Orca, a plain
+# checkout) the block comes from the folder's checksum, between 20000 and 29999:
+# below Conductor's 55000 and macOS's ephemeral ports, the same on every run, and
+# two workspaces share one only by a 1-in-1000 chance.
 CALLER_WEB_PORT="${WEB_PORT:-}"
 CALLER_API_PORT="${API_PORT:-}"
 if [ -n "${CONDUCTOR_PORT:-}" ]; then
   WEB_PORT="$CONDUCTOR_PORT"
-  API_PORT="$((CONDUCTOR_PORT + 1))"
 else
-  WEB_PORT=5173
-  API_PORT=8000
+  WEB_PORT="$((20000 + CHECKSUM % 1000 * 10))"
 fi
+API_PORT="$((WEB_PORT + 1))"
 
 say() { printf '\n== %s\n' "$*"; }
 fail() {
