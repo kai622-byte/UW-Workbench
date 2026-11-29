@@ -1,0 +1,122 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01M8MD7Y9R2MZW24HJGGW7GYDA",
+  "session_id": "b3de6ae6-2f1a-4e39-b7d5-34ae49445c2d",
+  "strategy": "manual-commit",
+  "created_at": "2026-11-29T19:41:52.465108Z",
+  "branch": "kai622-byte/intake-next-steps-clarity",
+  "checkpoints_count": 13,
+  "save_step_count": 13,
+  "files_touched": [
+    "AGENTS.md",
+    "docs/plan.md",
+    "docs/screens.md",
+    "web/e2e/helpers.ts",
+    "web/e2e/key-figures.spec.ts",
+    "web/e2e/submission-file.spec.ts",
+    "web/src/components/DataTable.tsx",
+    "web/src/components/ui/states.tsx",
+    "web/src/components/ui/written-by-ai.tsx",
+    "web/src/design-rules.test.ts",
+    "web/src/index.css",
+    "web/src/lib/url-state.ts",
+    "web/src/pages/submission/agent.tsx",
+    "web/src/pages/submission/flags.tsx",
+    "web/src/pages/submission/handoff.tsx",
+    "web/src/pages/submission/index.test.tsx",
+    "web/src/pages/submission/index.tsx",
+    "web/src/pages/submission/layout.tsx",
+    "web/src/pages/submission/property/construction.tsx",
+    "web/src/pages/submission/property/grades.tsx",
+    "web/src/pages/submission/property/premises.tsx",
+    "web/src/pages/submission/risk/index.tsx",
+    "web/src/pages/submission/risk/loss-runs.tsx",
+    "web/src/pages/submission/shared.tsx",
+    "web/src/pages/submission/triage.tsx"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-fable-5-2",
+  "turn_id": "e97fd876c916",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 138,
+    "cache_creation_tokens": 673752,
+    "cache_read_tokens": 10640040,
+    "output_tokens": 99180,
+    "api_call_count": 69,
+    "subagent_tokens": {
+      "input_tokens": 618,
+      "cache_creation_tokens": 1702773,
+      "cache_read_tokens": 49837420,
+      "output_tokens": 209429,
+      "api_call_count": 301
+    },
+    "subagent_tokens_complete": true
+  },
+  "session_token_usage": {
+    "input_tokens": 138,
+    "cache_creation_tokens": 673752,
+    "cache_read_tokens": 10640040,
+    "output_tokens": 99180,
+    "api_call_count": 69,
+    "subagent_tokens": {
+      "input_tokens": 618,
+      "cache_creation_tokens": 1702773,
+      "cache_read_tokens": 49837420,
+      "output_tokens": 209429,
+      "api_call_count": 301
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 9,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 0,
+      "key_context": 9,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-toolu_01Pdmd2FQYF9Qx2JBoS8WeK2",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "build-check"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "e97fd876c916",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 38,
+        "end": 39,
+        "entry_ids": [
+          "cee1af31-fa8f-44eb-a7d2-141fc888b101"
+        ],
+        "tool_use_id": "toolu_01Pdmd2FQYF9Qx2JBoS8WeK2"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01Pdmd2FQYF9Qx2JBoS8WeK2"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: build-check",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 13
+  }
+}

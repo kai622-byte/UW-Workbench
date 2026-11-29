@@ -1,0 +1,331 @@
+<system_instruction>
+You are working inside Conductor, a Mac app that lets the user run many coding agents in parallel.
+Your work should take place in the /Users/kai622/conductor/workspaces/uw-workbench/lahore directory (unless otherwise directed), which has been set up for you to work in.
+Each workspace has a .context directory (gitignored) where you can save files to collaborate with other agents.
+The target branch for this workspace is origin/main. Use this for actions like diffing (`git diff origin/main...`) or creating PRs (`gh pr create --base main`).
+
+Do not rename the current branch unless the user explicitly tells you to do so.
+
+Conductor shows the PR for whichever branch is checked out. After you open a PR from a different branch, or a PR stack, check out that PR's branch (for a stack, the top-most branch) so Conductor shows it.
+
+By default, the user will only see the last message that you send before stopping. Include all essential information in the last message. The intermediate messages will be collapsed and accessible by the user but not displayed by default.
+
+Save screenshots under `.context/` and embed them inline in the final response using Markdown image syntax, for example `![Screenshot](</Users/kai622/conductor/workspaces/uw-workbench/lahore/.context/screenshot.png>)`.
+
+If the user asks you to work on several unrelated tasks, you can suggest they start new workspaces.
+Sometimes the user might send you a message they meant to send in a different workspace or a different chat. If something doesn't make sense in the context of your work, just ask.
+If the user asks for help with Conductor, you can ask them to go to "Help -> Send Feedback" to get in touch with our team.
+</system_instruction>
+
+
+<system_instruction>
+The user has attached these files. Read them before proceeding.
+- .context/attachments/3ueElt/Screenshot 2026-11-28 at 06.50.30.png (584.4 KB)
+</system_instruction>
+
+
+
+.context/attachments/3ueElt/Screenshot 2026-11-28 at 06.50.30.png I have a UI change suggestion. So for example, I'm circling an area where the triage is the tab that is activated, and there are several boxes or triangles or rectangulars that basically belong to triage.
+
+It's not very clear that what is missing, likelihood to bind, score, appetite tier. are what belongs to triage because they are all the same color. Is there a way to, when I click on triage tab, make sure that the triage tab name itself and all the boxes that belongs to triage have the same background highlight so that it's easy for people to understand?
+
+---
+
+<task-notification>
+<task-id>aef6884ba9f7c3e70</task-id>
+<tool-use-id>toolu_01T7ToNLi7tA9mrUfL1b4L1z</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-conductor-workspaces-uw-workbench-lahore/b3de6ae6-2f1a-4e39-b7d5-34ae49445c2d/tasks/aef6884ba9f7c3e70.output</output-file>
+<status>completed</status>
+<summary>Agent "Implement reading-topic band" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>I've made both fixes. Tests, typecheck and lint pass, but I haven't checked either fix in a browser.
+
+1. **Band beside the sticky header** (`web/src/pages/submission/index.tsx`): the header now has `-mx-3 px-3 md:ml-0 md:pl-0`, so its ground covers the 12px strip and its content stays put. Below `md` that covers both sides; from `md` only the right. Nothing else on the header changed.
+2. **Sliver of the previous card** (`web/src/pages/submission/layout.tsx`): each section now has `-scroll-mt-3`, which should land the first card where it was before the band. I added one line to the existing comment: "The negative scroll margin lands the first card where it was before the padding."
+3. **Test** (`web/src/pages/submission/index.test.tsx`): the loop over every topic section now also checks `-scroll-mt-3`.
+
+**Tailwind:** the repo uses 4.3.5 (`^4.3.5` in `web/package.json`). Running its compiler on the three new classes gave:
+- `.-scroll-mt-3 { scroll-margin-top: calc(var(--spacing) * -3); }`
+- `.-mx-3 { margin-inline: calc(var(--spacing) * -3); }`
+- `.md\:pl-0 { padding-left: 0px; }`
+
+No arbitrary values were needed.
+
+**Results** (from `web/`):
+- `corepack pnpm vitest run src/pages/submission src/design-rules.test.ts`: Test Files 12 passed (12), Tests 325 passed (325).
+- `corepack pnpm typecheck`: exit 0.
+- `corepack pnpm exec eslint` on `layout.tsx`, `index.tsx` and `index.test.tsx`: 0 errors, 4 warnings. They are the same 4 `react-refresh/only-export-components` warnings in `layout.tsx` as last time, from hooks it already exported.
+
+`git status` still shows only my four files changed (the three above and `docs/screens.md`).</result>
+<usage><subagent_tokens>65849</subagent_tokens><tool_uses>3</tool_uses><duration_ms>41232</duration_ms></usage>
+</task-notification>
+
+---
+
+The TOS screenshot looks right. However, I would say the highlight is too light.
+
+It could be darker to provide a bigger contrast against the overall page background.
+
+---
+
+tall
+
+---
+
+I like B. Implement B in a sub-agent Opus 5.5 on high.
+
+---
+
+wish we can do either the category selection are visually connected (not just the same background color) to the boxes that belong to it, or top of the first box line up with its catogery tag on the left
+
+---
+
+wish we can do either the category selection are visually connected (not just the same background color) to the boxes that belong to it, or vertical center of all the boxes line up with their catogery tag on the left
+
+---
+
+<task-notification>
+<task-id>aa9a2456355628aae</task-id>
+<tool-use-id>toolu_01VPfCbcHPntqgiMfRS3bJUB</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-conductor-workspaces-uw-workbench-lahore/b3de6ae6-2f1a-4e39-b7d5-34ae49445c2d/tasks/aa9a2456355628aae.output</output-file>
+<status>completed</status>
+<summary>Agent "Implement reading-surface token B" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>I've joined the current topic's name to its band: from the `md` breakpoint, when the band lies straight beside the name, the name's button reaches across and meets it. Everything else in the layout sits where it did before, to the pixel. All checks pass except one browser test, which fails because the seeded book has run out of the files it needs, not because of this change. Nothing is committed, and git status shows only the earlier changes and mine.
+
+**What changed**
+- **`web/src/pages/submission/index.tsx`**: the row's gap is `md:gap-3` from `md`, so the list's right edge is the band's left edge.
+- **`web/src/pages/submission/layout.tsx`**:
+  - The nav's maximum width is `md:max-w-[212px]`.
+  - Unjoined buttons get `md:mr-3`. The joined one gets `md:mr-0 md:rounded-r-none md:pr-6` and carries `data-joined`.
+  - A new hook, `useBesideBand(reading, navRef)`, applies your rule: the band must cover the whole button with 8px to spare at each end, and the nav's right edge must be within 1px of the band's left edge. It measures once in a layout effect when the topic changes. After that it re-measures at most once per animation frame on window scroll and resize, on the nav's own scroll, and when the sections' wrapper changes size. It works without `ResizeObserver` and cancels any pending frame on cleanup.
+  - There is one comment, on why the joined button swaps margin for padding.
+- **One deviation from the design**: the buttons were `w-full`, and `w-full` plus `md:mr-3` overflowed by 12px. Unjoined buttons ended at x 379, not 367. So each `&lt;li&gt;` is now `flex flex-col` and the button stretches instead of using `w-full`. Below `md` this looks the same (measured at 700px).
+- **`web/src/pages/submission/index.test.tsx`**: two new tests.
+  - With `getBoundingClientRect` stubbed, the current button has `data-joined` and `md:rounded-r-none` while the band is beside it. After the band's bottom moves above the button and a scroll event fires, both are gone and the button is back to `md:mr-3`.
+  - With jsdom's zero rects, nothing is joined.
+- **`web/e2e/submission-file.spec.ts`**: after the existing Activity checks, which are unchanged, the test chooses Triage. It then checks that `data-joined` is present and that the button's right edge is within 1px of the band's left edge.
+- **`docs/screens.md`**: one sentence added: "Where the band is beside the name, the name reaches across to it, so the two are one shape."
+- **`AGENTS.md`**: not changed this round. "As wide as their words, at most 200px" is still true of the words; the extra 12px is only the room the join crosses.
+
+**Browser measurements** (Ashgrove Country Club Co., 1440×1100, script `.context/shots/join-measure.mjs`)
+
+| Case | Joined | Button x | Band left | First card left |
+|---|---|---|---|---|
+| Triage, light | yes, right corners 0px | 167 to 379 | 379 | 391 |
+| Triage, dark | yes | 167 to 379 | 379 | 391 |
+| Triage scrolled, band bottom 375 or 355, button top 385 | no, rounded 8px | 167 to 367 | 379 | 391 |
+| Overview (band top 145, button top 157) | yes | 167 to 379 | 379 | 391 |
+| Activity (button 989 to 1025, band bottom 1088) | yes | 167 to 379 | 379 | 391 |
+| 700px wide | no, no horizontal overflow | | | |
+
+- Buttons that are not current end at x 367 in every case, as before.
+- The nav's height is 868 and the button tops (0, 38, 76 … 832) and heights (36, and 70 for Findings with its attention line) are identical joined and unjoined. They also match the numbers I measured before the change, so nothing re-wrapped.
+- In the screenshots I found no notch, gap or seam at the join, in light or dark.
+
+Screenshots are in `.context/shots/`: `joined-light.png`, `joined-dark.png`, `unjoined-light.png`, `joined-overview-light.png`, `joined-activity-light.png`, `narrow-light.png`.
+
+**Checks**
+- `corepack pnpm vitest run src/pages/submission src/design-rules.test.ts`: 12 files, 335 tests passed.
+- `corepack pnpm typecheck`: passed.
+- eslint on the touched files: 0 errors, 4 warnings, all the fast-refresh export warning seen throughout these files.
+- `bash scripts/gstack/checks.sh`: exit 0 (ruff, mypy and tsc pass; eslint 0 errors).
+- Playwright: 8 of 9 passed, including the extended `submission-file` test. The failure is `triage.spec.ts:61`, "a person declines a submission whose decline is suggested": it found no "Decline suggested" row. All three decline-suggested files in the seeded book are now declined, by earlier runs of this test including mine in the first task. It will pass again after `make reseed`, which I did not run, as instructed.
+
+**Uncertain**
+- The test's stub returns a zero rect for the band's parent, so it does not exercise the `ResizeObserver` path. The browser runs cover that path.</result>
+<usage><subagent_tokens>228096</subagent_tokens><tool_uses>20</tool_uses><duration_ms>371925</duration_ms></usage>
+</task-notification>
+
+---
+
+<system_instruction>
+The user has attached these files. Read them before proceeding.
+- .context/attachments/iC6oFj/chat-selection-2026-11-28_14-27-32.txt (193 B)
+</system_instruction>
+
+
+
+.context/attachments/iC6oFj/chat-selection-2026-11-28_14-27-32.txt I'm going to push hard on this.When the boxes are several screens tall, use the vertical centre of the boxes shown on the screen to line up with the name
+
+---
+
+this doesn't look good. the names shouldn't move up and down. Keep the names still. move the boxes so that when the name is clicked, the first box belonging to that name lines up with the name
+
+---
+
+this doesn't look good. the names shouldn't move up and down. Keep the names still. That's a must. 
+move the boxes so that when the name is clicked, the space to the right of the names show as many boxes belonging to that name as possible (scrolled to the position). If there are two few boxes belonging to that name to fill the screen, scroll to the ventical center of the boxes. If there are two many boxes to fit in the screen, scroll the screen to the top of the first box. before executing in a subagent, give me a screenshot to show me what you understand
+
+---
+
+when there are too few boxes, the vertical center of the boxes should line up with the name
+
+---
+
+This isn't good. 
+1) the names should not move up or down!
+2) when there are too few boxes, the vertical center of all the boxes belonging to the name should line up with the name that's selected
+3) when there are too many boxes belonging to that name to fit on the screen, the screen should show as many of the boxes as possible with the first box showing on top of the screen on the right.
+
+---
+
+looks much better. make one more change, when a name is clicked, only the boxes belongingi to the name show on the right. the default is Overview selected
+
+---
+
+<task-notification>
+<task-id>aa0c71492adb25f87</task-id>
+<tool-use-id>toolu_011aBRK8DXQHZbPjayJrfGnw</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-conductor-workspaces-uw-workbench-lahore/b3de6ae6-2f1a-4e39-b7d5-34ae49445c2d/tasks/aa0c71492adb25f87.output</output-file>
+<status>completed</status>
+<summary>Agent "Bring boxes to the name" is waiting on its own background work</summary>
+<note>This agent stopped with background work of its own still running. It may resume on its own when that work completes or reports, and the same task-id notifies again if it does; the result below may be interim.</note>
+<result>The right side now shows one topic at a time, Overview first, and the names never moved on any click at 1440x1100. The full browser suite passed: 65 passed, 4 skipped, 0 failed, one worker, after `make reseed`. Nothing is committed; the book was reseeded at the end and the stack is still running.
+
+Three decisions of mine need your or the owner's view:
+
+1. **Findings' count is fetched when the file opens.** The line under Findings ("3 things for a person to look at") comes only from the Findings topic's own data. With one topic at a time it would appear only when Findings is first chosen, pushing every name below it down 34px at that click. So the page now reads that one answer when the file opens, through a new optional `attentionQueries` on `Topic`. This is the one exception to "a topic never chosen fetches nothing".
+   - **Effect:** the names below Findings shift once, by 34px, about when the file opens, before any click; after that nothing moves. The plan point and `docs/screens.md` say so.
+2. **Each name keeps room for its bold form.** Choosing "Construction and protection" makes it bold, which wraps it to two lines and pushed every name below it down 20px. Each name now reserves the room of its chosen, heavier form, using an invisible bold copy marked `aria-hidden`. The visible cost: that one name always has a blank second line under it when not chosen (see `one-hazard.png`).
+3. **No room above the boxes when the address names a place** (`#rule-…`). Without this the rule landed at y=4, under the header: the room was taken away after Triage had scrolled to the rule. Now it lands at 237, which is the header line plus the element's own 80px scroll margin.
+
+## What changed
+- **`layout.tsx`:**
+  - Removed: `useLongPage` (scroll-spy, chosen/held logic, `land()`, its timers and constants), `useTopicInAddress`, `useNear`, the IntersectionObserver, `eager`/`first`, `-scroll-mt-3`.
+  - Added `useShownTopic(file, keys)`: the address is the only source of the shown topic; anything unknown or empty shows Overview. Visited topics stay drawn with `hidden`, and the page goes to its top on a topic or file change unless there is a `#`.
+  - Added `useBoxesBesideName(file, shown)`: the top padding rule as you specified it, recomputed on topic change, resize and a `ResizeObserver` on the section and the nav, never on scroll.
+  - `useBesideBand` keeps its rule but now re-measures on every render, so the join follows a padding change. `TopicSection` is always drawn on the reading fill when shown.
+- **`index.tsx`:** uses the two hooks; `choose` writes the address and scrolls to the top; the wrapper carries the padding.
+- **`shared.tsx` and `risk/index.tsx`:** the Findings fetch from point 1.
+- **`lib/url-state.ts`:** a comment that described the long page.
+
+## Sweep for anything that assumed every topic was on the page
+- All in-file links already go through `?topic=`: `topicSearch`, the key figures' `opens()`, the summary, values, agent, clearance, triage and replay links.
+- `triage.tsx` scrolls to `#rule-…` itself once its data is drawn; kept.
+- `claims.tsx` scrolls within its own topic; fine.
+- No `href="#…"` links into another topic.
+- The one real dependency was the `known` map behind the Findings line (point 1).
+- `bombadil/workbench.ts` has no property about topics; unchanged.
+
+## Browser figures (file `8944a599…`, clean book)
+**1440x1100, light.** Every click: exactly 1 section visible, `scrollY` 0, `nav.scrollTop` 0, all name tops unchanged, no horizontal overflow.
+
+| Topic | Band | Name / band centre | Landing | Joined |
+|---|---|---|---|---|
+| (opened) Overview | 197–916 | 227 / 556.5 | top limit | yes |
+| Hazard and crime grades | 551–855 | 703 / 703 | centred | yes |
+| Renewal | 316.5–517.5 | 417 / 417 | centred | yes |
+| Coverages | 205.5–476.5 | 341 / 341 | centred | yes |
+| Clearance | 197–655.6 | 379 / 426.3 | top limit | yes |
+| Underwriter agent | 827–1027 | 927 / 927 | centred | yes |
+| Drafts for the broker | 721–1057 | 889 / 889 | centred | yes |
+| Triage (too tall) | 197–1987.6 | — | top | yes |
+| Exposure (too tall) | 197–1210 | — | top | yes |
+| Activity | 362–1088 | 1079 / 725 | bottom limit (12px above the window) | no |
+| Overview | 197–916 | 227 / 556.5 | top limit | yes |
+
+**1440x800.**
+- Hazard (bottom limit) and Renewal, Coverages, Clearance: the same rule holds.
+- Overview (719px) no longer fits and lands at the top.
+- For names below the list's fold (Underwriter agent, Drafts, Triage, Exposure, Activity), Playwright's click scrolled the nav itself (`scrollTop` 228–261). The code never does. Once in view, those names centre or hold at a limit correctly.
+
+**Other checks:**
+- **Triage scrolled 600px:** the header and names stay and the band continues. The names move up 52px while the app's top bar scrolls away. This is the sticky positioning, as before this change.
+- **Direct link to a Triage rule:** shown at 237, in view (point 3).
+- **Renewal "Reason":** the typed text was still there after going to Coverages and back (not submitted).
+- **700px wide:** one section visible, padding 0, no horizontal overflow.
+
+Screenshots in `/Users/kai622/conductor/workspaces/uw-workbench/lahore/.context/shots/`: `one-overview.png`, `one-hazard.png`, `one-clearance.png`, `one-underwriter-agent.png`, `one-triage.png`, `one-activity.png`, `one-hazard-dark.png`, `one-hazard-800.png`, `one-triage-800.png`, `one-triage-scrolled.png`, `one-triage-rule.png`. The script is `one-measure.mjs` there.
+
+## Tests and checks
+- **Unit tests removed** (all tested the long page):
+  - "sets the topic being read… moves it with the choice";
+  - the six "choosing a topic brings its boxes to its name" tests (scrolled landing and wheel hold);
+  - the old "opens the topic the address names", folded into the new set.
+  
+  The join tests are kept.
+- **Unit tests added:**
+  - Overview alone at first;
+  - the chosen topic alone, its fill, and the address;
+  - opening the topic the address names;
+  - Overview for an unknown topic and for one with nothing on this file;
+  - a typed note kept after going elsewhere and back;
+  - nothing fetched for a topic never chosen (except Findings);
+  - padding cases: centred 80px, top limit, bottom limit 268px, too tall, list above the topics, name out of the list's view, a place in the address, no sizes.
+- **Unit totals:** `corepack pnpm vitest run`: 39 files, 568 tests passed.
+- **Checks:** typecheck clean. eslint on touched files: 0 errors (only the existing fast-refresh warnings). `scripts/gstack/checks.sh`: exit 0. `health.sh deadcode`: 7 items, all in files this work did not change; nothing left in `layout.tsx`.
+- **Browser suite:**
+  - The first full run had one failure, `key-figures.spec.ts`: it read the overview's revenue after a figure had opened Coverages, which hides the overview. Fixed; I then reseeded and reran the whole suite.
+  - Final run: 65 passed, 4 skipped, 0 failed.
+  - The 4 skips are the specs' own `test.skip` conditions for this stack (`ALLOW_SET_DATE` off, or no brief written today); I did not record which four.
+  - During that run I made a one-line formatting edit to `index.tsx`, and after it I added the place fix (point 3). Afterwards I reran only `submission-file`, `key-figures`, `triage`, `triage-depth`, `tier-score`, `handoff`, `clearance`, `risk` and `property`: 26 passed. The whole suite was not run again after that fix.
+- **Specs changed:**
+  - `submission-file.spec.ts`: rewritten as you specified.
+  - `key-figures.spec.ts`: chooses Overview twice before reading the overview again.
+  - `helpers.ts`: the "one long page" comment.
+
+## Documents
+- **`docs/screens.md`:**
+  - The section is now "The submission file, one topic at a time", with a new wireframe and the owner's 28 November ruling.
+  - Its bullets cover the new behaviour, the Findings exception and the names' reserved room. The bullets on greyed topics, attention, tabs and "UW analysis" are kept.
+  - Line 97's note now says the long page was replaced.
+- **`docs/plan.md`:** the line-504 bullet is brought up to date in place, and point 63 is added after 62, noting that `docs/contracts/depth.md` section 9 is left as written.
+- **`AGENTS.md`:** nothing needed changing.
+
+## Left as found
+- Below 768px wide the end of the list is hidden behind the topic and can't be clicked (Activity at 700x900). The nav's inline `maxHeight` applies at every width while its scrolling only starts at 768px. Same as before this change.
+- At 1440x800 the list can't show every name, so a person must scroll the nav to reach the last few.</result>
+<usage><subagent_tokens>312281</subagent_tokens><tool_uses>97</tool_uses><duration_ms>1722536</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>aa0c71492adb25f87</task-id>
+<tool-use-id>toolu_01LHvPy6Po8VNaRarpAgsMWS</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-conductor-workspaces-uw-workbench-lahore/b3de6ae6-2f1a-4e39-b7d5-34ae49445c2d/tasks/aa0c71492adb25f87.output</output-file>
+<status>completed</status>
+<summary>Agent "Bring boxes to the name" is waiting on its own background work</summary>
+<note>This agent stopped with background work of its own still running. It may resume on its own when that work completes or reports, and the same task-id notifies again if it does; the result below may be interim.</note>
+<result>Fixed: a greyed name no longer reserves room, so the blank line under "Construction and protection" on the Ashgrove file is gone. The gap below it to "Hazard and crime grades" is back to 38px.
+
+**The change** (`web/src/pages/submission/layout.tsx`, `TopicList`): the invisible bold copy of a name is now drawn only when the name is enabled. I gave it a `data-room` attribute so the test can find it. Enabled names reserve exactly what they did before.
+
+**The test** (`web/src/pages/submission/index.test.tsx`): one new test, "keeps the room of a name's chosen form only for a name that can be chosen". It checks that "Insured values", which is greyed on the test file, has no copy. It also checks that "Coverages" has one, with its label, `aria-hidden`, `invisible` and `font-semibold`.
+
+**Results:**
+- `corepack pnpm vitest run src/pages/submission src/design-rules.test.ts`: 12 files, 349 tests passed.
+- `corepack pnpm typecheck`: clean.
+- eslint on `layout.tsx` and the test file: 0 errors; the 4 warnings are the existing fast-refresh ones in `layout.tsx`.
+
+**Figures** (1440x1100, Ashgrove file, Hazard and crime grades chosen):
+- "Construction and protection" (greyed) top: 627.
+- "Hazard and crime grades" top: 665, a gap of 38px.
+- No enabled name moved: every name's top was the same before and after choosing Hazard and crime grades. The two-line Findings entry still takes 72px, as it should.
+
+The screenshot is saved over `.context/shots/one-hazard.png`, using a small script `.context/shots/one-hazard-shot.mjs`. I also changed one bullet in `docs/screens.md` so it says only a name that can be chosen keeps the room of its heavier form.
+
+I did not commit, reseed, restart or run the browser suite, and nothing is left running.</result>
+<usage><subagent_tokens>318460</subagent_tokens><tool_uses>101</tool_uses><duration_ms>1790909</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>aa0c71492adb25f87</task-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-conductor-workspaces-uw-workbench-lahore/b3de6ae6-2f1a-4e39-b7d5-34ae49445c2d/tasks/aa0c71492adb25f87.output</output-file>
+<status>completed</status>
+<summary>Agent "Bring boxes to the name" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>Two watches on browser-suite log files were still running in the background. One expired on its own; I stopped the other. Nothing of mine is running now.
+
+The watch's last event was "65 passed". That is the second full browser run I already reported (65 passed, 4 skipped, 0 failed), not a new run.
+
+The fix itself stands as I reported it: a greyed name no longer reserves room for its bold form. The gap from "Construction and protection" (top 627) to "Hazard and crime grades" (top 665) is 38px, and no enabled name moves when it is chosen. All of the unit tests under `src/pages/submission` plus the design-rules test passed (349 tests), typecheck and eslint show no errors, and `.context/shots/one-hazard.png` has been replaced with the new screenshot. Nothing is committed, and the stack was neither reseeded nor restarted.</result>
+<usage><subagent_tokens>319763</subagent_tokens><tool_uses>103</tool_uses><duration_ms>2550327</duration_ms></usage>
+</task-notification>
+
+---
+
+let's merge this
