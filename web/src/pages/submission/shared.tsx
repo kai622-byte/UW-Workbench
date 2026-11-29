@@ -37,6 +37,11 @@ export interface Topic {
   hasData?: (submission: SubmissionDetail) => boolean;
   /** Why the topic needs a person's attention now, or null. */
   attention?: (submission: SubmissionDetail) => string | null;
+  /**
+   * What `attention` reads that only the topic's own data says, fetched when the file
+   * opens: the list says a topic needs a person before the topic is ever chosen.
+   */
+  attentionQueries?: (id: string) => PanelQuery[];
 }
 
 /** A card on the overview. `shows` leaves it out for a submission it does not apply to. */

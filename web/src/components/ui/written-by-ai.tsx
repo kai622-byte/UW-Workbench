@@ -13,15 +13,17 @@ export function WrittenByAI({
   writtenAt,
   children,
   className,
+  labelClassName,
 }: {
   model: string;
   writtenAt: string;
   children: ReactNode;
   className?: string;
+  labelClassName?: string;
 }) {
   return (
     <section className={cn("space-y-2", className)} aria-label="Written by AI">
-      <p className="text-xs text-faint">
+      <p className={cn("text-xs text-faint", labelClassName)}>
         Written by AI · {model} · {formatDateTime(writtenAt)}
       </p>
       <div>{children}</div>

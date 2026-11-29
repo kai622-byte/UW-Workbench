@@ -277,6 +277,8 @@ function blend(top: string | undefined, alpha: number, under: string | undefined
 
 const TEXT = ["text-primary", "text-secondary", "text-tertiary", "text-quaternary"];
 const SURFACES = ["surface-ground", "surface-panel", "surface-table-header", "surface-selected"];
+// The topic being read in the submission file. The fourth ink is not used directly on it.
+const READING = "surface-reading";
 const ROWS = ["row-fail-bg", "row-refer-bg"];
 const CHIPS = ["pass", "refer", "fail"];
 const SERIES = ["chart-series-1", "chart-series-2", "chart-series-3", "chart-series-4", "chart-other"];
@@ -288,7 +290,7 @@ const TIER_FILLS: [string, number][] = [
   ["tier-na", 10.03],
 ];
 const COLOUR_TOKENS = [
-  ...SURFACES, "border-strong", "border-subtle", ...TEXT, "text-link",
+  ...SURFACES, READING, "border-strong", "border-subtle", ...TEXT, "text-link",
   "chrome-bar", "chrome-bar-text", "chrome-bar-text-muted", "button-primary-bg", "button-primary-text",
   "surface-field", "border-field", "border-field-hover", "border-field-invalid", "focus-ring",
   "text-disabled", "surface-disabled", "border-disabled", "paper", "highlight",
@@ -316,6 +318,11 @@ describe.each(MODES)("the theme in %s", (_, mode) => {
     (text, surface) => expect(ratio(text, surface)).toBeGreaterThanOrEqual(4.5),
   );
 
+  it.each(["text-primary", "text-secondary", "text-tertiary", "text-link"])(
+    "%s reads on the topic being read (4.5:1)",
+    (text) => expect(ratio(text, READING)).toBeGreaterThanOrEqual(4.5),
+  );
+
   it("a header is never lighter than the text under it (T1, T2, T3, T4 in order on the panel)", () => {
     const steps = TEXT.map((text) => ratio(text, "surface-panel"));
     for (let i = 1; i < steps.length; i++) expect(steps[i - 1]!, TEXT[i]).toBeGreaterThan(steps[i]!);
@@ -330,7 +337,7 @@ describe.each(MODES)("the theme in %s", (_, mode) => {
   });
 
   it("a waiting count, mark or notice rule in the refer ink reads on the ground, the panel and its tint (4.5:1)", () => {
-    for (const surface of ["surface-ground", "surface-panel", "surface-selected", "row-refer-bg"]) {
+    for (const surface of ["surface-ground", "surface-panel", "surface-selected", READING, "row-refer-bg"]) {
       expect(ratio("chip-refer-fg", surface), surface).toBeGreaterThanOrEqual(4.5);
     }
   });
@@ -341,9 +348,9 @@ describe.each(MODES)("the theme in %s", (_, mode) => {
     }
   });
 
-  it("a lone fail or refer icon reads on the panel and on the exception tint (3:1)", () => {
+  it("a lone fail or refer icon reads on the panel, the topic being read and the exception tint (3:1)", () => {
     for (const ink of ["signal-hot-text", "chip-refer-fg"]) {
-      for (const surface of ["surface-panel", ...ROWS]) {
+      for (const surface of ["surface-panel", READING, ...ROWS]) {
         expect(ratio(ink, surface), `${ink} on ${surface}`).toBeGreaterThanOrEqual(3);
       }
     }
@@ -385,6 +392,7 @@ describe.each(MODES)("the theme in %s", (_, mode) => {
     }
     expect(ratio("focus-ring", "surface-panel")).toBeGreaterThanOrEqual(3);
     expect(ratio("focus-ring", "surface-ground")).toBeGreaterThanOrEqual(3);
+    expect(ratio("focus-ring", READING)).toBeGreaterThanOrEqual(3);
   });
 
   it("disabled text stays legible but below T4 (2:1 to 3:1)", () => {

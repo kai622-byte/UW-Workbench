@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { fileId, signIn } from "./helpers";
+import { fileId, signIn, topic } from "./helpers";
 
 async function headers(page: Page) {
   const token = await page.evaluate(() => localStorage.getItem("uw.session.token"));
@@ -70,6 +70,7 @@ test("the key figures stand after the score, each opening its topic with the sam
   }
 
   // The revenue equals the Insured topic's.
+  await topic(page, "Overview").click();
   const revenue = await amountOf("annual_revenue");
   await figure(page, "annual_revenue").getByRole("link").first().click();
   await expect(page).toHaveURL(/topic=insured/);
@@ -78,6 +79,7 @@ test("the key figures stand after the score, each opening its topic with the sam
   }
 
   // The Score card's days say what they count from (K3a).
+  await topic(page, "Overview").click();
   await expect(overview.getByText(/days from receipt to the effective date/)).toBeVisible();
   expect(fileId(page)).toBeTruthy();
 });

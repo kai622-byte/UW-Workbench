@@ -415,11 +415,13 @@ export function Pager({
   pageSize,
   total,
   onPage,
+  className,
 }: {
   page: number;
   pageSize: number;
   total: number;
   onPage: (page: number) => void;
+  className?: string;
 }) {
   const pages = Math.max(1, Math.ceil(total / pageSize));
   // The list may have shrunk under a page that no longer exists: go to the last one.
@@ -430,7 +432,7 @@ export function Pager({
   const first = (page - 1) * pageSize + 1;
   const last = Math.min(total, page * pageSize);
   return (
-    <nav aria-label="Pages" className="flex items-center justify-end gap-2 type-meta">
+    <nav aria-label="Pages" className={cn("flex items-center justify-end gap-2 text-xs text-faint", className)}>
       <span className="tabular-nums">
         {first} to {last} of {total}
       </span>

@@ -527,7 +527,7 @@ export function AgentPanel({ submission: s, can }: PanelProps) {
         )}
         {run.isPending && <Working>Starting</Working>}
         {refused && <span className="text-sm text-muted-foreground">{refused}</span>}
-        <span className="text-xs text-faint">The agent reads, reconciles and records findings. It decides nothing and changes no value.</span>
+        <span className="text-xs text-muted-foreground">The agent reads, reconciles and records findings. It decides nothing and changes no value.</span>
       </div>
       {run.error && (
         <Notice kind="failed" role="alert">

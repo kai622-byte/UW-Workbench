@@ -68,7 +68,7 @@ function ReasonForm({
     <form onSubmit={submit} className="flex flex-wrap items-end gap-2 animate-enter" aria-label={label}>
       {children}
       <label className="block min-w-64 flex-1 text-xs">
-        <span className="mb-1 block text-faint">Reason (required)</span>
+        <span className="mb-1 block text-muted-foreground">Reason (required)</span>
         <Input
           autoFocus={!children}
           value={reason}
@@ -118,7 +118,7 @@ function SelectionRow({
   return (
     <li className="space-y-1 border-t py-2 first:border-t-0" data-testid={`endorsement-${s.line}-${s.endorsement.code}`}>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className={s.selected ? "" : "text-faint line-through"}>{view.name}</span>
+        <span className={s.selected ? "" : "text-muted-foreground line-through"}>{view.name}</span>
         {s.recommended ? <Tag>Recommended</Tag> : <Tag>Added by a person</Tag>}
         {!s.selected && <span className="text-xs text-muted-foreground">removed</span>}
         {canAdjust && !open && (
@@ -128,7 +128,7 @@ function SelectionRow({
         )}
       </div>
       {view.rule && (
-        <span className="block text-xs text-faint">
+        <span className="block text-xs text-muted-foreground">
           {view.rule.wording} <span className="whitespace-nowrap">(endorsement rules v{view.rule.version_number})</span>
         </span>
       )}
@@ -197,7 +197,7 @@ function LineCard({
         </Notice>
       )}
       {line.selections.length === 0 && line.could_not_evaluate.length === 0 && (
-        <p className="mt-2 text-faint">No endorsement recommended for this line.</p>
+        <p className="mt-2 text-muted-foreground">No endorsement recommended for this line.</p>
       )}
       {line.selections.length > 0 && (
         <ul className="mt-2">
@@ -229,7 +229,7 @@ function LineCard({
             onCancel={() => setAdding(false)}
           >
             <label className="block text-xs">
-              <span className="mb-1 block text-faint">Endorsement</span>
+              <span className="mb-1 block text-muted-foreground">Endorsement</span>
               <NativeSelect
                 aria-label="Endorsement"
                 value={code}
@@ -292,7 +292,7 @@ function HandOff({ submission: s, onChanged }: Pick<PanelProps, "submission" | "
   return (
     <div className="flex flex-wrap items-end gap-2">
       <label className="block min-w-64 flex-1 text-xs">
-        <span className="mb-1 block text-faint">Note for the log (optional)</span>
+        <span className="mb-1 block text-muted-foreground">Note for the log (optional)</span>
         <Input value={note} onChange={(event) => setNote(event.target.value)} maxLength={4000} />
       </label>
       <Button variant="outline" disabled={handOff.isPending} onClick={() => handOff.mutate()}>
@@ -391,7 +391,7 @@ function EndorsementsPanel({ submission: s, can, onChanged }: PanelProps) {
         ) : (
           <Notice kind="waiting">No recommendations have run on this submission yet.</Notice>
         ))}
-      <p className="text-xs text-faint">
+      <p className="text-xs text-muted-foreground">
         A recommendation is advice. Endorsements are known by number until their titles are loaded.
       </p>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,420px),1fr))] items-start gap-4">
@@ -412,7 +412,7 @@ function EndorsementsPanel({ submission: s, can, onChanged }: PanelProps) {
         ) : can("hand_off") ? (
           <HandOff submission={s} onChanged={onChanged} />
         ) : (
-          <p className="text-faint">
+          <p className="text-muted-foreground">
             {refusedHere(s, ["hand_off"]) ??
               (s.stage === "in_review" ? "Your role does not hand submissions off." : "Not handed off.")}
           </p>
@@ -530,7 +530,7 @@ function RecordOutcome({ submission: s, outcomes, onChanged }: Pick<PanelProps, 
     <form onSubmit={submit} className="space-y-2 rounded-lg border p-4" aria-label="Record an outcome">
       <div className="flex flex-wrap items-end gap-2">
         <label className="block text-xs">
-          <span className="mb-1 block text-faint">Outcome</span>
+          <span className="mb-1 block text-muted-foreground">Outcome</span>
           <NativeSelect aria-label="Outcome" value={chosen} onChange={(e) => setKind(e.target.value as Outcome["kind"])} className="w-36">
             {kinds.map((k) => (
               <option key={k} value={k}>
@@ -540,16 +540,16 @@ function RecordOutcome({ submission: s, outcomes, onChanged }: Pick<PanelProps, 
           </NativeSelect>
         </label>
         <label className="block text-xs">
-          <span className="mb-1 block text-faint">Date</span>
+          <span className="mb-1 block text-muted-foreground">Date</span>
           <Input type="date" aria-label="Date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} className="w-40" />
         </label>
         <label className="block text-xs">
-          <span className="mb-1 block text-faint">Time (optional)</span>
+          <span className="mb-1 block text-muted-foreground">Time (optional)</span>
           <Input type="time" aria-label="Time" value={time} onChange={(e) => setTime(e.target.value)} className="w-32" />
         </label>
         {chosen !== "withdrawn" && (
           <label className="block text-xs">
-            <span className="mb-1 block text-faint">
+            <span className="mb-1 block text-muted-foreground">
               {chosen === "indicated" ? "Indicated figure, from the rating system" : "Premium as reported (optional)"}
             </span>
             <Input
@@ -563,16 +563,16 @@ function RecordOutcome({ submission: s, outcomes, onChanged }: Pick<PanelProps, 
           </label>
         )}
         <label className="block min-w-48 flex-1 text-xs">
-          <span className="mb-1 block text-faint">Note (optional)</span>
+          <span className="mb-1 block text-muted-foreground">Note (optional)</span>
           <Input aria-label="Note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={4000} />
         </label>
       </div>
       {withLines && lines.length > 0 && (
         <fieldset className="flex flex-wrap items-end gap-2">
-          <legend className="mb-1 text-xs text-faint">Premium for each line, as reported (optional; a line left empty is unknown)</legend>
+          <legend className="mb-1 text-xs text-muted-foreground">Premium for each line, as reported (optional; a line left empty is unknown)</legend>
           {lines.map((line) => (
             <label key={line} className="block text-xs">
-              <span className="mb-1 block text-faint">{label(line)}</span>
+              <span className="mb-1 block text-muted-foreground">{label(line)}</span>
               <Input
                 aria-label={`Premium for ${label(line).toLowerCase()}`}
                 inputMode="decimal"
@@ -590,7 +590,7 @@ function RecordOutcome({ submission: s, outcomes, onChanged }: Pick<PanelProps, 
         </Button>
         {record.isPending && <Working>Saving</Working>}
       </div>
-      <p className="text-xs text-faint">
+      <p className="text-xs text-muted-foreground">
         {chosen === "indicated"
           ? "Indicated leaves the submission open and is not a quote. Copy the indication draft into your own mail first; nothing is sent from here."
           : chosen === "quoted"
@@ -622,7 +622,7 @@ function LinePremiums({ outcome: o }: { outcome: Outcome }) {
         <span key={p.line}>
           {index > 0 && " · "}
           {label(p.line)} <span className="tabular-nums">{formatAsReported(p.premium)}</span>
-          {p.source !== o.source && <span className="text-faint"> (from {SOURCE_WORDS[p.source]})</span>}
+          {p.source !== o.source && <span className="text-muted-foreground"> (from {SOURCE_WORDS[p.source]})</span>}
         </span>
       ))}
       {o.lines_unknown > 0 && (
@@ -639,7 +639,7 @@ function Snapshot({ handoff }: { handoff: Handoff }) {
   const snap = handoff.quote_snapshot;
   if (!snap) return null;
   return (
-    <p className="text-xs text-faint">
+    <p className="text-xs text-muted-foreground">
       What was known at the quote was kept on {formatDateTime(snap.taken_at)}
       {snap.reconstructed ? ", reconstructed from the import as it then stood" : ""}.
     </p>
@@ -660,7 +660,7 @@ function OutcomesPanel({ submission: s, can, onChanged }: PanelProps) {
     <div className="space-y-5">
       <h2 className="type-section-header">Outcomes</h2>
       {list.length === 0 ? (
-        <p className="text-faint">No outcome recorded yet.</p>
+        <p className="text-muted-foreground">No outcome recorded yet.</p>
       ) : (
         <ul className="space-y-2">
           {list.map((o) => (
@@ -675,12 +675,12 @@ function OutcomesPanel({ submission: s, can, onChanged }: PanelProps) {
                   {" "}
                   · {o.kind === "indicated" ? "indicated figure" : "premium"}{" "}
                   <span className="tabular-nums">{formatAsReported(o.premium)}</span>{" "}
-                  <span className="text-xs text-faint">{o.kind === "indicated" ? "as typed from the rating system" : "as reported"}</span>
+                  <span className="text-xs text-muted-foreground">{o.kind === "indicated" ? "as typed from the rating system" : "as reported"}</span>
                 </span>
               )}
               {o.source === "synthetic_history" && <Tag className="ml-2">Synthetic</Tag>}
               <LinePremiums outcome={o} />
-              <span className="block text-xs text-faint">
+              <span className="block text-xs text-muted-foreground">
                 {o.recorded_by
                   ? `Recorded by ${o.recorded_by.name}`
                   : o.source === "synthetic_history"

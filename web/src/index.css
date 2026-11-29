@@ -40,6 +40,7 @@
   --surface-panel: #FFFFFF;
   --surface-table-header: #EEF1F5;
   --surface-selected: #E3ECF7;
+  --surface-reading: #CADBF1;
   --border-strong: #D9DEE5;
   --border-subtle: #E7EBF0;
 
@@ -78,6 +79,7 @@
   --surface-panel: #121C2A;
   --surface-table-header: #1A2636;
   --surface-selected: #1C3352;
+  --surface-reading: #1C3352;
   --border-strong: #2A3748;
   --border-subtle: #223042;
 
@@ -268,6 +270,7 @@
   --color-muted: var(--surface-table-header);
   --color-accent: var(--surface-selected);
   --color-accent-foreground: var(--text-primary);
+  --color-reading: var(--surface-reading);
   --color-border: var(--border-strong);
   --color-subtle: var(--border-subtle);
   /* the text ladder */

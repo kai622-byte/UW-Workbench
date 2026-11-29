@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileText } from "lucide-react";
 import { useEffect } from "react";
 import { Link, useParams } from "react-router";
@@ -15,7 +15,7 @@ import { CLEARANCE_TOPICS, RENEWAL_CARD } from "./clearance";
 import { address, CoveragesTopic, FILE_CARDS, InsuredTopic, VehiclesTopic } from "./file";
 import { HANDOFF_TOPICS } from "./handoff";
 import { DocumentsPanel, ExposuresPanel } from "./intake";
-import { FileTabs, TopicList, TopicSection, useFileTabs, useHeight, useLongPage, useTopicInAddress } from "./layout";
+import { FileTabs, TopicList, TopicSection, useBoxesBesideName, useFileTabs, useHeight, useShownTopic } from "./layout";
 import { BackLink, byKey, type OverviewCard, type PanelProps, type Topic } from "./shared";
 import { PROPERTY_CARD, PROPERTY_TOPICS } from "./property";
 import { RISK_TOPICS, WAITING_CARD } from "./risk";
@@ -107,19 +107,14 @@ export function SubmissionPage() {
   const { ref: headerRef, height: headerHeight } = useHeight<HTMLElement>();
   const s = submission.data;
   const available = (topic: Topic) => !!s && (!topic.hasData || topic.hasData(s));
-  const shown = TOPICS.filter(available);
-  const page = useLongPage(
-    id,
-    shown.map((t) => t.key),
-    headerHeight,
-  );
-  useTopicInAddress(
-    id,
-    shown.map((t) => t.key),
-    page.goTo,
-  );
-  // Anything scrolled to on the page (a topic, a rule a reason links to) comes to rest
-  // below the header that stays in view.
+  const topics = TOPICS.filter(available);
+  const page = useShownTopic(id, topics.map((t) => t.key));
+  const { ref: boxesRef, padding: boxesPadding } = useBoxesBesideName(id, page.shown);
+  // A topic is fetched when it is first chosen, but the list says now whether it needs a
+  // person, and a name that gains a line later would move the names under it.
+  useQueries({ queries: topics.flatMap((topic) => topic.attentionQueries?.(id) ?? []) });
+  // A place scrolled to inside a topic (a rule a reason links to) comes to rest below the
+  // header that stays in view.
   useEffect(() => {
     const root = document.documentElement;
     root.style.scrollPaddingTop = `${headerHeight + 16}px`;
@@ -178,16 +173,16 @@ export function SubmissionPage() {
   const panel = { submission: s, can, onChanged: changed };
 
   function choose(key: string) {
-    page.goTo(key);
     // The address names the topic, so a link or a reload comes back to it.
     url.update({ topic: key === "overview" ? "" : key });
+    window.scrollTo?.(0, 0);
   }
 
   return (
     <div>
       <header
         ref={headerRef}
-        className="sticky top-0 z-10 -mt-4 space-y-2 border-b bg-background pt-4 pb-3 md:-mt-6 md:pt-6"
+        className="sticky top-0 z-10 -mx-3 -mt-4 space-y-2 border-b bg-background px-3 pt-4 pb-3 md:-mt-6 md:ml-0 md:pt-6 md:pl-0"
       >
         {top}
         <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
@@ -236,23 +231,26 @@ export function SubmissionPage() {
         )}
       </header>
 
-      <div className="mt-4 flex flex-col gap-6 md:flex-row md:items-start">
+      <div className="mt-4 flex flex-col gap-6 md:flex-row md:items-start md:gap-3">
         <TopicList
           topics={TOPICS}
           available={available}
           attention={attention}
-          reading={page.reading}
+          reading={page.shown}
           onChoose={choose}
           top={headerHeight}
         />
-        <div className="min-w-0 flex-1 space-y-6">
-          {shown.map((topic, index) => (
+        <div
+          ref={boxesRef}
+          className="flex min-w-0 flex-1 flex-col"
+          style={boxesPadding ? { paddingTop: boxesPadding } : undefined}
+        >
+          {topics.filter((topic) => page.drawn(topic.key)).map((topic) => (
             <TopicSection
               key={`${id}:${topic.key}`}
               topic={topic}
-              first={index === 0}
-              eager={index === 0 || topic.key === page.reading}
-              attention={index === 0 ? null : attention(topic)}
+              shown={topic.key === page.shown}
+              attention={topic.key === "overview" ? null : attention(topic)}
               panel={panel}
             />
           ))}
