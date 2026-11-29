@@ -1,0 +1,33 @@
+bash: [B: command not found
+
+The default interactive shell is now zsh.
+To update your account to use zsh, please run `chsh -s /bin/zsh`.
+For more details, please visit https://support.apple.com/kb/HT208050.
+Kais-MacBook-Pro:seapen kai622$ bash scripts/conductor/run.sh
+cd api && uv run uvicorn app.main:app --reload --port 8000
+cd web && API_PROXY_TARGET=http://localhost:8000 pnpm dev --port 5173 --strictPort
+   Building uw-api @ file:///Users/kai622/orca/workspaces/uw-workbench/seapen/api                         Building uw-synth @ file:///Users/kai622/orca/workspaces/uw-workbench/seapen/synth                  ⠙ Preparing packages... (0/2)                                                                          
+> uw-web@0.1.0 dev /Users/kai622/orca/workspaces/uw-workbench/seapen/web
+> vite --port 5173 --strictPort
+
+sh: vite: command not found
+ ELIFECYCLE  Command failed.
+      Built uw-api @ file:///Users/kai622/orca/workspaces/uw-workbench/seapen/api                      
+      Built uw-synth @ file:///Users/kai622/orca/workspaces/uw-workbench/seapen/synth                  
+Installed 54 packages in 222ms
+make: *** [api] Terminated: 15
+Kais-MacBook-Pro:seapen kai622$
+
+---
+
+create a script so that ORca run scripts/conductor/setup.sh whenever it createa a workspace in uw-workbench
+
+---
+
+> I can change scripts/conductor/common.sh to pick free ports for each workspace when it isn't under Conductor, if you want that.
+
+let's do that
+
+---
+
+commit and open a PR
