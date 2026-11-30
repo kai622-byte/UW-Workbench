@@ -1,0 +1,9 @@
+Need to add a step to the clearance logic. Right now, the clearance only checks against existing previous admitted broker submission for duplication.
+
+There is actually one more step called OFAC, O-F-A-C, basically a search of the insureds or insured entities against a government list for sanction. https://sanctionssearch.ofac.treas.gov/
+
+---
+
+So for question number 1, yes. I think for number 2, a possible match should hold the handoff until it is cleared. The triage and risk analysis can progress because it costs little to not to write the insured because of a clearance issue at the end of the day, especially when the triage and risk analysis are all automated essentially. Number 3, I'll take the recommendation. For number 4, yes. How often does the workbench check for new published list from OFAC?
+
+Is that gonna be an automated process? So for example, every time someone opens the workbench, it goes to check it. That'll be redundant, right? Because every day there will be hundreds of people using the workbench. For number 5, yes. And agree, do this on a sub-agent on Opus 5.5 on high, and plus a Codex run.
