@@ -2,7 +2,7 @@
  * The clearance queue: flags waiting on a person, each beside the submission it clashes
  * with and resolved in place with a reason; submissions held as too early, until their
  * window opens; escalated clearances, revoked or left by a person who may revoke them;
- * possible sanctions matches, decided in place; flags already resolved; and submissions
+ * possible matches from OFAC screening, decided in place; flags already resolved; and submissions
  * cleared today. Sorting, searching and paging are the API's; the state is in the address.
  */
 

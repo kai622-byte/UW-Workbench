@@ -85,11 +85,22 @@ export interface DocumentChoice {
 
 export type SanctionsResolution = "not_a_match" | "confirmed_match";
 
-/** A possible match from sanctions screening, on a synthetic list at home. */
+/**
+ * A possible match from OFAC screening. On OFAC's lists: the entry's kind, programmes,
+ * list, number and the list's date, and the alternate name that matched, if it was one.
+ * On the stand-in: its invented country, programme and day of listing.
+ */
 export interface SanctionsMatch {
   id: string;
   screened_name: string;
   matched_name: string;
+  alternate_name: string | null;
+  alternate_type: string | null;
+  kind: string | null;
+  programmes: string[];
+  list_name: string | null;
+  number: number | null;
+  published: string | null;
   country: string | null;
   program: string | null;
   listed_on: string | null;
@@ -102,6 +113,16 @@ export interface SanctionsMatch {
   reason: string | null;
   resolved_by: string | null;
   resolved_at: string | null;
+}
+
+/** The file's last OFAC screening, where its answer came from, and why it failed if it did. */
+export interface SanctionsScreening {
+  screened_at: string;
+  names: string[];
+  synthetic: boolean;
+  connector: string;
+  answered_by: string;
+  not_screened: string | null;
 }
 
 export interface LetterInput {
@@ -159,7 +180,7 @@ export interface SubmissionClearance {
   file_documents: DocumentChoice[];
   /** The brokers a letter may replace: those of the submissions this one clashes with. */
   brokers: { id: string; name: string }[];
-  screening: { screened_at: string; names: string[]; synthetic: boolean; connector: string } | null;
+  screening: SanctionsScreening | null;
   sanctions: SanctionsMatch[];
 }
 
