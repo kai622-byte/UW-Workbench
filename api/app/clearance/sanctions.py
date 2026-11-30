@@ -1,4 +1,5 @@
-"""Sanctions screening at clearance (depth contract DP6).
+"""Sanctions screening at clearance (depth contract DP6), shown as "OFAC screening"
+(section 21).
 
 Clearance screens the first named insured (the insured) and every named insured that is
 not removed, through the `sanctions` outside source, and screens again when a name
@@ -9,6 +10,12 @@ screening, so it is safe to run again. A possible match is an outside finding
 open, the hand-off is not offered (`match_open`, called by the hand-off's workflow file).
 A confirmed match stays on the file; a person decides what follows. Nothing here blocks,
 declines or ends a submission.
+
+A file is screened again too when the list that answers now is not the one its last
+screening read (OF7): a newer publication of OFAC's lists, OFAC's lists after the stand-in,
+a copy held after a screening failed for want of one, or the stand-in once the setting is
+off. An open match from the stand-in is then set aside, saying so. A screening that failed
+counts as not screened (OF6), which holds the hand-off.
 """
 
 from __future__ import annotations
@@ -21,12 +28,22 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, object_session
 
 from app import activity
-from app.enums import ActorType, OutsideSource, SanctionsResolution
+from app.enums import ActorType, OutsideSource, OutsideStatus, SanctionsResolution
 from app.models import NamedInsured, OutsideDataResult, OutsideFinding, Submission, User
-from app.outside.sanctions import KIND, SOURCE
+from app.outside.sanctions import (
+    KIND,
+    NOT_HELD,
+    SOURCE,
+    Answering,
+    answered_by,
+    answering,
+    list_words,
+)
 
 ACTOR = "clearance"
 ATTENTION = "sanctions_match"
+SET_ASIDE_FOR_OFAC = "Screened against OFAC's lists"
+NOT_SCREENED_NOTE = f"Not screened: {NOT_HELD}. The hand-off waits until the names are screened"
 RESOLUTION_LABELS = {
     SanctionsResolution.NOT_A_MATCH: "Not a match",
     SanctionsResolution.CONFIRMED_MATCH: "Confirmed match",
@@ -81,6 +98,26 @@ def _results(db: Session, submission: Submission) -> list[OutsideDataResult]:
     )
 
 
+def last(db: Session, submission: Submission) -> OutsideDataResult | None:
+    """The file's last screening, if any."""
+    found = _results(db, submission)
+    return found[-1] if found else None
+
+
+def _due(
+    previous: OutsideDataResult | None, wanted: list[tuple[str, Any]], answer: Answering
+) -> bool:
+    if previous is None:
+        return True
+    payload = previous.payload or {}
+    if list(payload.get("names") or []) != [n for n, _ in wanted]:
+        return True
+    return (previous.connector, payload.get("publication")) != (
+        answer.connector,
+        answer.publication,
+    )
+
+
 def matches(db: Session, submission: Submission) -> list[OutsideFinding]:
     """Every possible match on the submission that screening has not set aside, oldest
     first. A match is decided here and nowhere else: one a person hid through the outside
@@ -110,16 +147,25 @@ def _pair(finding: OutsideFinding) -> tuple[str, str]:
     )
 
 
-def screen(db: Session, submission: Submission, user: User | None = None) -> bool:
-    """Screen the submission's names if they differ from the last screening. True when it
-    screened. A match already decided by a person is not asked again; a match whose name
-    is no longer on the file is hidden, saying why."""
+def screen(
+    db: Session,
+    submission: Submission,
+    user: User | None = None,
+    answer: Answering | None = None,
+) -> bool:
+    """Screen the submission's names if they differ from the last screening, or the list
+    that answers now is not the one it read. True when it screened. A match already
+    decided by a person is not asked again; an open match is set aside, saying why."""
     wanted = names(db, submission)
-    earlier = _results(db, submission)
-    if earlier and list((earlier[-1].payload or {}).get("names") or []) == [n for n, _ in wanted]:
+    answer = answer or answering()
+    if not _due(last(db, submission), wanted, answer):
         return False
     before = matches(db, submission)
-    result = SOURCE.screen(db, submission, user, wanted)
+    result = SOURCE.screen(db, submission, user, wanted, answer)
+    if result.status == OutsideStatus.FAILED:
+        _log(db, submission, user, result, len(wanted), 0)
+        note(db, submission)
+        return True
     new = [f for f in matches(db, submission) if f.result_id == result.id]
     decided = {_pair(f): f for f in before if f.resolution is not None}
     still = {_pair(f) for f in new}
@@ -133,36 +179,60 @@ def screen(db: Session, submission: Submission, user: User | None = None) -> boo
             continue
         # Set aside by screening (a match a person hid elsewhere included: the activity
         # log keeps who hid it), so it no longer counts.
+        earlier = db.get_one(OutsideDataResult, finding.result_id)
         finding.hidden_by_user_id = None
         finding.hidden = True
-        finding.hidden_reason = (
-            "Screened again" if _pair(finding) in still else "The name is no longer on the file"
-        )
+        if earlier.synthetic and not result.synthetic:
+            finding.hidden_reason = SET_ASIDE_FOR_OFAC
+        elif _pair(finding) in still:
+            finding.hidden_reason = "Screened again"
+        else:
+            finding.hidden_reason = "The name is no longer on the file"
     db.flush()
-    open_count = sum(1 for f in new if not f.hidden)
+    _log(db, submission, user, result, len(wanted), sum(1 for f in new if not f.hidden))
+    note(db, submission)
+    return True
+
+
+def _log(
+    db: Session,
+    submission: Submission,
+    user: User | None,
+    result: OutsideDataResult,
+    screened: int,
+    open_count: int,
+) -> None:
+    names_words = f"{screened} name{'s' if screened != 1 else ''}"
+    if result.status == OutsideStatus.FAILED:
+        action = "sanctions.not_screened"
+        summary = f"OFAC screening of {names_words} not done: {NOT_HELD}"
+    else:
+        action = "sanctions.screened"
+        found = (
+            f"{open_count} possible match{'es' if open_count != 1 else ''}"
+            if open_count
+            else "no possible match"
+        )
+        synthetic = " (synthetic)" if result.synthetic else ""
+        summary = f"Screened {names_words} against {answered_by(result)}{synthetic}: {found}"
     activity.record(
         db,
         organisation_id=submission.organisation_id,
-        action="sanctions.screened",
+        action=action,
         subject_type="outside_data_result",
         subject_id=result.id,
         submission_id=submission.id,
-        summary=(
-            f"Screened {len(wanted)} name{'s' if len(wanted) != 1 else ''} against the"
-            f" sanctions list (synthetic): "
-            + (
-                f"{open_count} possible match{'es' if open_count != 1 else ''}"
-                if open_count
-                else "no possible match"
-            )
-        ),
+        summary=summary,
         user=user,
         actor_type=None if user else ActorType.SYSTEM,
         actor_label=None if user else ACTOR,
-        details={"names": len(wanted), "possible_matches": open_count},
+        details={
+            "names": screened,
+            "possible_matches": open_count,
+            "connector": result.connector,
+            "publication": (result.payload or {}).get("publication"),
+        },
     )
-    note(db, submission)
-    return True
 
 
 def note(db: Session, submission: Submission) -> None:
@@ -172,34 +242,27 @@ def note(db: Session, submission: Submission) -> None:
     open_ = [f for f in found if f.resolution is None]
     confirmed = [f for f in found if f.resolution == SanctionsResolution.CONFIRMED_MATCH]
     others = [a for a in submission.attention if a.get("code") != ATTENTION]
+    message = None
     if open_:
         f = open_[0]
         more = f" and {len(open_) - 1} more" if len(open_) > 1 else ""
-        others.append(
-            {
-                "code": ATTENTION,
-                "severity": "warning",
-                "message": (
-                    f"Possible sanctions match: {f.details.get('screened_name')} is close to"
-                    f" {f.matched_name} on the synthetic list{more}. The hand-off waits until"
-                    " a person decides"
-                ),
-                "fields": [],
-            }
+        message = (
+            f"Possible sanctions match: {f.details.get('screened_name')} is close to"
+            f" {f.matched_name} on {list_words(f.details)}{more}. The hand-off waits until a"
+            " person decides"
         )
     elif confirmed:
         f = confirmed[0]
-        others.append(
-            {
-                "code": ATTENTION,
-                "severity": "warning",
-                "message": (
-                    f"Confirmed sanctions match: {f.details.get('screened_name')} is"
-                    f" {f.matched_name} on the synthetic list. A person decides what follows"
-                ),
-                "fields": [],
-            }
+        message = (
+            f"Confirmed sanctions match: {f.details.get('screened_name')} is"
+            f" {f.matched_name} on {list_words(f.details)}. A person decides what follows"
         )
+    elif submission.stage.value in SCREENED_IN and not screened(db, submission):
+        previous = last(db, submission)
+        if previous is not None and previous.status == OutsideStatus.FAILED:
+            message = NOT_SCREENED_NOTE
+    if message is not None:
+        others.append({"code": ATTENTION, "severity": "warning", "message": message, "fields": []})
     if others != submission.attention:
         submission.attention = others
 
@@ -209,7 +272,9 @@ SCREENED_IN = ("extracted", "cleared", "triaged", "in_review")
 
 
 def screened(db: Session, submission: Submission) -> bool:
-    return bool(_results(db, submission))
+    """Whether the names have been screened: a screening that failed is not one (OF6)."""
+    previous = last(db, submission)
+    return previous is not None and previous.status != OutsideStatus.FAILED
 
 
 def undecided(db: Session, submission: Submission) -> list[OutsideFinding]:
@@ -228,27 +293,23 @@ def match_open(submission: Submission) -> bool:
     return any(f.resolution is None for f in matches(db, submission))
 
 
-def screen_unscreened(db: Session, organisation: Any, as_of: Any) -> dict[str, int]:
-    """The tick's job: screen any submission that has not been screened yet (one read
-    before sanctions screening existed, say). Safe to run again."""
+def screen_unscreened(db: Session, organisation: Any, as_of: Any) -> dict[str, Any]:
+    """The tick's job: screen each file from extracted to in review that is due (`screen`):
+    one not screened yet, one whose screening failed, and one whose last screening read
+    another list than the one that answers now (OF7). Safe to run again."""
+    answer = answering()
     done = 0
     for submission in db.scalars(
         select(Submission)
         .where(
             Submission.organisation_id == organisation.id,
             Submission.stage.in_(SCREENED_IN),
-            ~select(OutsideDataResult.id)
-            .where(
-                OutsideDataResult.submission_id == Submission.id,
-                OutsideDataResult.source == OutsideSource.SANCTIONS,
-            )
-            .exists(),
         )
         .order_by(Submission.reference)
     ).all():
         with db.begin_nested():
-            done += int(screen(db, submission))
-    return {"screened": done}
+            done += int(screen(db, submission, answer=answer))
+    return {"screened": done, "connector": answer.connector, "publication": answer.publication}
 
 
 def resolve(

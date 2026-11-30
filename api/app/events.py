@@ -245,6 +245,7 @@ NOT_EVENTS: frozenset[str] = frozenset(
         "clearance.reply_after_lapse",  # a reply that could not take the insured back
         "clearance.settings_changed",  # configuration, logged
         "sanctions.resolved",  # a person's decision on an outside finding
+        "sanctions.not_screened",  # OFAC's lists not held: nothing was screened
         "clearance.flag_withdrawn",
         "clearance.same_insured_confirmed",
         "clearance.same_insured_matched",

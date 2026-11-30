@@ -120,11 +120,21 @@ class BrokerChoiceOut(BaseModel):
 
 
 class SanctionsMatchOut(BaseModel):
-    """A possible match from sanctions screening (depth contract DP6), on a synthetic list."""
+    """A possible match from OFAC screening (depth contract DP6, section 21 OF9): on OFAC's
+    lists, the entry's kind, programmes, list, number and the list's date, and the name of
+    the entry that matched; on the stand-in, its invented country, programme and day."""
 
     id: uuid.UUID
     screened_name: str
     matched_name: str
+    # The name of the entry that matched when it is an alternate one, with its type.
+    alternate_name: str | None = None
+    alternate_type: str | None = None
+    kind: str | None = None
+    programmes: list[str] = []
+    list_name: str | None = None
+    number: int | None = None
+    published: date | None = None
     country: str | None
     program: str | None
     listed_on: date | None
@@ -140,12 +150,16 @@ class SanctionsMatchOut(BaseModel):
 
 
 class ScreeningOut(BaseModel):
-    """The last sanctions screening of the file, if any."""
+    """The last sanctions screening of the file, if any, and where its answer came from."""
 
     screened_at: datetime
     names: list[str]
     synthetic: bool
     connector: str
+    answered_by: str
+    # Why the names were not screened, when the screening failed (they count as not
+    # screened, and the hand-off waits).
+    not_screened: str | None = None
 
 
 class ClearanceOut(BaseModel):

@@ -14,7 +14,7 @@ from app.clearance import sanctions, window
 from app.models import Submission, User
 
 SANCTIONS = "A possible sanctions match waits on a person: decide it at clearance first"
-NOT_SCREENED = "The names have not been screened against the sanctions list yet"
+NOT_SCREENED = "The names have not been through OFAC screening yet"
 LAPSED = "The clearance has lapsed: it needs clearing again before the hand-off"
 REVOKED = "The clearance was revoked: it needs clearing again before the hand-off"
 

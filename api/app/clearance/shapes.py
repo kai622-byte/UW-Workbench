@@ -36,7 +36,7 @@ from app.clearance.schemas import (
     SettingOut,
     SubmissionBrief,
 )
-from app.enums import ClearanceKind, FindingStatus, Line, OutsideSource, SanctionsResolution
+from app.enums import ClearanceKind, FindingStatus, Line, OutsideStatus, SanctionsResolution
 from app.models import (
     ActivityEvent,
     Broker,
@@ -50,6 +50,7 @@ from app.models import (
     SubmissionLink,
     User,
 )
+from app.outside.sanctions import answered_by, list_words
 from app.schemas import ClearanceFindingOut, UserSummary
 from app.workflow import clearance as clearance_actions
 from app.workflow.core import ENDED_STAGES
@@ -59,7 +60,7 @@ TAB_LABELS: dict[str, str] = {
     "not_qualifying": "Not qualifying",
     "too_early": "Too early",
     "escalated": "Escalated",
-    "sanctions": "Sanctions",
+    "sanctions": "OFAC",
     "resolved": "Resolved",
     "cleared_today": "Cleared today",
 }
@@ -351,7 +352,7 @@ def clearance(db: Session, user: User, submission: Submission) -> ClearanceOut:
     ]  # fmt: skip
     broker_ids = dict.fromkeys(engine.retailer_id(s) for s in clashing)
     broker_ids.pop(engine.retailer_id(submission), None)
-    screened = _last_screening(db, submission)
+    screened = sanctions.last(db, submission)
     return ClearanceOut(
         findings=[item(db, user, f, submission) for f in findings],
         earlier=[
@@ -378,6 +379,10 @@ def clearance(db: Session, user: User, submission: Submission) -> ClearanceOut:
             names=list((screened.payload or {}).get("names") or []),
             synthetic=screened.synthetic,
             connector=screened.connector,
+            answered_by=answered_by(screened),
+            not_screened=(screened.payload or {}).get("reason")
+            if screened.status == OutsideStatus.FAILED
+            else None,
         )
         if screened
         else None,
@@ -458,11 +463,19 @@ def letter_out(db: Session, letter: BrokerOfRecordLetter, submission: Submission
 
 def match_out(db: Session, finding: OutsideFinding, result: OutsideDataResult) -> SanctionsMatchOut:
     details = finding.details or {}
-    listed = details.get("listed_on")
+    listed, published = details.get("listed_on"), details.get("published")
+    alternate = details.get("matched") if details.get("matched_as") else None
     return SanctionsMatchOut(
         id=finding.id,
         screened_name=str(details.get("screened_name") or ""),
         matched_name=finding.matched_name or "",
+        alternate_name=alternate,
+        alternate_type=details.get("matched_as") if alternate else None,
+        kind=details.get("kind"),
+        programmes=list(details.get("programmes") or []),
+        list_name=list_words(details) if "list" in details else None,
+        number=details.get("number"),
+        published=date.fromisoformat(published) if published else None,
         country=details.get("country"),
         program=details.get("program"),
         listed_on=date.fromisoformat(listed) if listed else None,
@@ -478,20 +491,6 @@ def match_out(db: Session, finding: OutsideFinding, result: OutsideDataResult) -
         resolved_by=_name(db, finding.resolved_by_user_id, finding.organisation_id),
         resolved_at=finding.resolved_at,
     )
-
-
-def _last_screening(db: Session, submission: Submission) -> OutsideDataResult | None:
-    found: OutsideDataResult | None = db.scalar(
-        select(OutsideDataResult)
-        .where(
-            OutsideDataResult.organisation_id == submission.organisation_id,
-            OutsideDataResult.submission_id == submission.id,
-            OutsideDataResult.source == OutsideSource.SANCTIONS,
-        )
-        .order_by(OutsideDataResult.requested_at.desc(), OutsideDataResult.id.desc())
-        .limit(1)
-    )
-    return found
 
 
 # -- the settings ----------------------------------------------------------------------
