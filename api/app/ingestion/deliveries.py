@@ -309,11 +309,11 @@ def _land(
             ).as_dict()
         ]
         delivery.error = (
-            f"Waiting for a person: {payload.broker.email} is not a known broker contact, "
+            f"Attention needed: {payload.broker.email} is not a known broker contact, "
             "or fits more than one broker. Choose the broker to take the delivery in."
         )
         db.flush()
-        _log_outcome(db, delivery, "delivery.waiting", "waiting for a person to choose the broker")
+        _log_outcome(db, delivery, "delivery.waiting", "needs attention: choose the broker")
         return
 
     # 2. The insured: without a name there is nothing to open a submission for.

@@ -21,6 +21,13 @@ The navy theme (the owner, 20 November 2026). A navy top bar with the product an
 | Submission file, topics | One submission, organised by subject |
 | Undeveloped, untrended | Losses as the loss runs report them: not developed to ultimate and not brought to today's cost level |
 | Waiting on broker | A person has asked the broker for something |
+| Attention needed | A delivery needs a broker decision, or outcome import rows need resolution |
+| Imported | An outside delivery was imported as a submission |
+| Resolved rows | Outcome import rows matched or dismissed by a person |
+| Needs review | Appetite guide notes that require judgement |
+| Reader unavailable, Reading failed | An attachment reading could not start, or it started and failed |
+| Draft, Waiting for approval, Current, Superseded, Discarded | Configuration version statuses |
+| Proposed, Active, Retired | Custom field statuses, including on the uploaded guide |
 
 ## 1. The shell
 
@@ -162,6 +169,8 @@ Clearance      [Waiting on a person 6]  [Cleared today 14]
                                               [This one proceeds] [The other proceeds] [Carry on]      reason: [            ]
 ```
 
+A flag that needs another person’s decision says "Awaiting a clearance decision" or "Awaiting a revocation decision".
+
 Depth (m5a): the tabs "Too early", "Escalated" and "Sanctions" beside the others, each with its count; a choice that displaces the incumbent or the cleared broker is drawn disabled and says what letter it waits for.
 
 ```
@@ -263,7 +272,7 @@ For whoever may upload. On the Intake page the form opens under the email's row;
 ```
 Received  From                     Subject                          Read as      Status        Submission
 09:14     a colleague              Referral: Acme Print LLC         Unrelated    Unrelated     -            [Treat as a submission]
-09:20     someone@new-agency…      New submission: Birch Foods      New subm…    Needs review  -            [Try again] [Resolve]
+09:20     someone@new-agency…      New submission: Birch Foods      New subm…    Review needed -            [Try again] [Resolve]
             ⚠ someone@new-agency.example is not a known broker contact
 
  This email is [A new submission ▾]   Broker [Choose the broker ▾] [Add a broker]   Insured [                 ]   [Save decision]
@@ -286,7 +295,7 @@ Received  From                     Subject                          Read as     
 - When the sender is matched to no broker but an email attached to it is from a known broker's address, the list starts on that broker and the line under the row reads "The attached email is from <address>, which is <broker>'s. <broker> is chosen; change it if that is wrong." (plan section 14, point 62).
 - "Add a broker" opens the form under the row. The contact is filled in from the email's sender unless the sender is one of the organisation's own people. When the sender is one of them and an attached email is from an address no broker has, the contact is filled in from the attached email instead. Once added, the broker is the one chosen, and the page says "<name> was added to the list of brokers." A refusal (a name already in the list, an address that is another broker's or the organisation's own) is shown in the API's words.
 - An email attached to the email is listed with the attachments, and so are the files inside it.
-- An attached email that could not be opened, or sits more than three emails deep, is named among the reasons the email needs a person, and stays in the list as a document.
+- An attached email that could not be opened, or sits more than three emails deep, is named among the reasons the email needs review, and stays in the list as a document.
 - Opening the add form puts the cursor in "Broker name"; closing it returns to "Add a broker".
 - The email domain is refused in words when it is not one: a whole address typed there is answered with the domain to enter, and anything else that is not a domain (a web address, a single word) says what the field takes.
 - A contact is a name and an email together, or neither. While "Add to the list of brokers" cannot be pressed, the form says beside it what is still needed, in the order of the form: the broker's name, the office's name, the office's city, the state as two letters, and the half of a contact that is missing.
@@ -349,7 +358,7 @@ Larchmere Hotels LLC   Renewal   ·   Effective 01 Jan 2027   ·   …   ·   In
 - The names in the list stay where they are; each name that can be chosen keeps the room its chosen, heavier form needs, so choosing it re-wraps nothing. Where the chosen topic's boxes fit on the screen, their middle is level with its name, and no box is pushed off the screen to do it. Where they do not fit, the first box is at the top, under the header, and the page scrolls through the rest.
 - The chosen topic has a fill of its own, darker than the selected surface: on its name in the list and behind its boxes. The boxes keep the panel colour. Where the fill behind the boxes is beside the name, the name reaches across to it, so the two are one shape.
 - A topic keeps what a person typed in it while the file is open: going to another topic and back loses nothing.
-- A topic's data is fetched when it is first chosen, so a long file opens as fast as a short one. Only what the list needs to mark a topic that needs a person (the count of things Findings asks a person to look at) is read when the file opens, so that line is there before any name is chosen and no name moves when it comes.
+- A topic's data is fetched when it is first chosen, so a long file opens as fast as a short one. The count of items to review is read when the file opens so the topic list can mark Findings before a topic is chosen.
 - A topic with nothing for this submission stays greyed in the list and cannot be opened. A topic that needs attention keeps its refer triangle in the list and says why at the top of its part.
 - Each open file is a tab above the header; the open files are part of the address, so a reload keeps them. Closing the last one returns to the queue.
 - The owner's name for this view is "UW analysis". Where the view needs a name on screen (the page title, the menu), that is the name; the documents go on calling it the submission file.
@@ -481,7 +490,7 @@ Draft for the broker     Template [Missing loss runs ▾]      missing loss runs
 
 ### Suggestions (depth contract)
 
-A person on any screen can write a suggestion for the workbench in their own words. A model restates it in the workbench's own names for things and sorts it under a subject; the person confirms the wording before it is kept. Suggestions are listed for people to read, beside Feedback. Nothing acts on one.
+A person on any screen can write a suggestion for the workbench in their own words. A model restates it in the workbench's own names for things and sorts it under a subject; the person confirms the wording before it is kept. A draft suggestion is marked "Awaiting confirmation". Suggestions are listed for people to read beside Feedback. Nothing acts on one.
 
 ### The Brief page: where the files stand, and follow-ups (depth contract 15)
 
@@ -576,7 +585,7 @@ Underwriter agent                                              [Run the casualty
 ```
 
 - **The topic** is in the submission file's list as "Underwriter agent". It is greyed until a run exists, and the action is shown only when the API allows it.
-- **A run** shows who started it, how long it took, what it cost against its cap, and the versions it ran under. While it works, the step it is at shows `Working`. A run that failed, or stopped at its cap, is a `Notice kind="failed"` with the reason; what it wrote before that stays.
+- **A run** shows who started it, how long it took, what it cost against its cap, and the versions it ran under. While it works, the step it is at shows `Working`. A run that failed or reached its limit shows a `Notice kind="failed"` with the reason. A capped run says "Limit reached", and a step that did not finish says "Not completed". Findings already written stay.
 - **The three placeholder steps** are listed on every run and say "Not available yet". The switch for schedule modification is drawn in the disabled colours. None does anything or shows a result.
 - **A finding** is worded by code from its sides, each side leading to its page, fact or source. The agent's own sentence sits under it inside `WrittenByAI`, with feedback and Hide. A finding whose source was not found is listed apart. A quote of a page whose email a person has since deleted, while the submission stays, is kept and shown struck through with the words "from a deleted email", and leads to no page (depth contract 17, point 17).
 - **A premium** on a finding always carries the words "as the submission reports it". No indicated or quoted figure appears here.

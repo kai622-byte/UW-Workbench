@@ -109,7 +109,7 @@ export function FindingsPanel(props: PanelProps) {
           )}
           {f.notes.length > 0 && (
             <div className="space-y-1">
-              <p className="text-xs text-faint">The appetite guide's notes: these need a person</p>
+              <p className="text-xs text-faint">Needs review · Notes from the appetite guide</p>
               <NoticeList
                 items={f.notes.map((n) => ({
                   kind: "waiting" as const,

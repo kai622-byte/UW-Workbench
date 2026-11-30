@@ -1,3 +1,25 @@
+import type { CustomField, ExtractionRun, VersionStatus } from "@/lib/api";
+
+export const VERSION_STATUS_WORDS: Record<VersionStatus, string> = {
+  draft: "Draft",
+  submitted: "Waiting for approval",
+  approved: "Current",
+  superseded: "Superseded",
+  discarded: "Discarded",
+};
+
+export const CUSTOM_FIELD_STATUS_WORDS: Record<CustomField["status"], string> = {
+  proposed: "Proposed",
+  active: "Active",
+  retired: "Retired",
+};
+
+export function readingIssueWords(run: Pick<ExtractionRun, "status" | "provider" | "error">): string {
+  const status = run.status === "unavailable" ? "Reader unavailable" : "Reading failed";
+  const summary = `${status} (${run.provider})`;
+  return run.error ? `${summary}: ${run.error}` : summary;
+}
+
 /** "1 building", "3 buildings", "2 premises": a count with its noun. */
 export function plural(n: number, word: string, many = `${word}s`): string {
   return `${n} ${n === 1 ? word : many}`;
@@ -132,7 +154,7 @@ const LABELS: Record<string, string> = {
   new_submission: "New submission",
   follow_up: "Follow-up",
   unrelated: "Unrelated",
-  needs_review: "Needs a person",
+  needs_review: "Review needed",
   received: "Working",
   processed: "Processed",
   failed: "Failed",

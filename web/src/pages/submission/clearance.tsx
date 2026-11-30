@@ -211,7 +211,7 @@ export function notResolvableWords(stage: string): string {
   if (ENDED.has(stage)) return "This submission has ended: the flag can no longer be resolved here.";
   if (stage === "ready_for_rating")
     return "This submission has been handed off: the flag can no longer be resolved here.";
-  return "Waiting on a person who may resolve clearance flags.";
+  return "Awaiting a clearance decision.";
 }
 
 function Flag({ item, canResolve, onResolved, clearedAt }: {

@@ -14,7 +14,7 @@ import { Notice, Tag } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
 import { api, type CustomField, type CustomFieldInput, type Line } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { label } from "@/lib/format";
+import { CUSTOM_FIELD_STATUS_WORDS, label } from "@/lib/format";
 import { useUrlState } from "@/lib/url-state";
 
 const TYPES: { value: CustomField["type"]; words: string }[] = [
@@ -33,12 +33,6 @@ const LINES: Line[] = [
   "property",
 ];
 const NO_FIELDS: CustomField[] = [];
-const STATUS_WORDS: Record<CustomField["status"], string> = {
-  proposed: "Proposed",
-  active: "Active",
-  retired: "Retired",
-};
-
 /** A key from a label: lower case, words joined by underscores. */
 function keyFrom(text: string): string {
   return text
@@ -120,7 +114,7 @@ function useColumns(canEdit: boolean) {
       header: "Status",
       enableSorting: false,
       cell: ({ getValue }) => (
-        <Tag kind={getValue() === "proposed" ? "waiting" : null}>{STATUS_WORDS[getValue()]}</Tag>
+        <Tag kind={getValue() === "proposed" ? "waiting" : null}>{CUSTOM_FIELD_STATUS_WORDS[getValue()]}</Tag>
       ),
     }),
     ...(canEdit

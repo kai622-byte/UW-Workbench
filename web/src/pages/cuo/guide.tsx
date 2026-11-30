@@ -25,7 +25,7 @@ import {
   type VersionDetail,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatBytes, formatDate, formatDateTime } from "@/lib/format";
+import { CUSTOM_FIELD_STATUS_WORDS, formatBytes, formatDate, formatDateTime, VERSION_STATUS_WORDS } from "@/lib/format";
 import { VERSION_STATUS_MARK } from "@/lib/status";
 import { useUrlState } from "@/lib/url-state";
 
@@ -53,14 +53,6 @@ const KIND_WORDS: Record<
     empty:
       "No playbook uploaded yet. Upload the playbook as a PDF or an Excel workbook: the assistant drafts each passage as a rule, a thing to look for in a submission's documents, or a note, and you go through them one part of the playbook at a time.",
   },
-};
-
-const STATUS_WORDS: Record<VersionDetail["status"], string> = {
-  draft: "Draft",
-  submitted: "Waiting for approval",
-  approved: "Current",
-  superseded: "Superseded",
-  discarded: "Discarded",
 };
 
 /** Which uploaded guide to open: the one asked for, else a draft, else the newest. */
@@ -96,7 +88,7 @@ export function GuidePanel({ kind = "appetite_rules" }: { kind?: UploadedKind })
           >
             {guides.data.map((g) => (
               <option key={g.version_id} value={g.version_id}>
-                v{g.number}: {g.filename} ({STATUS_WORDS[g.status].toLowerCase()})
+                v{g.number}: {g.filename} ({VERSION_STATUS_WORDS[g.status].toLowerCase()})
               </option>
             ))}
           </NativeSelect>
@@ -266,7 +258,7 @@ function Summary({
         <p className="type-section-header">
           {words.version} v{version.number}
         </p>
-        <Tag kind={VERSION_STATUS_MARK[version.status]}>{STATUS_WORDS[version.status]}</Tag>
+        <Tag kind={VERSION_STATUS_MARK[version.status]}>{VERSION_STATUS_WORDS[version.status]}</Tag>
         {guide.based_on_number != null && (
           <span className="text-muted-foreground">based on v{guide.based_on_number}</span>
         )}
@@ -421,9 +413,9 @@ function ProposedFields({ guide, editable }: { guide: Guide; editable: boolean }
                 tested by {field.rules} {field.rules === 1 ? "rule" : "rules"}
               </span>
             </span>
-            {field.status === "proposed" && <Tag kind="waiting">Proposed</Tag>}
-            {field.status === "active" && <Tag kind="done">Confirmed</Tag>}
-            {field.status === "retired" && <Tag>Rejected</Tag>}
+            <Tag kind={field.status === "proposed" ? "waiting" : field.status === "active" ? "done" : null}>
+              {CUSTOM_FIELD_STATUS_WORDS[field.status]}
+            </Tag>
             {editable && field.status === "proposed" && (
               <Button
                 variant="ghost"

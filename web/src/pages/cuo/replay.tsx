@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Notice, Tag, Working } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
 import { api, type ReplayRow, type ReplayRun, type ReplayVersion } from "@/lib/api";
-import { formatDate, formatDateTime, plural } from "@/lib/format";
+import { formatDate, formatDateTime, plural, VERSION_STATUS_WORDS } from "@/lib/format";
 import { useUrlState } from "@/lib/url-state";
 
 import { ScoreWords, TierWords } from "../submission/triage";
@@ -114,7 +114,7 @@ const columns = helper.columns([
 ]);
 
 function runWords(run: ReplayRun): string {
-  const versions = run.versions.map((v) => `${v.kind_words} v${v.number} (${v.status})`).join(", ");
+  const versions = run.versions.map((v) => `${v.kind_words} v${v.number} (${VERSION_STATUS_WORDS[v.status]})`).join(", ");
   return `${versions} over the ${run.scope === "open_book" ? "open book" : "closed history"}`;
 }
 
@@ -159,7 +159,7 @@ function RunForm({
               .filter((v) => v.kind === kind)
               .map((v) => (
                 <option key={v.id} value={v.id}>
-                  {label} v{v.number} ({v.status})
+                  {label} v{v.number} ({VERSION_STATUS_WORDS[v.status]})
                 </option>
               ))}
           </NativeSelect>

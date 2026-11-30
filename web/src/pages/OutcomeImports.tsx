@@ -64,10 +64,10 @@ function LoadForm() {
       {last && (
         <p className="text-body" role="status">
           {last.already_loaded
-            ? `This file was loaded before (${last.outcome_import.filename}); nothing landed twice.`
-            : `${plural(last.landed, "row")} landed, ${last.held + last.replaced} already held` +
+            ? `This file was loaded before (${last.outcome_import.filename}); no rows were imported twice.`
+            : `${plural(last.landed, "row")} imported, ${last.held + last.replaced} already held` +
               (last.replaced ? ` (${plural(last.replaced, "line premium report")} from the system of record)` : "") +
-              `, ${plural(last.outcome_import.waiting, "row")} waiting for a person.`}
+              `, ${plural(last.outcome_import.waiting, "row")} needing attention.`}
         </p>
       )}
       {load.error && (
@@ -180,7 +180,7 @@ function SettledRow({ row }: { row: ImportRow }) {
       Line {row.line}:{" "}
       {row.state === "landed" ? (
         <>
-          landed on {row.reference}
+          matched to {row.reference}
           {row.settled_by ? ` by ${row.settled_by}` : ""}
         </>
       ) : (
@@ -223,7 +223,7 @@ function ImportCard({ outcomeImport: first }: { outcomeImport: OutcomeImport }) 
       {waiting.length > 0 ? (
         <div className="space-y-2">
           <p className="type-subheading">
-            Waiting for a person <WaitingCount count={i.waiting} />
+            Attention needed <WaitingCount count={i.waiting} />
           </p>
           {i.waiting > i.page_size && (
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -244,12 +244,12 @@ function ImportCard({ outcomeImport: first }: { outcomeImport: OutcomeImport }) 
           </ul>
         </div>
       ) : (
-        <p className="text-muted-foreground">Every row landed or was settled.</p>
+        <p className="text-muted-foreground">No rows need attention.</p>
       )}
       {settled.length > 0 && (
         <div className="mt-3 space-y-1">
           <p className="type-subheading">
-            Settled by a person{i.settled > settled.length ? ` (the latest ${settled.length} of ${i.settled})` : ""}
+            Resolved rows{i.settled > settled.length ? ` (the latest ${settled.length} of ${i.settled})` : ""}
           </p>
           <ul className="space-y-1">
             {settled.map((row) => (

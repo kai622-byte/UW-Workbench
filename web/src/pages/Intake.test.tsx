@@ -158,7 +158,7 @@ describe("IntakePage", () => {
       "href",
       "/submissions/s1/review",
     );
-    expect(screen.getByText("Needs a person")).toBeInTheDocument();
+    expect(screen.getByText("Review needed")).toBeInTheDocument();
     expect(screen.getByText("x@y.example is not a known broker contact")).toBeInTheDocument();
     // Which provider reads each kind of document is stated, slot by slot.
     expect(screen.getByText("Submission documents read by")).toBeInTheDocument();
@@ -255,7 +255,7 @@ describe("IntakePage", () => {
     const user = userEvent.setup();
     renderIntake();
     await screen.findByText("New submission: Insured 1 LLC");
-    await user.click(screen.getByLabelText(/Only those that need a person/));
+    await user.click(screen.getByLabelText(/Only show emails needing review/));
     await waitFor(() =>
       expect(requests.at(-1)?.search).toBe("?status=needs_review&status=failed"),
     );

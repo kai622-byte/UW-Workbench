@@ -10,10 +10,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Notice, NoticeList, Tag } from "@/components/ui/marks";
 import { api, type Decision, type SicMappingRow, type VersionDetail } from "@/lib/api";
-import { formatDate } from "@/lib/format";
+import { formatDate, VERSION_STATUS_WORDS } from "@/lib/format";
 import { useUrlState } from "@/lib/url-state";
 
-import { keepVersion, STATUS_MARK, STATUS_WORDS, versionName } from "./words";
+import { keepVersion, STATUS_MARK, versionName } from "./words";
 
 export function LoadRulesFile({ onLoaded }: { onLoaded: (versionId: string) => void }) {
   const queryClient = useQueryClient();
@@ -90,10 +90,10 @@ export function VersionSummary({
     <div className="space-y-3 rounded-lg border p-4">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <p className="type-section-header">{versionName(version)}</p>
-        <Tag kind={STATUS_MARK[version.status]}>{STATUS_WORDS[version.status]}</Tag>
+        <Tag kind={STATUS_MARK[version.status]}>{VERSION_STATUS_WORDS[version.status]}</Tag>
         {based && (
           <span className="text-muted-foreground">
-            based on v{based.number} ({STATUS_WORDS[based.status].toLowerCase()})
+            based on v{based.number} ({VERSION_STATUS_WORDS[based.status].toLowerCase()})
           </span>
         )}
         <span className="text-faint">

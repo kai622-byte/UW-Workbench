@@ -68,14 +68,6 @@ export const STATUS_MARK: Partial<Record<VersionDetail["status"], MarkKind>> = {
   submitted: "waiting",
   approved: "done",
 };
-export const STATUS_WORDS: Record<VersionDetail["status"], string> = {
-  draft: "Draft",
-  submitted: "Waiting for approval",
-  approved: "Current",
-  superseded: "Superseded",
-  discarded: "Discarded",
-};
-
 /** A rule's outcome in words; a playbook's `prefer` is a green flag. */
 export function outcomeWords(rule: Pick<RuleRow, "outcome" | "applies_to">, kind?: VersionDetail["kind"]): string {
   if (kind === "playbook") return PLAYBOOK_WORDS[rule.outcome] ?? OUTCOME_WORDS[rule.outcome];

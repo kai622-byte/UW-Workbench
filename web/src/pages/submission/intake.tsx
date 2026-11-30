@@ -16,7 +16,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { api } from "@/lib/api";
-import { formatMoney, formatNumber, label, plural } from "@/lib/format";
+import { formatMoney, formatNumber, label, plural, readingIssueWords } from "@/lib/format";
 import { attentionMark, runMark } from "@/lib/status";
 
 import { numeric, type PanelProps } from "./shared";
@@ -94,7 +94,7 @@ export function DocumentsPanel({ submission }: PanelProps) {
                     ) : run.status === "succeeded" ? (
                       `${run.value_count} values read by ${run.provider}`
                     ) : (
-                      <Marked kind={runMark(run)}>not read: {run.error}</Marked>
+                      <Marked kind={runMark(run)}>{readingIssueWords(run)}</Marked>
                     )}
                   </span>
                   {failed > 0 && (

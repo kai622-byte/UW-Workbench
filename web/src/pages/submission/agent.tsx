@@ -48,7 +48,7 @@ const STATUS_WORDS: Record<AgentRun["status"], string> = {
   working: "Working",
   finished: "Finished",
   failed: "Failed",
-  stopped_at_cap: "Stopped at its cap",
+  stopped_at_cap: "Limit reached",
 };
 
 /** The stages before a run can be started: no run exists there. */
@@ -82,7 +82,7 @@ function StepState({ step, number }: { step: AgentStep; number: string }) {
   }
   if (step.state === "working") return <Working>Working</Working>;
   if (step.state === "not_started") return <span className="text-muted-foreground">Not started</span>;
-  if (step.state === "not_done") return <span className="text-muted-foreground">Not done: {step.reason}</span>;
+  if (step.state === "not_done") return <span className="text-muted-foreground">Not completed: {step.reason}</span>;
   return <span>Done</span>;
 }
 

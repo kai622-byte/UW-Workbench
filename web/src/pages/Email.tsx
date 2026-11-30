@@ -27,6 +27,7 @@ import {
   formatDateTime,
   formatDuration,
   label,
+  readingIssueWords,
 } from "@/lib/format";
 
 /** One broker email: what it was read as, its attachments and how far each has got. */
@@ -140,7 +141,7 @@ export function EmailPage() {
       )}
       {e.attention.length > 0 && (
         <NoticeList
-          aria-label="Why it needs a person"
+          aria-label="Why this email needs review"
           items={e.attention.map((item) => ({
             kind: attentionMark(item),
             text: item.message,
@@ -239,7 +240,7 @@ function Attachment({ document }: { document: DocumentInfo }) {
       progress += ` · ${percent(run.confidence)} confidence, ${lowNote(run.low_confidence_count)}`;
     }
   } else {
-    progress = `Not read by ${run.provider}: ${run.error ?? run.status}`;
+    progress = readingIssueWords(run);
     mark = runMark(run);
   }
   return (

@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Marked, Notice, Working } from "@/components/ui/marks";
 import { WrittenByAI } from "@/components/ui/written-by-ai";
 import { api, type AssistantMessage } from "@/lib/api";
-import { formatDateTime, plural } from "@/lib/format";
+import { formatDateTime, plural, VERSION_STATUS_WORDS } from "@/lib/format";
 
 import { Counts } from "./replay";
 
@@ -226,7 +226,7 @@ export function AssistantPanel() {
             <Link to={`/cuo/rules?version=${t.version.id}`} className="link">
               version {t.version.number}
             </Link>
-            , a {t.version.status} copied from the approved rules
+            , copied from the approved rules · {VERSION_STATUS_WORDS[t.version.status]}
             {t.undecided > 0 && ` · ${plural(t.undecided, "proposal")} undecided`}
           </p>
           {t.blockers.length > 0 && (

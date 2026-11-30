@@ -749,7 +749,7 @@ def _log_end(
     words = {
         "agent.run_finished": "finished",
         "agent.run_failed": "failed",
-        "agent.run_stopped_at_cap": "stopped at its cap",
+        "agent.run_stopped_at_cap": "reached its limit",
     }[action]
     activity.record(
         db,

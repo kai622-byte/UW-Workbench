@@ -24,18 +24,10 @@ import {
   type SkillVersionSummary,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatDate, formatDateTime } from "@/lib/format";
+import { formatDate, formatDateTime, VERSION_STATUS_WORDS } from "@/lib/format";
 import { VERSION_STATUS_MARK } from "@/lib/status";
 import { useUrlState } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
-
-const STATUS_WORDS: Record<SkillVersionSummary["status"], string> = {
-  draft: "Draft",
-  submitted: "Waiting for approval",
-  approved: "Current",
-  superseded: "Superseded",
-  discarded: "Discarded",
-};
 
 const AGENT_WORDS: Record<AgentKind, string> = {
   casualty: "Casualty agent",
@@ -81,7 +73,7 @@ export function SkillFilesPanel() {
             >
               {versions.data.map((v) => (
                 <option key={v.id} value={v.id}>
-                  v{v.number} ({STATUS_WORDS[v.status].toLowerCase()})
+                  v{v.number} ({VERSION_STATUS_WORDS[v.status].toLowerCase()})
                 </option>
               ))}
             </NativeSelect>
@@ -186,7 +178,7 @@ function Summary({ version, canEdit }: { version: SkillVersion; canEdit: boolean
     <section aria-label={`Skill files v${version.number}`} className="space-y-3 rounded-lg border bg-card p-4">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <p className="type-subheading">Skill files v{version.number}</p>
-        <Tag kind={VERSION_STATUS_MARK[version.status]}>{STATUS_WORDS[version.status]}</Tag>
+        <Tag kind={VERSION_STATUS_MARK[version.status]}>{VERSION_STATUS_WORDS[version.status]}</Tag>
         <span className="text-muted-foreground">
           {version.skills} skills in {version.files} files
           {version.created_by ? ` · loaded by ${version.created_by.name}` : ""} {formatDate(version.created_at)}

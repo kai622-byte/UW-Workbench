@@ -19,6 +19,7 @@ import type {
   Tier,
   Verdict,
   Version,
+  VersionStatus,
 } from "./contract";
 import type { Line, SubmissionDetail } from "./submission";
 
@@ -338,7 +339,7 @@ export interface ReplayVersion {
   kind_words: string;
   id: string;
   number: number;
-  status: string;
+  status: VersionStatus;
 }
 
 export interface ReplayRun {

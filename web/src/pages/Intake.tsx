@@ -21,7 +21,7 @@ import { formatDateTime, formatDuration, label, plural } from "@/lib/format";
 import { canCorrect } from "@/lib/intake";
 import { attentionMark, EMAIL_STATUS_MARK } from "@/lib/status";
 
-/** Broker emails as they arrive: upload one, and resolve the ones that need a person. */
+/** Broker emails as they arrive: upload one, and resolve the ones that need review. */
 /** A reader's configured name in words (the API reports the setting's value). */
 const PROVIDER_WORDS: Record<string, string> = {
   builtin: "the workbench's reader",
@@ -93,7 +93,7 @@ export function IntakePage() {
           <h1 className="type-page-title">Intake</h1>
           <p className="mt-1 text-muted-foreground">
             Broker emails. Attachments are stored unchanged, classified and read; anything
-            uncertain waits here for a person.
+            uncertain is held for review.
           </p>
         </div>
         {canManage && (
@@ -157,7 +157,7 @@ export function IntakePage() {
       <Card>
         <CardHeader>
           <CardTitle>
-            {onlyQueue ? "Waiting for a person" : "Received"}
+            {onlyQueue ? "Review needed" : "Received"}
             {emails.data && (
               <span className="ml-2 font-normal text-muted-foreground">
                 {plural(emails.data.total, "email")}
@@ -170,7 +170,7 @@ export function IntakePage() {
               checked={onlyQueue}
               onChange={(event) => setOnlyQueue(event.target.checked)}
             />
-            Only those that need a person
+            Only show emails needing review
             {emails.data && emails.data.needs_review > 0 && (
               <Marked kind="waiting" className="text-muted-foreground">
                 {emails.data.needs_review}
@@ -208,7 +208,7 @@ export function IntakePage() {
             {emails.data?.items.length === 0 && (
               <TableRow className="hover:bg-transparent">
                 <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
-                  {onlyQueue ? "Nothing is waiting for a person." : "No emails have been received."}
+                  {onlyQueue ? "No emails need review." : "No emails have been received."}
                 </TableCell>
               </TableRow>
             )}
@@ -300,7 +300,7 @@ function EmailRow(props: {
           <TableCell />
           <TableCell colSpan={6} className="pt-0 text-xs text-muted-foreground">
             <NoticeList
-              aria-label={`Why ${email.subject} needs a person`}
+              aria-label={`Why ${email.subject} needs review`}
               className="space-y-0.5"
               items={email.attention.map((item) => ({
                 kind: attentionMark(item),

@@ -19,7 +19,7 @@ import {
   type Finding,
 } from "@/lib/api";
 import { CONFIDENCE_HELP, lowNote, percent, SLOT_NAMES } from "@/lib/confidence";
-import { formatDateTime, formatValue, label, plural } from "@/lib/format";
+import { formatDateTime, formatValue, label, plural, readingIssueWords } from "@/lib/format";
 import { useOpenFile } from "@/lib/open-file";
 import { attentionMark, findingMark, runMark } from "@/lib/status";
 import { cn } from "@/lib/utils";
@@ -433,7 +433,7 @@ function DocumentBar(props: {
             </>
           ) : (
             <Marked kind={runMark(run)} className="text-foreground">
-              Not read by {run.provider}: {run.error}
+              {readingIssueWords(run)}
             </Marked>
           )}
         </p>
