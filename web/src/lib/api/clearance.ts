@@ -122,7 +122,10 @@ export interface SanctionsScreening {
   synthetic: boolean;
   connector: string;
   answered_by: string;
+  /** Why the names count as not screened, and what happens next; the hand-off waits. */
   not_screened: string | null;
+  /** Names that could not be compared, each in words; they do not hold the hand-off. */
+  not_compared: string[];
 }
 
 export interface LetterInput {

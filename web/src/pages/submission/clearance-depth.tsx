@@ -539,6 +539,8 @@ export function SanctionsCard({
   const screening = c.screening;
   if (!screening && c.sanctions.length === 0) return null;
   const names = screening ? (screening.names.length === 1 ? "1 name" : `${screening.names.length} names`) : "";
+  const notCompared = screening?.not_compared ?? [];
+  const compared = (screening?.names.length ?? 0) - notCompared.length;
   return (
     <Card aria-label="OFAC screening">
       <CardHeader>
@@ -552,10 +554,7 @@ export function SanctionsCard({
           </p>
         )}
         {screening?.not_screened ? (
-          <Notice kind="held">
-            Not screened, hand-off held: {screening.not_screened}. The daily run screens the {names} once they are
-            held.
-          </Notice>
+          <Notice kind="held">Not screened, hand-off held: {screening.not_screened}</Notice>
         ) : (
           screening && (
             <p className="text-muted-foreground">
@@ -565,8 +564,19 @@ export function SanctionsCard({
             </p>
           )
         )}
+        {!screening?.not_screened &&
+          notCompared.map((words) => (
+            <Notice key={words} kind="waiting">
+              {words}.
+            </Notice>
+          ))}
         {c.sanctions.length === 0 ? (
-          !screening?.not_screened && <Marked kind="done">No possible match.</Marked>
+          !screening?.not_screened &&
+          compared > 0 && (
+            <Marked kind="done">
+              {notCompared.length ? "No possible match among the names compared." : "No possible match."}
+            </Marked>
+          )
         ) : (
           <ul aria-label="Possible sanctions matches" className="space-y-4">
             {c.sanctions.map((match) => (
