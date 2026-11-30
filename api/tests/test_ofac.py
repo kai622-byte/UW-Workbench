@@ -22,7 +22,7 @@ from app.storage import LocalStore
 
 FIXTURES = Path(__file__).parent / "fixtures" / "ofac"
 FILE_STORE_PATH = "/Published/invented/2026-10-01/invented/"
-PUBLICATION = "consolidated-2026-10-28-2-sdn-2026-11-02-5"
+PUBLICATION_LISTS = "consolidated-2026-10-28-2-sdn-2026-11-02-5"
 
 # Every name in the fixtures, each invented for these tests. A row taken from OFAC's real
 # lists would add a name not here, and the test below fails.
@@ -105,9 +105,9 @@ def store(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[LocalStor
     found = LocalStore(tmp_path)
     monkeypatch.setattr(source, "get_store", lambda: found)
     monkeypatch.setattr(source, "_hint", 0)
-    source.forget_names()
+    source.forget()
     yield found
-    source.forget_names()
+    source.forget()
 
 
 def _setting(monkeypatch: pytest.MonkeyPatch, on: bool) -> Iterator[None]:
@@ -285,31 +285,59 @@ def test_with_the_setting_on_and_a_copy_held_ofacs_lists_answer_not_synthetic(
     source.keep(fixture_files(), fixture_dates(), store)
     answer = source.answering()
     assert answer.connector == "ofac-lists" and not answer.synthetic
-    assert answer.publication == PUBLICATION
+    assert answer.publication == source.publication_of(
+        fixture_dates(), source.digest(fixture_files())
+    )
+    assert answer.publication.startswith(PUBLICATION_LISTS + "-")
     assert answer.names is not None and len(answer.names) == 11
 
 
 # -- keeping the copy ------------------------------------------------------------------------
 
 
-def test_the_date_is_asked_first_and_only_a_newer_publication_is_downloaded(
+def _altered(name: str, old: bytes, new: bytes) -> bytes:
+    data = (FIXTURES / name).read_bytes()
+    assert old in data
+    return data.replace(old, new)
+
+
+def test_the_lists_are_downloaded_and_only_a_publication_not_held_before_is_kept(
     store: LocalStore,
 ) -> None:
     service = Service()
-    downloaded, held = source.refresh(store, service)
-    assert downloaded and held.number == 1
-    assert len(service.downloads()) == 4
+    outcome, held = source.refresh(store, service)
+    assert outcome == "downloaded" and held is not None and held.number == 1
     assert service.asked[0] == f"{httpx.URL(ofac.EXPORTS).host} SDN.XML"
-    service.asked.clear()
-    assert source.refresh(store, service) == (False, held)
-    assert service.downloads() == []  # the same dates: nothing downloaded
-    newer = (FIXTURES / "SDN.XML").read_bytes().replace(b"11/02/2026", b"11/09/2026")
-    downloaded, later = source.refresh(store, Service({"SDN.XML": newer}))
-    assert downloaded and later.number == 2 and dict(later.published)["sdn"] == "2026-11-09"
+    assert len(service.downloads()) == 4
+    assert source.refresh(store, service) == ("held", held)
+    # The same day and counts, one alternate name corrected: a publication of its own.
+    corrected = _altered("ALT.CSV", b"VELMORA TIDE SHIPPING", b"VELMORA TIDE SHIPPERS")
+    outcome, later = source.refresh(store, Service({"ALT.CSV": corrected}))
+    assert outcome == "downloaded" and later is not None and later.number == 2
+    assert later.publication != held.publication
+    assert later.publication.startswith(PUBLICATION_LISTS + "-")
     source._hint = 0  # a new process finds the newest by looking
     assert source.newest(store) == later
     first = source._file_key(held.publication, "SDN.CSV")
     assert store.get(first) == (FIXTURES / "SDN.CSV").read_bytes()  # kept as downloaded
+
+
+def test_a_publication_kept_before_that_comes_back_is_not_numbered_again(
+    store: LocalStore,
+) -> None:
+    source.refresh(store, Service())
+    corrected = _altered("ALT.CSV", b"VELMORA TIDE SHIPPING", b"VELMORA TIDE SHIPPERS")
+    _, later = source.refresh(store, Service({"ALT.CSV": corrected}))
+    # A stale answer of the file store: the first publication again.
+    assert source.refresh(store, Service()) == ("older", later)
+    assert source.newest(store) == later
+
+
+def test_a_publication_dated_before_the_newest_is_not_kept(store: LocalStore) -> None:
+    newer = _altered("SDN.XML", b"11/02/2026", b"11/09/2026")
+    _, held = source.refresh(store, Service({"SDN.XML": newer}))
+    assert source.refresh(store, Service()) == ("older", held)
+    assert source.newest(store) == held
 
 
 def test_a_failed_download_is_asked_once_more_then_recorded_and_the_copy_held_answers(
@@ -349,7 +377,8 @@ def test_the_tick_job_downloads_once_a_day(
     service = Service()
     monkeypatch.setattr(ofac, "TRANSPORT", service)
     first = source.keep_lists(db, organisation, date(2026, 11, 30))
-    assert first == {"asked": 1, "downloaded": 1, "held": PUBLICATION}
+    assert first["asked"] == 1 and first["outcome"] == "downloaded"
+    assert first["held"].startswith(PUBLICATION_LISTS + "-")
     service.asked.clear()
     assert source.keep_lists(db, organisation, date(2026, 12, 1))["asked"] == 0
     assert service.asked == []
@@ -407,21 +436,6 @@ def test_a_name_with_no_latin_letter_or_digit_is_named_as_not_compared() -> None
 # -- review round: the copy ------------------------------------------------------------------
 
 
-def test_a_second_publication_on_the_same_day_is_newer_and_kept_under_its_own_name(
-    store: LocalStore,
-) -> None:
-    first = source.keep(fixture_files(), fixture_dates(), store)
-    files = fixture_files()
-    rows = files["SDN.CSV"].decode().replace("\x1a", "")
-    files["SDN.CSV"] = (rows + '990009,"ZZ INVENTED LATER"' + ",-0- " * 10 + "\r\n\x1a").encode()
-    dated = fixture_dates()
-    dated["sdn"] = ofac.Dated(dated["sdn"].published, 6)
-    assert source.newer(dated, first)
-    second = source.keep(files, dated, store)
-    assert second.number == 2 and second.publication != first.publication
-    assert "-sdn-2026-11-02-6" in second.publication
-
-
 def test_an_older_publication_is_never_numbered_the_newest(store: LocalStore) -> None:
     later = source.keep(fixture_files(), fixture_dates(sdn=date(2026, 11, 9)), store)
     assert source.keep(fixture_files(), fixture_dates(), store) == later
@@ -466,17 +480,58 @@ def test_any_failure_of_the_daily_download_marks_the_day(
 def test_the_names_of_a_publication_are_read_once_however_many_threads_ask(
     live: None, store: LocalStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    import time
     from concurrent.futures import ThreadPoolExecutor
 
     held = source.keep(fixture_files(), fixture_dates(), store)
+    source.forget()
     reads: list[str] = []
     real = ofac.read
 
-    def counted(*args: Any) -> Any:
+    def slow(*args: Any) -> Any:
         reads.append("read")
+        time.sleep(0.3)  # every thread reaches the loader while the first is in it
         return real(*args)
 
-    monkeypatch.setattr(ofac, "read", counted)
+    monkeypatch.setattr(ofac, "read", slow)
     with ThreadPoolExecutor(4) as pool:
         loaded = list(pool.map(lambda _: source._held_names(held), range(8)))
     assert reads == ["read"] and all(n is loaded[0] for n in loaded)
+
+
+def test_a_reader_of_names_already_built_does_not_wait_on_a_build(
+    live: None, store: LocalStore
+) -> None:
+    import threading
+
+    held = source.keep(fixture_files(), fixture_dates(), store)
+    source._held_names(held)
+    got: list[Any] = []
+    with source._names_lock:  # another publication being built
+        reader = threading.Thread(target=lambda: got.append(source._held_names(held)))
+        reader.start()
+        reader.join(timeout=2)
+    assert got, "the reader waited behind the build"
+
+
+def test_a_download_warms_the_names_before_any_screening(store: LocalStore) -> None:
+    _, held = source.refresh(store, Service())
+    assert held is not None and held.publication in source._names_loaded
+
+
+def test_a_stored_copy_that_reads_back_otherwise_is_never_numbered(store: LocalStore) -> None:
+    files, dated = fixture_files(), fixture_dates()
+    publication = source.publication_of(dated, source.digest(files))
+    store.put(source._file_key(publication, "SDN.CSV"), files["SDN.CSV"][:40], "text/csv")
+    with pytest.raises(ofac.Unreadable, match="is not what was downloaded"):
+        source.keep(files, dated, store)
+    assert source.newest(store) is None
+
+
+def test_the_tick_job_says_when_an_older_publication_came_back(
+    live: None, store: LocalStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    newer = (FIXTURES / "SDN.XML").read_bytes().replace(b"11/02/2026", b"11/09/2026")
+    source.refresh(store, Service({"SDN.XML": newer}))
+    monkeypatch.setattr(ofac, "TRANSPORT", Service())
+    assert source.keep_today()["outcome"] == "older"

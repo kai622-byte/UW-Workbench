@@ -14,7 +14,7 @@ from app.clearance import sanctions, window
 from app.models import Submission, User
 
 SANCTIONS = "A possible sanctions match waits on a person: decide it at clearance first"
-NOT_SCREENED = "The names have not been through OFAC screening yet"
+NOT_SCREENED = "Not through OFAC screening"
 LAPSED = "The clearance has lapsed: it needs clearing again before the hand-off"
 REVOKED = "The clearance was revoked: it needs clearing again before the hand-off"
 
@@ -24,8 +24,10 @@ def reason(submission: Submission) -> str | None:
     db = object_session(submission)
     if db is None:
         return None
-    if submission.stage.value in sanctions.SCREENED_IN and not sanctions.screened(db, submission):
-        return NOT_SCREENED
+    if submission.stage.value in sanctions.SCREENED_IN and (
+        why := sanctions.why_not_screened(db, submission)
+    ):
+        return f"{NOT_SCREENED}: {why}"
     if sanctions.match_open(submission):
         return SANCTIONS
     if window.is_revoked(submission):

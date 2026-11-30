@@ -66,7 +66,7 @@ tick: ## Run the scheduled work now for today: each person's brief
 hazards-check: ## Ask each public hazard service once about a public landmark and print the answers
 	bash scripts/hazards-check.sh
 
-ofac-lists: ## Download OFAC's sanctions lists if a newer publication is out; print their dates and counts
+ofac-lists: ## Download OFAC's sanctions lists, keep a publication not held before; print their dates and counts
 	bash scripts/ofac-lists.sh
 
 # -- extraction accuracy ----------------------------------------------------------

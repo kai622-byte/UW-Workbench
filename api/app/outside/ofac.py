@@ -6,8 +6,10 @@ with their alternate names (`read`). It touches no database, so no session is he
 the service is awaited; `app.outside.sanctions` keeps the copy and compares the names.
 
 The date comes from the head of each list's XML export (`publshInformation`, OFAC's own
-spelling), which says when the list was published and how many entries it holds. Only
-the first bytes are read, so the date is known without the download (OF5). The address
+spelling), which says when the list was published and how many entries it holds; only
+the first bytes are read. Whether the files are a new publication is decided from their
+content (`app.outside.sanctions.refresh`), since a day's change may alter no date or
+count. The address
 the service redirects a download to carries a folder date that is not the publication's
 (seen 30 November 2026: a folder dated the 20th held the list published on the 23rd), so
 it is not read.

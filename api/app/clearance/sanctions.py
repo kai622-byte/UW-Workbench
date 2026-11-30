@@ -17,8 +17,9 @@ a copy held after a screening failed for want of one, or the stand-in once the s
 off. A possible match is one name screened and one entry of a list (`match_key`): one
 still returned keeps its finding, so its age and a person's decision stay with it; one no
 longer returned is set aside, saying why. The stand-in never sets aside a match from
-OFAC's lists. A screening that failed counts as not screened (OF6), and so does the
-stand-in's while OFAC's lists are the ones that answer; either holds the hand-off.
+OFAC's lists while its name is on the file. The names count as screened only when the
+last screening did not fail (OF6), read the names on the file now and read the list that
+answers now; otherwise the hand-off is held, saying why.
 """
 
 from __future__ import annotations
@@ -38,14 +39,15 @@ from app.outside.sanctions import (
     KIND,
     NOT_COMPARED,
     NOT_HELD,
+    STAND_IN,
     STAND_IN_WORDS,
     Answering,
     answered_by,
+    answerer,
     answering,
     compare,
     described,
     list_words,
-    live,
     match_key,
     screened_key,
     store,
@@ -70,7 +72,7 @@ class Refused(ValueError):
 
 def names(db: Session, submission: Submission) -> list[tuple[str, uuid.UUID | None]]:
     """The names to screen: the insured's, then each named insured not removed, once each
-    (by how they read), with the named insured each one is."""
+    (by how they are compared), with the named insured each one is."""
     found: list[tuple[str, uuid.UUID | None]] = []
     seen: set[str] = set()
     named = db.scalars(
@@ -90,26 +92,12 @@ def names(db: Session, submission: Submission) -> list[tuple[str, uuid.UUID | No
         *((n.name, n.id) for n in named),
     ]
     for name, named_id in candidates:
-        key = " ".join((name or "").lower().split())
+        key = screened_key(name)
         if not key or key in seen:
             continue
         seen.add(key)
         found.append((name, named_id))
     return found
-
-
-def _results(db: Session, submission: Submission) -> list[OutsideDataResult]:
-    return list(
-        db.scalars(
-            select(OutsideDataResult)
-            .where(
-                OutsideDataResult.organisation_id == submission.organisation_id,
-                OutsideDataResult.submission_id == submission.id,
-                OutsideDataResult.source == OutsideSource.SANCTIONS,
-            )
-            .order_by(OutsideDataResult.requested_at, OutsideDataResult.id)
-        )
-    )
 
 
 def last(db: Session, submission: Submission) -> OutsideDataResult | None:
@@ -127,15 +115,44 @@ def last(db: Session, submission: Submission) -> OutsideDataResult | None:
     return found
 
 
+def _read_number(db: Session, submission: Submission) -> int | None:
+    """The number of the newest publication of OFAC's lists a screening of the file read."""
+    found = db.scalar(
+        select(OutsideDataResult.payload["held"].as_integer())
+        .where(
+            OutsideDataResult.organisation_id == submission.organisation_id,
+            OutsideDataResult.submission_id == submission.id,
+            OutsideDataResult.source == OutsideSource.SANCTIONS,
+            OutsideDataResult.status != OutsideStatus.FAILED,
+            OutsideDataResult.payload.has_key("held"),
+        )
+        .order_by(OutsideDataResult.payload["held"].as_integer().desc())
+        .limit(1)
+    )
+    return int(found) if found is not None else None
+
+
+def _names_changed(previous: OutsideDataResult, wanted: list[tuple[str, Any]]) -> bool:
+    return list((previous.payload or {}).get("names") or []) != [n for n, _ in wanted]
+
+
 def _due(
-    previous: OutsideDataResult | None, wanted: list[tuple[str, Any]], answer: Answering
+    db: Session,
+    submission: Submission,
+    previous: OutsideDataResult | None,
+    wanted: list[tuple[str, Any]],
+    answer: Answering,
 ) -> bool:
+    """Whether to screen: never screened, a name changed, or another list answers now.
+    Never against a publication older than one a screening of the file has read."""
     if previous is None:
         return True
-    payload = previous.payload or {}
-    if list(payload.get("names") or []) != [n for n, _ in wanted]:
+    read = _read_number(db, submission) if answer.number is not None else None
+    if answer.number is not None and read is not None and answer.number < read:
+        return False
+    if _names_changed(previous, wanted):
         return True
-    return (previous.connector, payload.get("publication")) != (
+    return (previous.connector, (previous.payload or {}).get("publication")) != (
         answer.connector,
         answer.publication,
     )
@@ -167,6 +184,10 @@ def _key(finding: OutsideFinding) -> tuple[Any, ...]:
     return match_key(str(finding.details.get("screened_name") or ""), finding.details)
 
 
+# What of an entry a person reads to decide a match: its change is news to them.
+_MATERIAL = ("name", "kind", "programmes", "country", "program")
+
+
 def screen(
     db: Session,
     submission: Submission,
@@ -177,9 +198,9 @@ def screen(
     that answers now is not the one it read. True when it screened."""
     wanted = names(db, submission)
     answer = answer or answering()
-    if not _due(last(db, submission), wanted, answer):
+    previous = last(db, submission)
+    if not _due(db, submission, previous, wanted, answer):
         return False
-    was_screened = screened(db, submission)
     before = matches(db, submission)
     held = {_key(f): f for f in before}
     compared = compare(wanted, answer)
@@ -193,48 +214,53 @@ def screen(
         new=lambda m: match_key(m["screened_name"], m["entry"]) not in held,
     )
     if result.status == OutsideStatus.FAILED:
-        _log(db, submission, user, result, wanted, 0, changed=True)
+        _log(db, submission, user, result, wanted, changed=True)
         note(db, submission)
         return True
     returned = {match_key(m["screened_name"], m["entry"]): m for m in compared.matches}
+    # The first real screening after none, a failed one or the other connector's lifts or
+    # sets the hold: news to a person with the file open.
+    changed = (
+        previous is None
+        or previous.status == OutsideStatus.FAILED
+        or previous.synthetic != result.synthetic
+    )
     for key, match in returned.items():
-        if (kept := held.get(key)) is not None and kept.resolution is None:
+        if (kept := held.get(key)) is None:
+            changed = True
+        elif kept.resolution is None:
+            if any(kept.details.get(k) != match["entry"].get(k) for k in _MATERIAL):
+                changed = True
             for name, value in described(match).items():
                 if getattr(kept, name) != value:
                     setattr(kept, name, value)
     on_file = {screened_key(name) for name, _ in wanted}
-    set_aside = 0
     for finding in before:
         if finding.resolution is not None or _key(finding) in returned:
             continue
         earlier = db.get_one(OutsideDataResult, finding.result_id)
-        if result.synthetic and not earlier.synthetic:
+        name_gone = screened_key(str(finding.details.get("screened_name") or "")) not in on_file
+        if not name_gone and result.synthetic and not earlier.synthetic:
             continue  # the stand-in never stands in for OFAC's lists
         # Set aside by screening (a match a person hid elsewhere included: the activity
         # log keeps who hid it), so it no longer counts.
         finding.hidden_by_user_id = None
         finding.hidden = True
-        finding.hidden_reason = _set_aside_because(finding, earlier, result, on_file)
-        set_aside += 1
+        finding.hidden_reason = _set_aside_because(finding, earlier, result, name_gone)
+        changed = True
     db.flush()
-    new_open = sum(1 for key in returned if key not in held)
-    open_count = sum(1 for key in returned if key not in held or held[key].resolution is None)
-    changed = bool(new_open or set_aside) or not was_screened
-    _log(db, submission, user, result, wanted, open_count, changed=changed)
+    _log(db, submission, user, result, wanted, changed=changed)
     note(db, submission)
     return True
 
 
 def _set_aside_because(
-    finding: OutsideFinding,
-    earlier: OutsideDataResult,
-    result: OutsideDataResult,
-    on_file: set[str],
+    finding: OutsideFinding, earlier: OutsideDataResult, result: OutsideDataResult, gone: bool
 ) -> str:
+    if gone:
+        return NAME_GONE
     if earlier.synthetic and not result.synthetic:
         return SET_ASIDE_FOR_OFAC
-    if screened_key(str(finding.details.get("screened_name") or "")) not in on_file:
-        return NAME_GONE
     if result.synthetic:
         return f"No longer a possible match on {STAND_IN_WORDS}"
     published = (result.payload or {}).get("published") or {}
@@ -253,25 +279,26 @@ def _log(
     user: User | None,
     result: OutsideDataResult,
     wanted: list[tuple[str, Any]],
-    open_count: int,
     *,
     changed: bool,
 ) -> None:
     """The log entry, evidence that the names were screened against this list. One that
-    changes nothing for a person (no new open match, nothing set aside, screened before)
-    does not raise the submission's version, as work following a change does not."""
+    changes nothing for a person (no new open match, no entry a person reads changed,
+    nothing set aside, screened before) does not raise the submission's version, as work
+    following a change does not. It counts every match open on the file."""
     count = len(wanted)
     names_words = f"{count} name{'s' if count != 1 else ''}"
+    open_count = len(undecided(db, submission))
     if result.status == OutsideStatus.FAILED:
         action = "sanctions.not_screened"
-        summary = f"OFAC screening of {names_words} not done: {NOT_HELD}"
+        reason = (result.payload or {}).get("reason") or NOT_HELD
+        summary = f"OFAC screening of {names_words} not done: {reason}"
     else:
         action = "sanctions.screened"
         not_compared = not_compared_words(result)
-        compared = count - len(not_compared)
         if open_count:
-            found = f"{open_count} possible match{'es' if open_count != 1 else ''}"
-        elif compared:
+            found = f"{open_count} possible match{'es' if open_count != 1 else ''} open"
+        elif count > len(not_compared):
             found = "no possible match"
         else:
             found = "no name compared"
@@ -308,8 +335,8 @@ def _log(
 
 
 def note(db: Session, submission: Submission) -> None:
-    """Keep the held attention item in step: while a possible match is open, and for a
-    confirmed match, which stays on the file."""
+    """Keep the held attention item in step: while a possible match is open, for a
+    confirmed match, which stays on the file, and while the names count as not screened."""
     found = matches(db, submission)
     open_ = [f for f in found if f.resolution is None]
     confirmed = [f for f in found if f.resolution == SanctionsResolution.CONFIRMED_MATCH]
@@ -340,37 +367,52 @@ def note(db: Session, submission: Submission) -> None:
 # Where screening runs and a match is decided: read, and not yet handed off.
 SCREENED_IN = ("extracted", "cleared", "triaged", "in_review")
 
-
-def screened(db: Session, submission: Submission) -> bool:
-    """Whether the names have been screened: a screening that failed is not one (OF6), nor
-    is the stand-in's while OFAC's lists are the ones that answer."""
-    previous = last(db, submission)
-    return previous is not None and _why_not(previous) is None
-
-
-def _why_not(previous: OutsideDataResult) -> str | None:
-    if previous.status == OutsideStatus.FAILED:
-        return NOT_HELD
-    if previous.synthetic and live():
-        return READ_STAND_IN
-    return None
-
-
-def not_screened_words(db: Session, submission: Submission) -> str | None:
-    """Why the names count as not screened and what happens next, for the card."""
-    why = why_not_screened(db, submission)
-    if why is None:
-        return None
-    if why == NOT_HELD:
-        return f"{why}. The daily run screens the names once OFAC's lists are held."
-    return f"{why}. The daily run screens the names against OFAC's lists."
+NEVER = "the names have not been screened yet"
+NAME_CHANGED = "a name changed since the last screening"
+NEWER = "OFAC's lists are newer than the last screening read"
+READ_OFAC = "the last screening read OFAC's lists, and the stand-in answers now"
 
 
 def why_not_screened(db: Session, submission: Submission) -> str | None:
-    """Why a file screened once counts as not screened, in words for a person; None when
-    it is screened or was never screened."""
+    """Why the file's names count as not screened, in words for a person, or None: they
+    are screened when the last screening did not fail, read the names on the file now, and
+    read the list that answers now (OFAC's newest publication found in the last minute,
+    or the stand-in)."""
     previous = last(db, submission)
-    return _why_not(previous) if previous is not None else None
+    if previous is None:
+        return NEVER
+    if previous.status == OutsideStatus.FAILED:
+        return str((previous.payload or {}).get("reason") or NOT_HELD)
+    if _names_changed(previous, names(db, submission)):
+        return NAME_CHANGED
+    now = answerer()
+    if now.connector == STAND_IN:
+        return READ_OFAC if not previous.synthetic else None
+    if previous.synthetic:
+        return READ_STAND_IN
+    if now.number is None:
+        return NOT_HELD
+    read = (previous.payload or {}).get("held")
+    if read is None or int(read) < now.number:
+        return NEWER
+    return None
+
+
+def screened(db: Session, submission: Submission) -> bool:
+    return why_not_screened(db, submission) is None
+
+
+def not_screened_words(db: Session, submission: Submission) -> str | None:
+    """Why the names count as not screened and what happens next, for the card; None
+    when they are screened, or were never screened (the card is not drawn then)."""
+    why = why_not_screened(db, submission)
+    if why is None or why == NEVER:
+        return None
+    if why == NOT_HELD or why.startswith("OFAC's copy"):
+        return f"{why}. The daily run screens the names once OFAC's lists are held."
+    if why in (READ_STAND_IN, NEWER):
+        return f"{why}. The daily run screens the names against OFAC's lists."
+    return f"{why}. The daily run screens the names again, if nothing has sooner."
 
 
 def undecided(db: Session, submission: Submission) -> list[OutsideFinding]:
@@ -379,8 +421,8 @@ def undecided(db: Session, submission: Submission) -> list[OutsideFinding]:
 
 
 def match_open(submission: Submission) -> bool:
-    """Whether a possible sanctions match waits on a person, or the names have not been
-    screened yet (not screened is not "no match")."""
+    """Whether a possible sanctions match waits on a person, or the names do not count as
+    screened (not screened is not "no match")."""
     db = object_session(submission)
     if db is None:
         return False
@@ -389,16 +431,24 @@ def match_open(submission: Submission) -> bool:
     return any(f.resolution is None for f in matches(db, submission))
 
 
-def screen_unscreened(db: Session, organisation: Any, as_of: Any) -> dict[str, Any]:
-    """The tick's job: screen each file from extracted to in review that is due (`screen`):
-    one not screened yet, one whose screening failed, and one whose last screening read
-    another list than the one that answers now (OF7). Safe to run again.
+def _locked(db: Session, submission_id: uuid.UUID) -> Submission:
+    """The submission, locked as clearance and a person's decision lock it, read afresh."""
+    db.execute(select(Submission.id).where(Submission.id == submission_id).with_for_update())
+    db.expire_all()
+    return db.get_one(Submission, submission_id)
 
-    Each file is locked first, as clearance and a person's decision lock it, then read
-    afresh, so a decision made meanwhile is seen and the two never wait on each other. A
-    file that fails is logged and counted, and the others stand."""
-    answer = answering()
+
+def screen_due(db: Session, organisation: Any, as_of: Any) -> dict[str, Any]:
+    """The tick's job: screen each file from extracted to in review that is due (`screen`):
+    one not screened yet, one whose screening failed, one whose names changed, and one
+    whose last screening read another list than the one that answers now (OF7).
+
+    Each file is locked, read afresh with who answers now, screened and committed before
+    the next, so one lock is held at a time and a decision made meanwhile is seen. A file
+    that fails is logged and counted, and the others stand. Safe to run again."""
+    answering(fresh=True)  # the lists read before any file is locked
     done = failed = 0
+    publication = None
     for submission_id in db.scalars(
         select(Submission.id)
         .where(
@@ -408,23 +458,17 @@ def screen_unscreened(db: Session, organisation: Any, as_of: Any) -> dict[str, A
         .order_by(Submission.reference)
     ).all():
         try:
-            with db.begin_nested():
-                db.execute(
-                    select(Submission.id).where(Submission.id == submission_id).with_for_update()
-                )
-                db.expire_all()
-                submission = db.get_one(Submission, submission_id)
-                if submission.stage.value in SCREENED_IN:
-                    done += int(screen(db, submission, answer=answer))
+            submission = _locked(db, submission_id)
+            if submission.stage.value in SCREENED_IN:
+                answer = answering(fresh=True)
+                publication = answer.publication
+                done += int(screen(db, submission, answer=answer))
+            db.commit()
         except Exception:
+            db.rollback()
             log.exception("OFAC screening failed for submission %s", submission_id)
             failed += 1
-    return {
-        "screened": done,
-        "failed": failed,
-        "connector": answer.connector,
-        "publication": answer.publication,
-    }
+    return {"screened": done, "failed": failed, "publication": publication}
 
 
 def resolve(

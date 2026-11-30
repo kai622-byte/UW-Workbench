@@ -141,7 +141,10 @@ class SanctionsMatchOut(BaseModel):
     closeness: float
     summary: str
     synthetic: bool
+    # When the match was first found, which is how long it has waited, and when the file
+    # was last screened.
     screened_at: datetime
+    last_screened_at: datetime
     resolution: SanctionsResolution | None
     resolution_label: str | None
     reason: str | None

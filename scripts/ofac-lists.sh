@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# make ofac-lists: ask OFAC's Sanctions List Service when its SDN and consolidated lists
-# were published, download them if that is newer than the copy held, and print their
+# make ofac-lists: download OFAC's SDN and consolidated lists, keep them if they are a
+# publication not held before (by their dates, counts and content), and print their
 # dates and counts (depth contract section 21, OF5 and OF12). For a person to run when
 # they want the lists now; the tick's job does it once a day while LIVE_SANCTIONS_LISTS
 # is on. Not run by `make check` or CI. Sends no name, reference or person: only requests
