@@ -1,0 +1,43 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01M8Q8F99HZ4J1BY4JCTVXB6S7",
+  "session_id": "63ea83aa-4d68-4788-82ee-fdd397f2a161",
+  "strategy": "manual-commit",
+  "created_at": "2026-11-30T22:16:11.919912Z",
+  "branch": "kai622-byte/m5n-ofac",
+  "checkpoints_count": 2,
+  "save_step_count": 1,
+  "files_touched": [
+    "docs/screens.md",
+    "web/src/lib/api/clearance.ts",
+    "web/src/pages/submission/clearance-depth.tsx"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "4157203c98cd",
+  "compact_transcript_start": 0,
+  "session_token_usage": {
+    "input_tokens": 14,
+    "cache_creation_tokens": 102568,
+    "cache_read_tokens": 562468,
+    "output_tokens": 6187,
+    "api_call_count": 7
+  },
+  "redaction": {
+    "replacements": 16,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 14,
+      "key_context": 2,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 2
+  }
+}
