@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Notice, Tag, Working } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
 import { api, type GroupRecord, type ModelVersion } from "@/lib/api";
-import { formatDate, formatNumber } from "@/lib/format";
+import { formatDate, formatNumber, VERSION_STATUS_WORDS } from "@/lib/format";
 import { useUrlState } from "@/lib/url-state";
 
 import { RecordsTable } from "../submission/triage";
@@ -71,7 +71,7 @@ function ModelCard({ model, children }: { model: ModelVersion; children?: React.
         <p className="type-section-header">
           Version {model.version.number}: {model.name}
         </p>
-        <span className="text-muted-foreground">{model.version.status}</span>
+        <span className="text-muted-foreground">{VERSION_STATUS_WORDS[model.version.status]}</span>
         {model.synthetic && <Tag>Synthetic</Tag>}
       </div>
       <p className="measure text-muted-foreground">{model.description}</p>
@@ -203,7 +203,7 @@ function Models() {
       {m.can_edit && !m.waiting && <LoadModel />}
       {m.earlier.length > 0 && (
         <p className="text-xs text-faint">
-          Earlier: {m.earlier.map((v) => `version ${v.number} (${v.status})`).join(", ")}
+          Earlier: {m.earlier.map((v) => `version ${v.number} (${VERSION_STATUS_WORDS[v.status]})`).join(", ")}
         </p>
       )}
     </section>

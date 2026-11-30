@@ -13,11 +13,12 @@ import { Notice } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { VERSION_STATUS_WORDS } from "@/lib/format";
 import { useUrlState } from "@/lib/url-state";
 
 import { RulesTable } from "./table";
 import { LoadRulesFile, Notes, VersionSummary } from "./version";
-import { chosenVersion, STATUS_WORDS, VERSIONS_KEY, versionName } from "./words";
+import { chosenVersion, VERSIONS_KEY, versionName } from "./words";
 
 export { RuleForm } from "./form";
 export { DecisionButtons, DecisionTag } from "./version";
@@ -47,7 +48,7 @@ export function RulesPanel() {
           >
             {versions.data.map((v) => (
               <option key={v.id} value={v.id}>
-                {versionName(v)}: {STATUS_WORDS[v.status].toLowerCase()}
+                {versionName(v)}: {VERSION_STATUS_WORDS[v.status].toLowerCase()}
               </option>
             ))}
           </NativeSelect>

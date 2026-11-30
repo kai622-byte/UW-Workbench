@@ -63,6 +63,7 @@ describe("Replays", () => {
     const user = userEvent.setup();
     renderPanel("/cuo/replays?score_settings=ss3");
     expect(await screen.findByRole("combobox", { name: "Score settings" })).toHaveValue("ss3");
+    expect(screen.getByRole("option", { name: "Score settings v2 (Current)" })).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Playbook" })).toHaveValue("");
     await user.click(screen.getByRole("button", { name: "Run the replay" }));
     await waitFor(() =>

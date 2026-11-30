@@ -128,7 +128,7 @@ test("an uploaded email is stored and, with no model, waits for a person", async
   await page.getByLabel("Email files to upload").setInputFiles(EMAIL);
   const row = page.getByRole("row").filter({ hasText: "Netherby Supply Co." });
   // The first email a fresh app reads takes longer while it warms up.
-  await expect(row.getByText("Needs a person")).toBeVisible({ timeout: 90_000 });
+  await expect(row.getByText("Review needed")).toBeVisible({ timeout: 90_000 });
   await expect(row).toContainText("3 attachments");
   await expect(
     page.getByText(
@@ -143,7 +143,7 @@ test("an uploaded email is stored and, with no model, waits for a person", async
   );
   await expect(page.getByText("3 stored unchanged")).toBeVisible();
   await expect(page.getByText("Not classified yet")).toHaveCount(3);
-  await expect(page.getByLabel("Why it needs a person")).toContainText(
+  await expect(page.getByLabel("Why this email needs review")).toContainText(
     "No language model is configured",
   );
 

@@ -128,7 +128,7 @@ test("a delivery with no key or a wrong key is refused", async ({ page, request 
   const table = page.getByRole("table", { name: "Deliveries" });
   const row = table.getByRole("row").filter({ hasText: body.external_id });
   await expect(row).toContainText("Browser test ingestor 1.0");
-  await expect(row).toContainText("Landed");
+  await expect(row).toContainText("Imported");
   await row.getByRole("button", { name: body.external_id }).click();
   const detail = page.getByRole("region", { name: `Delivery ${body.external_id}` });
   await expect(detail.getByText(/value\(s\) came without a page, cell or quote/)).toBeVisible();

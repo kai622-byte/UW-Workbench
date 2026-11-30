@@ -35,8 +35,8 @@ const NO_SENDERS: Sender[] = [];
 const NO_ROWS: DeliveryRow[] = [];
 
 const STATUS_WORDS: Record<DeliveryRow["status"], string> = {
-  received: "Waits for a person",
-  processed: "Landed",
+  received: "Attention needed",
+  processed: "Imported",
   rejected: "Rejected",
   failed: "Failed",
 };
@@ -387,7 +387,7 @@ function DeliveriesSection() {
           {total === undefined
             ? "Loading…"
             : `${total} ${total === 1 ? "delivery" : "deliveries"}` +
-              (deliveries.data?.waiting ? `, ${deliveries.data.waiting} waiting for a person` : "")}
+              (deliveries.data?.waiting ? `, ${deliveries.data.waiting} needing attention` : "")}
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -480,7 +480,7 @@ function DeliveryDetail({ row, onClose }: { row: DeliveryRow; onClose: () => voi
       )}
       {row.submission_id && (
         <p className="text-muted-foreground">
-          Landed as{" "}
+          Imported as{" "}
           <Link to={`/submissions/${row.submission_id}`} className="link">
             {row.submission_reference}
           </Link>{" "}

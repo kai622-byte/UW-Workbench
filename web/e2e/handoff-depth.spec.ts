@@ -135,8 +135,8 @@ test("an outcome file's rows wait for a person: one settled, one dismissed with 
     mimeType: "text/csv",
     buffer: Buffer.from(csv),
   });
-  await expect(page.getByRole("status")).toContainText("0 rows landed");
-  await expect(page.getByRole("status")).toContainText("2 rows waiting for a person");
+  await expect(page.getByRole("status")).toContainText("0 rows imported");
+  await expect(page.getByRole("status")).toContainText("2 rows needing attention");
   const row = page.locator("[data-import-row='2']").filter({ hasText: reference });
   await expect(row).toContainText("Matches no submission");
   await row.getByRole("textbox", { name: "Reason" }).fill("Not a submission of ours");
@@ -148,5 +148,6 @@ test("an outcome file's rows wait for a person: one settled, one dismissed with 
   const second = page.locator("[data-import-row='3']").filter({ hasText: other });
   await second.getByRole("textbox", { name: "Reference" }).fill(held.reference);
   await second.getByRole("button", { name: "Land it there" }).click();
-  await expect(card.getByText(new RegExp(`Line 3: landed on ${held.reference} by Constance Achterberg`))).toBeVisible();
+  await expect(card.getByText("Resolved rows")).toBeVisible();
+  await expect(card.getByText(new RegExp(`Line 3: matched to ${held.reference} by Constance Achterberg`))).toBeVisible();
 });

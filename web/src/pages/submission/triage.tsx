@@ -844,7 +844,7 @@ function TierSection(props: PanelProps & { triage: Triage }) {
       )}
       {t.notes.length > 0 && (
         <div className="space-y-1">
-          <p className="text-xs text-faint">Needs a person: what the appetite guide says that no rule can</p>
+          <p className="text-xs text-faint">Needs review · Appetite guide notes that rules cannot express</p>
           <ul className="space-y-1">
             {t.notes.map((note, index) => (
               <li key={index}>

@@ -134,7 +134,7 @@ function RevokeHere({ row }: { row: ClearanceRow }) {
           onDone={refresh}
         />
       ) : (
-        <p className="text-xs text-faint">Waiting on a person who may revoke a clearance, or leave it.</p>
+        <p className="text-xs text-faint">Awaiting a revocation decision.</p>
       )}
     </div>
   );

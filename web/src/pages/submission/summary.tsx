@@ -116,7 +116,7 @@ function Sentence({
           {cited.map(([id, source]) => (
             <li key={id}>
               <Link to={sourceLink(submissionId, source!)} className="link">
-                {source!.label}
+                {source!.kind === "note" ? "Appetite guide note · Needs review" : source!.label}
               </Link>
               : {source!.text}
             </li>

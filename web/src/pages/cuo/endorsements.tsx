@@ -18,7 +18,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, type VersionDetail } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatDate } from "@/lib/format";
+import { formatDate, VERSION_STATUS_WORDS } from "@/lib/format";
 import { useUrlState } from "@/lib/url-state";
 
 const KIND = "endorsement_rules";
@@ -29,14 +29,6 @@ const STATUS_MARK: Partial<Record<VersionDetail["status"], MarkKind>> = {
   submitted: "waiting",
   approved: "done",
 };
-const STATUS_WORDS: Record<VersionDetail["status"], string> = {
-  draft: "Draft",
-  submitted: "Waiting for approval",
-  approved: "Current",
-  superseded: "Superseded",
-  discarded: "Discarded",
-};
-
 function chosen(versions: VersionDetail[], wanted: string): VersionDetail | undefined {
   return (
     versions.find((v) => v.id === wanted) ??
@@ -110,7 +102,7 @@ function Summary({ version, canEdit }: { version: VersionDetail; canEdit: boolea
     <div className="space-y-3 rounded-lg border p-4">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <p className="type-section-header">Endorsement rules v{version.number}</p>
-        <Tag kind={STATUS_MARK[version.status]}>{STATUS_WORDS[version.status]}</Tag>
+        <Tag kind={STATUS_MARK[version.status]}>{VERSION_STATUS_WORDS[version.status]}</Tag>
         <span className="text-faint">
           {version.created_by ? `by ${version.created_by.name}, ` : ""}
           {formatDate(version.created_at)}
@@ -258,7 +250,7 @@ export function EndorsementRulesPanel() {
           >
             {versions.data.map((v) => (
               <option key={v.id} value={v.id}>
-                v{v.number}: {STATUS_WORDS[v.status].toLowerCase()}
+                v{v.number}: {VERSION_STATUS_WORDS[v.status].toLowerCase()}
               </option>
             ))}
           </NativeSelect>

@@ -429,8 +429,8 @@ def load(
         subject_type="outcome_import",
         subject_id=outcome_import.id,
         summary=(
-            f"Outcome import {filename} loaded: {len(rows)} rows, {result.landed} landed, "
-            f"{result.held + result.replaced} already held, {len(waiting)} waiting for a person"
+            f"Outcome import {filename} loaded: {len(rows)} rows, {result.landed} imported, "
+            f"{result.held + result.replaced} already held, {len(waiting)} needing attention"
         ),
         user=user,
         actor_type=None if user else ActorType.SYSTEM,

@@ -183,7 +183,7 @@ function Wording({ value, onChange }: { value: string; onChange: (value: string)
 }
 
 const STATUS_WORDS: Record<Suggestion["status"], string> = {
-  drafted: "Not kept yet",
+  drafted: "Awaiting confirmation",
   kept: "Kept",
   withdrawn: "Withdrawn",
 };

@@ -42,7 +42,7 @@ export const RISK_TOPICS: Topic[] = [
       }
       const count = known.get(`findings:${s.id}`);
       return typeof count === "number" && count > 0
-        ? `${plural(count, "thing")} for a person to look at`
+        ? `${plural(count, "item")} to review`
         : null;
     },
     attentionQueries: FindingsPanel.queries,

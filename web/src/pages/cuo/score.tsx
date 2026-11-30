@@ -24,7 +24,7 @@ import {
   type SettingsVersion,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatDate, plural } from "@/lib/format";
+import { formatDate, plural, VERSION_STATUS_WORDS } from "@/lib/format";
 
 const KEY = ["config", "score-settings"];
 const REPLAY_FIRST = "replay it first";
@@ -58,7 +58,7 @@ function versionWords(v: SettingsVersion): string {
   const returned = round?.decision === "returned" ? round : null;
   if (returned)
     return `draft, returned by ${returned.decided_by?.name ?? "the approver"}: “${returned.comment ?? ""}”`;
-  return "draft";
+  return VERSION_STATUS_WORDS[v.version.status];
 }
 
 function Was({ now, before }: { now: string; before: string | null }) {
@@ -445,7 +445,7 @@ export function ScoreSettingsPanel() {
           <ul className="mt-2 space-y-1 text-muted-foreground">
             {earlier.map((v) => (
               <li key={v.id}>
-                v{v.number}, {v.status}
+                v{v.number}, {VERSION_STATUS_WORDS[v.status]}
                 {v.approved_at ? `, approved ${formatDate(v.approved_at)}` : ""}
                 {v.created_by ? `, drafted by ${v.created_by.name}` : ""}
               </li>

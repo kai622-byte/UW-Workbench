@@ -190,7 +190,20 @@ describe("EmailPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("says when the email is still being worked, and why one waits for a person", async () => {
+  it.each([
+    ["unavailable", "Reader unavailable (builtin)", null],
+    ["failed", "Reading failed (builtin): The file could not be opened", "The file could not be opened"],
+  ] as const)("describes a %s attachment reading", async (status, words, error) => {
+    const attachment = base.documents[0]!;
+    detail = {
+      ...base,
+      documents: [{ ...attachment, latest_run: { ...attachment.latest_run!, status, error } }],
+    };
+    renderEmail();
+    expect(await screen.findByText(words)).toBeInTheDocument();
+  });
+
+  it("says when the email is still being worked, and why", async () => {
     detail = { ...base, status: "received", submissions: [], kind: "unknown" };
     renderEmail();
     expect(await screen.findByRole("status")).toHaveTextContent(
@@ -201,7 +214,7 @@ describe("EmailPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("lists the reasons an email is waiting for a person", async () => {
+  it("lists the reasons an email needs review", async () => {
     detail = {
       ...base,
       status: "needs_review",
@@ -210,7 +223,7 @@ describe("EmailPage", () => {
     }; // prettier-ignore
     renderEmail();
     expect(
-      within(await screen.findByLabelText("Why it needs a person")).getByText(
+      within(await screen.findByLabelText("Why this email needs review")).getByText(
         "x@y.example is not a known broker contact",
       ),
     ).toBeInTheDocument();
