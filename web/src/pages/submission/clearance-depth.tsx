@@ -513,7 +513,10 @@ export function SanctionsMatchView({
           Not a match: {match.screened_name} and {entryName(match)}
         </p>
       )}
-      <p className="text-xs text-muted-foreground">{entryWords(match)}</p>
+      <p className="text-xs text-muted-foreground">
+        {entryWords(match)} · found {formatDateTime(match.screened_at)}, last screened{" "}
+        {formatDateTime(match.last_screened_at)}
+      </p>
       {!open && (
         <p className="text-xs text-muted-foreground">
           {match.resolution_label} · {match.resolved_by ?? "unknown"}

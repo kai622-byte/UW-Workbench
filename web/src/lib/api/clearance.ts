@@ -107,7 +107,9 @@ export interface SanctionsMatch {
   closeness: number;
   summary: string;
   synthetic: boolean;
+  /** When the match was first found (how long it has waited), and when the file was last screened. */
   screened_at: string;
+  last_screened_at: string;
   resolution: SanctionsResolution | null;
   resolution_label: string | null;
   reason: string | null;

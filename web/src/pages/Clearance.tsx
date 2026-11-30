@@ -233,7 +233,7 @@ const COLUMNS = {
     }),
     helper.accessor((row) => row.match?.screened_at ?? "", {
       id: "waiting",
-      header: "Screened",
+      header: "Found",
       sortDescFirst: true,
       cell: ({ getValue }) => (
         <span className="whitespace-nowrap tabular-nums">{formatDuration(getValue())}</span>
