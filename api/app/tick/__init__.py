@@ -30,6 +30,7 @@ JOBS: tuple[str, ...] = (
     "app.clearance.window:open_windows",  # clear what was too early, from its day
     "app.clearance.window:lapse_clearances",  # lapse clearances past cleared_until
     "app.clearance.letters:make_effective",  # letters past their rescission days
+    "app.outside.sanctions:keep_lists",  # OFAC's lists, once a day while the setting is on
     "app.clearance.sanctions:screen_unscreened",  # names not yet screened
     "app.tick.brief:write_briefs",  # each person's brief for the day
     "app.clearance.brief:add_to_briefs",  # clearance's items in today's briefs

@@ -1,0 +1,358 @@
+"""OFAC's published lists (depth contract section 21): reading the files, the comparison,
+who answers, and keeping the copy. The files are invented rows laid out as OFAC's are
+(`tests/fixtures/ofac/`); no test asks the service."""
+
+from __future__ import annotations
+
+import csv
+import io
+from collections.abc import Iterator
+from datetime import date
+from difflib import SequenceMatcher
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+from app import listeners
+from app.config import get_settings
+from app.outside import ofac
+from app.outside import sanctions as source
+from app.storage import LocalStore
+
+FIXTURES = Path(__file__).parent / "fixtures" / "ofac"
+FILE_STORE_PATH = "/Published/invented/2026-10-01/invented/"
+
+# Every name in the fixtures, each invented for these tests. A row taken from OFAC's real
+# lists would add a name not here, and the test below fails.
+INVENTED = {
+    "VELMORA TIDEWATER SHIPPING LTD.",
+    "QUARRENDALE, Osric",
+    "BRISKWATER MERIDIAN",
+    "CALDERWYN SKYWORKS 7",
+    "PENHALLOW ASHGROVE TRADING HOUSE",
+    "VELMORA TIDE SHIPPING",
+    "GRENNICK ARDMORE SUPPLY",
+    "ASHGROVE PENHALLOW TRADERS",
+    "ORMSKELL VANTAGE INDUSTRIES",
+    "TRENVALE, Ysolde",
+    "ORMSKELL VANTAGE GROUP",
+}
+
+
+def fixture_files() -> dict[str, bytes]:
+    return {name: (FIXTURES / name).read_bytes() for name in ofac.FILES}
+
+
+def fixture_dates(sdn: date | None = None, consolidated: date | None = None) -> dict[str, Any]:
+    found = {
+        each.key: ofac.dated((FIXTURES / each.export).read_bytes(), each.export)
+        for each in ofac.LISTS
+    }
+    if sdn:
+        found["sdn"] = ofac.Dated(sdn, found["sdn"].entries)
+    if consolidated:
+        found["consolidated"] = ofac.Dated(consolidated, found["consolidated"].entries)
+    return found
+
+
+class Service(httpx.BaseTransport):
+    """OFAC's list service as seen on 30 November 2026: each export redirects to the file
+    store, which answers with the file. `failing` names files that answer 503."""
+
+    def __init__(
+        self, exports: dict[str, bytes] | None = None, failing: tuple[str, ...] = ()
+    ) -> None:
+        self.files = {**fixture_files(), **(exports or {})}
+        for each in ofac.LISTS:
+            self.files.setdefault(each.export, (FIXTURES / each.export).read_bytes())
+        self.failing = failing
+        self.asked: list[str] = []
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        name = request.url.path.rsplit("/", 1)[-1]
+        self.asked.append(f"{request.url.host} {name}")
+        if request.url.host == httpx.URL(ofac.EXPORTS).host:
+            target = f"https://{ofac.FILE_STORE}{FILE_STORE_PATH}{name}?signed=invented"
+            return httpx.Response(302, headers={"Location": target})
+        if name in self.failing:
+            return httpx.Response(503)
+        if request.headers.get("Range"):
+            return httpx.Response(206, content=self.files[name][: ofac.HEAD_BYTES])
+        return httpx.Response(200, content=self.files[name])
+
+    def downloads(self) -> list[str]:
+        return [a for a in self.asked if a.startswith(ofac.FILE_STORE) and a.endswith(".CSV")]
+
+
+@pytest.fixture(autouse=True)
+def no_connection(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A test fails if it opens a connection to the service or its file store."""
+    real = httpx.HTTPTransport.handle_request
+
+    def guarded(self: httpx.HTTPTransport, request: httpx.Request) -> httpx.Response:
+        if request.url.host in ofac.HOSTS:
+            raise AssertionError(f"a test called OFAC's list service: {request.url.host}")
+        return real(self, request)
+
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", guarded)
+
+
+@pytest.fixture
+def store(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[LocalStore]:
+    """A store of the test's own, holding no publication."""
+    found = LocalStore(tmp_path)
+    monkeypatch.setattr(source, "get_store", lambda: found)
+    monkeypatch.setattr(source, "_hint", 0)
+    source._held_names.cache_clear()
+    yield found
+    source._held_names.cache_clear()
+
+
+def _setting(monkeypatch: pytest.MonkeyPatch, on: bool) -> Iterator[None]:
+    monkeypatch.setenv("LIVE_SANCTIONS_LISTS", "true" if on else "false")
+    get_settings.cache_clear()
+    yield
+    monkeypatch.setenv("LIVE_SANCTIONS_LISTS", "false")  # as the suite has it (conftest)
+    get_settings.cache_clear()
+
+
+@pytest.fixture
+def live(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """The setting on, outside the seed (which runs with listeners off)."""
+    monkeypatch.setattr(listeners, "mode", "inline")
+    yield from _setting(monkeypatch, True)
+
+
+@pytest.fixture
+def off(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    monkeypatch.setattr(listeners, "mode", "inline")
+    yield from _setting(monkeypatch, False)
+
+
+# -- the fixtures are invented ---------------------------------------------------------------
+
+
+def test_every_name_in_the_fixtures_is_an_invented_one() -> None:
+    names = set()
+    for each in ofac.LISTS:
+        for row in csv.reader(io.StringIO((FIXTURES / each.entries).read_text(), newline="")):
+            if len(row) == ofac.ENTRY_COLUMNS:
+                names.add(row[1])
+        for row in csv.reader(io.StringIO((FIXTURES / each.alternates).read_text(), newline="")):
+            if len(row) == ofac.ALTERNATE_COLUMNS:
+                names.add(row[3])
+    assert names == INVENTED
+
+
+def test_the_suite_refuses_every_request_to_the_service() -> None:
+    assert ofac.TRANSPORT is not None, "conftest installs a transport that refuses"
+
+
+# -- reading the files -----------------------------------------------------------------------
+
+
+def test_reading_both_lists_with_every_kind_programmes_and_alternate_names() -> None:
+    entries = {e.number: e for e in ofac.read(fixture_files(), fixture_dates())}
+    assert {e.list for e in entries.values()} == {"sdn", "consolidated"}
+    assert len(entries) == 7
+    assert [entries[n].kind for n in (990001, 990002, 990003, 990004)] == [
+        "entity",
+        "individual",
+        "vessel",
+        "aircraft",
+    ]
+    assert entries[990002].programmes == ("TESTPROG-A", "TESTPROG-B")
+    assert entries[990001].name == "VELMORA TIDEWATER SHIPPING LTD."  # "-0-" blanks set aside
+    assert entries[990005].alternates == (
+        ("f.k.a.", "GRENNICK ARDMORE SUPPLY"),
+        ("n.k.a.", "ASHGROVE PENHALLOW TRADERS"),
+    )
+    assert entries[990101].list == "consolidated"
+    assert entries[990101].alternates == (("a.k.a.", "ORMSKELL VANTAGE GROUP"),)
+
+
+def test_the_date_and_count_are_read_from_the_head_of_each_export() -> None:
+    dated = fixture_dates()
+    assert dated["sdn"] == ofac.Dated(date(2026, 11, 2), 5)
+    assert dated["consolidated"] == ofac.Dated(date(2026, 10, 28), 2)
+    with pytest.raises(ofac.Unreadable, match=r"SDN\.XML"):
+        ofac.dated(b"<sdnList></sdnList>", "SDN.XML")
+
+
+@pytest.mark.parametrize(
+    ("name", "line", "why"),
+    [
+        ("SDN.CSV", '990009,"ZZ INVENTED",-0- ,"X"', "4 columns, not 12"),
+        ("SDN.CSV", '99000A,"ZZ INVENTED"' + ",-0- " * 10, "is not a number"),
+        ("SDN.CSV", '990009,"ZZ INVENTED",submarine' + ",-0- " * 9, "kind 'submarine'"),
+        ("ALT.CSV", '990077,880077,"aka","ZZ INVENTED",-0- ', "entry 990077 is not on the list"),
+        ("ALT.CSV", '990001,880077,"alias","ZZ INVENTED",-0- ', "type 'alias'"),
+        ("ALT.CSV", '990001,880077,"aka",-0- ,-0- ', "an alternate with no name"),
+    ],
+)
+def test_a_malformed_row_is_refused_naming_the_file_and_line(
+    name: str, line: str, why: str
+) -> None:
+    files = fixture_files()
+    rows = files[name].decode().replace("\x1a", "")
+    files[name] = (rows + line + "\r\n\x1a").encode()
+    dated = fixture_dates()
+    if name == "SDN.CSV":
+        dated["sdn"] = ofac.Dated(dated["sdn"].published, dated["sdn"].entries + 1)
+    with pytest.raises(ofac.Unreadable, match=rf"{name}, line \d+: .*{why}"):
+        ofac.read(files, dated)
+
+
+def test_files_of_another_publication_than_the_date_asked_are_refused() -> None:
+    dated = fixture_dates()
+    dated["consolidated"] = ofac.Dated(dated["consolidated"].published, 3)
+    with pytest.raises(ofac.Unreadable, match=r"CONS_PRIM\.CSV holds 2 entries"):
+        ofac.read(fixture_files(), dated)
+
+
+# -- the comparison --------------------------------------------------------------------------
+
+
+def _names() -> source.Names:
+    dated = fixture_dates()
+    entries = ofac.read(fixture_files(), dated)
+    return source._ofac_names(entries, {k: d.published for k, d in dated.items()})
+
+
+def test_a_name_close_to_an_entrys_own_name_is_a_possible_match() -> None:
+    [(listed, score)] = _names().close("Velmora Tidewater Shippers")
+    assert listed.name == "VELMORA TIDEWATER SHIPPING LTD." and listed.alternate is None
+    assert listed.entry["kind"] == "entity" and listed.entry["list"] == "sdn"
+    assert listed.entry["number"] == 990001 and listed.entry["published"] == "2026-11-02"
+    assert 0.88 <= score < 1
+
+
+def test_a_name_close_only_to_an_alternate_name_says_which_name_matched() -> None:
+    [(listed, score)] = _names().close("Ashgrove Penhallow Traders LLC")
+    assert listed.name == "ASHGROVE PENHALLOW TRADERS" and listed.alternate == "n.k.a."
+    assert listed.entry["name"] == "PENHALLOW ASHGROVE TRADING HOUSE"
+    assert listed.entry["programmes"] == ["TESTPROG-A", "TESTPROG-C"]
+    assert score == 1
+
+
+def test_a_name_under_the_threshold_is_no_match() -> None:
+    assert _names().close("Velmora Tidewater Logistics") == []  # 72% alike
+    assert _names().close("") == [] and _names().close("The Company LLC") == []
+
+
+def test_the_bounds_skip_nothing_the_full_ratio_would_find() -> None:
+    names = _names()
+    listed = [*names._names, *source._stand_in_names()._names]
+    screened = [n.name for n in listed] + [n.name[:-1] + "x" for n in listed] + ["Velmora"]
+    both = source.Names(listed)
+    for name in screened:
+        mine = source.normalise(name)
+        plain = {
+            (n.order, n.name)
+            for n in listed
+            if mine and SequenceMatcher(None, mine, n.normalised).ratio() >= source.THRESHOLD
+        }
+        assert {(n.order, n.name) for n, _ in both.close(name)} == plain, name
+
+
+# -- who answers -----------------------------------------------------------------------------
+
+
+def test_with_the_setting_off_the_stand_in_answers_and_no_request_is_built(
+    off: None, store: LocalStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("a request was built with the setting off")
+
+    monkeypatch.setattr(ofac, "_client", refuse)
+    answer = source.answering()
+    assert answer.connector == "sanctions-stand-in" and answer.synthetic
+    assert source.keep_today() == {"asked": 0}
+
+
+def test_the_seed_screens_through_the_stand_in_whatever_the_setting_says(
+    live: None, store: LocalStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source.keep(fixture_files(), fixture_dates(), store)
+    assert source.answering().connector == "ofac-lists"
+    with listeners.off():
+        assert not source.live()
+        assert source.answering().connector == "sanctions-stand-in"
+
+
+def test_with_the_setting_on_and_a_copy_held_ofacs_lists_answer_not_synthetic(
+    live: None, store: LocalStore
+) -> None:
+    assert source.answering().names is None  # no copy held: nothing answers
+    source.keep(fixture_files(), fixture_dates(), store)
+    answer = source.answering()
+    assert answer.connector == "ofac-lists" and not answer.synthetic
+    assert answer.publication == "consolidated-2026-10-28-sdn-2026-11-02"
+    assert answer.names is not None and len(answer.names) == 11
+
+
+# -- keeping the copy ------------------------------------------------------------------------
+
+
+def test_the_date_is_asked_first_and_only_a_newer_publication_is_downloaded(
+    store: LocalStore,
+) -> None:
+    service = Service()
+    downloaded, held = source.refresh(store, service)
+    assert downloaded and held.number == 1
+    assert len(service.downloads()) == 4
+    assert service.asked[0] == f"{httpx.URL(ofac.EXPORTS).host} SDN.XML"
+    service.asked.clear()
+    assert source.refresh(store, service) == (False, held)
+    assert service.downloads() == []  # the same dates: nothing downloaded
+    newer = (FIXTURES / "SDN.XML").read_bytes().replace(b"11/02/2026", b"11/09/2026")
+    downloaded, later = source.refresh(store, Service({"SDN.XML": newer}))
+    assert downloaded and later.number == 2 and dict(later.published)["sdn"] == "2026-11-09"
+    source._hint = 0  # a new process finds the newest by looking
+    assert source.newest(store) == later
+    first = source._file_key(held.publication, "SDN.CSV")
+    assert store.get(first) == (FIXTURES / "SDN.CSV").read_bytes()  # kept as downloaded
+
+
+def test_a_failed_download_is_asked_once_more_then_recorded_and_the_copy_held_answers(
+    live: None, store: LocalStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    held = source.keep(fixture_files(), fixture_dates(), store)
+    newer = (FIXTURES / "SDN.XML").read_bytes().replace(b"11/02/2026", b"11/09/2026")
+    service = Service({"SDN.XML": newer}, failing=("ALT.CSV",))
+    monkeypatch.setattr(ofac, "TRANSPORT", service)
+    with pytest.raises(source.ListsFailed, match=r"ALT\.CSV: answered with status 503"):
+        source.keep_today()
+    assert service.asked.count(f"{ofac.FILE_STORE} ALT.CSV") == 2
+    assert source.newest(store) == held
+    assert source.answering().publication == held.publication
+    service.asked.clear()
+    # The day is recorded as asked: the tick asks again tomorrow, not today.
+    assert source.keep_today() == {"asked": 0, "held": held.publication}
+    assert service.asked == []
+
+
+def test_a_redirect_anywhere_but_the_file_store_is_refused() -> None:
+    class Elsewhere(httpx.BaseTransport):
+        def handle_request(self, request: httpx.Request) -> httpx.Response:
+            return httpx.Response(302, headers={"Location": "https://files.invalid/SDN.XML"})
+
+    with pytest.raises(ofac.ServiceFailed, match=r"did not answer \(Refused\)"):
+        ofac.dates(Elsewhere())
+
+
+def test_the_tick_job_downloads_once_a_day(
+    live: None, store: LocalStore, monkeypatch: pytest.MonkeyPatch, db: Any
+) -> None:
+    from app.models import Organisation
+    from sqlalchemy import select
+
+    organisation = db.scalars(select(Organisation)).first()
+    service = Service()
+    monkeypatch.setattr(ofac, "TRANSPORT", service)
+    first = source.keep_lists(db, organisation, date(2026, 11, 30))
+    assert first == {"asked": 1, "downloaded": 1, "held": "consolidated-2026-10-28-sdn-2026-11-02"}
+    service.asked.clear()
+    assert source.keep_lists(db, organisation, date(2026, 12, 1))["asked"] == 0
+    assert service.asked == []

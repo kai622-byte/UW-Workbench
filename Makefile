@@ -8,7 +8,7 @@ WEB_PORT ?= $(or $(call dotenv,WEB_PORT),5173)
 # The model's route, as the API reads it; a Foundry route's report has a folder of its own.
 MODEL_ROUTE ?= $(or $(call dotenv,MODEL_ROUTE),anthropic)
 EVAL_OUT = evals/out$(if $(filter anthropic,$(MODEL_ROUTE)),,/$(MODEL_ROUTE))
-.PHONY: help up down reset install services api web seed reseed inbox real-inbox agent-cases deliver poll tick hazards-check eval eval-record bombadil lint typecheck test check fmt
+.PHONY: help up down reset install services api web seed reseed inbox real-inbox agent-cases deliver poll tick hazards-check ofac-lists eval eval-record bombadil lint typecheck test check fmt
 
 help: ## List the commands
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
@@ -65,6 +65,9 @@ tick: ## Run the scheduled work now for today: each person's brief
 
 hazards-check: ## Ask each public hazard service once about a public landmark and print the answers
 	bash scripts/hazards-check.sh
+
+ofac-lists: ## Download OFAC's sanctions lists if a newer publication is out; print their dates and counts
+	bash scripts/ofac-lists.sh
 
 # -- extraction accuracy ----------------------------------------------------------
 
