@@ -26,12 +26,14 @@ from __future__ import annotations
 import json
 import re
 import sys
+import threading
+import unicodedata
 from bisect import bisect_left, bisect_right
-from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from difflib import SequenceMatcher
-from functools import cache, lru_cache
+from functools import cache
 from math import ceil, floor
 from typing import Any
 
@@ -78,11 +80,32 @@ STAND_IN_VERSION = "1"
 STAND_IN_WORDS = "a stand-in list of invented names, not OFAC's"
 OFAC_WORDS = "OFAC's SDN and consolidated lists"
 NOT_HELD = "OFAC's lists have not been downloaded yet"
+NOT_COMPARED = "could not be compared: it has no Latin letters or digits"
 
 
 def normalise(name: str) -> str:
-    words = re.sub(r"[^a-z0-9 ]+", " ", name.lower()).split()
-    return " ".join(w for w in words if w not in _FORMS)
+    """A name as it is compared: accents folded, case and punctuation set aside, and the
+    legal form left out, unless the name is nothing but legal forms."""
+    folded = "".join(c for c in unicodedata.normalize("NFKD", name) if not unicodedata.combining(c))
+    words = re.sub(r"[^a-z0-9 ]+", " ", folded.lower()).split()
+    return " ".join([w for w in words if w not in _FORMS] or words)
+
+
+def screened_key(name: str) -> str:
+    return " ".join((name or "").lower().split())
+
+
+def entry_key(entry: Mapping[str, Any]) -> tuple[Any, ...]:
+    """Which entry a match is on: on OFAC's lists the list and the entry's number, on the
+    stand-in its name. The two never meet, so a decision on one never carries to the other."""
+    if "list" in entry:
+        return (ofac.NAME, entry["list"], entry["number"])
+    return (STAND_IN, entry["name"])
+
+
+def match_key(screened_name: str, entry: Mapping[str, Any]) -> tuple[Any, ...]:
+    """One possible match: a name screened and an entry (a finding's `details` hold both)."""
+    return (screened_key(screened_name), *entry_key(entry))
 
 
 def date_words(day: date) -> str:
@@ -268,30 +291,68 @@ def _summary(screened: str, entry: Mapping[str, Any]) -> str:
     )
 
 
-def screen(
+@dataclass
+class Compared:
+    """What a screening found: one possible match per name screened and entry, and the
+    names that could not be compared."""
+
+    matches: list[dict[str, Any]] = field(default_factory=list)
+    not_compared: list[str] = field(default_factory=list)
+
+
+def compare(names: list[tuple[str, Any]], answer: Answering) -> Compared:
+    """Each name (with the named insured it is, or None for the insured) against the list
+    that answers. An entry close through more than one of its names is one possible match,
+    through the closest, its own name before an alternate one."""
+    found = Compared()
+    if answer.names is None:
+        return found
+    for name, named_insured_id in names:
+        if not normalise(name):
+            found.not_compared.append(name)
+            continue
+        seen: set[tuple[Any, ...]] = set()
+        for listed, score in answer.names.close(name):
+            if (which := entry_key(listed.entry)) in seen:
+                continue
+            seen.add(which)
+            entry = {**listed.entry, "closeness": round(score, 3)}
+            if answer.publication is not None:
+                entry |= {"matched": listed.name, "matched_as": listed.alternate}
+            found.matches.append(
+                {"screened_name": name, "named_insured_id": named_insured_id, "entry": entry}
+            )
+    return found
+
+
+def described(match: Mapping[str, Any]) -> dict[str, Any]:
+    """What a finding says of a possible match."""
+    entry = match["entry"]
+    return {
+        "summary": _summary(match["screened_name"], entry),
+        "details": {"screened_name": match["screened_name"], **entry},
+        "source_reference": (
+            f"{list_words(entry)}, entry {entry['number']}" if "number" in entry else entry["name"]
+        )[:300],
+        "matched_name": entry["name"],
+    }
+
+
+def store(
     db: Session,
     submission: Submission,
     user: User | None,
     names: list[tuple[str, Any]],
-    answer: Answering | None = None,
+    answer: Answering,
+    compared: Compared,
+    new: Callable[[Mapping[str, Any]], bool] = lambda match: True,
 ) -> OutsideDataResult:
-    """Screen `names` (each with the named insured it is, or None for the insured) and
-    store the answer, with a finding for each possible match. With no copy of OFAC's lists
-    held, the answer is stored as failed, with no finding."""
-    answer = answer or answering()
-    matches = []
-    for name, named_insured_id in names:
-        for listed, score in answer.names.close(name) if answer.names is not None else []:
-            entry = {**listed.entry, "closeness": round(score, 3)}
-            if answer.publication is not None:
-                entry |= {"matched": listed.name, "matched_as": listed.alternate}
-            matches.append(
-                {"screened_name": name, "named_insured_id": named_insured_id, "entry": entry}
-            )
+    """Store a screening's answer, with a finding for each possible match `new` admits.
+    With no copy of OFAC's lists held, the answer is stored as failed, with no finding."""
     if answer.names is None:
         status = OutsideStatus.FAILED
     else:
-        status = OutsideStatus.RETURNED if matches else OutsideStatus.NO_MATCH
+        status = OutsideStatus.RETURNED if compared.matches else OutsideStatus.NO_MATCH
     result = OutsideDataResult(
         organisation_id=submission.organisation_id,
         submission_id=submission.id,
@@ -307,6 +368,7 @@ def screen(
             **answer.about,
             "threshold": THRESHOLD,
             **({"reason": NOT_HELD} if answer.names is None else {}),
+            **({"not_compared": compared.not_compared} if compared.not_compared else {}),
             "matches": [
                 {
                     **m,
@@ -314,36 +376,42 @@ def screen(
                     if m["named_insured_id"]
                     else None,
                 }
-                for m in matches
+                for m in compared.matches
             ],
         },
         synthetic=answer.synthetic,
     )
     db.add(result)
     db.flush()
-    for match in matches:
-        entry = match["entry"]
+    for match in compared.matches:
+        if not new(match):
+            continue
         db.add(
             OutsideFinding(
                 organisation_id=submission.organisation_id,
                 result_id=result.id,
                 kind=KIND,
                 occurred_on=None,
-                summary=_summary(match["screened_name"], entry),
-                details={"screened_name": match["screened_name"], **entry},
-                source_reference=(
-                    f"{list_words(entry)}, entry {entry['number']}"
-                    if "number" in entry
-                    else entry["name"]
-                )[:300],
-                matched_name=entry["name"],
                 matched_is_insured=False,
                 hidden=False,
                 named_insured_id=match["named_insured_id"],
+                **described(match),
             )
         )
     db.flush()
     return result
+
+
+def screen(
+    db: Session,
+    submission: Submission,
+    user: User | None,
+    names: list[tuple[str, Any]],
+    answer: Answering | None = None,
+) -> OutsideDataResult:
+    """Screen `names` and store the answer, with a finding for each possible match."""
+    answer = answer or answering()
+    return store(db, submission, user, names, answer, compare(names, answer))
 
 
 class Sanctions:
@@ -447,46 +515,95 @@ _hint = 0  # the number found newest last in this process: only where to start l
 
 
 def newest(store: Store | None = None) -> Held | None:
-    """The newest publication held, or None."""
+    """The newest publication held, or None: the highest number, looked for from the one
+    found last, or by doubling and halving in a process that has not looked yet."""
     global _hint
     store = store or get_store()
-    number = _hint if _hint and _read(store, _held_key(_hint)) is not None else 0
-    if number:
-        while _read(store, _held_key(number + 1)) is not None:
-            number += 1
-    elif _read(store, _held_key(1)) is not None:
-        low, high = 1, 2
-        while _read(store, _held_key(high)) is not None:
-            low, high = high, high * 2
-        while high - low > 1:
-            middle = (low + high) // 2
-            found = _read(store, _held_key(middle)) is not None
-            low, high = (middle, high) if found else (low, middle)
-        number = low
+
+    def at(number: int) -> bytes | None:
+        return _read(store, _held_key(number)) if number > 0 else None
+
+    number, data = _hint, at(_hint)
+    if data is None:
+        number, data = 1, at(1)
+        if data is None:
+            _hint = 0
+            return None
+        high, above = 2, at(2)
+        while above is not None:
+            number, data, high = high, above, high * 2
+            above = at(high)
+        while high - number > 1:
+            middle = (number + high) // 2
+            if (found := at(middle)) is not None:
+                number, data = middle, found
+            else:
+                high = middle
+    while (following := at(number + 1)) is not None:
+        number, data = number + 1, following
     _hint = number
-    if not number:
-        return None
-    data = _read(store, _held_key(number))
-    return _held(number, data) if data is not None else None
+    return _held(number, data)
 
 
-@lru_cache(maxsize=2)
+_names_lock = threading.Lock()
+_names_loaded: dict[str, Names] = {}  # by publication: the newest two read in this process
+
+
 def _held_names(held: Held) -> Names:
-    store = get_store()
-    files = {name: store.get(_file_key(held.publication, name)) for name in ofac.FILES}
-    dated = held.dated()
-    return _ofac_names(ofac.read(files, dated), {k: d.published for k, d in dated.items()})
+    """A publication's names, read from the store once in a process however many threads
+    screen at the same moment."""
+    with _names_lock:
+        found = _names_loaded.get(held.publication)
+        if found is None:
+            store = get_store()
+            files = {n: store.get(_file_key(held.publication, n)) for n in ofac.FILES}
+            dated = held.dated()
+            published = {k: d.published for k, d in dated.items()}
+            found = _ofac_names(ofac.read(files, dated), published)
+            while len(_names_loaded) >= 2:
+                del _names_loaded[next(iter(_names_loaded))]
+            _names_loaded[held.publication] = found
+        return found
+
+
+def forget_names() -> None:
+    with _names_lock:
+        _names_loaded.clear()
+
+
+def publication_of(dated: Mapping[str, ofac.Dated]) -> str:
+    """A publication's name: each list's date and number of entries, which tells two
+    publications of one day apart."""
+    return "-".join(
+        f"{key}-{dated[key].published.isoformat()}-{dated[key].entries}" for key in sorted(dated)
+    )
+
+
+def newer(published: Mapping[str, ofac.Dated], held: Held | None) -> bool:
+    """Whether `published` is a later publication than `held`: a list of a later date, or
+    of the same date with another number of entries (OFAC published again that day)."""
+    if held is None:
+        return True
+    have = held.dated()
+    return any(
+        key not in have
+        or d.published > have[key].published
+        or (d.published == have[key].published and d.entries != have[key].entries)
+        for key, d in published.items()
+    )
 
 
 def keep(files: Mapping[str, bytes], dated: Mapping[str, ofac.Dated], store: Store) -> Held:
-    """Keep a publication's four files and number it the newest. The files are read
-    first: what is not laid out as OFAC's are is refused (`ofac.Unreadable`), not kept."""
+    """Keep a publication's four files and number it the newest, unless what is held is
+    already as new. The files are read first: what is not laid out as OFAC's are is
+    refused (`ofac.Unreadable`), not kept."""
+    global _hint
     entries = ofac.read(files, dated)
-    publication = "-".join(f"{key}-{dated[key].published.isoformat()}" for key in sorted(dated))
+    publication = publication_of(dated)
     for name in ofac.FILES:
         store.put(_file_key(publication, name), files[name], "text/csv")
     current = newest(store)
-    if current is not None and current.publication == publication:
+    if current is not None and (current.publication == publication or not newer(dated, current)):
         return current
     record = {
         "publication": publication,
@@ -502,19 +619,15 @@ def keep(files: Mapping[str, bytes], dated: Mapping[str, ofac.Dated], store: Sto
     while True:
         store.put(_held_key(number), json.dumps(record).encode(), "application/json")
         data = _read(store, _held_key(number))
-        # Another keeper may have taken the number first: a key is written once.
-        if data is not None and json.loads(data)["publication"] == publication:
-            global _hint
+        if data is None:
+            raise ListsFailed(f"the record of {publication} could not be read back")
+        there = _held(number, data)
+        # Another keeper took the number first (a key is written once): what it kept stays
+        # the newest unless this publication is newer.
+        if there.publication == publication or not newer(dated, there):
             _hint = number
-            return _held(number, data)
+            return there
         number += 1
-
-
-def newer(published: Mapping[str, ofac.Dated], held: Held | None) -> bool:
-    if held is None:
-        return True
-    have = held.dated()
-    return any(key not in have or d.published > have[key].published for key, d in published.items())
 
 
 def refresh(store: Store | None = None, transport: ofac.Transport = None) -> tuple[bool, Held]:
@@ -556,7 +669,7 @@ def keep_today() -> dict[str, Any]:
         return {"asked": 0, "held": current.publication if current else None}
     try:
         downloaded, held = refresh(store)
-    except (ofac.ServiceFailed, ofac.Unreadable, httpx.HTTPError) as exc:
+    except Exception as exc:
         mark = {"asked_at": datetime.now(UTC).isoformat(), "failed": str(exc)[:500]}
         store.put(_checked_key(today), json.dumps(mark).encode(), "application/json")
         raise ListsFailed(f"OFAC's lists were not downloaded: {exc}") from exc

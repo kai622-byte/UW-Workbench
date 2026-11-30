@@ -36,7 +36,7 @@ from app.clearance.schemas import (
     SettingOut,
     SubmissionBrief,
 )
-from app.enums import ClearanceKind, FindingStatus, Line, OutsideStatus, SanctionsResolution
+from app.enums import ClearanceKind, FindingStatus, Line, SanctionsResolution
 from app.models import (
     ActivityEvent,
     Broker,
@@ -380,9 +380,8 @@ def clearance(db: Session, user: User, submission: Submission) -> ClearanceOut:
             synthetic=screened.synthetic,
             connector=screened.connector,
             answered_by=answered_by(screened),
-            not_screened=(screened.payload or {}).get("reason")
-            if screened.status == OutsideStatus.FAILED
-            else None,
+            not_screened=sanctions.not_screened_words(db, submission),
+            not_compared=sanctions.not_compared_words(screened),
         )
         if screened
         else None,

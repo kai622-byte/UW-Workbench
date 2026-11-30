@@ -157,9 +157,10 @@ class ScreeningOut(BaseModel):
     synthetic: bool
     connector: str
     answered_by: str
-    # Why the names were not screened, when the screening failed (they count as not
-    # screened, and the hand-off waits).
+    # Why the names count as not screened, and what happens next: the hand-off waits.
     not_screened: str | None = None
+    # Names that could not be compared, each in words; they do not hold the hand-off.
+    not_compared: list[str] = []
 
 
 class ClearanceOut(BaseModel):

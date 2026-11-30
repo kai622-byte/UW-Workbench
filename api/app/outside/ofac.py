@@ -162,7 +162,10 @@ def dated(head: bytes, name: str) -> Dated:
     if published is None or count is None:
         raise Unreadable(f"{name}: no publication date and count at its head")
     month, day, year = (int(x) for x in published.groups())
-    return Dated(date(year, month, day), int(count.group(1)))
+    try:
+        return Dated(date(year, month, day), int(count.group(1)))
+    except ValueError as exc:
+        raise Unreadable(f"{name}: the publication date at its head is not a date ({exc})") from exc
 
 
 def dates(transport: Transport = None) -> dict[str, Dated]:

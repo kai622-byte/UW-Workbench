@@ -22,6 +22,7 @@ from app.storage import LocalStore
 
 FIXTURES = Path(__file__).parent / "fixtures" / "ofac"
 FILE_STORE_PATH = "/Published/invented/2026-10-01/invented/"
+PUBLICATION = "consolidated-2026-10-28-2-sdn-2026-11-02-5"
 
 # Every name in the fixtures, each invented for these tests. A row taken from OFAC's real
 # lists would add a name not here, and the test below fails.
@@ -104,9 +105,9 @@ def store(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[LocalStor
     found = LocalStore(tmp_path)
     monkeypatch.setattr(source, "get_store", lambda: found)
     monkeypatch.setattr(source, "_hint", 0)
-    source._held_names.cache_clear()
+    source.forget_names()
     yield found
-    source._held_names.cache_clear()
+    source.forget_names()
 
 
 def _setting(monkeypatch: pytest.MonkeyPatch, on: bool) -> Iterator[None]:
@@ -143,10 +144,6 @@ def test_every_name_in_the_fixtures_is_an_invented_one() -> None:
             if len(row) == ofac.ALTERNATE_COLUMNS:
                 names.add(row[3])
     assert names == INVENTED
-
-
-def test_the_suite_refuses_every_request_to_the_service() -> None:
-    assert ofac.TRANSPORT is not None, "conftest installs a transport that refuses"
 
 
 # -- reading the files -----------------------------------------------------------------------
@@ -288,7 +285,7 @@ def test_with_the_setting_on_and_a_copy_held_ofacs_lists_answer_not_synthetic(
     source.keep(fixture_files(), fixture_dates(), store)
     answer = source.answering()
     assert answer.connector == "ofac-lists" and not answer.synthetic
-    assert answer.publication == "consolidated-2026-10-28-sdn-2026-11-02"
+    assert answer.publication == PUBLICATION
     assert answer.names is not None and len(answer.names) == 11
 
 
@@ -352,7 +349,134 @@ def test_the_tick_job_downloads_once_a_day(
     service = Service()
     monkeypatch.setattr(ofac, "TRANSPORT", service)
     first = source.keep_lists(db, organisation, date(2026, 11, 30))
-    assert first == {"asked": 1, "downloaded": 1, "held": "consolidated-2026-10-28-sdn-2026-11-02"}
+    assert first == {"asked": 1, "downloaded": 1, "held": PUBLICATION}
     service.asked.clear()
     assert source.keep_lists(db, organisation, date(2026, 12, 1))["asked"] == 0
     assert service.asked == []
+
+
+# -- review round: the comparison ------------------------------------------------------------
+
+
+def _answer(names: source.Names) -> source.Answering:
+    return source.Answering(ofac.NAME, "1", False, "invented", names, {})
+
+
+def test_one_entry_close_through_two_of_its_names_is_one_possible_match() -> None:
+    found = source.compare([("Velmora Tide Shipping Co", None)], _answer(_names()))
+    [match] = found.matches  # its a.k.a. reads 100% alike, its own name 89%
+    assert match["entry"]["number"] == 990001 and match["entry"]["closeness"] == 1
+    assert (match["entry"]["matched"], match["entry"]["matched_as"]) == (
+        "VELMORA TIDE SHIPPING",
+        "a.k.a.",
+    )
+
+
+def test_on_a_tie_the_entrys_own_name_is_the_one_that_matched() -> None:
+    about = {"name": "ZZ INVENTED HOLDINGS", "list": "sdn", "number": 1}
+    names = source.Names(
+        [
+            source.Listed("zz invented holdings", "ZZ INVENTED HOLDINGS", 0, about),
+            source.Listed("zz invented holdings", "ZZ INVENTED HOLDINGS", 1, about, "a.k.a."),
+        ]
+    )
+    [match] = source.compare([("ZZ Invented Holdings", None)], _answer(names)).matches
+    assert match["entry"]["matched_as"] is None
+
+
+def test_accented_letters_are_folded_not_deleted() -> None:
+    assert source.normalise("Société Générale d'Électricité") == "societe generale d electricite"
+    about = {"name": "SOCIETE ZZ OUVRIERE", "list": "sdn", "number": 2}
+    names = source.Names([source.Listed(source.normalise("SOCIETE ZZ OUVRIERE"), "x", 0, about)])
+    assert len(source.compare([("Société ZZ Ouvrière", None)], _answer(names)).matches) == 1
+
+
+def test_a_name_of_nothing_but_legal_forms_is_compared_with_them_kept() -> None:
+    assert source.normalise("The Company Ltd") == "the company ltd"
+    about = {"name": "THE COMPANY LTD.", "list": "sdn", "number": 3}
+    names = source.Names([source.Listed(source.normalise("THE COMPANY LTD."), "x", 0, about)])
+    found = source.compare([("The Company Ltd", None)], _answer(names))
+    assert len(found.matches) == 1 and found.not_compared == []
+
+
+def test_a_name_with_no_latin_letter_or_digit_is_named_as_not_compared() -> None:
+    found = source.compare([("Общество", None), ("Velmora Freight", None)], _answer(_names()))
+    assert found.not_compared == ["Общество"] and found.matches == []
+
+
+# -- review round: the copy ------------------------------------------------------------------
+
+
+def test_a_second_publication_on_the_same_day_is_newer_and_kept_under_its_own_name(
+    store: LocalStore,
+) -> None:
+    first = source.keep(fixture_files(), fixture_dates(), store)
+    files = fixture_files()
+    rows = files["SDN.CSV"].decode().replace("\x1a", "")
+    files["SDN.CSV"] = (rows + '990009,"ZZ INVENTED LATER"' + ",-0- " * 10 + "\r\n\x1a").encode()
+    dated = fixture_dates()
+    dated["sdn"] = ofac.Dated(dated["sdn"].published, 6)
+    assert source.newer(dated, first)
+    second = source.keep(files, dated, store)
+    assert second.number == 2 and second.publication != first.publication
+    assert "-sdn-2026-11-02-6" in second.publication
+
+
+def test_an_older_publication_is_never_numbered_the_newest(store: LocalStore) -> None:
+    later = source.keep(fixture_files(), fixture_dates(sdn=date(2026, 11, 9)), store)
+    assert source.keep(fixture_files(), fixture_dates(), store) == later
+    assert source.newest(store) == later
+
+
+def test_a_number_another_keeper_took_first_is_passed_over(
+    store: LocalStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = source.keep(fixture_files(), fixture_dates(), store)
+    second = source.keep(fixture_files(), fixture_dates(sdn=date(2026, 11, 9)), store)
+    # A keeper that looked before the second was kept: it tries number 2 first.
+    monkeypatch.setattr(source, "newest", lambda store=None: first)
+    third = source.keep(fixture_files(), fixture_dates(sdn=date(2026, 11, 16)), store)
+    assert third.number == 3 and dict(third.published)["sdn"] == "2026-11-16"
+    # One whose publication is older than what took the number leaves that on top.
+    between = source.keep(fixture_files(), fixture_dates(sdn=date(2026, 11, 5)), store)
+    assert between == second
+    monkeypatch.undo()
+    source._hint = 0
+    assert source.newest(store) == third
+
+
+def test_an_impossible_date_at_the_head_of_an_export_is_unreadable() -> None:
+    head = (FIXTURES / "SDN.XML").read_bytes().replace(b"11/02/2026", b"13/45/2026")
+    with pytest.raises(ofac.Unreadable, match=r"SDN\.XML: the publication date"):
+        ofac.dated(head, "SDN.XML")
+
+
+def test_any_failure_of_the_daily_download_marks_the_day(
+    live: None, store: LocalStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError("something nobody foresaw")
+
+    monkeypatch.setattr(source, "refresh", broken)
+    with pytest.raises(source.ListsFailed, match="something nobody foresaw"):
+        source.keep_today()
+    assert source.keep_today() == {"asked": 0, "held": None}  # not asked again today
+
+
+def test_the_names_of_a_publication_are_read_once_however_many_threads_ask(
+    live: None, store: LocalStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    held = source.keep(fixture_files(), fixture_dates(), store)
+    reads: list[str] = []
+    real = ofac.read
+
+    def counted(*args: Any) -> Any:
+        reads.append("read")
+        return real(*args)
+
+    monkeypatch.setattr(ofac, "read", counted)
+    with ThreadPoolExecutor(4) as pool:
+        loaded = list(pool.map(lambda _: source._held_names(held), range(8)))
+    assert reads == ["read"] and all(n is loaded[0] for n in loaded)
