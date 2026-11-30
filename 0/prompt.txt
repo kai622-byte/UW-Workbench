@@ -1,0 +1,19 @@
+merge it once CI passes
+
+---
+
+<task-notification>
+<task-id>b0zhhbl9w</task-id>
+<tool-use-id>toolu_01RhYD7UimwJZWbBY4NeP4g5</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-seapen/aa4895da-77fb-40a7-a6ba-f003c6f46bc3/tasks/b0zhhbl9w.output</output-file>
+<status>completed</status>
+<summary>Background command "cd /Users/kai622/orca/workspaces/uw-workbench/seapen; gh pr checks 144 --watch --interval 30 2&gt;&amp;1 | tail -25" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+Give the key from the key vault.
+
+---
+
+remove the keys from bandung and st-johns
