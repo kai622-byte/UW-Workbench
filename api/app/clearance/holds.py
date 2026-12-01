@@ -19,13 +19,14 @@ LAPSED = "The clearance has lapsed: it needs clearing again before the hand-off"
 REVOKED = "The clearance was revoked: it needs clearing again before the hand-off"
 
 
-def reason(submission: Submission) -> str | None:
-    """Why the hand-off is held, or None."""
+def reason(submission: Submission, *, fresh: bool = False) -> str | None:
+    """Why the hand-off is held, or None. `fresh` reads who answers OFAC screening afresh
+    (the hand-off under its lock) rather than as this process found it in the last minute."""
     db = object_session(submission)
     if db is None:
         return None
     if submission.stage.value in sanctions.SCREENED_IN and (
-        why := sanctions.why_not_screened(db, submission)
+        why := sanctions.why_not_screened(db, submission, fresh=fresh)
     ):
         return f"{NOT_SCREENED}: {why}"
     if sanctions.match_open(submission):

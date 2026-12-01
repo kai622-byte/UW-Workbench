@@ -49,6 +49,7 @@ from sqlalchemy.orm import Session
 from uw_synth.depth import sanctions as synthetic_list
 
 from app import listeners
+from app.clearance.wording import date_words
 from app.config import get_settings
 from app.enums import OutsideSource, OutsideStatus
 from app.models import Organisation, OutsideDataResult, OutsideFinding, Submission, User
@@ -114,11 +115,6 @@ def entry_key(entry: Mapping[str, Any]) -> tuple[Any, ...]:
 def match_key(screened_name: str, entry: Mapping[str, Any]) -> tuple[Any, ...]:
     """One possible match: a name screened and an entry (a finding's `details` hold both)."""
     return (screened_key(screened_name), *entry_key(entry))
-
-
-def date_words(day: date) -> str:
-    """A date as the screens write it (`app.clearance.wording.date_words`)."""
-    return f"{day:%b} {day.day}, {day.year}"
 
 
 # -- the comparison --------------------------------------------------------------------------
@@ -230,14 +226,21 @@ class Answering:
     reason: str | None = None  # why no copy can be read, when none can
 
 
+UNREADABLE = "OFAC's copy of the lists could not be read"
+
+
 def _unreadable(exc: Exception) -> str:
-    return f"OFAC's copy of the lists could not be read ({exc})"[:300]
+    """Why the copy cannot be read, in words for a person, from what failed."""
+    said = str(exc)
+    return said if said.startswith(UNREADABLE) else f"{UNREADABLE} ({said})"[:300]
 
 
-def answering(*, fresh: bool = True) -> Answering:
-    """Who answers a screening now, with the list's names. With OFAC's lists answering and
-    no copy that can be read (none held, the store failing, a file missing or not what was
-    downloaded), there are no names and the reason says why: the screening fails (OF6)."""
+def answering() -> Answering:
+    """Who answers a screening now, with the list's names, reading the newest publication
+    afresh. With OFAC's lists answering and no copy that can be read (none held, the store
+    failing, a file missing or not what was downloaded), there are no names and the reason
+    says why. A failure is remembered for a minute, so an outage is not asked again on
+    every screening."""
     if not live():
         return Answering(
             STAND_IN,
@@ -248,7 +251,7 @@ def answering(*, fresh: bool = True) -> Answering:
             {"list": "synthetic stand-in"},
         )
     try:
-        held = newest(fresh=fresh)
+        held = newest()
         if held is None:
             return _no_copy(NOT_HELD)
         names = _held_names(held)
@@ -278,22 +281,28 @@ def _no_copy(reason: str) -> Answering:
 @dataclass(frozen=True)
 class Answerer:
     """Who answers now, without the list's names: what the hand-off's hold compares a
-    file's last screening with. It reads the newest publication found in the last minute."""
+    file's last screening with."""
 
     connector: str
     publication: str | None
     number: int | None
+    unreadable: str | None = None  # why the copy cannot be read just now
 
 
-def answerer() -> Answerer:
+def answerer(*, fresh: bool = False) -> Answerer:
+    """Who answers now. Not `fresh`, from what this process found in the last minute; the
+    hand-off itself reads it afresh."""
     if not live():
         return Answerer(STAND_IN, None, None)
     try:
-        held = newest(fresh=False)
-    except Exception:
-        held = None
+        held = newest(fresh=fresh)
+    except Exception as exc:
+        return Answerer(ofac.NAME, None, None, _unreadable(exc))
     if held is None:
         return Answerer(ofac.NAME, None, None)
+    failed = _names_failed.get(held.publication)
+    if failed is not None and monotonic() - failed[0] < NEWEST_LIFE_SECONDS:
+        return Answerer(ofac.NAME, held.publication, held.number, failed[1])
     return Answerer(ofac.NAME, held.publication, held.number)
 
 
@@ -488,7 +497,7 @@ SOURCE = Sanctions()
 
 PREFIX = "ofac-lists/"
 _MISSING = (FileNotFoundError, ResourceNotFoundError)
-NEWEST_LIFE_SECONDS = 60.0  # how long a process trusts the newest it found, for the hold
+NEWEST_LIFE_SECONDS = 60.0  # how long a process trusts what it found of the copy
 
 
 class ListsFailed(Exception):
@@ -497,14 +506,15 @@ class ListsFailed(Exception):
 
 @dataclass(frozen=True)
 class Held:
-    """One publication of OFAC's lists held, with its number in the order they arrived."""
+    """One publication of OFAC's lists held, with its number in the order they arrived.
+    Its identity is the SHA-256 of its four files; `publication` names it for a person."""
 
     number: int
     publication: str
+    sha256: str
     published: tuple[tuple[str, str], ...]  # (list, ISO date)
     entries: tuple[tuple[str, int], ...]  # (list, entries)
     alternates: tuple[tuple[str, int], ...]  # (list, alternate names)
-    sha256: str | None
 
     def dated(self) -> dict[str, ofac.Dated]:
         counts = dict(self.entries)
@@ -517,12 +527,8 @@ def _held_key(number: int) -> str:
     return f"{PREFIX}held/{number:06d}.json"
 
 
-def _seen_key(publication: str) -> str:
-    return f"{PREFIX}seen/{publication}.json"
-
-
-def _file_key(publication: str, name: str) -> str:
-    return f"{PREFIX}{publication}/{name}"
+def _file_key(sha256: str, name: str) -> str:
+    return f"{PREFIX}files/{sha256}/{name}"
 
 
 def _checked_key(day: date) -> str:
@@ -541,10 +547,10 @@ def _held(number: int, data: bytes) -> Held:
     return Held(
         number=number,
         publication=record["publication"],
+        sha256=record["sha256"],
         published=tuple(sorted(record["published"].items())),
         entries=tuple(sorted(record["entries"].items())),
         alternates=tuple(sorted(record["alternates"].items())),
-        sha256=record.get("sha256"),
     )
 
 
@@ -558,8 +564,8 @@ def digest(files: Mapping[str, bytes]) -> str:
 
 
 def publication_of(dated: Mapping[str, ofac.Dated], sha256: str) -> str:
-    """A publication's name: each list's date and number of entries, and the start of the
-    files' hash, which tells apart two publications of one day that differ only in a name."""
+    """A publication's name for a person: each list's date and number of entries, and the
+    start of the files' hash, which is its identity."""
     lists = "-".join(
         f"{key}-{dated[key].published.isoformat()}-{dated[key].entries}" for key in sorted(dated)
     )
@@ -573,20 +579,38 @@ def _earlier(dated: Mapping[str, ofac.Dated], held: Held) -> bool:
 
 
 _hint = 0  # the number found newest last in this process: only where to start looking
-_newest_found: tuple[float, Held | None] | None = None  # when, and what, for the hold
+_newest_found: tuple[float, Held | None] | None = None  # when, and what
+_newest_failed: tuple[float, str] | None = None  # when the default store last failed, and why
 
 
 def newest(store: Store | None = None, *, fresh: bool = True) -> Held | None:
     """The newest publication held, or None: the highest number, looked for from the one
-    found last, or by doubling and halving in a process that has not looked yet. Not
-    `fresh`, the default store's answer of the last minute is given again."""
-    global _hint, _newest_found
-    if not fresh and store is None and _newest_found is not None:
-        when, held = _newest_found
-        if monotonic() - when < NEWEST_LIFE_SECONDS:
-            return held
+    found last, or by doubling and halving in a process that has not looked yet. For the
+    default store, a failure is remembered for a minute and said again (as an exception
+    whose words start with `UNREADABLE`); not `fresh`, so is the last minute's answer."""
+    global _hint, _newest_found, _newest_failed
     default = store is None
-    store = store or get_store()
+    if default:
+        if _newest_failed is not None and monotonic() - _newest_failed[0] < NEWEST_LIFE_SECONDS:
+            raise ListsFailed(_newest_failed[1])
+        if not fresh and _newest_found is not None:
+            when, held = _newest_found
+            if monotonic() - when < NEWEST_LIFE_SECONDS:
+                return held
+    try:
+        held = _look(store or get_store())
+    except Exception as exc:
+        if default:
+            _newest_failed = (monotonic(), _unreadable(exc))
+            raise ListsFailed(_newest_failed[1]) from exc
+        raise
+    if default:
+        _newest_found, _newest_failed = (monotonic(), held), None
+    return held
+
+
+def _look(store: Store) -> Held | None:
+    global _hint
 
     def at(number: int) -> bytes | None:
         return _read(store, _held_key(number)) if number > 0 else None
@@ -596,8 +620,6 @@ def newest(store: Store | None = None, *, fresh: bool = True) -> Held | None:
         number, data = 1, at(1)
         if data is None:
             _hint = 0
-            if default:
-                _newest_found = (monotonic(), None)
             return None
         high, above = 2, at(2)
         while above is not None:
@@ -612,37 +634,52 @@ def newest(store: Store | None = None, *, fresh: bool = True) -> Held | None:
     while (following := at(number + 1)) is not None:
         number, data = number + 1, following
     _hint = number
-    held = _held(number, data)
-    if default:
-        _newest_found = (monotonic(), held)
-    return held
+    return _held(number, data)
+
+
+def _registered(store: Store) -> list[Held]:
+    """Every publication held, 1 to the newest: the keeper's reading, once a day."""
+    found: list[Held] = []
+    while (data := _read(store, _held_key(len(found) + 1))) is not None:
+        found.append(_held(len(found) + 1, data))
+    return found
 
 
 _names_lock = threading.Lock()
 _names_loaded: dict[str, Names] = {}  # by publication: the newest two read in this process
+_names_failed: dict[str, tuple[float, str]] = {}  # by publication: when building failed, why
 
 
-def _stored(store: Store, held: Held) -> dict[str, bytes]:
+def _stored(store: Store, sha256: str) -> dict[str, bytes]:
     """A publication's files as stored, refused unless they are what was downloaded."""
-    files = {n: store.get(_file_key(held.publication, n)) for n in ofac.FILES}
-    if held.sha256 is None or digest(files) != held.sha256:
-        raise ofac.Unreadable(f"the stored copy of {held.publication} is not what was downloaded")
+    files = {n: store.get(_file_key(sha256, n)) for n in ofac.FILES}
+    if digest(files) != sha256:
+        raise ofac.Unreadable(f"the stored copy of {sha256[:12]} is not what was downloaded")
     return files
 
 
 def _held_names(held: Held) -> Names:
     """A publication's names, read from the store once in a process however many threads
-    screen at the same moment; a reader waits only while the names are first built."""
+    screen at the same moment; a reader waits only while the names are first built. A
+    copy that could not be read is not read again for a minute."""
     found = _names_loaded.get(held.publication)
     if found is not None:
         return found
+    failed = _names_failed.get(held.publication)
+    if failed is not None and monotonic() - failed[0] < NEWEST_LIFE_SECONDS:
+        raise ListsFailed(failed[1])
     with _names_lock:
         found = _names_loaded.get(held.publication)
         if found is None:
-            dated = held.dated()
-            files = _stored(get_store(), held)
-            published = {k: d.published for k, d in dated.items()}
-            found = _ofac_names(ofac.read(files, dated), published)
+            try:
+                dated = held.dated()
+                files = _stored(get_store(), held.sha256)
+                published = {k: d.published for k, d in dated.items()}
+                found = _ofac_names(ofac.read(files, dated), published)
+            except Exception as exc:
+                _names_failed[held.publication] = (monotonic(), _unreadable(exc))
+                raise ListsFailed(_names_failed[held.publication][1]) from exc
+            _names_failed.pop(held.publication, None)
             loaded = dict(_names_loaded)
             while len(loaded) >= 2:
                 del loaded[next(iter(loaded))]
@@ -654,67 +691,76 @@ def _held_names(held: Held) -> Names:
 
 def forget() -> None:
     """Forget what this process read of the copy (the tests' stores come and go)."""
-    global _hint, _newest_found
+    global _hint, _newest_found, _newest_failed
     with _names_lock:
         _names_loaded.clear()
-    _hint, _newest_found = 0, None
+        _names_failed.clear()
+    _hint, _newest_found, _newest_failed = 0, None, None
 
 
-def keep(files: Mapping[str, bytes], dated: Mapping[str, ofac.Dated], store: Store) -> Held:
-    """Keep a publication's four files and number it the newest, unless what is held is
-    the same publication or a later one. The files are read first: what is not laid out
-    as OFAC's are is refused (`ofac.Unreadable`), and so are stored files that read back
-    otherwise than they were downloaded; nothing is numbered for either."""
+def register(
+    files: Mapping[str, bytes], dated: Mapping[str, ofac.Dated], store: Store
+) -> tuple[str, Held | None]:
+    """Register a download in the numbered records, the one registry of what is held.
+
+    "held": it is the newest held. "older": its content is held under an earlier number
+    (an older publication come back), or it is dated before the newest held; neither is
+    numbered. "downloaded": numbered the newest. The files are read first (what is not
+    laid out as OFAC's are is refused, `ofac.Unreadable`), then stored under their hash and
+    read back, and only then the record is written: a failure before it registers nothing.
+    The next number is claimed by writing it once and reading it back; a number another
+    keeper took is read like the rest, so whatever was registered since the scan is seen
+    before anything is numbered."""
     global _hint, _newest_found
     entries = ofac.read(files, dated)
     sha256 = digest(files)
-    publication = publication_of(dated, sha256)
-    current = newest(store)
-    if current is not None and (current.publication == publication or _earlier(dated, current)):
-        return current
+    held = _registered(store)
+    for found in held:
+        if found.sha256 == sha256:
+            return ("held" if found is held[-1] else "older"), held[-1]
+    if held and _earlier(dated, held[-1]):
+        return "older", held[-1]
     for name in ofac.FILES:
-        store.put(_file_key(publication, name), files[name], "text/csv")
-    record = {
-        "publication": publication,
-        "sha256": sha256,
-        "published": {key: d.published.isoformat() for key, d in dated.items()},
-        "entries": {key: d.entries for key, d in dated.items()},
-        "alternates": {
-            each.key: sum(len(e.alternates) for e in entries if e.list == each.key)
-            for each in ofac.LISTS
-        },
-        "downloaded_at": datetime.now(UTC).isoformat(),
-    }
-    _stored(store, _held(0, json.dumps(record).encode()))
-    store.put(_seen_key(publication), json.dumps(record).encode(), "application/json")
-    number = current.number + 1 if current else 1
-    _newest_found = None
+        store.put(_file_key(sha256, name), files[name], "text/csv")
+    _stored(store, sha256)
+    record = json.dumps(
+        {
+            "publication": publication_of(dated, sha256),
+            "sha256": sha256,
+            "published": {key: d.published.isoformat() for key, d in dated.items()},
+            "entries": {key: d.entries for key, d in dated.items()},
+            "alternates": {
+                each.key: sum(len(e.alternates) for e in entries if e.list == each.key)
+                for each in ofac.LISTS
+            },
+            "downloaded_at": datetime.now(UTC).isoformat(),
+        }
+    ).encode()
+    number = len(held) + 1
     while True:
-        store.put(_held_key(number), json.dumps(record).encode(), "application/json")
+        store.put(_held_key(number), record, "application/json")
         data = _read(store, _held_key(number))
         if data is None:
-            raise ListsFailed(f"the record of {publication} could not be read back")
+            raise ListsFailed(f"the record of publication {number} could not be read back")
         there = _held(number, data)
-        # Another keeper took the number first (a key is written once): what it kept stays
-        # the newest unless this publication is not older.
-        if there.publication == publication or _earlier(dated, there):
-            _hint = number
-            return there
+        if there.sha256 == sha256:
+            _hint, _newest_found = number, None
+            return "downloaded", there
+        if _earlier(dated, there):
+            return "older", there
         number += 1
 
 
 def refresh(
     store: Store | None = None, transport: ofac.Transport = None
 ) -> tuple[str, Held | None]:
-    """Download OFAC's lists and keep them if they are a publication not held before:
-    "downloaded" with the newest held; "held" when they are the newest held; "older" when
-    they are a publication kept before or older than the newest (a stale answer of the
-    file store), which is not numbered. Files that do not agree with the dates and counts
-    read at the head of the exports (OFAC published again meanwhile) are asked once more."""
+    """Download OFAC's lists and register them (`register`), and build the names of a
+    publication newly held, so the first screening does not. Files that do not agree with
+    the dates and counts read at the head of the exports (OFAC published again meanwhile)
+    are asked once more."""
     store = store or get_store()
     reason = ""
     for _ in range(ofac.TRIES):
-        current = newest(store)
         dated = ofac.dates(transport)
         files = ofac.download(transport)
         try:
@@ -722,18 +768,10 @@ def refresh(
         except ofac.Unreadable as exc:
             reason = str(exc)
             continue
-        publication = publication_of(dated, digest(files))
-        if current is not None and publication == current.publication:
-            return "held", current
-        if (current is not None and _earlier(dated, current)) or _read(
-            store, _seen_key(publication)
-        ) is not None:
-            return "older", current
-        held = keep(files, dated, store)
-        if held.publication != publication:
-            return "older", held
-        _held_names(held)
-        return "downloaded", held
+        outcome, held = register(files, dated, store)
+        if outcome == "downloaded" and held is not None:
+            _held_names(held)
+        return outcome, held
     raise ofac.Unreadable(reason)
 
 
@@ -772,7 +810,7 @@ def keep_today() -> dict[str, Any]:
 OUTCOMES = {
     "downloaded": "Downloaded a publication not held before; it answers from now on",
     "held": "Downloaded; it is the publication already held",
-    "older": "Downloaded an older publication than the one held; it was not kept",
+    "older": "Downloaded an older publication than the newest held; it was not numbered",
 }
 
 

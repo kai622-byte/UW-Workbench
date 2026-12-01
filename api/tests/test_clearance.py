@@ -1960,11 +1960,15 @@ class OfacLists:
         consolidated_count = ofac.dated(
             (OFAC_FIXTURES / "CONSOLIDATED.XML").read_bytes(), "CONSOLIDATED.XML"
         ).entries
+        # Each publication's content of its own, as OFAC's would be, through an invented remark.
+        files["SDN.CSV"] = files["SDN.CSV"].replace(
+            b"Invented entry for tests.", f"Invented entry for tests, {sdn}.".encode()
+        )
         dated = {
             "sdn": ofac.Dated(sdn, len(rows)),
             "consolidated": ofac.Dated(consolidated, consolidated_count),
         }
-        return source.keep(files, dated, self.store)
+        return source.register(files, dated, self.store)[1]
 
 
 @pytest.fixture
@@ -2076,7 +2080,7 @@ def test_with_no_copy_held_the_screening_fails_and_counts_as_not_screened(
     [result] = _screenings(db, submission)
     assert result.status == OutsideStatus.FAILED and result.connector == "ofac-lists"
     assert result.synthetic is False  # the stand-in never fills in
-    assert not sanctions.screened(db, submission) and sanctions.match_open(submission)
+    assert not sanctions.screened(db, submission) and not sanctions.match_open(submission)
     submission.stage = Stage.IN_REVIEW
     submission.cleared_until = DAY + timedelta(days=30)
     db.flush()
@@ -2278,7 +2282,7 @@ def test_with_ofacs_lists_answering_a_stand_in_screening_is_not_one(
     with listeners.off():
         submission = _ofac_file(book, _unique("Quillon Bridgeworks"))
         sanctions.screen(db, submission)
-    assert not sanctions.screened(db, submission) and sanctions.match_open(submission)
+    assert not sanctions.screened(db, submission) and not sanctions.match_open(submission)
     assert (holds.reason(submission) or "").startswith(holds.NOT_SCREENED)
     sanctions.note(db, submission)
     [note] = [a for a in submission.attention if a["code"] == "sanctions_match"]
@@ -2641,7 +2645,7 @@ def test_a_copy_that_cannot_be_read_fails_the_screening_not_clearance(
     from app.outside import sanctions as source
 
     held = ofac_lists.hold()
-    stored = ofac_lists.store._path(source._file_key(held.publication, "SDN.CSV"))
+    stored = ofac_lists.store._path(source._file_key(held.sha256, "SDN.CSV"))
     stored.write_bytes(stored.read_bytes()[:40])  # a crash mid-write
     source.forget()
     submission = book.submission(book.insured(_unique("Inchbrook Mills")))
@@ -2828,3 +2832,226 @@ def test_the_generic_fetch_screens_through_clearance(db: Session, book: Book, on
     result = source.SOURCE.fetch(db, submission, None)
     assert result == sanctions.last(db, submission)
     assert _log(db, submission)  # logged as clearance logs a screening
+
+
+# -- OFAC screening: third review round --------------------------------------------------------
+
+
+class FailingStore:
+    """A store that fails for a moment, counting what it was asked."""
+
+    def __init__(self) -> None:
+        self.asked = 0
+
+    def get(self, key: str) -> bytes:
+        self.asked += 1
+        raise ConnectionError("the store did not answer")
+
+    def put(self, key: str, data: bytes, content_type: str) -> None:
+        raise ConnectionError("the store did not answer")
+
+
+def test_stale_files_under_a_fresh_head_set_nothing_aside(
+    db: Session, book: Book, on_day: Any, ofac_lists: OfacLists
+) -> None:
+    from app.clearance import sanctions
+    from app.outside import ofac
+    from app.outside import sanctions as source
+
+    ofac_lists.hold()
+    ofac_lists.hold(sdn=date(2026, 11, 9), add=(TWIN,))
+    submission = _ofac_file(book, "Penhallow Ashgrove Trading House LLC")
+    sanctions.screen(db, submission)
+    twin = next(f for f in sanctions.undecided(db, submission) if f.details["number"] == 990006)
+    files = {name: (OFAC_FIXTURES / name).read_bytes() for name in ofac.FILES}
+    files["SDN.CSV"] = files["SDN.CSV"].replace(
+        b"Invented entry for tests.", b"Invented entry for tests, 2026-11-02."
+    )
+    dated = {
+        "sdn": ofac.Dated(date(2026, 11, 16), 5),
+        "consolidated": ofac.Dated(date(2026, 10, 28), 2),
+    }
+    assert source.register(files, dated, ofac_lists.store)[0] == "older"
+    sanctions.screen_due(db, book.org, DAY)
+    db.refresh(twin)
+    assert not twin.hidden and twin.resolution is None
+
+
+def test_the_hand_off_reads_the_hold_again_under_its_lock(
+    db: Session, book: Book, on_day: Any, person: Callable[[Any], Any]
+) -> None:
+    from app.clearance import holds, sanctions
+    from app.enums import NamedInsuredRelation, RoleKey
+    from app.handoff import endorsements, handoff
+    from app.models import NamedInsured
+
+    submission = _ofac_file(book, _unique("Nantwich Chandlers"))
+    sanctions.screen(db, submission)
+    assert holds.reason(submission) is None  # the hand-off is offered
+    db.add(  # and a match is stored before it takes its lock
+        NamedInsured(
+            organisation_id=book.org.id,
+            submission_id=submission.id,
+            name="Karvella Shipping Holding LLC",
+            relation=NamedInsuredRelation.AFFILIATE,
+        )
+    )
+    db.flush()
+    sanctions.screen(db, submission)
+    with pytest.raises(endorsements.Refused, match="A possible sanctions match waits"):
+        handoff.hand_off(db, submission, person(RoleKey.UNDERWRITER))
+
+
+def test_the_hand_off_reads_who_answers_afresh(
+    db: Session, book: Book, on_day: Any, ofac_lists: OfacLists, person: Callable[[Any], Any]
+) -> None:
+    from app.clearance import holds, sanctions
+    from app.enums import RoleKey
+    from app.handoff import endorsements, handoff
+    from app.outside import sanctions as source
+
+    first = ofac_lists.hold()
+    submission = _ofac_file(book, _unique("Oakhurst Turnery"))
+    sanctions.screen(db, submission)
+    ofac_lists.hold(sdn=date(2026, 11, 9))
+    source._newest_found = (time.monotonic(), first)  # this process's memory, a minute old
+    assert holds.reason(submission) is None
+    with pytest.raises(endorsements.Refused, match="OFAC's lists are newer"):
+        handoff.hand_off(db, submission, person(RoleKey.UNDERWRITER))
+
+
+def test_a_changed_name_is_due_whatever_the_numbers_say(
+    db: Session, book: Book, on_day: Any, ofac_lists: OfacLists
+) -> None:
+    from app.clearance import sanctions
+    from app.outside import sanctions as source
+
+    ofac_lists.hold()
+    older = source.answering()
+    ofac_lists.hold(sdn=date(2026, 11, 9))
+    submission = _ofac_file(book, _unique("Pentland Glassworks"))
+    sanctions.screen(db, submission)
+    submission.insured.legal_name = _unique("Pentland Glass")
+    db.flush()
+    assert sanctions.screen(db, submission, answer=older) is True
+
+
+def test_a_store_failing_for_a_moment_keeps_the_good_screening(
+    client: TestClient,
+    sign_in: SignIn,
+    db: Session,
+    book: Book,
+    on_day: Any,
+    ofac_lists: OfacLists,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.clearance import holds, sanctions
+    from app.enums import OutsideStatus
+    from app.outside import sanctions as source
+
+    ofac_lists.hold()
+    submission = _ofac_file(book, _unique("Quarrington Mills"))
+    sanctions.screen(db, submission)
+    good = sanctions.last(db, submission)
+    failing = FailingStore()
+    monkeypatch.setattr(source, "get_store", lambda: failing)
+    source.forget()
+    assert sanctions.screen(db, submission) is False
+    assert sanctions.last(db, submission) == good  # nothing stored over it
+    assert (holds.reason(submission) or "").startswith(
+        "Not through OFAC screening: OFAC's copy of the lists could not be read"
+    )
+    body = client.get(f"/api/submissions/{submission.id}/clearance", headers=sign_in("priya"))
+    assert body.json()["screening"]["not_screened"].startswith(
+        "OFAC's copy of the lists could not be read"
+    )
+    other = _ofac_file(book, _unique("Ravensworth Kilns"))
+    sanctions.screen(db, other)  # no good screening: it gets its failed one
+    assert _screenings(db, other)[-1].status == OutsideStatus.FAILED
+    monkeypatch.setattr(source, "get_store", lambda: ofac_lists.store)
+    source.forget()
+    assert holds.reason(submission) is None  # the store is back
+
+
+def test_a_failure_of_the_copy_is_remembered_for_a_minute(
+    db: Session, book: Book, on_day: Any, ofac_lists: OfacLists, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.clearance import sanctions
+    from app.outside import ofac
+    from app.outside import sanctions as source
+
+    ofac_lists.hold()
+    submission = _ofac_file(book, _unique("Stanway Forge"))
+    failing = FailingStore()
+    monkeypatch.setattr(source, "get_store", lambda: failing)
+    source.forget()
+    source.answering()
+    asked = failing.asked
+    source.answering()
+    sanctions.why_not_screened(db, submission)
+    assert failing.asked == asked  # neither the next screening nor the hold asked again
+    # A damaged copy: its names are not built again within the minute.
+    monkeypatch.setattr(source, "get_store", lambda: ofac_lists.store)
+    source.forget()
+    held = source.newest()
+    assert held is not None
+    reads: list[str] = []
+    real = source._stored
+
+    def stored(store: Any, sha256: str) -> Any:
+        reads.append(sha256)
+        raise ofac.Unreadable("damaged")
+
+    monkeypatch.setattr(source, "_stored", stored)
+    source.answering()
+    source.answering()
+    assert len(reads) == 1 and real is not None
+
+
+def test_a_handed_off_file_does_not_say_it_waits_to_be_screened(
+    client: TestClient, sign_in: SignIn, db: Session, book: Book, on_day: Any, ofac_lists: OfacLists
+) -> None:
+    from app.clearance import sanctions
+
+    submission = _ofac_file(book, _unique("Tadcaster Weaving"))
+    sanctions.screen(db, submission)  # no copy held: failed
+    submission.stage = Stage.READY_FOR_RATING
+    db.flush()
+    body = client.get(f"/api/submissions/{submission.id}/clearance", headers=sign_in("priya"))
+    assert body.json()["screening"]["not_screened"] is None
+
+
+def test_last_screened_is_the_last_screening_that_succeeded(
+    client: TestClient,
+    sign_in: SignIn,
+    db: Session,
+    book: Book,
+    on_day: Any,
+    ofac_lists: OfacLists,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.clearance import sanctions
+    from app.outside import sanctions as source
+
+    ofac_lists.hold()
+    submission = _ofac_file(book, "Velmora Tidewater Shippers")
+    sanctions.screen(db, submission)
+    good = sanctions.last(db, submission)
+    assert good is not None
+    submission.insured.legal_name = "Velmora Tidewater Shippers Group"
+    db.flush()
+    monkeypatch.setattr(source, "get_store", lambda: FailingStore())
+    source.forget()
+    sanctions.screen(db, submission)  # a name changed: the failed try is stored
+    assert sanctions.last(db, submission) != good
+    body = client.get(f"/api/submissions/{submission.id}/clearance", headers=sign_in("priya"))
+    [shown] = body.json()["sanctions"]
+    assert datetime.fromisoformat(shown["last_screened_at"]) == good.requested_at
+
+
+def test_match_open_means_only_that_a_match_is_open(db: Session, book: Book) -> None:
+    from app.clearance import holds, sanctions
+
+    submission = _ofac_file(book, _unique("Ulverston Tannery"))
+    assert not sanctions.match_open(submission)  # not screened is the hold's, not a match
+    assert (holds.reason(submission) or "").startswith(holds.NOT_SCREENED)

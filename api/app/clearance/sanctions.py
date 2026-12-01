@@ -7,7 +7,8 @@ changes or one is added: `screen` does it only when the names differ from the la
 screening, so it is safe to run again. A possible match is an outside finding
 (`sanctions_match`) and a held attention item. A person with `clearance:resolve` marks it
 "not a match" or "confirmed match", with a reason (`resolve`). While a possible match is
-open, the hand-off is not offered (`match_open`, called by the hand-off's workflow file).
+open, the hand-off is not offered (`match_open` and `why_not_screened`, read by
+`app.clearance.holds`, which the hand-off reads when it is offered and again under its lock).
 A confirmed match stays on the file; a person decides what follows. Nothing here blocks,
 declines or ends a submission.
 
@@ -41,6 +42,7 @@ from app.outside.sanctions import (
     NOT_HELD,
     STAND_IN,
     STAND_IN_WORDS,
+    UNREADABLE,
     Answering,
     answered_by,
     answerer,
@@ -145,13 +147,11 @@ def _due(
 ) -> bool:
     """Whether to screen: never screened, a name changed, or another list answers now.
     Never against a publication older than one a screening of the file has read."""
-    if previous is None:
+    if previous is None or _names_changed(previous, wanted):
         return True
     read = _read_number(db, submission) if answer.number is not None else None
     if answer.number is not None and read is not None and answer.number < read:
         return False
-    if _names_changed(previous, wanted):
-        return True
     return (previous.connector, (previous.payload or {}).get("publication")) != (
         answer.connector,
         answer.publication,
@@ -200,6 +200,16 @@ def screen(
     answer = answer or answering()
     previous = last(db, submission)
     if not _due(db, submission, previous, wanted, answer):
+        return False
+    if (
+        answer.names is None
+        and (answer.reason or "").startswith(UNREADABLE)
+        and previous is not None
+        and previous.status != OutsideStatus.FAILED
+        and not _names_changed(previous, wanted)
+    ):
+        # The copy cannot be read just now: the good screening stands, and the hold says
+        # why the names count as not screened until the copy can be read again.
         return False
     before = matches(db, submission)
     held = {_key(f): f for f in before}
@@ -373,11 +383,11 @@ NEWER = "OFAC's lists are newer than the last screening read"
 READ_OFAC = "the last screening read OFAC's lists, and the stand-in answers now"
 
 
-def why_not_screened(db: Session, submission: Submission) -> str | None:
+def why_not_screened(db: Session, submission: Submission, *, fresh: bool = False) -> str | None:
     """Why the file's names count as not screened, in words for a person, or None: they
     are screened when the last screening did not fail, read the names on the file now, and
-    read the list that answers now (OFAC's newest publication found in the last minute,
-    or the stand-in)."""
+    read the list that answers now (OFAC's newest publication as this process found it in
+    the last minute, or afresh when `fresh`, or the stand-in), from a copy that can be read."""
     previous = last(db, submission)
     if previous is None:
         return NEVER
@@ -385,11 +395,13 @@ def why_not_screened(db: Session, submission: Submission) -> str | None:
         return str((previous.payload or {}).get("reason") or NOT_HELD)
     if _names_changed(previous, names(db, submission)):
         return NAME_CHANGED
-    now = answerer()
+    now = answerer(fresh=fresh)
     if now.connector == STAND_IN:
         return READ_OFAC if not previous.synthetic else None
     if previous.synthetic:
         return READ_STAND_IN
+    if now.unreadable:
+        return now.unreadable
     if now.number is None:
         return NOT_HELD
     read = (previous.payload or {}).get("held")
@@ -405,10 +417,12 @@ def screened(db: Session, submission: Submission) -> bool:
 def not_screened_words(db: Session, submission: Submission) -> str | None:
     """Why the names count as not screened and what happens next, for the card; None
     when they are screened, or were never screened (the card is not drawn then)."""
+    if submission.stage.value not in SCREENED_IN:
+        return None
     why = why_not_screened(db, submission)
     if why is None or why == NEVER:
         return None
-    if why == NOT_HELD or why.startswith("OFAC's copy"):
+    if why == NOT_HELD or why.startswith(UNREADABLE):
         return f"{why}. The daily run screens the names once OFAC's lists are held."
     if why in (READ_STAND_IN, NEWER):
         return f"{why}. The daily run screens the names against OFAC's lists."
@@ -421,14 +435,27 @@ def undecided(db: Session, submission: Submission) -> list[OutsideFinding]:
 
 
 def match_open(submission: Submission) -> bool:
-    """Whether a possible sanctions match waits on a person, or the names do not count as
-    screened (not screened is not "no match")."""
+    """Whether a possible sanctions match waits on a person."""
     db = object_session(submission)
     if db is None:
         return False
-    if submission.stage.value in SCREENED_IN and not screened(db, submission):
-        return True
     return any(f.resolution is None for f in matches(db, submission))
+
+
+def last_success(db: Session, submission: Submission) -> OutsideDataResult | None:
+    """The file's last screening that did not fail: when it was last screened."""
+    found: OutsideDataResult | None = db.scalar(
+        select(OutsideDataResult)
+        .where(
+            OutsideDataResult.organisation_id == submission.organisation_id,
+            OutsideDataResult.submission_id == submission.id,
+            OutsideDataResult.source == OutsideSource.SANCTIONS,
+            OutsideDataResult.status != OutsideStatus.FAILED,
+        )
+        .order_by(OutsideDataResult.requested_at.desc(), OutsideDataResult.id.desc())
+        .limit(1)
+    )
+    return found
 
 
 def _locked(db: Session, submission_id: uuid.UUID) -> Submission:
@@ -446,7 +473,7 @@ def screen_due(db: Session, organisation: Any, as_of: Any) -> dict[str, Any]:
     Each file is locked, read afresh with who answers now, screened and committed before
     the next, so one lock is held at a time and a decision made meanwhile is seen. A file
     that fails is logged and counted, and the others stand. Safe to run again."""
-    answering(fresh=True)  # the lists read before any file is locked
+    answering()  # the lists read before any file is locked
     done = failed = 0
     publication = None
     for submission_id in db.scalars(
@@ -460,7 +487,7 @@ def screen_due(db: Session, organisation: Any, as_of: Any) -> dict[str, Any]:
         try:
             submission = _locked(db, submission_id)
             if submission.stage.value in SCREENED_IN:
-                answer = answering(fresh=True)
+                answer = answering()
                 publication = answer.publication
                 done += int(screen(db, submission, answer=answer))
             db.commit()

@@ -281,7 +281,7 @@ def queue(
                     cleared_at=None,
                     cleared_by=None,
                     how=finding.summary,
-                    match=match_out(db, finding, result),
+                    match=match_out(db, finding, result, sanctions.last_success(db, submission)),
                     can_decide=workflow.ensure_allowed(
                         submission, user, clearance_actions.RESOLVE_SANCTIONS
                     )
@@ -353,6 +353,7 @@ def clearance(db: Session, user: User, submission: Submission) -> ClearanceOut:
     broker_ids = dict.fromkeys(engine.retailer_id(s) for s in clashing)
     broker_ids.pop(engine.retailer_id(submission), None)
     screened = sanctions.last(db, submission)
+    last_screened = sanctions.last_success(db, submission)
     return ClearanceOut(
         findings=[item(db, user, f, submission) for f in findings],
         earlier=[
@@ -386,7 +387,7 @@ def clearance(db: Session, user: User, submission: Submission) -> ClearanceOut:
         if screened
         else None,
         sanctions=[
-            match_out(db, f, db.get_one(OutsideDataResult, f.result_id))
+            match_out(db, f, db.get_one(OutsideDataResult, f.result_id), last_screened)
             for f in sanctions.matches(db, submission)
         ],
     )
@@ -460,12 +461,16 @@ def letter_out(db: Session, letter: BrokerOfRecordLetter, submission: Submission
     )
 
 
-def match_out(db: Session, finding: OutsideFinding, result: OutsideDataResult) -> SanctionsMatchOut:
+def match_out(
+    db: Session,
+    finding: OutsideFinding,
+    result: OutsideDataResult,
+    last_screened: OutsideDataResult | None,
+) -> SanctionsMatchOut:
+    """A possible match; `last_screened` is the file's last screening that did not fail."""
     details = finding.details or {}
     listed, published = details.get("listed_on"), details.get("published")
     alternate = details.get("matched") if details.get("matched_as") else None
-    on = db.get(Submission, result.submission_id)
-    latest = sanctions.last(db, on) if on is not None else None
     return SanctionsMatchOut(
         id=finding.id,
         screened_name=str(details.get("screened_name") or ""),
@@ -484,7 +489,7 @@ def match_out(db: Session, finding: OutsideFinding, result: OutsideDataResult) -
         summary=finding.summary,
         synthetic=result.synthetic,
         screened_at=result.requested_at,
-        last_screened_at=latest.requested_at if latest else result.requested_at,
+        last_screened_at=last_screened.requested_at if last_screened else result.requested_at,
         resolution=SanctionsResolution(finding.resolution) if finding.resolution else None,
         resolution_label=sanctions.RESOLUTION_LABELS[SanctionsResolution(finding.resolution)]
         if finding.resolution
