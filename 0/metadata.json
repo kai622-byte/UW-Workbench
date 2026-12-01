@@ -1,0 +1,132 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01M8QJC1JP7J9YQ5PZJ3QPEWVQ",
+  "session_id": "58822cb8-c9c0-4e2c-9b6c-618836a9a001",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-01T01:09:11.583895Z",
+  "branch": "kai622-byte/m5n-ofac",
+  "checkpoints_count": 2,
+  "save_step_count": 3,
+  "files_touched": [
+    "api/app/outside/sanctions.py",
+    "api/tests/test_ofac.py"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-fable-5-2",
+  "turn_id": "aa5e3a4ecb5c",
+  "checkpoint_transcript_start": 2047,
+  "transcript_lines_at_start": 2047,
+  "compact_transcript_start": 112,
+  "token_usage": {
+    "input_tokens": 14,
+    "cache_creation_tokens": 11665,
+    "cache_read_tokens": 2710409,
+    "output_tokens": 6336,
+    "api_call_count": 6,
+    "subagent_tokens": {
+      "input_tokens": 26,
+      "cache_creation_tokens": 1171971,
+      "cache_read_tokens": 5235073,
+      "output_tokens": 8870,
+      "api_call_count": 11
+    },
+    "subagent_tokens_complete": true
+  },
+  "session_token_usage": {
+    "input_tokens": 198,
+    "cache_creation_tokens": 421081,
+    "cache_read_tokens": 23418449,
+    "output_tokens": 148425,
+    "api_call_count": 85,
+    "subagent_tokens": {
+      "input_tokens": 1186,
+      "cache_creation_tokens": 6830693,
+      "cache_read_tokens": 119690691,
+      "output_tokens": 532164,
+      "api_call_count": 582
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 221,
+    "layers": {
+      "betterleaks": 16,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 10,
+      "credentialed_uri": 6,
+      "entropy": 318,
+      "key_context": 3,
+      "provider_token": 10,
+      "shell_stdin": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-toolu_01MKwpxMMcKXCEhknZSnmvxX",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "build-check"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "bd341aaca32e",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 401,
+        "end": 402,
+        "entry_ids": [
+          "94187fe9-141a-431d-8e21-972868bd1ebc"
+        ],
+        "tool_use_id": "toolu_01MKwpxMMcKXCEhknZSnmvxX"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01MKwpxMMcKXCEhknZSnmvxX"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: build-check",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_0123RY5iTmgaSd68WeWLe4HE",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "review"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "c90c1658349b",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 737,
+        "end": 738,
+        "entry_ids": [
+          "f0e5ed92-f32e-4993-933f-dd11e273fb47"
+        ],
+        "tool_use_id": "toolu_0123RY5iTmgaSd68WeWLe4HE"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_0123RY5iTmgaSd68WeWLe4HE"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: review",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 15
+  }
+}
