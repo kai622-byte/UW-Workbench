@@ -21,9 +21,12 @@ const view = (id: string, name: string, state: Record<string, string>): SavedVie
 const views = [view("fire", "Fire claims", { q: "fire", sort: "paid" }), view("paid", "By paid", { sort: "paid" })];
 
 let requests: URL[];
+/** How long the API takes to answer for the losses, in milliseconds. */
+let answerAfter: number;
 
 beforeEach(() => {
   requests = [];
+  answerAfter = 0;
   session.set("test-token");
   vi.stubGlobal(
     "fetch",
@@ -31,6 +34,7 @@ beforeEach(() => {
       const url = new URL(String(input), "http://localhost");
       requests.push(url);
       if (url.pathname === "/api/views") return new Response(JSON.stringify(views), { status: 200 });
+      if (answerAfter) await new Promise((resolve) => setTimeout(resolve, answerAfter));
       const losses: Losses = {
         effective_date: null,
         grid: null,
@@ -56,10 +60,24 @@ const address = () => new URLSearchParams(screen.getByTestId("address").textCont
 const lossRequests = () => requests.filter((url) => url.pathname === "/api/submissions/s1/losses");
 const lastSearch = () => lossRequests().at(-1)!.searchParams.get("q");
 const box = () => screen.getByRole("textbox", { name: "Search claims" });
+const loadingClaims = () => screen.queryByText(/Loading the claims/);
+const noClaims = () => screen.queryByText(/No claims\. A loss run/);
 /** Longer than the search box waits before it writes to the address. */
 const afterTheDelay = () => new Promise((resolve) => setTimeout(resolve, 400));
 
-async function renderPanel(search = "?topic=loss_runs") {
+/** The last request is the one expected, and its answer is the one on screen. */
+async function answered(asked: () => void) {
+  await waitFor(
+    () => {
+      asked();
+      expect(loadingClaims()).toBeNull();
+      expect(noClaims()).toBeInTheDocument();
+    },
+    { timeout: 3000 },
+  );
+}
+
+function mountPanel(search = "?topic=loss_runs") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
@@ -71,10 +89,21 @@ async function renderPanel(search = "?topic=loss_runs") {
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  await screen.findByRole("option", { name: "Fire claims" });
 }
 
-describe("LossRunsPanel search", () => {
+async function renderPanel(search?: string) {
+  mountPanel(search);
+  await screen.findByRole("option", { name: "Fire claims" }, { timeout: 3000 });
+}
+
+describe.each([
+  ["an answer at once", 0],
+  ["a slow answer", 150],
+])("LossRunsPanel search, with %s", (_, delay) => {
+  beforeEach(() => {
+    answerAfter = delay;
+  });
+
   it("lets a saved view applied mid-search win: its search is in the box and in the request", async () => {
     await renderPanel();
     // Typed, and a view applied before the box has written to the address.
@@ -82,7 +111,7 @@ describe("LossRunsPanel search", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "Saved views" }), { target: { value: "fire" } });
     await afterTheDelay();
 
-    await waitFor(() => expect(lastSearch()).toBe("fire"));
+    await answered(() => expect(lastSearch()).toBe("fire"));
     expect(box()).toHaveValue("fire");
     expect(address().get("loss_runs.q")).toBe("fire");
     expect(address().get("loss_runs.sort")).toBe("paid");
@@ -96,7 +125,7 @@ describe("LossRunsPanel search", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "Saved views" }), { target: { value: "paid" } });
     await afterTheDelay();
 
-    await waitFor(() => expect(lossRequests().at(-1)!.searchParams.get("sort")).toBe("paid"));
+    await answered(() => expect(lossRequests().at(-1)!.searchParams.get("sort")).toBe("paid"));
     expect(lastSearch()).toBeNull();
     expect(box()).toHaveValue("");
     expect(address().get("loss_runs.q")).toBeNull();
@@ -107,7 +136,7 @@ describe("LossRunsPanel search", () => {
     const user = userEvent.setup();
     await renderPanel();
     await user.selectOptions(screen.getByRole("combobox", { name: "Saved views" }), "fire");
-    await waitFor(() => expect(lastSearch()).toBe("fire"));
+    await answered(() => expect(lastSearch()).toBe("fire"));
     expect(box()).toHaveValue("fire");
   });
 
@@ -115,7 +144,7 @@ describe("LossRunsPanel search", () => {
     const user = userEvent.setup();
     await renderPanel("?topic=loss_runs&loss_runs.page=3&q=other");
     await user.type(box(), " roof ");
-    await waitFor(() => expect(lastSearch()).toBe("roof"));
+    await answered(() => expect(lastSearch()).toBe("roof"));
     expect(address().get("loss_runs.q")).toBe("roof");
     expect(address().get("loss_runs.page")).toBeNull();
     // Another table's search on the page is not this topic's to change.
@@ -130,7 +159,39 @@ describe("LossRunsPanel search", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "Saved views" }), { target: { value: "fire" } });
     await waitFor(() => expect(box()).toHaveValue("fire"));
     await user.type(box(), "place");
-    await waitFor(() => expect(lastSearch()).toBe("fireplace"));
+    await answered(() => expect(lastSearch()).toBe("fireplace"));
     expect(address().get("loss_runs.sort")).toBe("paid");
+  });
+});
+
+describe("LossRunsPanel while an answer is on its way", () => {
+  it("says it is loading the loss runs when there is nothing to show yet", async () => {
+    answerAfter = 500;
+    mountPanel();
+    expect(await screen.findByText(/Loading the loss runs/)).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Search claims" })).toBeNull();
+    await answered(() => expect(lastSearch()).toBeNull());
+  });
+
+  it("keeps the box, what is typed, the views and the table, and does not count the claims before as the answer", async () => {
+    const user = userEvent.setup();
+    await renderPanel();
+    await answered(() => expect(lastSearch()).toBeNull());
+    answerAfter = 500;
+    await user.type(box(), "roof");
+    await waitFor(() => expect(lastSearch()).toBe("roof"));
+
+    expect(box()).toHaveFocus();
+    expect(screen.getByRole("table", { name: "Claims" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Saved views" })).toBeInTheDocument();
+    expect(loadingClaims()).toBeInTheDocument();
+    expect(noClaims()).toBeNull();
+    expect(screen.queryByText(/^0 claims/)).toBeNull();
+
+    await user.type(box(), "ing");
+    expect(box()).toHaveValue("roofing");
+    await answered(() => expect(lastSearch()).toBe("roofing"));
+    expect(box()).toHaveValue("roofing");
+    expect(screen.getByText(/^0 claims/)).toBeInTheDocument();
   });
 });
