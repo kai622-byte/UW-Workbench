@@ -1,0 +1,23 @@
+{
+  "v": 5,
+  "createdOnFiles": { "v": 1, "at": "2026-11-30T15:10:00Z" },
+  "lists": "css",
+  "format": { "v": 1, "shared": ["project/deck.css"] },
+  "title": "Workbench manual: Underwriter",
+  "cover": "cover",
+  "order": [
+    "cover", "role", "signin", "path",
+    "queue", "intake", "review", "clearance", "file", "readings", "triage",
+    "lossruns", "findings", "agent", "drafts", "handoff", "outcomes",
+    "brief", "words", "limits", "help"
+  ],
+  "sections": {
+    "start": { "description": "Who the underwriter is in the workbench, how to sign in and the path a submission takes.", "start": "cover" },
+    "work": { "description": "Working one submission from the queue to the hand-off and its recorded outcome.", "start": "queue" },
+    "reference": { "description": "The daily brief, the marks and words on screen, and what the workbench never does.", "start": "brief" }
+  },
+  "faces": {
+    "inter": { "family": "Inter", "href": "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" }
+  },
+  "designSystems": []
+}

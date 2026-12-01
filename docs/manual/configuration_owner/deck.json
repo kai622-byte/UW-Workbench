@@ -1,0 +1,26 @@
+{
+  "v": 5,
+  "createdOnFiles": { "v": 1, "at": "2026-11-30T16:05:00Z" },
+  "lists": "css",
+  "format": { "v": 1, "shared": ["project/deck.css"] },
+  "title": "Workbench manual: Chief underwriting officer",
+  "cover": "cover",
+  "order": [
+    "cover", "role", "signin",
+    "view", "versions", "guide", "playbook", "score", "readings", "endorsements", "skills",
+    "replays", "assistant", "targets", "settings", "brokers",
+    "queue", "imports", "portfolio",
+    "words", "limits", "help"
+  ],
+  "sections": {
+    "start": { "description": "Who the chief underwriting officer is in the workbench and how to sign in.", "start": "cover" },
+    "configure": { "description": "The configuration view: the appetite guide and rules, playbook, score settings, endorsement rules and skill files, each submitted for approval.", "start": "view" },
+    "test": { "description": "Trying a change before it is submitted, and the settings that need no approval.", "start": "replays" },
+    "book": { "description": "The queue, outcome imports and the portfolio.", "start": "queue" },
+    "reference": { "description": "The marks and words on screen, and what the workbench never does.", "start": "words" }
+  },
+  "faces": {
+    "inter": { "family": "Inter", "href": "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" }
+  },
+  "designSystems": []
+}

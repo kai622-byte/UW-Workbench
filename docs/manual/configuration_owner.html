@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Workbench manual: Chief underwriting officer</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>
+h1, h2, h3, p { margin: 0; }
+</style>
+<link rel="stylesheet" href="deck.css">
+<style>
+html { background: #1B2430; }
+body { margin: 0; width: 1920px; }
+section { position: relative; box-sizing: border-box; width: 1920px; height: 1080px; overflow: hidden; margin: 0 0 24px; }
+@page { size: 1920px 1080px; margin: 0; }
+@media print { html { zoom: 1 !important; } section { margin: 0; break-after: page; } }
+</style>
+<script>
+addEventListener("DOMContentLoaded", function fit() {
+  document.documentElement.style.zoom = Math.min(1, innerWidth / 1920);
+  addEventListener("resize", fit, { once: true });
+});
+</script>
+</head>
+<body>
+<section id="cover" class="cover" data-transition="fade">
+<p class="eyebrow">Underwriting workbench · User manual</p>
+<div>
+<h1>Chief underwriting officer</h1>
+<p class="lead">Own the appetite guide, the playbook, the endorsement rules, the score settings and the targets, and submit each change for approval.</p>
+<p class="who">A walk-through for a new user. Screens show synthetic data, signed in as Margarethe Oyelaran.</p>
+</div>
+</section>
+<section id="role">
+<p class="eyebrow">Your role</p>
+<h2>What the chief underwriting officer does here</h2>
+<div class="cards two">
+<div class="card"><h3>You can</h3>
+<ul class="list">
+<li>Load, upload and decide rules, and submit each version for approval</li>
+<li>Set targets, clearance settings, the tick’s numbers, added fields and class tables</li>
+<li>Assign submissions, re-score them and send on a file that needs information</li>
+<li>Load outcome imports, revoke an escalated clearance and remove an unused broker</li>
+<li>Switch File status and follow-ups off and on for the whole organisation</li>
+<li>Read Portfolio, Operations, Feedback and Suggestions</li>
+</ul></div>
+<div class="card"><h3>Left to others</h3>
+<ul class="list">
+<li>Approving or returning a version you submitted: the head of the profit centre, on Approvals</li>
+<li>Escalating a clearance: an underwriter or the underwriting manager, on the file’s Clearance topic</li>
+<li>Adding a broker: a person at Intake; Brokers has no add button</li>
+</ul></div>
+</div>
+<p class="note after">A submitted version waits for someone else on Approvals; your menu has no Approvals.</p>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="signin">
+<p class="eyebrow">Getting in</p>
+<h2>Sign in</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>Open the workbench’s address. The Sign in screen lists each person with their role.</li>
+<li>Click your own name. You land on the Work queue.</li>
+<li>Your name and role sit in the top bar. The menu shows only what your role may use.</li>
+</ol>
+<p class="note">The development sign-in has no password.</p>
+</div>
+<img class="screen" src="configuration_owner/screens/signin.png" alt="The Sign in screen, listing each seeded person with their email and role">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="view">
+<p class="eyebrow">Step 1</p>
+<h2>Open your configuration view</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>Open Chief underwriting officer view. Its panels run down the side; Appetite rules opens first.</li>
+<li>Load a rules file (.xlsx) starts a draft. Each rule has Confirm, Reject, Edit and Remove.</li>
+<li>Submit for approval stays off while a rule is undecided; Confirm all undecided decides the rest.</li>
+<li>Add a note for the approver and press Submit for approval. The version reads “Waiting for approval”.</li>
+</ol>
+</div>
+<img class="screen" src="configuration_owner/screens/view.png" alt="Appetite rules v2 waiting for approval in the Chief underwriting officer view, with its round below">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="versions">
+<p class="eyebrow">Versions</p>
+<h2>A version applies only once approved</h2>
+<div class="cards">
+<div class="card"><h3>Draft</h3><p class="txt">The chief underwriting officer loads or uploads it and decides every rule in it. Only Replays and the design assistant read a draft.</p></div>
+<div class="card"><h3>Waiting for approval</h3><p class="txt">The owner pressed Submit for approval. It reads “You submitted it, so someone else decides.” Two versions of one kind can wait at once.</p></div>
+<div class="card"><h3>Current</h3><p class="txt">The head of the profit centre pressed Approve. The version before it reads Superseded, and a re-scored file names the new version.</p></div>
+</div>
+<p class="note after">A returned version goes back to Draft with the comment. Its owner can change it and submit again, or press Discard draft; it then reads Discarded. Seen for appetite rules, endorsement rules, score settings, skill files and the likelihood model.</p>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="guide">
+<p class="eyebrow">Step 2</p>
+<h2>Upload the appetite guide</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>Open Appetite guide and press Upload a guide. It takes a PDF or an Excel workbook.</li>
+<li>The assistant drafts the rules into a new draft. The Walk-through then goes one part of the guide at a time.</li>
+<li>Mark a passage that needs no rule with No rule needed; each rule cites its passage and page.</li>
+<li>Under Assistant, ask a question or for a rule in your own words, then press Send.</li>
+</ol>
+<p class="note">What the assistant proposes arrives undecided; you confirm or reject it.</p>
+</div>
+<img class="screen" src="configuration_owner/screens/guide.png" alt="The Appetite guide panel after drafting, with passages marked No rule needed and a rule proposed in the chat">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="playbook">
+<p class="eyebrow">Step 3</p>
+<h2>Read the playbook</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>Open Playbook. The current version names its file, beside a button The file as uploaded.</li>
+<li>The Walk-through goes step by step, by industry, with the playbook’s lines as columns.</li>
+<li>Under As rules, each passage shows its rule, thing to look for or note, and the decision on it.</li>
+<li>Press Next for the next step and Back for the one before.</li>
+</ol>
+<p class="note">A passage’s flag counts once, red or green, however many of its rules fire.</p>
+</div>
+<img class="screen" src="configuration_owner/screens/playbook.png" alt="The Playbook panel with the current version and step 3 of 16 of its walk-through">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="score">
+<p class="eyebrow">Step 4</p>
+<h2>Set how the score is worked out</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>Press Change the settings. Likelihood to bind and Profitability read “Not available yet”.</li>
+<li>Change the numbers you want, then press Save and replay this draft.</li>
+<li>Back on the panel, add a note and press Submit for approval. The change shows as “20 (was 15)”.</li>
+<li>Once approved, Re-score all open submissions says how many it re-scored.</li>
+</ol>
+<p class="note">A replay is needed after the last change before a draft can be submitted.</p>
+</div>
+<img class="screen" src="configuration_owner/screens/score.png" alt="The How the score is worked out panel with Score settings v2 waiting for approval, red flag 20 (was 15)">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="readings">
+<p class="eyebrow">Triage</p>
+<h2>Three readings, worked out apart</h2>
+<div class="cards">
+<div class="card"><h3>Appetite tier</h3><p class="txt">Preferred, Considered, Undesirable or N/A. A line takes the worst of the appetite rules that fired on it; the submission takes the average of its lines. Undesirable suggests declining that line.</p></div>
+<div class="card"><h3>Score</h3><p class="txt">Starts at 50 for every submission. Under the seeded settings each playbook passage with a green flag adds 10 points and each with a red flag takes 15 off.</p></div>
+<div class="card"><h3>Likelihood to bind</h3><p class="txt">The broker’s quotes bound over quotes issued in the last 24 months, against the book average. It reads Average or Below average, for example, or “Not enough history” below 10 quotes.</p></div>
+</div>
+<p class="note after">In the queue “Decline?” and “Needs info” stand in place of a score. The file’s own words: “Nothing is declined except by a person.”</p>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="endorsements">
+<p class="eyebrow">Step 5</p>
+<h2>Set the endorsement rules</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>Open Endorsement rules and press Load an endorsement rules file.</li>
+<li>Each cell lists the endorsements recommended for that industry type on that line.</li>
+<li>Press Confirm all undecided, add a note and press Submit for approval.</li>
+<li>While it waits, it recommends nothing.</li>
+</ol>
+<p class="note">A recommendation is advice. Endorsements are known by number.</p>
+</div>
+<img class="screen" src="configuration_owner/screens/endorsements.png" alt="Endorsement rules v2 waiting for approval, above the grid of industry types against the five lines">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="skills">
+<p class="eyebrow">Step 6</p>
+<h2>Upload the agents’ skill files</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>Open Skill files and press Upload skill files: a zip holding the folders casualty/ and property/.</li>
+<li>Read “Lines that hold a figure”. A skill holds method, not thresholds, points or prices.</li>
+<li>Press Submit for approval. It reaches the agents only once approved.</li>
+</ol>
+<p class="note">Skill files are what the two underwriter agents read: how an underwriter works a file.</p>
+</div>
+<img class="screen" src="configuration_owner/screens/skills.png" alt="Skill files v2 waiting for approval, reading You submitted it, so someone else decides">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="replays">
+<p class="eyebrow">Step 7</p>
+<h2>Replay a change before you submit it</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>Open Replays and choose the versions to try. The rest stay as approved today.</li>
+<li>Choose over the closed history or over the open book, and press Run the replay.</li>
+<li>Read how many submissions change tier and move up or down, and the tiers now and replayed.</li>
+</ol>
+<p class="note">A replay is never current. It changes no score.</p>
+</div>
+<img class="screen" src="configuration_owner/screens/replays.png" alt="The Replays panel with Score settings v2 chosen, Run the replay and the replay’s result by tier">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="assistant">
+<p class="eyebrow">Step 8</p>
+<h2>Talk a change through with the design assistant</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>Open Design assistant and press Start a conversation. It refuses while an appetite rules version waits.</li>
+<li>It opens on a draft copy of the approved appetite rules. Write a message and press Send.</li>
+<li>Each reply comes with the draft replayed over the closed history.</li>
+</ol>
+<p class="note">Its replies are written by AI. Nothing applies until submitted and approved.</p>
+</div>
+<img class="screen" src="configuration_owner/screens/assistant.png" alt="The Triage design assistant with one question, its reply and the replay of the draft">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="targets">
+<p class="eyebrow">Step 9</p>
+<h2>Set the portfolio targets</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>Open Portfolio targets. Choose the year, By (Line, Industry type or Governing state) and For.</li>
+<li>Choose Counting: Submissions or Bound policies. Type the number and press Set the target.</li>
+<li>Setting one that exists changes it. Remove takes one out.</li>
+<li>The Portfolio’s Targets view shows each against the year and what it expects by today.</li>
+</ol>
+<p class="note">Targets are logged, need no approval and change no score.</p>
+</div>
+<img class="screen" src="configuration_owner/screens/targets.png" alt="The Portfolio targets panel with the set-a-target form and the table of targets with Remove buttons">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="settings">
+<p class="eyebrow">Step 10</p>
+<h2>The panels that need no approval</h2>
+<div class="cards">
+<div class="card"><h3>Clearance settings</h3><p class="txt">Five windows in days, each beside its default. Change one and press Save the settings; the panel says who changed it last.</p></div>
+<div class="card"><h3>The tick’s numbers</h3><p class="txt">Seven numbers the brief and follow-ups go by. Change one and press Save the numbers. Nothing is ever sent to a broker.</p></div>
+<div class="card"><h3>Added fields</h3><p class="txt">Give a label, a type and where it is held, and press Add the field. It is listed as Active, with Rename and Retire.</p></div>
+<div class="card"><h3>Class tables</h3><p class="txt">Choose the line, a name, the states and whose it is, choose a CSV file and press Load. It lists as Current; no approval.</p></div>
+<div class="card"><h3>Likelihood to bind</h3><p class="txt">Load a fitted model file starts a draft model, submitted for approval like the score settings. The hit ratios sit below.</p></div>
+<div class="card"><h3>Feedback, Suggestions</h3><p class="txt">What people said with the thumbs on a score, and what they suggested. Neither changes anything by itself.</p></div>
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="brokers">
+<p class="eyebrow">Step 11</p>
+<h2>Keep the list of brokers</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>Brokers lists every broker with its offices, contacts and email domain.</li>
+<li>A broker anything refers to says so and “it cannot be removed”. Only an unused one has Remove.</li>
+<li>Press Remove, give the reason and press Remove for good. Its offices and contacts go with it.</li>
+</ol>
+<p class="note">Brokers are added at Intake, by a person who may upload, on an email.</p>
+</div>
+<img class="screen" src="configuration_owner/screens/brokers.png" alt="The Brokers panel with two unused brokers, one being removed with a reason">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="queue">
+<p class="eyebrow">Step 12</p>
+<h2>Follow the Work queue</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>To work lists the open submissions, sorted by Score. Click an insured’s name to open the file.</li>
+<li>The list at the right of the header assigns the file to an underwriter.</li>
+<li>On the Triage topic, Re-score works the readings out again.</li>
+<li>On a file that needs information, Send on to review… asks why, for the log, then moves it to In review.</li>
+</ol>
+<p class="note">Thumbs up and Thumbs down on the Score card land in Feedback.</p>
+</div>
+<img class="screen" src="configuration_owner/screens/queue.png" alt="A file that needs information on its Triage topic, assigned, with Send on to review open">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="imports">
+<p class="eyebrow">Step 13</p>
+<h2>Load outcomes from another system</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>Open Outcome imports and press Load a CSV file. The page lists the columns the file must have.</li>
+<li>A file with a bad row is refused whole, and each bad row is named.</li>
+<li>A row the outcome rules refuse, or that matches no submission, waits under Attention needed.</li>
+<li>Type a reference and press Land it there, or give a reason and press Dismiss.</li>
+</ol>
+<p class="note">Premiums are kept exactly as reported: never calculated, summed or split.</p>
+</div>
+<img class="screen" src="configuration_owner/screens/imports.png" alt="The Outcome imports page with a loaded file whose two rows wait for attention">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="portfolio">
+<p class="eyebrow">Step 14</p>
+<h2>Read the Portfolio and Operations</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>Narrow the book by effective date, underwriter, broker, office, producer, line, segment, industry type and more.</li>
+<li>Overview runs from submissions to quoted to bound, then where files stand now.</li>
+<li>The views are Overview, Exposures, Targets, Team, Producers and Over time.</li>
+<li>Operations shows the median days from received to each stage.</li>
+</ol>
+<p class="note">An underlined number opens those submissions in the Work queue.</p>
+</div>
+<img class="screen" src="configuration_owner/screens/portfolio.png" alt="The Portfolio overview with its filters and the counts from submissions to bound">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="words">
+<p class="eyebrow">Reading the screen</p>
+<h2>Marks and words used everywhere</h2>
+<div class="cards">
+<div class="card"><h3>The AI mark</h3><p class="txt">A small mark beside a value a reader or a model gave. It stands until a person confirms or corrects it.</p></div>
+<div class="card"><h3>Unknown</h3><p class="txt">A value that was not supplied is shown as “unknown” and counted. It is never treated as zero.</p></div>
+<div class="card"><h3>Flags and notes</h3><p class="txt">Red flag, Green flag and Note are what the playbook says about a file. Flags move the score; a note is for reading.</p></div>
+<div class="card"><h3>Waiting marks</h3><p class="txt">An amber triangle with a count means something waits on a person: on a menu item, a queue tab or a topic.</p></div>
+<div class="card"><h3>Written by AI</h3><p class="txt">Text a model wrote, such as the summary, is labelled, and each sentence cites the facts behind it.</p></div>
+<div class="card"><h3>Synthetic</h3><p class="txt">Anything standing in for the outside world, such as the closed history, says so on screen.</p></div>
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="limits">
+<p class="eyebrow">Ground rules</p>
+<h2>What the workbench never does</h2>
+<div class="cards two">
+<div class="card"><h3>It never rates</h3><p class="txt">No rate tables, factors or premium estimates. It stops at ready for rating; rating, quoting and binding stay in the existing system.</p></div>
+<div class="card"><h3>It never sends anything to a broker</h3><p class="txt">It drafts text for a person to copy into their own mail. There is no send button.</p></div>
+<div class="card"><h3>It never decides</h3><p class="txt">A rule gives a tier or a flag, with a message. Declining, moving a stage and handing off are a person’s, and each one is logged.</p></div>
+<div class="card"><h3>It never guesses</h3><p class="txt">Anything uncertain goes to a person with a reason. A missing value is “could not be evaluated”, never zero.</p></div>
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="help">
+<p class="eyebrow">Day to day</p>
+<h2>The top bar</h2>
+<div class="cards two">
+<div class="card"><h3>Theme</h3><p class="txt">Light, Dark or Match my device. The choice is still there after a reload.</p></div>
+<div class="card"><h3>Suggest</h3><p class="txt">Write it in your own words and press Send. The workbench restates it: check the wording and the Subject, then press Keep. Leave before Keep and it stays “Awaiting confirmation”.</p></div>
+<div class="card"><h3>File status and follow-ups</h3><p class="txt">Reads on or off for everyone. The chief underwriting officer has a switch there, for the whole organisation.</p></div>
+<div class="card"><h3>Sign out</h3><p class="txt">Takes you back to the Sign in screen. Your name and role sit beside it, so you can always see who you are working as.</p></div>
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+</body>
+</html>

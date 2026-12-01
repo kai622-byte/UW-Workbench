@@ -1,0 +1,23 @@
+{
+  "v": 5,
+  "createdOnFiles": { "v": 1, "at": "2026-11-30T15:30:00Z" },
+  "lists": "css",
+  "format": { "v": 1, "shared": ["project/deck.css"] },
+  "title": "Workbench manual: Underwriting assistant",
+  "cover": "cover",
+  "order": [
+    "cover", "role", "signin", "path",
+    "queue", "intake", "review", "clearance", "file", "readings", "triage",
+    "lossruns", "findings", "drafts", "outcomes",
+    "brief", "words", "limits", "help"
+  ],
+  "sections": {
+    "start": { "description": "Who the underwriting assistant is in the workbench, how to sign in and the path a submission takes.", "start": "cover" },
+    "work": { "description": "Clearing intake and clearance, keeping values right and chasing what is missing on a file.", "start": "queue" },
+    "reference": { "description": "The daily brief, the marks and words on screen, and what the workbench never does.", "start": "brief" }
+  },
+  "faces": {
+    "inter": { "family": "Inter", "href": "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" }
+  },
+  "designSystems": []
+}

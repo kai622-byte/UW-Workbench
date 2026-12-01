@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Workbench manual: Underwriting assistant</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>
+h1, h2, h3, p { margin: 0; }
+</style>
+<link rel="stylesheet" href="deck.css">
+<style>
+html { background: #1B2430; }
+body { margin: 0; width: 1920px; }
+section { position: relative; box-sizing: border-box; width: 1920px; height: 1080px; overflow: hidden; margin: 0 0 24px; }
+@page { size: 1920px 1080px; margin: 0; }
+@media print { html { zoom: 1 !important; } section { margin: 0; break-after: page; } }
+</style>
+<script>
+addEventListener("DOMContentLoaded", function fit() {
+  document.documentElement.style.zoom = Math.min(1, innerWidth / 1920);
+  addEventListener("resize", fit, { once: true });
+});
+</script>
+</head>
+<body>
+<section id="cover" class="cover" data-transition="fade">
+<p class="eyebrow">Underwriting workbench · User manual</p>
+<div>
+<h1>Underwriting assistant</h1>
+<p class="lead">Resolve intake and clearance exceptions, keep the values right and chase missing information.</p>
+<p class="who">A walk-through for a new user. Screens show synthetic data, signed in as Dexter Lindgren.</p>
+</div>
+</section>
+<section id="role">
+<p class="eyebrow">Your role</p>
+<h2>What an underwriting assistant does here</h2>
+<div class="cards two">
+<div class="card"><h3>You can</h3>
+<ul class="list">
+<li>Upload broker emails on Intake and open what they became</li>
+<li>Confirm, correct or enter values on any file</li>
+<li>Resolve clearance flags and mark a file as a renewal</li>
+<li>Refresh outside grades, have the summary written, add notes and say who a file waits on</li>
+<li>Add or exclude claims, write drafts for the broker and record outcomes</li>
+</ul></div>
+<div class="card"><h3>Left to others</h3>
+<ul class="list">
+<li>Move on to review, Decline…, Withdraw… and Drop a line…: drawn for the assigned underwriter</li>
+<li>Endorsements and Hand off ready for rating: drawn for the assigned underwriter</li>
+<li>Assigning a file: not offered to you</li>
+</ul></div>
+</div>
+<p class="note after">You see every submission. The buttons that decide a file are simply not drawn for you.</p>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="signin">
+<p class="eyebrow">Getting in</p>
+<h2>Sign in</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>Open the workbench’s address. The Sign in screen lists each person with their email and role.</li>
+<li>Choose your own name. There is no password.</li>
+<li>Your name and role appear in the top bar. Your menu holds Work queue, Brief, Intake and Clearance.</li>
+</ol>
+<p class="note">The screen calls this the development sign-in: “Choose who to work as; there is no password.”</p>
+</div>
+<img class="screen" src="underwriting_assistant/screens/signin.png" alt="The Sign in screen, listing each seeded person with their email and role">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="path">
+<p class="eyebrow">The path</p>
+<h2>A submission moves through six stages</h2>
+<div class="stages">
+<div class="stage"><p class="num">1</p><p class="name">Received</p><p class="txt">A broker’s email is uploaded on Intake, or an outside product delivers it.</p></div>
+<div class="stage"><p class="num">2</p><p class="name">Extracted</p><p class="txt">Documents are classified and read. Values wait for a person’s review.</p></div>
+<div class="stage"><p class="num">3</p><p class="name">Cleared</p><p class="txt">Checked for duplicates, competing brokers, incumbents and sanctions.</p></div>
+<div class="stage"><p class="num">4</p><p class="name">Triaged</p><p class="txt">The appetite tier, the score and the likelihood to bind are worked out.</p></div>
+<div class="stage"><p class="num">5</p><p class="name">In review</p><p class="txt">The assigned underwriter works the risk.</p></div>
+<div class="stage"><p class="num">6</p><p class="name">Ready for rating</p><p class="txt">Handed off with its endorsement set. The workbench stops here.</p></div>
+</div>
+<p class="note after">Afterwards a person records what happened in the existing system: Indicated, Quoted, Bound, Lost or Withdrawn. A file can also end as Declined, Withdrawn or Blocked at clearance.</p>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="queue">
+<p class="eyebrow">Step 1</p>
+<h2>Find work in the Work queue</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>The queue opens on To work with every underwriter’s files. Pick a name under “Anyone” to follow one.</li>
+<li>Set the tier to Unknown to find files marked “Needs info”: values the rules need are missing.</li>
+<li>Arriving and Waiting on broker carry an amber count. Type in “Search insured or reference” to find one file.</li>
+<li>Click the insured’s name to open the submission file.</li>
+</ol>
+</div>
+<img class="screen" src="underwriting_assistant/screens/queue.png" alt="The Work queue on the To work tab, with every underwriter’s submissions and amber counts on Arriving and Waiting on broker">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="intake">
+<p class="eyebrow">Step 2</p>
+<h2>Upload and follow a broker’s email</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>On Intake, press Upload email (.eml) and choose the email. Its row says Working, then Processed.</li>
+<li>Click the subject to open it: the model’s reading, each attachment with Preview and Download.</li>
+<li>An email read as Unrelated offers “This email is”: choose A follow-up to a submission, pick it, Save decision.</li>
+<li>Add a broker puts a new broker in the Broker list. Delete this email asks a reason, then Delete for good.</li>
+</ol>
+<p class="note">Deleting a follow-up keeps the submission; only what the email added goes.</p>
+</div>
+<img class="screen" src="underwriting_assistant/screens/intake.png" alt="The Intake page with a newsletter saved as a follow-up to SUB-2026-00062 and the broker email that started that submission">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="review">
+<p class="eyebrow">Step 3</p>
+<h2>Review values against their source</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>From a file, open “Review values against their source”. The AI mark means no person has confirmed it.</li>
+<li>Click a value: its source page, quote and reader show, and the quote is marked on the page beside it.</li>
+<li>Press Confirm, or Correct, type the value and a reason, then Save correction.</li>
+<li>A missing value is entered on the Triage topic: type it under What is missing and press Enter.</li>
+</ol>
+<p class="note">Needs attention lists the values a check flagged.</p>
+</div>
+<img class="screen" src="underwriting_assistant/screens/review.png" alt="The review screen with a value selected, its quote marked on the application page and the Confirm and Correct buttons">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="clearance">
+<p class="eyebrow">Step 4</p>
+<h2>Resolve clearance flags</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>Open Clearance. “Waiting on a person” lists each clash: a duplicate, a competing broker or an incumbent.</li>
+<li>Read Why, then type a reason. The choices stay greyed until you do.</li>
+<li>Choose: Carry on, Block as a duplicate, The other proceeds, Incumbent keeps the account, and so on.</li>
+<li>Sanctions offers Not a match or Confirmed match. Resolved lists each decision with who made it and why.</li>
+</ol>
+<p class="note">A choice that needs a broker of record letter stays greyed and says why.</p>
+</div>
+<img class="screen" src="underwriting_assistant/screens/clearance.png" alt="The Clearance queue with a reason typed for a duplicate and its Carry on and Block as a duplicate choices">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="file">
+<p class="eyebrow">Step 5</p>
+<h2>Read and add to the submission file</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>The header gives the insured, stage, lines, effective date, broker and who the file is assigned to.</li>
+<li>Topics run down the left, one at a time. A greyed topic has nothing in it; a triangle needs attention.</li>
+<li>On a file in review, press Write the summary. Each sentence links its sources.</li>
+<li>Use the thumbs on the Score or Summary card, with a comment. On Activity, type a note and press Add note.</li>
+</ol>
+</div>
+<img class="screen" src="underwriting_assistant/screens/file.png" alt="A submission file in review on its Overview topic, with the Score card and a summary written by AI">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="readings">
+<p class="eyebrow">Triage</p>
+<h2>Three readings, worked out apart</h2>
+<div class="cards">
+<div class="card"><h3>Appetite tier</h3><p class="txt">Preferred, Considered, Undesirable or N/A. A line takes the worst of the appetite rules that fired on it; the submission takes the average of its lines. Undesirable suggests declining that line.</p></div>
+<div class="card"><h3>Score</h3><p class="txt">Starts at 50 for every submission. Under the seeded settings each playbook passage with a green flag adds 10 points and each with a red flag takes 15 off.</p></div>
+<div class="card"><h3>Likelihood to bind</h3><p class="txt">The broker’s quotes bound over quotes issued in the last 24 months, against the book average. It reads Average or Below average, for example, or “Not enough history” below 10 quotes.</p></div>
+</div>
+<p class="note after">In the queue “Decline?” and “Needs info” stand in place of a score. The file’s own words: “Nothing is declined except by a person.”</p>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="triage">
+<p class="eyebrow">Step 6</p>
+<h2>See how a file was triaged</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>The Triage topic shows each line’s tier, with the rule and the passage of the appetite guide behind it.</li>
+<li>It names the versions it was scored under and, on an assigned file, the assignment rule that gave it.</li>
+<li>“Read: SIC code” names the value a rule read. Confirm it on the review screen and it counts as confirmed.</li>
+<li>Enter a missing value under What is missing; the file is triaged again at once.</li>
+</ol>
+<p class="note">Move on to review, Decline… and Withdraw… are not drawn for you.</p>
+</div>
+<img class="screen" src="underwriting_assistant/screens/triage.png" alt="The Triage topic as an assistant sees it, with each line’s tier and the rule behind it, and no deciding buttons">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="lossruns">
+<p class="eyebrow">Step 7</p>
+<h2>Check the loss runs</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>The grid shows five policy years by line: incurred, claims reported and claims open.</li>
+<li>Press Add a claim, fill in what you know and press Add the claim. It is marked “Added by” you.</li>
+<li>Press Exclude on a claim, give the reason and press Exclude. Include brings it back.</li>
+<li>Follow “Correct a value on the review screen” to fix an amount or a date beside its source.</li>
+</ol>
+<p class="note">An amount left empty is unknown, not zero. The grid says how many excluded claims it leaves out.</p>
+</div>
+<img class="screen" src="underwriting_assistant/screens/lossruns.png" alt="The Loss runs topic with the five-year grid, one claim added and one excluded with its reason">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="findings">
+<p class="eyebrow">Step 8</p>
+<h2>Chase what is missing</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>Open Findings. “What is missing” and “Documents not received” list what the file still needs.</li>
+<li>Press “Say who the file waits on”, choose who and for what, and press Save. The header then says so.</li>
+<li>The wait then offers “It came: clear” and “Wait on someone else”.</li>
+<li>Follow “Review them” to confirm the values that are still proposed.</li>
+</ol>
+<p class="note">Ask the broker in your own mail. The workbench sends nothing.</p>
+</div>
+<img class="screen" src="underwriting_assistant/screens/findings.png" alt="The Findings topic with the file waiting on the broker for the application and statement of values">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="drafts">
+<p class="eyebrow">Step 9</p>
+<h2>Draft a note to the broker</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>Drafts for the broker lists what is missing, not yet asked, and what was asked and when.</li>
+<li>Pick a template: Missing information, Missing loss runs, Missing list of named insureds, Follow-up or Decline.</li>
+<li>Press Write the draft, then Copy, and paste the text into your own mail. The draft says when it was copied.</li>
+<li>A thing that was asked also offers “It came another way: tick off”.</li>
+</ol>
+<p class="note">Nothing is sent from here. Add attachments is not available yet.</p>
+</div>
+<img class="screen" src="underwriting_assistant/screens/drafts.png" alt="The Drafts for the broker topic with a written Missing information draft, copied, and the Copy button">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="outcomes">
+<p class="eyebrow">After the hand-off</p>
+<h2>Record the outcome</h2>
+<div class="cards">
+<div class="card"><h3>When</h3><p class="txt">The Outcomes topic is greyed until the file is ready for rating. It then offers Indicated, Quoted, Bound, Lost and Withdrawn.</p></div>
+<div class="card"><h3>What</h3><p class="txt">Indicated takes one indicated figure, from the rating system. Quoted, Bound, Lost and Withdrawn take the premium as reported, and one for each line.</p></div>
+<div class="card"><h3>Then</h3><p class="txt">Indicated and Quoted leave the file open; Bound ends it. After Quoted, only Bound, Lost and Withdrawn are offered.</p></div>
+</div>
+<p class="note after">Premiums are kept exactly as entered: never calculated, summed or split.</p>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="brief">
+<p class="eyebrow">Every morning</p>
+<h2>Read the Brief</h2>
+<div class="cards">
+<div class="card"><h3>New since yesterday</h3><p class="txt">What happened on your files since the last brief, and any follow-up that is ready to copy. With nothing new it reads “Nothing new today.”</p></div>
+<div class="card"><h3>Where your files stand</h3><p class="txt">Needs you, Waiting on others and Moving. Each row gives the file’s stage, what it waits on and its effective date.</p></div>
+<div class="card"><h3>Follow-ups</h3><p class="txt">Once a thing asked of the broker falls due, a follow-up to that contact is ready. Read and copy opens the text; Copy marks it Copied.</p></div>
+</div>
+<p class="note after">A person who assigns also sees “Where the team’s files stand”: a row for each underwriter, and the files triaged and assigned to nobody.</p>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="words">
+<p class="eyebrow">Reading the screen</p>
+<h2>Marks and words used everywhere</h2>
+<div class="cards">
+<div class="card"><h3>The AI mark</h3><p class="txt">A small mark beside a value a reader or a model gave. It stands until a person confirms or corrects it.</p></div>
+<div class="card"><h3>Unknown</h3><p class="txt">A value that was not supplied is shown as “unknown” and counted. It is never treated as zero.</p></div>
+<div class="card"><h3>Flags and notes</h3><p class="txt">Red flag, Green flag and Note are what the playbook says about a file. Flags move the score; a note is for reading.</p></div>
+<div class="card"><h3>Waiting marks</h3><p class="txt">An amber triangle with a count means something waits on a person: on a menu item, a queue tab or a topic.</p></div>
+<div class="card"><h3>Written by AI</h3><p class="txt">Text a model wrote, such as the summary, is labelled, and each sentence cites the facts behind it.</p></div>
+<div class="card"><h3>Synthetic</h3><p class="txt">Anything standing in for the outside world, such as the closed history, says so on screen.</p></div>
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="limits">
+<p class="eyebrow">Ground rules</p>
+<h2>What the workbench never does</h2>
+<div class="cards two">
+<div class="card"><h3>It never rates</h3><p class="txt">No rate tables, factors or premium estimates. It stops at ready for rating; rating, quoting and binding stay in the existing system.</p></div>
+<div class="card"><h3>It never sends anything to a broker</h3><p class="txt">It drafts text for a person to copy into their own mail. There is no send button.</p></div>
+<div class="card"><h3>It never decides</h3><p class="txt">A rule gives a tier or a flag, with a message. Declining, moving a stage and handing off are a person’s, and each one is logged.</p></div>
+<div class="card"><h3>It never guesses</h3><p class="txt">Anything uncertain goes to a person with a reason. A missing value is “could not be evaluated”, never zero.</p></div>
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="help">
+<p class="eyebrow">Day to day</p>
+<h2>The top bar</h2>
+<div class="cards two">
+<div class="card"><h3>Theme</h3><p class="txt">Light, Dark or Match my device. The choice is still there after a reload.</p></div>
+<div class="card"><h3>Suggest</h3><p class="txt">Write it in your own words and press Send. The workbench restates it: check the wording and the Subject, then press Keep. Leave before Keep and it stays “Awaiting confirmation”.</p></div>
+<div class="card"><h3>File status and follow-ups</h3><p class="txt">Reads on or off for everyone. The chief underwriting officer has a switch there, for the whole organisation.</p></div>
+<div class="card"><h3>Sign out</h3><p class="txt">Takes you back to the Sign in screen. Your name and role sit beside it, so you can always see who you are working as.</p></div>
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+</body>
+</html>
