@@ -1,0 +1,49 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01M8S4VMB07B00NBDEXBJ525DH",
+  "strategy": "manual-commit",
+  "branch": "kai622-byte/manual-page-builder",
+  "checkpoints_count": 5,
+  "files_touched": [
+    "docs/manual/README.md",
+    "scripts/manual/build-pages.py"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 94,
+    "cache_creation_tokens": 1194091,
+    "cache_read_tokens": 23750405,
+    "output_tokens": 44125,
+    "api_call_count": 43,
+    "subagent_tokens": {
+      "input_tokens": 24,
+      "cache_creation_tokens": 314439,
+      "cache_read_tokens": 1008749,
+      "output_tokens": 27246,
+      "api_call_count": 12
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 194,
+    "layers": {
+      "betterleaks": 8,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 4,
+      "credentialed_uri": 4,
+      "entropy": 171,
+      "key_context": 9,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
