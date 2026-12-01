@@ -11,7 +11,7 @@ import os
 import tempfile
 import uuid
 from collections.abc import Callable, Iterator
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -48,14 +48,14 @@ os.environ["EXTRACTION_PROVIDER_LOSS_RUNS"] = "builtin"
 import httpx
 import pytest
 from alembic import command
-from app import llm
+from app import clock, llm
 from app.auth.deps import SESSION_HEADER
 from app.db import get_db, get_engine
 from app.enums import RoleKey
 from app.intake import pipeline
 from app.intake.jobs import get_scheduler
 from app.main import app
-from app.models import Document, Fact, InboundEmail, Submission, User
+from app.models import Document, Fact, InboundEmail, Organisation, Submission, User
 from app.seed import EMAIL_DOMAIN, _alembic_config, seed
 from app.workflow.version import VERSION_HEADER
 from fastapi.testclient import TestClient
@@ -67,11 +67,26 @@ from uw_synth import Dataset, generate
 from uw_synth.documents import RenderedEmail
 
 AS_OF = date(2026, 11, 16)
+CALENDAR_SHIFT = "TEST_CALENDAR_SHIFT_WEEKS"
 
 
 @pytest.fixture(scope="session")
 def dataset() -> Dataset:
     return generate(as_of=AS_OF, count=50)
+
+
+@pytest.fixture(scope="session")
+def monday(engine: Engine) -> date:
+    """The Monday four to five weeks after the organisation's real today, for a test that
+    names its own days for the tick and the brief. What the code stamps with the real time
+    (a file made, a wait set, the brief the seed wrote for today) then falls before every
+    day such a test names, whatever day the suite runs. TEST_CALENDAR_SHIFT_WEEKS moves it
+    on by whole weeks, to try those tests at the days they will take later."""
+    with Session(engine) as session:
+        real = clock.real_today(session, session.scalars(select(Organisation)).one())
+    ahead = real + timedelta(weeks=4)
+    first = ahead + timedelta(days=-ahead.weekday() % 7)
+    return first + timedelta(weeks=int(os.environ.get(CALENDAR_SHIFT, "0")))
 
 
 @pytest.fixture(scope="session", autouse=True)

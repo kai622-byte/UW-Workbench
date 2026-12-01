@@ -41,7 +41,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 SignIn = Callable[[str], dict[str, str]]
-MONDAY = date(2026, 11, 23)
+FAR_OFF = date(2100, 1, 1)
 
 
 # -- building files ----------------------------------------------------------------------
@@ -96,7 +96,7 @@ def file_at(
     *,
     level: str = "producer",
     stage: Stage = Stage.IN_REVIEW,
-    effective: date | None = date(2027, 3, 1),
+    effective: date | None = FAR_OFF,
 ) -> Submission:
     """An open file at the place's producer (or office, or broker alone), assigned to
     `underwriter`, with general liability and no governing state: something is missing."""
@@ -215,32 +215,34 @@ def _steps(db: Session, s: Submission, day: date) -> steps.FileSteps:
     [(0, False), (6, False), (7, True), (8, True)],
 )
 def test_a_first_follow_up_falls_due_the_follow_up_days_after_asking(
-    db: Session, uw: User, where: Place, days_after_asking: int, due: bool
+    db: Session, uw: User, where: Place, days_after_asking: int, due: bool, monday: date
 ) -> None:
     s = file_at(db, where, uw)
-    asked(db, s, uw, MONDAY)
-    state = _steps(db, s, MONDAY + timedelta(days=days_after_asking))
+    asked(db, s, uw, monday)
+    state = _steps(db, s, monday + timedelta(days=days_after_asking))
     assert (state.step == 1) is due
     assert state.copied == 0
 
 
 @pytest.mark.parametrize(("days_after_the_date", "due"), [(-1, False), (0, False), (1, True)])
 def test_not_before_the_day_after_the_date_the_broker_was_given(
-    db: Session, uw: User, where: Place, days_after_the_date: int, due: bool
+    db: Session, uw: User, where: Place, days_after_the_date: int, due: bool, monday: date
 ) -> None:
     s = file_at(db, where, uw)
-    asked(db, s, uw, MONDAY)
-    given = MONDAY + timedelta(days=12)
+    asked(db, s, uw, monday)
+    given = monday + timedelta(days=12)
     waiting.set_waiting(db, s, WaitingParty.BROKER, "loss runs", given, uw, summary="w")
     db.flush()
     state = _steps(db, s, given + timedelta(days=days_after_the_date))
     assert (state.step is not None) is due
 
 
-def test_the_next_step_counts_from_the_copy(db: Session, uw: User, where: Place) -> None:
+def test_the_next_step_counts_from_the_copy(
+    db: Session, uw: User, where: Place, monday: date
+) -> None:
     s = file_at(db, where, uw)
-    asked(db, s, uw, MONDAY)
-    first_day = MONDAY + timedelta(days=8)
+    asked(db, s, uw, monday)
+    first_day = monday + timedelta(days=8)
     run(db, first_day)
     (made,) = ready(db, uw, where)
     assert named(db, made)[s.id].step == 1
@@ -251,23 +253,25 @@ def test_the_next_step_counts_from_the_copy(db: Session, uw: User, where: Place)
     assert state.step == 2 and state.copied == 1 and state.last_copy == copied
 
 
-def test_a_follow_up_not_copied_brings_no_second(db: Session, uw: User, where: Place) -> None:
+def test_a_follow_up_not_copied_brings_no_second(
+    db: Session, uw: User, where: Place, monday: date
+) -> None:
     s = file_at(db, where, uw)
-    asked(db, s, uw, MONDAY)
-    run(db, MONDAY + timedelta(days=7))
+    asked(db, s, uw, monday)
+    run(db, monday + timedelta(days=7))
     (first,) = ready(db, uw, where)
-    run(db, MONDAY + timedelta(days=30))
+    run(db, monday + timedelta(days=30))
     assert [f.id for f in ready(db, uw, where)] == [first.id]
     assert named(db, first)[s.id].step == 1
-    assert _steps(db, s, MONDAY + timedelta(days=30)).copied == 0
+    assert _steps(db, s, monday + timedelta(days=30)).copied == 0
 
 
 def test_after_the_limit_none_is_prepared_and_the_file_is_unanswered(
-    db: Session, uw: User, where: Place
+    db: Session, uw: User, where: Place, monday: date
 ) -> None:
     s = file_at(db, where, uw)
-    asked(db, s, uw, MONDAY)
-    day = MONDAY + timedelta(days=7)
+    asked(db, s, uw, monday)
+    day = monday + timedelta(days=7)
     for step in (1, 2):
         run(db, day)
         (made,) = ready(db, uw, where)
@@ -282,22 +286,22 @@ def test_after_the_limit_none_is_prepared_and_the_file_is_unanswered(
 
 
 def test_a_persons_own_copied_follow_up_draft_counts_as_a_step(
-    db: Session, uw: User, where: Place
+    db: Session, uw: User, where: Place, monday: date
 ) -> None:
     s = file_at(db, where, uw)
-    asked(db, s, uw, MONDAY)
+    asked(db, s, uw, monday)
     own = drafts.write(db, s, DraftTemplate.FOLLOW_UP, uw)
     drafts.copy(db, s, own, uw)
-    own.copied_at = at_noon(MONDAY + timedelta(days=2))
+    own.copied_at = at_noon(monday + timedelta(days=2))
     db.flush()
-    state = _steps(db, s, MONDAY + timedelta(days=8))
+    state = _steps(db, s, monday + timedelta(days=8))
     assert state.copied == 1 and state.step is None  # counted from the draft's copy
-    assert _steps(db, s, MONDAY + timedelta(days=9)).step == 2
+    assert _steps(db, s, monday + timedelta(days=9)).step == 2
     # It is also that underwriter's last copy to the contact, for the week.
     org = organisation_of(db)
     contact = contacts.of(s)
     assert contact is not None
-    assert steps.last_copy_to(db, org.id, uw.id, contact, clock.zone(db, org)) == MONDAY + (
+    assert steps.last_copy_to(db, org.id, uw.id, contact, clock.zone(db, org)) == monday + (
         timedelta(days=2)
     )
 
@@ -389,40 +393,42 @@ def test_the_contact_is_the_producer_then_the_office_then_the_broker() -> None:
 
 
 def test_two_files_of_one_underwriter_at_one_contact_give_one_follow_up(
-    db: Session, uw: User, where: Place
+    db: Session, uw: User, where: Place, monday: date
 ) -> None:
     a, b = file_at(db, where, uw), file_at(db, where, uw)
-    asked(db, a, uw, MONDAY)
-    asked(db, b, uw, MONDAY)
-    run(db, MONDAY + timedelta(days=7))
+    asked(db, a, uw, monday)
+    asked(db, b, uw, monday)
+    run(db, monday + timedelta(days=7))
     (made,) = ready(db, uw, where)
     assert set(named(db, made)) == {a.id, b.id}
     assert made.body.count("Hello ") == 1 and made.body.count("Kind regards") == 1
     for s in (a, b):
         assert f"{s.insured.legal_name} ({s.reference})" in made.body
-    assert "(asked 23 November)" in made.body
+    assert f"(asked {monday.day} {monday.strftime('%B')})" in made.body
     assert made.producer_id == where.producer.id and made.office_id is None
 
 
-def test_two_underwriters_at_one_contact_get_one_each(db: Session, where: Place) -> None:
+def test_two_underwriters_at_one_contact_get_one_each(
+    db: Session, where: Place, monday: date
+) -> None:
     first, second = underwriters(db)[:2]
     a, b = file_at(db, where, first), file_at(db, where, second)
-    asked(db, a, first, MONDAY)
-    asked(db, b, second, MONDAY)
-    run(db, MONDAY + timedelta(days=7))
+    asked(db, a, first, monday)
+    asked(db, b, second, monday)
+    run(db, monday + timedelta(days=7))
     (mine,) = ready(db, first, where)
     (theirs,) = ready(db, second, where)
     assert set(named(db, mine)) == {a.id} and set(named(db, theirs)) == {b.id}
 
 
 def test_an_office_and_a_broker_are_contacts_of_their_own(
-    db: Session, uw: User, where: Place
+    db: Session, uw: User, where: Place, monday: date
 ) -> None:
     by_office = file_at(db, where, uw, level="office")
     by_broker = file_at(db, where, uw, level="broker")
-    asked(db, by_office, uw, MONDAY)
-    asked(db, by_broker, uw, MONDAY)
-    run(db, MONDAY + timedelta(days=7))
+    asked(db, by_office, uw, monday)
+    asked(db, by_broker, uw, monday)
+    run(db, monday + timedelta(days=7))
     (office,) = ready(db, uw, where, "office")
     (broker,) = ready(db, uw, where, "broker")
     assert office.office_id == where.office.id and office.producer_id is None
@@ -434,15 +440,15 @@ def test_an_office_and_a_broker_are_contacts_of_their_own(
 
 
 def test_nothing_within_the_contact_days_and_what_falls_due_joins_the_next(
-    db: Session, uw: User, where: Place
+    db: Session, uw: User, where: Place, monday: date
 ) -> None:
     a, b = file_at(db, where, uw), file_at(db, where, uw)
-    asked(db, a, uw, MONDAY)
-    day = MONDAY + timedelta(days=7)
+    asked(db, a, uw, monday)
+    day = monday + timedelta(days=7)
     run(db, day)
     (made,) = ready(db, uw, where)
     copy_on(db, made, uw, day)
-    asked(db, b, uw, MONDAY + timedelta(days=1))  # due the day after the copy
+    asked(db, b, uw, monday + timedelta(days=1))  # due the day after the copy
     for later in range(1, 7):
         run(db, day + timedelta(days=later))
         assert ready(db, uw, where) == [], f"prepared {later} days after the last copy"
@@ -458,12 +464,12 @@ def test_nothing_within_the_contact_days_and_what_falls_due_joins_the_next(
 
 
 def test_an_uncopied_follow_up_is_written_again_when_an_item_arrives(
-    db: Session, uw: User, where: Place
+    db: Session, uw: User, where: Place, monday: date
 ) -> None:
     a, b = file_at(db, where, uw), file_at(db, where, uw)
-    items_a = asked(db, a, uw, MONDAY)
-    asked(db, b, uw, MONDAY)
-    day = MONDAY + timedelta(days=7)
+    items_a = asked(db, a, uw, monday)
+    asked(db, b, uw, monday)
+    day = monday + timedelta(days=7)
     run(db, day)
     (made,) = ready(db, uw, where)
     for item in items_a:
@@ -476,26 +482,26 @@ def test_an_uncopied_follow_up_is_written_again_when_an_item_arrives(
 
 
 def test_an_uncopied_follow_up_is_withdrawn_when_nothing_is_due(
-    db: Session, uw: User, where: Place
+    db: Session, uw: User, where: Place, monday: date
 ) -> None:
     s = file_at(db, where, uw)
-    items = asked(db, s, uw, MONDAY)
-    run(db, MONDAY + timedelta(days=7))
+    items = asked(db, s, uw, monday)
+    run(db, monday + timedelta(days=7))
     assert len(ready(db, uw, where)) == 1
     for item in items:
         ask.mark_received(db, s, item, uw)
-    assert run(db, MONDAY + timedelta(days=7))["withdrawn"] >= 1
+    assert run(db, monday + timedelta(days=7))["withdrawn"] >= 1
     assert ready(db, uw, where) == []
 
 
 def test_a_file_moved_to_another_underwriter_leaves_the_old_follow_up(
-    db: Session, where: Place
+    db: Session, where: Place, monday: date
 ) -> None:
     first, second = underwriters(db)[:2]
     a, b = file_at(db, where, first), file_at(db, where, first)
-    asked(db, a, first, MONDAY)
-    asked(db, b, first, MONDAY)
-    day = MONDAY + timedelta(days=7)
+    asked(db, a, first, monday)
+    asked(db, b, first, monday)
+    day = monday + timedelta(days=7)
     run(db, day)
     b.assigned_underwriter_id = second.id
     db.flush()
@@ -506,10 +512,12 @@ def test_a_file_moved_to_another_underwriter_leaves_the_old_follow_up(
     assert set(named(db, new)) == {b.id}
 
 
-def test_a_copied_follow_up_never_changes(db: Session, uw: User, where: Place) -> None:
+def test_a_copied_follow_up_never_changes(
+    db: Session, uw: User, where: Place, monday: date
+) -> None:
     s = file_at(db, where, uw)
-    items = asked(db, s, uw, MONDAY)
-    day = MONDAY + timedelta(days=7)
+    items = asked(db, s, uw, monday)
+    day = monday + timedelta(days=7)
     run(db, day)
     (made,) = ready(db, uw, where)
     copy_on(db, made, uw, day)
@@ -643,7 +651,7 @@ def test_the_route_refuses_a_changed_follow_up_with_the_new_one(
 # -- two ticks at once, and the same day twice -------------------------------------------
 
 
-def test_the_job_waits_for_the_follow_up_lock(engine: Engine, db: Session) -> None:
+def test_the_job_waits_for_the_follow_up_lock(engine: Engine, db: Session, monday: date) -> None:
     org = organisation_of(db)
     with engine.connect() as other:
         other.execute(
@@ -652,17 +660,19 @@ def test_the_job_waits_for_the_follow_up_lock(engine: Engine, db: Session) -> No
         try:
             db.execute(text("SET LOCAL lock_timeout = '300ms'"))
             with pytest.raises(DBAPIError, match="lock timeout"):
-                run(db, MONDAY)
+                run(db, monday)
         finally:
             other.execute(
                 text("SELECT pg_advisory_unlock(hashtext(:key))"), {"key": f"follow-ups:{org.id}"}
             )
 
 
-def test_the_job_run_twice_for_one_day_changes_nothing(db: Session, uw: User, where: Place) -> None:
+def test_the_job_run_twice_for_one_day_changes_nothing(
+    db: Session, uw: User, where: Place, monday: date
+) -> None:
     s = file_at(db, where, uw)
-    asked(db, s, uw, MONDAY)
-    day = MONDAY + timedelta(days=7)
+    asked(db, s, uw, monday)
+    day = monday + timedelta(days=7)
     run(db, day)
     (made,) = ready(db, uw, where)
     body, written = made.body, made.written_at
@@ -682,16 +692,16 @@ def test_the_job_run_twice_for_one_day_changes_nothing(db: Session, uw: User, wh
 
 
 def test_deleting_a_file_takes_it_out_of_its_follow_ups(
-    db: Session, uw: User, where: Place
+    db: Session, uw: User, where: Place, monday: date
 ) -> None:
     a, b, c = (file_at(db, where, uw) for _ in range(3))
     for s in (a, b):
-        asked(db, s, uw, MONDAY)
-    day = MONDAY + timedelta(days=7)
+        asked(db, s, uw, monday)
+    day = monday + timedelta(days=7)
     run(db, day)
     (copied,) = ready(db, uw, where)
     copy_on(db, copied, uw, day)
-    asked(db, c, uw, MONDAY)
+    asked(db, c, uw, monday)
     run(db, day + timedelta(days=7))
     (uncopied,) = ready(db, uw, where)
     assert set(named(db, uncopied)) == {a.id, b.id, c.id}
@@ -785,6 +795,7 @@ def test_deleting_the_email_takes_its_file_out_of_follow_ups_and_briefs(
     client: TestClient,
     sign_in: SignIn,
     db: Session,
+    monday: date,
 ) -> None:
     """Through the deletion route: the email's file leaves the follow-ups that name it and
     every brief that names it (AGENTS.md: a deleted email takes what was read from it)."""
@@ -802,7 +813,7 @@ def test_deleting_the_email_takes_its_file_out_of_follow_ups_and_briefs(
     contact = contacts.of(s)
     assert contact is not None and contacts.of(other) == contact
     org = organisation_of(db)
-    day = MONDAY
+    day = monday
     item_s = AskItem(organisation_id=org.id, submission_id=s.id, kind="document",
                      label="Loss runs", field="loss_run", asked_on=day)  # fmt: skip
     db.add(item_s)
