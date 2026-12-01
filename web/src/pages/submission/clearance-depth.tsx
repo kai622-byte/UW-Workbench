@@ -1,8 +1,8 @@
 /**
  * The clearance depth pieces of the Clearance topic: how long the clearance
  * holds (cleared until, lapsed, revoked) with escalating and revoking it; the broker of
- * record letters with recording, rejecting and rescinding one; and sanctions screening with
- * a person's decision on a possible match. Every decision is the API's: a form is shown
+ * record letters with recording, rejecting and rescinding one; and OFAC screening with a
+ * person's decision on a possible match. Every decision is the API's: a form is shown
  * only when the API offers its action.
  */
 
@@ -428,7 +428,28 @@ export function LettersCard({
   );
 }
 
-// -- sanctions screening ---------------------------------------------------------------------
+// -- OFAC screening --------------------------------------------------------------------------
+
+/** What a possible match says of the entry: on OFAC's lists its kind, programmes, list and
+ * number; on the stand-in its invented country, programme and day. */
+function entryWords(match: SanctionsMatch): string {
+  if (match.list_name) {
+    const programmes = match.programmes.length
+      ? `${match.programmes.length === 1 ? "programme" : "programmes"} ${match.programmes.join(", ")}`
+      : "programmes unknown";
+    return [match.kind ?? "kind unknown", programmes, `${match.list_name}, entry ${match.number ?? "unknown"}`].join(" · ");
+  }
+  return [
+    match.country ?? "country unknown",
+    match.program ?? "programme unknown",
+    ...(match.listed_on ? [`listed ${formatDate(match.listed_on)}`] : []),
+    ...(match.synthetic ? ["synthetic list"] : []),
+  ].join(" · ");
+}
+
+function entryName(match: SanctionsMatch): string {
+  return match.alternate_name ? `${match.matched_name} (${match.alternate_type} ${match.alternate_name})` : match.matched_name;
+}
 
 function SanctionsDecision({ submissionId, version, match, onDone }: { submissionId: string; version: number; match: SanctionsMatch; onDone: Done }) {
   const [reason, setReason] = useState("");
@@ -481,21 +502,20 @@ export function SanctionsMatchView({
       {open ? (
         <Marked kind="held">
           Possible match, hand-off held: {match.screened_name} reads {Math.round(match.closeness * 100)}% alike with{" "}
-          {match.matched_name}
+          {entryName(match)}
         </Marked>
       ) : match.resolution === "confirmed_match" ? (
         <Marked kind="held">
-          Confirmed match: {match.screened_name} is {match.matched_name}. A person decides what follows.
+          Confirmed match: {match.screened_name} is {entryName(match)}. A person decides what follows.
         </Marked>
       ) : (
         <p className="text-muted-foreground">
-          Not a match: {match.screened_name} and {match.matched_name}
+          Not a match: {match.screened_name} and {entryName(match)}
         </p>
       )}
       <p className="text-xs text-muted-foreground">
-        {match.country ?? "country unknown"} · {match.program ?? "programme unknown"}
-        {match.listed_on ? ` · listed ${formatDate(match.listed_on)}` : ""}
-        {match.synthetic ? " · synthetic list" : ""}
+        {entryWords(match)} · found {formatDateTime(match.screened_at)}, last screened{" "}
+        {formatDateTime(match.last_screened_at)}
       </p>
       {!open && (
         <p className="text-xs text-muted-foreground">
@@ -521,22 +541,45 @@ export function SanctionsCard({
 }) {
   const screening = c.screening;
   if (!screening && c.sanctions.length === 0) return null;
+  const names = screening ? (screening.names.length === 1 ? "1 name" : `${screening.names.length} names`) : "";
+  const notCompared = screening?.not_compared ?? [];
+  const compared = (screening?.names.length ?? 0) - notCompared.length;
   return (
-    <Card>
+    <Card aria-label="OFAC screening">
       <CardHeader>
-        <CardTitle>Sanctions screening</CardTitle>
+        <CardTitle>OFAC screening</CardTitle>
         {screening?.synthetic && <Tag>Synthetic</Tag>}
       </CardHeader>
       <CardContent className="space-y-4">
         {screening && (
-          <p className="text-muted-foreground">
-            {screening.names.length === 1 ? "1 name" : `${screening.names.length} names`} screened{" "}
-            {formatDateTime(screening.screened_at)}: the insured and every named insured. Screened again when a name
-            changes or one is added.
+          <p className="text-body">
+            {screening.answered_by.charAt(0).toUpperCase() + screening.answered_by.slice(1)}
           </p>
         )}
+        {screening?.not_screened ? (
+          <Notice kind="held">Not screened, hand-off held: {screening.not_screened}</Notice>
+        ) : (
+          screening && (
+            <p className="text-muted-foreground">
+              {names} screened {formatDateTime(screening.screened_at)}: the insured and every named insured. Screened
+              again when a name changes or one is added
+              {screening.synthetic ? "." : ", and when OFAC publishes newer lists."}
+            </p>
+          )
+        )}
+        {!screening?.not_screened &&
+          notCompared.map((words) => (
+            <Notice key={words} kind="waiting">
+              {words}.
+            </Notice>
+          ))}
         {c.sanctions.length === 0 ? (
-          <Marked kind="done">No possible match.</Marked>
+          !screening?.not_screened &&
+          compared > 0 && (
+            <Marked kind="done">
+              {notCompared.length ? "No possible match among the names compared." : "No possible match."}
+            </Marked>
+          )
         ) : (
           <ul aria-label="Possible sanctions matches" className="space-y-4">
             {c.sanctions.map((match) => (
@@ -552,12 +595,7 @@ export function SanctionsCard({
             ))}
           </ul>
         )}
-        {screening?.synthetic && (
-          <p className="text-xs text-faint">
-            Synthetic: a stand-in list of invented names, answering from the invented world. Nothing is blocked or
-            ended by a match; a person decides.
-          </p>
-        )}
+        <p className="text-xs text-faint">Nothing is blocked or ended by a match; a person decides.</p>
       </CardContent>
     </Card>
   );

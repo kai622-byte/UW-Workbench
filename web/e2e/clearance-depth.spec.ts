@@ -107,10 +107,10 @@ test("an escalated clearance is revoked by a person who may revoke one", async (
   await expect(page.getByText(/^Clearance revoked by Margarethe/)).toBeVisible();
 });
 
-test("a possible sanctions match is decided by a person and ends nothing", async ({ page }) => {
+test("a possible match from OFAC screening, on the stand-in, is decided by a person and ends nothing", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
   await page.goto("/clearance?tab=sanctions");
-  await expect(page.getByRole("button", { name: /^Sanctions \d+$/ })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("button", { name: /^OFAC \d+$/ })).toHaveAttribute("aria-current", "page");
   const row = page.getByRole("row").filter({ hasText: "Possible match, hand-off held" }).first();
   await expect(row).toBeVisible();
   await expect(row.getByText(/synthetic list/)).toBeVisible();
@@ -122,6 +122,9 @@ test("a possible sanctions match is decided by a person and ends nothing", async
   await expect(page.getByRole("row").filter({ hasText: name }).filter({ hasText: "Possible match" })).toHaveCount(0);
   // On the file: decided, by whom and why; the submission is where it was.
   await page.goto(href);
+  const card = page.getByRole("region", { name: "OFAC screening" });
+  await expect(card.getByText("Synthetic", { exact: true })).toBeVisible();
+  await expect(card.getByText("A stand-in list of invented names, not OFAC's")).toBeVisible();
   const screening = page.getByRole("list", { name: "Possible sanctions matches" });
   await expect(screening.getByText(/^Not a match: /)).toBeVisible();
   await expect(screening.getByText(/Another country and another trade/)).toBeVisible();

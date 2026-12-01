@@ -115,6 +115,7 @@ class Settings(BaseSettings):
     # Run the scheduled work (`app.tick`) from a job; off by default, like the mailbox job.
     tick_on_schedule: bool = False
     live_hazard_grades: bool = False  # depth contract 16, H2: ask the public hazard services
+    live_sanctions_lists: bool = False  # depth contract 21, OF2: OFAC's lists answer screening
 
     cors_origins: list[str] = ["http://localhost:5173"]
 

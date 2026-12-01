@@ -25,7 +25,7 @@ async function openOwnInReview(page: Page) {
   const named = new Set(await flagged.evaluateAll((links) => links.map((a) => a.getAttribute("href"))));
   // A possible sanctions match holds the hand-off: skip those files too.
   await page.goto("/clearance?tab=sanctions");
-  const sanctions = page.getByRole("button", { name: /^Sanctions \d+$/ });
+  const sanctions = page.getByRole("button", { name: /^OFAC \d+$/ });
   await expect(sanctions).toBeVisible();
   if (Number((await sanctions.textContent())!.match(/\d+/)![0]) > 0) {
     const held = page.getByRole("table", { name: /^Clearance/ }).locator("tbody a[href^='/submissions/']");

@@ -18,7 +18,7 @@ from app.models import OutsideDataResult, Submission, User
 SOURCES: tuple[str, ...] = (
     "app.outside.workplace_safety:SOURCE",  # workplace safety inspections
     "app.outside.location_grades:SOURCE",  # hazard and crime grades
-    "app.outside.sanctions:SOURCE",  # sanctions screening (synthetic list)
+    "app.outside.sanctions:SOURCE",  # sanctions screening (OFAC's lists, or a synthetic stand-in)
 )
 
 
