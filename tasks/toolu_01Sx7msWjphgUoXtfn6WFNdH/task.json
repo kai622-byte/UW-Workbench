@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_01Sx7msWjphgUoXtfn6WFNdH",
+  "agent_id": "a5aa05c88545b61ef",
+  "subagent_type": "general-purpose",
+  "task_description": "Click-through: configuration owner and approver",
+  "token_usage": {
+    "input_tokens": 300,
+    "cache_creation_tokens": 266277,
+    "cache_read_tokens": 23430218,
+    "output_tokens": 79498,
+    "api_call_count": 142
+  },
+  "started_at": "2026-11-30T15:46:03.269481-05:00",
+  "completed_at": "2026-11-30T16:12:23.850139-05:00"
+}

@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_01X3gU85omBfQMJugmY2viEV",
+  "agent_id": "a53ab2a206764ca99",
+  "subagent_type": "general-purpose",
+  "task_description": "Create decks, upload screenshots",
+  "token_usage": {
+    "input_tokens": 8,
+    "cache_creation_tokens": 213921,
+    "cache_read_tokens": 462607,
+    "output_tokens": 7689,
+    "api_call_count": 4
+  },
+  "started_at": "2026-11-30T14:52:36.101204-05:00",
+  "completed_at": "2026-11-30T14:54:02.824676-05:00"
+}

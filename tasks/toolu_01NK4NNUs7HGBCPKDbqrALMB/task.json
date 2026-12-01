@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_01NK4NNUs7HGBCPKDbqrALMB",
+  "agent_id": "a2ba6ab9079f65367",
+  "subagent_type": "general-purpose",
+  "task_description": "Click-through: manager and actuary",
+  "token_usage": {
+    "input_tokens": 212,
+    "cache_creation_tokens": 248003,
+    "cache_read_tokens": 15969147,
+    "output_tokens": 72663,
+    "api_call_count": 98
+  },
+  "started_at": "2026-11-30T15:45:49.510994-05:00",
+  "completed_at": "2026-11-30T16:08:40.773261-05:00"
+}

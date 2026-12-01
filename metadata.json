@@ -1,0 +1,46 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01M8Q854RS188ZPV4FEDRFYNP0",
+  "strategy": "manual-commit",
+  "branch": "kai622-byte/status-wording",
+  "checkpoints_count": 9,
+  "files_touched": null,
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 182,
+    "cache_creation_tokens": 575562,
+    "cache_read_tokens": 26226586,
+    "output_tokens": 178075,
+    "api_call_count": 86,
+    "subagent_tokens": {
+      "input_tokens": 1324,
+      "cache_creation_tokens": 1872430,
+      "cache_read_tokens": 92182437,
+      "output_tokens": 419243,
+      "api_call_count": 605
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 176,
+    "layers": {
+      "betterleaks": 8,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 2,
+      "credentialed_uri": 4,
+      "entropy": 161,
+      "key_context": 3,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}

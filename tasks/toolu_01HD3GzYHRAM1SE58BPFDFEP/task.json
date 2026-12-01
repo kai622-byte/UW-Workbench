@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_01HD3GzYHRAM1SE58BPFDFEP",
+  "agent_id": "a26b15388be50acbd",
+  "subagent_type": "general-purpose",
+  "task_description": "Click-through: assistant, administrator, technical lead",
+  "token_usage": {
+    "input_tokens": 226,
+    "cache_creation_tokens": 227244,
+    "cache_read_tokens": 15464968,
+    "output_tokens": 79128,
+    "api_call_count": 104
+  },
+  "started_at": "2026-11-30T15:45:38.317642-05:00",
+  "completed_at": "2026-11-30T16:13:12.695449-05:00"
+}

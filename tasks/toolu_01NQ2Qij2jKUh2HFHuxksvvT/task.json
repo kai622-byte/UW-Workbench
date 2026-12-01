@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_01NQ2Qij2jKUh2HFHuxksvvT",
+  "agent_id": "a938ad8f4447b55b2",
+  "subagent_type": "general-purpose",
+  "task_description": "Click-through: underwriter deck",
+  "token_usage": {
+    "input_tokens": 280,
+    "cache_creation_tokens": 285865,
+    "cache_read_tokens": 20538492,
+    "output_tokens": 76523,
+    "api_call_count": 119
+  },
+  "started_at": "2026-11-30T15:45:25.749719-05:00",
+  "completed_at": "2026-11-30T16:15:16.100423-05:00"
+}
