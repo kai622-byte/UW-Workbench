@@ -1,0 +1,301 @@
+<task-notification>
+<task-id>ae90548e085ebbc36</task-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-angelshark/58822cb8-c9c0-4e2c-9b6c-618836a9a001/tasks/ae90548e085ebbc36.output</output-file>
+<status>completed</status>
+<summary>Agent "Build lane m5n-ofac" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>The lane is built and committed on `kai622-byte/m5n-ofac` in three commits (not pushed, no pull request). The whole real path works locally: download, daily tick, screening again, a possible match holding the hand-off, and the queue's "OFAC" tab. `make check` has one failure: a test that fails the same way on the base commit, because its hard-coded date is today.
+
+## The publication's date
+- **Where it comes from:** the head of each list's XML export (`SDN.XML`, `CONSOLIDATED.XML`), read with a Range request for the first 2 KB. That head gives OFAC's own publish date and record count, so the date is known without the download.
+- **The redirect's date is wrong:** the path you saw says 2026-11-20, but the SDN list was published **Nov 23, 2026** (the XML head, the service's `Last-Modified` header and the latest change file all say so). The consolidated list was published **Nov 4, 2026**.
+- **Two dates on screen:** the card names each list's own date when they differ. Today it reads "OFAC's SDN list, published Nov 23, 2026, and its consolidated list, published Nov 4, 2026". The contract's wording ("published 20 Nov 2026") came from the redirect path.
+- **A count check:** the record count is checked against the CSV rows, so a file from a different publication than the date asked is refused and asked once more.
+
+## Finding the newest stored publication
+`app.storage` writes each key once and cannot list keys, so I left it alone and used a numbered pointer beside the files:
+- Each publication's files go under `ofac-lists/&lt;publication&gt;/` (for example `consolidated-2026-11-04-sdn-2026-11-23`).
+- Each arrival writes a new numbered record, `ofac-lists/held/000001.json`, `000002.json` and so on. The highest number is the newest; a process remembers it and checks only the next number.
+- A once-a-day mark, `ofac-lists/checked/&lt;real date&gt;.json`, means OFAC is asked once a day for the whole workbench, and a failed day is not retried until the next day.
+
+## What I built
+- `api/app/outside/ofac.py` (new): the connector. It reads the dates, downloads the four files following the redirect, allows only the service host and its one file-store host, and reads the rows into entries with their alternate names. A malformed row is refused naming the file and line. It touches no database.
+- `api/app/outside/sanctions.py`:
+  - **Who answers:** the setting off gives the stand-in; the setting on gives OFAC's lists, and with no copy held there is no answer.
+  - **The comparison:** gives exactly what `ratio() &gt;= 0.88` gives. On the real lists, 304 names gave 0 differences from the plain loop, at 29.5 ms a name against 877 ms.
+  - **The copy and the jobs:** the copy of the lists, the tick job `keep_lists`, and `make ofac-lists`.
+- `api/app/clearance/sanctions.py`:
+  - **When a file is screened again:** when its names change, or when the list answering now is not the one its last screening read.
+  - **A failed screening** counts as not screened everywhere.
+  - **Matches:** an open stand-in match is set aside saying "Screened against OFAC's lists", and a decided match is not asked again.
+  - **Words:** the attention item and the log entry name the list that answered.
+  - **The tick job** now checks every open file from extracted to in review.
+- `holds.py`, `schemas.py`, `shapes.py`: the hold now reads "The names have not been through OFAC screening yet". The card says where the answer came from (or why the names were not screened), and a match carries its kind, programmes, list, number, date and the alternate name that matched. The queue tab is "OFAC".
+- **Web:** `clearance.ts` types; the "OFAC screening" card in `clearance-depth.tsx`, with a held notice when no copy is held; a docstring in `Clearance.tsx`.
+- **Docs and browser tests:** `docs/screens.md` section 7; `clearance-depth.spec.ts` checks the card's words on the stand-in path and decides a match.
+- **Tests:** `test_ofac.py` (17 tests); 5 new tests in `test_clearance.py`; invented fixture rows in `api/tests/fixtures/ofac/`, with a `.gitattributes` so their CRLF and Ctrl-Z bytes stay as OFAC writes them.
+- **One-line additions:** the setting in `config.py`, the job in the tick's `JOBS`, the `Makefile` target, `.env.example`, `scripts/ofac-lists.sh`, and the comment in `outside/__init__.py`.
+
+## Where I went outside the work order, and why
+- **`api/tests/conftest.py`** (not in my list): `LIVE_SANCTIONS_LISTS=false`, and the existing refuse-every-request guard now covers the OFAC connector too. A suite-wide guard can only live there.
+- **`api/app/events.py`**: one line adding `sanctions.not_screened` to the actions that make no event, so a failed screening does not count as a screening.
+- **`web/e2e/handoff.spec.ts`**: one line, the tab's name from "Sanctions" to "OFAC".
+- **How the seed forces the setting off:** `live()` also requires that listeners are not off. The seed is the only product code that runs with listeners off, so `app/seed/` is unchanged.
+- **Date format:** the house format ("Nov 23, 2026"), not "23 Nov 2026".
+- **The not-screened attention item** uses the existing `sanctions_match` code.
+- **Switching the setting off** later makes the stand-in screen the files again, because a different list is answering.
+- **No migration**, and no change to `enums`, models, permissions, storage, `workflow`, `agent`, `synth` or `seed`. `rows_clearance.py` needed nothing: no new route or action.
+- **Agent tests:** the existing check that no sanctions match reaches an agent's tool still passes; I did not add an OFAC version of it.
+- **First screening in a process:** it loads the copy from our own store (0.22 s) while the caller's database session is open. This is our storage, never OFAC.
+
+## Test results
+- **`make check`:**
+  - Lint, the comment rule and both type-checks passed.
+  - pytest: **4411 passed, 1 failed**, `test_standing_switch.py::test_the_standing_job_waits_for_a_change`. It fails identically on the base commit `96020dc`; I ran it there. The cause is its hard-coded `MONDAY = 2026-11-30`, which is today, and the seed already writes today's briefs: `UniqueViolation uq_brief_user_id (…, 2026-11-30)`.
+  - make stopped after pytest, so I ran the web tests on their own: **39 files, 571 tests passed**, the design-rules test included.
+- **Browser suite** (setting off): **64 passed, 2 flaky, 3 skipped.**
+  - The flaky ones failed first and passed on retry: `risk.spec.ts` "the Loss runs topic…" and `triage-depth.spec.ts` "an assignment rule assigned…". I did not touch either and did not check them on `main`.
+  - The skipped ones need the review clock, which is off here.
+  - Both OFAC-related specs passed, as did the hand-off spec.
+- `make reseed` was run after the browser tests.
+
+## `make ofac-lists`, the tick and timing
+```
+Downloaded
+  OFAC's SDN list: published Nov 23, 2026, 19,629 entries, 20,257 alternate names
+  OFAC's consolidated list: published Nov 4, 2026, 486 entries, 1,115 alternate names
+  41,487 names in all, kept as ofac-lists/consolidated-2026-11-04-sdn-2026-11-23/
+```
+That took 4.9 s. A second run printed "Already held; OFAC has published nothing newer".
+
+`make tick` asked for the dates, downloaded nothing, and screened **47 files** against OFAC's lists in about 12 s in all. The seeded book's planted stand-in match was set aside saying "Screened against OFAC's lists".
+
+**One thing you should know:** with OFAC answering, an invented seeded name, "Varga Investments Inc." on SUB-2026-00033, reads **88% alike** with a real SDN entity. So the seeded book shows one real possible match on the "OFAC" tab. The contract's own trial of the 776 invented names expected matches like this (two at 88% and 89%).
+
+**Timing** with the lists loaded: **77 ms a file on average** (20 files, 50 names), 31 ms a name, slowest file 323 ms. Loading the lists the first time takes 0.22 s.
+
+## Screenshots (in `.context/`)
+- (a) `ofac-card-no-match.png`: SUB-2026-00054, OFAC's lists answering, no possible match.
+- (b) `ofac-card-possible-match.png`: SUB-2026-00038. I added a named insured by hand, "Aerocaribbean Airline LLC", through the rows endpoint the form uses. The file was screened again on its own and reads 98% alike with an SDN entity (programme CUBA, entry 36); its hand-off went from offered to held. That name exists only on the local stack and in this screenshot.
+- (c) `ofac-queue-tab.png`: the "OFAC" tab.
+- (d) `ofac-card-stand-in.png`: setting off, with the Synthetic tag and "A stand-in list of invented names, not OFAC's".
+
+## What I ran and what I only reasoned
+Everything above I ran. What I only reasoned about:
+- that `BlobStore` raises `ResourceNotFoundError` on a missing key, as I wrote for, though only the local store was exercised;
+- what happens when two keepers race for the same pointer number;
+- that a download stays correct if OFAC moves to another file store, where it fails with a named "Refused".
+
+## Left for the owner
+The stack is running on the branch code at http://localhost:28730, freshly seeded, with `LIVE_SANCTIONS_LISTS=true` in this workspace's `.env` (not committed) and the lists downloaded.
+- Sign in as **Priya Venkataraman**.
+- Open **SUB-2026-00038** for the possible match. To see a decision lift the hold, mark it "Not a match" with a reason.
+- Open **SUB-2026-00054** for a file with no possible match.
+- The tab is at `/clearance?tab=sanctions`.
+- To repeat the named-insured flow, add a name close to a list entity on any file in review.
+- To see the stand-in, take the line out of `.env` and restart with `bash scripts/conductor/down.sh &amp;&amp; bash scripts/conductor/up.sh`.</result>
+<usage><subagent_tokens>335155</subagent_tokens><tool_uses>155</tool_uses><duration_ms>3198262</duration_ms></usage>
+</task-notification>
+
+---
+
+is this ready to be commited and pushed?
+
+---
+
+<task-notification>
+<task-id>ae90548e085ebbc36</task-id>
+<tool-use-id>toolu_01AuL4hUZTbHDGHXZXGxzFC5</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-angelshark/58822cb8-c9c0-4e2c-9b6c-618836a9a001/tasks/ae90548e085ebbc36.output</output-file>
+<status>completed</status>
+<summary>Agent "Build lane m5n-ofac" is waiting on its own background work</summary>
+<note>This agent stopped with background work of its own still running. It may resume on its own when that work completes or reports, and the same task-id notifies again if it does; the result below may be interim.</note>
+<result>Waiting for `make check`.</result>
+<usage><subagent_tokens>414887</subagent_tokens><tool_uses>33</tool_uses><duration_ms>894839</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>ae90548e085ebbc36</task-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-angelshark/58822cb8-c9c0-4e2c-9b6c-618836a9a001/tasks/ae90548e085ebbc36.output</output-file>
+<status>completed</status>
+<summary>Agent "Build lane m5n-ofac" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>All the fixes, A to M, are in, each with a test that fails on your three commits and passes now. They are committed as four new commits on `kai622-byte/m5n-ofac` (`55218b9`, `ae75e0f`, `43fc14d` and the card commit; not pushed). `make check` still has the same single known failure, and the stack is left running with the setting on.
+
+To prove the failing-before part, I put the committed versions of the five app files back for one run. With a one-line shim for the renamed cache reset, all 21 new tests fail there; with the fixes, all pass. Five of them (E, the tie case, and three of J's) fail there only because `compare` did not exist yet. J is also covered by a behaviour test at the clearance level; E is not.
+
+## Each fix and its test
+- **A, a decision carries only to its entry.** Matches are keyed by (name screened, list, number) on OFAC's lists and (name screened, entry name) on the stand-in, so the two connectors never share a key. Test: `test_a_decision_carries_only_to_the_entry_and_the_list_it_was_made_on` (a stand-in decision does not carry to OFAC; a second same-name entry is asked).
+- **B, the stand-in never sets aside an open OFAC match.** Test: `test_the_stand_in_never_sets_aside_an_open_match_from_ofacs_lists`.
+- **C, a stand-in screening is not a screening while OFAC answers.** Uses `live()` and the result's `synthetic`, no store read. The card says "its last screening read a stand-in list of invented names, not OFAC's. The daily run screens the names against OFAC's lists." Test: `test_with_ofacs_lists_answering_a_stand_in_screening_is_not_one`.
+- **D, a second publication on one day.** A different entry count counts as newer, and the counts are in the publication's key. `keep` will not number an older publication as the newest, including when another keeper took the number first. Tests: `test_a_second_publication_on_the_same_day_is_newer_and_kept_under_its_own_name`, `test_an_older_publication_is_never_numbered_the_newest`, `test_a_number_another_keeper_took_first_is_passed_over`.
+- **E, one match per name and entry,** through the closest name, the entry's own name winning a tie. Tests: `test_one_entry_close_through_two_of_its_names_is_one_possible_match`, `test_on_a_tie_the_entrys_own_name_is_the_one_that_matched`.
+- **F, a match still returned keeps its finding,** with the same id and age, its details refreshed, and no second finding. A decided match gets no new finding either. Test: `test_an_open_match_still_returned_keeps_its_finding_and_its_age`, plus the updated newer-publication test.
+- **G, set-aside reasons are true:** "The name is no longer on the file" only when it is gone, otherwise "No longer a possible match on OFAC's SDN list, published Nov 9, 2026". Test: `test_a_match_set_aside_says_truly_why`.
+- **H, the tick's job.** It locks each file first, the way clearance and the resolve route do, then reads it afresh and screens it. A file that fails is logged and counted as `failed`, and the others stand. Tests: `test_the_tick_locks_each_file_before_screening_it` (a second connection's `FOR UPDATE NOWAIT` is refused), `test_a_decision_made_meanwhile_is_read_before_screening`, `test_a_file_that_fails_is_counted_and_the_others_stand`.
+- **I, a screening again that changes nothing leaves the version.** It uses `listeners.FOLLOW_UP` around the log entry, which is kept. A file going from not screened to screened still counts as a change. Test: `test_screening_again_that_changes_nothing_leaves_the_version` (a new match does raise the version).
+- **J, names that cannot be compared.** Accents are folded; a name made only of legal forms is compared with them kept; a name with no Latin letter or digit goes into the payload's `not_compared`, the log and the card, and does not hold the hand-off. Tests: `test_accented_letters_are_folded_not_deleted`, `test_a_name_of_nothing_but_legal_forms_is_compared_with_them_kept`, `test_a_name_with_no_latin_letter_or_digit_is_named_as_not_compared`, `test_a_name_that_cannot_be_compared_is_named_and_holds_nothing`. The stand-in's seeded results and the exact-ratio test still hold.
+- **K, failures of the daily download.** An impossible date at the head of an export is now `Unreadable`, and any failure of the refresh marks the day. Tests: `test_an_impossible_date_at_the_head_of_an_export_is_unreadable`, `test_any_failure_of_the_daily_download_marks_the_day`.
+- **L, performance.** `newest()` returns the record it already read (two reads a screening); a publication's names are built once under a lock; `last()` is a single-row query. Test: `test_the_names_of_a_publication_are_read_once_however_many_threads_ask`.
+- **M, words.** The card's held notice is "Not screened, hand-off held: OFAC's lists have not been downloaded yet. The daily run screens the names once OFAC's lists are held." `docs/screens.md` section 7 now covers C, G, J and M.
+- **Also done:** the stale comment on the `JOBS` line is fixed. The guard test that only checked the transport was set is removed; conftest's teardown assertion is the real guard.
+
+## Departures
+- **`resolve` reads the user's id before it touches the finding.** The tick job's `expire_all()` exposed this: reading an expired `user.id` after setting `resolution` flushed half a decision into a check constraint. It showed up only in a test sharing one session, but the fix is correct anyway.
+
+## Whether the tick's job may commit per file
+No. No tick job commits inside the tick's own session; the weekly memo commits only in a session of its own. So I kept a savepoint per file. Measured on the seeded book (47 open files, rolled back): the row locks are held about **5.0 s** when every file is due, as on the first run against a new publication, and **0.1 s** when nothing is due.
+
+## Word-order numbers
+- **500 of OFAC's individual entries,** written "Firstname Lastname" and compared with their own name: the present comparison catches **1**; a word-sorted comparison catches **500**, so **499** are caught only by word-sorting.
+- **The 776 invented names** (seed 20261114, count 50): the present comparison gives **2** possible matches (name, entry); word-sorted gives **2**, adding **0** and losing **0**.
+
+## Test results
+- **`make check`:** lint and type-checks pass; pytest **4431 passed, 1 failed**. The failure is the same `test_standing_switch.py::test_the_standing_job_waits_for_a_change` with the same `uq_brief_user_id … 2026-11-30` violation: it fails only because of the date.
+- **Web unit tests:** 39 files and 571 tests pass. I ran them on their own because `make check` stops at the pytest failure.
+- **Browser specs,** against the running stack with the setting off: the config runs the whole suite even when given files, so this was all of it. **63 passed, 2 flaky, 3 skipped.** The clearance and hand-off specs passed. The flaky ones were a portfolio spec and the loss-runs spec, neither touched here, both passing on retry. The skipped ones need the review clock, which is off.
+
+## Left running
+- **Stack:** http://localhost:28730, reseeded after the browser specs, with `LIVE_SANCTIONS_LISTS=true` in `.env` (not committed).
+- **Lists:** downloaded fresh under the new key `consolidated-2026-11-04-486-sdn-2026-11-23-19629`. `make tick` then screened all 47 open files against OFAC's lists.
+- **Hand-made match:** I added "Aerocaribbean Airline LLC" as a named insured on SUB-2026-00038 again. It reads 98% alike with an SDN entity and holds the hand-off.
+- **Seeded match:** the 88% match on SUB-2026-00033 is back too.
+- **Screenshots** retaken in `.context/`: `ofac-card-no-match.png`, `ofac-card-possible-match.png` and `ofac-queue-tab.png`. `ofac-card-stand-in.png` is from the last round; this round's card changes do not show in it.
+- **Timing** with the lists loaded: 95 ms a file on average, 30 ms a name.
+- **Sign in** as Priya Venkataraman.
+
+An untracked `untitled.excalidraw` in the worktree is not mine; I left it alone.</result>
+<usage><subagent_tokens>427015</subagent_tokens><tool_uses>42</tool_uses><duration_ms>2527584</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bbwtxkl94</task-id>
+<tool-use-id>toolu_016rLnER9p9Dkp32uXoqZcqJ</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-angelshark/58822cb8-c9c0-4e2c-9b6c-618836a9a001/tasks/bbwtxkl94.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the Codex structured review of the lane diff" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>ae90548e085ebbc36</task-id>
+<tool-use-id>toolu_01Dpt6XtUqZeQCj46BH4XPGp</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-angelshark/58822cb8-c9c0-4e2c-9b6c-618836a9a001/tasks/ae90548e085ebbc36.output</output-file>
+<status>completed</status>
+<summary>Agent "Build lane m5n-ofac" is waiting on its own background work</summary>
+<note>This agent stopped with background work of its own still running. It may resume on its own when that work completes or reports, and the same task-id notifies again if it does; the result below may be interim.</note>
+<result>Waiting for the result.</result>
+<usage><subagent_tokens>495734</subagent_tokens><tool_uses>30</tool_uses><duration_ms>1062934</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>ae90548e085ebbc36</task-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-angelshark/58822cb8-c9c0-4e2c-9b6c-618836a9a001/tasks/ae90548e085ebbc36.output</output-file>
+<status>completed</status>
+<summary>Agent "Build lane m5n-ofac" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>All five fixes are in as written; nothing turned out wrong or impossible. Each comes with tests: 22 of the 26 new ones fail on the round-one code and pass now, and the other 4 are the coverage tests you asked for, on behaviour that code already had. `make check`'s only failure is still the standing-switch test, for the same date reason. Committed as `c99c2c2` (server) and `13ac3b4` (screen and `docs/screens.md`), not pushed.
+
+The 4 that already passed on the old code: a first real screening after a failed one, the "no name compared" log line, the stand-in setting aside its own match, and "read once" (the old code already had a lock). I checked "read once" now guards that lock: with the lock taken out, the loader runs four times and the test fails.
+
+## 1. The hold is about the names and the list that answer now
+The names count as screened only when the last screening did not fail, read the file's names now, and read the list that answers now. Otherwise the hold reads "Not through OFAC screening: " plus the reason, and the card says the same with what happens next. The reasons are:
+- "the names have not been screened yet"
+- no copy held, or a copy that cannot be read
+- "a name changed since the last screening"
+- "OFAC's lists are newer than the last screening read"
+- the stand-in read it while OFAC answers
+- "the last screening read OFAC's lists, and the stand-in answers now" (a fifth case I added: the setting switched off)
+
+The hold remembers the newest publication for 60 seconds per process; every screening, the tick and the keeper read the store fresh, and `keep` resets the memory. The seed hands off exactly the same files as before (SUB-2026-00009, -00011, -00012, -00015): I reseeded with both versions and compared.
+
+Tests: `test_a_name_added_and_not_yet_screened_holds_the_hand_off`, `test_a_newer_publication_held_holds_the_hand_off_until_the_file_reads_it`, `test_with_the_stand_in_answering_an_ofac_screening_is_not_one`, `test_the_hold_reads_the_newest_publication_at_most_once_a_minute`.
+
+## 2. The tick's job
+- **One file at a time:** `screen_due` (renamed, `JOBS` line too) locks a file, reads it afresh, reads who answers, screens, commits, then moves on. It skips a file that left the screened stages while it waited, and a file that fails is rolled back alone and counted.
+- **Never backwards:** each result records the publication's number, and a screening against a lower number than the file has already read is never due.
+- **Lock time:** one file's lock is now held **112 ms on average, 346 ms at most**, on the seeded book with all 47 open files due (5.6 s for the whole run).
+
+Tests: `test_the_tick_commits_each_file`, `test_the_tick_reads_who_answers_for_each_file`, `test_an_older_publication_never_supersedes_a_newer_one`, `test_the_tick_skips_a_file_handed_off_while_it_waited_for_the_lock`.
+
+## 3. A new publication is decided by its content
+Once a day the job reads the export heads (dates and counts), downloads the four files and hashes them. A publication is named by its dates, counts and the first 12 characters of its SHA-256.
+- The same as the newest held: "held".
+- One seen before, or dated before the newest: "older". It is not numbered, and the job's result says so.
+- Otherwise it is kept as the newest, and its names are built straight away.
+
+`make ofac-lists`, the Makefile help line and the docstrings now say this.
+
+Tests: `test_the_lists_are_downloaded_and_only_a_publication_not_held_before_is_kept` (a corrected alternate name with the same date and counts is a new publication), `test_a_publication_kept_before_that_comes_back_is_not_numbered_again`, `test_a_publication_dated_before_the_newest_is_not_kept`, `test_the_tick_job_says_when_an_older_publication_came_back`, `test_a_download_warms_the_names_before_any_screening`.
+
+## 4. A copy that cannot be read fails the screening, not clearance
+The stored files are read back against the hash before the publication is numbered, and again whenever its names are built. A missing, unreadable or mismatched copy, or a store that raises, is stored as a failed screening with the reason, and clearance carries on.
+
+One limit you should know: the store writes each key once. If a truncated file sits under a publication's key, that publication can never be kept: each day fails, saying why, and the copy held goes on answering. Clearing it would mean deleting from the store, which only email deletion may do.
+
+Tests: `test_a_copy_that_cannot_be_read_fails_the_screening_not_clearance`, `test_a_stored_copy_that_reads_back_otherwise_is_never_numbered`.
+
+## 5. The smaller fixes
+- **Name gone, whatever answers:** `test_a_match_whose_name_left_the_file_is_set_aside_whatever_answers`.
+- **The version:** it rises when an entry's name, kind or programmes change, when something is set aside, and on a first real screening after none, a failed one or the other connector's. Tests: `test_the_version_rises_for_what_a_person_must_see`, `test_a_first_real_screening_after_a_failed_one_raises_the_version`.
+- **Decisions follow the name as compared,** with `names()` using the same function: `test_a_decision_carries_by_the_name_as_compared`.
+- **The log counts every match open on the file** and now reads "1 possible match open": `test_the_log_counts_every_match_open_on_the_file`.
+- **Each match says "found …, last screened …",** and the queue column is renamed "Found": `test_a_match_says_when_it_was_found_and_when_the_file_was_last_screened`.
+- **Names cache:** readers check it without the lock. Tests: `test_a_reader_of_names_already_built_does_not_wait_on_a_build`, and the "read once" test now makes four threads hit the loader at the same moment.
+- **Dead code removed:** `_results`, `Held.downloaded_at`, `Sanctions.screen` and the module's own `screen`. The generic fetch now screens through clearance: `test_the_generic_fetch_screens_through_clearance`.
+- **Coverage you asked for:** `test_no_name_compared_is_said_so_in_the_log`, `test_the_stand_in_sets_aside_its_own_match_no_longer_returned`.
+
+## Test counts
+- **`make check`:** lint and type-checks pass; pytest **4454 passed, 1 failed**. The failure is `test_standing_switch.py::test_the_standing_job_waits_for_a_change`, again `uq_brief_user_id … 2026-11-30`; it is still the only one.
+- **Web unit tests:** 39 files, 571 tests passed.
+- **Browser specs** (setting off, fresh seed): the config runs the whole suite, so **64 passed, 1 flaky, 3 skipped**. The clearance, stand-in OFAC and hand-off specs passed; the flaky one is the portfolio spec, which I didn't touch and which passed on retry. The skipped ones need the review clock.
+
+## What is left running
+- **Stack:** http://localhost:28730, reseeded, with `LIVE_SANCTIONS_LISTS=true` in `.env` (not committed). Sign in as Priya Venkataraman.
+- **Lists:** downloaded fresh under the new name `consolidated-2026-11-04-486-sdn-2026-11-23-19629-4c706ba4bc79`.
+  - The first `make ofac-lists` took 30 s and printed "Downloaded a publication not held before".
+  - A second run printed "Downloaded; it is the publication already held".
+- **The tick:** my lock-timing run screened all 47 files the way the tick would, committing each, so the `make tick` after it found nothing due.
+- **Matches:** the hand-made one on SUB-2026-00038 ("Aerocaribbean Airline LLC", 98% alike with an SDN entity, hand-off held) is back, along with the seeded one on SUB-2026-00033. The OFAC tab shows 2.
+
+Screenshots in `.context/`:
+- `ofac-card-no-match.png`
+- `ofac-card-possible-match.png`
+- `ofac-queue-tab.png`
+- `ofac-card-stand-in.png`
+- `ofac-card-stand-in-match.png` (new: the planted stand-in match with its found / last screened line)
+- `ofac-card-held-stand-in-read.png` (new: the hold after switching on, before the tick)
+
+The untracked `untitled.excalidraw` in the worktree is not mine.</result>
+<usage><subagent_tokens>515511</subagent_tokens><tool_uses>44</tool_uses><duration_ms>3385985</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bcini1xpg</task-id>
+<tool-use-id>toolu_0149DDBFEFgHjC3xcKDV28dK</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-angelshark/58822cb8-c9c0-4e2c-9b6c-618836a9a001/tasks/bcini1xpg.output</output-file>
+<status>completed</status>
+<summary>Background command "Run Codex's second review on the finished lane diff" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>ae90548e085ebbc36</task-id>
+<tool-use-id>toolu_01XfQjsXGN4CdMf2RcfoZgwg</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-angelshark/58822cb8-c9c0-4e2c-9b6c-618836a9a001/tasks/ae90548e085ebbc36.output</output-file>
+<status>completed</status>
+<summary>Agent "Build lane m5n-ofac" is waiting on its own background work</summary>
+<note>This agent stopped with background work of its own still running. It may resume on its own when that work completes or reports, and the same task-id notifies again if it does; the result below may be interim.</note>
+<result>Waiting for `make check`.</result>
+<usage><subagent_tokens>561985</subagent_tokens><tool_uses>25</tool_uses><duration_ms>694980</duration_ms></usage>
+</task-notification>

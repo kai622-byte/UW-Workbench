@@ -1,0 +1,55 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01M8QFDTMMFC9SRD8KG97NGGDP",
+  "strategy": "manual-commit",
+  "branch": "kai622-byte/m5n-ofac",
+  "checkpoints_count": 2,
+  "files_touched": [
+    "api/app/clearance/holds.py",
+    "api/app/clearance/sanctions.py",
+    "api/app/clearance/shapes.py",
+    "api/app/handoff/handoff.py",
+    "api/app/outside/sanctions.py",
+    "api/tests/test_clearance.py",
+    "api/tests/test_ofac.py",
+    "docs/screens.md"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 20,
+    "cache_creation_tokens": 35371,
+    "cache_read_tokens": 3315587,
+    "output_tokens": 21028,
+    "api_call_count": 8,
+    "subagent_tokens": {
+      "input_tokens": 248,
+      "cache_creation_tokens": 1773771,
+      "cache_read_tokens": 25868403,
+      "output_tokens": 114028,
+      "api_call_count": 122
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 210,
+    "layers": {
+      "betterleaks": 16,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 10,
+      "credentialed_uri": 6,
+      "entropy": 307,
+      "key_context": 3,
+      "provider_token": 10,
+      "shell_stdin": 0
+    }
+  }
+}
