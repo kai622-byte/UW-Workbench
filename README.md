@@ -14,6 +14,7 @@ The screenshots were taken from the running stack with a stand-in for the model 
 
 - [Build plan](docs/plan.md): scope, screens, architecture, data model and milestones.
 - [Competitive research](docs/research.md): what three vendors in this category built, and what this project takes from each.
+- [User manual](docs/manual/README.md): a walk-through for a new user, one slide deck for each role, every step taken from clicking through the running app.
 
 ## Run it
 

@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Workbench manual: Head of the profit centre</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>
+h1, h2, h3, p { margin: 0; }
+</style>
+<link rel="stylesheet" href="deck.css">
+<style>
+html { background: #1B2430; }
+body { margin: 0; width: 1920px; }
+section { position: relative; box-sizing: border-box; width: 1920px; height: 1080px; overflow: hidden; margin: 0 0 24px; }
+@page { size: 1920px 1080px; margin: 0; }
+@media print { html { zoom: 1 !important; } section { margin: 0; break-after: page; } }
+</style>
+<script>
+addEventListener("DOMContentLoaded", function fit() {
+  document.documentElement.style.zoom = Math.min(1, innerWidth / 1920);
+  addEventListener("resize", fit, { once: true });
+});
+</script>
+</head>
+<body>
+<section id="cover" class="cover" data-transition="fade">
+<p class="eyebrow">Underwriting workbench · User manual</p>
+<div>
+<h1>Head of the profit centre</h1>
+<p class="lead">Approve or return the changes the chief underwriting officer submits, and read the book they shape.</p>
+<p class="who">A walk-through for a new user. Screens show synthetic data, signed in as Silas Thorvaldsen.</p>
+</div>
+</section>
+<section id="role">
+<p class="eyebrow">Your role</p>
+<h2>What the head of the profit centre does here</h2>
+<div class="cards two">
+<div class="card"><h3>You can</h3>
+<ul class="list">
+<li>Approve or return each submitted version of the rules and settings</li>
+<li>Read the whole configuration view</li>
+<li>Read every submission, Portfolio and Operations</li>
+<li>Revoke an escalated clearance</li>
+<li>Remove a broker that nothing refers to</li>
+</ul></div>
+<div class="card"><h3>Left to others</h3>
+<ul class="list">
+<li>Loading, uploading and submitting a version: the chief underwriting officer</li>
+<li>Assigning and re-scoring: no list or button is drawn for you on a file</li>
+<li>Switching File status and follow-ups: you see only whether it is on</li>
+<li>Escalating a clearance: an underwriter or the underwriting manager</li>
+</ul></div>
+</div>
+<p class="note after">Nothing the chief underwriting officer changes in the rules reaches a submission until you approve it.</p>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="signin">
+<p class="eyebrow">Getting in</p>
+<h2>Sign in</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>Open the workbench’s address. The Sign in screen lists each person with their role.</li>
+<li>Click your own name. You land on the Work queue.</li>
+<li>Your name and role sit in the top bar. The menu shows only what your role may use.</li>
+</ol>
+<p class="note">The development sign-in has no password.</p>
+</div>
+<img class="screen" src="configuration_approver/screens/signin.png" alt="The Sign in screen, listing each seeded person with their email and role">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="approvals">
+<p class="eyebrow">Step 1</p>
+<h2>Open Approvals</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>Approvals sits in your menu with a count of the versions waiting.</li>
+<li>Each says what it is, who submitted it and when, and the note they left for you.</li>
+<li>Open shows the version itself. Score settings show each change, such as “15 → 20”.</li>
+<li>Each has a comment box, Return and Approve.</li>
+</ol>
+<p class="note">When nothing waits it reads “Nothing waits for approval.”</p>
+</div>
+<img class="screen" src="configuration_approver/screens/approvals.png" alt="The Approvals page with six versions waiting, each with a comment box, Return and Approve">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="deciding">
+<p class="eyebrow">Step 2</p>
+<h2>Approve or return a version</h2>
+<div class="cards">
+<div class="card"><h3>Approve</h3><p class="txt">The version becomes Current and the one before it Superseded. Open files change when they are re-scored.</p></div>
+<div class="card"><h3>Return</h3><p class="txt">Return stays off until you write a comment. The version goes back to its owner as a Draft that says “Returned with a comment.”</p></div>
+<div class="card"><h3>After a return</h3><p class="txt">The owner sees your comment, with Submit for approval and Discard draft. A discarded version reads Discarded.</p></div>
+</div>
+<p class="note after">The round is logged on the version: who submitted it and when, and who approved or returned it and when.</p>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="versions">
+<p class="eyebrow">Versions</p>
+<h2>A version applies only once approved</h2>
+<div class="cards">
+<div class="card"><h3>Draft</h3><p class="txt">The chief underwriting officer loads or uploads it and decides every rule in it. Only Replays and the design assistant read a draft.</p></div>
+<div class="card"><h3>Waiting for approval</h3><p class="txt">The owner pressed Submit for approval. It reads “You submitted it, so someone else decides.” Two versions of one kind can wait at once.</p></div>
+<div class="card"><h3>Current</h3><p class="txt">The head of the profit centre pressed Approve. The version before it reads Superseded, and a re-scored file names the new version.</p></div>
+</div>
+<p class="note after">A returned version goes back to Draft with the comment. Its owner can change it and submit again, or press Discard draft; it then reads Discarded. Seen for appetite rules, endorsement rules, score settings, skill files and the likelihood model.</p>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="rules">
+<p class="eyebrow">Step 3</p>
+<h2>Read the rules you approve</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>Open Chief underwriting officer view, then Appetite rules. The list at the top picks the version.</li>
+<li>Each rule is given in plain words, with its result and its decision.</li>
+<li>The round says who submitted it and who approved or returned it, with your comment.</li>
+</ol>
+<p class="note">You read every panel. Load, upload and submit are not drawn for you.</p>
+</div>
+<img class="screen" src="configuration_approver/screens/rules.png" alt="Appetite rules as the approver sees them: a returned version with its round and comment">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="score">
+<p class="eyebrow">Step 4</p>
+<h2>Read how the score is worked out</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>“How the score is worked out” gives the components, their weights and the value of each tier.</li>
+<li>Beside them sit the points a green flag adds and a red flag takes off.</li>
+<li>Below, plain words explain how the tier, the score and the likelihood to bind are worked out.</li>
+<li>A version waiting for you is set out below the current one, each change with “(was …)”.</li>
+</ol>
+<p class="note">A change to these numbers is a draft until you approve it.</p>
+</div>
+<img class="screen" src="configuration_approver/screens/score.png" alt="How the score is worked out as the approver sees it, with the current settings and the explanation">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="readings">
+<p class="eyebrow">Triage</p>
+<h2>Three readings, worked out apart</h2>
+<div class="cards">
+<div class="card"><h3>Appetite tier</h3><p class="txt">Preferred, Considered, Undesirable or N/A. A line takes the worst of the appetite rules that fired on it; the submission takes the average of its lines. Undesirable suggests declining that line.</p></div>
+<div class="card"><h3>Score</h3><p class="txt">Starts at 50 for every submission. Under the seeded settings each playbook passage with a green flag adds 10 points and each with a red flag takes 15 off.</p></div>
+<div class="card"><h3>Likelihood to bind</h3><p class="txt">The broker’s quotes bound over quotes issued in the last 24 months, against the book average. It reads Average or Below average, for example, or “Not enough history” below 10 quotes.</p></div>
+</div>
+<p class="note after">In the queue “Decline?” and “Needs info” stand in place of a score. The file’s own words: “Nothing is declined except by a person.”</p>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="file">
+<p class="eyebrow">Step 5</p>
+<h2>See the rules at work on a file</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>From the Work queue, click an insured’s name to open the submission file.</li>
+<li>The Score card lists the reasons behind the tier, the score and the likelihood to bind.</li>
+<li>The Triage topic names the versions the file was scored under and the rule behind each line’s tier.</li>
+</ol>
+<p class="note">You read a file; no deciding button, assigning list or Re-score is drawn for you.</p>
+</div>
+<img class="screen" src="configuration_approver/screens/file.png" alt="A submission file on its Overview topic as the approver sees it, with the Score and Key figures cards">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="portfolio">
+<p class="eyebrow">Step 6</p>
+<h2>Read the Portfolio</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>Narrow the book by effective date, underwriter, broker, office, producer, line, segment, industry type and more.</li>
+<li>Overview runs from submissions to quoted to bound, then where files stand now.</li>
+<li>Targets sets each line, industry type and state against the year’s targets.</li>
+<li>An underlined number opens those submissions in the Work queue.</li>
+</ol>
+<p class="note">The views are Overview, Exposures, Targets, Team, Producers and Over time.</p>
+</div>
+<img class="screen" src="configuration_approver/screens/portfolio.png" alt="The Portfolio overview with its filters and the counts from submissions to bound">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="operations">
+<p class="eyebrow">Step 7</p>
+<h2>See how long things take</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>Operations shows the time from received to each stage: the median and the middle half.</li>
+<li>Days are calendar days. Time waiting on the broker is taken out and shown apart.</li>
+<li>A time that was not recorded is unknown and counted beside each figure.</li>
+</ol>
+<p class="note">Nothing on this page changes a rule, a weight or a score.</p>
+</div>
+<img class="screen" src="configuration_approver/screens/operations.png" alt="The Operations page with the median days from received to each stage">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="other">
+<p class="eyebrow">Step 8</p>
+<h2>Two removals kept for senior roles</h2>
+<div class="cards two">
+<div class="card"><h3>Revoke an escalated clearance</h3><p class="txt">An underwriter or the underwriting manager escalates a clearance on the file’s Clearance topic. The Clearance queue’s Escalated tab lists it; give a reason and press Revoke the clearance, there or on the file.</p></div>
+<div class="card"><h3>Remove a broker</h3><p class="txt">In the configuration view, Brokers lists every broker. Only one nothing refers to has Remove; give a reason and press Remove for good. Its offices and contacts go with it.</p></div>
+</div>
+<p class="note after">Suggestions, in the same view, lists what people suggested. It changes nothing by itself.</p>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="words">
+<p class="eyebrow">Reading the screen</p>
+<h2>Marks and words used everywhere</h2>
+<div class="cards">
+<div class="card"><h3>The AI mark</h3><p class="txt">A small mark beside a value a reader or a model gave. It stands until a person confirms or corrects it.</p></div>
+<div class="card"><h3>Unknown</h3><p class="txt">A value that was not supplied is shown as “unknown” and counted. It is never treated as zero.</p></div>
+<div class="card"><h3>Flags and notes</h3><p class="txt">Red flag, Green flag and Note are what the playbook says about a file. Flags move the score; a note is for reading.</p></div>
+<div class="card"><h3>Waiting marks</h3><p class="txt">An amber triangle with a count means something waits on a person: on a menu item, a queue tab or a topic.</p></div>
+<div class="card"><h3>Written by AI</h3><p class="txt">Text a model wrote, such as the summary, is labelled, and each sentence cites the facts behind it.</p></div>
+<div class="card"><h3>Synthetic</h3><p class="txt">Anything standing in for the outside world, such as the closed history, says so on screen.</p></div>
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="limits">
+<p class="eyebrow">Ground rules</p>
+<h2>What the workbench never does</h2>
+<div class="cards two">
+<div class="card"><h3>It never rates</h3><p class="txt">No rate tables, factors or premium estimates. It stops at ready for rating; rating, quoting and binding stay in the existing system.</p></div>
+<div class="card"><h3>It never sends anything to a broker</h3><p class="txt">It drafts text for a person to copy into their own mail. There is no send button.</p></div>
+<div class="card"><h3>It never decides</h3><p class="txt">A rule gives a tier or a flag, with a message. Declining, moving a stage and handing off are a person’s, and each one is logged.</p></div>
+<div class="card"><h3>It never guesses</h3><p class="txt">Anything uncertain goes to a person with a reason. A missing value is “could not be evaluated”, never zero.</p></div>
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="help">
+<p class="eyebrow">Day to day</p>
+<h2>The top bar</h2>
+<div class="cards two">
+<div class="card"><h3>Theme</h3><p class="txt">Light, Dark or Match my device. The choice is still there after a reload.</p></div>
+<div class="card"><h3>Suggest</h3><p class="txt">Write it in your own words and press Send. The workbench restates it: check the wording and the Subject, then press Keep. Leave before Keep and it stays “Awaiting confirmation”.</p></div>
+<div class="card"><h3>File status and follow-ups</h3><p class="txt">Reads on or off for everyone. The chief underwriting officer has a switch there, for the whole organisation.</p></div>
+<div class="card"><h3>Sign out</h3><p class="txt">Takes you back to the Sign in screen. Your name and role sit beside it, so you can always see who you are working as.</p></div>
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+</body>
+</html>

@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Workbench manual: Administrator</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>
+h1, h2, h3, p { margin: 0; }
+</style>
+<link rel="stylesheet" href="deck.css">
+<style>
+html { background: #1B2430; }
+body { margin: 0; width: 1920px; }
+section { position: relative; box-sizing: border-box; width: 1920px; height: 1080px; overflow: hidden; margin: 0 0 24px; }
+@page { size: 1920px 1080px; margin: 0; }
+@media print { html { zoom: 1 !important; } section { margin: 0; break-after: page; } }
+</style>
+<script>
+addEventListener("DOMContentLoaded", function fit() {
+  document.documentElement.style.zoom = Math.min(1, innerWidth / 1920);
+  addEventListener("resize", fit, { once: true });
+});
+</script>
+</head>
+<body>
+<section id="cover" class="cover" data-transition="fade">
+<p class="eyebrow">Underwriting workbench · User manual</p>
+<div>
+<h1>Administrator</h1>
+<p class="lead">Look after the connections: the senders that deliver submissions, their keys, and the date on the Brief.</p>
+<p class="who">A walk-through for a new user. Screens show synthetic data, signed in as Rowan Castellane.</p>
+</div>
+</section>
+<section id="role">
+<p class="eyebrow">Your role</p>
+<h2>What an administrator does here</h2>
+<div class="cards two">
+<div class="card"><h3>You can</h3>
+<ul class="list">
+<li>Create senders on Ingestion, and issue or revoke their keys</li>
+<li>See every delivery and what the checks found in it</li>
+<li>Read every submission, with Intake and Clearance</li>
+<li>Move “today” forward on the Brief page</li>
+</ul></div>
+<div class="card"><h3>Left to others</h3>
+<ul class="list">
+<li>Uploading emails, confirming values and resolving clearance flags: not drawn for you</li>
+<li>Rules and settings, Portfolio, Operations, Feedback and Suggestions: your role does not open them</li>
+<li>Notes, summaries and decisions on a file: not drawn for you</li>
+</ul></div>
+</div>
+<p class="note after">A key is shown once, when it is issued. The table keeps only its first characters.</p>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="signin">
+<p class="eyebrow">Getting in</p>
+<h2>Sign in</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>Open the workbench’s address. The Sign in screen lists each person with their email and role.</li>
+<li>Choose your own name. There is no password.</li>
+<li>Your name and role appear in the top bar. Your menu holds Work queue, Brief, Intake, Clearance and Ingestion.</li>
+</ol>
+<p class="note">The screen calls this the development sign-in: “Choose who to work as; there is no password.”</p>
+</div>
+<img class="screen" src="administrator/screens/signin.png" alt="The Sign in screen, listing each seeded person with their email and role">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="path">
+<p class="eyebrow">The path</p>
+<h2>A submission moves through six stages</h2>
+<div class="stages">
+<div class="stage"><p class="num">1</p><p class="name">Received</p><p class="txt">A broker’s email is uploaded on Intake, or an outside product delivers it.</p></div>
+<div class="stage"><p class="num">2</p><p class="name">Extracted</p><p class="txt">Documents are classified and read. Values wait for a person’s review.</p></div>
+<div class="stage"><p class="num">3</p><p class="name">Cleared</p><p class="txt">Checked for duplicates, competing brokers, incumbents and sanctions.</p></div>
+<div class="stage"><p class="num">4</p><p class="name">Triaged</p><p class="txt">The appetite tier, the score and the likelihood to bind are worked out.</p></div>
+<div class="stage"><p class="num">5</p><p class="name">In review</p><p class="txt">The assigned underwriter works the risk.</p></div>
+<div class="stage"><p class="num">6</p><p class="name">Ready for rating</p><p class="txt">Handed off with its endorsement set. The workbench stops here.</p></div>
+</div>
+<p class="note after">Afterwards a person records what happened in the existing system: Indicated, Quoted, Bound, Lost or Withdrawn. A file can also end as Declined, Withdrawn or Blocked at clearance.</p>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="queue">
+<p class="eyebrow">Step 1</p>
+<h2>Find a submission in the Work queue</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>The queue lists every submission, in tabs from Arriving to Closed, with All last.</li>
+<li>Open All and type a reference in “Search insured or reference”, such as the submission a delivery became.</li>
+<li>Click the insured’s name to open the submission file.</li>
+</ol>
+<p class="note">You read the queue. No assigning or deciding is drawn for you.</p>
+</div>
+<img class="screen" src="administrator/screens/queue.png" alt="The Work queue on the All tab, searched for one submission reference">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="file">
+<p class="eyebrow">Step 2</p>
+<h2>Read a submission file</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>The header gives the insured, stage, lines, effective date and broker. Topics run down the left.</li>
+<li>On the review screen, click a value: a delivered one says “Delivered by” and names the product.</li>
+<li>Activity lists everything that happened to the file, newest first, the delivery that made it included.</li>
+</ol>
+<p class="note">You read here: no Confirm, Correct, note box or deciding button is drawn for you.</p>
+</div>
+<img class="screen" src="administrator/screens/file.png" alt="A submission that came from a delivery, on its Overview topic as the administrator sees it">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="ingestion">
+<p class="eyebrow">Step 3</p>
+<h2>Connect an ingestion product</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>Open Ingestion. Under Senders, type the Sender and the Product, then press Create a sender.</li>
+<li>The key is shown once. Press Copy, pass it to the product’s owner, then press I have copied it.</li>
+<li>Issue a new key shows a new key and stops the old one. Revoke stops it: the Key column says Revoked.</li>
+<li>A revoked sender keeps Issue a new key, to start again.</li>
+</ol>
+<p class="note">The table keeps only the start of each key, such as wbk_a6e092ff….</p>
+</div>
+<img class="screen" src="administrator/screens/ingestion.png" alt="The Ingestion page right after Create a sender, with the new key shown once and the Copy and I have copied it buttons">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="deliveries">
+<p class="eyebrow">Step 4</p>
+<h2>Follow the deliveries</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>Each row gives when, the sender’s reference, sender, product, status, values, checks and submission.</li>
+<li>Narrow by status: Attention needed, Imported, Rejected or Failed. Search by reference, sender or insured.</li>
+<li>Click a reference: the panel says what it became and lists what the checks found. Close shuts it.</li>
+<li>Follow “Review the values” to the review screen, or the submission link to the file.</li>
+</ol>
+<p class="note">A delivery can be Imported with checks that failed: the panel lists each one.</p>
+</div>
+<img class="screen" src="administrator/screens/deliveries.png" alt="The Deliveries list with one delivery opened, showing the submission it became and what the checks found">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="date">
+<p class="eyebrow">Step 5</p>
+<h2>Move “today” forward</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>Open Brief. It says what day it is for the organisation, in its own time zone.</li>
+<li>Under Move today forward, pick the New today date and press Move today forward.</li>
+<li>The brief is written for each day passed. The page then says “moved forward here; the real date is …”.</li>
+<li>A “Brief for” choice lets you read the brief of each day.</li>
+</ol>
+<p class="note">The control is drawn for you only. Others see the moved date but not the control.</p>
+</div>
+<img class="screen" src="administrator/screens/date.png" alt="The Brief page after moving today forward to Dec 1, 2026, with the Move today forward control">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="limits">
+<p class="eyebrow">Ground rules</p>
+<h2>What the workbench never does</h2>
+<div class="cards two">
+<div class="card"><h3>It never rates</h3><p class="txt">No rate tables, factors or premium estimates. It stops at ready for rating; rating, quoting and binding stay in the existing system.</p></div>
+<div class="card"><h3>It never sends anything to a broker</h3><p class="txt">It drafts text for a person to copy into their own mail. There is no send button.</p></div>
+<div class="card"><h3>It never decides</h3><p class="txt">A rule gives a tier or a flag, with a message. Declining, moving a stage and handing off are a person’s, and each one is logged.</p></div>
+<div class="card"><h3>It never guesses</h3><p class="txt">Anything uncertain goes to a person with a reason. A missing value is “could not be evaluated”, never zero.</p></div>
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="help">
+<p class="eyebrow">Day to day</p>
+<h2>The top bar</h2>
+<div class="cards two">
+<div class="card"><h3>Theme</h3><p class="txt">Light, Dark or Match my device. The choice is still there after a reload.</p></div>
+<div class="card"><h3>Suggest</h3><p class="txt">Write it in your own words and press Send. The workbench restates it: check the wording and the Subject, then press Keep. Leave before Keep and it stays “Awaiting confirmation”.</p></div>
+<div class="card"><h3>File status and follow-ups</h3><p class="txt">Reads on or off for everyone. The chief underwriting officer has a switch there, for the whole organisation.</p></div>
+<div class="card"><h3>Sign out</h3><p class="txt">Takes you back to the Sign in screen. Your name and role sit beside it, so you can always see who you are working as.</p></div>
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+</body>
+</html>

@@ -1,0 +1,22 @@
+{
+  "v": 5,
+  "createdOnFiles": { "v": 1, "at": "2026-11-30T15:55:00Z" },
+  "lists": "css",
+  "format": { "v": 1, "shared": ["project/deck.css"] },
+  "title": "Workbench manual: Administrator",
+  "cover": "cover",
+  "order": [
+    "cover", "role", "signin", "path",
+    "queue", "file", "ingestion", "deliveries", "date",
+    "limits", "help"
+  ],
+  "sections": {
+    "start": { "description": "Who the administrator is in the workbench, how to sign in and the path a submission takes.", "start": "cover" },
+    "work": { "description": "Reading submissions, connecting an ingestion product with senders and keys, and the date on a review link.", "start": "queue" },
+    "reference": { "description": "What the workbench never does, and the top bar.", "start": "limits" }
+  },
+  "faces": {
+    "inter": { "family": "Inter", "href": "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" }
+  },
+  "designSystems": []
+}

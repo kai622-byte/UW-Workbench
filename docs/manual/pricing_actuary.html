@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Workbench manual: Pricing actuary</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>
+h1, h2, h3, p { margin: 0; }
+</style>
+<link rel="stylesheet" href="deck.css">
+<style>
+html { background: #1B2430; }
+body { margin: 0; width: 1920px; }
+section { position: relative; box-sizing: border-box; width: 1920px; height: 1080px; overflow: hidden; margin: 0 0 24px; }
+@page { size: 1920px 1080px; margin: 0; }
+@media print { html { zoom: 1 !important; } section { margin: 0; break-after: page; } }
+</style>
+<script>
+addEventListener("DOMContentLoaded", function fit() {
+  document.documentElement.style.zoom = Math.min(1, innerWidth / 1920);
+  addEventListener("resize", fit, { once: true });
+});
+</script>
+</head>
+<body>
+<section id="cover" class="cover" data-transition="fade">
+<p class="eyebrow">Underwriting workbench · User manual</p>
+<div>
+<h1>Pricing actuary</h1>
+<p class="lead">Read the book, the outcomes and the losses, and load the development and trend factors.</p>
+<p class="who">A walk-through for a new user. Screens show synthetic data, signed in as Ignatius Bello.</p>
+</div>
+</section>
+<section id="role">
+<p class="eyebrow">Your role</p>
+<h2>What a pricing actuary does here</h2>
+<div class="cards two">
+<div class="card"><h3>You can</h3>
+<ul class="list">
+<li>Find submissions in the Work queue, export them and read each topic of a file</li>
+<li>Load the development and trend factor table</li>
+<li>Read losses as reported, and developed and trended</li>
+<li>Read Portfolio, Operations, Intake, Clearance and the Chief underwriting officer view</li>
+</ul></div>
+<div class="card"><h3>Left to others</h3>
+<ul class="list">
+<li>Confirming values and deciding on a file: the review screen and Triage draw no control for you</li>
+<li>Assigning files and uploading emails: no list of underwriters and no Upload button is drawn for you</li>
+<li>Changing rules and score settings: the configuration view draws no control for you</li>
+<li>Outcome imports: your role does not open that page</li>
+</ul></div>
+</div>
+<p class="note after">The factors show losses developed and trended. They never feed, adjust or estimate a premium, and no rule or score reads them.</p>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="signin">
+<p class="eyebrow">Getting in</p>
+<h2>Sign in</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>Open the workbench’s address. The Sign in screen lists each person with their role.</li>
+<li>Choose your own name. The development sign-in has no password.</li>
+<li>Your name and role appear in the top bar. The menu shows only what your role may use, Factors among it.</li>
+</ol>
+</div>
+<img class="screen" src="pricing_actuary/screens/signin.png" alt="The Sign in screen, listing each seeded person with their email address and role">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="path">
+<p class="eyebrow">The path</p>
+<h2>A submission moves through six stages</h2>
+<div class="stages">
+<div class="stage"><p class="num">1</p><p class="name">Received</p><p class="txt">A broker’s email is uploaded on Intake, or an outside product delivers it.</p></div>
+<div class="stage"><p class="num">2</p><p class="name">Extracted</p><p class="txt">Documents are classified and read. Values wait for a person’s review.</p></div>
+<div class="stage"><p class="num">3</p><p class="name">Cleared</p><p class="txt">Checked for duplicates, competing brokers, incumbents and sanctions.</p></div>
+<div class="stage"><p class="num">4</p><p class="name">Triaged</p><p class="txt">The appetite tier, the score and the likelihood to bind are worked out.</p></div>
+<div class="stage"><p class="num">5</p><p class="name">In review</p><p class="txt">The assigned underwriter works the risk.</p></div>
+<div class="stage"><p class="num">6</p><p class="name">Ready for rating</p><p class="txt">Handed off with its endorsement set. The workbench stops here.</p></div>
+</div>
+<p class="note after">Afterwards a person records what happened in the existing system: Indicated, Quoted, Bound, Lost or Withdrawn. A file can also end as Declined, Withdrawn or Blocked at clearance.</p>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="queue">
+<p class="eyebrow">Step 1</p>
+<h2>Find a submission in the Work queue</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>The queue opens on To work. The tabs run from Arriving to Closed, then All.</li>
+<li>Narrow by line, tier and underwriter. More filters adds industry type, score, renewal, broker, office, SIC code.</li>
+<li>Export downloads the rows that match as work-queue.csv.</li>
+<li>Click the insured’s name to open the submission file.</li>
+</ol>
+</div>
+<img class="screen" src="pricing_actuary/screens/queue.png" alt="The Work queue as the pricing actuary sees it, on the To work tab">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="file">
+<p class="eyebrow">Step 2</p>
+<h2>Read a submission file</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>The header gives the reference, stage, lines, effective date, address and broker. Topics run down the left.</li>
+<li>A greyed topic has nothing for this submission. Click any other to read it, one at a time.</li>
+<li>On Overview, Key figures sets what was asked for beside the exposure and five policy years of losses.</li>
+</ol>
+<p class="note">No deciding button and no list of underwriters is drawn for you; you read the file.</p>
+</div>
+<img class="screen" src="pricing_actuary/screens/file.png" alt="A submission file on its Overview topic as the pricing actuary sees it, with the Score and Key figures cards">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="readings">
+<p class="eyebrow">Triage</p>
+<h2>Three readings, worked out apart</h2>
+<div class="cards">
+<div class="card"><h3>Appetite tier</h3><p class="txt">Preferred, Considered, Undesirable or N/A. A line takes the worst of the appetite rules that fired on it; the submission takes the average of its lines. Undesirable suggests declining that line.</p></div>
+<div class="card"><h3>Score</h3><p class="txt">Starts at 50 for every submission. Under the seeded settings each playbook passage with a green flag adds 10 points and each with a red flag takes 15 off.</p></div>
+<div class="card"><h3>Likelihood to bind</h3><p class="txt">The broker’s quotes bound over quotes issued in the last 24 months, against the book average. It reads Average or Below average, for example, or “Not enough history” below 10 quotes.</p></div>
+</div>
+<p class="note after">In the queue “Decline?” and “Needs info” stand in place of a score. The file’s own words: “Nothing is declined except by a person.”</p>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="lossdev">
+<p class="eyebrow">Step 3</p>
+<h2>Read losses developed and trended</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>On Loss runs, switch from “As reported: undeveloped, untrended” to “Developed and trended”.</li>
+<li>Each policy year shows claims · the developed and trended amount, and a rate against exposure where one is set.</li>
+<li>The header names the factor table in use. “the factors” opens the Factor table page.</li>
+</ol>
+<p class="note">A rate is set only where the exposure’s period and the year agree within 31 days.</p>
+</div>
+<img class="screen" src="pricing_actuary/screens/lossdev.png" alt="The Loss runs topic on Developed and trended under factor table 2, with losses by policy year against payroll and power units">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="factors">
+<p class="eyebrow">Step 4</p>
+<h2>Load a factor table</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>Open Factors. The current load shows development to ultimate by months of maturity, then loss and exposure trends.</li>
+<li>Type a Note for the log, then press Load a CSV file and choose the file.</li>
+<li>Its columns are line, kind, maturity_months, measure, factor and annual_rate, a fraction such as 0.06.</li>
+<li>It becomes the current load with the next number; earlier loads are listed below it.</li>
+</ol>
+<p class="note">Loss runs’ Developed and trended then names the new table and its amounts change.</p>
+</div>
+<img class="screen" src="pricing_actuary/screens/factors.png" alt="The Factor table page showing Load 2, the actuary’s own file with its note and development factors">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="portfolio">
+<p class="eyebrow">Step 5</p>
+<h2>Read the Portfolio</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>Narrow by effective date, Assigned to, broker, office, producer, line, segment, industry type, state, tier, stage.</li>
+<li>Overview runs from submissions to quoted to bound, then where files stand, by tier and by state of the score.</li>
+<li>An underlined number opens those submissions in the Work queue, with its filters shown.</li>
+<li>The other views are Exposures, Targets, Team, Producers and Over time.</li>
+</ol>
+</div>
+<img class="screen" src="pricing_actuary/screens/portfolio.png" alt="The Portfolio overview with its filters and the counts from submissions to bound">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="operations">
+<p class="eyebrow">Step 6</p>
+<h2>See how long things take</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>Operations shows the days from received to each stage: the median and the middle half.</li>
+<li>Below it sit Quoted and Bound, with the Quote rate and the Bind rate.</li>
+<li>“Rests on” counts the files behind each figure and the ones whose time is unknown.</li>
+<li>The same filters as the Portfolio narrow it; By line and Days to break it down.</li>
+</ol>
+<p class="note">Nothing on this page changes a rule, a weight or a score.</p>
+</div>
+<img class="screen" src="pricing_actuary/screens/operations.png" alt="The Operations page with its filters, the median days from received to each stage and the quote and bind rates">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="score">
+<p class="eyebrow">Step 7</p>
+<h2>Read how the score is worked out</h2>
+<div class="row">
+<div class="steps">
+<ol class="list">
+<li>Open the Chief underwriting officer view, then “How the score is worked out”.</li>
+<li>It lists the components with their weights, the value of each tier and the points per playbook passage.</li>
+<li>The hit ratio is the broker’s quotes bound over quotes issued in 24 months, adjusted toward the book average.</li>
+</ol>
+<p class="note">Likelihood to bind and Profitability read “Not available yet”. No control is drawn for you.</p>
+</div>
+<img class="screen" src="pricing_actuary/screens/score.png" alt="The Chief underwriting officer view on How the score is worked out, with the components, tier values and points">
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="words">
+<p class="eyebrow">Reading the screen</p>
+<h2>Marks and words used everywhere</h2>
+<div class="cards">
+<div class="card"><h3>The AI mark</h3><p class="txt">A small mark beside a value a reader or a model gave. It stands until a person confirms or corrects it.</p></div>
+<div class="card"><h3>Unknown</h3><p class="txt">A value that was not supplied is shown as “unknown” and counted. It is never treated as zero.</p></div>
+<div class="card"><h3>Flags and notes</h3><p class="txt">Red flag, Green flag and Note are what the playbook says about a file. Flags move the score; a note is for reading.</p></div>
+<div class="card"><h3>Waiting marks</h3><p class="txt">An amber triangle with a count means something waits on a person: on a menu item, a queue tab or a topic.</p></div>
+<div class="card"><h3>Written by AI</h3><p class="txt">Text a model wrote, such as the summary, is labelled, and each sentence cites the facts behind it.</p></div>
+<div class="card"><h3>Synthetic</h3><p class="txt">Anything standing in for the outside world, such as the closed history, says so on screen.</p></div>
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="limits">
+<p class="eyebrow">Ground rules</p>
+<h2>What the workbench never does</h2>
+<div class="cards two">
+<div class="card"><h3>It never rates</h3><p class="txt">No rate tables, factors or premium estimates. It stops at ready for rating; rating, quoting and binding stay in the existing system.</p></div>
+<div class="card"><h3>It never sends anything to a broker</h3><p class="txt">It drafts text for a person to copy into their own mail. There is no send button.</p></div>
+<div class="card"><h3>It never decides</h3><p class="txt">A rule gives a tier or a flag, with a message. Declining, moving a stage and handing off are a person’s, and each one is logged.</p></div>
+<div class="card"><h3>It never guesses</h3><p class="txt">Anything uncertain goes to a person with a reason. A missing value is “could not be evaluated”, never zero.</p></div>
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+<section id="help">
+<p class="eyebrow">Day to day</p>
+<h2>The top bar</h2>
+<div class="cards two">
+<div class="card"><h3>Theme</h3><p class="txt">Light, Dark or Match my device. The choice is still there after a reload.</p></div>
+<div class="card"><h3>Suggest</h3><p class="txt">Write it in your own words and press Send. The workbench restates it: check the wording and the Subject, then press Keep. Leave before Keep and it stays “Awaiting confirmation”.</p></div>
+<div class="card"><h3>File status and follow-ups</h3><p class="txt">Reads on or off for everyone. The chief underwriting officer has a switch there, for the whole organisation.</p></div>
+<div class="card"><h3>Sign out</h3><p class="txt">Takes you back to the Sign in screen. Your name and role sit beside it, so you can always see who you are working as.</p></div>
+</div>
+<div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
+</section>
+</body>
+</html>

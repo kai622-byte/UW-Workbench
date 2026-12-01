@@ -1,0 +1,24 @@
+{
+  "v": 5,
+  "createdOnFiles": { "v": 1, "at": "2026-11-30T16:15:00Z" },
+  "lists": "css",
+  "format": { "v": 1, "shared": ["project/deck.css"] },
+  "title": "Workbench manual: Head of the profit centre",
+  "cover": "cover",
+  "order": [
+    "cover", "role", "signin",
+    "approvals", "deciding", "versions", "rules", "score", "readings",
+    "file", "portfolio", "operations", "other",
+    "words", "limits", "help"
+  ],
+  "sections": {
+    "start": { "description": "Who the head of the profit centre is in the workbench and how to sign in.", "start": "cover" },
+    "approve": { "description": "Approving or returning the versions the chief underwriting officer submits, and reading what they contain.", "start": "approvals" },
+    "book": { "description": "Reading a submission, the portfolio and operations, and the two removals reserved for this role.", "start": "file" },
+    "reference": { "description": "The marks and words on screen, and what the workbench never does.", "start": "words" }
+  },
+  "faces": {
+    "inter": { "family": "Inter", "href": "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" }
+  },
+  "designSystems": []
+}

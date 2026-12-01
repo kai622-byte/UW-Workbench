@@ -1,0 +1,48 @@
+body {
+  font-family: 'Inter', Arial, sans-serif;
+  color: #2B3A4F;
+}
+
+section {
+  padding: 128px 128px 160px;
+  background: #F4F6F9;
+  counter-increment: page;
+}
+
+h1 { font-size: 104px; font-weight: 600; line-height: 1.05; color: #F3F6FA; margin: 0; }
+h2 { font-size: 56px; font-weight: 600; line-height: 1.1; color: #0B1A2E; margin: 0 0 36px; }
+h3 { font-size: 36px; font-weight: 600; line-height: 1.2; color: #0B1A2E; margin: 0 0 14px; }
+
+.eyebrow { font-size: 24px; font-weight: 600; line-height: 1.3; color: #0B4F8A; margin: 0 0 16px; }
+.lead { font-size: 36px; line-height: 1.35; color: #2B3A4F; margin: 0; }
+.txt { font-size: 24px; line-height: 1.45; color: #2B3A4F; margin: 0; }
+.note { font-size: 24px; line-height: 1.45; color: #485667; margin: 8px 0 0; padding-left: 20px; border-left: 4px solid #0B4F8A; }
+
+.list { font-size: 28px; line-height: 1.4; color: #2B3A4F; margin: 0; padding-left: 44px; }
+.list li { margin-bottom: 18px; }
+
+.row { display: flex; gap: 56px; align-items: flex-start; }
+.steps { width: 584px; flex-shrink: 0; }
+.screen { width: 1024px; height: 640px; object-fit: contain; background: #FBFCFD; border: 1px solid #C9D2DE; border-radius: 12px; }
+
+.cards { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 32px; }
+.cards.two { grid-template-columns: 1fr 1fr; }
+.card { background: #FBFCFD; border: 1px solid #C9D2DE; border-radius: 12px; padding: 32px; }
+.card .list { font-size: 24px; line-height: 1.45; padding-left: 36px; }
+.card .list li { margin-bottom: 12px; }
+.after { margin-top: 32px; }
+
+.stages { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr 1fr 1fr; gap: 20px; }
+.stage { background: #FBFCFD; border: 1px solid #C9D2DE; border-top: 8px solid #002855; border-radius: 12px; padding: 24px; }
+.stage .num { font-size: 24px; font-weight: 600; color: #0B4F8A; margin: 0 0 8px; }
+.stage .name { font-size: 28px; font-weight: 600; line-height: 1.2; color: #0B1A2E; margin: 0 0 12px; }
+
+.foot { position: absolute; left: 128px; bottom: 64px; width: 1664px; height: 32px; display: flex; justify-content: space-between; align-items: center; }
+.foot .mark { font-size: 24px; color: #5C6878; margin: 0; }
+.foot .pg { font-size: 24px; color: #5C6878; }
+.foot .pg::after { content: counter(page); }
+
+.cover { background: #002855; display: flex; flex-direction: column; justify-content: space-between; padding: 128px; }
+.cover .eyebrow { color: #B8C7DA; margin: 0; }
+.cover .lead { color: #DCE5F0; margin: 32px 0 0; width: 1200px; }
+.cover .who { font-size: 24px; line-height: 1.45; color: #B8C7DA; margin: 40px 0 0; }
