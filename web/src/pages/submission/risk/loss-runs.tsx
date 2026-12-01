@@ -1,6 +1,6 @@
 /** The Loss runs topic: the grid of line by policy year and the panel around the claims table. */
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Search } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
@@ -173,6 +173,7 @@ export function LossRunsPanel({ submission: s, can, onChanged }: PanelProps) {
   const losses = useQuery({
     queryKey: ["losses", s.id, query],
     queryFn: () => api.losses(s.id, query),
+    placeholderData: keepPreviousData,
   });
 
   // The second view: developed and trended, against the measures chosen.
@@ -245,6 +246,10 @@ export function LossRunsPanel({ submission: s, can, onChanged }: PanelProps) {
     return <Loading what="the loss runs" />;
   }
   const data = losses.data;
+  // While a new search, sort or page is on its way, the claims before it stay in the table,
+  // but their count and pages are not shown as its answer: the pager would also move a page
+  // beyond them back to their last.
+  const answering = losses.isPlaceholderData;
 
   return (
     <div className="space-y-4">
@@ -292,6 +297,7 @@ export function LossRunsPanel({ submission: s, can, onChanged }: PanelProps) {
         <Link to={`/submissions/${s.id}/review`} className="link text-xs">
           Correct a value on the review screen
         </Link>
+        {answering && <Loading what="the claims" className="text-xs" />}
         <span className="ml-auto inline-flex flex-wrap items-center gap-2">
           <SavedViews screen="loss_runs" url={url} />
           <ColumnChooser table={table} />
@@ -337,25 +343,31 @@ export function LossRunsPanel({ submission: s, can, onChanged }: PanelProps) {
             table={table}
             label="Claims"
             empty={
-              data.total === 0
-                ? "No claims. A loss run with no claims still says which years it covers."
-                : "No claim matches this search."
+              answering
+                ? undefined
+                : data.total === 0
+                  ? "No claims. A loss run with no claims still says which years it covers."
+                  : "No claim matches this search."
             }
           />
-          <Pager
-            page={page}
-            pageSize={data.page_size}
-            total={data.matched}
-            onPage={(next) => update({ page: next === 1 ? "" : String(next) })}
-            className="text-muted-foreground"
-          />
-          <p className="text-xs text-muted-foreground">
-            {data.matched === data.total
-              ? `${plural(data.total, "claim")}`
-              : `${data.matched} of ${data.total} claims match`}
-            . An excluded claim stays listed and leaves every total. Pick a source to see where a
-            claim was read.
-          </p>
+          {!answering && (
+            <>
+              <Pager
+                page={page}
+                pageSize={data.page_size}
+                total={data.matched}
+                onPage={(next) => update({ page: next === 1 ? "" : String(next) })}
+                className="text-muted-foreground"
+              />
+              <p className="text-xs text-muted-foreground">
+                {data.matched === data.total
+                  ? `${plural(data.total, "claim")}`
+                  : `${data.matched} of ${data.total} claims match`}
+                . An excluded claim stays listed and leaves every total. Pick a source to see where
+                a claim was read.
+              </p>
+            </>
+          )}
         </div>
         {chosen && (
           <div className="min-w-0 flex-[2_1_300px]">
