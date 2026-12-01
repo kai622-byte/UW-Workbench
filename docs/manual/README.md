@@ -55,6 +55,6 @@ A slide file is one `<section>` in the format of the Slides artifact type. In th
 
 ## Changing a deck
 
-Change the slide file, then publish it to the deck's address with the Artifact tool (the published deck is what people present from): the changed `slides/<id>.html` as `project/slides/<id>.html`, a shared slide under the same path, `deck.json` as `project/deck.json` when the order changes, and a new screenshot uploaded to that deck as an asset, with the address it returns put in the slide. Then rebuild the role's `.html` page from its slides in the order `deck.json` gives.
+Change the slide file, then publish it to the deck's address with the Artifact tool (the published deck is what people present from): the changed `slides/<id>.html` as `project/slides/<id>.html`, a shared slide under the same path, `deck.json` as `project/deck.json` when the order changes, and a new screenshot uploaded to that deck as an asset, with the address it returns put in the slide. Then rebuild the `.html` pages from their slides with `uv run python scripts/manual/build-pages.py`; with `--check` it changes nothing and exits 1, naming each page that is out of date.
 
 Keep to how the decks were made: a step goes into a slide only after it has been performed in the running app as that role, on a seeded copy of the stack and never on a stack that holds anything but synthetic data.
