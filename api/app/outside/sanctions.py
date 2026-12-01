@@ -836,7 +836,8 @@ def main() -> int:
             f" {dated.entries:,} entries, {alternates[each.key]:,} alternate names"
         )
     total = sum(n for _, n in held.entries) + sum(alternates.values())
-    print(f"  {total:,} names in all, kept as {PREFIX}{held.publication}/")
+    print(f"  {total:,} names in all, publication {held.publication}")
+    print(f"  kept as {PREFIX}files/{held.sha256}/")
     if not get_settings().live_sanctions_lists:
         print("LIVE_SANCTIONS_LISTS is off: the stand-in answers screening until it is on")
     return 0
