@@ -87,6 +87,9 @@ def place(db: Session) -> Place:
     return Place(broker, office, producer)
 
 
+FAR_OFF = date(2100, 1, 1)
+
+
 def file_at(
     db: Session, where: Place, underwriter: User, effective: date | None = None
 ) -> Submission:
@@ -109,7 +112,7 @@ def file_at(
         producer_id=where.producer.id,
         office_id=where.office.id,
         lines=["general_liability"],
-        effective_date=effective or date(2027, 3, 1),
+        effective_date=effective or FAR_OFF,
         stage=Stage.IN_REVIEW,
         received_at=datetime(2026, 11, 1, tzinfo=UTC),
         requested_coverage={},
@@ -169,8 +172,6 @@ def logged(db: Session, action: str) -> list[ActivityEvent]:
     )
 
 
-MONDAY = date(2026, 11, 30)
-TUESDAY = MONDAY + timedelta(days=1)
 # Another job's item in today's brief (clearance's, a quote with no outcome): kept.
 OTHER_JOBS_ITEM: dict[str, Any] = {"kind": "no_outcome", "text": "A quote has no outcome"}
 
@@ -282,9 +283,9 @@ def test_on_where_no_row_was_ever_written(db: Session) -> None:
 
 
 def test_a_change_is_logged_with_who_and_to_what_it_already_is_logs_nothing(
-    db: Session, owner: User, today_is: Callable[[date], None]
+    db: Session, owner: User, today_is: Callable[[date], None], monday: date
 ) -> None:
-    today_is(MONDAY)
+    today_is(monday)
     org = organisation_of(db)
     assert switch.change(db, owner, True) is False
     assert logged(db, "tick.switch_changed") == []
@@ -300,9 +301,12 @@ def test_a_change_is_logged_with_who_and_to_what_it_already_is_logs_nothing(
 
 
 def test_who_reads_it_and_who_changes_it(
-    client: TestClient, sign_in: Callable[[str], dict[str, str]], today_is: Callable[[date], None]
+    client: TestClient,
+    sign_in: Callable[[str], dict[str, str]],
+    today_is: Callable[[date], None],
+    monday: date,
 ) -> None:
-    today_is(MONDAY)
+    today_is(monday)
     # An underwriter reads it and may not change it.
     underwriter = sign_in("priya")
     read = client.get("/api/tick/switch", headers=underwriter)
@@ -329,127 +333,129 @@ def test_who_reads_it_and_who_changes_it(
 
 
 def test_off_the_tick_prepares_nothing_writes_no_picture_and_keeps_other_items(
-    db: Session, uw: User, owner: User, where: Place, today_is: Callable[[date], None]
+    db: Session, uw: User, owner: User, where: Place, today_is: Callable[[date], None], monday: date
 ) -> None:
+    tuesday = monday + timedelta(days=1)
     org = organisation_of(db)
-    today_is(MONDAY)
-    due_file(db, uw, where, MONDAY - timedelta(days=14))
-    tick.run(db, org, MONDAY - timedelta(days=7))
+    today_is(monday)
+    due_file(db, uw, where, monday - timedelta(days=14))
+    tick.run(db, org, monday - timedelta(days=7))
     (copied,) = ready(db, uw, where)
-    records.mark_copied(db, copied, uw.id, at_noon(MONDAY - timedelta(days=7)))
+    records.mark_copied(db, copied, uw.id, at_noon(monday - timedelta(days=7)))
     copied_body = copied.body
-    due_file(db, uw, where, MONDAY)
-    tick.run(db, org, MONDAY)
+    due_file(db, uw, where, monday)
+    tick.run(db, org, monday)
     assert ready(db, uw, where), "a follow-up is ready while it is on"
     assert switch.change(db, owner, False)
     assert ready(db, uw, where) == []
-    monday = brief_of(db, uw, MONDAY)
-    monday_items, monday_standing = list(monday.items), dict(monday.standing)
+    monday_brief = brief_of(db, uw, monday)
+    monday_items, monday_standing = list(monday_brief.items), dict(monday_brief.standing)
     # The tick, the next day, off.
-    run = tick.run(db, org, TUESDAY)
+    run = tick.run(db, org, tuesday)
     assert run.jobs["follow_up_job"]["written"] == 0
     assert run.jobs["standing_job"]["switched_off"] == 1
     assert ready(db, uw, where) == []
     db.refresh(copied)
     assert copied.copied_at is not None and copied.body == copied_body
     assert records.files_of(db, copied)
-    monday = brief_of(db, uw, MONDAY)  # an earlier day keeps what it said
-    assert monday.items == monday_items and monday.standing == monday_standing
-    brief = brief_of(db, uw, TUESDAY)
+    monday_brief = brief_of(db, uw, monday)  # an earlier day keeps what it said
+    assert monday_brief.items == monday_items and monday_brief.standing == monday_standing
+    brief = brief_of(db, uw, tuesday)
     assert brief.standing == switch.OFF_PICTURE
     assert not kinds(brief) & set(briefs.SAID_ONCE)
     # The daily lines section 15 retired are not brought back (S4).
     assert not kinds(brief) & {"attention", "waiting", "unassigned"}
     # Another job's item, added after the brief is written, stays through the standing job.
-    with_other_item(db, uw, TUESDAY)
-    standing.standing_job(db, org, TUESDAY)
-    assert OTHER_JOBS_ITEM in brief_of(db, uw, TUESDAY).items
+    with_other_item(db, uw, tuesday)
+    standing.standing_job(db, org, tuesday)
+    assert OTHER_JOBS_ITEM in brief_of(db, uw, tuesday).items
     # A person who assigns gets no team picture either.
-    for b in db.scalars(select(Brief).where(Brief.for_date == TUESDAY)):
+    for b in db.scalars(select(Brief).where(Brief.for_date == tuesday)):
         assert "team" not in (b.standing or {}) and "files" not in (b.standing or {})
 
 
 def test_switching_off_acts_on_todays_briefs_and_leaves_earlier_ones(
-    db: Session, uw: User, owner: User, where: Place, today_is: Callable[[date], None]
+    db: Session, uw: User, owner: User, where: Place, today_is: Callable[[date], None], monday: date
 ) -> None:
+    tuesday = monday + timedelta(days=1)
     org = organisation_of(db)
-    due_file(db, uw, where, MONDAY)
-    tick.run(db, org, MONDAY)
-    tick.run(db, org, TUESDAY)
-    with_other_item(db, uw, TUESDAY)
-    monday = brief_of(db, uw, MONDAY)
-    monday_items, monday_standing = list(monday.items), dict(monday.standing)
-    assert "follow_up_ready" in kinds(monday) and monday_standing["files"]
-    today = brief_of(db, uw, TUESDAY)
+    due_file(db, uw, where, monday)
+    tick.run(db, org, monday)
+    tick.run(db, org, tuesday)
+    with_other_item(db, uw, tuesday)
+    monday_brief = brief_of(db, uw, monday)
+    monday_items, monday_standing = list(monday_brief.items), dict(monday_brief.standing)
+    assert "follow_up_ready" in kinds(monday_brief) and monday_standing["files"]
+    today = brief_of(db, uw, tuesday)
     assert today.standing["files"]
-    today_is(TUESDAY)
+    today_is(tuesday)
     runs = db.scalar(select(func.count()).select_from(TickRun))
     assert switch.change(db, owner, False)
     assert db.scalar(select(func.count()).select_from(TickRun)) == runs  # no tick ran
-    today = brief_of(db, uw, TUESDAY)
+    today = brief_of(db, uw, tuesday)
     assert today.standing == switch.OFF_PICTURE
     assert not kinds(today) & set(briefs.SAID_ONCE)
     assert OTHER_JOBS_ITEM in today.items
-    monday = brief_of(db, uw, MONDAY)
-    assert monday.items == monday_items and monday.standing == monday_standing
+    monday_brief = brief_of(db, uw, monday)
+    assert monday_brief.items == monday_items and monday_brief.standing == monday_standing
     # Withdrawn and logged as the person who switched it off.
     withdrawn = [e for e in logged(db, "follow_up.prepared") if "switched off" in e.summary]
     assert withdrawn and all(e.actor_user_id == owner.id for e in withdrawn)
     assert ready(db, uw, where) == []
     # On again: today is written again, and the earlier day still keeps what it said.
     assert switch.change(db, owner, True)
-    monday = brief_of(db, uw, MONDAY)
-    assert monday.items == monday_items and monday.standing == monday_standing
-    assert brief_of(db, uw, TUESDAY).standing.get("files") is not None
+    monday_brief = brief_of(db, uw, monday)
+    assert monday_brief.items == monday_items and monday_brief.standing == monday_standing
+    assert brief_of(db, uw, tuesday).standing.get("files") is not None
 
 
 def test_switching_on_writes_the_picture_and_prepares_what_is_due_at_once(
-    db: Session, uw: User, owner: User, where: Place, today_is: Callable[[date], None]
+    db: Session, uw: User, owner: User, where: Place, today_is: Callable[[date], None], monday: date
 ) -> None:
     org = organisation_of(db)
-    today_is(MONDAY)
+    today_is(monday)
     assert switch.change(db, owner, False)
-    s = due_file(db, uw, where, MONDAY)
-    tick.run(db, org, MONDAY)
-    with_other_item(db, uw, MONDAY)
+    s = due_file(db, uw, where, monday)
+    tick.run(db, org, monday)
+    with_other_item(db, uw, monday)
     assert ready(db, uw, where) == []
-    assert brief_of(db, uw, MONDAY).standing == switch.OFF_PICTURE
+    assert brief_of(db, uw, monday).standing == switch.OFF_PICTURE
     runs = db.scalar(select(func.count()).select_from(TickRun))
     assert switch.change(db, owner, True)
     # No tick ran: only the two jobs, inside the change.
     assert db.scalar(select(func.count()).select_from(TickRun)) == runs
     (made,) = ready(db, uw, where)
     assert {str(f.submission_id) for f in records.files_of(db, made)} == {str(s.id)}
-    brief = brief_of(db, uw, MONDAY)
+    brief = brief_of(db, uw, monday)
     assert str(s.id) in {f["submission_id"] for f in brief.standing["files"]}
     assert "follow_up_ready" in kinds(brief) and "effective_soon" in kinds(brief)
     assert OTHER_JOBS_ITEM in brief.items
 
 
 def test_while_off_a_persons_own_follow_up_is_written_copied_and_counts_when_on_again(
-    db: Session, uw: User, owner: User, where: Place, today_is: Callable[[date], None]
+    db: Session, uw: User, owner: User, where: Place, today_is: Callable[[date], None], monday: date
 ) -> None:
     org = organisation_of(db)
-    today_is(MONDAY)
+    today_is(monday)
     assert switch.change(db, owner, False)
     s = file_at(db, where, uw)
-    asked(db, s, uw, MONDAY - timedelta(days=20))
+    asked(db, s, uw, monday - timedelta(days=20))
     own = drafts.write(db, s, DraftTemplate.FOLLOW_UP, uw)
     drafts.copy(db, s, own, uw)
-    own.copied_at = at_noon(MONDAY - timedelta(days=1))
+    own.copied_at = at_noon(monday - timedelta(days=1))
     db.flush()
     assert own.copied_at is not None
     contact = contacts.of(s)
     assert contact is not None
     # It counts while off: the first step is taken and the contact's week runs.
     settings = numbers.current(db, org.id)
-    state = steps.file_steps(db, [s], MONDAY + timedelta(days=5), settings, clock.zone(db, org))[
+    state = steps.file_steps(db, [s], monday + timedelta(days=5), settings, clock.zone(db, org))[
         s.id
     ]
     assert state.copied == 1 and state.step is None
     assert switch.change(db, owner, True)
     assert ready(db, uw, where) == []  # within the contact's week of the person's own copy
-    later = MONDAY + timedelta(days=6)
+    later = monday + timedelta(days=6)
     today_is(later)
     follow_up_job(db, org, later)
     (made,) = ready(db, uw, where)
@@ -477,28 +483,28 @@ def held_lock(engine: Engine, db: Session) -> Iterator[None]:
 
 @pytest.mark.usefixtures("held_lock")
 def test_a_change_waits_for_a_tick_or_another_change(
-    db: Session, owner: User, today_is: Callable[[date], None]
+    db: Session, owner: User, today_is: Callable[[date], None], monday: date
 ) -> None:
-    today_is(MONDAY)
+    today_is(monday)
     with pytest.raises(OperationalError, match="lock timeout"):
         switch.change(db, owner, False)
 
 
 @pytest.mark.usefixtures("held_lock")
-def test_the_standing_job_waits_for_a_change(db: Session, uw: User) -> None:
+def test_the_standing_job_waits_for_a_change(db: Session, uw: User, monday: date) -> None:
     org = organisation_of(db)
-    db.add(Brief(organisation_id=org.id, user_id=uw.id, for_date=MONDAY, items=[]))
+    db.add(Brief(organisation_id=org.id, user_id=uw.id, for_date=monday, items=[]))
     db.flush()
     with pytest.raises(OperationalError, match="lock timeout"):
-        standing.standing_job(db, org, MONDAY)
+        standing.standing_job(db, org, monday)
 
 
 def test_a_second_change_reads_what_the_first_made(
-    db: Session, owner: User, today_is: Callable[[date], None]
+    db: Session, owner: User, today_is: Callable[[date], None], monday: date
 ) -> None:
     """Two changes to off one after the other: the second, holding a stale record, still
     reads the row afresh under the lock and changes nothing."""
-    today_is(MONDAY)
+    today_is(monday)
     org = organisation_of(db)
     switch.change(db, owner, True)  # the row exists
     stale = db.scalars(select(TickSettings).where(TickSettings.organisation_id == org.id)).one()
@@ -518,25 +524,26 @@ def test_a_second_change_reads_what_the_first_made(
 
 
 def test_a_removed_follow_up_is_never_changed_and_one_prepared_while_off_is_withdrawn(
-    db: Session, uw: User, owner: User, where: Place, today_is: Callable[[date], None]
+    db: Session, uw: User, owner: User, where: Place, today_is: Callable[[date], None], monday: date
 ) -> None:
     """A copied follow-up a deleted email blanked stays as it is through a switch off, a
     tick while off and a switch on; one found prepared while off goes at the next tick."""
+    tuesday = monday + timedelta(days=1)
     org = organisation_of(db)
-    today_is(MONDAY)
-    due_file(db, uw, where, MONDAY - timedelta(days=14))
-    tick.run(db, org, MONDAY - timedelta(days=7))
+    today_is(monday)
+    due_file(db, uw, where, monday - timedelta(days=14))
+    tick.run(db, org, monday - timedelta(days=7))
     (made,) = ready(db, uw, where)
-    records.mark_copied(db, made, uw.id, at_noon(MONDAY - timedelta(days=7)))
+    records.mark_copied(db, made, uw.id, at_noon(monday - timedelta(days=7)))
     records.blank(db, made)
     kept = (made.body, made.removed_at, made.copied_at, len(records.files_of(db, made)))
     assert switch.change(db, owner, False)
     # One prepared while off, as no code path should make it: the tick withdraws it.
-    s = due_file(db, uw, where, MONDAY)
+    s = due_file(db, uw, where, monday)
     contact = contacts.of(s)
     assert contact is not None
     stray = records.write(db, org.id, uw.id, contact, [], "Stray")
-    run = tick.run(db, org, TUESDAY)
+    run = tick.run(db, org, tuesday)
     assert run.jobs["follow_up_job"]["withdrawn"] == 1
     assert db.get(FollowUp, stray.id) is None
     assert switch.change(db, owner, True)
@@ -545,11 +552,15 @@ def test_a_removed_follow_up_is_never_changed_and_one_prepared_while_off_is_with
 
 
 def test_a_failing_job_fails_switching_on_and_it_stays_off(
-    db: Session, owner: User, today_is: Callable[[date], None], monkeypatch: pytest.MonkeyPatch
+    db: Session,
+    owner: User,
+    today_is: Callable[[date], None],
+    monkeypatch: pytest.MonkeyPatch,
+    monday: date,
 ) -> None:
     """S6 runs the two jobs in the same action: one that fails fails the change, which
     the person sees refused; the switch stays off and no change is logged."""
-    today_is(MONDAY)
+    today_is(monday)
     org = organisation_of(db)
     assert switch.change(db, owner, False)
 
@@ -564,13 +575,13 @@ def test_a_failing_job_fails_switching_on_and_it_stays_off(
 
 
 def test_the_picture_is_gathered_again_when_the_switch_changed_meanwhile(
-    db: Session, uw: User, owner: User, where: Place, monkeypatch: pytest.MonkeyPatch
+    db: Session, uw: User, owner: User, where: Place, monkeypatch: pytest.MonkeyPatch, monday: date
 ) -> None:
     """An off and an on while the standing job gathers: what it gathered before is not
     written; it gathers again under the lock."""
     org = organisation_of(db)
-    due_file(db, uw, where, MONDAY)
-    tick.run(db, org, MONDAY)
+    due_file(db, uw, where, monday)
+    tick.run(db, org, monday)
     gathered = 0
     real = standing._gather
 
@@ -587,15 +598,18 @@ def test_the_picture_is_gathered_again_when_the_switch_changed_meanwhile(
         return real(*args)
 
     monkeypatch.setattr(standing, "_gather", counting)
-    standing.standing_job(db, org, MONDAY)
+    standing.standing_job(db, org, monday)
     assert gathered == 2
-    assert brief_of(db, uw, MONDAY).standing["files"]
+    assert brief_of(db, uw, monday).standing["files"]
 
 
 def test_switching_does_not_move_when_the_numbers_last_changed(
-    client: TestClient, sign_in: Callable[[str], dict[str, str]], today_is: Callable[[date], None]
+    client: TestClient,
+    sign_in: Callable[[str], dict[str, str]],
+    today_is: Callable[[date], None],
+    monday: date,
 ) -> None:
-    today_is(MONDAY)
+    today_is(monday)
     header = sign_in("margarethe")
     saved = client.put("/api/tick/settings", headers=header, json={"quiet_days": 6}).json()
     assert saved["changed_at"] is not None

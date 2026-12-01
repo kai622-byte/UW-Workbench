@@ -80,6 +80,9 @@ def place(db: Session) -> Place:
     return Place(broker, office, producer)
 
 
+FAR_OFF = date(2100, 1, 1)
+
+
 def file_at(
     db: Session,
     where: Place,
@@ -87,7 +90,7 @@ def file_at(
     *,
     level: str = "producer",
     stage: Stage = Stage.IN_REVIEW,
-    effective: date | None = date(2027, 3, 1),
+    effective: date | None = FAR_OFF,
 ) -> Submission:
     """An open file at the place's producer (or office, or broker alone), assigned to
     `underwriter`, with general liability and no governing state: something is missing."""
@@ -179,10 +182,6 @@ def copy_on(db: Session, follow_up: FollowUp, user: User, day: date) -> None:
     records.mark_copied(db, follow_up, user.id, at_noon(day))
 
 
-MONDAY = date(2026, 11, 30)
-FRIDAY = date(2026, 11, 27)
-
-
 @pytest.fixture
 def uw(db: Session) -> User:
     return underwriters(db)[0]
@@ -245,19 +244,20 @@ def items_of(
 # -- the picture -------------------------------------------------------------------------
 
 
-def test_the_three_groups_and_their_order(db: Session, uw: User, where: Place) -> None:
-    needs = file_at(db, where, uw, effective=date(2027, 6, 1))
+def test_the_three_groups_and_their_order(
+    db: Session, uw: User, where: Place, monday: date
+) -> None:
+    needs = file_at(db, where, uw, effective=monday + timedelta(days=180))
     needs.attention = [{"code": "x", "message": "Check this"}]
-    waits = file_at(db, where, uw, effective=date(2027, 5, 1))
-    waiting.set_waiting(
-        db, waits, WaitingParty.BROKER, "loss runs", MONDAY + timedelta(days=10), uw, summary="w"
-    )
-    moving_late = file_at(db, where, uw, effective=date(2027, 4, 1))
-    moving_soon = file_at(db, where, uw, effective=date(2027, 2, 1))
+    waits = file_at(db, where, uw, effective=monday + timedelta(days=150))
+    due = monday + timedelta(days=10)
+    waiting.set_waiting(db, waits, WaitingParty.BROKER, "loss runs", due, uw, summary="w")
+    moving_late = file_at(db, where, uw, effective=monday + timedelta(days=120))
+    moving_soon = file_at(db, where, uw, effective=monday + timedelta(days=60))
     moving_unknown = file_at(db, where, uw, effective=None)
     for s in (needs, waits, moving_late, moving_soon, moving_unknown):
-        moved(db, s, uw, MONDAY)
-    brief = stand(db, uw, MONDAY)
+        moved(db, s, uw, monday)
+    brief = stand(db, uw, monday)
     picture = brief.standing
     assert row(brief, needs)["group"] == "needs_you"
     assert "1 item needs attention" in {m["text"] for m in row(brief, needs)["marks"]}
@@ -273,15 +273,15 @@ def test_the_three_groups_and_their_order(db: Session, uw: User, where: Place) -
     assert picture["written_at"]
     line = row(brief, waits)["line"]
     assert line.startswith("In review, ") and "waiting on the broker for loss runs, " in line
-    assert "due 10 December" in line
+    assert f"due {due.day} {due.strftime('%B')}" in line
 
 
 def test_a_missing_effective_date_is_unknown_and_never_soon(
-    db: Session, uw: User, where: Place
+    db: Session, uw: User, where: Place, monday: date
 ) -> None:
     s = file_at(db, where, uw, effective=None)
-    moved(db, s, uw, MONDAY)
-    brief = stand(db, uw, MONDAY)
+    moved(db, s, uw, monday)
+    brief = stand(db, uw, monday)
     entry = row(brief, s)
     assert "effective date unknown" in entry["detail"]
     assert entry["days_to_effective"] is None and "effective_soon" not in kinds(entry)
@@ -298,32 +298,32 @@ def test_a_missing_effective_date_is_unknown_and_never_soon(
     ],
 )
 def test_effective_soon_and_passed(
-    db: Session, uw: User, where: Place, days: int, words: str
+    db: Session, uw: User, where: Place, days: int, words: str, monday: date
 ) -> None:
-    s = file_at(db, where, uw, effective=MONDAY + timedelta(days=days))
-    moved(db, s, uw, MONDAY)
-    entry = row(stand(db, uw, MONDAY), s)
+    s = file_at(db, where, uw, effective=monday + timedelta(days=days))
+    moved(db, s, uw, monday)
+    entry = row(stand(db, uw, monday), s)
     assert {"kind": "effective_soon", "text": words} in entry["marks"]
     assert entry["group"] == "needs_you"
 
 
 def test_not_soon_past_the_setting_nor_once_ready_for_rating(
-    db: Session, uw: User, where: Place
+    db: Session, uw: User, where: Place, monday: date
 ) -> None:
-    far = file_at(db, where, uw, effective=MONDAY + timedelta(days=15))
+    far = file_at(db, where, uw, effective=monday + timedelta(days=15))
     rated = file_at(
-        db, where, uw, stage=Stage.READY_FOR_RATING, effective=MONDAY + timedelta(days=3)
+        db, where, uw, stage=Stage.READY_FOR_RATING, effective=monday + timedelta(days=3)
     )
     for s in (far, rated):
-        moved(db, s, uw, MONDAY)
-    brief = stand(db, uw, MONDAY)
+        moved(db, s, uw, monday)
+    brief = stand(db, uw, monday)
     assert "effective_soon" not in kinds(row(brief, far))
     assert "effective_soon" not in kinds(row(brief, rated))
     assert "effective in 3 days" in row(brief, rated)["detail"]
 
 
 def test_a_wait_past_its_date_says_so_whoever_it_waits_on(
-    db: Session, uw: User, where: Place
+    db: Session, uw: User, where: Place, monday: date
 ) -> None:
     s = file_at(db, where, uw)
     waiting.set_waiting(
@@ -331,12 +331,12 @@ def test_a_wait_past_its_date_says_so_whoever_it_waits_on(
         s,
         WaitingParty.MANAGER,
         "an answer on the roof",
-        MONDAY - timedelta(days=2),
+        monday - timedelta(days=2),
         uw,
         summary="w",
     )
-    moved(db, s, uw, MONDAY)
-    entry = row(stand(db, uw, MONDAY), s)
+    moved(db, s, uw, monday)
+    entry = row(stand(db, uw, monday), s)
     assert {"kind": "past_due", "text": "due 2 days ago"} in entry["marks"]
     # A role's title is its record's name, never written into the code.
     assert entry["wait"]["party_words"].startswith("the ")
@@ -347,12 +347,13 @@ def test_a_wait_past_its_date_says_so_whoever_it_waits_on(
 
 
 def test_nothing_has_moved_after_the_quiet_days_across_a_weekend(
-    db: Session, uw: User, where: Place
+    db: Session, uw: User, where: Place, monday: date
 ) -> None:
+    friday = monday - timedelta(days=3)
     s = file_at(db, where, uw)
-    moved(db, s, uw, FRIDAY)
-    assert "nothing_moved" not in kinds(row(stand(db, uw, FRIDAY + timedelta(days=6)), s))
-    entry = row(stand(db, uw, FRIDAY + timedelta(days=7)), s)
+    moved(db, s, uw, friday)
+    assert "nothing_moved" not in kinds(row(stand(db, uw, friday + timedelta(days=6)), s))
+    entry = row(stand(db, uw, friday + timedelta(days=7)), s)
     assert {"kind": "nothing_moved", "text": "nothing has moved for 5 working days"} in entry[
         "marks"
     ]
@@ -360,11 +361,12 @@ def test_nothing_has_moved_after_the_quiet_days_across_a_weekend(
 
 
 def test_opening_a_file_and_what_the_system_did_are_not_movement(
-    db: Session, uw: User, where: Place
+    db: Session, uw: User, where: Place, monday: date
 ) -> None:
+    friday = monday - timedelta(days=3)
     s = file_at(db, where, uw)
-    moved(db, s, uw, FRIDAY)
-    day = FRIDAY + timedelta(days=7)
+    moved(db, s, uw, friday)
+    day = friday + timedelta(days=7)
     events.file_opened(db, organisation_id=s.organisation_id, submission_id=s.id, user_id=uw.id)
     for action, details in (("triage.scored", {"state": "scored"}), ("summary.written", {})):
         activity.record(
@@ -399,31 +401,33 @@ def test_opening_a_file_and_what_the_system_did_are_not_movement(
 
 
 def test_nothing_moved_is_not_said_for_a_wait_on_the_broker_a_date_or_ready_for_rating(
-    db: Session, uw: User, where: Place
+    db: Session, uw: User, where: Place, monday: date
 ) -> None:
+    friday = monday - timedelta(days=3)
     on_broker = file_at(db, where, uw)
     waiting.set_waiting(db, on_broker, WaitingParty.BROKER, "loss runs", None, uw, summary="w")
     with_date = file_at(db, where, uw)
     waiting.set_waiting(
-        db, with_date, WaitingParty.MANAGER, "a view", FRIDAY + timedelta(days=30), uw, summary="w"
+        db, with_date, WaitingParty.MANAGER, "a view", friday + timedelta(days=30), uw, summary="w"
     )
     rated = file_at(db, where, uw, stage=Stage.READY_FOR_RATING)
     undated = file_at(db, where, uw)
     waiting.set_waiting(db, undated, WaitingParty.OUTSIDE_SOURCE, "a report", None, uw, summary="w")
     for s in (on_broker, with_date, rated, undated):
-        moved(db, s, uw, FRIDAY)
-    brief = stand(db, uw, FRIDAY + timedelta(days=10))
+        moved(db, s, uw, friday)
+    brief = stand(db, uw, friday + timedelta(days=10))
     for s in (on_broker, with_date, rated):
         assert "nothing_moved" not in kinds(row(brief, s)), s.reference
     assert "nothing_moved" in kinds(row(brief, undated))
 
 
 def test_a_changed_number_is_followed_by_the_next_brief(
-    db: Session, uw: User, where: Place
+    db: Session, uw: User, where: Place, monday: date
 ) -> None:
+    friday = monday - timedelta(days=3)
     s = file_at(db, where, uw)
-    moved(db, s, uw, FRIDAY)
-    day = FRIDAY + timedelta(days=5)  # three working days on
+    moved(db, s, uw, friday)
+    day = friday + timedelta(days=5)  # three working days on
     assert "nothing_moved" not in kinds(row(stand(db, uw, day), s))
     settings_of(db).quiet_days = 3
     db.flush()
@@ -433,24 +437,26 @@ def test_a_changed_number_is_followed_by_the_next_brief(
 # -- said once -------------------------------------------------------------------------------
 
 
-def test_each_new_thing_is_said_in_one_brief_only(db: Session, uw: User, where: Place) -> None:
+def test_each_new_thing_is_said_in_one_brief_only(
+    db: Session, uw: User, where: Place, monday: date
+) -> None:
     quiet = file_at(db, where, uw)
-    soon = file_at(db, where, uw, effective=MONDAY + timedelta(days=10))
+    soon = file_at(db, where, uw, effective=monday + timedelta(days=10))
     late = file_at(db, where, uw)
     waiting.set_waiting(
-        db, late, WaitingParty.MANAGER, "a view", MONDAY - timedelta(days=1), uw, summary="w"
+        db, late, WaitingParty.MANAGER, "a view", monday - timedelta(days=1), uw, summary="w"
     )
     for s in (soon, late):
-        moved(db, s, uw, MONDAY)
-    moved(db, quiet, uw, MONDAY - timedelta(days=10))
-    first = stand(db, uw, MONDAY)
+        moved(db, s, uw, monday)
+    moved(db, quiet, uw, monday - timedelta(days=10))
+    first = stand(db, uw, monday)
     assert len(items_of(first, quiet, "nothing_moved")) == 1
     assert items_of(first, quiet, "nothing_moved")[0]["text"].startswith("Nothing has moved for ")
     assert len(items_of(first, soon, "effective_soon")) == 1
     assert items_of(first, soon, "effective_soon")[0]["text"] == "Effective in 10 days"
     (past,) = items_of(first, late, "past_due")
     assert past["text"].endswith(": due 1 day ago")
-    second = stand(db, uw, MONDAY + timedelta(days=1))
+    second = stand(db, uw, monday + timedelta(days=1))
     for s in (quiet, soon, late):
         assert [i for i in items_of(second, s) if i["kind"] in briefs.SAID_ONCE] == []
     # On the file's row it is said every day.
@@ -458,27 +464,27 @@ def test_each_new_thing_is_said_in_one_brief_only(db: Session, uw: User, where: 
 
 
 def test_nothing_moved_is_said_again_after_movement_and_a_second_quiet_spell(
-    db: Session, uw: User, where: Place
+    db: Session, uw: User, where: Place, monday: date
 ) -> None:
     s = file_at(db, where, uw)
-    moved(db, s, uw, MONDAY - timedelta(days=10))
-    assert items_of(stand(db, uw, MONDAY), s, "nothing_moved")
-    moved(db, s, uw, MONDAY + timedelta(days=1))
-    assert not items_of(stand(db, uw, MONDAY + timedelta(days=2)), s, "nothing_moved")
-    again = stand(db, uw, MONDAY + timedelta(days=8))
+    moved(db, s, uw, monday - timedelta(days=10))
+    assert items_of(stand(db, uw, monday), s, "nothing_moved")
+    moved(db, s, uw, monday + timedelta(days=1))
+    assert not items_of(stand(db, uw, monday + timedelta(days=2)), s, "nothing_moved")
+    again = stand(db, uw, monday + timedelta(days=8))
     assert len(items_of(again, s, "nothing_moved")) == 1
 
 
 def test_a_follow_up_ready_and_follow_ups_unanswered_are_said_once(
-    db: Session, uw: User, where: Place
+    db: Session, uw: User, where: Place, monday: date
 ) -> None:
     a, b = file_at(db, where, uw), file_at(db, where, uw)
-    asked(db, a, uw, MONDAY - timedelta(days=8))
-    asked(db, b, uw, MONDAY - timedelta(days=8))
+    asked(db, a, uw, monday - timedelta(days=8))
+    asked(db, b, uw, monday - timedelta(days=8))
     for s in (a, b):
-        moved(db, s, uw, MONDAY)
-    run(db, MONDAY)
-    first = stand(db, uw, MONDAY)
+        moved(db, s, uw, monday)
+    run(db, monday)
+    first = stand(db, uw, monday)
     (said,) = [i for i in first.items if i["kind"] == "follow_up_ready"]
     (made,) = ready(db, uw, where)
     assert said["follow_up_id"] == str(made.id) and said["step"] == 1
@@ -489,11 +495,11 @@ def test_a_follow_up_ready_and_follow_ups_unanswered_are_said_once(
     assert row(first, a)["follow_up"]["state"] == "ready"
     assert "the first follow-up is ready, not copied" in row(first, a)["detail"]
     assert not [
-        i for i in stand(db, uw, MONDAY + timedelta(days=1)).items if i["kind"] == "follow_up_ready"
+        i for i in stand(db, uw, monday + timedelta(days=1)).items if i["kind"] == "follow_up_ready"
     ]
 
-    copy_on(db, made, uw, MONDAY + timedelta(days=1))
-    day = MONDAY + timedelta(days=8)
+    copy_on(db, made, uw, monday + timedelta(days=1))
+    day = monday + timedelta(days=8)
     run(db, day)
     second = stand(db, uw, day)
     (later,) = [i for i in second.items if i["kind"] == "follow_up_ready"]
@@ -513,13 +519,15 @@ def test_a_follow_up_ready_and_follow_ups_unanswered_are_said_once(
     assert "follow_ups_unanswered" in kinds(row(after, a))
 
 
-def test_the_standing_items_are_no_longer_written(db: Session, uw: User, where: Place) -> None:
+def test_the_standing_items_are_no_longer_written(
+    db: Session, uw: User, where: Place, monday: date
+) -> None:
     s = file_at(db, where, uw)
     s.attention = [{"code": "x", "message": "Check"}]
     waiting.set_waiting(db, s, WaitingParty.BROKER, "loss runs", None, uw, summary="w")
-    s.waiting.since = at_noon(MONDAY - timedelta(days=20))  # type: ignore[union-attr]
+    s.waiting.since = at_noon(monday - timedelta(days=20))  # type: ignore[union-attr]
     db.flush()
-    brief = stand(db, uw, MONDAY)
+    brief = stand(db, uw, monday)
     assert not [i for i in brief.items if i["kind"] in ("attention", "waiting", "unassigned")]
 
 
@@ -528,11 +536,12 @@ def test_the_standing_items_are_no_longer_written(db: Session, uw: User, where: 
 
 def test_the_teams_files_only_for_a_person_who_assigns_and_counts_match_the_rows(
     db: Session,
+    monday: date,
 ) -> None:
     org = organisation_of(db)
-    briefs.write_briefs(db, org, MONDAY)
-    standing.standing_job(db, org, MONDAY)
-    written = {b.user_id: b for b in db.scalars(select(Brief).where(Brief.for_date == MONDAY))}
+    briefs.write_briefs(db, org, monday)
+    standing.standing_job(db, org, monday)
+    written = {b.user_id: b for b in db.scalars(select(Brief).where(Brief.for_date == monday))}
     people = {u.id: u for u in db.scalars(select(User))}
     manager = next(u for u in people.values() if RoleKey.UNDERWRITING_MANAGER in u.role_keys)
     team = written[manager.id].standing["team"]
@@ -567,17 +576,17 @@ def test_the_teams_files_only_for_a_person_who_assigns_and_counts_match_the_rows
 
 
 def test_the_tick_run_twice_for_one_day_changes_nothing_the_second_time(
-    db: Session, uw: User, where: Place
+    db: Session, uw: User, where: Place, monday: date
 ) -> None:
     org = organisation_of(db)
     s = file_at(db, where, uw)
-    asked(db, s, uw, MONDAY - timedelta(days=8))
-    tick.run(db, org, MONDAY)
+    asked(db, s, uw, monday - timedelta(days=8))
+    tick.run(db, org, monday)
     (made,) = ready(db, uw, where)
-    before = db.scalars(select(Brief).where(Brief.user_id == uw.id, Brief.for_date == MONDAY)).one()
+    before = db.scalars(select(Brief).where(Brief.user_id == uw.id, Brief.for_date == monday)).one()
     items, files = list(before.items), list(before.standing["files"])
     body = made.body
-    again = tick.run(db, org, MONDAY)
+    again = tick.run(db, org, monday)
     assert again.jobs["follow_up_job"]["written"] == 0
     assert again.jobs["follow_up_job"]["rewritten"] == 0
     db.refresh(before)
