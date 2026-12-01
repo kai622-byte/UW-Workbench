@@ -47,7 +47,7 @@ A licensed list, another government's list, a threshold the CUO sets, OFAC's own
 | `scripts/ofac-lists.sh` (new) | Behind `make ofac-lists` |
 | `docs/screens.md` section 7 | The wireframe's words |
 
-One-line additions only: the setting in `api/app/config.py`, the job in `JOBS` (`api/app/tick/__init__.py`), the target in the `Makefile`, the line in `.env.example`, the comment on the source's line in `api/app/outside/__init__.py`. `infra/azure/deploy-review.sh` is not touched: the setting stays off on every link until the owner says otherwise.
+One-line additions only: the setting in `api/app/config.py`, the job in `JOBS` (`api/app/tick/__init__.py`), the target in the `Makefile`, the line in `.env.example`, the comment on the source's line in `api/app/outside/__init__.py`, the action of a failed screening among those that make no event (`api/app/events.py`), the tab's name in `web/e2e/handoff.spec.ts`, in `api/tests/conftest.py` the setting forced off with OFAC's connector under the guard that refuses every request to a public service, and in `api/app/handoff/handoff.py` the hold read again under the hand-off's lock (OF17). `infra/azure/deploy-review.sh` is not touched: the setting stays off on every link until the owner says otherwise.
 
 Uses, does not change: `app/enums.py`, the models and migrations, `app/auth/permissions.py`, `app/storage.py`, `app/workflow/`, `app/agent/`, `synth/`, `app/seed/`.
 
