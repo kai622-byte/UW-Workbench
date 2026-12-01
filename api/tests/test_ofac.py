@@ -471,16 +471,15 @@ def test_a_keeper_that_scanned_before_others_registered_does_not_number_again(
     first = keep(fixture_files(), fixture_dates(), store)
     second = keep(marked("second"), fixture_dates(sdn=date(2026, 11, 9)), store)
     third = keep(marked("third"), fixture_dates(sdn=date(2026, 11, 16)), store)
-    # A keeper that scanned when only the first was held, with the third's content.
+    # A keeper that scanned when only the first was held, with content of its own: it
+    # never walks on past numbers taken since.
     registered = source._registered
     monkeypatch.setattr(source, "_registered", lambda store: [first])
-    assert source.register(marked("third"), fixture_dates(sdn=date(2026, 11, 16)), store) == (
-        "downloaded",
-        third,
-    )
+    with pytest.raises(source.Moved):
+        source.register(marked("fourth"), fixture_dates(sdn=date(2026, 11, 16)), store)
     monkeypatch.setattr(source, "_registered", registered)
     assert [h.number for h in source._registered(store)] == [1, 2, 3]
-    assert second.number == 2
+    assert (second.number, third.number) == (2, 3)
 
 
 def test_two_keepers_claiming_one_number_for_one_content_leave_one_record(
@@ -591,3 +590,52 @@ def test_the_tick_job_says_when_an_older_publication_came_back(
     source.refresh(store, Service({"SDN.XML": newer, "SDN.CSV": marked("later")["SDN.CSV"]}))
     monkeypatch.setattr(ofac, "TRANSPORT", Service())
     assert source.keep_today()["outcome"] == "older"
+
+
+class Publishing(Service):
+    """OFAC's service while another keeper registers a newer publication: each time this
+    keeper downloads SDN.CSV, the other registers new content, and OFAC then serves that
+    content, or with `ahead`, content newer still that no keeper has. `times` says how
+    often that happens."""
+
+    def __init__(self, store: LocalStore, first: bytes, times: int, ahead: bool = False) -> None:
+        super().__init__({"SDN.CSV": first})
+        self.store, self.times, self.ahead, self.published = store, times, ahead, 0
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        answer = super().handle_request(request)
+        if (
+            request.url.host == ofac.FILE_STORE
+            and request.url.path.endswith("SDN.CSV")
+            and self.published < self.times
+        ):
+            self.published += 1
+            files = marked(f"published meanwhile {self.published}")
+            source.register(files, fixture_dates(), self.store)
+            served = marked(f"served {self.published}") if self.ahead else files
+            self.files["SDN.CSV"] = served["SDN.CSV"]
+        return answer
+
+
+def test_a_keeper_that_downloaded_before_another_registered_does_not_number_its_own(
+    store: LocalStore,
+) -> None:
+    keep(fixture_files(), fixture_dates(), store)
+    service = Publishing(store, marked("downloaded first")["SDN.CSV"], times=1)
+    outcome, held = source.refresh(store, service)
+    # Fetched again: the newest content, registered by the other keeper, is what it holds.
+    assert outcome == "held" and held is not None and held.number == 2
+    assert held.sha256 == source.digest(marked("published meanwhile 1"))
+    assert [h.number for h in source._registered(store)] == [1, 2]
+
+
+def test_a_register_that_keeps_moving_fails_the_day(
+    live: None, store: LocalStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    keep(fixture_files(), fixture_dates(), store)
+    service = Publishing(store, marked("downloaded first")["SDN.CSV"], times=ofac.TRIES, ahead=True)
+    monkeypatch.setattr(ofac, "TRANSPORT", service)
+    with pytest.raises(source.ListsFailed, match="moved while they were downloaded"):
+        source.keep_today()
+    assert source.keep_today()["asked"] == 0  # the day is marked
+    assert len(source._registered(store)) == 1 + ofac.TRIES  # only the other keeper's

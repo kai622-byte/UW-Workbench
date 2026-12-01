@@ -504,6 +504,13 @@ class ListsFailed(Exception):
     """OFAC's lists were not downloaded; the copy held goes on answering."""
 
 
+class Moved(ListsFailed):
+    """Another keeper registered a publication while this one downloaded."""
+
+
+MOVED = "the register of OFAC's lists moved while they were downloaded"
+
+
 @dataclass(frozen=True)
 class Held:
     """One publication of OFAC's lists held, with its number in the order they arrived.
@@ -699,7 +706,10 @@ def forget() -> None:
 
 
 def register(
-    files: Mapping[str, bytes], dated: Mapping[str, ofac.Dated], store: Store
+    files: Mapping[str, bytes],
+    dated: Mapping[str, ofac.Dated],
+    store: Store,
+    seen: int | None = None,
 ) -> tuple[str, Held | None]:
     """Register a download in the numbered records, the one registry of what is held.
 
@@ -708,9 +718,11 @@ def register(
     numbered. "downloaded": numbered the newest. The files are read first (what is not
     laid out as OFAC's are is refused, `ofac.Unreadable`), then stored under their hash and
     read back, and only then the record is written: a failure before it registers nothing.
-    The next number is claimed by writing it once and reading it back; a number another
-    keeper took is read like the rest, so whatever was registered since the scan is seen
-    before anything is numbered."""
+    A download may be numbered only directly after `seen`, the newest number before it
+    began (by default, the newest at the scan): the number after it is claimed by writing
+    it once and reading it back. If another keeper registered anything meanwhile, the
+    download may be older than what it registered, so it is never numbered above it:
+    `Moved` is raised, and the keeper fetches again."""
     global _hint, _newest_found
     entries = ofac.read(files, dated)
     sha256 = digest(files)
@@ -718,6 +730,9 @@ def register(
     for found in held:
         if found.sha256 == sha256:
             return ("held" if found is held[-1] else "older"), held[-1]
+    seen = len(held) if seen is None else seen
+    if len(held) != seen:
+        raise Moved(MOVED)
     if held and _earlier(dated, held[-1]):
         return "older", held[-1]
     for name in ofac.FILES:
@@ -736,43 +751,43 @@ def register(
             "downloaded_at": datetime.now(UTC).isoformat(),
         }
     ).encode()
-    number = len(held) + 1
-    while True:
-        store.put(_held_key(number), record, "application/json")
-        data = _read(store, _held_key(number))
-        if data is None:
-            raise ListsFailed(f"the record of publication {number} could not be read back")
-        there = _held(number, data)
-        if there.sha256 == sha256:
-            _hint, _newest_found = number, None
-            return "downloaded", there
-        if _earlier(dated, there):
-            return "older", there
-        number += 1
+    number = seen + 1
+    store.put(_held_key(number), record, "application/json")
+    data = _read(store, _held_key(number))
+    if data is None:
+        raise ListsFailed(f"the record of publication {number} could not be read back")
+    there = _held(number, data)
+    if there.sha256 != sha256:
+        raise Moved(MOVED)
+    _hint, _newest_found = number, None
+    return "downloaded", there
 
 
 def refresh(
     store: Store | None = None, transport: ofac.Transport = None
 ) -> tuple[str, Held | None]:
-    """Download OFAC's lists and register them (`register`), and build the names of a
-    publication newly held, so the first screening does not. Files that do not agree with
-    the dates and counts read at the head of the exports (OFAC published again meanwhile)
-    are asked once more."""
+    """Download OFAC's lists and register them (`register`) directly after the newest
+    publication held before the download began, and build the names of a publication
+    newly held, so the first screening does not. Files that do not agree with the dates
+    and counts read at the head of the exports (OFAC published again meanwhile), and a
+    download during which another keeper registered a publication, are fetched again, at
+    most `ofac.TRIES` times in all."""
     store = store or get_store()
-    reason = ""
+    failure: Exception = ofac.Unreadable("no answer")
     for _ in range(ofac.TRIES):
+        before = newest(store)
         dated = ofac.dates(transport)
         files = ofac.download(transport)
         try:
             ofac.read(files, dated)
-        except ofac.Unreadable as exc:
-            reason = str(exc)
+            outcome, held = register(files, dated, store, before.number if before else 0)
+        except (ofac.Unreadable, Moved) as exc:
+            failure = exc
             continue
-        outcome, held = register(files, dated, store)
         if outcome == "downloaded" and held is not None:
             _held_names(held)
         return outcome, held
-    raise ofac.Unreadable(reason)
+    raise failure
 
 
 def keep_lists(db: Session, organisation: Organisation, as_of: date) -> dict[str, Any]:
