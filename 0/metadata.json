@@ -1,0 +1,90 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01M8VRD99G2D3Y3BYASBQQACQW",
+  "session_id": "12f53835-3e1f-4291-a94a-2e8f8938dd80",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-02T16:11:41.848912Z",
+  "branch": "kai622-byte/premises-county-shading",
+  "checkpoints_count": 3,
+  "save_step_count": 1,
+  "files_touched": [
+    "web/src/pages/submission/property/premises.tsx"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-fable-5-2",
+  "turn_id": "2380172b45c5",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 18,
+    "cache_creation_tokens": 4367,
+    "cache_read_tokens": 4107004,
+    "output_tokens": 2435,
+    "api_call_count": 7
+  },
+  "session_token_usage": {
+    "input_tokens": 366,
+    "cache_creation_tokens": 1033770,
+    "cache_read_tokens": 61125698,
+    "output_tokens": 155144,
+    "api_call_count": 150,
+    "subagent_tokens": {
+      "input_tokens": 1330,
+      "cache_creation_tokens": 5420614,
+      "cache_read_tokens": 131801954,
+      "output_tokens": 412235,
+      "api_call_count": 651
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 188,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 181,
+      "key_context": 7,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-toolu_019Cwtu9frGsszTEwKXf1Eay",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "review"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "f1c19b79124d",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 1251,
+        "end": 1252,
+        "entry_ids": [
+          "07d6b5a2-ef03-4c0e-9f4d-2c560c2e3174"
+        ],
+        "tool_use_id": "toolu_019Cwtu9frGsszTEwKXf1Eay"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_019Cwtu9frGsszTEwKXf1Eay"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: review",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 35
+  }
+}
