@@ -53,7 +53,7 @@ test("the key figures stand after the score, each opening its topic with the sam
   // Each figure once on the overview (K8).
   await expect(overview.getByRole("heading", { name: "Coverages requested" })).toHaveCount(0);
   await expect(page.getByRole("group", { name: "At a glance" })).toHaveCount(0);
-  await expect(overview.locator("section", { has: page.getByRole("heading", { name: "Insured", exact: true }) })).not.toContainText(
+  await expect(overview.locator("section", { has: page.getByRole("heading", { name: "First named insured", exact: true }) })).not.toContainText(
     "Revenue",
   );
 
@@ -69,13 +69,13 @@ test("the key figures stand after the score, each opening its topic with the sam
     await expect(page.getByRole("region", { name: "Coverages", exact: true })).toContainText(`${occurrence} each occurrence`);
   }
 
-  // The revenue equals the Insured topic's.
+  // The revenue equals the first named insured's, under Named insureds.
   await topic(page, "Overview").click();
   const revenue = await amountOf("annual_revenue");
   await figure(page, "annual_revenue").getByRole("link").first().click();
-  await expect(page).toHaveURL(/topic=insured/);
+  await expect(page).toHaveURL(/topic=named_insureds/);
   if (revenue !== "unknown") {
-    await expect(page.getByRole("region", { name: "Insured", exact: true })).toContainText(`Annual revenue${revenue}`);
+    await expect(page.getByRole("region", { name: "Named insureds", exact: true })).toContainText(`Annual revenue${revenue}`);
   }
 
   // The Score card's days say what they count from (K3a).

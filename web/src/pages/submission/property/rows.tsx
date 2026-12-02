@@ -26,6 +26,7 @@ function useRowChange<T>(submissionId: string, onChanged: PanelProps["onChanged"
     mutationFn: run,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["property", submissionId] });
+      void queryClient.invalidateQueries({ queryKey: ["exposure", submissionId] });
       void queryClient.invalidateQueries({ queryKey: ["facts", submissionId] });
       void queryClient.invalidateQueries({ queryKey: ["activity", submissionId] });
       // The rules ran again: the score, the reasons and the summary's stale mark may move.

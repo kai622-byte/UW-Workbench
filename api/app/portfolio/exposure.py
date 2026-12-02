@@ -20,6 +20,8 @@ same line, added across submissions.
 
 from __future__ import annotations
 
+import re
+import unicodedata
 import uuid
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
@@ -33,7 +35,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app import clock, measures
 from app.enums import GradeSubject, Line
-from app.models import Building, Exposure, Location, Submission, Vehicle, VehicleGroup
+from app.models import Building, Exposure, Insured, Location, Submission, Vehicle, VehicleGroup
 from app.portfolio import filters
 from app.portfolio.book import Entry, read
 from app.portfolio.over_time import label_of, period_of
@@ -127,6 +129,8 @@ class Held:
 
     total: dict[Key, AmountOut] = field(default_factory=dict)
     parts: dict[Key, Split] = field(default_factory=lambda: defaultdict(dict))
+    # Rows of each cut placed by the insured's address, naming no state of their own.
+    by_insured: dict[Key, dict[str, int]] = field(default_factory=lambda: defaultdict(dict))
 
     def add(self, key: Key, dim: str, part: str, label: str, amount: AmountOut) -> None:
         self.parts[key].setdefault(dim, {}).setdefault(part, (label, []))[1].append(amount)
@@ -172,6 +176,73 @@ def _unit(class_code: str | None, unit_label: str | None) -> str:
     return f"{class_code or ''}|{unit_label or ''}"
 
 
+# A county's trailing kind, taken off to match names (`county_name_key`); the same list as
+# the web app's `countyKey` (`web/src/lib/maps.ts`), whose tests share these cases.
+_COUNTY_KIND = re.compile(
+    r"\s(county|parish|borough|census area|municipality|city and borough|city)$"
+)
+
+
+def county_name_key(name: str) -> str:
+    """A county's name reduced for matching, as the web app's `countyKey` reduces it: lower
+    case, no accents or punctuation, "Saint" as "st", and its trailing kind ("County",
+    "Parish", "city" …) taken off. An independent city keeps "|city": it shares its name
+    with a county in Virginia, Maryland and Missouri and is not that county."""
+    text = unicodedata.normalize("NFKD", name)
+    text = "".join(c for c in text if not unicodedata.combining(c)).lower()
+    text = re.sub(r"[.'\u2019]", "", text)
+    text = re.sub(r"[^a-z0-9]+", " ", text).strip()
+    text = re.sub(r"^saint\s", "st ", text)
+    text = re.sub(r"^sainte\s", "ste ", text)
+    city: bool | None = None
+    while kind := _COUNTY_KIND.search(text):
+        if city is None:
+            city = kind.group(1) == "city"
+        text = text[: kind.start()].strip()
+    return f"{text}|city" if city else text
+
+
+def county_part(state: str, county: str | None) -> tuple[str, str] | None:
+    """The county cut's part for a county as written: its key and label, the form saved
+    addresses and views carry. Two spellings of one county are two parts here; the chart
+    adds them together and a cut opens both (`same_county`)."""
+    if not county:
+        return None
+    return f"{state}:{county}", f"{county}, {state}"
+
+
+def same_county(part: str) -> str:
+    """A county part's key reduced to its state and matching name: the parts that reduce
+    alike are one county, whatever spelling a saved cut names it by."""
+    if part == UNKNOWN:
+        return part
+    state, _, county = part.partition(":")
+    return f"{state.strip().upper()}:{county_name_key(county)}"
+
+
+def _place(
+    state: str | None,
+    location_id: uuid.UUID | None,
+    locations: dict[uuid.UUID, Location],
+    insured: Insured | None,
+) -> tuple[str | None, str | None, bool]:
+    """Where an exposure row is in the portfolio's cuts: its own state; else the state of
+    the premises it names; else, last, the insured's address (the owner's ruling). The
+    county is the premises' (when in the row's state), else the insured's when the state
+    came from it. The third value says the insured's address placed it. For the book's
+    cuts only: nothing is written back to the row."""
+    loc = locations.get(location_id) if location_id else None
+    if loc is not None and loc.removed_at is not None:
+        loc = None
+    if state:
+        return state, loc.county if loc and loc.state == state else None, False
+    if loc and loc.state:
+        return loc.state, loc.county, False
+    if insured and insured.state:
+        return insured.state, insured.county, True
+    return None, None, False
+
+
 def held(
     db: Session,
     submission: Submission,
@@ -190,6 +261,7 @@ def held(
     view = topic.view(db, submission, classes) if submission.exposures else None
     industry = (entry.industry.key, entry.industry.name) if entry.industry else (UNKNOWN, "unknown")
     quarter = _quarter(entry.effective_date)
+    locations = {loc.id: loc for loc in submission.locations}
 
     def whole(key: Key, total: AmountOut) -> None:
         out.total[key] = total
@@ -216,7 +288,19 @@ def held(
             for r in rows:
                 amount = _one(r.amount)
                 info = r.class_info
-                out.add(key, "state", r.state or UNKNOWN, r.state or "unknown", amount)
+                state, county, by_insured = _place(
+                    r.state, r.location_id, locations, submission.insured
+                )
+                out.add(key, "state", state or UNKNOWN, state or "unknown", amount)
+                county_key, county_label = (state and county_part(state, county)) or (
+                    UNKNOWN,
+                    "unknown",
+                )
+                out.add(key, "county", county_key, county_label, amount)
+                if by_insured:
+                    for dim in ("state", "county") if county_key != UNKNOWN else ("state",):
+                        counts = out.by_insured[key]
+                        counts[dim] = counts.get(dim, 0) + 1
                 code = r.class_code
                 out.add(
                     key,
@@ -298,10 +382,11 @@ def held(
                 decade = f"{b.year_built // 10 * 10}s" if b.year_built else None
                 construction = str(b.construction_type) if b.construction_type else None
                 protection = str(b.protection_class) if b.protection_class is not None else None
+                county_cut = county_part(loc.state, loc.county)
                 for dim, part, label in (
                     ("state", loc.state, loc.state),
-                    ("county", f"{loc.state}:{loc.county}" if loc.county else None,
-                     f"{loc.county}, {loc.state}" if loc.county else None),
+                    ("county", county_cut[0] if county_cut else None,
+                     county_cut[1] if county_cut else None),
                     ("postcode", loc.postal_code, loc.postal_code),
                     ("construction", construction,
                      construction.replace("_", " ") if construction else None),
@@ -394,7 +479,10 @@ def whole_cut(key: Key) -> str:
 def _in(h: Held, key: Key, dim: str, part: str) -> bool:
     if dim == "all":
         return key in h.total
-    return part in h.parts.get(key, {}).get(dim, {})
+    held = h.parts.get(key, {}).get(dim, {})
+    if dim == "county":
+        return any(same_county(p) == same_county(part) for p in held)
+    return part in held
 
 
 def members(db: Session, organisation_id: uuid.UUID, args: list[str]) -> set[uuid.UUID]:
@@ -432,12 +520,21 @@ def _holds_line(h: Held | None, line: str) -> bool:
 
 
 def _chart(dim: str, key: Key, helds: dict[uuid.UUID, Held], whole: AmountOut) -> ChartBookOut:
-    grouped: dict[str, tuple[str, list[AmountOut], set[uuid.UUID]]] = {}
+    # By county, the spellings of one county are one part, its submissions counted once,
+    # under the first of its spellings in order (an unmerged county keeps its own).
+    one = same_county if dim == "county" else (lambda part: part)
+    spellings: dict[str, dict[str, str]] = defaultdict(dict)
+    merged: dict[str, tuple[list[AmountOut], set[uuid.UUID]]] = {}
     for sid, h in helds.items():
         for part, (label, amounts) in h.parts.get(key, {}).get(dim, {}).items():
-            slot = grouped.setdefault(part, (label, [], set()))
-            slot[1].extend(amounts)
-            slot[2].add(sid)
+            spellings[one(part)].setdefault(part, label)
+            slot = merged.setdefault(one(part), ([], set()))
+            slot[0].extend(amounts)
+            slot[1].add(sid)
+    grouped: dict[str, tuple[str, list[AmountOut], set[uuid.UUID]]] = {}
+    for at, (amounts, sids) in merged.items():
+        first = min(spellings[at])
+        grouped[first] = (spellings[at][first], amounts, sids)
     parts = [
         PartBookOut(
             key=part,
@@ -471,12 +568,21 @@ def _chart(dim: str, key: Key, helds: dict[uuid.UUID, Held], whole: AmountOut) -
             )
         )
     title = DIMENSIONS.get(dim) or f"By {dim.split(':', 1)[1].replace('_', ' ')} grade"
+    every = list(parts) if dim == "county" else None
     limit = _LONG.get(dim)
     folded = 0
     if limit and len(parts) > limit + 1:
         folded = len(parts) - limit - 1
         parts = parts[:limit] + [p for p in parts if p.key == UNKNOWN]
-    return ChartBookOut(dim=dim, title=title, parts=parts, folded=folded)
+    placed_by_insured = sum(h.by_insured.get(key, {}).get(dim, 0) for h in helds.values())
+    return ChartBookOut(
+        dim=dim,
+        title=title,
+        parts=parts,
+        folded=folded,
+        every_part=every,
+        placed_by_insured=placed_by_insured,
+    )
 
 
 def share(part: Decimal | None, whole: Decimal | None) -> Decimal | None:

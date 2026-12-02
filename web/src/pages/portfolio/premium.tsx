@@ -15,7 +15,7 @@ import { api, type PortfolioQuery } from "@/lib/api";
 import { formatMoney, formatNumber, label as words } from "@/lib/format";
 import type { useUrlState } from "@/lib/url-state";
 
-import { percent } from "./filters";
+import { percent, placedByInsuredWords } from "./filters";
 import { CountLink, Section, SyntheticNote } from "./parts";
 
 type UrlState = ReturnType<typeof useUrlState>;
@@ -153,7 +153,10 @@ export function PremiumView({ bar, url }: { bar: PortfolioQuery; url: UrlState }
             {by === "state" && (
               <p className="text-xs text-faint">
                 A line's premium is under its governing state; the share of exposure places each exposure row
-                under its own state.
+                under its own state, else its premises' state, else the state of the insured's address.
+                {p.measure && placedByInsuredWords(p.exposure_placed_by_insured, p.exposure_rows)
+                  ? ` ${placedByInsuredWords(p.exposure_placed_by_insured, p.exposure_rows)}`
+                  : ""}
               </p>
             )}
           </Section>

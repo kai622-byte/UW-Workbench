@@ -14,6 +14,8 @@
  * - `Legend`: the swatch and name of each colour in use. Identity is never colour alone.
  * - `MAP_INK`: the inks the shared map (`map.tsx`) draws with, so its colours too come
  *   from here alone.
+ * - `RampLegend`: the five steps of the sequential ramp, low to high, with their ranges;
+ *   `rampSteps` gives each value its step.
  *
  * Four categorical slots, assigned in a fixed order and never cycled (the owner's
  * tokens, 20 November 2026): a fifth category and beyond fold into "Other", and
@@ -41,16 +43,126 @@ function fill(slot: ChartSlot | null | undefined): string {
   return slot ? FILL[slot] : OTHER;
 }
 
+export type RampStep = 1 | 2 | 3 | 4 | 5;
+
 /**
- * What the map draws with (`components/ui/map.tsx`): county lines in the grid ink, state
- * lines in the axis ink, places in the first series and their labels in the label ink.
+ * What the map draws with (`components/ui/map.tsx`): county lines in the grid ink, a
+ * shaded county's edge in the panel, state lines in the axis ink, places in the first
+ * text ink ringed in the panel (the ramp's third step is the first series' blue, so a
+ * place in that blue would vanish in its county), their labels and the states' names in text inks haloed in
+ * the panel, and a shaded state or county in a step of the sequential ramp.
  */
 export const MAP_INK = {
   county: "stroke-chart-grid",
+  countyEdge: "stroke-card",
   state: "stroke-chart-axis",
-  place: "fill-chart-series-1",
-  label: "fill-chart-label",
+  place: "fill-foreground",
+  ring: "stroke-card",
+  label: "fill-foreground",
+  name: "fill-chart-label",
+  halo: "stroke-card",
+  leader: "stroke-chart-axis",
+  step: {
+    1: "fill-chart-seq-1",
+    2: "fill-chart-seq-2",
+    3: "fill-chart-seq-3",
+    4: "fill-chart-seq-4",
+    5: "fill-chart-seq-5",
+  } satisfies Record<RampStep, string>,
 } as const;
+
+const RAMP_STEPS: RampStep[] = [1, 2, 3, 4, 5];
+const RAMP_FILL: Record<RampStep, string> = {
+  1: "bg-chart-seq-1",
+  2: "bg-chart-seq-2",
+  3: "bg-chart-seq-3",
+  4: "bg-chart-seq-4",
+  5: "bg-chart-seq-5",
+};
+
+/**
+ * The ramp's step for `value` in five equal intervals of `max`: the largest is step 5, any
+ * positive value at least step 1, and nothing (null) for none or no scale.
+ */
+export function rampStep(value: number | null, max: number): RampStep | null {
+  if (value === null || !(value > 0) || !(max > 0)) return null;
+  return Math.min(5, Math.max(1, Math.ceil((5 * value) / max))) as RampStep;
+}
+
+/** The step of each value by key, on the scale of the largest; a key with no step is left out. */
+export function rampSteps(values: Record<string, number | null>): Record<string, RampStep> {
+  const max = Math.max(0, ...Object.values(values).map((v) => v ?? 0));
+  const steps: Record<string, RampStep> = {};
+  for (const [key, value] of Object.entries(values)) {
+    const step = rampStep(value, max);
+    if (step) steps[key] = step;
+  }
+  return steps;
+}
+
+/**
+ * The words for each step's range, low to high, every one distinct from its neighbours. A
+ * whole-number measure (a count) names the whole numbers each step holds and leaves out a
+ * step none can fall in; any other is written with as many digits as tell its bounds
+ * apart. `format` writes a figure of the measure to at most `digits` decimal places.
+ */
+export function rampRanges(
+  max: number,
+  format: (value: number, digits: number) => string,
+  whole = false,
+): { step: RampStep; words: string }[] {
+  if (!(max > 0)) return [];
+  if (whole)
+    return RAMP_STEPS.flatMap((step) => {
+      const low = Math.floor((max * (step - 1)) / 5) + 1;
+      const high = Math.floor((max * step) / 5);
+      if (low > high) return [];
+      return [{ step, words: low === high ? format(low, 0) : `${format(low, 0)} to ${format(high, 0)}` }];
+    });
+  const bounds = [1, 2, 3, 4].map((step) => (max * step) / 5);
+  let digits = 1;
+  while (digits < 6 && new Set(bounds.map((b) => format(b, digits))).size < bounds.length) digits += 1;
+  const at = (step: number) => format(bounds[step - 1]!, digits);
+  return RAMP_STEPS.map((step) => ({
+    step,
+    words: step === 1 ? `up to ${at(1)}` : step === 5 ? `${at(4)} and over` : `${at(step - 1)} to ${at(step)}`,
+  }));
+}
+
+/**
+ * The steps of the ramp, low to high, each with its range in the measure's own units.
+ * Worded by position, since the ramp darkens upward in the light theme and lightens upward
+ * in the dark one.
+ */
+export function RampLegend({
+  measure,
+  max,
+  format,
+  whole = false,
+}: {
+  /** What the shade measures, lower case: "total insured value". */
+  measure: string;
+  max: number;
+  format: (value: number, digits: number) => string;
+  /** The measure counts whole things. */
+  whole?: boolean;
+}) {
+  const ranges = rampRanges(max, format, whole);
+  if (ranges.length === 0) return null;
+  return (
+    <figure className="space-y-1 text-xs">
+      <figcaption className="text-muted-foreground">Shade by {measure}: low to high</figcaption>
+      <ol className="flex flex-wrap gap-x-3 gap-y-1">
+        {ranges.map(({ step, words }) => (
+          <li key={step} className="inline-flex items-center gap-1.5 text-body tabular-nums">
+            <span aria-hidden className={cn("inline-block h-2.5 w-5 rounded-[2px]", RAMP_FILL[step])} />
+            {words}
+          </li>
+        ))}
+      </ol>
+    </figure>
+  );
+}
 
 /** The slot for the `index`th of a fixed list of categories (-1: not in it; past the fourth: Other). */
 export function slotOf(index: number): ChartSlot | null {

@@ -5,10 +5,11 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
+from app import clock
 from app.enums import (
     ActorType,
     DocumentType,
@@ -420,17 +421,18 @@ def test_waiting_on_says_who_for_what_and_by_when_and_a_follow_up_clears_it(
     path = f"/api/submissions/{submission.id}/waiting-on"
     refused = client.post(path, headers=headers, json={"party": "broker", "thing": ""})
     assert refused.status_code == 422
+    due = (clock.today(db, submission.organisation_id) + timedelta(days=14)).isoformat()
     marked = client.post(
         path,
         headers=headers,
-        json={"party": "broker", "thing": "Loss runs for 2026", "due_on": "2026-12-01"},
+        json={"party": "broker", "thing": "Loss runs for 2026", "due_on": due},
     )
     assert marked.status_code == 200, marked.text
     assert marked.json()["waiting_reason"] == "Loss runs for 2026"
     names = {a["name"]: a["allowed"] for a in marked.json()["allowed_actions"]}
     assert names.get("set_waiting_on") is True
     view = client.get(path, headers=headers).json()["current"]
-    assert view["party"] == "broker" and view["due_on"] == "2026-12-01"
+    assert view["party"] == "broker" and view["due_on"] == due
 
     email = InboundEmail(
         organisation_id=submission.organisation_id,

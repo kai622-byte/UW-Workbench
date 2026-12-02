@@ -115,6 +115,25 @@ const keyFigures = {
   ],
 }; // prettier-ignore
 
+const node = (id: string, name: string, relation: string, depth: number, under: string | null) => ({
+  id, name, relation, relation_words: relation === "first_named" ? "first named insured" : relation,
+  relation_note: null, operations: relation === "first_named" ? null : "hotel operations", state: "GA", tax_id: null,
+  under, depth, source: { label: "schedule of named insureds p1" }, proposed: [], removed_at: null, removed_reason: null,
+}); // prettier-ignore
+
+const namedInsureds = {
+  supplied: true,
+  schedule_arrived: true,
+  count: 3,
+  first_named: "Larchmere Kitchen LLC",
+  first_named_id: "n1",
+  nodes: [
+    node("n1", "Larchmere Kitchen LLC", "first_named", 0, null),
+    node("n2", "Larchmere Savannah LLC", "subsidiary", 1, "n1"),
+    node("n3", "Harbor St Holdings LLC", "affiliate", 2, "n2"),
+  ],
+};
+
 beforeEach(() => {
   shown = submission;
   session.set("test-token");
@@ -122,6 +141,8 @@ beforeEach(() => {
     "fetch",
     vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(String(input), "http://localhost");
+      // A part of Property exposures stays loading: what is drawn, and when, is the test.
+      if (url.pathname.includes("/property/") || url.pathname.endsWith("/exposure")) return new Promise<Response>(() => {});
       const body =
         url.pathname === "/api/submissions/s1"
           ? shown
@@ -139,6 +160,8 @@ beforeEach(() => {
               ? { is_renewal: true, renewal_of: null, comparison: null, largest: [], candidates: [] }
               : url.pathname.endsWith("/key-figures")
               ? keyFigures
+              : url.pathname.endsWith("/named-insureds")
+              ? namedInsureds
               : [];
       return new Response(JSON.stringify(body), { status: 200 });
     }),
@@ -185,14 +208,14 @@ describe("the submission file", () => {
     expect(screen.getByRole("region", { name: "Overview" })).toBeInTheDocument();
     expect(screen.getByText("1 thing to check across the documents")).toBeInTheDocument();
     // Property is not requested, so there is no insured-values card.
-    // (The Insured values topic is still listed, greyed.)
     expect(screen.queryByRole("heading", { name: "Insured values" })).not.toBeInTheDocument();
     // The Key figures card holds what was asked for and the revenue (depth contract 19, K8):
-    // no Coverages requested card, no metric row, and the Insured card does not repeat them.
+    // no Coverages requested card, no metric row, and the first named insured's card does
+    // not repeat them.
     expect(await screen.findByRole("heading", { name: "Key figures" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Coverages requested" })).not.toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "At a glance" })).not.toBeInTheDocument();
-    const insured = screen.getByRole("heading", { name: "Insured" }).closest("section")!;
+    const insured = screen.getByRole("heading", { name: "First named insured" }).closest("section")!;
     expect(insured).not.toHaveTextContent(/Revenue/);
   });
 
@@ -213,9 +236,10 @@ describe("the submission file", () => {
     renderFile();
     await screen.findByRole("heading", { name: "Larchmere Kitchen LLC" });
     const topics = screen.getByRole("navigation", { name: "Topics" });
-    // Premises stays open on general liability, to add the first one (depth
-    // contract 4.4); Insured values needs a property line.
-    expect(screen.getByRole("button", { name: "Insured values" })).toBeDisabled();
+    // Premises stays open on general liability, to add the first one (depth contract
+    // 4.4), so Property exposures can be chosen though Insured values needs a property line.
+    expect(screen.getByRole("button", { name: "Property exposures" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Insured values" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Loss runs" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Vehicles" })).toBeDisabled();
     // In the header, among the topics and as an overview card.
@@ -230,8 +254,8 @@ describe("the submission file", () => {
     const topics = within(screen.getByRole("navigation", { name: "Topics" }));
     const room = (name: string) => topics.getByRole("button", { name }).querySelector("[data-room]");
     // Greyed: nothing for this submission, so never chosen and never heavier.
-    expect(topics.getByRole("button", { name: "Insured values" })).toBeDisabled();
-    expect(room("Insured values")).toBeNull();
+    expect(topics.getByRole("button", { name: "Vehicles" })).toBeDisabled();
+    expect(room("Vehicles")).toBeNull();
     expect(room("Coverages")).toHaveTextContent("Coverages");
     expect(room("Coverages")).toHaveAttribute("aria-hidden");
     expect(room("Coverages")).toHaveClass("invisible", "font-semibold");
@@ -241,8 +265,8 @@ describe("the submission file", () => {
     const user = userEvent.setup();
     renderFile();
     await screen.findByRole("heading", { name: "Larchmere Kitchen LLC" });
-    await user.click(screen.getByRole("button", { name: "Insured" }));
-    const region = screen.getByRole("region", { name: "Insured" });
+    await user.click(screen.getByRole("button", { name: "Named insureds" }));
+    const region = screen.getByRole("region", { name: "Named insureds" });
     expect(region).toHaveTextContent("00-1234567");
     expect(region).toHaveTextContent("Annual payrollunknown");
     expect(region).toHaveTextContent("Industry typeRestaurants · Hospitality");
@@ -266,22 +290,22 @@ describe("the submission file", () => {
       renderFile();
       await screen.findByRole("heading", { name: "Larchmere Kitchen LLC" });
       const topics = within(screen.getByRole("navigation", { name: "Topics" }));
-      await user.click(topics.getByRole("button", { name: "Insured" }));
-      const insured = screen.getByRole("region", { name: "Insured" });
+      await user.click(topics.getByRole("button", { name: "Named insureds" }));
+      const insured = screen.getByRole("region", { name: "Named insureds" });
       expect(visible()).toEqual([insured]);
       expect(screen.queryByRole("region", { name: "Overview" })).not.toBeInTheDocument();
       expect(insured).toHaveAttribute("data-reading");
       expect(insured).toHaveClass("-m-3", "p-3", "bg-reading");
-      expect(topics.getByRole("button", { name: "Insured" })).toHaveAttribute("aria-current", "location");
-      expect(topics.getByRole("button", { name: "Insured" })).toHaveClass("bg-reading");
-      expect(topicInAddress()).toBe("insured");
+      expect(topics.getByRole("button", { name: "Named insureds" })).toHaveAttribute("aria-current", "location");
+      expect(topics.getByRole("button", { name: "Named insureds" })).toHaveClass("bg-reading");
+      expect(topicInAddress()).toBe("named_insureds");
 
       await user.click(topics.getByRole("button", { name: "Coverages" }));
       const coverages = screen.getByRole("region", { name: "Coverages" });
       expect(visible()).toEqual([coverages]);
       expect(insured).toHaveAttribute("hidden");
       expect(insured).not.toHaveAttribute("data-reading");
-      expect(topics.getByRole("button", { name: "Insured" })).not.toHaveClass("bg-reading");
+      expect(topics.getByRole("button", { name: "Named insureds" })).not.toHaveClass("bg-reading");
       expect(topicInAddress()).toBe("coverages");
 
       // The overview is not named in the address: it is what a file opens on.
@@ -359,7 +383,7 @@ describe("the submission file", () => {
       const coverages = topics.getByRole("button", { name: "Coverages" });
       await waitFor(() => expect(coverages).toHaveAttribute("data-joined"));
       expect(coverages).toHaveClass("md:rounded-r-none", "md:mr-0");
-      expect(topics.getByRole("button", { name: "Insured" })).not.toHaveAttribute("data-joined");
+      expect(topics.getByRole("button", { name: "Named insureds" })).not.toHaveAttribute("data-joined");
 
       bandBottom = 220;
       window.dispatchEvent(new Event("scroll"));
@@ -478,6 +502,239 @@ describe("the submission file", () => {
     it("adds no room where nothing has a size", async () => {
       expect(await roomAboveCoverages()).toBe("");
     });
+
+    it("measures the room for another part before it is painted", async () => {
+      const user = userEvent.setup();
+      shown = { ...submission, lines: ["property"] };
+      // The band is 300px with Premises chosen, 100px with Construction and protection.
+      const height = () => (document.querySelector("#part-construction:not([hidden])") ? 100 : 300);
+      rects = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+        if (this.matches("nav[aria-label='Topics']")) return rect(0, 200, 200, 768);
+        if (this.matches("nav[aria-label='Topics'] [data-topic='property_exposures']")) return rect(0, 400, 200, 436);
+        if (this.id === "topic-property_exposures") return rect(200, 0, 1000, height());
+        if (this.tagName === "DIV" && this.querySelector(":scope > section[id^='topic-']")) {
+          return rect(212, 200, 1000, 200 + height());
+        }
+        return rect(0, 0, 0, 0);
+      });
+      renderFile("/submissions/s1?topic=premises");
+      const wrapper = (await screen.findByRole("region", { name: "Property exposures" })).parentElement!;
+      // The name's centre is 418: a 300px band's top goes to 268, 80px of room.
+      await waitFor(() => expect(wrapper.style.paddingTop).toBe("80px"));
+      await user.click(within(screen.getByRole("tablist", { name: "Property exposures" })).getByRole("tab", { name: "Construction and protection" }));
+      // A 100px band's top goes to 368, 180px of room, in the same commit as the part.
+      expect(wrapper.style.paddingTop).toBe("180px");
+    });
+  });
+});
+
+describe("named insureds", () => {
+  it("holds the first named insured, the organisations under it, and the insured's other submissions", async () => {
+    renderFile("/submissions/s1?topic=named_insureds");
+    const region = await screen.findByRole("region", { name: "Named insureds" });
+    await waitFor(() =>
+      expect(within(region).getAllByRole("heading").map((h) => h.textContent)).toEqual([
+        "First named insured",
+        "Other named insureds",
+        "Other submissions of this insured",
+      ]),
+    );
+    expect(region).toHaveTextContent("2 organisations under Larchmere Kitchen LLC");
+  });
+
+  it("does not list the first named insured among the others, and starts those under it at the left", async () => {
+    renderFile("/submissions/s1?topic=named_insureds");
+    const table = await screen.findByRole("table", { name: "Other named insureds" });
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows.map((row) => row.querySelector("td")!.textContent)).toEqual([
+      "Larchmere Savannah LLC",
+      "└Harbor St Holdings LLC",
+    ]);
+    expect(within(table).queryByText("first named insured")).not.toBeInTheDocument();
+  });
+
+  it("lists a second organisation marked first named under the first, and counts it", async () => {
+    const twice = {
+      ...namedInsureds,
+      count: 4,
+      nodes: [
+        namedInsureds.nodes[0],
+        node("n4", "Larchmere Kitchen Holdings LLC", "first_named", 1, "n1"),
+        ...namedInsureds.nodes.slice(1),
+      ],
+    };
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) =>
+      String(input).endsWith("/named-insureds") ? new Response(JSON.stringify(twice)) : answer(input, init),
+    );
+    renderFile("/submissions/s1?topic=named_insureds");
+    const table = await screen.findByRole("table", { name: "Other named insureds" });
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows.map((row) => row.querySelector("td")!.textContent)).toEqual([
+      "Larchmere Kitchen Holdings LLC",
+      "Larchmere Savannah LLC",
+      "└Harbor St Holdings LLC",
+    ]);
+    expect(rows[0]).toHaveTextContent("first named insured");
+    expect(screen.getByRole("region", { name: "Named insureds" })).toHaveTextContent(
+      "3 organisations under Larchmere Kitchen LLC",
+    );
+    // The API removes no row marked first named: it takes no box.
+    shown = { ...submission, allowed_actions: [
+      { name: "remove_row", label: "Remove row", needs_person: true, allowed: true, reason: null, role_allows: true },
+    ] as unknown as SubmissionDetail["allowed_actions"] }; // prettier-ignore
+    cleanup();
+    renderFile("/submissions/s1?topic=named_insureds");
+    const again = await screen.findByRole("table", { name: "Other named insureds" });
+    await userEvent.setup().click(screen.getByRole("button", { name: "Remove rows" }));
+    const boxes = within(again)
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => within(row).queryByRole("checkbox") !== null);
+    expect(boxes).toEqual([false, true, true]);
+  });
+
+  function answerNamedInsureds(view: object) {
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) =>
+      String(input).endsWith("/named-insureds") ? new Response(JSON.stringify(view)) : answer(input, init),
+    );
+  }
+  const firstCard = async () =>
+    (await screen.findByRole("heading", { name: "First named insured" })).closest("section")!;
+
+  it("shows how the list names the first named insured, with its source, on the first card", async () => {
+    renderFile("/submissions/s1?topic=named_insureds");
+    const card = await firstCard();
+    const field = (await within(card).findByText("Named on the list as")).parentElement!;
+    expect(field).toHaveTextContent("Larchmere Kitchen LLC");
+    expect(field).toHaveTextContent("schedule of named insureds p1 · GA");
+    expect(within(field).queryByTitle(/From AI/)).toBeNull();
+  });
+
+  it("shows both names where the list names the first named insured otherwise, marked when unconfirmed", async () => {
+    const other = { ...namedInsureds.nodes[0]!, name: "Larchmere Kitchen Co.", proposed: ["name"] };
+    answerNamedInsureds({ ...namedInsureds, first_named: other.name, nodes: [other, ...namedInsureds.nodes.slice(1)] });
+    renderFile("/submissions/s1?topic=named_insureds");
+    const card = await firstCard();
+    const field = (await within(card).findByText("Named on the list as")).parentElement!;
+    expect(card).toHaveTextContent("Legal nameLarchmere Kitchen LLC");
+    expect(field).toHaveTextContent("Larchmere Kitchen Co.");
+    expect(within(field).getAllByTitle(/From AI/)).toHaveLength(1);
+  });
+
+  it("draws no list name on the first card where the list holds no first named insured", async () => {
+    answerNamedInsureds({ ...namedInsureds, first_named: null, first_named_id: null, nodes: namedInsureds.nodes.slice(1) });
+    renderFile("/submissions/s1?topic=named_insureds");
+    await screen.findByRole("table", { name: "Other named insureds" });
+    expect(within(await firstCard()).queryByText("Named on the list as")).not.toBeInTheDocument();
+  });
+
+  it("says so when no other named insured is held", async () => {
+    const only = { ...namedInsureds, supplied: false, count: 1, nodes: [namedInsureds.nodes[0]] };
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) =>
+      String(input).endsWith("/named-insureds") ? new Response(JSON.stringify(only)) : answer(input, init),
+    );
+    renderFile("/submissions/s1?topic=named_insureds");
+    const region = await screen.findByRole("region", { name: "Named insureds" });
+    expect(await within(region).findByText("No other named insured is held.")).toBeInTheDocument();
+    expect(region).toHaveTextContent("not supplied");
+  });
+
+  it("opens from an address that names the old Insured topic", async () => {
+    renderFile("/submissions/s1?topic=insured");
+    expect(await screen.findByRole("region", { name: "Named insureds" })).not.toHaveAttribute("hidden");
+    const topics = within(screen.getByRole("navigation", { name: "Topics" }));
+    expect(topics.getByRole("button", { name: "Named insureds" })).toHaveAttribute("aria-current", "location");
+    expect(topics.queryByRole("button", { name: "Insured" })).not.toBeInTheDocument();
+  });
+});
+
+describe("property exposures, one part at a time", () => {
+  const property: SubmissionDetail = { ...submission, lines: ["property"] };
+  const tab = (name: string) =>
+    within(screen.getByRole("tablist", { name: "Property exposures" })).getByRole("tab", { name });
+
+  it("chooses the tab of the part the address names, under one name in the list", async () => {
+    shown = property;
+    renderFile("/submissions/s1?topic=insured_values");
+    const section = await screen.findByRole("region", { name: "Property exposures" });
+    expect(section).not.toHaveAttribute("hidden");
+    expect(section).toHaveAttribute("id", "topic-property_exposures");
+    const topics = within(screen.getByRole("navigation", { name: "Topics" }));
+    expect(topics.getByRole("button", { name: "Property exposures" })).toHaveAttribute("aria-current", "location");
+    expect(tab("Insured values")).toHaveAttribute("aria-selected", "true");
+    expect(tab("Insured values")).toHaveClass("bg-accent", "font-semibold", "text-foreground");
+    expect(tab("Premises")).toHaveAttribute("aria-selected", "false");
+    expect(tab("Premises")).toHaveClass("text-body");
+    const panel = screen.getByRole("tabpanel", { name: "Insured values" });
+    expect(panel).not.toHaveAttribute("hidden");
+    expect(panel).toHaveTextContent("Loading the insured values");
+    // Never chosen, so not drawn.
+    expect(screen.queryByRole("tabpanel", { name: "Premises", hidden: true })).not.toBeInTheDocument();
+  });
+
+  it("opens the first part with something for this submission from the topic's own name", async () => {
+    shown = property;
+    renderFile("/submissions/s1?topic=property_exposures");
+    await screen.findByRole("region", { name: "Property exposures" });
+    expect(tab("Premises")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tabpanel", { name: "Premises" })).toBeInTheDocument();
+  });
+
+  it("greys a part with nothing for this submission, which cannot be chosen", async () => {
+    renderFile("/submissions/s1?topic=property_exposures");
+    await screen.findByRole("region", { name: "Property exposures" });
+    for (const name of ["Insured values", "Construction and protection", "Hazard and crime grades"]) {
+      expect(tab(name)).toBeDisabled();
+      expect(tab(name)).toHaveAttribute("title", "Nothing here for this submission");
+      expect(tab(name).querySelector("[data-room]")).toBeNull();
+    }
+    expect(tab("Premises")).toBeEnabled();
+    expect(tab("Premises")).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("writes the part chosen into the address, and keeps a part drawn after leaving it", async () => {
+    const user = userEvent.setup();
+    shown = property;
+    renderFile("/submissions/s1?topic=insured_values");
+    await screen.findByRole("region", { name: "Property exposures" });
+    const values = screen.getByRole("tabpanel", { name: "Insured values" });
+    await user.click(tab("Construction and protection"));
+    expect(topicInAddress()).toBe("construction");
+    expect(values).toHaveAttribute("hidden");
+    expect(screen.getByRole("tabpanel", { name: "Construction and protection" })).not.toHaveAttribute("hidden");
+    await user.click(tab("Insured values"));
+    expect(screen.getByRole("tabpanel", { name: "Insured values" })).toBe(values);
+    expect(values).not.toHaveAttribute("hidden");
+  });
+
+  it("moves between the parts that can be chosen with the arrow keys", async () => {
+    const user = userEvent.setup();
+    shown = property;
+    renderFile("/submissions/s1?topic=premises");
+    await screen.findByRole("region", { name: "Property exposures" });
+    tab("Premises").focus();
+    await user.keyboard("{ArrowRight}");
+    expect(topicInAddress()).toBe("insured_values");
+    expect(tab("Insured values")).toHaveFocus();
+    // The grades need a premises: greyed, so passed over.
+    await user.keyboard("{ArrowRight}{ArrowRight}");
+    expect(topicInAddress()).toBe("premises");
+    await user.keyboard("{End}");
+    expect(topicInAddress()).toBe("construction");
+  });
+
+  it("fetches nothing for a part never chosen", async () => {
+    const user = userEvent.setup();
+    shown = property;
+    const asked = () => vi.mocked(fetch).mock.calls.map(([input]) => new URL(String(input), "http://localhost").pathname);
+    renderFile("/submissions/s1?topic=premises");
+    await screen.findByRole("region", { name: "Property exposures" });
+    expect(asked()).not.toContain("/api/submissions/s1/property/construction");
+    await user.click(tab("Construction and protection"));
+    await waitFor(() => expect(asked()).toContain("/api/submissions/s1/property/construction"));
   });
 });
 

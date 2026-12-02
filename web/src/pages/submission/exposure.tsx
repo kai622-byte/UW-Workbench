@@ -1,20 +1,21 @@
 /**
- * The Exposure topic (exposure research 6.8, docs/screens.md section 12): one
+ * The Casualty exposures topic (exposure research 6.8, docs/screens.md section 12): one
  * row per line, each measure with its total and its source, a chart where the measure has
- * parts, the earlier years estimated or audited, the excess tower, the vehicles' ages, and
- * the catastrophe and crime grades with the insured value at each. Unlike measures are
+ * parts, the earlier years estimated or audited, the excess tower and the vehicles' ages.
+ * The summary keeps one row for property, opening Insured values; the property card and
+ * the catastrophe and crime card are parts of Property exposures. Unlike measures are
  * never added: each measure is its own figure. Every figure comes from the API.
  */
 
 import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
+import { Link } from "react-router";
 
 import { BarChart, type BarDatum } from "@/components/ui/chart";
 import { SectionCard } from "@/components/ui/card";
-import { AiMark, Notice, rowTint, Tag } from "@/components/ui/marks";
+import { AiMark, Notice, rowTint } from "@/components/ui/marks";
 import { Failed, Loading, Unknown } from "@/components/ui/states";
 import {
-  api,
   type ExposureLineRow,
   type ExposureView,
   type LineExposure,
@@ -24,13 +25,14 @@ import {
   type SubmissionDetail,
   type VehicleRow,
   type VehiclesView,
-  type YearRow,
 } from "@/lib/api";
-import { formatAsReported, formatDate, formatDateTime, formatMoney, formatNumber, label, plural } from "@/lib/format";
+import { formatAsReported, formatDate, formatMoney, formatNumber, label, plural } from "@/lib/format";
+import { topicSearch } from "@/lib/url-state";
 
 import {
   AddButton,
   AddRowForm,
+  exposureQuery,
   FigureValue,
   formatMeasure,
   LINE_CHOICES,
@@ -39,13 +41,9 @@ import {
   SumOf,
   TERM_MEASURES,
   useRowsChanged,
+  YearsTable,
 } from "./risk/rows";
 import { offered, type PanelProps, type Topic } from "./shared";
-
-const exposureQuery = (id: string) => ({
-  queryKey: ["exposure", id],
-  queryFn: () => api.exposure(id),
-});
 
 // -- small pieces ---------------------------------------------------------------------------
 
@@ -84,43 +82,6 @@ function Parts({ total }: { total: MeasureTotal }) {
         </div>
       ))}
     </div>
-  );
-}
-
-function change(y: YearRow) {
-  return y.change === null ? (
-    <span className="text-faint">-</span>
-  ) : (
-    `${Number(y.change) > 0 ? "+" : ""}${Math.round(Number(y.change) * 100)}%`
-  );
-}
-
-function YearsTable({ years, submissionId, can, changed }: {
-  years: YearRow[];
-  submissionId: string;
-  can: (action: string) => boolean;
-  changed: () => void;
-}) {
-  // The latest year first.
-  const latest = [...years].sort((a, b) => b.period_start.localeCompare(a.period_start));
-  return (
-    <RowsTable
-      label="Earlier years"
-      kind="exposure_periods"
-      submissionId={submissionId}
-      rows={latest}
-      canRemove={can("remove_row")}
-      canRestore={can("restore_row")}
-      onChanged={changed}
-      columns={[
-        { header: "Earlier year", className: "whitespace-nowrap tabular-nums",
-          cell: (y) => `${formatDate(y.period_start)} to ${formatDate(y.period_end)}` },
-        { header: "Measured by", cell: (y) => measureWords(y.measure) },
-        { header: "Amount", numeric: true, cell: (y) => formatMeasure(y.amount, y.kind) },
-        { header: "Stated as", cell: (y) => (y.stated_as === "not_stated" ? "not stated" : y.stated_as) },
-        { header: "Change", numeric: true, cell: change },
-      ]} // prettier-ignore
-    />
   );
 }
 
@@ -319,6 +280,7 @@ function VehiclesCard({ v, s, can, changed }: {
 }) {
   const [adding, setAdding] = useState(false);
   const groupLabel = new Map(v.groups.map((g) => [g.id, g.label]));
+  const toLook = v.vehicles.filter((x) => !x.removed_at && (x.attention.length > 0 || x.checks.length > 0)).length;
   const count = (sum: VehiclesView["power_units"]) => <SumOf sum={sum} kind="count" />;
   const chart = (title: string, parts: Part[]) =>
     parts.length > 0 && (
@@ -364,6 +326,7 @@ function VehiclesCard({ v, s, can, changed }: {
         {chart("Garaged in", v.garaged)}
         {chart("Vehicles by age", v.by_age)}
       </div>
+      {toLook > 0 && <p className="type-value">{plural(toLook, "vehicle")} to look at, listed first</p>}
       <RowsTable
         label="Vehicles by identification number"
         kind="vehicle_list"
@@ -372,9 +335,9 @@ function VehiclesCard({ v, s, can, changed }: {
         canRemove={can("remove_row")}
         canRestore={can("restore_row")}
         onChanged={changed}
-        tint={(x) => (x.checks.length > 0 ? rowTint("waiting") : undefined)}
+        tint={(x) => (x.attention.length > 0 || x.checks.length > 0 ? rowTint("waiting") : undefined)}
         note={(x) =>
-          x.checks.map((c) => (
+          [...x.attention, ...x.checks].map((c) => (
             <Notice key={c} kind="waiting" plain className="font-sans text-xs">
               {c}
             </Notice>
@@ -506,100 +469,6 @@ function TowerCard({ view, s, can, changed }: {
   );
 }
 
-// -- property, catastrophe and crime ------------------------------------------------------------
-
-function PropertyCard({ view, s, can, changed }: {
-  view: ExposureView;
-  s: SubmissionDetail;
-  can: (action: string) => boolean;
-  changed: () => void;
-}) {
-  const p = view.property!;
-  return (
-    <SectionCard level={3} title="Property" meta={`${plural(p.premises, "premises", "premises")} · all premises together`}>
-      <p className="flex flex-wrap gap-x-6 gap-y-1">
-        <span className="inline-flex items-baseline gap-1.5">
-          <span className="type-label">Insured value</span>
-          <span className="type-value">
-            <SumOf sum={p.insured_value} kind="money" />
-          </span>
-        </span>
-        {p.largest_premises && (
-          <span className="inline-flex items-baseline gap-1.5">
-            <span className="type-label">{p.largest_premises.label}</span>
-            <span className="type-value">
-              <FigureValue figure={p.largest_premises} />
-            </span>
-          </span>
-        )}
-        <span className="inline-flex items-baseline gap-1.5">
-          <span className="type-label">{p.value_per_square_foot.label}</span>
-          <span className="type-value">
-            <FigureValue figure={p.value_per_square_foot} />
-          </span>
-        </span>
-      </p>
-      {p.by_premises.length > 1 && (
-        <BarChart label="Insured value by premises" data={partsChart("premises", p.by_premises, "money")} />
-      )}
-      <YearsTable years={view.property_years} submissionId={s.id} can={can} changed={changed} />
-      <p className="text-xs text-faint">Premises and buildings are added, corrected and removed on the Premises topic.</p>
-    </SectionCard>
-  );
-}
-
-const GRADE_WORDS: Record<string, string> = {
-  very_high: "Very high",
-  high: "High",
-  moderate: "Moderate",
-  low: "Low",
-  very_low: "Very low",
-};
-
-function GradesCard({ view }: { view: ExposureView }) {
-  const rows = (kind: "hazard" | "crime") => view.grades.filter((g) => g.kind === kind);
-  const total = view.property?.insured_value;
-  return (
-    <SectionCard
-      level={3}
-      title="Catastrophe · crime"
-      meta={
-        <>
-          {view.grades_synthetic && <Tag>Synthetic</Tag>}{" "}
-          {view.grades_fetched_at ? `fetched ${formatDateTime(view.grades_fetched_at)}` : ""}
-        </>
-      }
-    >
-      {(["hazard", "crime"] as const).map((kind) =>
-        rows(kind).length === 0 ? null : (
-          <div key={kind} className="space-y-1">
-            <p className="type-subheading">{kind === "hazard" ? "Catastrophe" : "Crime"}</p>
-            <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,260px),1fr))] gap-x-6 gap-y-1">
-              {rows(kind).map((g) => (
-                <li key={g.subject}>
-                  <span className="type-label">{label(g.subject)}</span>{" "}
-                  {g.grades.map((at, i) => (
-                    <span key={at.grade} className="type-value">
-                      {i > 0 ? " · " : ""}
-                      {GRADE_WORDS[at.grade] ?? label(at.grade)} at {plural(at.premises, "premises", "premises")}
-                      {at.insured_value.rows > 0 && total && total.rows > 0 && (
-                        <span className="text-muted-foreground">
-                          {" "}
-                          (<SumOf sum={at.insured_value} kind="money" /> of <SumOf sum={total} kind="money" />)
-                        </span>
-                      )}
-                    </span>
-                  ))}
-                </li>
-              ))}
-            </ul>
-          </div>
-        ),
-      )}
-    </SectionCard>
-  );
-}
-
 // -- the topic -------------------------------------------------------------------------------------
 
 function ExposureTopic({ submission: s, can, onChanged }: PanelProps) {
@@ -612,7 +481,7 @@ function ExposureTopic({ submission: s, can, onChanged }: PanelProps) {
   return (
     <div className="space-y-4">
       <SectionCard
-        title="Exposure"
+        title="Exposure summary"
         meta={`the term asked for${view.effective_date ? `, effective ${formatDate(view.effective_date)}` : ""} · each measure apart`}
       >
         <ul className="space-y-1.5">
@@ -651,9 +520,9 @@ function ExposureTopic({ submission: s, can, onChanged }: PanelProps) {
           {view.property && (
             <li className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
               <span className="w-48 shrink-0 type-subheading">Property</span>
-              <span className="type-value">
+              <Link to={topicSearch("insured_values")} className="link type-value">
                 <SumOf sum={view.property.insured_value} kind="money" />
-              </span>
+              </Link>
               <span className="text-xs text-faint">{plural(view.property.premises, "premises", "premises")}</span>
             </li>
           )}
@@ -678,14 +547,12 @@ function ExposureTopic({ submission: s, can, onChanged }: PanelProps) {
         ),
       )}
       {view.tower && <TowerCard view={view} s={s} can={can} changed={changed} />}
-      {view.property && <PropertyCard view={view} s={s} can={can} changed={changed} />}
-      {view.grades.length > 0 && <GradesCard view={view} />}
     </div>
   );
 }
 ExposureTopic.queries = (id: string) => [exposureQuery(id)];
 
-/** Whether the submission has anything for the topic: a measure, a vehicle, an excess or property, or a row may be added. */
+/** Whether the submission has anything for the topic: a measure, a vehicle or an excess, or a row may be added. */
 function hasExposure(s: SubmissionDetail): boolean {
   return (
     s.exposures.length > 0 ||
@@ -693,15 +560,14 @@ function hasExposure(s: SubmissionDetail): boolean {
     s.vehicle_groups.length > 0 ||
     s.underlying_policies.length > 0 ||
     s.lines.includes("excess") ||
-    s.lines.includes("property") ||
     offered(s, "add_row")
   );
 }
 
-/** Takes the place of the display-only Exposure topic, under the same key. */
+/** Takes the place of the display-only Casualty exposures topic, under the same key. */
 export const EXPOSURE_TOPIC: Topic = {
   key: "liability_classes",
-  label: "Exposure",
+  label: "Casualty exposures",
   content: ExposureTopic,
   hasData: hasExposure,
 };

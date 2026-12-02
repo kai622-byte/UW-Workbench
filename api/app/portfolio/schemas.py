@@ -291,6 +291,10 @@ class ChartBookOut(BaseModel):
     title: str
     parts: list[PartBookOut]  # "unknown" always last, even when empty
     folded: int = 0  # parts past the longest shown, left out of the chart
+    # By county only: every part, none folded, so the map can shade each county.
+    every_part: list[PartBookOut] | None = None
+    # Exposure rows naming no state of their own, placed in this cut by the insured's address.
+    placed_by_insured: int = 0
 
 
 class RenewalChangeOut(BaseModel):
@@ -384,3 +388,7 @@ class PremiumBookOut(BaseModel):
     rows: list[PremiumRowOut]
     per_unit: PerUnitOut | None
     synthetic: int
+    # The exposure rows behind the share of exposure, and those of them naming no state of
+    # their own that the insured's address placed (by state only).
+    exposure_rows: int = 0
+    exposure_placed_by_insured: int = 0

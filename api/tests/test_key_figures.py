@@ -163,6 +163,15 @@ def test_each_figure_equals_the_figure_its_topic_gives(
     assert _value(found["years_in_business"]) == years.value
     days = days_to_effective(db, submission)
     assert days is not None and _value(found["days_to_effective"]) == abs(days)
+    # Each opens its topic: the insured's own figures, Named insureds, where the first
+    # named insured is; a property figure, the Insured values part of Property exposures.
+    assert [
+        found[k].topic for k in ("days_to_effective", "years_in_business", "annual_revenue")
+    ] == [
+        "coverages",
+        "named_insureds",
+        "named_insureds",
+    ]
 
     for line in answer.lines:
         coverage = submission.requested_coverage.get(line.line.value) or {}
@@ -187,7 +196,8 @@ def test_each_figure_equals_the_figure_its_topic_gives(
             ] or (not present and _value(line.exposure[0]) is None)
         elif line.line == Line.PROPERTY:
             assert view.property is not None
-            # As the Insured values topic sums it, which the figure opens.
+            # As Insured values sums it, which the figure opens.
+            assert line.exposure[0].topic == "insured_values"
             summed = insured_values(submission).measures["total"].sum
             amount = line.exposure[0].amounts[0]
             assert (amount.value, amount.unknown) == (summed.value, summed.unknown)

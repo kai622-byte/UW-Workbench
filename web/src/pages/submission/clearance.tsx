@@ -1,7 +1,8 @@
 /**
  * Clearance in the submission file: the Clearance topic (each flag beside the submission
  * it clashes with, resolved with a reason), the Renewal topic (earlier values beside the
- * new ones), the renewal card on the overview, and the insured's other submissions.
+ * new ones), the renewal card on the overview, and the card of the insured's other
+ * submissions, which Named insureds shows too.
  * Every decision is the API's: the page shows the choices it offers and nothing more.
  */
 
@@ -27,7 +28,6 @@ import { formatDate, formatDateTime, formatNumber, formatValue, label, plural } 
 import { cn } from "@/lib/utils";
 
 import { ClearanceStatus, LettersCard, SanctionsCard } from "./clearance-depth";
-import { InsuredTopic } from "./file";
 import { offered, type OverviewCard, type PanelProps, type Topic } from "./shared";
 
 // -- pieces shared with the clearance queue -------------------------------------------
@@ -189,7 +189,7 @@ function Resolution({ item }: { item: ClearanceItem }) {
 
 // -- the Clearance topic ---------------------------------------------------------------
 
-function clearanceQuery(id: string) {
+export function clearanceQuery(id: string) {
   return { queryKey: ["clearance", id], queryFn: () => api.clearance(id) };
 }
 
@@ -341,7 +341,7 @@ function ClearanceTopic({ submission: s, can, onChanged }: PanelProps) {
 }
 ClearanceTopic.queries = (id: string) => [clearanceQuery(id)];
 
-function EarlierCard({ earlier }: { earlier: SubmissionBrief[] }) {
+export function EarlierCard({ earlier }: { earlier: SubmissionBrief[] }) {
   return (
     <Card>
       <CardHeader>
@@ -365,17 +365,6 @@ function EarlierCard({ earlier }: { earlier: SubmissionBrief[] }) {
   );
 }
 
-/** The Insured topic, followed by the same insured's other submissions. */
-function InsuredWithOthersTopic(props: PanelProps) {
-  const clearance = useQuery(clearanceQuery(props.submission.id));
-  return (
-    <div className="space-y-4">
-      <InsuredTopic {...props} />
-      {clearance.data && <EarlierCard earlier={clearance.data.earlier.map((e) => e.earlier)} />}
-    </div>
-  );
-}
-InsuredWithOthersTopic.queries = (id: string) => [clearanceQuery(id)];
 
 // -- the Renewal topic -----------------------------------------------------------------
 
@@ -585,7 +574,6 @@ RenewalCard.queries = (id: string) => [renewalQuery(id)];
 // -- registered in the submission file (index.tsx) -------------------------------------
 
 export const CLEARANCE_TOPICS: Topic[] = [
-  { key: "insured", label: "Insured", content: InsuredWithOthersTopic },
   {
     key: "clearance",
     label: "Clearance",

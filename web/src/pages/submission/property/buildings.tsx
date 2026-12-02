@@ -258,6 +258,7 @@ function BuildingValue({
     onSuccess: (updated: FactList) => {
       queryClient.setQueryData(["facts", submissionId], updated);
       void queryClient.invalidateQueries({ queryKey: ["property", submissionId] });
+      void queryClient.invalidateQueries({ queryKey: ["exposure", submissionId] });
       void queryClient.invalidateQueries({ queryKey: ["submission", submissionId] });
       // A corrected address is graded again in the background: follow it.
       if (fact?.subject_type === "location") void followRegrade(queryClient, submissionId);

@@ -1,10 +1,11 @@
 /**
- * The submission file's own topics: the overview and its cards, the insured, the
- * coverages requested. Every value shown here was read by intake or entered by a person;
+ * The submission file's own topics: the overview and its cards, the first named insured's
+ * card, the coverages requested. Every value shown here was read by intake or entered by a person;
  * stages add their own topics and cards in their own files.
  */
 
 import { FileText } from "lucide-react";
+import type { ReactNode } from "react";
 import { Link } from "react-router";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -43,7 +44,7 @@ function IndustryWords({ submission: s }: { submission: SubmissionDetail }) {
   return <span className="text-faint">{INDUSTRY_MISSING[s.industry_missing ?? "no_sic_code"]}</span>;
 }
 
-function InsuredFields({ submission: s }: { submission: SubmissionDetail }) {
+function InsuredFields({ submission: s, children }: { submission: SubmissionDetail; children?: ReactNode }) {
   const where = address(s);
   return (
     <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] gap-x-6 gap-y-4">
@@ -72,18 +73,20 @@ function InsuredFields({ submission: s }: { submission: SubmissionDetail }) {
         {s.insured.annual_payroll ? formatMoney(s.insured.annual_payroll) : <Unknown />}
       </Field>
       <Field name="Current carrier">{s.prior_carrier ?? <Unknown />}</Field>
+      {children}
     </dl>
   );
 }
 
-export function InsuredTopic({ submission }: PanelProps) {
+/** The first named insured's card; `children` are fields drawn after its own. */
+export function FirstNamedInsuredCard({ submission, children }: PanelProps & { children?: ReactNode }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Insured</CardTitle>
+        <CardTitle>First named insured</CardTitle>
       </CardHeader>
       <CardContent>
-        <InsuredFields submission={submission} />
+        <InsuredFields submission={submission}>{children}</InsuredFields>
       </CardContent>
     </Card>
   );
@@ -184,7 +187,7 @@ function InsuredCard({ submission: s }: PanelProps) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Insured</CardTitle>
+        <CardTitle>First named insured</CardTitle>
       </CardHeader>
       <CardContent className="space-y-1">
         <p>{s.insured.legal_name}</p>
@@ -269,7 +272,7 @@ export function VehiclesTopic({ submission: s }: PanelProps) {
 /**
  * The overview's cards in order. A lane adds its card with one line in `index.tsx`. What
  * was asked for and the annual revenue are on the Key figures card (depth contract 19, K8);
- * the Coverages and Insured topics keep everything.
+ * Coverages and Named insureds keep everything.
  */
 export const FILE_CARDS: OverviewCard[] = [
   { key: "insured", card: InsuredCard },

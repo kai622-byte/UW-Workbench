@@ -11,12 +11,12 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { CardBleed } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Notice, Working } from "@/components/ui/marks";
+import { HotNumber, Notice, Working } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Unknown } from "@/components/ui/states";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { api, type AmountSum, type Figure, type MeasureKind, type Removable, type RowKind } from "@/lib/api";
-import { formatMoney, formatNumber, label, plural } from "@/lib/format";
+import { api, type AmountSum, type Figure, type MeasureKind, type Removable, type RowKind, type YearRow } from "@/lib/api";
+import { formatDate, formatMoney, formatNumber, label, plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { numeric } from "../shared";
@@ -73,13 +73,18 @@ export function SumOf({ sum, kind }: { sum: AmountSum; kind: MeasureKind }) {
   );
 }
 
-/** A worked-out figure: a share as a percentage, money, or a ratio. */
+/** A worked-out figure: a share as a percentage, money, or a ratio; out of line only when the API says so. */
 export function FigureValue({ figure }: { figure: Figure }) {
   if (figure.value === null) return <Unknown>{figure.why ? `unknown: ${figure.why}` : "unknown"}</Unknown>;
   const n = Number(figure.value);
-  if (figure.unit === "share") return <span className="tabular-nums">{Math.round(n * 100)}%</span>;
-  if (figure.unit === "money") return <span className="tabular-nums">{formatMoney(n)}</span>;
-  return <span className="tabular-nums">{formatNumber(n)}</span>;
+  const shown =
+    figure.unit === "share" ? `${Math.round(n * 100)}%` : figure.unit === "money" ? formatMoney(n) : formatNumber(n);
+  if (!figure.out_of_line) return <span className="tabular-nums">{shown}</span>;
+  return (
+    <>
+      <HotNumber title={figure.out_of_line}>{shown}</HotNumber> <span className="type-meta">{figure.out_of_line}</span>
+    </>
+  );
 }
 
 /** A removed row's mark: struck through, with the reason. */
@@ -93,6 +98,12 @@ function RemovedNote({ row }: { row: Removable }) {
 }
 
 // -- after a change -------------------------------------------------------------------------
+
+/** The exposure answer, read by Casualty exposures and by "Largest premises and earlier years". */
+export const exposureQuery = (id: string) => ({
+  queryKey: ["exposure", id],
+  queryFn: () => api.exposure(id),
+});
 
 /** What to read again once a row has changed: every topic that shows rows, and the file. */
 export function useRowsChanged(id: string, onChanged: () => void) {
@@ -126,6 +137,7 @@ export function AddRowForm({
   onDone,
   onCancel,
   note,
+  fixed = {},
 }: {
   submissionId: string;
   kind: RowKind;
@@ -134,6 +146,8 @@ export function AddRowForm({
   onDone: () => void;
   onCancel: () => void;
   note?: ReactNode;
+  /** Values the row takes whatever is typed, not asked for: the line of a card about one line. */
+  fixed?: Record<string, string>;
 }) {
   const [values, setValues] = useState<Record<string, string>>(
     Object.fromEntries(fields.map((f) => [f.name, f.initial ?? ""])),
@@ -141,7 +155,7 @@ export function AddRowForm({
   const add = useMutation({
     mutationFn: () => {
       const given = Object.entries(values).filter(([, v]) => v.trim() !== "");
-      return api.addRow(submissionId, kind, Object.fromEntries(given.map(([k, v]) => [k, v.trim()])));
+      return api.addRow(submissionId, kind, { ...Object.fromEntries(given.map(([k, v]) => [k, v.trim()])), ...fixed });
     },
     onSuccess: onDone,
   });
@@ -387,5 +401,44 @@ export function RowsTable<R extends EditableRow>({
         </Notice>
       )}
     </div>
+  );
+}
+
+// -- earlier years ------------------------------------------------------------------------------
+
+function change(y: YearRow) {
+  return y.change === null ? (
+    <span className="text-faint">-</span>
+  ) : (
+    `${Number(y.change) > 0 ? "+" : ""}${Math.round(Number(y.change) * 100)}%`
+  );
+}
+
+/** A line's earlier years, estimated or audited, the latest first. */
+export function YearsTable({ years, submissionId, can, changed }: {
+  years: YearRow[];
+  submissionId: string;
+  can: (action: string) => boolean;
+  changed: () => void;
+}) {
+  const latest = [...years].sort((a, b) => b.period_start.localeCompare(a.period_start));
+  return (
+    <RowsTable
+      label="Earlier years"
+      kind="exposure_periods"
+      submissionId={submissionId}
+      rows={latest}
+      canRemove={can("remove_row")}
+      canRestore={can("restore_row")}
+      onChanged={changed}
+      columns={[
+        { header: "Earlier year", className: "whitespace-nowrap tabular-nums",
+          cell: (y) => `${formatDate(y.period_start)} to ${formatDate(y.period_end)}` },
+        { header: "Measured by", cell: (y) => measureWords(y.measure) },
+        { header: "Amount", numeric: true, cell: (y) => formatMeasure(y.amount, y.kind) },
+        { header: "Stated as", cell: (y) => (y.stated_as === "not_stated" ? "not stated" : y.stated_as) },
+        { header: "Change", numeric: true, cell: change },
+      ]} // prettier-ignore
+    />
   );
 }

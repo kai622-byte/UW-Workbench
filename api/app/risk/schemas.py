@@ -266,13 +266,15 @@ class PartOut(BaseModel):
 
 
 class FigureOut(BaseModel):
-    """A worked-out figure, never stored. `unit`: money, share (0 to 1), ratio or count."""
+    """A worked-out figure, never stored. `unit`: money, share (0 to 1), ratio or count.
+    `out_of_line` says in words why a known figure is out of line, else null."""
 
     key: str
     label: str
     value: Decimal | None
     unit: str
     why: str | None = None
+    out_of_line: str | None = None
 
 
 class RowSourceOut(BaseModel):
@@ -387,6 +389,7 @@ class VehicleRowOut(BaseModel):
     proposed: list[str] = Field(default_factory=list)
     group_id: uuid.UUID | None
     checks: list[str]
+    attention: list[str] = Field(default_factory=list)
     source: RowSourceOut
     removed_at: datetime | None
     removed_reason: str | None
@@ -441,21 +444,8 @@ class TowerOut(BaseModel):
 class PropertyExposureOut(BaseModel):
     premises: int
     insured_value: AmountOut
-    by_premises: list[PartOut]
     largest_premises: FigureOut | None
     value_per_square_foot: FigureOut
-
-
-class GradeCountOut(BaseModel):
-    grade: str
-    premises: int
-    insured_value: AmountOut
-
-
-class GradeRowOut(BaseModel):
-    kind: str  # hazard (catastrophe) or crime
-    subject: str
-    grades: list[GradeCountOut]
 
 
 class ExposureViewOut(BaseModel):
@@ -465,9 +455,6 @@ class ExposureViewOut(BaseModel):
     tower: TowerOut | None
     property: PropertyExposureOut | None
     property_years: list[YearRowOut]
-    grades: list[GradeRowOut]
-    grades_synthetic: bool
-    grades_fetched_at: datetime | None
     # The insured's own totals, shown beside a line that has no rows, named as such; never
     # put in place of a line's measure.
     insured_totals: dict[str, Decimal | int | None]
@@ -515,6 +502,9 @@ class NamedInsuredsOut(BaseModel):
     schedule_arrived: bool
     count: int
     first_named: str | None
+    # The node that is the first named insured: the first one present marked so. Another
+    # marked so (read twice, or removed) is a node under it like any other.
+    first_named_id: uuid.UUID | None
     nodes: list[NamedInsuredNodeOut]
 
 

@@ -32,8 +32,6 @@ from app.enums import (
     MEASURE_KINDS,
     ExposureMeasure,
     FactSource,
-    GradeKind,
-    GradeSubject,
     Line,
     VehicleType,
     VehicleUnit,
@@ -47,19 +45,17 @@ from app.models import (
     ExposurePeriod,
     Fact,
     Location,
-    LocationGrade,
     Submission,
     VehicleGroup,
 )
 from app.people import names as people_names
+from app.risk import vehicle_attention
 from app.risk.schemas import (
     AmountOut,
     ClassInfoOut,
     ExposureRowOut,
     ExposureViewOut,
     FigureOut,
-    GradeCountOut,
-    GradeRowOut,
     LineExposureOut,
     MeasureChangeOut,
     MeasureTotalOut,
@@ -77,7 +73,6 @@ from app.risk.schemas import (
 # A fleet is five or more power units (exposure research 6.4).
 FLEET = 5
 LINE_ORDER = [line.value for line in Line]
-_GRADE_ORDER = ["very_low", "low", "moderate", "high", "very_high"]
 
 
 def kind_of(measure: ExposureMeasure | str) -> str:
@@ -388,6 +383,9 @@ def _years(submission: Submission, line: Line, lookup: _Lookup) -> list[YearRowO
     return out
 
 
+MOST_DRIVERS_PER_POWER_UNIT = 1
+
+
 def _figures(
     line: Line, totals: list[MeasureTotalOut], vehicles: VehiclesOut | None
 ) -> list[FigureOut]:
@@ -414,11 +412,18 @@ def _figures(
     if line == Line.COMMERCIAL_AUTO and vehicles is not None:
         units = vehicles.power_units.value
         for measure, key, label in (
-            (ExposureMeasure.DRIVERS, "drivers_per_power_unit", "Drivers a power unit"),
-            (ExposureMeasure.MILES, "miles_per_power_unit", "Miles a power unit"),
+            (ExposureMeasure.DRIVERS, "drivers_per_power_unit", "Drivers per power unit"),
+            (ExposureMeasure.MILES, "miles_per_power_unit", "Miles per power unit"),
         ):
             total = _total(totals, measure)
             if total is not None:
+                over = (
+                    measure == ExposureMeasure.DRIVERS
+                    and total.value is not None
+                    and units is not None
+                    and units > 0
+                    and total.value > units * MOST_DRIVERS_PER_POWER_UNIT
+                )
                 found.append(
                     FigureOut(
                         key=key,
@@ -428,9 +433,24 @@ def _figures(
                         ),
                         unit="ratio",
                         why=None if total.value is not None and units else "a count unknown",
+                        out_of_line=_drivers_over(total.value, units) if over else None,
                     )
                 )
     return found
+
+
+def _counted(n: Decimal, one: str, many: str) -> str:
+    whole = n.to_integral_value() if n == n.to_integral_value() else n.normalize()
+    return f"{whole:,} {one if whole == 1 else many}"
+
+
+def _drivers_over(drivers: Decimal | None, units: Decimal | None) -> str | None:
+    """Why the drivers per power unit is out of line, in its counts: a ratio rounded to
+    one place can read 1.0 with one driver more than there are power units."""
+    if drivers is None or units is None:
+        return None
+    on = _counted(units, "power unit", "power units")
+    return f"{_counted(drivers, 'driver', 'drivers')} on {on}"
 
 
 def _line_out(
@@ -520,12 +540,16 @@ def _vehicles(submission: Submission, lookup: _Lookup, effective: date | None) -
         return f"{group.vehicle_type}:{group.truck_size}:{group.unit}", words
 
     listed = submission.vehicles
+    group_of = {g.id: g for g in present}
     rows: list[VehicleRowOut] = []
     ages: list[int | None] = []
     for vehicle in sorted(listed, key=lambda v: (v.removed_at is not None, v.vin)):
         age = measures.vehicle_age(vehicle, effective).value
+        attention: list[str] = []
         if vehicle.removed_at is None:
             ages.append(age)
+            group = group_of.get(vehicle.vehicle_group_id) if vehicle.vehicle_group_id else None
+            attention = vehicle_attention.reasons(vehicle, group)
         rows.append(
             VehicleRowOut(
                 id=vehicle.id,
@@ -537,6 +561,7 @@ def _vehicles(submission: Submission, lookup: _Lookup, effective: date | None) -
                 age=age,
                 group_id=vehicle.vehicle_group_id,
                 checks=lookup.flags("vehicle", vehicle.id, ("vin", "model_year", "make", "model")),
+                attention=attention,
                 source=lookup.source("vehicle", vehicle.id, ("vin",)),
                 # Values a reader or a delivery gave that no person has confirmed: AI marks.
                 proposed=[
@@ -548,6 +573,13 @@ def _vehicles(submission: Submission, lookup: _Lookup, effective: date | None) -
                 removed_reason=vehicle.removed_reason,
             )
         )
+    rows.sort(
+        key=lambda r: (
+            r.removed_at is not None,
+            0 if r.removed_at else vehicle_attention.rank(r.attention, r.checks),
+            r.vin,
+        )
+    )
     by_age: dict[str, int] = defaultdict(int)
     for age in ages:
         by_age["unknown" if age is None else str(age)] += 1
@@ -677,7 +709,6 @@ def _property(submission: Submission) -> PropertyExposureOut:
     return PropertyExposureOut(
         premises=len(measures.present(submission.locations)),
         insured_value=total,
-        by_premises=parts,
         largest_premises=FigureOut(
             key="largest_premises",
             label=f"Largest premises: {largest.label}",
@@ -694,49 +725,6 @@ def _property(submission: Submission) -> PropertyExposureOut:
             why=None if total.value is not None and feet else "insured value or area unknown",
         ),
     )
-
-
-def _grades(db: Session, submission: Submission) -> tuple[list[GradeRowOut], bool, Any]:
-    """For each subject, the premises at each grade and the insured value there, from the
-    latest fetch of the Hazard and crime grades topic."""
-    from app.property import grades as property_grades
-
-    result = property_grades.latest(db, submission)
-    if result is None:
-        return [], False, None
-    present = {loc.id: loc for loc in measures.present(submission.locations)}
-    building_values: dict[uuid.UUID, list[Decimal | None]] = {
-        loc_id: [b.total_insured_value for b in measures.present(loc.buildings)] or [None]
-        for loc_id, loc in present.items()
-    }
-    by_subject: dict[str, dict[str, list[uuid.UUID]]] = defaultdict(lambda: defaultdict(list))
-    kinds: dict[str, GradeKind] = {}
-    for grade in db.scalars(select(LocationGrade).where(LocationGrade.result_id == result.id)):
-        if grade.location_id not in present:
-            continue
-        by_subject[grade.subject][grade.grade].append(grade.location_id)
-        kinds[grade.subject] = GradeKind(grade.kind)
-    order = [s.value for s in GradeSubject]
-    rows = []
-    for subject in sorted(by_subject, key=order.index):
-        at = by_subject[subject]
-        rows.append(
-            GradeRowOut(
-                kind=kinds[subject],
-                subject=GradeSubject(subject),
-                grades=[
-                    GradeCountOut(
-                        grade=g,
-                        premises=len(at[g]),
-                        # Every building's value, so a known part stays "at least"; a premises
-                        # with no building has no value held: unknown, not zero.
-                        insured_value=amount_of(v for loc in at[g] for v in building_values[loc]),
-                    )
-                    for g in sorted(at, key=_GRADE_ORDER.index, reverse=True)
-                ],
-            )
-        )
-    return rows, bool(result.synthetic), result.requested_at
 
 
 # -- the whole topic -----------------------------------------------------------------------
@@ -772,7 +760,6 @@ def view(db: Session, submission: Submission, classes: ClassCache | None = None)
         for line in _lines(submission)
         if line not in (Line.EXCESS, Line.PROPERTY)
     ]
-    grades, synthetic, fetched = _grades(db, submission)
     return ExposureViewOut(
         effective_date=submission.effective_date,
         lines=lines,
@@ -782,9 +769,6 @@ def view(db: Session, submission: Submission, classes: ClassCache | None = None)
         property_years=_years(submission, Line.PROPERTY, lookup)
         if Line.PROPERTY.value in submission.lines
         else [],
-        grades=grades,
-        grades_synthetic=synthetic,
-        grades_fetched_at=fetched,
         insured_totals={
             "annual_revenue": submission.insured.annual_revenue,
             "annual_payroll": submission.insured.annual_payroll,

@@ -192,16 +192,21 @@ def premium_book(
     for r in rows:
         grouped[_key(r, by)].append(r)
     total = sum((r.premium for r in rows if r.premium is not None), Decimal(0))
-    # The exposure of the chosen measure on the same cut (states as the rows place them).
-    # A share is known only when its part and the whole are (a row lacking its amount
-    # leaves both unknown, never a share of the known part).
+    # The exposure of the chosen measure on the same cut. By state, an exposure row is
+    # under its own state, else its premises', else the insured's address, and how many
+    # the insured's address placed is counted for the screen to say. A share is known only
+    # when its part and the whole are (a row lacking its amount leaves both unknown, never
+    # a share of the known part).
     exposure_parts: dict[str, list[AmountOut]] = defaultdict(list)
     exposure_whole: Decimal | None = None
+    placed_by_insured = 0
     if measure and by != "line":
         dim = "state" if by == "state" else "industry_type"
         for h in helds.values():
             for part, (_, amounts) in h.parts.get(measure, {}).get(dim, {}).items():
                 exposure_parts[part].extend(amounts)
+            if dim == "state":
+                placed_by_insured += h.by_insured.get(measure, {}).get("state", 0)
         exposure_whole = combined(a for amounts in exposure_parts.values() for a in amounts).value
         # A cut with exposure but no reported line is still a row, so the shares add up.
         for part in exposure_parts:
@@ -247,6 +252,8 @@ def premium_book(
         rows=out_rows,
         per_unit=_per_unit(of, rows, helds, measure) if measure else None,
         synthetic=sum(1 for e in shown if e.synthetic),
+        exposure_rows=sum(a.rows for amounts in exposure_parts.values() for a in amounts),
+        exposure_placed_by_insured=placed_by_insured,
     )
 
 

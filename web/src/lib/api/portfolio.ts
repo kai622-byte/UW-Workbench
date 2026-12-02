@@ -271,6 +271,10 @@ export interface BookChart {
   title: string;
   parts: BookPart[];
   folded: number;
+  /** By county only: every part, none folded, for the map. */
+  every_part: BookPart[] | null;
+  /** Exposure rows naming no state of their own, placed in this cut by the insured's address. */
+  placed_by_insured: number;
 }
 
 export interface SizeBand {
@@ -357,6 +361,9 @@ export interface PortfolioPremium {
     left_out: number;
   } | null;
   synthetic: number;
+  /** The exposure rows behind the share of exposure, and those the insured's address placed (by state). */
+  exposure_rows: number;
+  exposure_placed_by_insured: number;
 }
 
 export interface PremiumChoice {

@@ -1,4 +1,4 @@
-/** The Insured values topic and the overview's Insured values card. */
+/** Insured values, a part of Property exposures, and the overview's Insured values card. */
 
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
@@ -12,6 +12,7 @@ import { type Measure } from "@/lib/api";
 import { formatMoney, plural } from "@/lib/format";
 import { topicSearch, useUrlState } from "@/lib/url-state";
 
+import { exposureQuery } from "../risk/rows";
 import { Field, type PanelProps } from "../shared";
 import {
   MEASURES,
@@ -23,10 +24,12 @@ import {
   valuesQuery,
   gradesQuery,
 } from "./common";
+import { LargestPremisesCard } from "./exposure-cards";
 
 // -- insured values --------------------------------------------------------------------------
 
-export function InsuredValuesPanel({ submission: s }: PanelProps) {
+export function InsuredValuesPanel(props: PanelProps) {
+  const s = props.submission;
   const url = useUrlState();
   const asked = url.get("measure") as Measure;
   const measure: Measure = MEASURES.some((m) => m.value === asked) ? asked : "total";
@@ -138,10 +141,11 @@ export function InsuredValuesPanel({ submission: s }: PanelProps) {
           )}
         </CardContent>
       </Card>
+      <LargestPremisesCard {...props} />
     </div>
   );
 }
-InsuredValuesPanel.queries = (id: string) => [valuesQuery(id)];
+InsuredValuesPanel.queries = (id: string) => [valuesQuery(id), exposureQuery(id)];
 
 // -- the overview card -----------------------------------------------------------------------
 

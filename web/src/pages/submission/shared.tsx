@@ -25,23 +25,55 @@ export interface PanelQuery {
 export type Panel = ComponentType<PanelProps> & { queries?: (id: string) => PanelQuery[] };
 
 /**
- * A topic down the side of the submission file. Its key is its place in the address
- * (`?topic=premises`). A topic with nothing for this submission is shown greyed and
- * cannot be opened; one that needs attention carries the waiting mark and says why.
+ * A topic down the side of the submission file, or one part of a topic. Its key is its
+ * place in the address (`?topic=premises`). One with nothing for this submission is shown
+ * greyed and cannot be opened; one that needs attention carries the waiting mark and says
+ * why.
  */
-export interface Topic {
+export interface TopicPart {
   key: string;
   label: string;
   content: Panel;
-  /** Whether this submission has anything for the topic. Defaults to yes. */
+  /** Whether this submission has anything for it. Defaults to yes. */
   hasData?: (submission: SubmissionDetail) => boolean;
-  /** Why the topic needs a person's attention now, or null. */
+  /** Why it needs a person's attention now, or null. */
   attention?: (submission: SubmissionDetail) => string | null;
   /**
-   * What `attention` reads that only the topic's own data says, fetched when the file
-   * opens: the list says a topic needs a person before the topic is ever chosen.
+   * What `attention` reads that only its own data says, fetched when the file opens: the
+   * list says a topic needs a person before the topic is ever chosen.
    */
   attentionQueries?: (id: string) => PanelQuery[];
+}
+
+/**
+ * A topic is drawn whole, or as parts chosen by tabs (`topicOfParts`). The address names
+ * a part as it names a topic, so a part's key is never a topic's.
+ */
+export type Topic = TopicPart & {
+  /** Earlier keys that still open the topic, from links made before it was renamed. */
+  aliases?: string[];
+  parts?: TopicPart[];
+};
+
+/** Whether the submission has anything for a topic or part. */
+export const hasDataFor = (part: TopicPart, s: SubmissionDetail) => !part.hasData || part.hasData(s);
+
+/**
+ * A topic of parts: available when any part is, needing attention when an available part
+ * does (the first one's reason), and reading what each part's attention reads.
+ */
+export function topicOfParts(key: string, label: string, parts: TopicPart[]): Topic {
+  const Parts: Panel = () => null;
+  return {
+    key,
+    label,
+    content: Parts,
+    parts,
+    hasData: (s) => parts.some((part) => hasDataFor(part, s)),
+    attention: (s) =>
+      parts.map((part) => (hasDataFor(part, s) ? (part.attention?.(s) ?? null) : null)).find(Boolean) ?? null,
+    attentionQueries: (id) => parts.flatMap((part) => part.attentionQueries?.(id) ?? []),
+  };
 }
 
 /** A card on the overview. `shows` leaves it out for a submission it does not apply to. */

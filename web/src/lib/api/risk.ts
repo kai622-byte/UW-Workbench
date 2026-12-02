@@ -225,6 +225,8 @@ export interface Figure {
   value: string | null;
   unit: "money" | "share" | "ratio" | "count";
   why: string | null;
+  /** Why the API holds the figure out of line, in words; null when it is not. */
+  out_of_line: string | null;
 }
 
 export interface RowSource {
@@ -329,6 +331,8 @@ export interface VehicleRow extends Removable {
   proposed: string[];
   group_id: string | null;
   checks: string[];
+  /** Why the vehicle needs a look, in words; the API lists these vehicles first. */
+  attention: string[];
   source: RowSource;
 }
 
@@ -375,15 +379,8 @@ export interface Tower {
 export interface PropertyExposure {
   premises: number;
   insured_value: AmountSum;
-  by_premises: Part[];
   largest_premises: Figure | null;
   value_per_square_foot: Figure;
-}
-
-export interface GradeRow {
-  kind: "hazard" | "crime";
-  subject: string;
-  grades: { grade: string; premises: number; insured_value: AmountSum }[];
 }
 
 export interface ExposureView {
@@ -393,9 +390,6 @@ export interface ExposureView {
   tower: Tower | null;
   property: PropertyExposure | null;
   property_years: YearRow[];
-  grades: GradeRow[];
-  grades_synthetic: boolean;
-  grades_fetched_at: string | null;
   insured_totals: Record<string, string | number | null>;
 }
 
@@ -419,6 +413,8 @@ export interface NamedInsureds {
   schedule_arrived: boolean;
   count: number;
   first_named: string | null;
+  /** The node that is the first named insured; any other marked so is a node under it. */
+  first_named_id: string | null;
   nodes: NamedInsuredNode[];
 }
 

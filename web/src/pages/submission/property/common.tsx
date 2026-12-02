@@ -103,6 +103,7 @@ export const gradesQuery = (id: string) => ({
 export async function followRegrade(queryClient: QueryClient, id: string, tries = 8, pause = 1500): Promise<void> {
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ["property", id] });
+    void queryClient.invalidateQueries({ queryKey: ["exposure", id] });
     void queryClient.invalidateQueries({ queryKey: ["triage", id] });
     void queryClient.invalidateQueries({ queryKey: ["summary", id] });
     void queryClient.invalidateQueries({ queryKey: ["submission", id] });

@@ -2,14 +2,15 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { everyonesQueue, fileId, signIn } from "./helpers";
+import { everyonesQueue, fileId, openPart, partTab, sessionOf, signIn } from "./helpers";
 
 /*
  * Property on the seeded book: the seed's property step fetched the
  * hazard and crime grades for each property submission in review. Such a submission
  * shows its insured values, how its buildings spread, its premises with their buildings,
- * and the grades, labelled synthetic. A submission with no property line shows the
- * property topics greyed. Runs on the twin with no model key.
+ * and the grades, labelled synthetic, each a part of Property exposures chosen by its tab.
+ * A submission with no property line shows the parts that need one greyed. Runs on the
+ * twin with no model key.
  *
  * The depth pass: a premises added by hand, removed with a reason
  * (struck through, out of every count) and restored; and a rule on a premises' grade,
@@ -19,9 +20,12 @@ import { everyonesQueue, fileId, signIn } from "./helpers";
 
 const RULES_FILE = fileURLToPath(new URL("../../synth/uw_synth/inputs/appetite-rules.xlsx", import.meta.url));
 
-/** Open the first submission in review whose lines do (or do not) include property. */
-async function openInReview(page: Page, property: boolean) {
-  await page.goto(everyonesQueue("tab=in_review"));
+/**
+ * Open the first submission in review whose lines do (or do not) include property;
+ * `filter` narrows the queue first (`&line=general_liability`).
+ */
+async function openInReview(page: Page, property: boolean, filter = "") {
+  await page.goto(everyonesQueue(`tab=in_review${filter}`));
   const rows = page.getByRole("table", { name: /Work queue/ }).locator("tbody tr");
   await expect(rows.first()).toBeVisible();
   // The Lines cell shows each line's code; its hover text names every line in full.
@@ -35,7 +39,7 @@ async function openInReview(page: Page, property: boolean) {
 const topic = (page: Page, name: string) =>
   page.getByRole("navigation", { name: "Topics" }).getByRole("button", { name, exact: true });
 
-test("the four property topics on a seeded property submission in review", async ({ page }) => {
+test("the four parts of Property exposures on a seeded property submission in review", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
   await openInReview(page, true);
 
@@ -44,21 +48,24 @@ test("the four property topics on a seeded property submission in review", async
   await expect(overview.getByRole("heading", { name: "Insured values" })).toBeVisible();
   await expect(page.getByText(/premises, \d+ buildings?/).first()).toBeVisible();
 
-  await topic(page, "Insured values").click();
-  const values = page.getByRole("region", { name: "Insured values" });
+  const values = await openPart(page, "Insured values");
+  await expect(page).toHaveURL(/topic=insured_values/);
   await expect(values.getByText("Average per building")).toBeVisible();
   await expect(values.getByRole("figure", { name: "Total insured value by premises" })).toBeVisible();
   await values.getByRole("combobox", { name: "Measure" }).selectOption("contents");
   await expect(values.getByRole("figure", { name: "Contents by premises" })).toBeVisible();
+  // The property card that was under Exposure: the largest premises and the earlier years.
+  const largest = values.locator("section", { has: page.getByRole("heading", { name: "Largest premises and earlier years" }) });
+  await expect(largest.getByText("Premises and buildings are added, corrected and removed under Premises.")).toBeVisible();
 
-  await topic(page, "Construction and protection").click();
-  const built = page.getByRole("region", { name: "Construction and protection" });
+  await partTab(page, "Construction and protection").click();
+  const built = page.getByRole("tabpanel", { name: "Construction and protection" });
   await expect(built.getByRole("figure", { name: "Buildings by construction" })).toBeVisible();
   await expect(built.getByRole("figure", { name: "Buildings by sprinklered" })).toBeVisible();
   await expect(built.getByText("Year built")).toBeVisible();
 
-  await topic(page, "Premises").click();
-  const premises = page.getByRole("region", { name: "Premises" });
+  await partTab(page, "Premises").click();
+  const premises = page.getByRole("tabpanel", { name: "Premises" });
   const rows = premises.getByRole("table", { name: "Premises" }).locator("tbody tr");
   await expect(rows.first()).toBeVisible();
   await rows.first().getByRole("button").first().click();
@@ -69,8 +76,8 @@ test("the four property topics on a seeded property submission in review", async
   await expect(premises.getByText(/No premises match these filters|of \d+ premises/).first()).toBeVisible();
   await premises.getByRole("button", { name: "Clear filters" }).click();
 
-  await topic(page, "Hazard and crime grades").click();
-  const grades = page.getByRole("region", { name: "Hazard and crime grades" });
+  await partTab(page, "Hazard and crime grades").click();
+  const grades = page.getByRole("tabpanel", { name: "Hazard and crime grades" });
   await expect(grades.getByText("Synthetic", { exact: true })).toBeVisible();
   await expect(grades.getByText(/^Fetched /)).toBeVisible();
   await expect(grades.getByRole("region", { name: "Hazards" }).getByText("Storm surge")).toBeVisible();
@@ -82,8 +89,7 @@ test("the four property topics on a seeded property submission in review", async
 test("a premises' link to the review screen opens at its buildings' values", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
   await openInReview(page, true);
-  await topic(page, "Premises").click();
-  const premises = page.getByRole("region", { name: "Premises" });
+  const premises = await openPart(page, "Premises");
   const rows = premises.getByRole("table", { name: "Premises" }).locator("tbody tr");
   await rows.first().getByRole("button").first().click();
   await premises.getByRole("link", { name: "Open the review screen" }).first().click();
@@ -96,20 +102,43 @@ test("a premises' link to the review screen opens at its buildings' values", asy
   await expect(marked.first()).toBeInViewport();
 });
 
-test("a submission with no property line shows the property topics greyed", async ({ page }) => {
+test("general liability without property shows the parts that need property greyed", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
-  await openInReview(page, false);
-  await expect(topic(page, "Insured values")).toBeDisabled();
-  await expect(topic(page, "Construction and protection")).toBeDisabled();
+  // Premises stays open on general liability, to add the first one (depth contract 4.4).
+  await openInReview(page, false, "&line=general_liability");
+  await topic(page, "Property exposures").click();
+  await expect(partTab(page, "Premises")).toHaveAttribute("aria-selected", "true");
+  await expect(partTab(page, "Insured values")).toBeDisabled();
+  await expect(partTab(page, "Construction and protection")).toBeDisabled();
   // Hazard and crime grades stay open on a general liability submission with premises: a
   // rule on a premises may be about general liability (depth contract 4.4).
+});
+
+test("a file with no part of Property exposures has the name greyed in the list", async ({ page }) => {
+  await signIn(page, "Priya Venkataraman");
+  const headers = await sessionOf(page, "Priya Venkataraman");
+  const list = await page.request.get("/api/submissions?underwriter=anyone&open=true&page_size=200", { headers });
+  expect(list.ok(), await list.text()).toBeTruthy();
+  const { items } = (await list.json()) as { items: { id: string; lines: string[] }[] };
+  // Neither property nor general liability asked for, and no premises held.
+  let found: string | null = null;
+  for (const item of items.filter((x) => !x.lines.includes("property") && !x.lines.includes("general_liability"))) {
+    const file = (await (await page.request.get(`/api/submissions/${item.id}`, { headers })).json()) as { locations: unknown[] };
+    if (file.locations.length === 0) {
+      found = item.id;
+      break;
+    }
+  }
+  expect(found, "a seeded file with no property, no general liability and no premises").toBeTruthy();
+  await page.goto(`/submissions/${found}`);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(topic(page, "Property exposures")).toBeDisabled();
 });
 
 test("a premises added by hand, removed with a reason and restored", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
   await openInReview(page, true);
-  await topic(page, "Premises").click();
-  const premises = page.getByRole("region", { name: "Premises" });
+  const premises = await openPart(page, "Premises");
   const table = premises.getByRole("table", { name: "Premises" });
   await expect(table.locator("tbody tr").first()).toBeVisible();
   // A city of its own, so a retry or an earlier run does not find another's row, and the
@@ -209,8 +238,9 @@ test("a rule on a premises' grade fires on the premises with that grade", async 
   await page.getByRole("button", { name: /^Re-score/ }).first().click();
   // The message is this run's own, so it shows only once the re-score has finished.
   await expect(page.getByText(`A premises graded for ${subject}, ${name}`).first()).toBeVisible();
-  // The grades topic names the premises it fired on, with the grade.
+  // The grades name the premises it fired on, with the grade.
   await page.goto(`/submissions/${id}?topic=grades`);
+  await expect(partTab(page, "Hazard and crime grades")).toHaveAttribute("aria-selected", "true");
   const fired = page.getByRole("list", { name: "Rules on these grades" }).getByRole("listitem").filter({ hasText: name });
   await expect(fired).toContainText("Fired");
   await expect(fired).toContainText(`when the ${subject} grade is one of`);

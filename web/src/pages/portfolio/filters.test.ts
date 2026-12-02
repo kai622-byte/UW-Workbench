@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { periodRange, queueLink } from "./filters";
+import { periodRange, placedByInsuredWords, queueLink } from "./filters";
 
 describe("queueLink", () => {
   it("opens a count on everyone's work unless it names whose", () => {
@@ -48,4 +48,12 @@ describe("periodRange", () => {
     });
   });
 
+});
+
+describe("placedByInsuredWords", () => {
+  it("says how many rows the insured's address placed, of how many", () => {
+    expect(placedByInsuredWords(0, 67)).toBeUndefined();
+    expect(placedByInsuredWords(1, 4)).toBe("1 of 4 rows names no state of its own and is placed by the insured's address.");
+    expect(placedByInsuredWords(67, 67)).toBe("67 of 67 rows name no state of their own and are placed by the insured's address.");
+  });
 });
