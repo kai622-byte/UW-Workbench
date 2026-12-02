@@ -37,8 +37,8 @@ import { CountyMap, StateMap, type CountyFigure, type StateFigure } from "./stat
 
 type UrlState = ReturnType<typeof useUrlState>;
 
-const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 1 });
-const count = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", minimumFractionDigits: 0, maximumFractionDigits: 1 });
+const count = new Intl.NumberFormat("en-US", { notation: "compact", minimumFractionDigits: 0, maximumFractionDigits: 1 });
 const UNITS: Record<MeasureKind, string> = { money: "", area: " sq ft", count: "", distance: " miles" };
 
 /** A figure of one measure in words: "$1.2M", "14,000 sq ft". */
@@ -49,7 +49,7 @@ function figure(kind: MeasureKind, value: string | number): string {
 
 /** As `figure`, to at most `digits` decimal places: a legend's bounds told apart. */
 function figureTo(kind: MeasureKind, value: number, digits: number): string {
-  const options = { notation: "compact", maximumFractionDigits: digits } as const;
+  const options = { notation: "compact", minimumFractionDigits: 0, maximumFractionDigits: digits } as const;
   return kind === "money"
     ? new Intl.NumberFormat("en-US", { ...options, style: "currency", currency: "USD" }).format(value)
     : `${new Intl.NumberFormat("en-US", options).format(value)}${UNITS[kind]}`;

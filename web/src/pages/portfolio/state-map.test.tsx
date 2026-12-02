@@ -67,7 +67,7 @@ describe("StateMap", () => {
 describe("the legend's ranges", () => {
   const count = (value: number) => value.toLocaleString("en-US", { maximumFractionDigits: 0 });
   const dollars = (value: number, digits: number) =>
-    new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: digits }).format(value);
+    new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", minimumFractionDigits: 0, maximumFractionDigits: digits }).format(value);
 
   it("names the whole numbers a count's steps hold, and leaves out a step none can fall in", () => {
     expect(rampRanges(3, count, true)).toEqual([
