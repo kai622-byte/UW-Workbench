@@ -270,10 +270,6 @@ export function PremisesPanel({ submission: s, can, onChanged }: PanelProps) {
         })),
     [s.locations],
   );
-  const shaded = useMemo(
-    () => Object.fromEntries(s.locations.filter((loc) => !loc.removed_at && loc.state).map((loc) => [loc.state, 1 as const])),
-    [s.locations],
-  );
   const acts: RowActions = {
     canRemove: can("remove_row"),
     canRestore: can("restore_row"),
@@ -443,13 +439,11 @@ export function PremisesPanel({ submission: s, can, onChanged }: PanelProps) {
               label={`Map of the premises of ${s.reference}`}
               places={places}
               stateNames
-              shaded={shaded}
-              countyLinesIn={Object.keys(shaded)}
               placeCountyStep={3}
               zoomable
               backWords="Back to the premises"
               startWords="The premises"
-              note="States holding premises are shaded; the counties holding them are darker."
+              note="Shading marks counties containing a mapped premises."
               className="max-w-[calc(70vh*975/610)]"
             />
           </CardContent>
