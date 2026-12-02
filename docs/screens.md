@@ -171,10 +171,12 @@ Clearance      [Waiting on a person 6]  [Cleared today 14]
 
 A flag that needs another person’s decision says "Awaiting a clearance decision" or "Awaiting a revocation decision".
 
-Depth (m5a): the tabs "Too early", "Escalated" and "Sanctions" beside the others, each with its count; a choice that displaces the incumbent or the cleared broker is drawn disabled and says what letter it waits for.
+Depth (m5a): the tabs "Too early", "Escalated" and "OFAC" beside the others, each with its count; a choice that displaces the incumbent or the cleared broker is drawn disabled and says what letter it waits for.
+
+OFAC screening (m5n, depth contract section 21): the step is "OFAC screening" on the Clearance topic's card and "OFAC" on the queue's tab, whichever list answered. Under the heading the card says where the answer came from, worded by the API from the result: "OFAC's SDN and consolidated lists, published Nov 23, 2026" (each list's own date when the two differ) for OFAC's lists; the "Synthetic" tag and "A stand-in list of invented names, not OFAC's" for the stand-in (the setting `LIVE_SANCTIONS_LISTS` off). Then how many names were screened and when, and "No possible match", or each possible match. A match on OFAC's lists reads "… reads 91% alike with ENTRY NAME (a.k.a. THE NAME THAT MATCHED)", the alternate only when it was one that matched, over a line with the entry's kind, programmes, list and date and its number on the list ("entity · programmes A, B · OFAC's SDN list, published Nov 23, 2026, entry 12345"); OFAC's files give no country or day of listing, so neither is shown. A stand-in match keeps its invented country, programme and day. The names count as screened only when the last screening did not fail, read the names on the file now, and read the list that answers now; otherwise the card holds, saying why, and the hand-off says "Not through OFAC screening: " and the same reason. "Not screened, hand-off held: OFAC's lists have not been downloaded yet. The daily run screens the names once OFAC's lists are held." (or "OFAC's copy of the lists could not be read (…)" in place of the first sentence); "… its last screening read a stand-in list of invented names, not OFAC's. The daily run screens the names against OFAC's lists."; "… OFAC's lists are newer than the last screening read. The daily run screens the names against OFAC's lists."; "… a name changed since the last screening. The daily run screens the names again, if nothing has sooner."; "… the last screening read OFAC's lists, and the stand-in answers now. The daily run screens the names again, if nothing has sooner." These words are drawn only from extracted to in review; a file past the hand-off shows what it was screened against and nothing held. While the copy of the lists cannot be read for a moment, a file screened before keeps its screening and the card holds with "OFAC's copy of the lists could not be read (…)" until it can. Under each match: "found Nov 20, 9:14 AM, last screened Nov 30, 4:02 PM", the last screening that did not fail; the queue's column for how long a match has waited is "Found". A name with no Latin letter or digit is not compared, and the card says so under the heading ("Общество could not be compared: it has no Latin letters or digits."), says "No possible match among the names compared." for the rest, and holds nothing for it. One possible match per name and entry, through the entry's closest name; a decision stays with the name as it is compared, so "Acme Ltd" corrected to "Acme Ltd." is not asked again. A match still returned when the file is screened again keeps its place and its age; one no longer returned is set aside with a reason in words: "Screened against OFAC's lists" (a stand-in match when OFAC's lists take over), "The name is no longer on the file", or "No longer a possible match on OFAC's SDN list, published Nov 23, 2026". The stand-in never sets aside a match from OFAC's lists while its name is on the file. The attention item and the log entry name the list that answered in the same words, and the log counts every match open on the file ("1 possible match open").
 
 ```
-Clearance  [Waiting on a person 8] [Not qualifying 0] [Too early 1] [Escalated 0] [Sanctions 1] [Resolved] [Cleared today]
+Clearance  [Waiting on a person 8] [Not qualifying 0] [Too early 1] [Escalated 0] [OFAC 1] [Resolved] [Cleared today]
 
 Clearance topic
  Cleared until Jan 13, 2027: any reply from the broker moves the date on.          ▸ Escalate: kept alive without substance
@@ -183,9 +185,18 @@ Clearance topic
    [Incumbent keeps the account] [The new broker proceeds (disabled)] [Carry on]     reason: [        ]
    ⚠ The new broker proceeds: a broker of record letter for Birchline is pending: it takes effect on Nov 27, 2026 unless rescinded
 
-Sanctions screening                                                                                 [Synthetic]
+OFAC screening                                                                                      [Synthetic]
+ A stand-in list of invented names, not OFAC's
+ 3 names screened Nov 20, 2026, 9:14 AM: the insured and every named insured. Screened again when a name changes or one is added.
  ⊗ Possible match, hand-off held: Karvella Shipping Holding LLC reads 98% alike with Karvella Shipping Holdings Ltd.
+   Invented country · invented programme · listed Mar 4, 2024 · synthetic list
    [Not a match] [Confirmed match]   reason: [        ]
+ Nothing is blocked or ended by a match; a person decides.
+
+OFAC screening                                              (the setting on, OFAC's lists answering)
+ OFAC's SDN and consolidated lists, published Nov 23, 2026
+ 2 names screened Nov 30, 2026, 4:02 PM: the insured and every named insured. Screened again when a name changes or one is added, and when OFAC publishes newer lists.
+ ✓ No possible match.
 
 Broker of record letters                                    the only way to displace the incumbent or the cleared broker
  Birchline for general liability in place of Lodestar   ⚠ Pending: takes effect on Nov 27, 2026 unless rescinded

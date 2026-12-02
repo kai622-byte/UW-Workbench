@@ -11,6 +11,7 @@ from __future__ import annotations
 from sqlalchemy.orm import Session
 
 from app import activity, decisions
+from app.clearance import holds
 from app.enums import ConfigKind, DecisionKind, EvaluationKind, Stage
 from app.handoff import endorsements
 from app.models import Submission, User
@@ -25,6 +26,9 @@ def hand_off(db: Session, submission: Submission, user: User, note: str | None =
     endorsements.lock(db, submission)
     if submission.stage != Stage.IN_REVIEW:
         raise endorsements.Refused("Only a submission in review is handed off")
+    # A name or a match may have come since the hand-off was offered: read the hold again.
+    if held := holds.reason(submission, fresh=True):
+        raise endorsements.Refused(held)
     evaluation = current_evaluation(db, submission, EvaluationKind.ENDORSEMENT_RULES)
     org = submission.organisation_id
     if evaluation is None and current_version(db, org, ConfigKind.ENDORSEMENT_RULES):

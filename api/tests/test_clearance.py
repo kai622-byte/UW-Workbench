@@ -4,10 +4,12 @@ the renewal mark and the earlier values beside the new ones."""
 
 from __future__ import annotations
 
+import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -35,7 +37,7 @@ from app.models import (
 )
 from app.workflow.moves import Move
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from uw_synth import Dataset
 
@@ -1794,7 +1796,7 @@ def test_an_unscreened_file_holds_the_hand_off_until_the_daily_run_screens_it(
     submission.cleared_until = DAY + timedelta(days=30)
     db.flush()
     assert holds.hand_off_held(submission)  # not screened is not "no match"
-    sanctions.screen_unscreened(db, book.org, DAY)
+    sanctions.screen_due(db, book.org, DAY)
     assert not holds.hand_off_held(submission)
 
 
@@ -1913,3 +1915,1143 @@ def test_a_match_hidden_elsewhere_is_retired_when_the_name_is_corrected(
     assert sanctions.screen(db, submission)
     assert sanctions.matches(db, submission) == []
     assert not holds.hand_off_held(submission)
+
+
+# -- OFAC's lists (depth contract section 21) ------------------------------------------------
+
+OFAC_FIXTURES = Path(__file__).parent / "fixtures" / "ofac"
+
+
+class OfacLists:
+    """OFAC's lists answering, from invented rows laid out as OFAC's are, in a store of
+    the test's own. `hold` keeps a publication under the dates given."""
+
+    def __init__(self, store: Any) -> None:
+        self.store = store
+
+    def hold(
+        self,
+        sdn: date = date(2026, 11, 2),
+        consolidated: date = date(2026, 10, 28),
+        *,
+        add: tuple[str, ...] = (),
+        drop: tuple[int, ...] = (),
+    ) -> Any:
+        """`add` invented rows to the SDN list, or `drop` its entries by number."""
+        from app.outside import ofac
+        from app.outside import sanctions as source
+
+        files = {name: (OFAC_FIXTURES / name).read_bytes() for name in ofac.FILES}
+        rows = [
+            r
+            for r in files["SDN.CSV"].decode().replace("\x1a", "").splitlines()
+            if r and int(r.split(",")[0]) not in drop
+        ]
+        rows += list(add)
+        files["SDN.CSV"] = ("\r\n".join(rows) + "\r\n\x1a").encode()
+        files["ALT.CSV"] = (
+            "".join(
+                line + "\r\n"
+                for line in files["ALT.CSV"].decode().replace("\x1a", "").splitlines()
+                if line and int(line.split(",")[0]) not in drop
+            )
+            + "\x1a"
+        ).encode()
+        consolidated_count = ofac.dated(
+            (OFAC_FIXTURES / "CONSOLIDATED.XML").read_bytes(), "CONSOLIDATED.XML"
+        ).entries
+        # Each publication's content of its own, as OFAC's would be, through an invented remark.
+        files["SDN.CSV"] = files["SDN.CSV"].replace(
+            b"Invented entry for tests.", f"Invented entry for tests, {sdn}.".encode()
+        )
+        dated = {
+            "sdn": ofac.Dated(sdn, len(rows)),
+            "consolidated": ofac.Dated(consolidated, consolidated_count),
+        }
+        return source.register(files, dated, self.store)[1]
+
+
+@pytest.fixture
+def ofac_lists(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[OfacLists]:
+    """The setting on, outside the seed (which runs with listeners off), and no copy held
+    until the test holds one."""
+    from app import listeners
+    from app.config import get_settings
+    from app.outside import sanctions as source
+    from app.storage import LocalStore
+
+    store = LocalStore(tmp_path)
+    monkeypatch.setattr(source, "get_store", lambda: store)
+    monkeypatch.setattr(source, "_hint", 0)
+    monkeypatch.setattr(listeners, "mode", "inline")
+    monkeypatch.setenv("LIVE_SANCTIONS_LISTS", "true")
+    get_settings.cache_clear()
+    source.forget()
+    yield OfacLists(store)
+    monkeypatch.setenv("LIVE_SANCTIONS_LISTS", "false")  # as the suite has it (conftest)
+    get_settings.cache_clear()
+    source.forget()
+
+
+def _screenings(db: Session, submission: Submission) -> list[Any]:
+    from app.models import OutsideDataResult
+
+    return list(
+        db.scalars(
+            select(OutsideDataResult)
+            .where(
+                OutsideDataResult.submission_id == submission.id,
+                OutsideDataResult.source == "sanctions",
+            )
+            .order_by(OutsideDataResult.requested_at)
+        )
+    )
+
+
+def _log(db: Session, submission: Submission) -> list[str]:
+    return list(
+        db.scalars(
+            select(ActivityEvent.summary)
+            .where(
+                ActivityEvent.submission_id == submission.id,
+                ActivityEvent.action.in_(["sanctions.screened", "sanctions.not_screened"]),
+            )
+            .order_by(ActivityEvent.occurred_at)
+        )
+    )
+
+
+def test_ofacs_lists_answer_a_possible_match_with_its_entry(
+    client: TestClient, sign_in: SignIn, db: Session, book: Book, on_day: Any, ofac_lists: OfacLists
+) -> None:
+    from app.clearance import holds, sanctions
+
+    ofac_lists.hold()
+    submission = book.submission(book.insured("Ashgrove Penhallow Traders LLC"))
+    engine.run(db, submission, today=DAY)
+    assert submission.stage == Stage.CLEARED  # a match holds the hand-off, not clearance
+    [result] = _screenings(db, submission)
+    assert result.connector == "ofac-lists" and result.synthetic is False
+    [match] = sanctions.matches(db, submission)
+    assert match.matched_name == "PENHALLOW ASHGROVE TRADING HOUSE"
+    assert match.details["matched"] == "ASHGROVE PENHALLOW TRADERS"
+    assert match.source_reference == "OFAC's SDN list, published Nov 2, 2026, entry 990005"
+    [note] = [a for a in submission.attention if a["code"] == "sanctions_match"]
+    assert "on OFAC's SDN list, published Nov 2, 2026" in note["message"]
+    [logged] = _log(db, submission)
+    assert logged == (
+        "Screened 1 name against OFAC's SDN list, published Nov 2, 2026, and its consolidated"
+        " list, published Oct 28, 2026: 1 possible match open"
+    )
+    submission.stage = Stage.IN_REVIEW
+    submission.cleared_until = DAY + timedelta(days=30)
+    db.flush()
+    assert holds.reason(submission) == holds.SANCTIONS
+    headers = sign_in("priya")
+    body = client.get(f"/api/submissions/{submission.id}/clearance", headers=headers).json()
+    assert body["screening"]["synthetic"] is False
+    assert body["screening"]["answered_by"].startswith("OFAC's SDN list, published Nov 2, 2026")
+    [shown] = body["sanctions"]
+    assert (shown["kind"], shown["list_name"], shown["number"], shown["published"]) == (
+        "entity",
+        "OFAC's SDN list, published Nov 2, 2026",
+        990005,
+        "2026-11-02",
+    )
+    assert shown["programmes"] == ["TESTPROG-A", "TESTPROG-C"]
+    assert (shown["alternate_type"], shown["alternate_name"]) == (
+        "n.k.a.",
+        "ASHGROVE PENHALLOW TRADERS",
+    )
+    assert shown["country"] is None and shown["listed_on"] is None
+    queue = client.get("/api/clearance", headers=headers, params={"tab": "sanctions"}).json()
+    assert {t["key"]: t["label"] for t in queue["tabs"]}["sanctions"] == "OFAC"
+    assert str(submission.id) in {r["submission"]["id"] for r in queue["items"]}
+
+
+def test_with_no_copy_held_the_screening_fails_and_counts_as_not_screened(
+    client: TestClient, sign_in: SignIn, db: Session, book: Book, on_day: Any, ofac_lists: OfacLists
+) -> None:
+    from app.clearance import holds, sanctions
+    from app.enums import OutsideStatus
+
+    submission = book.submission(book.insured(_unique("Thornbury Glassworks")))
+    engine.run(db, submission, today=DAY)
+    [result] = _screenings(db, submission)
+    assert result.status == OutsideStatus.FAILED and result.connector == "ofac-lists"
+    assert result.synthetic is False  # the stand-in never fills in
+    assert not sanctions.screened(db, submission) and not sanctions.match_open(submission)
+    submission.stage = Stage.IN_REVIEW
+    submission.cleared_until = DAY + timedelta(days=30)
+    db.flush()
+    assert (holds.reason(submission) or "").startswith(holds.NOT_SCREENED)
+    [note] = [a for a in submission.attention if a["code"] == "sanctions_match"]
+    assert note["message"] == (
+        "Not screened: OFAC's lists have not been downloaded yet. The hand-off waits until"
+        " the names are screened"
+    )
+    assert _log(db, submission) == [
+        "OFAC screening of 1 name not done: OFAC's lists have not been downloaded yet"
+    ]
+    body = client.get(f"/api/submissions/{submission.id}/clearance", headers=sign_in("priya"))
+    screening = body.json()["screening"]
+    assert screening["not_screened"] == (
+        "OFAC's lists have not been downloaded yet. The daily run screens the names once"
+        " OFAC's lists are held."
+    )
+    assert sanctions.screen(db, submission) is False  # not stored again while none is held
+    ofac_lists.hold()
+    sanctions.screen_due(db, book.org, DAY)
+    assert sanctions.screened(db, submission) and not holds.hand_off_held(submission)
+    assert not any(a["code"] == "sanctions_match" for a in submission.attention)
+
+
+def test_switched_on_the_tick_screens_the_stand_ins_files_against_ofacs_lists(
+    db: Session, book: Book, on_day: Any, ofac_lists: OfacLists, person: Callable[[Any], Any]
+) -> None:
+    from app import listeners
+    from app.clearance import sanctions
+    from app.enums import RoleKey, SanctionsResolution
+    from app.models import OutsideFinding
+
+    with listeners.off():  # as the seed screens: the stand-in answers
+        open_match = _near_match(book)
+        engine.run(db, open_match, today=DAY)
+        decided = _near_match(book)
+        engine.run(db, decided, today=DAY)
+    [stand_in_match] = sanctions.matches(db, decided)
+    sanctions.resolve(
+        db,
+        decided,
+        stand_in_match,
+        SanctionsResolution.NOT_A_MATCH,
+        "Another trade",
+        person(RoleKey.UNDERWRITER),
+    )
+    ofac_lists.hold()
+    sanctions.screen_due(db, book.org, DAY)
+    for submission in (open_match, decided):
+        assert [r.connector for r in _screenings(db, submission)][-1] == "ofac-lists"
+    assert sanctions.undecided(db, open_match) == []
+    db.refresh(stand_in_match)
+    assert stand_in_match.resolution == SanctionsResolution.NOT_A_MATCH
+    assert not stand_in_match.hidden  # a decided match stays on the file
+    set_aside = db.scalars(
+        select(OutsideFinding).where(OutsideFinding.result_id == _screenings(db, open_match)[0].id)
+    ).one()
+    assert set_aside.hidden and set_aside.hidden_reason == "Screened against OFAC's lists"
+    assert _log(db, open_match)[-1].startswith("Screened 1 name against OFAC's SDN list,")
+
+
+def test_a_newer_publication_screens_open_files_again_and_not_after_the_hand_off(
+    db: Session, book: Book, on_day: Any, ofac_lists: OfacLists, person: Callable[[Any], Any]
+) -> None:
+    from app.clearance import sanctions
+    from app.enums import RoleKey, SanctionsResolution
+    from app.models import OutsideFinding
+
+    ofac_lists.hold()
+    open_file = book.submission(book.insured("Velmora Tidewater Shippers"))
+    engine.run(db, open_file, today=DAY)
+    handed_off = book.submission(book.insured(_unique("Wrexley Cordage")))
+    engine.run(db, handed_off, today=DAY)
+    handed_off.stage = Stage.READY_FOR_RATING
+    db.flush()
+    [match] = sanctions.matches(db, open_file)
+    sanctions.resolve(
+        db, open_file, match, SanctionsResolution.NOT_A_MATCH, "Other owners",
+        person(RoleKey.UNDERWRITER),
+    )  # fmt: skip
+    newer = ofac_lists.hold(sdn=date(2026, 11, 9))
+    assert sanctions.screen_due(db, book.org, DAY)["publication"] == newer.publication
+    [_, second] = _screenings(db, open_file)
+    assert second.payload["publication"] == newer.publication
+    assert len(_screenings(db, handed_off)) == 1  # nothing after the hand-off
+    # The decided match is not asked again: no second finding, and the first stays.
+    assert (
+        db.scalars(select(OutsideFinding).where(OutsideFinding.result_id == second.id)).all() == []
+    )
+    db.refresh(match)
+    assert match.resolution == SanctionsResolution.NOT_A_MATCH and not match.hidden
+    assert sanctions.undecided(db, open_file) == []
+    assert sanctions.screen_due(db, book.org, DAY)["screened"] == 0  # safe again
+
+
+def test_the_stand_in_is_called_ofac_screening_and_says_it_is_not_ofacs(
+    client: TestClient, sign_in: SignIn, db: Session, book: Book, on_day: Any
+) -> None:
+    submission = _near_match(book)
+    engine.run(db, submission, today=DAY)
+    [logged] = _log(db, submission)
+    assert logged.startswith(
+        "Screened 1 name against a stand-in list of invented names, not OFAC's (synthetic):"
+    )
+    [note] = [a for a in submission.attention if a["code"] == "sanctions_match"]
+    assert "on a stand-in list of invented names, not OFAC's" in note["message"]
+    headers = sign_in("priya")
+    body = client.get(f"/api/submissions/{submission.id}/clearance", headers=headers).json()
+    assert body["screening"]["answered_by"] == "a stand-in list of invented names, not OFAC's"
+    assert body["screening"]["synthetic"] is True
+    queue = client.get("/api/clearance", headers=headers, params={"tab": "sanctions"}).json()
+    assert {t["key"]: t["label"] for t in queue["tabs"]}["sanctions"] == "OFAC"
+
+
+# -- OFAC screening: review round --------------------------------------------------------------
+
+TWIN = '990006,"PENHALLOW ASHGROVE TRADING HOUSE",-0- ,"TESTPROG-B"' + ",-0- " * 8
+
+
+def _ofac_file(book: Book, name: str, *others: str) -> Submission:
+    """A file in review, cleared until well after DAY, with named insureds `others`."""
+    from app.enums import NamedInsuredRelation
+    from app.models import NamedInsured
+
+    submission = book.submission(book.insured(name), stage=Stage.IN_REVIEW)
+    submission.cleared_until = DAY + timedelta(days=30)
+    for other in others:
+        book.db.add(
+            NamedInsured(
+                organisation_id=book.org.id,
+                submission_id=submission.id,
+                name=other,
+                relation=NamedInsuredRelation.AFFILIATE,
+            )
+        )
+    book.db.flush()
+    return submission
+
+
+def test_a_decision_carries_only_to_the_entry_and_the_list_it_was_made_on(
+    db: Session, book: Book, on_day: Any, ofac_lists: OfacLists, person: Callable[[Any], Any]
+) -> None:
+    from app import listeners
+    from app.clearance import sanctions
+    from app.enums import RoleKey, SanctionsResolution
+
+    underwriter = person(RoleKey.UNDERWRITER)
+    with listeners.off():  # the stand-in decides one of its own
+        submission = _ofac_file(
+            book, "Penhallow Ashgrove Trading House LLC", "Karvella Shipping Holding LLC"
+        )
+        sanctions.screen(db, submission)
+    [stand_in] = sanctions.undecided(db, submission)
+    sanctions.resolve(
+        db, submission, stand_in, SanctionsResolution.NOT_A_MATCH, "Invented", underwriter
+    )
+    karvella = '990007,"KARVELLA SHIPPING HOLDINGS LTD.",-0- ,"TESTPROG-C"' + ",-0- " * 8
+    ofac_lists.hold(add=(karvella,))
+    sanctions.screen_due(db, book.org, DAY)
+    numbers = sorted(f.details["number"] for f in sanctions.undecided(db, submission))
+    assert numbers == [990005, 990007]  # the stand-in's decision is not OFAC's
+    for finding in sanctions.undecided(db, submission):
+        sanctions.resolve(
+            db, submission, finding, SanctionsResolution.NOT_A_MATCH, "Other owners", underwriter
+        )
+    ofac_lists.hold(sdn=date(2026, 11, 9), add=(karvella, TWIN))
+    sanctions.screen_due(db, book.org, DAY)
+    [twin] = sanctions.undecided(db, submission)  # same name, another entry: asked
+    assert twin.details["number"] == 990006
+
+
+def test_the_stand_in_never_sets_aside_an_open_match_from_ofacs_lists(
+    db: Session, book: Book, on_day: Any, ofac_lists: OfacLists, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.clearance import holds, sanctions
+    from app.config import get_settings
+
+    ofac_lists.hold()
+    submission = _ofac_file(book, "Velmora Tidewater Shippers")
+    sanctions.screen(db, submission)
+    [match] = sanctions.undecided(db, submission)
+    monkeypatch.setenv("LIVE_SANCTIONS_LISTS", "false")
+    get_settings.cache_clear()
+    sanctions.screen_due(db, book.org, DAY)
+    assert _screenings(db, submission)[-1].connector == "sanctions-stand-in"
+    db.refresh(match)
+    assert not match.hidden and match.resolution is None
+    assert holds.reason(submission) == holds.SANCTIONS
+
+
+def test_with_ofacs_lists_answering_a_stand_in_screening_is_not_one(
+    client: TestClient, sign_in: SignIn, db: Session, book: Book, on_day: Any, ofac_lists: OfacLists
+) -> None:
+    from app import listeners
+    from app.clearance import holds, sanctions
+
+    ofac_lists.hold()
+    with listeners.off():
+        submission = _ofac_file(book, _unique("Quillon Bridgeworks"))
+        sanctions.screen(db, submission)
+    assert not sanctions.screened(db, submission) and not sanctions.match_open(submission)
+    assert (holds.reason(submission) or "").startswith(holds.NOT_SCREENED)
+    sanctions.note(db, submission)
+    [note] = [a for a in submission.attention if a["code"] == "sanctions_match"]
+    assert note["message"].startswith(
+        "Not screened: its last screening read a stand-in list of invented names, not OFAC's."
+    )
+    body = client.get(f"/api/submissions/{submission.id}/clearance", headers=sign_in("priya"))
+    assert body.json()["screening"]["not_screened"] == (
+        "its last screening read a stand-in list of invented names, not OFAC's. The daily run"
+        " screens the names against OFAC's lists."
+    )
+    sanctions.screen_due(db, book.org, DAY)
+    assert sanctions.screened(db, submission) and not holds.hand_off_held(submission)
+
+
+def test_an_open_match_still_returned_keeps_its_finding_and_its_age(
+    db: Session, book: Book, on_day: Any, ofac_lists: OfacLists
+) -> None:
+    from app.clearance import sanctions
+    from app.models import OutsideFinding
+
+    ofac_lists.hold()
+    submission = _ofac_file(book, "Velmora Tidewater Shippers")
+    sanctions.screen(db, submission)
+    [match] = sanctions.undecided(db, submission)
+    first_result = match.result_id
+    ofac_lists.hold(sdn=date(2026, 11, 9))
+    sanctions.screen_due(db, book.org, DAY)
+    [still] = sanctions.undecided(db, submission)
+    assert still.id == match.id and still.result_id == first_result
+    assert still.details["published"] == "2026-11-09"
+    assert still.source_reference == "OFAC's SDN list, published Nov 9, 2026, entry 990001"
+    newest = _screenings(db, submission)[-1]
+    assert (
+        db.scalars(select(OutsideFinding).where(OutsideFinding.result_id == newest.id)).all() == []
+    )
+
+
+def test_a_match_set_aside_says_truly_why(
+    db: Session, book: Book, on_day: Any, ofac_lists: OfacLists
+) -> None:
+    from app.clearance import sanctions
+    from app.models import NamedInsured, OutsideFinding
+
+    ofac_lists.hold()
+    submission = _ofac_file(
+        book, _unique("Lorrimer Kilns"), "Velmora Tidewater Shippers", "Ashgrove Penhallow Traders"
+    )
+    sanctions.screen(db, submission)
+    assert len(sanctions.undecided(db, submission)) == 2
+    first_result = _screenings(db, submission)[0].id
+    gone = db.scalars(
+        select(NamedInsured).where(
+            NamedInsured.submission_id == submission.id,
+            NamedInsured.name == "Ashgrove Penhallow Traders",
+        )
+    ).one()
+    gone.removed_at, gone.removed_reason = NOW, "Sold"
+    ofac_lists.hold(sdn=date(2026, 11, 9), drop=(990001,))
+    sanctions.screen_due(db, book.org, DAY)
+    reasons = {
+        f.details["screened_name"]: f.hidden_reason
+        for f in db.scalars(select(OutsideFinding).where(OutsideFinding.result_id == first_result))
+    }
+    assert reasons == {
+        "Velmora Tidewater Shippers": (
+            "No longer a possible match on OFAC's SDN list, published Nov 9, 2026"
+        ),
+        "Ashgrove Penhallow Traders": "The name is no longer on the file",
+    }
+
+
+def test_the_tick_locks_each_file_before_screening_it(
+    engine: Any, db: Session, book: Book, on_day: Any
+) -> None:
+    from app.clearance import sanctions
+    from sqlalchemy import text
+    from sqlalchemy.exc import OperationalError
+
+    seeded = db.scalars(
+        select(Submission)
+        .where(Submission.organisation_id == book.org.id, Submission.stage == Stage.IN_REVIEW)
+        .order_by(Submission.reference)
+    ).first()
+    assert seeded is not None
+    sanctions.screen_due(db, book.org, DAY)
+    with engine.connect() as other, pytest.raises(OperationalError, match="could not obtain lock"):
+        other.execute(
+            text("SELECT id FROM submission WHERE id = :id FOR UPDATE NOWAIT"), {"id": seeded.id}
+        )
+
+
+def test_a_decision_made_meanwhile_is_read_before_screening(
+    db: Session, book: Book, on_day: Any, ofac_lists: OfacLists, person: Callable[[Any], Any]
+) -> None:
+    from app.clearance import sanctions
+    from app.enums import RoleKey, SanctionsResolution
+    from app.models import OutsideFinding
+    from sqlalchemy import update
+
+    ofac_lists.hold()
+    submission = _ofac_file(book, "Velmora Tidewater Shippers")
+    sanctions.screen(db, submission)
+    [match] = sanctions.undecided(db, submission)  # loaded, and open as far as it knows
+    db.execute(
+        update(OutsideFinding)
+        .where(OutsideFinding.id == match.id)
+        .values(
+            resolution=SanctionsResolution.NOT_A_MATCH,
+            resolved_by_user_id=person(RoleKey.UNDERWRITER).id,
+            resolved_at=NOW,
+            resolution_reason="Other owners",
+        )
+        .execution_options(synchronize_session=False)
+    )
+    ofac_lists.hold(sdn=date(2026, 11, 9), drop=(990001,))
+    sanctions.screen_due(db, book.org, DAY)
+    db.refresh(match)
+    assert match.resolution == SanctionsResolution.NOT_A_MATCH and not match.hidden
+
+
+def test_a_file_that_fails_is_counted_and_the_others_stand(
+    db: Session, book: Book, on_day: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.clearance import sanctions
+
+    failing = _ofac_file(book, _unique("Aldous Mills"))
+    other = _ofac_file(book, _unique("Brabant Ropeworks"))
+    real = sanctions.screen
+
+    def screen(db: Session, submission: Submission, *args: Any, **kwargs: Any) -> bool:
+        if submission.id == failing.id:
+            raise RuntimeError("one file fails")
+        return real(db, submission, *args, **kwargs)
+
+    monkeypatch.setattr(sanctions, "screen", screen)
+    done = sanctions.screen_due(db, book.org, DAY)
+    assert done["failed"] == 1 and done["screened"] >= 1
+    assert sanctions.screened(db, other) and not sanctions.screened(db, failing)
+
+
+def test_screening_again_that_changes_nothing_leaves_the_version(
+    db: Session, book: Book, on_day: Any, ofac_lists: OfacLists
+) -> None:
+    from app.clearance import sanctions
+
+    ofac_lists.hold()
+    submission = _ofac_file(book, "Ormond Tackle Works LLC")
+    sanctions.screen(db, submission)
+    db.refresh(submission)
+    version = submission.version
+    ofac_lists.hold(sdn=date(2026, 11, 9))
+    sanctions.screen_due(db, book.org, DAY)
+    db.refresh(submission)
+    assert submission.version == version and len(_log(db, submission)) == 2
+    ormond = '990008,"ORMOND TACKLE WORKS LTD.",-0- ,"TESTPROG-C"' + ",-0- " * 8
+    ofac_lists.hold(sdn=date(2026, 11, 16), add=(ormond,))
+    sanctions.screen_due(db, book.org, DAY)
+    db.refresh(submission)
+    assert submission.version > version  # a new possible match is news
+
+
+def test_a_name_that_cannot_be_compared_is_named_and_holds_nothing(
+    client: TestClient, sign_in: SignIn, db: Session, book: Book, on_day: Any, ofac_lists: OfacLists
+) -> None:
+    from app.clearance import holds, sanctions
+
+    ofac_lists.hold()
+    submission = _ofac_file(book, _unique("Tarrant Glassworks"), "Общество Тест")
+    sanctions.screen(db, submission)
+    [result] = _screenings(db, submission)
+    assert result.payload["not_compared"] == ["Общество Тест"]
+    words = "Общество Тест could not be compared: it has no Latin letters or digits"
+    [logged] = _log(db, submission)
+    assert logged.endswith(f": no possible match; {words}")
+    body = client.get(f"/api/submissions/{submission.id}/clearance", headers=sign_in("priya"))
+    assert body.json()["screening"]["not_compared"] == [words]
+    assert not holds.hand_off_held(submission)
+
+
+# -- OFAC screening: second review round -------------------------------------------------------
+
+
+def test_a_name_added_and_not_yet_screened_holds_the_hand_off(
+    client: TestClient, sign_in: SignIn, db: Session, book: Book, on_day: Any
+) -> None:
+    from app.clearance import holds, sanctions
+    from app.enums import NamedInsuredRelation
+    from app.models import NamedInsured
+
+    submission = _ofac_file(book, _unique("Corwen Tileworks"))
+    sanctions.screen(db, submission)
+    assert not holds.hand_off_held(submission)
+    db.add(
+        NamedInsured(
+            organisation_id=book.org.id,
+            submission_id=submission.id,
+            name=_unique("Corwen Haulage"),
+            relation=NamedInsuredRelation.AFFILIATE,
+        )
+    )
+    db.flush()  # the listener that screens again has not run
+    assert holds.reason(submission) == (
+        "Not through OFAC screening: a name changed since the last screening"
+    )
+    body = client.get(f"/api/submissions/{submission.id}/clearance", headers=sign_in("priya"))
+    assert body.json()["screening"]["not_screened"] == (
+        "a name changed since the last screening. The daily run screens the names again, if"
+        " nothing has sooner."
+    )
+    sanctions.screen(db, submission)
+    assert not holds.hand_off_held(submission)
+
+
+def test_a_newer_publication_held_holds_the_hand_off_until_the_file_reads_it(
+    db: Session, book: Book, on_day: Any, ofac_lists: OfacLists
+) -> None:
+    from app.clearance import holds, sanctions
+
+    ofac_lists.hold()
+    submission = _ofac_file(book, _unique("Dunmore Joinery"))
+    sanctions.screen(db, submission)
+    assert not holds.hand_off_held(submission)
+    ofac_lists.hold(sdn=date(2026, 11, 9))
+    assert holds.reason(submission) == (
+        "Not through OFAC screening: OFAC's lists are newer than the last screening read"
+    )
+    sanctions.screen_due(db, book.org, DAY)
+    assert not holds.hand_off_held(submission)
+
+
+def test_with_the_stand_in_answering_an_ofac_screening_is_not_one(
+    db: Session, book: Book, on_day: Any, ofac_lists: OfacLists, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.clearance import holds, sanctions
+    from app.config import get_settings
+
+    ofac_lists.hold()
+    submission = _ofac_file(book, _unique("Ellery Forge"))
+    sanctions.screen(db, submission)
+    monkeypatch.setenv("LIVE_SANCTIONS_LISTS", "false")
+    get_settings.cache_clear()
+    assert holds.reason(submission) == (
+        "Not through OFAC screening: the last screening read OFAC's lists, and the stand-in"
+        " answers now"
+    )
+
+
+def test_the_hold_reads_the_newest_publication_at_most_once_a_minute(
+    db: Session, book: Book, on_day: Any, ofac_lists: OfacLists, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.clearance import sanctions
+    from app.outside import sanctions as source
+
+    ofac_lists.hold()
+    submission = _ofac_file(book, _unique("Fennick Saddlery"))
+    sanctions.screen(db, submission)
+    reads: list[str] = []
+    real = source._read
+
+    def counted(store: Any, key: str) -> Any:
+        reads.append(key)
+        return real(store, key)
+
+    monkeypatch.setattr(source, "_read", counted)
+    sanctions.screened(db, submission)
+    sanctions.screened(db, submission)
+    assert reads == []
+    later = time.monotonic() + source.NEWEST_LIFE_SECONDS + 1
+    monkeypatch.setattr(source, "monotonic", lambda: later)
+    sanctions.screened(db, submission)
+    assert reads
+
+
+def test_an_older_publication_never_supersedes_a_newer_one(
+    db: Session, book: Book, on_day: Any, ofac_lists: OfacLists
+) -> None:
+    from app.clearance import sanctions
+    from app.outside import sanctions as source
+
+    ofac_lists.hold()
+    older = source.answering()
+    newer = ofac_lists.hold(sdn=date(2026, 11, 9))
+    submission = _ofac_file(book, "Velmora Tidewater Shippers")
+    sanctions.screen(db, submission)
+    assert sanctions.screen(db, submission, answer=older) is False
+    assert _screenings(db, submission)[-1].payload["publication"] == newer.publication
+    assert len(sanctions.undecided(db, submission)) == 1
+
+
+def test_the_tick_reads_who_answers_for_each_file(
+    db: Session, book: Book, on_day: Any, ofac_lists: OfacLists, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.clearance import sanctions
+    from app.outside import sanctions as source
+
+    ofac_lists.hold()
+    older = source.answering()
+    newer = ofac_lists.hold(sdn=date(2026, 11, 9))
+    current = source.answering()
+    calls = iter([older])
+    monkeypatch.setattr(sanctions, "answering", lambda **kw: next(calls, current))
+    submission = _ofac_file(book, _unique("Gorran Pottery"))
+    sanctions.screen_due(db, book.org, DAY)
+    assert _screenings(db, submission)[-1].payload["publication"] == newer.publication
+
+
+def test_the_tick_commits_each_file(
+    db: Session, book: Book, on_day: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.clearance import sanctions
+
+    files = db.scalar(
+        select(func.count()).where(
+            Submission.organisation_id == book.org.id,
+            Submission.stage.in_(sanctions.SCREENED_IN),
+        )
+    )
+    commits: list[int] = []
+    real = db.commit
+
+    def commit() -> None:
+        commits.append(1)
+        real()
+
+    monkeypatch.setattr(db, "commit", commit)
+    sanctions.screen_due(db, book.org, DAY)
+    assert len(commits) == files
+
+
+def test_the_tick_skips_a_file_handed_off_while_it_waited_for_the_lock(
+    db: Session, book: Book, on_day: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.clearance import sanctions
+    from sqlalchemy import update
+
+    submission = _ofac_file(book, _unique("Harrowby Looms"))
+    real = sanctions._locked
+
+    def locked(db: Session, submission_id: Any) -> Submission:
+        if submission_id == submission.id:  # handed off by another transaction meanwhile
+            db.execute(
+                update(Submission)
+                .where(Submission.id == submission.id)
+                .values(stage=Stage.READY_FOR_RATING)
+                .execution_options(synchronize_session=False)
+            )
+        return real(db, submission_id)
+
+    monkeypatch.setattr(sanctions, "_locked", locked)
+    sanctions.screen_due(db, book.org, DAY)
+    assert _screenings(db, submission) == []
+
+
+def test_a_copy_that_cannot_be_read_fails_the_screening_not_clearance(
+    db: Session, book: Book, on_day: Any, ofac_lists: OfacLists
+) -> None:
+    from app.clearance import holds
+    from app.enums import OutsideStatus
+    from app.outside import sanctions as source
+
+    held = ofac_lists.hold()
+    stored = ofac_lists.store._path(source._file_key(held.sha256, "SDN.CSV"))
+    stored.write_bytes(stored.read_bytes()[:40])  # a crash mid-write
+    source.forget()
+    submission = book.submission(book.insured(_unique("Inchbrook Mills")))
+    engine.run(db, submission, today=DAY)
+    assert submission.stage == Stage.CLEARED  # clearance goes on
+    [result] = _screenings(db, submission)
+    assert result.status == OutsideStatus.FAILED
+    assert result.payload["reason"].startswith("OFAC's copy of the lists could not be read")
+    submission.stage = Stage.IN_REVIEW
+    submission.cleared_until = DAY + timedelta(days=30)
+    db.flush()
+    assert (holds.reason(submission) or "").startswith(
+        "Not through OFAC screening: OFAC's copy of the lists could not be read"
+    )
+
+
+def test_a_match_whose_name_left_the_file_is_set_aside_whatever_answers(
+    db: Session, book: Book, on_day: Any, ofac_lists: OfacLists, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.clearance import sanctions
+    from app.config import get_settings
+    from app.models import NamedInsured
+
+    ofac_lists.hold()
+    submission = _ofac_file(book, _unique("Jedburgh Kilns"), "Velmora Tidewater Shippers")
+    sanctions.screen(db, submission)
+    [match] = sanctions.undecided(db, submission)
+    gone = db.scalars(select(NamedInsured).where(NamedInsured.submission_id == submission.id)).one()
+    gone.removed_at, gone.removed_reason = NOW, "Sold"
+    monkeypatch.setenv("LIVE_SANCTIONS_LISTS", "false")
+    get_settings.cache_clear()
+    sanctions.screen(db, submission)
+    db.refresh(match)
+    assert match.hidden and match.hidden_reason == "The name is no longer on the file"
+
+
+def test_the_version_rises_for_what_a_person_must_see(
+    db: Session, book: Book, on_day: Any, ofac_lists: OfacLists
+) -> None:
+    from app import listeners
+    from app.clearance import sanctions
+
+    def version(submission: Submission) -> int:
+        db.refresh(submission)
+        return submission.version
+
+    # A first real screening after the stand-in's raises it.
+    with listeners.off():
+        stand_in = _ofac_file(book, _unique("Kelso Ropeworks"))
+        sanctions.screen(db, stand_in)
+    ofac_lists.hold()
+    before = version(stand_in)
+    sanctions.screen(db, stand_in)
+    assert version(stand_in) > before
+    # An entry a person reads (its programmes) changed: raised.
+    submission = _ofac_file(book, "Penhallow Ashgrove Trading House LLC")
+    sanctions.screen(db, submission)
+    before = version(submission)
+    changed = '990005,"PENHALLOW ASHGROVE TRADING HOUSE",-0- ,"TESTPROG-D"' + ",-0- " * 8
+    ofac_lists.hold(sdn=date(2026, 11, 9), drop=(990005,), add=(changed,))
+    sanctions.screen(db, submission)
+    assert version(submission) > before
+    [kept] = sanctions.undecided(db, submission)
+    assert kept.details["programmes"] == ["TESTPROG-D"]
+    # A set-aside alone: raised.
+    before = version(submission)
+    ofac_lists.hold(sdn=date(2026, 11, 16), drop=(990005,))
+    sanctions.screen(db, submission)
+    assert version(submission) > before and sanctions.undecided(db, submission) == []
+
+
+def test_a_first_real_screening_after_a_failed_one_raises_the_version(
+    db: Session, book: Book, on_day: Any, ofac_lists: OfacLists
+) -> None:
+    from app.clearance import sanctions
+
+    submission = _ofac_file(book, _unique("Lauder Weaving"))
+    sanctions.screen(db, submission)  # no copy held: failed
+    db.refresh(submission)
+    before = submission.version
+    ofac_lists.hold()
+    sanctions.screen(db, submission)
+    db.refresh(submission)
+    assert submission.version > before
+
+
+def test_a_decision_carries_by_the_name_as_compared(
+    db: Session, book: Book, on_day: Any, ofac_lists: OfacLists, person: Callable[[Any], Any]
+) -> None:
+    from app.clearance import sanctions
+    from app.enums import RoleKey, SanctionsResolution
+
+    ofac_lists.hold()
+    submission = _ofac_file(book, "Velmora Tidewater Shippers Ltd")
+    sanctions.screen(db, submission)
+    [match] = sanctions.undecided(db, submission)
+    sanctions.resolve(
+        db, submission, match, SanctionsResolution.NOT_A_MATCH, "Other owners",
+        person(RoleKey.UNDERWRITER),
+    )  # fmt: skip
+    submission.insured.legal_name = "Velmora Tidewater Shippers Ltd."
+    db.flush()
+    assert sanctions.screen(db, submission) is True
+    assert sanctions.undecided(db, submission) == []
+
+
+def test_the_log_counts_every_match_open_on_the_file(
+    db: Session, book: Book, on_day: Any, ofac_lists: OfacLists, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.clearance import sanctions
+    from app.config import get_settings
+
+    ofac_lists.hold()
+    submission = _ofac_file(book, "Velmora Tidewater Shippers")
+    sanctions.screen(db, submission)
+    monkeypatch.setenv("LIVE_SANCTIONS_LISTS", "false")
+    get_settings.cache_clear()
+    sanctions.screen(db, submission)  # the stand-in, which keeps OFAC's match open
+    assert _log(db, submission)[-1].endswith(": 1 possible match open")
+
+
+def test_a_match_says_when_it_was_found_and_when_the_file_was_last_screened(
+    client: TestClient, sign_in: SignIn, db: Session, book: Book, on_day: Any, ofac_lists: OfacLists
+) -> None:
+    from app.clearance import sanctions
+
+    ofac_lists.hold()
+    submission = _ofac_file(book, "Velmora Tidewater Shippers")
+    sanctions.screen(db, submission)
+    ofac_lists.hold(sdn=date(2026, 11, 9))
+    sanctions.screen(db, submission)
+    first, latest = _screenings(db, submission)
+    body = client.get(f"/api/submissions/{submission.id}/clearance", headers=sign_in("priya"))
+    [shown] = body.json()["sanctions"]
+    assert datetime.fromisoformat(shown["screened_at"]) == first.requested_at
+    assert datetime.fromisoformat(shown["last_screened_at"]) == latest.requested_at
+
+
+def test_no_name_compared_is_said_so_in_the_log(
+    db: Session, book: Book, on_day: Any, ofac_lists: OfacLists
+) -> None:
+    from app.clearance import sanctions
+
+    ofac_lists.hold()
+    submission = _ofac_file(book, "Общество Тест")
+    sanctions.screen(db, submission)
+    [logged] = _log(db, submission)
+    assert ": no name compared; Общество Тест could not be compared" in logged
+
+
+def test_the_stand_in_sets_aside_its_own_match_no_longer_returned(
+    db: Session, book: Book, on_day: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.clearance import sanctions
+    from app.enums import NamedInsuredRelation
+    from app.models import NamedInsured
+    from app.outside import sanctions as source
+
+    submission = _near_match(book)
+    sanctions.screen(db, submission)
+    [match] = sanctions.undecided(db, submission)
+    monkeypatch.setattr(source, "_stand_in_names", lambda: source.Names([]))
+    db.add(
+        NamedInsured(
+            organisation_id=book.org.id,
+            submission_id=submission.id,
+            name=_unique("Karvella Haulage"),
+            relation=NamedInsuredRelation.AFFILIATE,
+        )
+    )
+    db.flush()
+    sanctions.screen(db, submission)
+    db.refresh(match)
+    assert match.hidden_reason == (
+        "No longer a possible match on a stand-in list of invented names, not OFAC's"
+    )
+
+
+def test_the_generic_fetch_screens_through_clearance(db: Session, book: Book, on_day: Any) -> None:
+    from app.clearance import sanctions
+    from app.outside import sanctions as source
+
+    submission = _ofac_file(book, _unique("Morvah Coachworks"))
+    result = source.SOURCE.fetch(db, submission, None)
+    assert result == sanctions.last(db, submission)
+    assert _log(db, submission)  # logged as clearance logs a screening
+
+
+# -- OFAC screening: third review round --------------------------------------------------------
+
+
+class FailingStore:
+    """A store that fails for a moment, counting what it was asked."""
+
+    def __init__(self) -> None:
+        self.asked = 0
+
+    def get(self, key: str) -> bytes:
+        self.asked += 1
+        raise ConnectionError("the store did not answer")
+
+    def put(self, key: str, data: bytes, content_type: str) -> None:
+        raise ConnectionError("the store did not answer")
+
+
+def test_stale_files_under_a_fresh_head_set_nothing_aside(
+    db: Session, book: Book, on_day: Any, ofac_lists: OfacLists
+) -> None:
+    from app.clearance import sanctions
+    from app.outside import ofac
+    from app.outside import sanctions as source
+
+    ofac_lists.hold()
+    ofac_lists.hold(sdn=date(2026, 11, 9), add=(TWIN,))
+    submission = _ofac_file(book, "Penhallow Ashgrove Trading House LLC")
+    sanctions.screen(db, submission)
+    twin = next(f for f in sanctions.undecided(db, submission) if f.details["number"] == 990006)
+    files = {name: (OFAC_FIXTURES / name).read_bytes() for name in ofac.FILES}
+    files["SDN.CSV"] = files["SDN.CSV"].replace(
+        b"Invented entry for tests.", b"Invented entry for tests, 2026-11-02."
+    )
+    dated = {
+        "sdn": ofac.Dated(date(2026, 11, 16), 5),
+        "consolidated": ofac.Dated(date(2026, 10, 28), 2),
+    }
+    assert source.register(files, dated, ofac_lists.store)[0] == "older"
+    sanctions.screen_due(db, book.org, DAY)
+    db.refresh(twin)
+    assert not twin.hidden and twin.resolution is None
+
+
+def test_the_hand_off_reads_the_hold_again_under_its_lock(
+    db: Session, book: Book, on_day: Any, person: Callable[[Any], Any]
+) -> None:
+    from app.clearance import holds, sanctions
+    from app.enums import NamedInsuredRelation, RoleKey
+    from app.handoff import endorsements, handoff
+    from app.models import NamedInsured
+
+    submission = _ofac_file(book, _unique("Nantwich Chandlers"))
+    sanctions.screen(db, submission)
+    assert holds.reason(submission) is None  # the hand-off is offered
+    db.add(  # and a match is stored before it takes its lock
+        NamedInsured(
+            organisation_id=book.org.id,
+            submission_id=submission.id,
+            name="Karvella Shipping Holding LLC",
+            relation=NamedInsuredRelation.AFFILIATE,
+        )
+    )
+    db.flush()
+    sanctions.screen(db, submission)
+    with pytest.raises(endorsements.Refused, match="A possible sanctions match waits"):
+        handoff.hand_off(db, submission, person(RoleKey.UNDERWRITER))
+
+
+def test_the_hand_off_reads_who_answers_afresh(
+    db: Session, book: Book, on_day: Any, ofac_lists: OfacLists, person: Callable[[Any], Any]
+) -> None:
+    from app.clearance import holds, sanctions
+    from app.enums import RoleKey
+    from app.handoff import endorsements, handoff
+    from app.outside import sanctions as source
+
+    first = ofac_lists.hold()
+    submission = _ofac_file(book, _unique("Oakhurst Turnery"))
+    sanctions.screen(db, submission)
+    ofac_lists.hold(sdn=date(2026, 11, 9))
+    source._newest_found = (time.monotonic(), first)  # this process's memory, a minute old
+    assert holds.reason(submission) is None
+    with pytest.raises(endorsements.Refused, match="OFAC's lists are newer"):
+        handoff.hand_off(db, submission, person(RoleKey.UNDERWRITER))
+
+
+def test_a_changed_name_is_due_whatever_the_numbers_say(
+    db: Session, book: Book, on_day: Any, ofac_lists: OfacLists
+) -> None:
+    from app.clearance import sanctions
+    from app.outside import sanctions as source
+
+    ofac_lists.hold()
+    older = source.answering()
+    ofac_lists.hold(sdn=date(2026, 11, 9))
+    submission = _ofac_file(book, _unique("Pentland Glassworks"))
+    sanctions.screen(db, submission)
+    submission.insured.legal_name = _unique("Pentland Glass")
+    db.flush()
+    assert sanctions.screen(db, submission, answer=older) is True
+
+
+def test_a_store_failing_for_a_moment_keeps_the_good_screening(
+    client: TestClient,
+    sign_in: SignIn,
+    db: Session,
+    book: Book,
+    on_day: Any,
+    ofac_lists: OfacLists,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.clearance import holds, sanctions
+    from app.enums import OutsideStatus
+    from app.outside import sanctions as source
+
+    ofac_lists.hold()
+    submission = _ofac_file(book, _unique("Quarrington Mills"))
+    sanctions.screen(db, submission)
+    good = sanctions.last(db, submission)
+    failing = FailingStore()
+    monkeypatch.setattr(source, "get_store", lambda: failing)
+    source.forget()
+    assert sanctions.screen(db, submission) is False
+    assert sanctions.last(db, submission) == good  # nothing stored over it
+    assert (holds.reason(submission) or "").startswith(
+        "Not through OFAC screening: OFAC's copy of the lists could not be read"
+    )
+    body = client.get(f"/api/submissions/{submission.id}/clearance", headers=sign_in("priya"))
+    assert body.json()["screening"]["not_screened"].startswith(
+        "OFAC's copy of the lists could not be read"
+    )
+    other = _ofac_file(book, _unique("Ravensworth Kilns"))
+    sanctions.screen(db, other)  # no good screening: it gets its failed one
+    assert _screenings(db, other)[-1].status == OutsideStatus.FAILED
+    monkeypatch.setattr(source, "get_store", lambda: ofac_lists.store)
+    source.forget()
+    assert holds.reason(submission) is None  # the store is back
+
+
+def test_a_failure_of_the_copy_is_remembered_for_a_minute(
+    db: Session, book: Book, on_day: Any, ofac_lists: OfacLists, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.clearance import sanctions
+    from app.outside import ofac
+    from app.outside import sanctions as source
+
+    ofac_lists.hold()
+    submission = _ofac_file(book, _unique("Stanway Forge"))
+    failing = FailingStore()
+    monkeypatch.setattr(source, "get_store", lambda: failing)
+    source.forget()
+    source.answering()
+    asked = failing.asked
+    source.answering()
+    sanctions.why_not_screened(db, submission)
+    assert failing.asked == asked  # neither the next screening nor the hold asked again
+    # A damaged copy: its names are not built again within the minute.
+    monkeypatch.setattr(source, "get_store", lambda: ofac_lists.store)
+    source.forget()
+    held = source.newest()
+    assert held is not None
+    reads: list[str] = []
+    real = source._stored
+
+    def stored(store: Any, sha256: str) -> Any:
+        reads.append(sha256)
+        raise ofac.Unreadable("damaged")
+
+    monkeypatch.setattr(source, "_stored", stored)
+    source.answering()
+    source.answering()
+    assert len(reads) == 1 and real is not None
+
+
+def test_a_handed_off_file_does_not_say_it_waits_to_be_screened(
+    client: TestClient, sign_in: SignIn, db: Session, book: Book, on_day: Any, ofac_lists: OfacLists
+) -> None:
+    from app.clearance import sanctions
+
+    submission = _ofac_file(book, _unique("Tadcaster Weaving"))
+    sanctions.screen(db, submission)  # no copy held: failed
+    submission.stage = Stage.READY_FOR_RATING
+    db.flush()
+    body = client.get(f"/api/submissions/{submission.id}/clearance", headers=sign_in("priya"))
+    assert body.json()["screening"]["not_screened"] is None
+
+
+def test_last_screened_is_the_last_screening_that_succeeded(
+    client: TestClient,
+    sign_in: SignIn,
+    db: Session,
+    book: Book,
+    on_day: Any,
+    ofac_lists: OfacLists,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.clearance import sanctions
+    from app.outside import sanctions as source
+
+    ofac_lists.hold()
+    submission = _ofac_file(book, "Velmora Tidewater Shippers")
+    sanctions.screen(db, submission)
+    good = sanctions.last(db, submission)
+    assert good is not None
+    submission.insured.legal_name = "Velmora Tidewater Shippers Group"
+    db.flush()
+    monkeypatch.setattr(source, "get_store", lambda: FailingStore())
+    source.forget()
+    sanctions.screen(db, submission)  # a name changed: the failed try is stored
+    assert sanctions.last(db, submission) != good
+    body = client.get(f"/api/submissions/{submission.id}/clearance", headers=sign_in("priya"))
+    [shown] = body.json()["sanctions"]
+    assert datetime.fromisoformat(shown["last_screened_at"]) == good.requested_at
+
+
+def test_match_open_means_only_that_a_match_is_open(db: Session, book: Book) -> None:
+    from app.clearance import holds, sanctions
+
+    submission = _ofac_file(book, _unique("Ulverston Tannery"))
+    assert not sanctions.match_open(submission)  # not screened is the hold's, not a match
+    assert (holds.reason(submission) or "").startswith(holds.NOT_SCREENED)
