@@ -91,7 +91,7 @@ This amends the contract's "no schedules of … underlying policies" (E5). The u
 | The underwriter needs | Insured value in total and by premises, by state, by construction and by hazard grade. The largest premises as a share of the whole. Value for each square foot, which shows whether a building is insured to its value. Insured value by year |
 | Held | All of it for the term asked for: `location`, `building` with the three values, area, construction and protection; grades per location |
 | Proposed | No new record. Insured value by year in `exposure_period`. Value per square foot and the largest premises' share are worked out, not stored |
-| Best shown | As built in the property topics; the Exposure topic repeats the total and adds the catastrophe and crime rows of `docs/screens.md` section 12, and the columns by year |
+| Best shown | As built in the property topics; the Exposure topic repeats the total and adds the catastrophe and crime rows of `docs/screens.md` section 12, and the columns by year. Since 2 December 2026 (plan section 14, point 65) the columns by year are under Insured values, in Property exposures, and the grades under Hazard and crime grades alone |
 
 ## 5. Class codes: ours or the bureaus'
 

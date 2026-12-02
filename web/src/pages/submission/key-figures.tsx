@@ -33,19 +33,23 @@ import { plural } from "@/lib/format";
 import { topicSearch } from "@/lib/url-state";
 
 import { EXPOSURE_TOPIC } from "./exposure";
-import { PROPERTY_TOPICS } from "./property";
+import { PROPERTY_EXPOSURES_TOPIC } from "./property";
 import { RISK_TOPICS } from "./risk";
 import { formatMeasure } from "./risk/rows";
-import type { OverviewCard, PanelProps, Topic } from "./shared";
+import { hasDataFor, type OverviewCard, type PanelProps, type Topic } from "./shared";
 
-// The topics a figure opens that may have nothing for a file (greyed, not on the page).
-// The Coverages and Insured topics are always there.
-const MAY_BE_EMPTY: Topic[] = [EXPOSURE_TOPIC, ...RISK_TOPICS, ...PROPERTY_TOPICS];
+// The topics a figure opens that may have nothing for a file (greyed, not on the page),
+// with their parts, which a figure may open as it opens a topic. Coverages and Named
+// insureds are always there.
+const MAY_BE_EMPTY = [EXPOSURE_TOPIC, ...RISK_TOPICS, PROPERTY_EXPOSURES_TOPIC].flatMap((topic: Topic) => [
+  topic,
+  ...(topic.parts ?? []),
+]);
 
-/** Whether the topic a figure opens is on this file's page, so the link leads somewhere. */
+/** Whether the topic or part a figure opens is on this file's page, so the link leads somewhere. */
 function opens(topic: string, submission: SubmissionDetail): boolean {
   const found = MAY_BE_EMPTY.find((x) => x.key === topic);
-  return !found?.hasData || found.hasData(submission);
+  return !found || hasDataFor(found, submission);
 }
 
 const keyFiguresQuery = (id: string) => ({

@@ -1,12 +1,12 @@
 /**
- * The Premises topic: the premises table, its filters and the value range, the map, and
- * premises added, removed (with a reason) and restored by a person (depth contract DP12).
+ * Premises, a part of Property exposures: the premises table, its filters and the value
+ * range, the map, and premises added, removed (with a reason) and restored by a person (depth contract DP12).
  * A removed premises stays in the table, struck through, after the others; it counts in
  * no total, chart or count.
  */
 
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight, ExternalLink } from "lucide-react";
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 
 import {
@@ -34,7 +34,9 @@ import {
   type ValueSum,
 } from "@/lib/api";
 import { formatNumber, label, plural } from "@/lib/format";
+import { addressWords, satelliteViewUrl } from "@/lib/maps";
 import { useUrlState } from "@/lib/url-state";
+import { cn } from "@/lib/utils";
 
 import { type PanelProps } from "../shared";
 import { PremisesBuildings } from "./buildings";
@@ -59,6 +61,34 @@ function yearText(row: PremisesRow): ReactNode {
       {low === high ? low : `${low} to ${high}`}
       {unknown > 0 && <Unknown>, {unknown} unknown</Unknown>}
     </span>
+  );
+}
+
+export function AddressCell({ row }: { row: PremisesRow }) {
+  const href = satelliteViewUrl(row);
+  const lines = (
+    <>
+      {row.street}
+      {href && <ExternalLink aria-hidden className="ml-1 inline size-3 align-baseline" />}
+      <span className={cn("block text-xs", !href && "text-muted-foreground")}>
+        {row.city} {row.state} {row.postal_code}
+      </span>
+    </>
+  );
+  if (!href) return <span className="block min-w-44">{lines}</span>;
+  const words = `Open ${addressWords(row)} in Google Maps, satellite view (opens a new tab)`;
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={words}
+      aria-label={words}
+      onClick={(event) => event.stopPropagation()}
+      className="link block min-w-44"
+    >
+      {lines}
+    </a>
   );
 }
 
@@ -103,14 +133,7 @@ function premisesColumns(open: string, onOpen: (id: string) => void, acts: RowAc
     }),
     premisesHelper.accessor("address", {
       header: "Address",
-      cell: ({ row }) => (
-        <span className="block min-w-44">
-          {row.original.street}
-          <span className="block text-xs text-muted-foreground">
-            {row.original.city} {row.original.state} {row.original.postal_code}
-          </span>
-        </span>
-      ),
+      cell: ({ row }) => <AddressCell row={row.original} />,
     }),
     premisesHelper.accessor("city", { header: "City" }),
     premisesHelper.accessor("state", { header: "State" }),
@@ -245,6 +268,10 @@ export function PremisesPanel({ submission: s, can, onChanged }: PanelProps) {
           latitude: loc.latitude,
           longitude: loc.longitude,
         })),
+    [s.locations],
+  );
+  const shaded = useMemo(
+    () => Object.fromEntries(s.locations.filter((loc) => !loc.removed_at && loc.state).map((loc) => [loc.state, 1 as const])),
     [s.locations],
   );
   const acts: RowActions = {
@@ -413,9 +440,17 @@ export function PremisesPanel({ submission: s, can, onChanged }: PanelProps) {
           </CardHeader>
           <CardContent>
             <UsMap
-              className="max-w-3xl"
               label={`Map of the premises of ${s.reference}`}
               places={places}
+              stateNames
+              shaded={shaded}
+              countyLinesIn={Object.keys(shaded)}
+              placeCountyStep={3}
+              zoomable
+              backWords="Back to the premises"
+              startWords="The premises"
+              note="States holding premises are shaded; the counties holding them are darker."
+              className="max-w-[calc(70vh*975/610)]"
             />
           </CardContent>
         </Card>

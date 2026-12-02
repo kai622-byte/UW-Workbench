@@ -9,7 +9,7 @@
  */
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Link } from "react-router";
 
 import { BarChart } from "@/components/ui/chart";
@@ -22,6 +22,7 @@ import {
   api,
   type Amount,
   type BookChart,
+  type BookPart,
   type MeasureBook,
   type MeasureKind,
   type PortfolioQuery,
@@ -30,9 +31,9 @@ import {
 import { formatNumber, label as words } from "@/lib/format";
 import type { useUrlState } from "@/lib/url-state";
 
-import { percent, queueLink } from "./filters";
+import { percent, placedByInsuredWords, queueLink } from "./filters";
 import { CountLink, Section, SyntheticNote } from "./parts";
-import { StateMap } from "./state-map";
+import { CountyMap, StateMap, type CountyFigure, type StateFigure } from "./state-map";
 
 type UrlState = ReturnType<typeof useUrlState>;
 
@@ -41,13 +42,21 @@ const count = new Intl.NumberFormat("en-US", { notation: "compact", maximumFract
 const UNITS: Record<MeasureKind, string> = { money: "", area: " sq ft", count: "", distance: " miles" };
 
 /** A figure of one measure in words: "$1.2M", "14,000 sq ft". */
-export function figure(kind: MeasureKind, value: string | number): string {
+function figure(kind: MeasureKind, value: string | number): string {
   const n = Number(value);
   return kind === "money" ? money.format(n) : `${count.format(n)}${UNITS[kind]}`;
 }
 
+/** As `figure`, to at most `digits` decimal places: a legend's bounds told apart. */
+function figureTo(kind: MeasureKind, value: number, digits: number): string {
+  const options = { notation: "compact", maximumFractionDigits: digits } as const;
+  return kind === "money"
+    ? new Intl.NumberFormat("en-US", { ...options, style: "currency", currency: "USD" }).format(value)
+    : `${new Intl.NumberFormat("en-US", options).format(value)}${UNITS[kind]}`;
+}
+
 /** A sum that may be "at least": its value, "at least" its known part, or "unknown". */
-export function AmountWords({ amount, kind }: { amount: Amount; kind: MeasureKind }) {
+function AmountWords({ amount, kind }: { amount: Amount; kind: MeasureKind }) {
   if (amount.value !== null) return <span className="tabular-nums">{figure(kind, amount.value)}</span>;
   if (amount.known === null) return <span className="text-faint">unknown</span>;
   return (
@@ -142,9 +151,22 @@ export function ExposureBookView({ bar, url }: { bar: PortfolioQuery; url: UrlSt
   );
 }
 
+const MAP_VIEWS = [
+  { value: "", label: "By state" },
+  { value: "county", label: "By county" },
+] as const;
+
 function MeasureView({ m, bar, url }: { m: MeasureBook; bar: PortfolioQuery; url: UrlState }) {
   const states = m.charts.find((c) => c.dim === "state");
-  const others = m.charts.filter((c) => c.dim !== "state");
+  const counties = m.charts.find((c) => c.dim === "county");
+  const countyKnown = (counties?.every_part ?? []).some((p) => p.key !== "unknown" && p.risks > 0);
+  const byCounty = countyKnown && url.get("map") === "county";
+  const shownChart = byCounty ? counties! : states;
+  const others = m.charts.filter((c) => c.dim !== "state" && !(byCounty && c.dim === "county"));
+  const title = `${m.label} by ${byCounty ? "county" : "state"}`;
+  const format = useCallback((value: number, digits = 1) => figureTo(m.kind, value, digits), [m.kind]);
+  const countyParts = useMemo(() => (counties ? countyFigures(counties) : []), [counties]);
+  const whole = m.kind === "count";
   return (
     <div className="space-y-6">
       <div className="space-y-1">
@@ -158,39 +180,60 @@ function MeasureView({ m, bar, url }: { m: MeasureBook; bar: PortfolioQuery; url
         </p>
         <p className="text-sm text-muted-foreground">{KIND_WORDS[m.kind]}</p>
       </div>
-      {states && (
-        <Section title={`${m.label} by state`}>
+      {states && shownChart && (
+        <Section title={title}>
+          {countyKnown && (
+            <div role="group" aria-label="Map by" className="inline-flex gap-1 rounded-md border p-0.5">
+              {MAP_VIEWS.map((v) => {
+                const current = v.value === (byCounty ? "county" : "");
+                return (
+                  <button
+                    key={v.value}
+                    type="button"
+                    aria-pressed={current}
+                    onClick={() => url.update({ map: v.value })}
+                    className={
+                      current
+                        ? "rounded-sm bg-accent px-3 py-1 font-semibold text-foreground"
+                        : "rounded-sm px-3 py-1 text-muted-foreground hover:text-foreground"
+                    }
+                  >
+                    {v.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <div className="flex flex-wrap gap-6">
             <div className="min-w-0 flex-[3_1_420px]">
-              {states.parts.every((p) => p.key === "unknown" || p.risks === 0) ? (
+              {byCounty ? (
+                <CountyMap
+                  label={title}
+                  measure={m.label.toLowerCase()}
+                  format={format}
+                  whole={whole}
+                  figures={countyParts}
+                  unknownRisks={counties!.every_part?.find((p) => p.key === "unknown")?.risks ?? 0}
+                  note={placedWords(counties!)}
+                />
+              ) : states.parts.every((p) => p.key === "unknown" || p.risks === 0) ? (
                 <p className="text-muted-foreground">
                   No state is known for any of these rows, so the map has nothing to place. They are under
                   "unknown" beside it.
                 </p>
               ) : (
-              <StateMap
-                label={`${m.label} by state`}
-                figures={states.parts
-                    .filter((p) => p.key !== "unknown" && p.risks > 0)
-                    .map((p) => {
-                      // A state with a row lacking its amount is "at least" its known part.
-                      const shown =
-                        p.amount.value !== null
-                          ? figure(m.kind, p.amount.value)
-                          : p.amount.known !== null
-                            ? `at least ${figure(m.kind, p.amount.known)}`
-                            : "unknown";
-                      return {
-                        state: p.key,
-                        display: `${p.key} ${shown}`,
-                        words: `${p.label}: ${shown} across ${p.risks} risks${p.amount.unknown ? `, ${p.amount.unknown} without an amount` : ""}`,
-                      };
-                    })}
-              />
+                <StateMap
+                  label={title}
+                  measure={m.label.toLowerCase()}
+                  format={format}
+                  whole={whole}
+                  figures={stateFigures(states, m)}
+                  note={placedWords(states)}
+                />
               )}
             </div>
             <div className="min-w-0 flex-[2_1_300px]">
-              <PartBars chart={states} m={m} bar={bar} />
+              <PartBars chart={shownChart} m={m} bar={bar} />
             </div>
           </div>
         </Section>
@@ -199,7 +242,7 @@ function MeasureView({ m, bar, url }: { m: MeasureBook; bar: PortfolioQuery; url
         {others.map((chart) => (
           <div key={chart.dim} className="break-inside-avoid">
             <Section title={chart.title}>
-              <PartBars chart={chart} m={m} bar={bar} />
+              <PartBars chart={chart} m={m} bar={bar} placed />
             </Section>
           </div>
         ))}
@@ -218,7 +261,76 @@ function MeasureView({ m, bar, url }: { m: MeasureBook; bar: PortfolioQuery; url
   );
 }
 
-function PartBars({ chart, m, bar }: { chart: BookChart; m: MeasureBook; bar: PortfolioQuery }) {
+function placedWords(chart: BookChart): string | undefined {
+  const rows = (chart.every_part ?? chart.parts).reduce((sum, p) => sum + p.amount.rows, 0);
+  return placedByInsuredWords(chart.placed_by_insured, rows);
+}
+
+/** Each known part's figure in words, its known amount and its share of the parts shown. */
+function partFigures(parts: BookPart[], m: MeasureBook) {
+  const known = parts
+    .filter((p) => p.key !== "unknown" && p.risks > 0)
+    .map((p) => {
+      const amount = p.amount.value ?? p.amount.known;
+      return { part: p, value: amount === null ? null : Number(amount) };
+    });
+  const total = known.reduce((sum, { value }) => sum + (value ?? 0), 0);
+  return known.map(({ part: p, value }) => {
+    // A part with a row lacking its amount is "at least" its known part.
+    const shown =
+      p.amount.value !== null
+        ? figure(m.kind, p.amount.value)
+        : p.amount.known !== null
+          ? `at least ${figure(m.kind, p.amount.known)}`
+          : "unknown";
+    const share = value !== null && total > 0 ? value / total : null;
+    const words = [
+      `${p.label}: ${shown} across ${formatNumber(p.risks)} ${p.risks === 1 ? "risk" : "risks"}`,
+      ...(p.amount.unknown ? [`${formatNumber(p.amount.unknown)} without an amount`] : []),
+      ...(share !== null ? [`${percent(String(share))} of the total shown`] : []),
+    ].join(", ");
+    return { part: p, shown, value, words };
+  });
+}
+
+function stateFigures(chart: BookChart, m: MeasureBook): StateFigure[] {
+  return partFigures(chart.parts, m).map(({ part, shown, value, words: said }) => ({
+    state: part.key,
+    figure: shown,
+    value,
+    words: said,
+  }));
+}
+
+function countyFigures(chart: BookChart): CountyFigure[] {
+  return (chart.every_part ?? chart.parts)
+    .filter((p) => p.key !== "unknown" && p.risks > 0)
+    .map((p) => {
+      const [state = "", ...rest] = p.key.split(":");
+      const known = p.amount.value ?? p.amount.known;
+      return {
+        state,
+        county: rest.join(":"),
+        label: p.label,
+        value: known === null ? null : Number(known),
+        unknown: p.amount.unknown,
+        risks: p.risks,
+      };
+    });
+}
+
+function PartBars({
+  chart,
+  m,
+  bar,
+  placed = false,
+}: {
+  chart: BookChart;
+  m: MeasureBook;
+  bar: PortfolioQuery;
+  /** Say under the bars how many rows the insured's address placed (no map says it). */
+  placed?: boolean;
+}) {
   const unknown = chart.parts.find((p) => p.key === "unknown");
   return (
     <div className="space-y-2">
@@ -253,6 +365,7 @@ function PartBars({ chart, m, bar }: { chart: BookChart; m: MeasureBook; bar: Po
         {unknown && unknown.risks === 0 ? "None unknown. " : ""}
         {chart.folded > 0 ? `${formatNumber(chart.folded)} smaller parts are not shown. ` : ""}
         A risk with rows in several parts is counted in each.
+        {placed && placedWords(chart) ? ` ${placedWords(chart)}` : ""}
       </p>
     </div>
   );

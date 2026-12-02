@@ -353,11 +353,11 @@ Larchmere Hotels LLC   Renewal   ·   Effective 01 Jan 2027   ·   …   ·   In
 
 ┌ Topics ─────────────────┐
 │ Overview                │
-│ Insured                 │
 │ Named insureds          │ ┌───────────────────────────────────────────────────────┐
 │ Coverages               │ │ Coverages                                              │  only the chosen topic's boxes,
-│ Exposure       (●)      │ │  …                                                     │  their middle level with its name
-│ Clearance               │ └───────────────────────────────────────────────────────┘
+│ Clearance               │ │  …                                                     │  their middle level with its name
+│ Casualty exposures (●)  │ └───────────────────────────────────────────────────────┘
+│ Property exposures      │
 │ …                       │
 └─────────────────────────┘
    stays in view, and the names
@@ -374,7 +374,44 @@ Larchmere Hotels LLC   Renewal   ·   Effective 01 Jan 2027   ·   …   ·   In
 - Each open file is a tab above the header; the open files are part of the address, so a reload keeps them. Closing the last one returns to the queue.
 - The owner's name for this view is "UW analysis". Where the view needs a name on screen (the page title, the menu), that is the name; the documents go on calling it the submission file.
 
+### The owner's changes of 2 December 2026
+
+Plan section 14, point 65. Where a drawing elsewhere in this file still shows the earlier names, this section governs.
+
+```
+┌ Topics ─────────────────┐
+│ Overview                │   NAMED INSUREDS (one topic)
+│ Named insureds          │   ┌ First named insured ─────────────────────────────┐
+│ Coverages               │   │ Legal name · Address · Industry type · SIC · …   │
+│ Clearance               │   └──────────────────────────────────────────────────┘
+│ Renewal                 │   ┌ Other named insureds ────────────────────────────┐
+│ Triage                  │   │ Organisation · Relation · Operations · State     │
+│ Vehicles                │   │ [Add an organisation]                            │
+│ Casualty exposures      │   └──────────────────────────────────────────────────┘
+│ Property exposures      │   ┌ Other submissions of this insured ───────────────┐
+│ Loss runs               │   └──────────────────────────────────────────────────┘
+│ …                       │
+└─────────────────────────┘   PROPERTY EXPOSURES (one topic, one part at a time)
+                              [Premises] [Insured values] [Construction and protection] [Hazard and crime grades]
+                              ┌──────────────────────────────────────────────────┐
+                              │ the chosen part's boxes                          │
+                              └──────────────────────────────────────────────────┘
+```
+
+- **Named insureds.** The insured is the first named insured, and is read with the others: its card first, then the other organisations under it, then the insured's other submissions. There is no topic "Insured". Where a list of named insureds was supplied, the first card also says how the list names the first named insured ("Named on the list as"), with its source and the AI mark while unconfirmed, beside the insured's legal name: the screen shows both and decides nothing between them. Another row a list marks as first named stays in the table and cannot be removed there.
+- **Property exposures.** One name in the list. Its four parts are tabs, in the order above; the part chosen is the selected surface at 600, and a part with nothing for this submission is greyed, as a topic is. A part is fetched when it is first chosen and keeps what a person typed in it. The address names the part (`?topic=insured_values`), as it named the topic before, so every earlier link opens where it did; the topic's own name in the address opens its first part with something in it.
+- **Casualty exposures** is the topic that was "Exposure": general liability, commercial auto, workers compensation and the excess tower. Its first card is "Exposure summary", one row per line, and keeps one row for property that opens Insured values. The property card (the largest premises, the value a square foot, the earlier years, and adding an earlier year) is under Insured values, titled "Largest premises and earlier years". The catastrophe and crime card is gone: the cards under Hazard and crime grades already give the highest grade, the spread and the insured value at each grade for every subject.
+- **Drivers per power unit** is out of line, in the mark for a figure out of line, when there are more drivers than power units. The API says so; the screen works out nothing.
+- **Vehicles by identification number.** What needs a look is listed first and its row takes the refer tint, with the reason in words under it: "Extra heavy truck", "Heavy truck", "High-value make or model". Then the rows with a flagged value, then the rest; removed rows last. A line above the table counts the vehicles to look at.
+- **A premises' address** in the Premises table is a link, with the outside-link icon, that opens a satellite view of the address on Google Maps in a new browser tab.
+- **County lines only where counties are told apart.** A map that shades states draws states alone.
+- **Where the premises are.** Each state carries its postal code; the states that hold premises are shaded in the first step of the sequential colours and the counties that hold them a darker step, with county lines inside those states only; "Zoom in", "Zoom out" and "Whole country" sit above the map.
+- **The portfolio's map.** [By state | By county]. By state: each state is shaded by its figure in five steps of the sequential colours, the figure written on it (the postal code alone where the map is narrow), with the range of each step under the map and each state's share of the total in its hover text. By county: each county that holds a figure is shaded the same way, by the county its premises' addresses name; the states carry their postal codes, a county's figure is in its hover text, and the map can be zoomed. A county the outlines do not hold is counted under the map, never placed by guess. No dot; no signal colour.
+- **Where the portfolio places an exposure row.** In its own state; else its premises' state; else the state of the insured's address, with a sentence under the map: "N rows name no state of their own and are placed by the insured's address." So a general liability or workers compensation measure has its map.
+
 ### Named insureds topic (depth contract)
+
+Since 2 December 2026 the first named insured has its own card above this one, the card below it is titled "Other named insureds", and the first named insured is not a row of it ("The owner's changes of 2 December 2026", above).
 
 ```
 Named insureds     6 organisations under Larchmere Hotels LLC        from: schedule of named insureds p1 · the broker's email
@@ -387,7 +424,9 @@ Named insureds     6 organisations under Larchmere Hotels LLC        from: sched
 
 Every organisation the submission asks to cover, under the first named insured, each with how it is related and where that was read (a document, or the broker's email). A person adds, corrects or removes one. With no list supplied the topic says "not supplied", and the missing-document check asks for it.
 
-### Exposure topic (depth contract)
+### Exposure topic (depth contract), since 2 December 2026 "Casualty exposures"
+
+Since 2 December 2026 the Property row opens Insured values, where the property card now is, and the Catastrophe and Crime rows are not drawn here: Hazard and crime grades holds them ("The owner's changes of 2 December 2026", above).
 
 ```
 Exposure                                                                              which measures, per line: set by the research (plan Step 5)

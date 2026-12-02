@@ -1,4 +1,4 @@
-/** The Hazard and crime grades topic. */
+/** Hazard and crime grades, a part of Property exposures. */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";

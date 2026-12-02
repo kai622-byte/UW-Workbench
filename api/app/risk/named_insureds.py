@@ -126,5 +126,6 @@ def view(db: Session, submission: Submission) -> NamedInsuredsOut:
         schedule_arrived=_schedule_arrived(db, submission),
         count=len(present),
         first_named=first.name if first else None,
+        first_named_id=first.id if first else None,
         nodes=ordered,
     )

@@ -196,6 +196,100 @@ def test_vehicle_ages_from_numbers_and_how_many_have_none(db: Session, underwrit
     assert vehicles.power_units.value == Decimal(3) and vehicles.fleet is False
 
 
+@pytest.mark.parametrize(
+    ("drivers", "units", "value", "out_of_line"),
+    [
+        ("13", 12, Decimal("1.1"), "13 drivers on 12 power units"),
+        ("201", 200, Decimal("1.0"), "201 drivers on 200 power units"),
+        ("2", 1, Decimal("2.0"), "2 drivers on 1 power unit"),
+        ("12", 12, Decimal("1.0"), None),
+        ("5", 12, Decimal("0.4"), None),
+        (None, 12, None, None),
+    ],
+    ids=[
+        "above one",
+        "above one, rounded to one",
+        "one power unit",
+        "exactly one",
+        "below one",
+        "drivers unknown",
+    ],
+)
+def test_drivers_per_power_unit_is_out_of_line_only_above_one(
+    db: Session, underwriter: User, drivers: str | None, units: int, value: Decimal | None,
+    out_of_line: str | None,
+) -> None:  # fmt: skip
+    s = _submission(db, ["commercial_auto"])
+    _add(db, s, underwriter, "vehicles", vehicle_type="private_passenger", count=units)
+    _add(db, s, underwriter, "exposures", line="commercial_auto", measure="drivers",
+         **({"amount": drivers} if drivers else {}))  # fmt: skip
+    figures = _line(exposure.view(db, s), Line.COMMERCIAL_AUTO).figures  # type: ignore[attr-defined]
+    figure = next(f for f in figures if f.key == "drivers_per_power_unit")
+    assert figure.label == "Drivers per power unit"
+    assert (figure.value, figure.out_of_line) == (value, out_of_line)
+
+
+def test_drivers_on_unknown_power_units_are_never_out_of_line(
+    db: Session, underwriter: User
+) -> None:
+    s = _submission(db, ["commercial_auto"])
+    _add(db, s, underwriter, "vehicles", vehicle_type="trucks_tractors_trailers", count=4)
+    _add(db, s, underwriter, "exposures", line="commercial_auto", measure="drivers", amount="9")
+    figures = _line(exposure.view(db, s), Line.COMMERCIAL_AUTO).figures  # type: ignore[attr-defined]
+    figure = next(f for f in figures if f.key == "drivers_per_power_unit")
+    assert figure.value is None and figure.out_of_line is None
+
+
+def test_vehicles_that_need_a_look_come_first_with_their_reasons(
+    db: Session, underwriter: User
+) -> None:
+    s = _submission(db, ["commercial_auto"])
+    trucks = {"vehicle_type": "trucks_tractors_trailers", "unit": "truck"}
+    _add(db, s, underwriter, "vehicles", **trucks, truck_size="extra_heavy", count=1)
+    _add(db, s, underwriter, "vehicles", **trucks, truck_size="heavy", count=1)
+    _add(db, s, underwriter, "vehicles", vehicle_type="private_passenger", count=2)
+    plain = _vin("1ZXTEST1", "L")
+    gone = _vin("2ZXTEST2", "L")
+    flagged = _vin("3ZXTEST3", "L")
+    flagged = flagged[:8] + ("0" if flagged[8] != "0" else "1") + flagged[9:]
+    benz = _vin("4ZXTEST4", "L")
+    ferrari = _vin("5ZXTEST5", "L")
+    heavy = _vin("6ZXTEST6", "L")
+    extra = _vin("7ZXTEST7", "L")
+    _add(db, s, underwriter, "vehicle_list", vin=plain, make="Toyota", model="Camry")
+    sold = _add(db, s, underwriter, "vehicle_list", vin=gone, make="Ferrari", model="Roma")
+    _add(db, s, underwriter, "vehicle_list", vin=flagged, make="Ford", model="F-150")
+    _add(db, s, underwriter, "vehicle_list", vin=benz, make="Mercedes-Benz", model="S 580",
+         vehicle_type="private_passenger")  # fmt: skip
+    # In no group: no size is known, so it is not taken for a truck.
+    _add(db, s, underwriter, "vehicle_list", vin=ferrari, make="FERRARI", model="296 GTB")
+    _add(db, s, underwriter, "vehicle_list", vin=heavy, make="Kenworth", model="T680",
+         **trucks, truck_size="heavy")  # fmt: skip
+    _add(db, s, underwriter, "vehicle_list", vin=extra, make="Mercedes-Benz", model="G 63",
+         **trucks, truck_size="extra_heavy")  # fmt: skip
+    rows.remove(db, s, "vehicle_list", sold, underwriter, "Sold")
+    db.flush()
+    db.expire(s)
+    vehicles = exposure.view(db, s).vehicles
+    assert vehicles is not None
+    order = [(v.vin, v.attention) for v in vehicles.vehicles]
+    assert order == [
+        (extra, ["Extra heavy truck", "High-value make or model"]),
+        (heavy, ["Heavy truck"]),
+        (benz, ["High-value make or model"]),
+        (ferrari, ["High-value make or model"]),
+        (flagged, []),
+        (plain, []),
+        (gone, []),
+    ]
+    assert next(v for v in vehicles.vehicles if v.vin == flagged).checks
+    # The order of the list changes nothing it counts.
+    assert vehicles.listed == 6 and vehicles.power_units.value == Decimal(4)
+    assert [(p.key, p.amount.value) for p in vehicles.by_age] == [
+        ("7", Decimal(5)), ("unknown", Decimal(1)),
+    ]  # fmt: skip
+
+
 def test_the_tower_shows_each_underlying_premium_as_reported(
     db: Session, underwriter: User
 ) -> None:

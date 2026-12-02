@@ -43,8 +43,8 @@ const answer: KeyFigures = {
   losses_basis: "losses as reported: undeveloped, untrended",
   submission: [
     figure("days_to_effective", "to the effective date", [one("41")], { unit: "days" }),
-    figure("years_in_business", "in business", [one(null)], { unit: "years", topic: "insured" }),
-    figure("annual_revenue", "annual revenue, the insured's own", [one("4600000")], { topic: "insured", unconfirmed: true }),
+    figure("years_in_business", "in business", [one(null)], { unit: "years", topic: "named_insureds" }),
+    figure("annual_revenue", "annual revenue, the insured's own", [one("4600000")], { topic: "named_insureds", unconfirmed: true }),
   ],
   lines: [
     {
@@ -255,10 +255,32 @@ describe("where a figure leads", () => {
     await screen.findByText("41 days");
     expect(within(cell("general_liability.losses")).queryByRole("link")).toBeNull();
     expect(within(cell("general_liability.payroll")).queryByRole("link")).toBeNull();
-    // The Coverages and Insured topics are always there.
+    // Coverages and Named insureds are always there.
     expect(within(cell("general_liability.asked_for")).getByRole("link")).toHaveAttribute(
       "href",
       "/submissions/s1?topic=coverages",
     );
+    expect(within(cell("annual_revenue")).getByRole("link")).toHaveAttribute("href", "/submissions/s1?topic=named_insureds");
+  });
+
+  it("opens a part of Property exposures as it opens a topic, only where the part has something", async () => {
+    const insuredValue = figure("property.insured_value", "insured value", [one("2500000")], { topic: "insured_values" });
+    const withProperty = { ...answer, lines: [{ ...answer.lines[0]!, exposure: [insuredValue] }] };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(withProperty), { status: 200 })));
+    renderCard(undefined, { ...submission, lines: ["property"] } as SubmissionDetail);
+    await screen.findByText("41 days");
+    expect(within(cell("property.insured_value")).getByRole("link")).toHaveAttribute(
+      "href",
+      "/submissions/s1?topic=insured_values",
+    );
+  });
+
+  it("leaves a figure plain where its part has nothing for the file", async () => {
+    const insuredValue = figure("property.insured_value", "insured value", [one("2500000")], { topic: "insured_values" });
+    const withProperty = { ...answer, lines: [{ ...answer.lines[0]!, exposure: [insuredValue] }] };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(withProperty), { status: 200 })));
+    renderCard();
+    await screen.findByText("41 days");
+    expect(within(cell("property.insured_value")).queryByRole("link")).toBeNull();
   });
 });

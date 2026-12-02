@@ -1,4 +1,4 @@
-/** The Construction and protection topic. */
+/** Construction and protection, a part of Property exposures. */
 
 import { useQuery } from "@tanstack/react-query";
 

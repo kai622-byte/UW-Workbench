@@ -19,6 +19,19 @@ export function topic(page: Page, name: string) {
   return page.getByRole("navigation", { name: "Topics" }).getByRole("button", { name });
 }
 
+/** The tab of a part of a topic drawn in parts (Property exposures, by default). */
+export function partTab(page: Page, name: string, of = "Property exposures") {
+  return page.getByRole("tablist", { name: of }).getByRole("tab", { name, exact: true });
+}
+
+/** Open a part of a topic drawn in parts: its topic in the list, then its tab. */
+export async function openPart(page: Page, name: string, of = "Property exposures") {
+  await topic(page, of).click();
+  await partTab(page, name, of).click();
+  await expect(partTab(page, name, of)).toHaveAttribute("aria-selected", "true");
+  return page.getByRole("tabpanel", { name });
+}
+
 /**
  * The open file's stage, in the header that stays in view, so a stage's name elsewhere on
  * the page (a topic, the activity) is not the stage.

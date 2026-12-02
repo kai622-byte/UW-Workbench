@@ -137,3 +137,16 @@ export function percent(value: string | null | undefined): string {
   if (value === null || value === undefined) return "";
   return `${Math.round(Number(value) * 100)}%`;
 }
+
+/**
+ * Under a map or a table: how many of a cut's `rows` name no state of their own and were placed by
+ * the insured's address. Nothing when none were.
+ */
+export function placedByInsuredWords(placed: number, rows: number): string | undefined {
+  if (placed <= 0) return undefined;
+  const one = placed === 1;
+  const all = `${rows.toLocaleString("en-US")} ${rows === 1 ? "row" : "rows"}`;
+  return `${placed.toLocaleString("en-US")} of ${all} ${one ? "names" : "name"} no state of ${one ? "its" : "their"} own and ${
+    one ? "is" : "are"
+  } placed by the insured's address.`;
+}

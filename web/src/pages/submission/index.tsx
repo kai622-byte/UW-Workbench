@@ -12,12 +12,12 @@ import { useUrlState } from "@/lib/url-state";
 
 import { useAssignment } from "./assignment";
 import { CLEARANCE_TOPICS, RENEWAL_CARD } from "./clearance";
-import { address, CoveragesTopic, FILE_CARDS, InsuredTopic, VehiclesTopic } from "./file";
+import { address, CoveragesTopic, FILE_CARDS, VehiclesTopic } from "./file";
 import { HANDOFF_TOPICS } from "./handoff";
 import { DocumentsPanel, ExposuresPanel } from "./intake";
 import { FileTabs, TopicList, TopicSection, useBoxesBesideName, useFileTabs, useHeight, useShownTopic } from "./layout";
-import { BackLink, byKey, type OverviewCard, type PanelProps, type Topic } from "./shared";
-import { PROPERTY_CARD, PROPERTY_TOPICS } from "./property";
+import { BackLink, byKey, hasDataFor, type OverviewCard, type PanelProps, type Topic, type TopicPart } from "./shared";
+import { PROPERTY_CARD, PROPERTY_EXPOSURES_TOPIC } from "./property";
 import { RISK_TOPICS, WAITING_CARD } from "./risk";
 import { WaitingLine } from "./risk/waiting";
 import { AGENT_TOPIC } from "./agent";
@@ -61,10 +61,9 @@ Overview.queries = (id: string) => OVERVIEW_CARDS.flatMap((c) => c.card.queries?
  */
 const TOPICS: Topic[] = byKey([
   { key: "overview", label: "Overview", content: Overview },
-  { key: "insured", label: "Insured", content: InsuredTopic },
-  NAMED_INSUREDS_TOPIC, // every organisation under the first named insured
+  NAMED_INSUREDS_TOPIC, // the first named insured, the organisations under it, its other submissions
   { key: "coverages", label: "Coverages", content: CoveragesTopic },
-  ...CLEARANCE_TOPICS, // insured with its other submissions, clearance, renewal
+  ...CLEARANCE_TOPICS, // clearance, renewal
   TRIAGE_TOPIC, // the score explained, the decisions at triage
   {
     key: "vehicles",
@@ -74,13 +73,13 @@ const TOPICS: Topic[] = byKey([
   },
   {
     key: "liability_classes",
-    label: "Exposure",
+    label: "Casualty exposures",
     content: ExposuresPanel,
     hasData: (s) => s.exposures.length > 0,
   },
-  ...PROPERTY_TOPICS, // premises, insured values, construction, grades
+  PROPERTY_EXPOSURES_TOPIC, // premises, insured values, construction, grades, as tabs
   ...RISK_TOPICS, // loss runs, findings, workplace safety
-  EXPOSURE_TOPIC, // the Exposure topic, in the place of the display-only one above
+  EXPOSURE_TOPIC, // Casualty exposures, in the place of the display-only one above
   DRAFTS_TOPIC, // what is missing, the prepared ask and drafts to copy
   AGENT_TOPIC, // the underwriter agents' runs and findings
   ...HANDOFF_TOPICS, // endorsements and the hand-off, outcomes
@@ -106,10 +105,10 @@ export function SubmissionPage() {
   const tabs = useFileTabs(id);
   const { ref: headerRef, height: headerHeight } = useHeight<HTMLElement>();
   const s = submission.data;
-  const available = (topic: Topic) => !!s && (!topic.hasData || topic.hasData(s));
+  const available = (topic: TopicPart) => !!s && hasDataFor(topic, s);
   const topics = TOPICS.filter(available);
-  const page = useShownTopic(id, topics.map((t) => t.key));
-  const { ref: boxesRef, padding: boxesPadding } = useBoxesBesideName(id, page.shown);
+  const page = useShownTopic(id, topics, available);
+  const { ref: boxesRef, padding: boxesPadding } = useBoxesBesideName(id, page.shown, page.part);
   // A topic is fetched when it is first chosen, but the list says now whether it needs a
   // person, and a name that gains a line later would move the names under it.
   useQueries({ queries: topics.flatMap((topic) => topic.attentionQueries?.(id) ?? []) });
@@ -173,10 +172,11 @@ export function SubmissionPage() {
   const panel = { submission: s, can, onChanged: changed };
 
   function choose(key: string) {
-    // The address names the topic, so a link or a reload comes back to it.
+    // The address names the topic or its part, so a link or a reload comes back to it.
     url.update({ topic: key === "overview" ? "" : key });
     window.scrollTo?.(0, 0);
   }
+  const parts = { part: page.part, drawn: page.drawn, available, onChoose: choose };
 
   return (
     <div>
@@ -252,6 +252,7 @@ export function SubmissionPage() {
               shown={topic.key === page.shown}
               attention={topic.key === "overview" ? null : attention(topic)}
               panel={panel}
+              parts={topic.parts ? parts : undefined}
             />
           ))}
         </div>

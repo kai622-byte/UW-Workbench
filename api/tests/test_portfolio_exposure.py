@@ -5,17 +5,26 @@ indicated figures; every count opens exactly its submissions."""
 from __future__ import annotations
 
 import sys
+import uuid
 from collections import defaultdict
 from collections.abc import Callable
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 import pytest
 from app.enums import Line, OutcomeKind, OutcomeSource, Stage
-from app.models import Exposure, Outcome, OutcomeLinePremium, Submission, User
-from app.portfolio import bands, premium
+from app.models import (
+    Exposure,
+    Insured,
+    Location,
+    Outcome,
+    OutcomeLinePremium,
+    Submission,
+    User,
+)
+from app.portfolio import bands, exposure, premium
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -394,3 +403,239 @@ def test_shares_stay_unknown_when_an_amount_is_and_every_cut_is_a_row(
     # Excess has no measure of its own: it is never "holding nothing".
     book_out, _, _ = exposure.book(db, book.org, book.filters, None)
     assert all(line.line != Line.EXCESS for line in book_out.lines)
+
+
+def test_the_county_cut_gives_the_map_every_county_and_the_bars_fifteen(
+    client: TestClient, manager: dict[str, str]
+) -> None:
+    first = _get(client, manager, "exposure")
+    checked = 0
+    for option in first["options"]:
+        m = _get(
+            client, manager, "exposure",
+            measure_line=option["line"], measure=option["measure"], unit=option["unit"],
+        )["measure"]  # fmt: skip
+        for chart in m["charts"]:
+            if chart["dim"] != "county":
+                assert chart["every_part"] is None, chart["dim"]
+                continue
+            every, parts = chart["every_part"], chart["parts"]
+            assert len(every) == len(parts) + chart["folded"]
+            assert [p["key"] for p in every[: len(parts) - 1]] == [p["key"] for p in parts[:-1]]
+            assert every[-1]["key"] == "unknown"
+            if chart["folded"]:
+                assert len(parts) == 16
+                checked += 1
+            known = Decimal(m["total"]["known"] or 0)
+            assert sum(Decimal(p["amount"]["known"] or 0) for p in every) == known, option
+    assert checked > 0, "no measure of the book holds more than fifteen counties"
+
+
+# -- where an exposure row is placed: its state, its premises', else the insured's -----------
+
+
+def _location(state: str, county: str | None, removed: bool = False) -> Location:
+    return Location(
+        id=uuid.uuid4(),
+        state=state,
+        county=county,
+        removed_at=datetime(2026, 1, 1, tzinfo=UTC) if removed else None,
+    )
+
+
+def test_a_row_is_placed_by_its_own_state_then_its_premises_then_the_insured() -> None:
+    houston = _location("TX", "Harris")
+    gone = _location("OK", "Tulsa", removed=True)
+    places = {houston.id: houston, gone.id: gone}
+    insured = Insured(state="IA", county="Polk")
+    # Its own state wins; the premises' county only when the premises is in that state.
+    assert exposure._place("CA", houston.id, places, insured) == ("CA", None, False)
+    assert exposure._place("TX", houston.id, places, insured) == ("TX", "Harris", False)
+    assert exposure._place("CA", None, places, insured) == ("CA", None, False)
+    # No state of its own: the premises it names.
+    assert exposure._place(None, houston.id, places, insured) == ("TX", "Harris", False)
+    # A removed premises is not used: the insured's address, last, and said so.
+    assert exposure._place(None, gone.id, places, insured) == ("IA", "Polk", True)
+    assert exposure._place(None, None, places, insured) == ("IA", "Polk", True)
+    assert exposure._place(None, None, places, Insured(state="IA", county=None)) == (
+        "IA",
+        None,
+        True,
+    )
+    # Nothing at all: unknown.
+    assert exposure._place(None, gone.id, places, Insured(state="", county=None)) == (
+        None,
+        None,
+        False,
+    )
+    assert exposure._place(None, None, places, None) == (None, None, False)
+
+
+def test_general_liability_rows_with_no_state_are_placed_by_the_insured_and_counted(
+    client: TestClient, db: Session, manager: dict[str, str]
+) -> None:
+    org = db.scalar(select(User.organisation_id).where(User.email.like("constance%")))
+    gl_rows = db.scalars(
+        select(Exposure).where(
+            Exposure.organisation_id == org,
+            Exposure.line == Line.GENERAL_LIABILITY,
+            Exposure.removed_at.is_(None),
+            Exposure.state.is_(None),
+        )
+    ).all()
+    assert gl_rows, "the seeded book holds general liability rows naming no state"
+    first = _get(client, manager, "exposure")
+    option = next(
+        o for o in first["options"] if o["line"] == "general_liability" and o["measure"] == "sales"
+    )
+    m = _get(
+        client, manager, "exposure",
+        measure_line=option["line"], measure=option["measure"], unit=option["unit"],
+    )["measure"]  # fmt: skip
+    charts = {c["dim"]: c for c in m["charts"]}
+    states, counties = charts["state"], charts["county"]
+    rows = sum(p["amount"]["rows"] for p in states["parts"])
+    assert states["placed_by_insured"] > 0
+    assert states["placed_by_insured"] <= rows
+    assert 0 < counties["placed_by_insured"] <= states["placed_by_insured"]
+    assert any(p["key"] != "unknown" and p["risks"] for p in states["parts"])
+    known = [p for p in counties["every_part"] if p["key"] != "unknown" and p["risks"]]
+    assert known
+    for p in known:
+        state, _, county = p["key"].partition(":")
+        assert p["label"].casefold() == f"{county}, {state}".casefold()
+    others = [c for c in m["charts"] if c["dim"] not in ("state", "county")]
+    assert others and all(c["placed_by_insured"] == 0 for c in others)
+    # Every state bar opens exactly the submissions it counts.
+    for p in states["parts"]:
+        if p["risks"]:
+            assert _queue_total(client, manager, {}, {"cut": p["cut"]}) == p["risks"]
+
+
+# The same table as COUNTY_NAMES in web/src/lib/maps.test.ts: the book merges county parts
+# by the rule the map matches outlines by, so the two must not drift.
+COUNTY_NAMES = [
+    ("Polk", "polk"),
+    ("Polk County", "polk"),
+    ("POLK  county", "polk"),
+    ("East Baton Rouge Parish", "east baton rouge"),
+    ("St. Louis", "st louis"),
+    ("Saint Louis County", "st louis"),
+    ("St. Louis city", "st louis|city"),
+    ("Sainte Genevieve County", "ste genevieve"),
+    ("Doña Ana County", "dona ana"),
+    ("O\u2019Brien County", "obrien"),
+    ("Anchorage Municipality", "anchorage"),
+    ("Juneau City and Borough", "juneau"),
+    ("Carson City", "carson|city"),
+    ("James City County", "james"),
+    ("Matanuska-Susitna Borough", "matanuska susitna"),
+    ("Valdez-Cordova Census Area", "valdez cordova"),
+]
+
+
+@pytest.mark.parametrize(("name", "expected"), COUNTY_NAMES)
+def test_a_county_name_is_read_as_the_map_reads_it(name: str, expected: str) -> None:
+    assert exposure.county_name_key(name) == expected
+
+
+def test_a_county_part_keeps_the_key_and_label_saved_cuts_carry() -> None:
+    # The form before spellings were merged, byte for byte.
+    assert exposure.county_part("TX", "Harris County") == ("TX:Harris County", "Harris County, TX")
+    assert exposure.county_part("TX", "Travis") == ("TX:Travis", "Travis, TX")
+    assert exposure.county_part("TX", None) is None
+    assert exposure.same_county("TX:Harris") == exposure.same_county("tx:harris  County")
+    assert exposure.same_county("MO:St. Louis city") != exposure.same_county("MO:St. Louis")
+
+
+def _premises(db: Session, s: Submission, number: int, state: str, county: str) -> Location:
+    location = Location(
+        organisation_id=s.organisation_id,
+        submission_id=s.id,
+        number=number,
+        street=f"{number} Main St",
+        city="Testville",
+        state=state,
+        postal_code="00000",
+        county=county,
+    )
+    db.add(location)
+    db.flush()
+    return location
+
+
+def _sales_at(db: Session, s: Submission, location: Location, amount: str = "1000000") -> None:
+    db.add(
+        Exposure(
+            organisation_id=s.organisation_id,
+            submission_id=s.id,
+            line=Line.GENERAL_LIABILITY,
+            measure="sales",
+            location_id=location.id,
+            amount=Decimal(amount),
+        )
+    )
+
+
+GL_SALES: exposure.Key = ("general_liability", "sales", "")
+
+
+def _county_chart(db: Session, book: Book) -> Any:
+    out, _, _ = exposure.book(db, book.org, book.filters, GL_SALES)
+    assert out.measure is not None
+    return next(c for c in out.measure.charts if c.dim == "county")
+
+
+def _opened(db: Session, book: Book, part: str) -> set[uuid.UUID]:
+    cut = exposure.part_cut(GL_SALES, "county", part)
+    return exposure.members(db, book.org, cut.removeprefix("x:").split(":"))
+
+
+def test_one_submission_in_two_spellings_of_a_county_is_one_risk(db: Session, book: Book) -> None:
+    s = book.add()
+    _sales_at(db, s, _premises(db, s, 1, "MO", "St. Louis"))
+    _sales_at(db, s, _premises(db, s, 2, "MO", "Saint Louis County"))
+    db.flush()
+    db.expire_all()
+    chart = _county_chart(db, book)
+    known = [p for p in chart.every_part if p.key != "unknown" and p.risks]
+    assert len(known) == 1
+    assert known[0].risks == 1 and known[0].amount.value == Decimal("2000000")
+    assert known[0].key in ("MO:St. Louis", "MO:Saint Louis County")
+
+
+def test_a_saved_county_cut_opens_the_merged_part_under_either_old_spelling(
+    db: Session, book: Book
+) -> None:
+    plain, written_out, apart = book.add(), book.add(), book.add()
+    _sales_at(db, plain, _premises(db, plain, 1, "TX", "Harris"))
+    _sales_at(db, written_out, _premises(db, written_out, 1, "TX", "Harris County"))
+    _sales_at(db, apart, _premises(db, apart, 1, "TX", "Travis"))
+    db.flush()
+    db.expire_all()
+    chart = _county_chart(db, book)
+    parts = {p.key: p for p in chart.every_part}
+    # An unmerged county keeps the key and label it had before spellings were merged.
+    assert parts["TX:Travis"].label == "Travis, TX" and parts["TX:Travis"].risks == 1
+    merged = next(p for p in chart.every_part if p.key in ("TX:Harris", "TX:Harris County"))
+    assert merged.risks == 2
+    both = {plain.id, written_out.id}
+    assert _opened(db, book, merged.key) == both
+    assert _opened(db, book, "TX:Harris") == both
+    assert _opened(db, book, "TX:Harris County") == both
+    assert _opened(db, book, "TX:Travis") == {apart.id}
+
+
+def test_the_premium_by_state_says_how_many_exposure_rows_the_insured_placed(
+    client: TestClient, manager: dict[str, str]
+) -> None:
+    def answer(by: str) -> Any:
+        return _get(
+            client, manager, "premium",
+            of="bound", by=by, premium_line="general_liability", measure="sales", unit="",
+        )  # fmt: skip
+
+    by_state = answer("state")
+    assert 0 < by_state["exposure_placed_by_insured"] <= by_state["exposure_rows"]
+    assert any(r["share_of_exposure"] is not None for r in by_state["rows"])
+    assert answer("industry_type")["exposure_placed_by_insured"] == 0

@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { everyonesQueue, signIn } from "./helpers";
 
 /*
- * The risk stage's depth on the seeded book: the Exposure topic with a row
+ * The risk stage's depth on the seeded book: the Casualty exposures topic with a row
  * removed and restored, a named insured added (and removed again), the developed and
  * trended view of the loss runs, and a draft for the broker written and copied. Nothing
  * is sent. Runs on the twin with no model key: nothing here asks a model.
@@ -25,12 +25,12 @@ async function openInReview(page: Page, topicKey: string, filter = "") {
 
 const stamp = () => Date.now().toString(36);
 
-test("the Exposure topic removes a row with a reason and restores it", async ({ page }) => {
+test("the Casualty exposures topic removes a row with a reason and restores it", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
   // A property-only file has no exposure rows to remove: take one with general liability.
   await openInReview(page, "liability_classes", "&line=general_liability");
-  const region = page.getByRole("region", { name: "Exposure" });
-  await expect(region.getByRole("heading", { name: "Exposure", exact: true })).toBeVisible();
+  const region = page.getByRole("region", { name: "Casualty exposures" });
+  await expect(region.getByRole("heading", { name: "Exposure summary", exact: true })).toBeVisible();
   await expect(region.getByText(/each measure apart/)).toBeVisible();
   const table = region.getByRole("table", { name: /exposure rows/ }).first();
   // The table's own switch: boxes appear, the ticked rows go with one reason.
@@ -55,6 +55,10 @@ test("a named insured is added under the first named insured, then removed", asy
   await signIn(page, "Priya Venkataraman");
   await openInReview(page, "named_insureds");
   const region = page.getByRole("region", { name: "Named insureds" });
+  // The first named insured has its own card, first; the others are listed under it.
+  await expect(region.getByRole("heading").first()).toHaveText("First named insured");
+  await expect(region.getByRole("heading", { name: "Other named insureds" })).toBeVisible();
+  await expect(region.getByRole("cell", { name: "first named insured", exact: true })).toHaveCount(0);
   await region.getByRole("button", { name: "Add an organisation" }).click();
   const form = region.getByRole("form", { name: "Add an organisation to cover" });
   const name = `Browsertest Holdings ${stamp()} LLC`;
@@ -64,13 +68,26 @@ test("a named insured is added under the first named insured, then removed", asy
   const added = region.getByRole("row").filter({ hasText: name });
   await expect(added).toBeVisible();
   await expect(added.getByText("affiliate")).toBeVisible();
-  await expect(added.getByText(/Given by/)).toBeVisible();
+  // Who gave it: in its row where the rows' sources differ, else once above the table.
+  const card = region.locator("section", { has: page.getByRole("heading", { name: "Other named insureds" }) });
+  const given = "Given by Priya Venkataraman";
+  await expect(added.getByText(given, { exact: true }).or(card.getByText(`Source: ${given}`, { exact: true }))).toBeVisible();
   await region.getByRole("button", { name: "Remove rows" }).click();
   await added.getByRole("checkbox").check();
   const why = region.getByRole("form", { name: /Remove or restore/ });
   await why.getByLabel(/Why remove them/).fill("Added by the browser test");
   await why.getByRole("button", { name: "Remove 1" }).click();
   await expect(added.getByText("Removed: Added by the browser test")).toBeVisible();
+});
+
+test("an address naming the old Insured topic opens Named insureds", async ({ page }) => {
+  await signIn(page, "Priya Venkataraman");
+  await openInReview(page, "insured");
+  await expect(page.getByRole("region", { name: "Named insureds" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Topics" }).getByRole("button", { name: "Named insureds" })).toHaveAttribute(
+    "aria-current",
+    "location",
+  );
 });
 
 test("the loss runs show a developed and trended view that names its factor table", async ({ page }) => {

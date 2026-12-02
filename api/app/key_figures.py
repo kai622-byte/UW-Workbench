@@ -69,9 +69,9 @@ ASKED_FOR: dict[Line, list[tuple[str, str]]] = {
 
 # Where each figure lives, by the key of its topic in the submission file (K6).
 TOPIC_COVERAGES = "coverages"
-TOPIC_INSURED = "insured"
-TOPIC_EXPOSURE = "liability_classes"  # the Exposure topic's key (`EXPOSURE_TOPIC`)
-TOPIC_INSURED_VALUES = "insured_values"
+TOPIC_NAMED_INSUREDS = "named_insureds"  # the first named insured is in it
+TOPIC_EXPOSURE = "liability_classes"  # Casualty exposures (`EXPOSURE_TOPIC`)
+TOPIC_INSURED_VALUES = "insured_values"  # a part of Property exposures
 TOPIC_LOSS_RUNS = "loss_runs"
 
 # What puts a figure out of line (K9, depth contract 20.5): an appetite rule that fired
@@ -305,7 +305,7 @@ class _Figures:
                 "in business",
                 "years",
                 [_one(years.value)],
-                TOPIC_INSURED,
+                TOPIC_NAMED_INSUREDS,
                 years.facts,
             )
         )
@@ -315,7 +315,7 @@ class _Figures:
                 "annual revenue, the insured's own",
                 "money",
                 [_one(s.insured.annual_revenue)],
-                TOPIC_INSURED,
+                TOPIC_NAMED_INSUREDS,
                 self.facts("insured", s.insured.id, "annual_revenue"),
             )
         )
@@ -418,7 +418,7 @@ class _Figures:
                 for loc in measures.present(s.locations)
                 for b in measures.present(loc.buildings)
             ]
-            # As the Insured values topic sums it, which the figure opens: a building with a
+            # As Insured values sums it, which the figure opens: a building with a
             # value missing still gives its known parts to "at least" (decision P31).
             total = property_values.sum_of((b for _, b in buildings), "total")
             rests_on = [
