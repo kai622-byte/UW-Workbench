@@ -1,0 +1,5 @@
+What is /nomistakes, a GitHub repo? And also, how does it compare to Compound Engineering Learn or any of the G-stack skills that help the agent or help you learn from the mistakes of the agent and implement them in the most resource-efficient ways, such as lint rules?
+
+---
+
+I think we should install the whole compound engineering plugin.
