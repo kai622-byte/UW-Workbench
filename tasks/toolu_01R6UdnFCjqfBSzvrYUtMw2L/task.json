@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_01R6UdnFCjqfBSzvrYUtMw2L",
+  "agent_id": "aef029b559e29fef6",
+  "subagent_type": "general-purpose",
+  "task_description": "Security specialist review",
+  "token_usage": {
+    "input_tokens": 10,
+    "cache_creation_tokens": 67535,
+    "cache_read_tokens": 279317,
+    "output_tokens": 1622,
+    "api_call_count": 5
+  },
+  "started_at": "2026-12-02T07:07:35.426955-05:00",
+  "completed_at": "2026-12-02T07:07:52.710228-05:00"
+}

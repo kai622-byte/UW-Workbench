@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_013gxDsMsN2qsjMYUR2YkgyT",
+  "agent_id": "a8a4007834fb53816",
+  "subagent_type": "general-purpose",
+  "task_description": "Performance specialist review",
+  "token_usage": {
+    "input_tokens": 12,
+    "cache_creation_tokens": 71863,
+    "cache_read_tokens": 365325,
+    "output_tokens": 2570,
+    "api_call_count": 6
+  },
+  "started_at": "2026-12-02T07:07:46.671927-05:00",
+  "completed_at": "2026-12-02T07:08:13.819706-05:00"
+}

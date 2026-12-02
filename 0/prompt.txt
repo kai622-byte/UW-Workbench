@@ -1,0 +1,705 @@
+1) [Image #1] the insured should be called first name insured, and then the first name insured should be grouped together with the insured list into one segment.
+2) [Image #2] the circled area actually are property exposures, so they should kind of be grouped together and then be categorized as property exposure. And the current exposure tab should be called casualty exposures, right? Because they are essentially all the casualty line of business coverages exposure altogether. 
+3) [Image #3] this area should be called exposure summary. 
+4) [Image #4] it should be called driver per power unit, and it should turn red if the ratio is above 1. 
+5) [Image #5] there should be an order to how these vehicles are listed. So, for example, number one, the ones that needs attention definitely needs to be highlighted.
+
+For example, extra heavy trucks, heavy trucks would be the one that's concerning. And also anything that's exotic vehicle, like a Ferrari or a Benz S, high-value personal passenger vehicle should be highlighted as well. And those highlighted ones should be showed up on top by default. 
+6) [Image #6] this address should be clickable to open a Google Map view of the address so that people can look at it from a satellite what it looks like in real life. 
+7) [Image #7] this map should be able to be zoomed out, and also there needs to be some colors because right now it's very hard to tell what state these are in. 
+8) [Image #8] this portfolio by map view is great, but I think it's a little 
+bit hard to tell on the map what state is overweight, what state is not. Find a different way to make it easier for people to tell if they are overweight in certain areas, like maybe a red, green, yellow by color gradient, or maybe a bar height difference. 
+Do all the planning on Fable 5.2 on high, and then carry out all the work on sub-agent on Opus 5.5 on high.
+
+---
+
+<task-notification>
+<task-id>a37457b86788c4973</task-id>
+<tool-use-id>toolu_01JUJUqRQMSB3LNtoYpNSZME</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-bramble/12f53835-3e1f-4291-a94a-2e8f8938dd80/tasks/a37457b86788c4973.output</output-file>
+<status>completed</status>
+<summary>Agent "Maps and address link" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>All three map changes are built and their checks pass. The screenshots come from the run just before my last edit. That edit only moved the label weights from SVG attributes to CSS classes, and should look the same. The stack at localhost:28420 (API on 28421) stopped answering partway through. I did not restart it, so the final code has not been looked at again in a browser.
+
+**What changed, by file**
+- `web/src/lib/maps.ts` (new): `satelliteViewUrl` builds the Google Maps link and gives no link when there is no street and no city. I also exported `addressWords`, which the link's title uses.
+- `premises.tsx`: the address cell is now a link, as you specified. The premises map gets state names, shading, zoom, the caption sentence and a 70vh height cap. I dropped `max-w-3xl`.
+- `map.tsx`: holds the FIPS table and the shared outline and centre helpers. Adds the props `stateNames`, `shaded`, `zoomable`, `backWords` and `note`. Dots get a panel-coloured ring and state lines are 2px.
+- `chart.tsx`: `MAP_INK` gains the step classes, `rampStep`/`rampSteps` and `RampLegend` ("Shade by &lt;measure&gt;: low to high").
+- `state-map.tsx` / `exposure-book.tsx`: the shading, the shares in the words, and the legend.
+
+**Where I bent your decisions**
+1. **Portfolio labels are two lines** (code over figure, no dot). One line was too wide at the card's real width (about 640px), so I renamed `StateFigure.display` to `figure`.
+2. **Small eastern states (VT to DC) are called out to the right on one line.** The country is drawn narrower to make room, but only when one of them is in the data. Today's seeded book has none; I checked it with those states injected into the data.
+3. **Premises map:** a state's name is hidden while the state is too small at the current zoom, and it moves up when a dot sits on it.
+4. **Weights are classes, not `fontWeight`:** the design-rules test rejects any `fontWeight` attribute.
+5. **Bar share:** `PartBars` already showed each state's share of the known total, so I left it.
+
+**Checks**
+- `corepack pnpm exec tsc --noEmit`: one error, in the other agent's file: `src/pages/submission/exposure.test.tsx(20,3): error TS2741: Property 'attention' is missing…`
+- `pnpm lint`: 0 errors. My files have one warning, the existing `figure` export in `exposure-book.tsx`.
+- `vitest run` on design rules, maps, `components/ui`, portfolio and property: 10 files, 313 tests passed.
+
+**Contrast:** nothing failed. Not tested by the rules: the lightest light-theme step (`--chart-seq-1`, #86B6EF) is only about 2:1 against the white panel. Each step has its range written beside it, so nothing rests on that.
+
+Screenshots are in `/Users/kai622/orca/workspaces/uw-workbench/bramble/.context/`:
+- `premises-address-link.png`
+- `premises-map.png`
+- `premises-map-zoomed-out.png`
+- `premises-map-several-states.png` (SUB-2026-00035, CO and FL)
+- `portfolio-state-map.png`
+- `portfolio-state-map-dark.png`</result>
+<usage><subagent_tokens>188477</subagent_tokens><tool_uses>101</tool_uses><duration_ms>633777</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a5fd2eb8a30101105</task-id>
+<tool-use-id>toolu_01BgJ4WAvAfDhpqTkVNaSvFa</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-bramble/12f53835-3e1f-4291-a94a-2e8f8938dd80/tasks/a5fd2eb8a30101105.output</output-file>
+<status>completed</status>
+<summary>Agent "Exposure figures and vehicle order" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>I made all three changes and nothing in the code made a decision wrong. The tests pass apart from one failure that has nothing to do with this work. Nothing is committed.
+
+**Changes by file**
+- `api/app/risk/schemas.py`: `FigureOut.out_of_line`; `VehicleRowOut.attention`.
+- `api/app/risk/exposure.py`: labels now read "Drivers per power unit" and "Miles per power unit". The constant is `MOST_DRIVERS_PER_POWER_UNIT = 1`, and the check compares the drivers total with the power units count. `_vehicles` fills `attention` and sorts as specified; ages, counts and charts are unchanged (a test covers this).
+- New `api/app/risk/vehicle_attention.py`: the make and model lists as data, `high_value`, `reasons` and `rank`. New `api/tests/test_vehicle_attention.py`; 6 new cases in `api/tests/test_exposure.py`.
+- Web: `risk.ts` (types), `risk/rows.tsx` (`FigureValue` uses `HotNumber` with the reason as title and `sr-only` text), `exposure.tsx` (titles, tint and notes, the "N vehicles to look at, listed first" line), `index.tsx` (the placeholder label only), `exposure.test.tsx` (3 cases), `web/e2e/risk-depth.spec.ts` (region and heading names).
+
+**One decision I bent:** a vehicle takes its truck size only from a group that has not been removed. A size on a removed group is not used.
+
+**Test results**
+- `uv run pytest` on `test_vehicle_attention.py`, `test_exposure.py`, `test_depth_records.py`, `test_key_figures.py`, `test_portfolio_exposure.py`, `test_summary.py`, `test_risk.py`: 181 passed, 1 failed. The failure is `test_risk.py::test_waiting_on_says_who_for_what_and_by_when_and_a_follow_up_clears_it`: "The date it is due by has passed: give a later one". The test hard-codes `due_on: "2026-12-01"` and today is 2 December.
+- Python: `ruff check`, `ruff format --check`, `mypy` and the comment-policy script are all clean.
+- Web: `pnpm typecheck` is clean. `pnpm lint` shows 0 errors and 82 warnings, none of them new to my changes. Vitest on the exposure, design-rules, index and key-figures tests: 307 passed.
+- I did not run the browser test suite.
+
+**Running stack:** the API picked up the change without a restart. For SUB-2026-00048 it returns drivers per power unit 1.4 with `out_of_line: "more drivers than power units"`.
+
+**Screenshots** are in `.context/`: `exposure-summary.png`, `drivers-per-power-unit.png` (1.4 in red with the warning icon) and `vehicle-order.png`. No seeded vehicle has a high-value make, so the vehicle shot uses SUB-2026-00003 (Foxglove Machinery Corp.). It shows "6 vehicles to look at, listed first": three extra heavy, then three heavy, all tinted, then the rest.
+
+**Worth knowing**
+- No agent tool, export, browser test or recording depends on the order of the vehicle list. The summary reads only the totals, so no recording is affected.
+- Two other figures still read the old way: "Payroll a head" and "Insured value a square foot" in `exposure.py`. I left them alone.
+- These also say "Exposure" but are not the topic, so I left them: the "Exposure" column in key figures, the "Exposure" section in the summary, and the "Exposure" card on the Intake page.</result>
+<usage><subagent_tokens>164656</subagent_tokens><tool_uses>62</tool_uses><duration_ms>1268361</duration_ms></usage>
+</task-notification>
+
+---
+
+[Image #1] it's unnecessary to show the counties unless you can differentiate which counties should be shaded darker based on the actual addresses of the locations. Send another sub-agent to do the work.
+
+---
+
+[Image #1] the GL, general liability-related portfolio view in the exposure tab should also have a map view, such as the one for total insured value for property or the one for commercial auto. Use a sub-agent for the task.
+
+---
+
+<task-notification>
+<task-id>a7e87ae1fefbf3051</task-id>
+<tool-use-id>toolu_012hJxTAg9JWFQD3KUb73J3L</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-bramble/12f53835-3e1f-4291-a94a-2e8f8938dd80/tasks/a7e87ae1fefbf3051.output</output-file>
+<status>completed</status>
+<summary>Agent "Topic list: merge and tabs" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>I've made all five changes, and every check below passes. One thing needs your eye: in the dark theme the chosen tab is told apart almost only by its weight, because the selected surface (`--accent`) is nearly the same colour as the reading band. That comes from the owner's token values, so I left it and am reporting it.
+
+**What changed, by file**
+- `shared.tsx`: `Topic` gains `parts` and `aliases`. New `topicOfParts` (a topic of parts is available if any part is, and takes the first available part's attention) and `hasDataFor`.
+- `layout.tsx`:
+  - `useShownTopic` resolves a topic, an alias or a part key. Topics and parts both stay drawn once visited.
+  - `TopicSection` draws the parts. Each part is a `tabpanel` under its own `UrlScope`, with its attention notice at its top.
+  - New `PartTabs`: a `tablist` where arrows, Home and End move and choose, greyed parts are disabled, and each tab keeps the room of its chosen form.
+- `named-insureds.tsx`: the composed topic (First named insured, Other named insureds, Other submissions of this insured), always available, with alias `insured`. The root row is filtered out and depth drops one step when there is a first named insured.
+- `file.tsx`, `clearance.tsx`, `index.tsx`: the "Insured" topic and its clearance entry are gone. The topic card and the overview card are now titled "First named insured".
+- `property/index.tsx`: `PROPERTY_EXPOSURES_TOPIC` replaces the four topics.
+- New `property/exposure-cards.tsx`, holding the two moved cards. They are wired into `values.tsx` and `grades.tsx`.
+- `exposure.tsx`: the Property summary row now links to Insured values, and `hasExposure` drops property.
+- `risk/rows.tsx` now holds `exposureQuery` and `YearsTable`, and `AddRowForm` gains a `fixed` prop.
+- `key-figures.tsx`: `opens` also recognises a part's key.
+- The exposure answer is now read again whenever a premises, building or grade changes.
+- `api/app/key_figures.py`: `TOPIC_INSURED` is now `TOPIC_NAMED_INSUREDS = "named_insureds"`.
+
+**Where I bent the brief**
+- An unavailable part named in the address opens the Overview, as a greyed topic does.
+- Part panels are `tabpanel`s, not `region`s, and the browser tests were changed to match.
+- I dropped the "Insured value" sum from the moved card, since Insured values already shows it as "Total insured value, sum".
+- I added "Add an earlier year" to the moved card. Before this, a property-only file had no way to add an earlier year of insured value.
+
+**Duplication**
+- The "Insured value by premises" chart duplicated Insured values' "Total insured value by premises", so I dropped it.
+- The "Catastrophe · crime" card largely repeats the grade cards in Hazard and crime grades, which show the insured value at each grade per subject. The wording differs ("$23.8M" there, "($23.833M of $53.413M)" here). Your call on whether it stays.
+
+**Commands**
+- `pnpm typecheck`: clean. `pnpm lint`: 0 errors, 84 warnings (the existing fast-refresh kind).
+- `pnpm vitest run`: 43 files, 613 passed.
+- `pytest tests/test_key_figures.py tests/test_risk.py`: 36 passed.
+- ruff check and ruff format: clean. mypy: no issues in 482 files. comment-policy: exit 0.
+
+**Browser specs:** `property`, `key-figures`, `risk-depth` and `submission-file`: 15 passed. The first run had one failure, `risk-depth` "a named insured is added…": my new check for the "first named insured" cell also matched relation notes. I made the match exact and it passes now. I did not run the `clearance*` specs (I didn't change them) or `review-link.spec.ts`. Specs that change seeded data:
+- `property.spec` adds a "Testville" premises (removed and restored, but it stays) and approves a new rules version with a "Graded …" rule.
+- `risk-depth` leaves a removed named insured.
+
+**Date-bound tests:** only the `test_risk` wait test was bound to the real today; it now uses today plus 14 days. Every other December 2026 date in `api/tests` is passed in explicitly, so none will expire.
+
+**Now untrue in `docs/`:**
+- `screens.md`: the "Named insureds topic" drawing lists the first named insured as a row.
+- `screens.md`: the "Exposure topic" section (around line 425) still describes the catastrophe and crime rows there.
+- `exposure-research.md:94`: says the Exposure topic adds the catastrophe and crime rows.
+
+Nothing in `AGENTS.md` is affected. I didn't touch `docs/`; something else changed `docs/screens.md` during my run.
+
+Screenshots are in `/Users/kai622/orca/workspaces/uw-workbench/bramble/.context/`:
+- named-insureds-topic.png
+- property-exposures-tabs.png
+- property-exposures-tabs-dark.png
+- property-exposures-grades.png
+- property-exposures-disabled-tabs.png
+- property-exposures-disabled-tabs-dark.png
+- casualty-exposures-property-row.png
+
+In each, the band joins its name in the list.</result>
+<usage><subagent_tokens>306507</subagent_tokens><tool_uses>131</tool_uses><duration_ms>1123896</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a7e87ae1fefbf3051</task-id>
+<tool-use-id>toolu_01BPf7K1UUwwQgQ1XNniSARt</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-bramble/12f53835-3e1f-4291-a94a-2e8f8938dd80/tasks/a7e87ae1fefbf3051.output</output-file>
+<status>completed</status>
+<summary>Agent "Topic list: merge and tabs" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>The "Catastrophe · crime" card is out of the Hazard and crime grades part, and the grades part no longer reads the exposure answer. Typecheck, lint, the submission unit tests and `e2e/property.spec.ts` pass.
+
+**Files changed:** `property/exposure-cards.tsx` (component and `GRADE_WORDS` deleted; "Largest premises and earlier years" kept as it was), `property/grades.tsx`, `exposure.test.tsx`, `e2e/property.spec.ts`.
+
+**Checks:** typecheck clean; lint 0 errors, 84 warnings; `vitest run src/pages/submission` 108 passed. No Playwright was running, so I ran `property.spec.ts`: 5 passed. I retook `.context/property-exposures-grades.png`.
+
+**Point 2:** nothing in the web app reads `grades`, `grades_synthetic` or `grades_fetched_at` from the exposure answer any more. They remain only as fields on `ExposureView` in `web/src/lib/api/risk.ts`.</result>
+<usage><subagent_tokens>316458</subagent_tokens><tool_uses>139</tool_uses><duration_ms>1223242</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a37457b86788c4973</task-id>
+<tool-use-id>toolu_01XmRYj5t7yJLdDx8Vm2b6yN</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-bramble/12f53835-3e1f-4291-a94a-2e8f8938dd80/tasks/a37457b86788c4973.output</output-file>
+<status>completed</status>
+<summary>Agent "Maps and address link" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>The county maps and the general liability fallback are built, and every check you listed passes; the running API picked up the change without a restart.
+
+**County report**
+
+Changes:
+- `api/app/portfolio/schemas.py`, `exposure.py`: the county chart carries `every_part`, holding every county (null on other charts). `parts` and `folded` are unchanged. The web type is in `web/src/lib/api/portfolio.ts`.
+- `web/src/lib/maps.ts`: the FIPS-to-postal table and the county matcher. It normalises case, accents, punctuation, "Saint" and the trailing kind ("County", "Parish", "city"…), and returns no match when a name is ambiguous.
+- `map.tsx`: county lines only for states it is told to draw them in, shaded counties, a premises' county found with `geoContains`, and words at a constant screen size via `ResizeObserver`. Below 560px a state shows its postal code alone.
+- `state-map.tsx`: new `CountyMap`.
+- `exposure-book.tsx`: the "By state | By county" choice, kept in the URL as `map=county`.
+- `premises.tsx`: map props only.
+
+Decisions I bent:
+- **Place dots are in the first text ink.** In the series blue they vanished, because the ramp's step 3 is the same blue.
+- **State lines are 1.25px.** They no longer compete with county lines.
+- **Independent cities:** "St. Louis" in Missouri matches two outlines. A name ending in "city" goes to the independent city, otherwise to the county.
+- **Labels at 640px:** two-line figures still touch slightly in the southeast (TN/KY, AL/GA).
+
+All 24 seeded counties match the outlines.
+
+**Checks:**
+- `tsc` is clean.
+- Lint: 0 errors.
+- vitest: 326 passed.
+- `ruff check`, `ruff format --check`, the comment-policy script and `mypy`: all clean.
+- `test_portfolio_exposure.py`: 13 passed.
+- `portfolio-depth.spec.ts`: 4 passed.
+
+**General liability report**
+
+Changes: `_place()` in `exposure.py` works out each exposure row's place for the portfolio's cuts only; nothing is written back to a row. Every exposure row now also gets a county part. `ChartBookOut` gains `placed_by_insured`; its web type and the sentence (built in `lib/maps.ts`) sit beside the county ones. The insured is already loaded with the book's main query, so there is no extra query per submission. Work-queue cuts and the premium page's exposure by state now follow the same placement.
+
+Nothing in the order had to bend. Of the 67 seeded general liability rows, 0 are placed by their own state, 0 by a premises and 67 by the insured's address. Three of those insureds have no county, so those rows count as "unknown" by county. In the default view the map reads "31 of 31 rows" placed by the insured's address.
+
+Screenshots are in `/Users/kai622/orca/workspaces/uw-workbench/bramble/.context/`:
+- `portfolio-state-map.png`
+- `portfolio-state-map-dark.png`
+- `portfolio-state-map-narrow.png`
+- `portfolio-county-map.png`
+- `portfolio-county-map-zoomed.png`
+- `portfolio-gl-sales-map.png`
+- `portfolio-gl-sales-county-map.png`
+- `premises-map.png`
+- `premises-map-several-states.png`</result>
+<usage><subagent_tokens>294892</subagent_tokens><tool_uses>66</tool_uses><duration_ms>829410</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bbe175e0c</task-id>
+<tool-use-id>toolu_0122Eymu5JhnJ7vFbLKKVY5Y</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-bramble/12f53835-3e1f-4291-a94a-2e8f8938dd80/tasks/bbe175e0c.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the full lint, type-check and test gate that CI runs" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bgezvhixv</task-id>
+<tool-use-id>toolu_01K6wahs9qVRnBWPXMBf7zAg</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-bramble/12f53835-3e1f-4291-a94a-2e8f8938dd80/tasks/bgezvhixv.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the full gate again with pnpm on the path" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>aef029b559e29fef6</task-id>
+<tool-use-id>toolu_01R6UdnFCjqfBSzvrYUtMw2L</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-bramble/12f53835-3e1f-4291-a94a-2e8f8938dd80/tasks/aef029b559e29fef6.output</output-file>
+<status>completed</status>
+<summary>Agent "Security specialist review" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>Fixture and test files were reviewed in summary mode only, from `git diff --stat`. That covers 16 files, about 1,180 lines added: `api/tests/test_exposure.py`, `test_key_figures.py`, `test_portfolio_exposure.py`, `test_risk.py`, `test_vehicle_attention.py`, the e2e specs `key-figures`, `property` and `risk-depth`, and the vitest files for `map`, `maps`, `exposure-book`, `state-map`, submission `exposure`/`index`/`key-figures` and `premises`. Their payload contents were not used in the adversarial reasoning.
+
+NO FINDINGS</result>
+<usage><subagent_tokens>87276</subagent_tokens><tool_uses>4</tool_uses><duration_ms>17355</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a8a4007834fb53816</task-id>
+<tool-use-id>toolu_013gxDsMsN2qsjMYUR2YkgyT</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-bramble/12f53835-3e1f-4291-a94a-2e8f8938dd80/tasks/a8a4007834fb53816.output</output-file>
+<status>completed</status>
+<summary>Agent "Performance specialist review" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>{"severity":"INFORMATIONAL","confidence":7,"path":"web/src/components/ui/map.tsx","line":393,"category":"performance","summary":"The county outlines are rebuilt on every render of UsMap. `country.path(shape)` runs inside JSX for each entry of `filledCounties`. On the portfolio county map, `CountyMap` (state-map.tsx:108-113) passes every matched county from `every_part`, which can be hundreds or thousands of counties in a full book, each with detailed 10m geometry. Every Zoom in, Zoom out or Whole country click (`setChosen`) re-renders and rebuilds every county outline. So does every width change the ResizeObserver reports (`setWidth` in useShownWidth), such as dragging the window or the sidebar reflowing. Only the state outlines (`country.shapes`) and `countyLines` are memoised per atlas. CountyMap also builds new `counties` objects on each render, so even a memo keyed on that prop would miss.","fix":"Store each county's path string once per atlas alongside `countyById` in the `country` useMemo, for example as `countyD: Map&lt;id, string&gt;` built lazily or for all counties, and look it up here. Or wrap the filled-county `&lt;g&gt;` in a useMemo keyed on `country` and a stable key built from the county ids and steps. Zoom and resize only change the viewBox and text scale, so they would then rebuild no outlines.","fingerprint":"web/src/components/ui/map.tsx:393:performance","specialist":"performance"}</result>
+<usage><subagent_tokens>92039</subagent_tokens><tool_uses>6</tool_uses><duration_ms>27224</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a9efff32cf366c5f4</task-id>
+<tool-use-id>toolu_01YS1PVq2gBfq2GkdY6ED4d2</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-bramble/12f53835-3e1f-4291-a94a-2e8f8938dd80/tasks/a9efff32cf366c5f4.output</output-file>
+<status>completed</status>
+<summary>Agent "Maintainability specialist review" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>{"severity":"INFORMATIONAL","confidence":8,"path":"api/app/risk/exposure.py","line":799,"category":"dead-code","summary":"Nothing reads several parts of the exposure answer any more. `view()` still calls `_grades()`, which runs a `property_grades.latest` lookup and a `LocationGrade` select for every call, and fills `grades`, `grades_synthetic` and `grades_fetched_at`. The only reader, `GradesCard` in web/src/pages/submission/exposure.tsx, was removed in this diff. The answer also still carries `PropertyExposure.by_premises`, whose only reader was the removed `PropertyCard` bar chart; `LargestPremisesCard` reads only `largest_premises`, `value_per_square_foot` and `property_years`. Neither the API nor the agent tools read them: key_figures reads only `view.property.premises` and `insured_value`, and `reading.py` takes `by_premises` from `app.property.grades`, not from this view. `app/portfolio/exposure.py` (`held`) and `key_figures` both call `view()`, so the grade queries also run for each submission in the book view, and the results are thrown away. All that is left are the TypeScript fields in web/src/lib/api/risk.ts (`GradeRow`, `grades*`, `by_premises`) and the test fixtures in exposure.test.tsx.","fix":"Remove `_grades`, the `grades`, `grades_synthetic` and `grades_fetched_at` fields of `ExposureViewOut`, and `GradeRowOut`/`GradeCountOut` if nothing else uses them. Drop `by_premises` from the exposure `_property` and from its schema. Remove the matching fields and `GradeRow` from web/src/lib/api/risk.ts and from the exposure.test.tsx fixtures. The Hazard and crime grades part already reads `api.grades`.","fingerprint":"api/app/risk/exposure.py:799:dead-code","specialist":"maintainability","evidence_paths":["web/src/pages/submission/exposure.tsx","web/src/pages/submission/property/exposure-cards.tsx","web/src/lib/api/risk.ts","api/app/key_figures.py","api/app/portfolio/exposure.py"]}
+{"severity":"INFORMATIONAL","confidence":7,"path":"web/src/components/ui/map.tsx","line":91,"category":"dead-code","summary":"This diff exports `useMapOutlines`, but only map.tsx itself uses it; `useStateCentres` and `useCountyIndex` wrap it. `knip` (the deadcode dimension of `scripts/gstack/health.sh`) now reports it as a new unused export. It was a private `useOutlines` before.","fix":"Remove the `export` keyword so it stays module-private.","fingerprint":"web/src/components/ui/map.tsx:91:dead-code","specialist":"maintainability"}
+{"severity":"INFORMATIONAL","confidence":5,"path":"web/src/pages/submission/risk/rows.tsx","line":103,"category":"stale-comment","summary":"The docstring on `exposureQuery` says \"Casualty exposures and two cards of Property exposures read it\". Only one Property exposures card reads it: `LargestPremisesCard` in property/exposure-cards.tsx. `InsuredValuesPanel` lists it in `queries` only so the fetch starts early, and the old Property and grades cards were removed.","fix":"Change it to \"Casualty exposures and the Largest premises card of Insured values read it.\"","fingerprint":"web/src/pages/submission/risk/rows.tsx:103:stale-comment","specialist":"maintainability"}</result>
+<usage><subagent_tokens>132372</subagent_tokens><tool_uses>17</tool_uses><duration_ms>78413</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a243593d938b22733</task-id>
+<tool-use-id>toolu_01Lxo7iP57ruUqX1z119zEZf</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-bramble/12f53835-3e1f-4291-a94a-2e8f8938dd80/tasks/a243593d938b22733.output</output-file>
+<status>completed</status>
+<summary>Agent "Testing specialist review" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>{"severity":"INFORMATIONAL","confidence":6,"path":"web/e2e/property.spec.ts","line":122,"category":"testing","summary":"The renamed test 'a submission with no property line shows the parts that need one greyed' now clicks the 'Property exposures' topic and expects Premises to be the chosen tab. It opens whichever in-review queue row comes first without Property (openInReview(page, false)). Premises can only be chosen when the submission has premises or requests general liability or property. If that first row is commercial auto, workers compensation or excess only, with no premises, every part is greyed. The topic is then disabled, the click waits until it times out, and the test fails. The old version only checked that two topics were disabled, which held for any row without Property. The test now depends on the seed order. The repository already knows this risk: specs that pick the first queue row break when the seed changes.","fix":"Pick a row whose lines include general liability and not property, for example rows.filter({ has: page.locator('[title*=\"General liability\"]'), hasNot: lines }). Or go to a submission chosen through the API. Then assert the parts. Add a second case for a submission whose parts are all greyed: there, check that the 'Property exposures' topic itself is disabled, without clicking it.","fingerprint":"web/e2e/property.spec.ts:122:testing","specialist":"testing","test_stub":"test(\"a general liability file with no property line greys the property parts\", async ({ page }) =&gt; {\n  await signIn(page, \"Priya Venkataraman\");\n  await page.goto(everyonesQueue(\"tab=in_review\"));\n  const rows = page.getByRole(\"table\", { name: /Work queue/ }).locator(\"tbody tr\");\n  const row = rows.filter({ has: page.locator('[title*=\"General liability\"]'), hasNot: page.locator('[title*=\"Property\"]') }).first();\n  await row.getByRole(\"link\").first().click();\n  await topic(page, \"Property exposures\").click();\n  await expect(partTab(page, \"Premises\")).toHaveAttribute(\"aria-selected\", \"true\");\n  await expect(partTab(page, \"Insured values\")).toBeDisabled();\n});"}</result>
+<usage><subagent_tokens>196417</subagent_tokens><tool_uses>21</tool_uses><duration_ms>97381</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>adc9358e2ed1c9340</task-id>
+<tool-use-id>toolu_01EWxLsVTETr73WSiFjC8NHX</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-bramble/12f53835-3e1f-4291-a94a-2e8f8938dd80/tasks/adc9358e2ed1c9340.output</output-file>
+<status>completed</status>
+<summary>Agent "API contract specialist review" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>NO FINDINGS</result>
+<usage><subagent_tokens>97290</subagent_tokens><tool_uses>20</tool_uses><duration_ms>59768</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a067291d38f2e5403</task-id>
+<tool-use-id>toolu_01ENoKgq4c7oneLF5RQHEMMo</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-bramble/12f53835-3e1f-4291-a94a-2e8f8938dd80/tasks/a067291d38f2e5403.output</output-file>
+<status>completed</status>
+<summary>Agent "Design specialist review" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>{"severity":"INFORMATIONAL","confidence":7,"path":"web/src/components/ui/map.tsx","line":368,"category":"interaction","summary":"Zoom in always zooms on the centre of the current view, and the map has no way to pan (no drag, no arrow keys, no pan buttons). After zooming in on the whole-country county map, a person cannot reach a county away from the middle. portfolio-county-map-zoomed.png shows the effect: the zoomed view sits on Kansas, and shaded counties in MI, FL and NV are cut off at the edges or out of reach. The premises map has the same limit once a person zooms in past the view the places start in.","fix":"Add a way to move the view: arrow buttons or arrow keys that move it by a share of its width, or zoom on a chosen point (click or double-click, with a keyboard equivalent). If neither is added, keep Zoom in for the premises map only, where the view starts around the places.","fingerprint":"web/src/components/ui/map.tsx:368:interaction","specialist":"design"}
+{"severity":"INFORMATIONAL","confidence":8,"path":"web/src/pages/submission/exposure.tsx","line":283,"category":"content","summary":"The line '{n} vehicles to look at, listed first' counts only rows with `attention`. Rows that have only `checks` (flagged values) are tinted the same refer tint and also come before untinted rows, because `vehicle_attention.rank` puts them before the rest. So the count says fewer vehicles than the screen tints and lists first.","fix":"Count the same rows the tint marks, `!x.removed_at &amp;&amp; (x.attention.length &gt; 0 || x.checks.length &gt; 0)`. Alternatively, word the line so it covers only the attention reasons and does not claim to describe every tinted row.","fingerprint":"web/src/pages/submission/exposure.tsx:283:content","specialist":"design"}
+{"severity":"INFORMATIONAL","confidence":6,"path":"web/src/pages/portfolio/exposure-book.tsx","line":595,"category":"accessibility","summary":"The 'By state | By county' choice is a `&lt;nav&gt;` landmark containing plain buttons with `aria-current=\"page\"`. It is a choice between two views of the same map: it is not navigation and does not lead to another page. Screen readers will list it as a navigation region called 'Map by' and announce the chosen button as 'current page', which misdescribes the control.","fix":"Use `&lt;div role=\"group\" aria-label=\"Map by\"&gt;` with `aria-pressed={current}` on each button. A radiogroup would also work. Keep the URL state as it is.","fingerprint":"web/src/pages/portfolio/exposure-book.tsx:595:accessibility","specialist":"design"}
+{"severity":"INFORMATIONAL","confidence":5,"path":"web/src/pages/submission/risk/rows.tsx","line":1412,"category":"accessibility","summary":"When a figure is out of line, the reason is given only in a `title` tooltip on the HotNumber, plus an sr-only copy for screen readers. A sighted keyboard or touch user cannot see why the figure is marked, because the span cannot take focus and a title shows only on mouse hover.","fix":"Show the reason (`figure.out_of_line`) as visible words next to the figure, for example as a small `type-meta` line under it. Alternatively, make the HotNumber focusable and show the reason in an accessible tooltip.","fingerprint":"web/src/pages/submission/risk/rows.tsx:1412:accessibility","specialist":"design"}</result>
+<usage><subagent_tokens>109975</subagent_tokens><tool_uses>14</tool_uses><duration_ms>60525</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>ab4707962c238eeb2</task-id>
+<tool-use-id>toolu_01STrhcm1SGJjr92j6Gj5vGR</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-bramble/12f53835-3e1f-4291-a94a-2e8f8938dd80/tasks/ab4707962c238eeb2.output</output-file>
+<status>completed</status>
+<summary>Agent "Simplification specialist review" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>{"severity":"INFORMATIONAL","confidence":9,"path":"api/app/risk/vehicle_attention.py","line":64,"category":"delete","summary":"Two of the `MAKE_ALSO_WRITTEN` entries do nothing. `_plain` removes spaces and hyphens, so \"Mercedes Benz\" and \"Mercedes-Benz\" both become `mercedesbenz`, and \"Rolls Royce\" and \"Rolls-Royce\" both become `rollsroyce`. `_ALSO` maps each of these keys to itself, and `high_value` already finds both makes in `_NAMED` or `_EVERY` without it.","fix":"Remove the \"Mercedes Benz\" and \"Rolls Royce\" entries and keep \"Mercedes\" and \"Benz\".","fingerprint":"api/app/risk/vehicle_attention.py:64:delete","specialist":"simplification","advisory":true,"lines_removable":2}
+{"severity":"INFORMATIONAL","confidence":8,"path":"web/src/pages/portfolio/state-map.tsx","line":23,"category":"delete","summary":"Nothing in the product reads `StateFigure.share`. `stateFigures` in exposure-book.tsx sets it, but `StateMap` never uses `f.share`. The share only matters inside the `words` text that `partFigures` already builds. The only other readers are the test fixtures in state-map.test.tsx.","fix":"Remove `share` from `StateFigure` and from the object that `stateFigures` returns. `partFigures` can stop returning it.","fingerprint":"web/src/pages/portfolio/state-map.tsx:23:delete","specialist":"simplification","advisory":true,"lines_removable":4}
+{"severity":"INFORMATIONAL","confidence":7,"path":"web/src/components/ui/map.tsx","line":351,"category":"shrink","summary":"Two branches of the zoom-button ternary are the same `&lt;Button&gt;` with Minimize2 and `{backWords}`. They differ only in the target view (`drawn.start` or `WHOLE`).","fix":"Use one test, `showWhole !== startWhole ? &lt;Button onClick={() =&gt; choose(showWhole ? drawn.start : WHOLE)}&gt;…{backWords}&lt;/Button&gt; : &lt;Button …&gt;Whole country&lt;/Button&gt;`.","fingerprint":"web/src/components/ui/map.tsx:351:shrink","specialist":"simplification","advisory":true,"lines_removable":5}
+{"severity":"INFORMATIONAL","confidence":6,"path":"web/src/components/ui/map.tsx","line":238,"category":"speculative","summary":"`placeCountyStep?: RampStep` takes any ramp step, but its only caller (premises.tsx:448) always passes `3`. The prop really works as an on/off switch.","fix":"Make it a boolean (`shadePlaceCounties`) and keep step 3 inside the map, next to the MAP_INK comment that already explains why the third step is used.","fingerprint":"web/src/components/ui/map.tsx:238:speculative","specialist":"simplification","advisory":true,"lines_removable":0}
+{"severity":"INFORMATIONAL","confidence":6,"path":"web/src/components/ui/map.tsx","line":245,"category":"delete","summary":"No caller passes `className` to `UsMap` any more. The diff removed its last use (`className=\"max-w-3xl\"` in premises.tsx), and neither state-map.tsx caller passes it. `RampLegend`'s `className` prop (chart.tsx) has no caller either: both state-map.tsx uses leave it out.","fix":"Remove the `className` prop from both components and their `cn(...)` merges.","fingerprint":"web/src/components/ui/map.tsx:245:delete","specialist":"simplification","advisory":true,"lines_removable":4}</result>
+<usage><subagent_tokens>131880</subagent_tokens><tool_uses>15</tool_uses><duration_ms>62228</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>byoqx5arf</task-id>
+<tool-use-id>toolu_018wxdzduGVdXNauFPtvTX5h</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-bramble/12f53835-3e1f-4291-a94a-2e8f8938dd80/tasks/byoqx5arf.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the whole browser suite against this workspace's stack with one worker" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a4793890a9177a5ac</task-id>
+<tool-use-id>toolu_01Uim2QDnMBAnC6sQFFnArXH</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-bramble/12f53835-3e1f-4291-a94a-2e8f8938dd80/tasks/a4793890a9177a5ac.output</output-file>
+<status>completed</status>
+<summary>Agent "Adversarial review pass" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>I found nothing that blocks the merge: no security hole, no data loss and no change to stored records. There are three Medium findings, all in the new maps and portfolio code, and the rest are Low. Fixtures and test files were reviewed in summary mode only (from `git diff --stat`), so the coverage reduction is visible. Nothing was run: no pytest, Playwright or `make check`.
+
+The three owner-ruled behaviours match plan point 65 and the new AGENTS.md text, so I treated them as intended, not as rule breaks:
+- placing a portfolio row with no state by its premises, else the insured's address;
+- the hard-coded "more drivers than power units" limit and the high-value make and model list;
+- the Google Maps link from a premises' address.
+
+The drivers flag and the vehicle reasons are read by no rule, score or summary: `risk/summary.py` reads only `line.totals`, never the figures. The Google link is built with `encodeURIComponent` on a fixed `https://` prefix, opens with `rel="noopener noreferrer"`, and React escapes every `&lt;title&gt;` and label. Old addresses still open their topic: `?topic=insured` through `aliases`, and the old property topic keys because they are now part keys. The agent's `?topic=grades` link and `topicSearch("premises", …)` also still resolve.
+
+## Findings
+
+**1. The county map can show the wrong shade when one county is spelled two ways.**
+- The API keys a county part by its raw text, `f"{state}:{county}"` in `api/app/portfolio/exposure.py` (`held`, and the existing property branch near line 343). So "Harris" (from the insured's address) and "Harris County" (from a premises) become two parts: two bars, two risk counts and two "unknown" totals.
+- On the screen, `matchCounties` in `web/src/lib/maps.ts` reduces both to the same county code (FIPS). `CountyMap` in `web/src/pages/portfolio/state-map.tsx` then:
+  - builds `rampSteps(Object.fromEntries(found.map(f =&gt; [f.id, f.value])))`, where the last entry wins, so the shade reflects only one of the values, not their sum;
+  - renders the counties with duplicate React keys (`key={c.id}` in `map.tsx`, both the path list and the screen-reader list).
+- This is likely to happen, because the new insured-address fallback mixes county spellings from two different sources.
+- Fix: add values that land on the same county code before stepping. Ideally also normalise the county key on the API with the same rule as `countyKey`.
+- FIXABLE. Severity: Medium. Blocks: no.
+
+**2. Every redraw re-projects every shaded county, which can make the county map stutter.**
+- In `web/src/components/ui/map.tsx`, `filledCounties.map(...)` calls `country.path(shape)` for each county on every render.
+- The width observer in `useShownWidth` updates state on every resize, and the zoom buttons also re-render. With `every_part` holding up to about 3,000 counties, that is thousands of projections per resize frame or click.
+- Fix: memoise each county's path by its id inside the `country` memo, since the projection does not change with the view.
+- FIXABLE. Severity: Medium. Blocks: no.
+
+**3. The county fallback does not follow "the county follows the same order".**
+- `_place` in `api/app/portfolio/exposure.py`:
+  - When the row names its own state, the county comes only from a premises in that same state. It never falls back to the insured's county, even when the insured is in the same state.
+  - When the state comes from a premises that has no county, it also does not fall back to the insured's county.
+- So rows that could be placed by county land under "unknown" by county, while the same rows are placed by state.
+- Whether this is right depends on how the owner's ruling (plan 65(i)) is read.
+- INVESTIGATE. Severity: Medium. Blocks: no.
+
+**4. Small mismatches in state codes are silently dropped.**
+- `_place` compares `loc.state == state` exactly, so "tx" against "TX" drops the county.
+- The premises map builds `shaded` from raw `loc.state`, and the map's state shapes are keyed by upper-case postal code, so a lower-case state is not shaded.
+- Fix: upper-case and trim both sides.
+- FIXABLE. Severity: Low. Blocks: no.
+
+**5. If the map outlines fail to load, the portfolio maps vanish without the error notice.**
+- `StateMap` and `CountyMap` return `null` while `useStateCentres()` or `useCountyIndex()` is null. When the outlines fetch fails, that is forever, and the `Notice kind="failed"` inside `UsMap` is never rendered.
+- This was already true of `StateMap`; it is new for `CountyMap`.
+- Fix: render `UsMap` with no places when the index is null, so its notice shows.
+- FIXABLE. Severity: Low. Blocks: no.
+
+**6. The "out of line" mark can sit on a figure that reads as exactly 1.**
+- In `api/app/risk/exposure.py`, `_figures` flags `total.value &gt; units`, but the ratio is rounded to 0.1.
+- For example, 201 drivers on 200 power units shows "1.0" marked as "more drivers than power units".
+- It is correct, but it reads as a contradiction.
+- Fix: say the counts in the `out_of_line` words (e.g. "201 drivers, 200 power units").
+- FIXABLE. Severity: Low. Blocks: no.
+
+**7. Vehicle attention reasons rest on a few unguarded assumptions.**
+- In `api/app/risk/vehicle_attention.py`, a vehicle gets the "heavy" or "extra heavy" reason from `group.truck_size` without checking that the group is a truck group. A mis-set size on a non-truck group would rank a car as a heavy truck.
+- `rank()` raises `ValueError` on any reason not in `ORDER`. That is safe today, but there is no guard for a future reason.
+- The patterns are anchored and cannot backtrack badly; model names are short, bounded strings.
+- FIXABLE. Severity: Low. Blocks: no.
+
+**8. The ramp legend can show identical ranges.**
+- `RampLegend` in `web/src/components/ui/chart.tsx` formats step boundaries with the measure's rounding.
+- When the largest figure is small, neighbouring ranges can read the same (e.g. "$0.2M to $0.2M").
+- FIXABLE. Severity: Low. Blocks: no.
+
+**9. Property-only submissions lose some content in Casualty exposures.**
+- `hasExposure` in `web/src/pages/submission/exposure.tsx` no longer counts property. A property-only file with no "add a row" offered no longer shows Casualty exposures, and with it the summary's Property row.
+- That matches the ruling, and the content is under Insured values.
+- Two things disappeared with no replacement, though:
+  - the "Insured value by premises" bar chart (`p.by_premises`);
+  - the insured value headline in the moved card.
+- INVESTIGATE (confirm both are shown under Insured values). Severity: Low. Blocks: no.
+
+## Tests changed (summary mode only)
+- **API:** `test_exposure.py` (the drivers limit), `test_portfolio_exposure.py` (placing by premises and insured, `placed_by_insured`, `every_part`), `test_vehicle_attention.py` (new: makes, models and ranking), `test_key_figures.py` and `test_risk.py` (topic keys and labels).
+- **Web unit tests:**
+  - `map.test.tsx`, `maps.test.ts`, `state-map.test.tsx`, `exposure-book.test.tsx` and `premises.test.tsx` (new)
+  - `exposure.test.tsx`, `index.test.tsx` and `key-figures.test.tsx` (changed)
+- **Browser tests:** `key-figures`, `property` and `risk-depth` specs, and `helpers.ts`.
+- None of these covers a county spelled two ways (finding 1).
+
+Recommendation: Fix the county-code collision in `CountyMap` (`web/src/pages/portfolio/state-map.tsx`, `matchCounties` then `rampSteps`) because the new insured-address fallback makes mixed spellings like "Harris" and "Harris County" likely, and then the county map shows only one of the two values.</result>
+<usage><subagent_tokens>157500</subagent_tokens><tool_uses>23</tool_uses><duration_ms>197518</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a7e87ae1fefbf3051</task-id>
+<tool-use-id>toolu_01N9XWaVAsqywHisSpYQ3snZ</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-bramble/12f53835-3e1f-4291-a94a-2e8f8938dd80/tasks/a7e87ae1fefbf3051.output</output-file>
+<status>completed</status>
+<summary>Agent "Topic list: merge and tabs" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>All eight items are fixed. Every check passes except mypy, whose one error is in the other agent's `api/app/portfolio/exposure.py`.
+
+1. **Named insured browser test:** "Given by Priya Venkataraman" may now be in the added row or in the "Source:" line of Other named insureds.
+2. **Greyed parts:** the first case now opens an in-review file filtered to `line=general_liability`. The new second case finds an open file with no property, no general liability and no premises (the seed has eight), and checks "Property exposures" is disabled in the list.
+3. **Unread exposure fields:** nothing read them, in the app, agent tools, evals, recorded fixtures or the web app. I removed `_grades`, `grades`, `grades_synthetic`, `grades_fetched_at`, the `GradeRowOut` and `GradeCountOut` classes, and `property.by_premises`, with their TypeScript twins and test fixtures.
+4. **Vehicle count:** it now counts rows with a reason or a check, and its test covers both.
+5. **Out-of-line reason:** the API says "17 drivers on 12 power units" (or "201 drivers on 200 power units"), shown beside the figure in `type-meta`. The `title` stays and the `sr-only` copy is gone. `.context/drivers-per-power-unit.png` is retaken.
+6. **First named insured:** the API now says which node it is (`first_named_id`). Only that node is dropped, a second one is listed, and the count matches the rows. There is a vitest for two.
+7. **Boxes jumping on a tab change:** the room is now measured when the part changes, before paint. A new vitest fails without the fix. `useBesideBand` already measures on every render.
+8. **Small ones:** the `exposureQuery` docstring is corrected, and the two redundant make spellings are gone.
+
+**Checks:**
+- typecheck clean; lint 0 errors.
+- vitest: 380 passed.
+- ruff check and format: clean.
+- mypy fails on a file that isn't mine: `api/app/portfolio/exposure.py:355: error: Incompatible types in assignment (expression has type "tuple[str, str] | None", variable has type "str | None")`
+- pytest: 172 passed.
+- Playwright on `risk-depth` and `property`: 10 passed, and the greyed-name case failed. It read the whole book, closed files included, and every file it checked had premises. With `open=true` added, it passes. I re-ran only that test, not the two specs together.</result>
+<usage><subagent_tokens>363262</subagent_tokens><tool_uses>57</tool_uses><duration_ms>588365</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a37457b86788c4973</task-id>
+<tool-use-id>toolu_01NSd9cJGAzAzmmpth1YW5ip</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-bramble/12f53835-3e1f-4291-a94a-2e8f8938dd80/tasks/a37457b86788c4973.output</output-file>
+<status>completed</status>
+<summary>Agent "Maps and address link" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>All nine items are fixed or answered, and every check below passes.
+
+1. **Re-projection:** each county's outline is worked out once and kept with the atlas. The shaded-county layer no longer redraws on zoom or a width change, and `CountyMap`'s counties, figures and formatter are memoised.
+2. **Two spellings:** `county_part()` in `exposure.py` merges "Harris" and "Harris County" into one part, used by both the property branch and the exposure rows. It keeps "city", so St. Louis city and St. Louis County stay apart. The web adds up anything that still lands on one county code, and keys by the code.
+3. **Failed outlines:** both maps now show the "Could not load the map's outlines" notice.
+4. **Legend:** a count lists the whole numbers each step holds and drops empty steps (3 vehicles gives "1", "2", "3"). Money gets more digits until no two bounds read the same.
+5. **Map by:** now a `group` of buttons with `aria-pressed`; the look and the URL state are unchanged.
+6. **Where to look:** a "Show" chooser sits beside the zoom buttons, and clicking a state's shape zooms to it too.
+7. **Premium page:** the premium answer now carries the count, and the sentence shows under the premium table and the By county bars. The sentence builder moved to `pages/portfolio/filters.ts`, and the "states as the rows place them" comment is corrected.
+8. **Leftovers:** all four are removed or merged. I also unexported `figure` and `AmountWords`, which knip reported.
+9. **State codes:** changed nothing. Every route into the database stores two upper-case letters (or an empty string): `fields.py` trims, upper-cases and checks against the list of states.
+
+**Checks:**
+- typecheck: 0 errors.
+- lint: 0 errors.
+- vitest: 16 files, 383 tests passed.
+- ruff check and ruff format: clean.
+- mypy: no issues in 482 files.
+- `test_portfolio_exposure.py`: 15 passed, including the premium tests.
+
+Screenshots: `.context/portfolio-county-map.png` and `.context/portfolio-county-map-zoomed.png` (Colorado chosen).</result>
+<usage><subagent_tokens>366048</subagent_tokens><tool_uses>51</tool_uses><duration_ms>964913</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bznbgobjg</task-id>
+<tool-use-id>toolu_01L6af4MvGTwCvxgp6frQakh</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-bramble/12f53835-3e1f-4291-a94a-2e8f8938dd80/tasks/bznbgobjg.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the whole browser suite again after the fixes" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>b5ajk1dqg</task-id>
+<tool-use-id>toolu_017c8WDbR4D6AwyVM3nz9gzt</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-bramble/12f53835-3e1f-4291-a94a-2e8f8938dd80/tasks/b5ajk1dqg.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the Codex review round on the uncommitted change" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>b618k82us</task-id>
+<tool-use-id>toolu_01KWfJDUJsYqUNfTjS5YYVKo</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-bramble/12f53835-3e1f-4291-a94a-2e8f8938dd80/tasks/b618k82us.output</output-file>
+<status>completed</status>
+<summary>Background command "Reseed this workspace's local data, then run the whole browser suite on the fresh seed" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a7e87ae1fefbf3051</task-id>
+<tool-use-id>toolu_01PQVstEtLFMuodvj8oTMffX</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-bramble/12f53835-3e1f-4291-a94a-2e8f8938dd80/tasks/a7e87ae1fefbf3051.output</output-file>
+<status>completed</status>
+<summary>Agent "Topic list: merge and tabs" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>The guard is back in `named-insureds.tsx`: a row marked first named gets no removal box. A removed one can be ticked to restore only while no first named insured is held, as the API allows. The two-first-named vitest now checks that the second such row has no box when "Remove rows" is open. Typecheck is clean, lint shows 0 errors, and vitest passes 110 of 110.</result>
+<usage><subagent_tokens>366669</subagent_tokens><tool_uses>4</tool_uses><duration_ms>65692</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a37457b86788c4973</task-id>
+<tool-use-id>toolu_01P8wxMqA8d49xzDbdcbPb1n</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-bramble/12f53835-3e1f-4291-a94a-2e8f8938dd80/tasks/a37457b86788c4973.output</output-file>
+<status>completed</status>
+<summary>Agent "Maps and address link" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>Both defects are fixed, and every check passes.
+
+**County keys and labels now:**
+- **A county with only one spelling** has exactly its `origin/main` key and label: `TX:Travis` and "Travis, TX", case and text unchanged.
+- **Two spellings of one county** (for example "Harris" and "Harris County") become one part. It keeps the alphabetically first spelling's own key and label, and counts each submission once. One submission with premises in both "St. Louis" and "Saint Louis County" is one part with 1 risk.
+- **Saved cuts:** a cut compares through the shared name rule on both sides, so the old `TX:Harris` and `TX:Harris County` both open the merged part.
+- **Shared rule:** the Python and web rules check the same 16-case table in both test files.
+- **Web:** if two parts still land on one county, the map adds their amounts but gives no risk count.
+
+**Checks:**
+- `uv run ruff check .` and `ruff format --check .`: clean.
+- `uv run mypy`: no issues.
+- `pytest tests/test_portfolio_exposure.py`: 33 passed (it also holds the cut test that goes through `members()`).
+- `pnpm typecheck`: 0 errors.
+- `pnpm lint`: 0 errors.
+- vitest on portfolio, lib, `components/ui` and design rules: 399 passed.</result>
+<usage><subagent_tokens>386971</subagent_tokens><tool_uses>15</tool_uses><duration_ms>429302</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bgvxvgojd</task-id>
+<tool-use-id>toolu_01S3KUoVGfCvTviHtDtbLPXA</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-bramble/12f53835-3e1f-4291-a94a-2e8f8938dd80/tasks/bgvxvgojd.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the second Codex review round on the final code" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a7e87ae1fefbf3051</task-id>
+<tool-use-id>toolu_01CMJndtRTAPKvS4MkM6bf9j</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-bramble/12f53835-3e1f-4291-a94a-2e8f8938dd80/tasks/a7e87ae1fefbf3051.output</output-file>
+<status>completed</status>
+<summary>Agent "Topic list: merge and tabs" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>The "First named insured" card in the Named insureds topic now has a "Named on the list as" field. It shows the list's name for the first named insured, the AI mark when unconfirmed, and the source, operations and state in the meta ink. It is the last field, so it appears without moving the others, and only when the list holds a first-named row.
+
+Typecheck is clean, lint 0 errors, vitest 113 passed (three new cases). `.context/named-insureds-topic.png` is retaken.</result>
+<usage><subagent_tokens>373870</subagent_tokens><tool_uses>7</tool_uses><duration_ms>73715</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a37457b86788c4973</task-id>
+<tool-use-id>toolu_019KCHa9dFHefM5g51GDvpRZ</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-bramble/12f53835-3e1f-4291-a94a-2e8f8938dd80/tasks/a37457b86788c4973.output</output-file>
+<status>completed</status>
+<summary>Agent "Maps and address link" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>The words now keep their size on a wide screen, and I did both fixes. The scale is the smaller of the measured box's width and height ratios. It sizes names, marks, dots, rings and halos, and the narrow fallback is judged on the drawing's own on-screen width. I also capped the premises map's width from its height, so the box hugs the drawing, left-aligned. At a 2400px window, names measure 14px. The zoom controls stay at the card's right edge.
+
+Checks: typecheck clean, lint 0 errors, vitest 330 passed. Screenshots: `.context/premises-map-wide.png`, `.context/portfolio-state-map.png`.</result>
+<usage><subagent_tokens>397606</subagent_tokens><tool_uses>8</tool_uses><duration_ms>80300</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>brpunmvmn</task-id>
+<tool-use-id>toolu_017uKUB5uy5pADcGpDhAPy71</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-bramble/12f53835-3e1f-4291-a94a-2e8f8938dd80/tasks/brpunmvmn.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the full gate on the final code" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+resume the subagents
+
+---
+
+<task-notification>
+<task-id>a37457b86788c4973</task-id>
+<tool-use-id>toolu_01VJfZaEdYnUWVpKzyM9KR3i</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-bramble/12f53835-3e1f-4291-a94a-2e8f8938dd80/tasks/a37457b86788c4973.output</output-file>
+<status>completed</status>
+<summary>Agent "Maps and address link" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>The controls and caption now stay with the map: the width cap applies to the map's whole figure, not just the drawing. At 2400px they sit above the map's right corner. The portfolio's county map is unchanged at 1168px and wraps without overflow at 438px. Typecheck clean, lint 0 errors, vitest 330 passed. Screenshot: `.context/premises-map-wide.png`.</result>
+<usage><subagent_tokens>421672</subagent_tokens><tool_uses>5</tool_uses><duration_ms>56306</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bof0s41i4</task-id>
+<tool-use-id>toolu_01BW4LNVDugTZNa94rtP5Vhw</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-bramble/12f53835-3e1f-4291-a94a-2e8f8938dd80/tasks/bof0s41i4.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the third Codex review round on the final code" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bdl5fmg5a</task-id>
+<tool-use-id>toolu_01NR24VF66sSbn9S8DXDd4Pi</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-bramble/12f53835-3e1f-4291-a94a-2e8f8938dd80/tasks/bdl5fmg5a.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the final web checks, reseed, run the whole browser suite, and reseed once more for a clean stack" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a37457b86788c4973</task-id>
+<tool-use-id>toolu_01Lkwr4yWLD7RZb2qhG2Vzvq</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-bramble/12f53835-3e1f-4291-a94a-2e8f8938dd80/tasks/a37457b86788c4973.output</output-file>
+<status>completed</status>
+<summary>Agent "Maps and address link" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>The chooser's first entry now names where the map starts: "The premises" on the premises map, "The places" by default, "Whole country" otherwise. The button still reads "Back to the premises". Typecheck clean, lint 0 errors, vitest 331 passed.</result>
+<usage><subagent_tokens>424829</subagent_tokens><tool_uses>5</tool_uses><duration_ms>36473</duration_ms></usage>
+</task-notification>
+
+---
+
+Okay, let's commit this and produce the pull request.

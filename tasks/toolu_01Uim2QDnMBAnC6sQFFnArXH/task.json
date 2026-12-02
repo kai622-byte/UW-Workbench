@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_01Uim2QDnMBAnC6sQFFnArXH",
+  "agent_id": "a4793890a9177a5ac",
+  "subagent_type": "general-purpose",
+  "task_description": "Adversarial review pass",
+  "token_usage": {
+    "input_tokens": 48,
+    "cache_creation_tokens": 134259,
+    "cache_read_tokens": 2596898,
+    "output_tokens": 18260,
+    "api_call_count": 24
+  },
+  "started_at": "2026-12-02T07:08:29.054464-05:00",
+  "completed_at": "2026-12-02T07:11:46.511865-05:00"
+}

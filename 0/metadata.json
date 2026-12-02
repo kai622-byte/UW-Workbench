@@ -1,0 +1,155 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01M8VK77GM7HEB1VZVCKMPM4G2",
+  "session_id": "12f53835-3e1f-4291-a94a-2e8f8938dd80",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-02T14:41:03.879874Z",
+  "branch": "kai622-byte/group-first-named-insured",
+  "checkpoints_count": 28,
+  "save_step_count": 28,
+  "files_touched": [
+    "AGENTS.md",
+    "api/app/key_figures.py",
+    "api/app/portfolio/exposure.py",
+    "api/app/portfolio/premium.py",
+    "api/app/portfolio/schemas.py",
+    "api/app/risk/exposure.py",
+    "api/app/risk/named_insureds.py",
+    "api/app/risk/schemas.py",
+    "api/app/risk/vehicle_attention.py",
+    "api/tests/test_exposure.py",
+    "api/tests/test_key_figures.py",
+    "api/tests/test_portfolio_exposure.py",
+    "api/tests/test_risk.py",
+    "api/tests/test_vehicle_attention.py",
+    "docs/exposure-research.md",
+    "docs/plan.md",
+    "docs/screens.md",
+    "web/e2e/helpers.ts",
+    "web/e2e/key-figures.spec.ts",
+    "web/e2e/property.spec.ts",
+    "web/e2e/risk-depth.spec.ts",
+    "web/src/components/ui/chart.tsx",
+    "web/src/components/ui/map.test.tsx",
+    "web/src/components/ui/map.tsx",
+    "web/src/lib/api/portfolio.ts",
+    "web/src/lib/api/risk.ts",
+    "web/src/lib/maps.test.ts",
+    "web/src/lib/maps.ts",
+    "web/src/pages/portfolio/exposure-book.test.tsx",
+    "web/src/pages/portfolio/exposure-book.tsx",
+    "web/src/pages/portfolio/filters.test.ts",
+    "web/src/pages/portfolio/filters.ts",
+    "web/src/pages/portfolio/premium.test.tsx",
+    "web/src/pages/portfolio/premium.tsx",
+    "web/src/pages/portfolio/state-map.test.tsx",
+    "web/src/pages/portfolio/state-map.tsx",
+    "web/src/pages/submission/clearance.tsx",
+    "web/src/pages/submission/exposure.test.tsx",
+    "web/src/pages/submission/exposure.tsx",
+    "web/src/pages/submission/file.tsx",
+    "web/src/pages/submission/index.test.tsx",
+    "web/src/pages/submission/index.tsx",
+    "web/src/pages/submission/key-figures.test.tsx",
+    "web/src/pages/submission/key-figures.tsx",
+    "web/src/pages/submission/layout.tsx",
+    "web/src/pages/submission/named-insureds.tsx",
+    "web/src/pages/submission/property/buildings.tsx",
+    "web/src/pages/submission/property/common.tsx",
+    "web/src/pages/submission/property/construction.tsx",
+    "web/src/pages/submission/property/exposure-cards.tsx",
+    "web/src/pages/submission/property/grades.tsx",
+    "web/src/pages/submission/property/index.tsx",
+    "web/src/pages/submission/property/premises.test.tsx",
+    "web/src/pages/submission/property/premises.tsx",
+    "web/src/pages/submission/property/rows.tsx",
+    "web/src/pages/submission/property/values.tsx",
+    "web/src/pages/submission/risk/rows.tsx",
+    "web/src/pages/submission/shared.tsx"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-fable-5-2",
+  "turn_id": "f1c19b79124d",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 288,
+    "cache_creation_tokens": 990201,
+    "cache_read_tokens": 42396241,
+    "output_tokens": 134478,
+    "api_call_count": 117,
+    "subagent_tokens": {
+      "input_tokens": 1318,
+      "cache_creation_tokens": 4992463,
+      "cache_read_tokens": 130096053,
+      "output_tokens": 410250,
+      "api_call_count": 646
+    },
+    "subagent_tokens_complete": true
+  },
+  "session_token_usage": {
+    "input_tokens": 288,
+    "cache_creation_tokens": 990201,
+    "cache_read_tokens": 42396241,
+    "output_tokens": 134478,
+    "api_call_count": 117,
+    "subagent_tokens": {
+      "input_tokens": 1318,
+      "cache_creation_tokens": 4992463,
+      "cache_read_tokens": 130096053,
+      "output_tokens": 410250,
+      "api_call_count": 646
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 175,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 170,
+      "key_context": 5,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-toolu_019Cwtu9frGsszTEwKXf1Eay",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "review"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "f1c19b79124d",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 1251,
+        "end": 1252,
+        "entry_ids": [
+          "07d6b5a2-ef03-4c0e-9f4d-2c560c2e3174"
+        ],
+        "tool_use_id": "toolu_019Cwtu9frGsszTEwKXf1Eay"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_019Cwtu9frGsszTEwKXf1Eay"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: review",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 28
+  }
+}

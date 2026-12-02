@@ -1,0 +1,27 @@
+{
+  "tool_use_id": "toolu_01JUJUqRQMSB3LNtoYpNSZME",
+  "agent_id": "a37457b86788c4973",
+  "subagent_type": "general-purpose",
+  "task_description": "Maps and address link",
+  "files": [
+    "web/src/components/ui/chart.tsx",
+    "web/src/components/ui/map.test.tsx",
+    "web/src/components/ui/map.tsx",
+    "web/src/lib/maps.test.ts",
+    "web/src/lib/maps.ts",
+    "web/src/pages/portfolio/exposure-book.tsx",
+    "web/src/pages/portfolio/state-map.test.tsx",
+    "web/src/pages/portfolio/state-map.tsx",
+    "web/src/pages/submission/property/premises.test.tsx",
+    "web/src/pages/submission/property/premises.tsx"
+  ],
+  "token_usage": {
+    "input_tokens": 444,
+    "cache_creation_tokens": 2418789,
+    "cache_read_tokens": 52353092,
+    "output_tokens": 184544,
+    "api_call_count": 216
+  },
+  "started_at": "2026-12-02T06:01:54.43288-05:00",
+  "completed_at": "2026-12-02T06:12:28.050085-05:00"
+}

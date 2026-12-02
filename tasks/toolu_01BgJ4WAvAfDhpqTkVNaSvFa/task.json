@@ -1,0 +1,20 @@
+{
+  "tool_use_id": "toolu_01BgJ4WAvAfDhpqTkVNaSvFa",
+  "agent_id": "a5fd2eb8a30101105",
+  "subagent_type": "general-purpose",
+  "task_description": "Exposure figures and vehicle order",
+  "files": [
+    "api/app/risk/vehicle_attention.py",
+    "api/tests/test_exposure.py",
+    "web/src/pages/submission/index.tsx"
+  ],
+  "token_usage": {
+    "input_tokens": 118,
+    "cache_creation_tokens": 163361,
+    "cache_read_tokens": 7490737,
+    "output_tokens": 34464,
+    "api_call_count": 59
+  },
+  "started_at": "2026-12-02T06:01:13.61052-05:00",
+  "completed_at": "2026-12-02T06:22:21.85416-05:00"
+}

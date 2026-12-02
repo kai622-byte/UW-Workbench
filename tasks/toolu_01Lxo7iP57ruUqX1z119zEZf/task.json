@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_01Lxo7iP57ruUqX1z119zEZf",
+  "agent_id": "a243593d938b22733",
+  "subagent_type": "general-purpose",
+  "task_description": "Testing specialist review",
+  "token_usage": {
+    "input_tokens": 42,
+    "cache_creation_tokens": 195376,
+    "cache_read_tokens": 3172404,
+    "output_tokens": 8805,
+    "api_call_count": 21
+  },
+  "started_at": "2026-12-02T07:07:14.5935-05:00",
+  "completed_at": "2026-12-02T07:08:51.812369-05:00"
+}

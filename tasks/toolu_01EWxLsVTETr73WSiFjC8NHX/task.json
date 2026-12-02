@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_01EWxLsVTETr73WSiFjC8NHX",
+  "agent_id": "adc9358e2ed1c9340",
+  "subagent_type": "general-purpose",
+  "task_description": "API contract specialist review",
+  "token_usage": {
+    "input_tokens": 40,
+    "cache_creation_tokens": 77958,
+    "cache_read_tokens": 1614679,
+    "output_tokens": 5512,
+    "api_call_count": 20
+  },
+  "started_at": "2026-12-02T07:07:57.981133-05:00",
+  "completed_at": "2026-12-02T07:08:57.687261-05:00"
+}

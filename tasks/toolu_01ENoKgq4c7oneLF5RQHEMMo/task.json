@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_01ENoKgq4c7oneLF5RQHEMMo",
+  "agent_id": "a067291d38f2e5403",
+  "subagent_type": "general-purpose",
+  "task_description": "Design specialist review",
+  "token_usage": {
+    "input_tokens": 22,
+    "cache_creation_tokens": 89000,
+    "cache_read_tokens": 859636,
+    "output_tokens": 5889,
+    "api_call_count": 11
+  },
+  "started_at": "2026-12-02T07:08:10.981706-05:00",
+  "completed_at": "2026-12-02T07:09:11.442671-05:00"
+}
