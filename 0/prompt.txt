@@ -1,0 +1,7 @@
+<task-notification>
+<task-id>bhaa3hag3</task-id>
+<tool-use-id>toolu_01H59stqsXsTVHAUnTdesQf7</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-barramundi/19079d59-91af-42d3-a0a2-73517788ffbf/tasks/bhaa3hag3.output</output-file>
+<status>failed</status>
+<summary>Background command "cd /Users/kai622/orca/workspaces/uw-workbench/barramundi &amp;&amp; uv run pytest -q -p no:cacheprovider 2&gt;&amp;1 | tail -15" failed with exit code 144</summary>
+</task-notification>
