@@ -212,6 +212,22 @@ def test_a_workbook_is_loaded_once_when_stored_and_once_when_read(
     assert sorted(loads["stored"]) == sorted(workbooks)
     assert sorted(loads["read"]) == sorted(workbooks)
 
+    from_workbooks = {
+        uuid.UUID(d["id"]) for d in email["documents"] if d["format"] == "spreadsheet"
+    }
+    assert len(from_workbooks) == len(workbooks)
+    facts = db.scalars(select(Fact).where(Fact.document_id.in_(from_workbooks))).all()
+    assert facts
+    assert {f.document_id for f in facts} == from_workbooks
+    assert {f.evidence for f in facts} == {Evidence.VERIFIED}
+
+    truth, _ = inbox.truth(rendered.submission_references[0])
+    assert truth.losses
+    claims = {c.claim_number: c for c in _submission(db, email).losses}
+    assert {n: (c.paid, c.reserved, c.date_of_loss) for n, c in claims.items()} == {
+        c.claim_number: (c.paid, c.reserved, c.date_of_loss) for c in truth.losses
+    }
+
 
 def test_every_fact_names_its_document_evidence_and_provider(
     upload: Upload, model: AnswerKeyModel, inbox: Inbox, db: Session
