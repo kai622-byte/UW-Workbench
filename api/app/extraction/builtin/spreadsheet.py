@@ -118,8 +118,13 @@ def extract_spreadsheet(document: StoredDocument, kind: DocumentType) -> list[Ex
                 columns.setdefault(name, column_index_from_string(letter.upper()))
         data_columns = {n: c for n, c in columns.items() if n in table_fields}
         blanks = 0
+        # Taken once: openpyxl works out a sheet's width by visiting every cell it holds.
+        width = sheet.max_column
         for row in range(header_row + 1, sheet.max_row + 1):
-            texts = [sheets.cell_text(c.value) for c in sheet[row]]
+            texts = [
+                sheets.cell_text(sheet.cell(row=row, column=column).value)
+                for column in range(1, width + 1)
+            ]
             first = next((t for t in texts if t), "")
             if not first:
                 blanks += 1
