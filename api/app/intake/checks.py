@@ -70,12 +70,12 @@ class _Evidence:
         self._pages = (
             {page.number: _squash(page.text) for page in document.pages} if document else {}
         )
-        self._workbook = None
+        self._cells: sheets.CellValues | None = None
         if document and document.is_spreadsheet:
             try:
-                self._workbook = sheets.open_workbook(document.data)
+                self._cells = document.cell_values()
             except ValueError:  # unreadable or too large: no cell can be found in it
-                self._workbook = None
+                self._cells = None
 
     def verify(self, value: ExtractedValue) -> Evidence:
         quote = (value.quote or "").strip()
@@ -85,9 +85,9 @@ class _Evidence:
             # A delivered value that cites a page of a document that was not delivered.
             return Evidence.NOT_FOUND
         if value.cell is not None:
-            if self._workbook is None:
+            if self._cells is None:
                 return Evidence.NOT_FOUND
-            found = sheets.cell_text(sheets.read_cell(self._workbook, value.cell))
+            found = sheets.cell_text(self._cells.get(value.cell))
             return (
                 Evidence.VERIFIED
                 if found and _squash(found) == _squash(quote)

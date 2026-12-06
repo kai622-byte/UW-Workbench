@@ -138,6 +138,31 @@ def open_workbook(data: bytes) -> Workbook:
     return load_workbook(io.BytesIO(data), data_only=True)
 
 
+class CellValues:
+    """The value of every cell as the workbook was loaded, held apart from the workbook: a
+    provider may change the cells it is given, and the evidence check reads these."""
+
+    def __init__(self, workbook: Workbook) -> None:
+        self._values: dict[tuple[str, int, int], Any] = {
+            (sheet.title, row, column): cell.value
+            for sheet in workbook.worksheets
+            if isinstance(sheet, Worksheet)
+            for (row, column), cell in sheet._cells.items()
+        }
+
+    def get(self, ref: str) -> Any:
+        """The value at "Sheet!B7", found as `read_cell` finds it, or None if there is no
+        such sheet or cell. A range, a whole row or a whole column is not a cell."""
+        sheet_name, _, address = ref.rpartition("!")
+        try:
+            column, row, *_ = range_boundaries(address)
+        except ValueError:
+            return None
+        if ":" in address or column is None or row is None:
+            return None
+        return self._values.get((sheet_name, row, column))
+
+
 def cell_text(value: Any) -> str:
     """A cell's content as text. Whole numbers lose their ".0"; dates are ISO."""
     if value is None:

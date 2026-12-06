@@ -68,8 +68,19 @@ def _emit(
     )
 
 
+def _row_texts(sheet: Worksheet, row: int, width: int) -> list[str]:
+    """Each cell of a row as text, from column A to `width`. A row before the first, from a
+    header row the model put below 1, is refused as openpyxl refuses `sheet[row]`."""
+    cells = (
+        sheet[row]
+        if row < 1
+        else (sheet.cell(row=row, column=column) for column in range(1, width + 1))
+    )
+    return [sheets.cell_text(cell.value) for cell in cells]
+
+
 def extract_spreadsheet(document: StoredDocument, kind: DocumentType) -> list[ExtractedValue]:
-    workbook = sheets.open_workbook(document.data)
+    workbook = document.workbook()
     previews = "\n\n".join(
         f"Sheet {sheet.title!r} ({sheet.max_row} rows):\n{sheets.preview(sheet)}"
         for sheet in workbook.worksheets
@@ -118,8 +129,10 @@ def extract_spreadsheet(document: StoredDocument, kind: DocumentType) -> list[Ex
                 columns.setdefault(name, column_index_from_string(letter.upper()))
         data_columns = {n: c for n, c in columns.items() if n in table_fields}
         blanks = 0
+        # Taken once: openpyxl works out a sheet's width by visiting every cell it holds.
+        width = sheet.max_column
         for row in range(header_row + 1, sheet.max_row + 1):
-            texts = [sheets.cell_text(c.value) for c in sheet[row]]
+            texts = _row_texts(sheet, row, width)
             first = next((t for t in texts if t), "")
             if not first:
                 blanks += 1
@@ -158,7 +171,7 @@ _MAX_LISTED_ROWS = 2000
 def extract_cells(document: StoredDocument, kind: DocumentType) -> list[ExtractedValue]:
     """A workbook laid out as a form (an application, a renewal questionnaire): the model says
     which cell holds each field, anywhere in the workbook, and code reads the cell."""
-    workbook = sheets.open_workbook(document.data)
+    workbook = document.workbook()
     listing = "\n\n".join(
         f"Sheet {sheet.title!r}:\n{sheets.preview(sheet, rows=_MAX_LISTED_ROWS)}"
         for sheet in workbook.worksheets
