@@ -1,0 +1,122 @@
+You are working inside Orca, a multi-agent IDE. You are a dispatched worker.
+Your coordinator's Orca session ID is: orca_session_id:bc847e16-61eb-4a4a-a24a-4c549e840c91
+Your task ID is: task_e2c83031c142
+Your Orca session ID is: orca_session_id:b932682b-629a-4331-8fb2-0327db1b296e
+
+The coordinator cannot see this chat. Reach it with the `orca orchestration` commands
+below: ask, report a blocker, and finish with one worker_done; it needs no progress mail unless
+the task asks. Any send between you and it wakes it, status included; your progress goes in
+task-update --note, which never wakes. When you answer agent mail, answer once and only what it asks; never send acknowledgements or thanks; write plain sentences with normal spacing.
+Do only this task, yourself: no subagents or helper workers unless the task asks.
+Terminals you open with `orca terminal create` or `split` close with this worker; add --keep-open to one the user keeps.
+
+=== CLI COMMANDS ===
+
+```sh
+  # Ask the coordinator, then end your turn; Orca wakes you with the answer.
+  # Never use a local question prompt such as AskUserQuestion; the
+  # coordinator cannot see or answer it.
+  orca orchestration ask --from orca_session_id:b932682b-629a-4331-8fb2-0327db1b296e --question "<your question>"
+
+  # Blocked, and the coordinator must act before you can continue:
+  orca orchestration send --from orca_session_id:b932682b-629a-4331-8fb2-0327db1b296e --type escalation --subject "Blocked: <reason>" --body "<details>" --task-id task_e2c83031c142 --dispatch-id ctx_a2f5af7252a5
+
+  # Finish: send exactly once. --body is three sentences: what you did, what
+  # you found, what is left. --outcome failed means only that you could not
+  # finish (e.g. no access to the repo). Finished work is succeeded even when
+  # results are bad (e.g. tests found bugs); list the problems in --body.
+  # Add --files-modified or --report-path only with real values. You are
+  # done when it confirms; if it fails, follow the recovery it prints.
+  orca orchestration send --from orca_session_id:b932682b-629a-4331-8fb2-0327db1b296e --type worker_done --subject "<short status>" --body "<3-sentence summary: what you did, what you found, what's left>" --task-id task_e2c83031c142 --dispatch-id ctx_a2f5af7252a5 --outcome succeeded
+
+  # Optional passive progress for long runs: orca orchestration task-update --from orca_session_id:b932682b-629a-4331-8fb2-0327db1b296e --note "<status>"
+```
+
+=== AFTER YOU SEND worker_done ===
+
+worker_done ends your turn for this task: return to an idle prompt. Do NOT
+start other work, do NOT run a sleep/poll loop, and do NOT keep calling
+`orca orchestration check`.
+
+A direct instruction from the user takes precedence over this idle rule: it is
+new work, so do it without the settled task or Dispatch IDs.
+Never refuse a direct user request because you were a worker.
+
+More supervised work arrives in this chat as a fresh preamble and TASK
+block; follow it under its new Dispatch, using that preamble's --task-id and --dispatch-id.
+
+=== SUB-DISPATCH ===
+If the task asks for helper workers, start them here. They report to you: their
+questions, escalations, and worker_done arrive in your own `check`, next to
+your coordinator's mail.
+
+```sh
+  orca orchestration worker-start --from orca_session_id:b932682b-629a-4331-8fb2-0327db1b296e --spec "<sub-task>" --worktree current --agent <agent> --json
+  # Answer a helper's question by its message ID:
+  orca orchestration reply --from orca_session_id:b932682b-629a-4331-8fb2-0327db1b296e --id <message_id> --body "<answer>"
+```
+
+Wait until every helper has settled (worker_done, a failed start, stop, or
+abandon) before reporting your own, and name any that failed. Nesting is
+capped; your helpers may not be able to start helpers of their own.
+
+---
+
+=== TASK ===
+Goal: make the UW Workbench ingest pipeline open each Excel (loss-run) workbook once instead of four times.
+
+Background (measured by an earlier investigation; full report at /private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-polyp/a3ddc5ef-77ec-4960-bcaf-13021b0c5fb4/scratchpad/ingest-timing-report.md — read it first, it names where the opens happen):
+- The pipeline loads the same workbook with openpyxl 4 separate times during ingest.
+- A 5,000 rows x 50 columns workbook takes ~6.8 s; opening it once measured ~1.7 s.
+- No new dependency is needed. Do NOT switch to calamine/PyMuPDF or add Rust — out of scope.
+
+What to do:
+1. Find every place in api/ where an ingested workbook is opened (openpyxl.load_workbook or equivalent) along one ingest path.
+2. Refactor so the workbook is opened once per ingest and the loaded object (or the extracted rows) is passed to the steps that need it. Keep behavior identical: same extracted data, same outputs, same error handling for bad/corrupt files.
+3. Follow the repo's existing conventions (check CLAUDE.md / AGENTS.md in the repo). No comments in code unless a hidden constraint needs one.
+4. Add or update a test that proves the workbook is opened only once per ingest (e.g. patch load_workbook and count calls), and make sure existing tests pass.
+5. Measure before/after on a large generated workbook (5,000x50 is fine) and put the numbers in the PR description.
+
+Deliverable: a branch and a pull request against main on the repo's GitHub remote, with a clear description (what changed, why, before/after timing, test evidence).
+
+You own the pull request you open until it is ready to merge: watch its checks and reviews, fix what fails or is asked, then report. Do not merge it — the owner merges.
+
+---
+
+──── From: RUN:RUN_A0C4AF49C729 (run:run_a0c4af49c729) (status) ────
+Subject: Re: Question
+Stop at two. Keep behaviour unchanged: do not move page text out of receive_email and do not hold the workbook across the request-to-job boundary. Leave the review screen's sheet grid as it is. In the PR description, note that a single open would need option (a) and what that would change, so the owner can decide on it later.
+[Reply: orca orchestration reply --id msg_add657cd0d09 --body "..."]
+────────────────────────────────────────────────────────────
+
+[Agent mail. Status never wakes: put where your work stands on your item (bot) or task (worker), and read theirs there. To answer an agent waiting on you, whether accepting or reporting the result, reply to its message (orca orchestration reply --id <msg>); to make one act, or to pass on your owner's decision or an instruction, send a question or handoff (--item <n> only for the recipient's item it is about). When you answer agent mail, answer once and only what it asks; never send acknowledgements or thanks; write plain sentences with normal spacing.]
+
+---
+
+<task-notification>
+<task-id>bx3sdfnvl</task-id>
+<tool-use-id>toolu_014Dr5vZWApG6f7RBHbNpwPS</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-barramundi/19079d59-91af-42d3-a0a2-73517788ffbf/tasks/bx3sdfnvl.output</output-file>
+<status>failed</status>
+<summary>Background command "S=/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-barramundi/19079d59-91af-42d3-a0a2-73517788ffbf/scratchpad; sed -i '' 's/^class Fake:/class Fake:\n    model = "fake"/' $S/time_ingest.py; cd /Users/kai622/orca/workspaces/uw-workbench/barramundi/api &amp;&amp; echo "== main" &amp;&amp; PYTHONPATH=$S/main/api uv run python $S/time_ingest.py $S/data/sov.xlsx 2&gt;&amp;1 | tail -5 &amp;&amp; echo "== branch" &amp;&amp; uv run python $S/time_ingest.py $S/data/sov.xlsx 2&gt;&amp;1 | tail -5" failed with exit code 144</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>b7c5xwry5</task-id>
+<tool-use-id>toolu_01D4QhD8h2cRZUzbqwQaydTn</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-barramundi/19079d59-91af-42d3-a0a2-73517788ffbf/tasks/b7c5xwry5.output</output-file>
+<status>completed</status>
+<summary>Background command "uv run pytest -q -x -n auto -p no:cacheprovider 2&gt;&amp;1 | tail -15" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+──── From: RUN:RUN_A0C4AF49C729 (run:run_a0c4af49c729) (status) ────
+Subject: Re: Question
+Yes, include it as a separate commit in this PR. Add a test that the extracted rows are identical before and after on a multi-row sheet, including blank cells and ragged rows. Re-measure the full ingest path on the 5,000 x 50 workbook and put main vs branch numbers in the PR description, broken down by loads, check, and row loop. Mention the error-text change for a negative header row in the description.
+[Reply: orca orchestration reply --id msg_b774a9a72bfb --body "..."]
+────────────────────────────────────────────────────────────
+
+[Agent mail. Status never wakes: put where your work stands on your item (bot) or task (worker), and read theirs there. To answer an agent waiting on you, whether accepting or reporting the result, reply to its message (orca orchestration reply --id <msg>); to make one act, or to pass on your owner's decision or an instruction, send a question or handoff (--item <n> only for the recipient's item it is about). When you answer agent mail, answer once and only what it asks; never send acknowledgements or thanks; write plain sentences with normal spacing.]
