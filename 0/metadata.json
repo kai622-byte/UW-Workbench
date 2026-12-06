@@ -1,0 +1,84 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01M95GQ1Y7NY1ANJR3TEV9G2Z5",
+  "session_id": "19079d59-91af-42d3-a0a2-73517788ffbf",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-06T11:09:39.378004Z",
+  "branch": "kai622-byte/ingest-open-excel-workbook",
+  "checkpoints_count": 2,
+  "files_touched": [
+    "api/app/extraction/interface.py",
+    "api/tests/test_intake.py"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "8bc8744dd223",
+  "checkpoint_transcript_start": 784,
+  "transcript_lines_at_start": 784,
+  "compact_transcript_start": 57,
+  "token_usage": {
+    "input_tokens": 26,
+    "cache_creation_tokens": 44398,
+    "cache_read_tokens": 2074749,
+    "output_tokens": 6658,
+    "api_call_count": 12
+  },
+  "session_token_usage": {
+    "input_tokens": 128,
+    "cache_creation_tokens": 172298,
+    "cache_read_tokens": 8355606,
+    "output_tokens": 40029,
+    "api_call_count": 63
+  },
+  "redaction": {
+    "replacements": 19,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 16,
+      "key_context": 3,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-toolu_01GpfjWL77f3ksz29H8sWwjL",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "review"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "8bc8744dd223",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 880,
+        "end": 881,
+        "entry_ids": [
+          "edef4ab6-3dec-47f4-9e07-2ece7e373906"
+        ],
+        "tool_use_id": "toolu_01GpfjWL77f3ksz29H8sWwjL"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01GpfjWL77f3ksz29H8sWwjL"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: review",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 2
+  }
+}
