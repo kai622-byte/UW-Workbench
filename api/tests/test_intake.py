@@ -13,6 +13,7 @@ from collections.abc import Callable
 from decimal import Decimal
 from typing import Any
 
+import openpyxl
 import pytest
 from app import storage
 from app.enums import (
@@ -25,7 +26,6 @@ from app.enums import (
     RunStatus,
     Stage,
 )
-from app.extraction import sheets
 from app.intake import pipeline, reading
 from app.models import (
     ActivityEvent,
@@ -182,11 +182,10 @@ def test_a_workbook_is_loaded_once_when_stored_and_once_when_read(
     }
     loads: dict[str, list[str]] = {"stored": [], "read": [], "answer key": []}
     phase = ["stored"]
-    load_workbook = sheets.load_workbook
 
     def counted(source: Any, **options: Any) -> Any:
         loads[phase[0]].append(hashlib.sha256(source.getvalue()).hexdigest())
-        return load_workbook(source, **options)
+        return openpyxl.load_workbook(source, **options)
 
     process_email = pipeline.process_email
 
@@ -204,7 +203,7 @@ def test_a_workbook_is_loaded_once_when_stored_and_once_when_read(
             phase[0] = reading_phase
 
     monkeypatch.setattr(model, "structured", answered)
-    monkeypatch.setattr(sheets, "load_workbook", counted)
+    monkeypatch.setattr("app.extraction.sheets.load_workbook", counted)
     monkeypatch.setattr(pipeline, "process_email", processed)
     email = upload(rendered)
 

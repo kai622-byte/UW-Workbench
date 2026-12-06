@@ -39,7 +39,7 @@ class StoredDocument(BaseModel):
 
     def workbook(self) -> Workbook:
         """The file loaded as a workbook, once: the provider and the checks read the same
-        one. A file that cannot be loaded raises `ValueError` each time it is asked for."""
+        one. Nothing is kept from a load that fails, so asking again fails again."""
         if self._workbook is None:
             self._workbook = sheets.open_workbook(self.data)
         return self._workbook
