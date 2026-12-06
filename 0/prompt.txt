@@ -1,0 +1,36 @@
+1) [Image #1] the insured should be called first name insured, and then the first name insured should be grouped together with the insured list into one segment.
+2) [Image #2] the circled area actually are property exposures, so they should kind of be grouped together and then be categorized as property exposure. And the current exposure tab should be called casualty exposures, right? Because they are essentially all the casualty line of business coverages exposure altogether. 
+3) [Image #3] this area should be called exposure summary. 
+4) [Image #4] it should be called driver per power unit, and it should turn red if the ratio is above 1. 
+5) [Image #5] there should be an order to how these vehicles are listed. So, for example, number one, the ones that needs attention definitely needs to be highlighted.
+
+For example, extra heavy trucks, heavy trucks would be the one that's concerning. And also anything that's exotic vehicle, like a Ferrari or a Benz S, high-value personal passenger vehicle should be highlighted as well. And those highlighted ones should be showed up on top by default. 
+6) [Image #6] this address should be clickable to open a Google Map view of the address so that people can look at it from a satellite what it looks like in real life. 
+7) [Image #7] this map should be able to be zoomed out, and also there needs to be some colors because right now it's very hard to tell what state these are in. 
+8) [Image #8] this portfolio by map view is great, but I think it's a little 
+bit hard to tell on the map what state is overweight, what state is not. Find a different way to make it easier for people to tell if they are overweight in certain areas, like maybe a red, green, yellow by color gradient, or maybe a bar height difference. 
+Do all the planning on Fable 5.2 on high, and then carry out all the work on sub-agent on Opus 5.5 on high.
+
+---
+
+[Image #1] it's unnecessary to show the counties unless you can differentiate which counties should be shaded darker based on the actual addresses of the locations. Send another sub-agent to do the work.
+
+---
+
+[Image #1] the GL, general liability-related portfolio view in the exposure tab should also have a map view, such as the one for total insured value for property or the one for commercial auto. Use a sub-agent for the task.
+
+---
+
+resume the subagents
+
+---
+
+Okay, let's commit this and produce the pull request.
+
+---
+
+[Image #1] what is this view type from Google Maps called? I want the browser to open directly to this type of view when clicked on the address. [Image #2]
+
+---
+
+leave it as is
