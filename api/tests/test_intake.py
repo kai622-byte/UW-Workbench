@@ -13,6 +13,7 @@ from collections.abc import Callable
 from decimal import Decimal
 from typing import Any
 
+import pytest
 from app import storage
 from app.enums import (
     DocumentType,
@@ -24,7 +25,8 @@ from app.enums import (
     RunStatus,
     Stage,
 )
-from app.intake import reading
+from app.extraction import sheets
+from app.intake import pipeline, reading
 from app.models import (
     ActivityEvent,
     Document,
@@ -157,6 +159,59 @@ def test_loss_runs_arrive_as_claims_with_a_status(
         # The claims were reconciled with the totals the loss run states.
         codes = {f["code"] for f in loss_run["latest_run"]["findings"]}
         assert "totals_disagree" not in codes and "claim_incomplete" not in codes
+
+
+def test_a_workbook_is_loaded_once_when_stored_and_once_when_read(
+    upload: Upload,
+    model: AnswerKeyModel,
+    inbox: Inbox,
+    db: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rendered = next(
+        e
+        for e in inbox.emails
+        if e.expected == "new_submission"
+        and len(e.submission_references) == 1
+        and any(d.kind == "loss_run" and d.filename.endswith(".xlsx") for d in e.documents)
+    )
+    workbooks = {
+        hashlib.sha256(d.data).hexdigest()
+        for d in rendered.documents
+        if d.filename.endswith(".xlsx")
+    }
+    loads: dict[str, list[str]] = {"stored": [], "read": [], "answer key": []}
+    phase = ["stored"]
+    load_workbook = sheets.load_workbook
+
+    def counted(source: Any, **options: Any) -> Any:
+        loads[phase[0]].append(hashlib.sha256(source.getvalue()).hexdigest())
+        return load_workbook(source, **options)
+
+    process_email = pipeline.process_email
+
+    def processed(db: Session, email: InboundEmail) -> None:
+        phase[0] = "read"
+        process_email(db, email)
+
+    answer = model.structured
+
+    def answered(*args: Any, **kwargs: Any) -> Any:
+        reading_phase, phase[0] = phase[0], "answer key"
+        try:
+            return answer(*args, **kwargs)
+        finally:
+            phase[0] = reading_phase
+
+    monkeypatch.setattr(model, "structured", answered)
+    monkeypatch.setattr(sheets, "load_workbook", counted)
+    monkeypatch.setattr(pipeline, "process_email", processed)
+    email = upload(rendered)
+
+    assert email["status"] == "processed", email["attention"]
+    assert all(d["latest_run"]["status"] == "succeeded" for d in email["documents"])
+    assert sorted(loads["stored"]) == sorted(workbooks)
+    assert sorted(loads["read"]) == sorted(workbooks)
 
 
 def test_every_fact_names_its_document_evidence_and_provider(

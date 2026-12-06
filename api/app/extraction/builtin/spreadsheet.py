@@ -69,7 +69,7 @@ def _emit(
 
 
 def extract_spreadsheet(document: StoredDocument, kind: DocumentType) -> list[ExtractedValue]:
-    workbook = sheets.open_workbook(document.data)
+    workbook = document.workbook()
     previews = "\n\n".join(
         f"Sheet {sheet.title!r} ({sheet.max_row} rows):\n{sheets.preview(sheet)}"
         for sheet in workbook.worksheets
@@ -158,7 +158,7 @@ _MAX_LISTED_ROWS = 2000
 def extract_cells(document: StoredDocument, kind: DocumentType) -> list[ExtractedValue]:
     """A workbook laid out as a form (an application, a renewal questionnaire): the model says
     which cell holds each field, anywhere in the workbook, and code reads the cell."""
-    workbook = sheets.open_workbook(document.data)
+    workbook = document.workbook()
     listing = "\n\n".join(
         f"Sheet {sheet.title!r}:\n{sheets.preview(sheet, rows=_MAX_LISTED_ROWS)}"
         for sheet in workbook.worksheets

@@ -73,7 +73,7 @@ class _Evidence:
         self._workbook = None
         if document and document.is_spreadsheet:
             try:
-                self._workbook = sheets.open_workbook(document.data)
+                self._workbook = document.workbook()
             except ValueError:  # unreadable or too large: no cell can be found in it
                 self._workbook = None
 

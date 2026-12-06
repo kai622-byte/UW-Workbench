@@ -6,9 +6,11 @@ import uuid
 from collections.abc import Callable
 from typing import Any
 
-from pydantic import BaseModel
+from openpyxl.workbook import Workbook
+from pydantic import BaseModel, PrivateAttr
 
 from app.enums import DocumentType
+from app.extraction import sheets
 
 
 class PageText(BaseModel):
@@ -25,6 +27,7 @@ class StoredDocument(BaseModel):
     sha256: str
     data: bytes
     pages: list[PageText]
+    _workbook: Workbook | None = PrivateAttr(default=None)
 
     @property
     def is_pdf(self) -> bool:
@@ -33,6 +36,13 @@ class StoredDocument(BaseModel):
     @property
     def is_spreadsheet(self) -> bool:
         return self.filename.lower().endswith((".xlsx", ".xlsm"))
+
+    def workbook(self) -> Workbook:
+        """The file loaded as a workbook, once: the provider and the checks read the same
+        one. A file that cannot be loaded raises `ValueError` each time it is asked for."""
+        if self._workbook is None:
+            self._workbook = sheets.open_workbook(self.data)
+        return self._workbook
 
 
 class ExtractedValue(BaseModel):
