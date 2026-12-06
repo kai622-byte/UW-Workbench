@@ -31,19 +31,53 @@
     "api_call_count": 51
   },
   "redaction": {
-    "replacements": 15,
+    "replacements": 20,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
       "credential_value": 0,
       "credentialed_uri": 0,
-      "entropy": 12,
+      "entropy": 17,
       "key_context": 3,
       "provider_token": 0,
       "shell_stdin": 0
     }
   },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-toolu_01GpfjWL77f3ksz29H8sWwjL",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "review"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "8bc8744dd223",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 880,
+        "end": 881,
+        "entry_ids": [
+          "edef4ab6-3dec-47f4-9e07-2ece7e373906"
+        ],
+        "tool_use_id": "toolu_01GpfjWL77f3ksz29H8sWwjL"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01GpfjWL77f3ksz29H8sWwjL"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: review",
+        "default_collapsed": true
+      }
+    }
+  ],
   "session_metrics": {
     "turn_count": 2
   }
