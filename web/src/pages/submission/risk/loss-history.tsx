@@ -126,17 +126,26 @@ function YearRow({ line, cell, view }: { line: LossLine; cell: DevelopedCell; vi
 
 function TotalRow({ line, view }: { line: LossLine; view: LossView }) {
   const t = line.total;
-  const why = t.state === "no_loss_run" ? "A year no loss run covers is among the five" : undefined;
+  const uncovered = t.state === "no_loss_run";
   return (
-    <tr className="align-top" title={why}>
+    <tr className="align-top" title={uncovered ? "A year no loss run covers is among the five" : undefined}>
       <th scope="row" className={YEAR}>
         5 years
       </th>
       <td className={CELL}>
         <NotApplicable />
       </td>
-      <td className={CELL}>{t.open ?? <Unknown />}</td>
-      <td className={CELL}>{t.count ?? <Unknown />}</td>
+      <td className={CELL}>{uncovered ? <Unknown /> : (t.open ?? <Unknown />)}</td>
+      <td className={CELL}>
+        {uncovered ? (
+          <>
+            <Unknown />
+            {t.count ? <span className="block text-xs text-faint">{plural(t.count, "claim")} listed</span> : null}
+          </>
+        ) : (
+          (t.count ?? <Unknown />)
+        )}
+      </td>
       <td className={CELL}>
         <Amount value={t.paid} />
       </td>

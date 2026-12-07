@@ -150,7 +150,7 @@ describe("LossHistoryCard, developed and trended", () => {
     expect(noFactor).toHaveTextContent("no development factor");
     expect(within(rowOf(gl, "2025")).getAllByRole("cell")[0]).toHaveTextContent("periods differ");
     const total = within(rowOf(gl, "5 years")).getAllByRole("cell").map((c) => c.textContent);
-    expect(total).toEqual(["-", "2", "5", "unknown", "unknown", "unknown", "-"]);
+    expect(total).toEqual(["-", "unknown", "unknown5 claims listed", "unknown", "unknown", "unknown", "-"]);
   });
 
   it("totals a line whose every year has its figure, and shows excess has no exposure of its own", async () => {

@@ -1,10 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { session, type Losses, type SavedView, type SubmissionDetail } from "@/lib/api";
+import { session, type Claim, type Losses, type SavedView, type SubmissionDetail } from "@/lib/api";
 import { UrlScope } from "@/lib/url-state";
 
 import { LossRunsPanel } from "./loss-runs";
@@ -23,10 +23,12 @@ const views = [view("fire", "Fire claims", { q: "fire", sort: "paid" }), view("p
 let requests: URL[];
 /** How long the API takes to answer for the losses, in milliseconds. */
 let answerAfter: number;
+let claims: Claim[];
 
 beforeEach(() => {
   requests = [];
   answerAfter = 0;
+  claims = [];
   session.set("test-token");
   vi.stubGlobal(
     "fetch",
@@ -42,9 +44,9 @@ beforeEach(() => {
         unplaced: 0,
         outside_years: 0,
         excluded: 0,
-        claims: [],
-        total: 0,
-        matched: 0,
+        claims,
+        total: claims.length,
+        matched: claims.length,
         page: 1,
         page_size: 25,
       };
@@ -77,22 +79,22 @@ async function answered(asked: () => void) {
   );
 }
 
-function mountPanel(search = "?topic=loss_runs") {
+function mountPanel(search = "?topic=loss_runs", can: (action: string) => boolean = () => false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[`/submissions/s1${search}`]}>
         <AddressProbe />
         <UrlScope value="loss_runs">
-          <LossRunsPanel submission={submission} can={() => false} onChanged={() => {}} />
+          <LossRunsPanel submission={submission} can={can} onChanged={() => {}} />
         </UrlScope>
       </MemoryRouter>
     </QueryClientProvider>,
   );
 }
 
-async function renderPanel(search?: string) {
-  mountPanel(search);
+async function renderPanel(search?: string, can?: (action: string) => boolean) {
+  mountPanel(search, can);
   await screen.findByRole("option", { name: "Fire claims" }, { timeout: 3000 });
 }
 
@@ -214,5 +216,44 @@ describe("LossRunsPanel views", () => {
 
     await user.click(tab("Developed and trended"));
     expect(address().get("loss_runs.view")).toBeNull();
+  });
+
+  it("reads the losses by policy year again once a claim is excluded", async () => {
+    const user = userEvent.setup();
+    claims = [
+      {
+        id: "c1",
+        line: "general_liability",
+        policy_year: 2025,
+        policy_period_start: null,
+        policy_period_end: null,
+        carrier: null,
+        claim_number: "GL-1",
+        date_of_loss: "2025-03-01",
+        date_reported: null,
+        description: "Slip and fall",
+        paid: "1000.00",
+        reserved: "0.00",
+        incurred: "1000.00",
+        status: "closed",
+        valuation_date: null,
+        excluded: false,
+        excluded_reason: null,
+        source: { kind: "person", label: "A person", document_id: null, filename: null, page: null, quote: null, cell: null, anchors: [] },
+        excluded_by: null,
+        excluded_at: null,
+        proposed: [],
+      },
+    ];
+    await renderPanel(undefined, (action) => action === "exclude_claim");
+    await waitFor(() => expect(developedRequests().length).toBeGreaterThan(0));
+    const before = developedRequests().length;
+
+    await user.click(await screen.findByRole("button", { name: "Exclude" }));
+    const form = screen.getByRole("form", { name: /Exclude claim GL-1/ });
+    await user.type(within(form).getByRole("textbox"), "Duplicate of another claim");
+    await user.click(within(form).getByRole("button", { name: "Exclude" }));
+
+    await waitFor(() => expect(developedRequests().length).toBeGreaterThan(before));
   });
 });

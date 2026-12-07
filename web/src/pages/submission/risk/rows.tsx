@@ -109,7 +109,7 @@ export const exposureQuery = (id: string) => ({
 export function useRowsChanged(id: string, onChanged: () => void) {
   const queryClient = useQueryClient();
   return () => {
-    for (const key of ["exposure", "named-insureds", "findings", "summary", "triage", "drafts", "ask"]) {
+    for (const key of ["exposure", "named-insureds", "findings", "summary", "triage", "drafts", "ask", "developed"]) {
       void queryClient.invalidateQueries({ queryKey: [key, id] });
     }
     onChanged();
