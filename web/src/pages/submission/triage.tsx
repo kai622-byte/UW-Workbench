@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardBleed, CardContent, CardHeader, CardTitle, SectionCard } from "@/components/ui/card";
 import { FeedbackControl } from "@/components/ui/feedback";
 import { Input } from "@/components/ui/input";
-import { isFilledTier, Marked, Notice, RuleMark, Tag, TierMark, Working } from "@/components/ui/marks";
+import { isFilledTier, LineTierMark, Marked, Notice, RuleMark, Tag, TierMark, Working } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
   api,
@@ -37,7 +37,7 @@ import {
   type LikelihoodToBind,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatAsReported, formatDate, formatDateTime, plural } from "@/lib/format";
+import { formatAsReported, formatDate, formatDateTime, lineCode, plural } from "@/lib/format";
 import { SCORE_STATE_MARK, TIER_MARK } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
@@ -612,9 +612,9 @@ function LineRow({ line, weighted, entry, submission, can }: {
 }) {
   return (
     <tr id={`line-${line.line}`} className="scroll-mt-20 border-b border-subtle align-top last:border-b-0">
-      <td className="px-4 py-2.5">
-        {line.label}
-        <span className="block text-xs text-faint">Governing state {line.governing_state ?? "unknown"}</span>
+      <td className="px-4 py-2.5 whitespace-nowrap">
+        <LineTierMark tier={line.tier} code={lineCode(line.line)} name={line.label} />
+        <span className="mt-1 block text-xs text-faint">Governing state {line.governing_state ?? "unknown"}</span>
       </td>
       <td className="px-4 py-2.5 whitespace-nowrap">
         <TierWords tier={line.tier} />

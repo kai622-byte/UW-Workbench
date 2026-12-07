@@ -5,7 +5,8 @@ import { cn } from "@/lib/utils";
 /*
  * The only place the exception signals are drawn (src/design-rules.test.ts checks it):
  * the chip colours, the row tints and the out-of-guideline ink; and the only place the
- * appetite tier's four fills are drawn (`TierMark`), which are not signals. Each kind has its own
+ * appetite tier's four fills are drawn (`TierMark`, `LineTierMark` and the key to them,
+ * `TierLegend`), which are not signals. Each kind has its own
  * stroked icon shape and always words beside it, so colour is
  * never the only signal:
  *
@@ -316,9 +317,11 @@ export function TierMark({
 }
 
 /**
- * A line in the queue's Lines column: its short code alone on its tier's fill. The tier's
- * word is not written; it is the hover text and the name a screen reader gives, so the tier
- * is never told by colour alone. An unknown tier is the code in plain words.
+ * A requested line, in the queue's Lines column, the submission file's header and the Line
+ * column of the Triage topic's tier table: its short code alone on its tier's fill. The
+ * tier's word is not written; it is the hover text and the name a screen reader gives, so
+ * the tier is never told by colour alone, and `TierLegend` says what each colour means. An
+ * unknown tier is the code in plain words.
  */
 export function LineTierMark({
   tier,
@@ -340,6 +343,35 @@ export function LineTierMark({
     >
       {code}
     </span>
+  );
+}
+
+const TIER_LEGEND_CAPTION = "Color represents appetite tier";
+const TIER_LEGEND_ORDER: FilledTier[] = ["preferred", "considered", "undesirable", "na"];
+
+/**
+ * The key to a line's colour, at the foot of the main menu: each tier's fill as a small
+ * swatch with the tier's word beside it in the text ink. The word is never on the fill, so
+ * the key reads as what the colours mean rather than as a list of tiers. Stacked beside the
+ * menu on a wide screen, a row under it on a phone.
+ */
+export function TierLegend({ className, ...props }: Omit<ComponentProps<"figure">, "children">) {
+  return (
+    <figure aria-label={TIER_LEGEND_CAPTION} className={cn("space-y-1.5", className)} {...props}>
+      <figcaption className="type-label">{TIER_LEGEND_CAPTION}</figcaption>
+      <ul className="flex flex-wrap gap-x-3 gap-y-1 md:flex-col">
+        {TIER_LEGEND_ORDER.map((tier) => (
+          <li key={tier} className="flex items-center gap-2 type-body">
+            <span
+              aria-hidden
+              data-tier-swatch={tier}
+              className={cn("size-3 shrink-0 rounded-[2px] border border-border", TIER_FILL[tier])}
+            />
+            {TIER_MARK_WORDS[tier]}
+          </li>
+        ))}
+      </ul>
+    </figure>
   );
 }
 

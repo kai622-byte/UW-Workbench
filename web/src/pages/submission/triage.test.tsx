@@ -250,7 +250,18 @@ describe("the Triage topic", () => {
     expect(tier).toBeInTheDocument();
     expect(within(document.getElementById("tier")!).getByText(/Considered: the average of general liability Preferred/)).toBeInTheDocument();
     expect(screen.getByText("Each line weighs the same: excess has no expiring premium.")).toBeInTheDocument();
-    const excess = within(screen.getByText("Excess").closest("tr")!);
+    // Each line is its code on its tier's fill, as in the queue, the governing state under it;
+    // the Tier column beside it writes the word, and the full name is the chip's hover and name.
+    const xsMark = screen.getByRole("img", { name: "Excess: Undesirable" });
+    expect(xsMark).toHaveTextContent(/^XS$/);
+    expect(xsMark).toHaveClass("bg-tier-undesirable");
+    expect(xsMark).toHaveAttribute("data-tier", "undesirable");
+    expect(xsMark).toHaveAttribute("title", "Excess: Undesirable");
+    expect(xsMark.nextElementSibling).toHaveTextContent("Governing state unknown");
+    const xsRow = xsMark.closest("tr")!;
+    expect(within(xsRow.cells[1]!).getByText("Undesirable")).toHaveAttribute("data-tier", "undesirable");
+    const excess = within(xsRow);
+    expect(excess.queryByText("Excess")).not.toBeInTheDocument();
     // The line's tier, and its rule's: a decline on a line is Undesirable in its fill, not held.
     const undesirable = excess.getAllByText("Undesirable");
     expect(undesirable).toHaveLength(2);
@@ -259,7 +270,16 @@ describe("the Triage topic", () => {
     expect(excess.getByText("Suggested: decline this line").closest("li")!.querySelector("[data-mark]")).toBeNull();
     expect(excess.getByText("Governing state unknown")).toBeInTheDocument();
     expect(excess.getByText("unknown")).toBeInTheDocument();
-    const gl = within(screen.getByText("General liability").closest("tr")!);
+    const glMark = screen.getByRole("img", { name: "General liability: Preferred" });
+    expect(glMark).toHaveTextContent(/^GL$/);
+    expect(glMark).toHaveClass("bg-tier-preferred");
+    expect(glMark).toHaveAttribute("data-tier", "preferred");
+    expect(glMark).toHaveAttribute("title", "General liability: Preferred");
+    expect(glMark.nextElementSibling).toHaveTextContent("Governing state GA");
+    const glRow = glMark.closest("tr")!;
+    expect(within(glRow.cells[1]!).getByText("Preferred")).toHaveAttribute("data-tier", "preferred");
+    const gl = within(glRow);
+    expect(gl.queryByText("General liability")).not.toBeInTheDocument();
     expect(gl.getAllByText("Preferred", { selector: "[data-tier]" })).toHaveLength(2);
     expect(gl.getByText("$12,500.00")).toBeInTheDocument();
     expect(gl.getByText("estimated")).toBeInTheDocument();
@@ -371,6 +391,17 @@ describe("the Triage topic", () => {
         body: { path: "coverage.general_liability.expiring_premium", value: "12500", estimated: true },
       }),
     );
+  });
+
+  it("draws a line whose tier is unknown as its code in plain words, the Tier column saying Unknown", async () => {
+    const [gl, excess] = triage.lines;
+    answer = { ...triage, lines: [gl!, { ...excess!, tier: "none", word: "Unknown", decline_suggested: false, rules: [] }] };
+    renderPanel([]);
+    const mark = await screen.findByRole("img", { name: "Excess: tier unknown" });
+    expect(mark).toHaveTextContent(/^XS$/);
+    expect(mark).toHaveAttribute("data-tier", "none");
+    expect(mark.className).not.toMatch(/bg-tier/);
+    expect(within(mark.closest("tr")!.cells[1]!).getByText("Unknown")).toHaveAttribute("data-tier", "none");
   });
 
   it("offers no premium entry before a score when the API offers none", async () => {

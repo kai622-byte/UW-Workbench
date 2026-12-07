@@ -1,10 +1,12 @@
 /**
- * The Casualty exposures topic (exposure research 6.8, docs/screens.md section 12): one
- * row per line, each measure with its total and its source, a chart where the measure has
- * parts, the earlier years estimated or audited, the excess tower and the vehicles' ages.
- * The summary keeps one row for property, opening Insured values; the property card and
- * the catastrophe and crime card are parts of Property exposures. Unlike measures are
- * never added: each measure is its own figure. Every figure comes from the API.
+ * The Casualty exposures topic (exposure research 6.8, docs/screens.md section 12), in two
+ * parts chosen by tabs. Exposure by line: one row per line, each measure with its total and
+ * its source, a chart where the measure has parts, the earlier years estimated or audited,
+ * and the excess tower. Vehicles: the vehicle groups and the list of vehicles with their
+ * ages. The summary keeps one row for property, opening Insured values, and one for
+ * vehicles, opening Vehicles; the property card and the catastrophe and crime card are
+ * parts of Property exposures. Unlike measures are never added: each measure is its own
+ * figure. Every figure comes from the API.
  */
 
 import { useQuery } from "@tanstack/react-query";
@@ -43,7 +45,8 @@ import {
   useRowsChanged,
   YearsTable,
 } from "./risk/rows";
-import { offered, type PanelProps, type Topic } from "./shared";
+import { VehicleGroupsCard } from "./file";
+import { offered, topicOfParts, type PanelProps, type Topic } from "./shared";
 
 // -- small pieces ---------------------------------------------------------------------------
 
@@ -291,7 +294,6 @@ function VehiclesCard({ v, s, can, changed }: {
     );
   return (
     <SectionCard
-      level={3}
       title="Commercial auto · vehicles"
       meta={v.stated !== null ? `${plural(v.stated, "vehicle")} stated · ${v.listed} on the list` : "no vehicles held"}
     >
@@ -471,7 +473,7 @@ function TowerCard({ view, s, can, changed }: {
 
 // -- the topic -------------------------------------------------------------------------------------
 
-function ExposureTopic({ submission: s, can, onChanged }: PanelProps) {
+function ExposureByLinePanel({ submission: s, can, onChanged }: PanelProps) {
   const query = useQuery(exposureQuery(s.id));
   const changed = useRowsChanged(s.id, () => onChanged());
   if (query.isPending) return <Loading what="the exposure" />;
@@ -499,9 +501,9 @@ function ExposureTopic({ submission: s, can, onChanged }: PanelProps) {
           {view.vehicles && (
             <li className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
               <span className="w-48 shrink-0 type-subheading">Vehicles</span>
-              <span className="type-value">
+              <Link to={topicSearch("vehicles")} className="link type-value">
                 <SumOf sum={view.vehicles.power_units} kind="count" /> power units
-              </span>
+              </Link>
               <span className="type-value">
                 <SumOf sum={view.vehicles.trailers} kind="count" /> trailers
               </span>
@@ -536,23 +538,34 @@ function ExposureTopic({ submission: s, can, onChanged }: PanelProps) {
           </p>
         )}
       </SectionCard>
-      {view.lines.map((line) =>
-        line.line === "commercial_auto" && view.vehicles ? (
-          <div key={line.line} className="space-y-4">
-            <LineCard line={line} s={s} can={can} changed={changed} />
-            <VehiclesCard v={view.vehicles} s={s} can={can} changed={changed} />
-          </div>
-        ) : (
-          <LineCard key={line.line} line={line} s={s} can={can} changed={changed} />
-        ),
-      )}
+      {view.lines.map((line) => (
+        <LineCard key={line.line} line={line} s={s} can={can} changed={changed} />
+      ))}
       {view.tower && <TowerCard view={view} s={s} can={can} changed={changed} />}
     </div>
   );
 }
-ExposureTopic.queries = (id: string) => [exposureQuery(id)];
+ExposureByLinePanel.queries = (id: string) => [exposureQuery(id)];
 
-/** Whether the submission has anything for the topic: a measure, a vehicle or an excess, or a row may be added. */
+function VehiclesPanel({ submission: s, can, onChanged }: PanelProps) {
+  const query = useQuery(exposureQuery(s.id));
+  const changed = useRowsChanged(s.id, () => onChanged());
+  return (
+    <div className="space-y-4">
+      {s.vehicle_groups.length > 0 && <VehicleGroupsCard submission={s} can={can} onChanged={onChanged} />}
+      {query.isPending ? (
+        <Loading what="the vehicles" />
+      ) : query.isError ? (
+        <Failed what="the vehicles" error={query.error} />
+      ) : (
+        query.data.vehicles && <VehiclesCard v={query.data.vehicles} s={s} can={can} changed={changed} />
+      )}
+    </div>
+  );
+}
+VehiclesPanel.queries = (id: string) => [exposureQuery(id)];
+
+/** Whether the submission has anything for Exposure by line: a measure, a vehicle or an excess, or a row may be added. */
 function hasExposure(s: SubmissionDetail): boolean {
   return (
     s.exposures.length > 0 ||
@@ -564,10 +577,12 @@ function hasExposure(s: SubmissionDetail): boolean {
   );
 }
 
-/** Takes the place of the display-only Casualty exposures topic, under the same key. */
-export const EXPOSURE_TOPIC: Topic = {
-  key: "liability_classes",
-  label: "Casualty exposures",
-  content: ExposureTopic,
-  hasData: hasExposure,
-};
+// The API's own condition for the vehicles view: with commercial auto asked for, a person
+// can add the first vehicle here.
+const hasVehicles = (s: SubmissionDetail) => s.lines.includes("commercial_auto") || s.vehicle_groups.length > 0;
+
+/** Casualty exposures, added in `index.tsx` with one line. Each part keeps the key it had as a topic. */
+export const EXPOSURE_TOPIC: Topic = topicOfParts("casualty_exposures", "Casualty exposures", [
+  { key: "liability_classes", label: "Exposure by line", content: ExposureByLinePanel, hasData: hasExposure },
+  { key: "vehicles", label: "Vehicles", content: VehiclesPanel, hasData: hasVehicles },
+]);

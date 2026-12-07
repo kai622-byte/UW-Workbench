@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router";
@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BarChart } from "@/components/ui/chart";
 import { FeedbackControl } from "@/components/ui/feedback";
-import { LineTierMark, RuleMark, ruleMarkKind, TierMark } from "@/components/ui/marks";
+import { LineTierMark, RuleMark, ruleMarkKind, TierLegend, TierMark } from "@/components/ui/marks";
 import { WrittenByAI } from "@/components/ui/written-by-ai";
 import { session } from "@/lib/api";
 
@@ -85,6 +85,31 @@ describe("LineTierMark", () => {
     expect(mark).toHaveAttribute("title", "Excess: tier unknown");
     expect(mark).toHaveClass("text-muted-foreground");
     expect(mark.className).not.toMatch(/bg-tier/);
+  });
+});
+
+describe("TierLegend", () => {
+  it("says what a line's colour means: each tier's swatch with its word beside it, in the guide's order", () => {
+    render(<TierLegend />);
+    const legend = screen.getByRole("figure", { name: "Color represents appetite tier" });
+    expect(within(legend).getByText("Color represents appetite tier").tagName).toBe("FIGCAPTION");
+    const entries = within(legend).getAllByRole("listitem");
+    expect(entries.map((entry) => entry.textContent)).toEqual(["Preferred", "Considered", "Undesirable", "N/A"]);
+    const fills = ["bg-tier-preferred", "bg-tier-considered", "bg-tier-undesirable", "bg-tier-na"];
+    entries.forEach((entry, index) => {
+      const swatch = entry.querySelector("[data-tier-swatch]")!;
+      expect(swatch).toHaveAttribute("aria-hidden");
+      expect(swatch).toHaveClass(fills[index]!);
+      expect(swatch).toBeEmptyDOMElement();
+      // The word stands beside the fill, never on it.
+      const word = within(entry).getByText(entry.textContent!);
+      expect(word.className).not.toMatch(/bg-tier/);
+      expect(word.closest("[data-tier], [data-tier-swatch]")).toBeNull();
+    });
+    expect(legend.querySelectorAll("[data-tier-swatch]")).toHaveLength(4);
+    // A key, not marks: no tier chip, no signal, no unknown tier.
+    expect(legend.querySelector("[data-tier], [data-mark]")).toBeNull();
+    expect(within(legend).queryByText("Unknown")).not.toBeInTheDocument();
   });
 });
 

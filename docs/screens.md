@@ -38,7 +38,7 @@ The navy theme (the owner, 20 November 2026). A navy top bar with the product an
 └──────────────────────────────────────────────────────────────────────────────────────┘  for roles allowed
 ```
 
-The configuration owner's entry is named from that role's title. "Approvals" shows a count when something waits.
+The configuration owner's entry is named from that role's title. "Approvals" shows a count when something waits. Since 7 December 2026, for whoever reads submissions, the foot of the menu holds the key to a line's colour (section 12, "The owner's changes of 7 December 2026").
 
 The top bar also holds the person's Theme and, beside it, "File status and follow-ups" (depth contract 18): a switch for a person who may change it, for the whole organisation, and the plain words "on" or "off" for everyone else. Switching off asks once, in place: "Switch off for everyone at (the organisation)? Follow-ups prepared and not yet copied are withdrawn, and the brief stops saying where files stand." No signal colour: on and off are routine states.
 
@@ -355,7 +355,7 @@ Larchmere Hotels LLC   Renewal   ·   Effective 01 Jan 2027   ·   …   ·   In
 │ Overview                │
 │ Named insureds          │ ┌───────────────────────────────────────────────────────┐
 │ Coverages               │ │ Coverages                                              │  only the chosen topic's boxes,
-│ Clearance               │ │  …                                                     │  their middle level with its name
+│ Triage                  │ │  …                                                     │  their middle level with its name
 │ Casualty exposures (●)  │ └───────────────────────────────────────────────────────┘
 │ Property exposures      │
 │ …                       │
@@ -376,7 +376,7 @@ Larchmere Hotels LLC   Renewal   ·   Effective 01 Jan 2027   ·   …   ·   In
 
 ### The owner's changes of 2 December 2026
 
-Plan section 14, point 65. Where a drawing elsewhere in this file still shows the earlier names, this section governs.
+Plan section 14, point 65. Where a drawing elsewhere in this file still shows the earlier names, this section governs. The order of the list, and where Vehicles is, changed again on 7 December 2026 (the next section).
 
 ```
 ┌ Topics ─────────────────┐
@@ -409,6 +409,68 @@ Plan section 14, point 65. Where a drawing elsewhere in this file still shows th
 - **The portfolio's map.** [By state | By county]. By state: each state is shaded by its figure in five steps of the sequential colours, the figure written on it (the postal code alone where the map is narrow), with the range of each step under the map and each state's share of the total in its hover text. By county: each county that holds a figure is shaded the same way, by the county its premises' addresses name; the states carry their postal codes, a county's figure is in its hover text, and the map can be zoomed. A county the outlines do not hold is counted under the map, never placed by guess. No dot; no signal colour.
 - **Where the portfolio places an exposure row.** In its own state; else its premises' state; else the state of the insured's address, with a sentence under the map: "N rows name no state of their own and are placed by the insured's address." So a general liability or workers compensation measure has its map.
 
+### The owner's changes of 7 December 2026
+
+Plan section 14, points 66 to 68. Where a drawing elsewhere in this file shows the list in another order, Vehicles as a topic of its own, the file's header without the requested lines, the Triage topic's tier table with each line's name in full, the menu without the key to the colours, or Preferred's earlier fill, this section governs.
+
+```
+SUB-2026-00042 · Assigned to H. Varga · 3 days in this stage
+Larchmere Hotels LLC   Triaged   [GL] [XS] [Prop]   Renewal                                   each line on its tier's colour, as in the queue
+General liability, Excess, Property · Effective 01 Jan 2027 · 12 Harbor St, Savannah GA · Aldergate, A. Mbeki
+```
+
+```
+┌ Topics ─────────────────┐
+│ Overview                │   CASUALTY EXPOSURES (one topic, one part at a time)
+│ Named insureds          │   [Exposure by line] [Vehicles]
+│ Coverages               │   ┌──────────────────────────────────────────────────┐
+│ Triage                  │   │ the chosen part's boxes                          │
+│ Casualty exposures      │   └──────────────────────────────────────────────────┘
+│ Property exposures      │
+│ Loss runs               │
+│ Findings                │
+│ Workplace safety        │
+│ Drafts for the broker   │
+│ Underwriter agent       │
+│ Endorsements, hand-off  │
+│ Outcomes                │
+│ Files                   │
+│ Activity                │
+│ Clearance               │
+│ Renewal                 │
+└─────────────────────────┘
+```
+
+- **Clearance and Renewal come last**, after Activity, Clearance first. A file read here has most likely been cleared. Clearance keeps its refer triangle and its reason in the list when it needs a person, and every link to either opens it as before.
+- **The requested lines in the header**, right after the stage: each line's short name on its tier's colour, the tier's word on hover and for a screen reader, drawn by the same code as the queue's Lines column ("The three readings", below). Before triage, under a score kept from the earlier structure, and for a line triage dropped, a line is a plain tag of its short name; a line whose tier is unknown is its short name in plain words. Renewal and Simulated follow the lines. The line under the name still names the lines in full, with the effective date, the address and the broker.
+- **Vehicles is a part of Casualty exposures.** The topic has two parts, chosen by tabs as Property exposures' are. Exposure by line: the Exposure summary, one card per line and the excess tower. Vehicles: the vehicle groups as the submission states them, then "Commercial auto · vehicles", with the charts and the list of vehicles by identification number. The summary keeps its Vehicles row, whose power units open Vehicles. Vehicles can be chosen when commercial auto is asked for or a vehicle group is held; otherwise it is greyed. Each part keeps the key it had as a topic, so `?topic=liability_classes` and `?topic=vehicles` open where they did; `?topic=casualty_exposures` opens the first part with something in it.
+- **The lines in the Triage topic's tier table.** The Line column shows each line as the header does, its short name on its tier's colour, with "Governing state" and the state under it; the Tier column beside it writes the tier's word, and the line's full name is the chip's hover text and the name a screen reader gives. A line whose tier is unknown is its short name in plain words. This is the third place a line's tier is drawn without its word.
+
+```
+Line                 Tier            Why
+[GL]                 (Preferred)     (Preferred) Preferred · Restaurants: general liability
+Governing state OH                   On general liability, when the industry type is Restaurants: Preferred.
+[XS]                 (Undesirable)   (Undesirable) Suggested: decline this line · …
+Governing state OH
+```
+
+- **The key to a line's colour**, at the foot of the main menu on every page, under the menu and outside it, for whoever reads submissions. The caption says what the colour means; each entry is a small square of the tier's fill with the tier's word beside it in the text ink, never on the fill, in the guide's order. Down the side on a wide screen; on a phone, where the menu is a row, the entries wrap as a row under it.
+
+```
+Work queue
+Brief
+Intake
+Clearance  ▲ 8
+
+Color represents appetite tier
+■ Preferred
+■ Considered
+■ Undesirable
+■ N/A
+```
+
+- **Preferred is `#68A68A`**, the owner's green, in place of `#67909B`. The word on it, in the first text ink, reads at 6.17:1. It is not the pass signal's green: greyer than the pass ink, a fill with a word rather than a chip with a check.
+
 ### Named insureds topic (depth contract)
 
 Since 2 December 2026 the first named insured has its own card above this one, the card below it is titled "Other named insureds", and the first named insured is not a row of it ("The owner's changes of 2 December 2026", above).
@@ -427,6 +489,8 @@ Every organisation the submission asks to cover, under the first named insured, 
 ### Exposure topic (depth contract), since 2 December 2026 "Casualty exposures"
 
 Since 2 December 2026 the Property row opens Insured values, where the property card now is, and the Catastrophe and Crime rows are not drawn here: Hazard and crime grades holds them ("The owner's changes of 2 December 2026", above).
+
+Since 7 December 2026 the topic has two parts, Exposure by line and Vehicles; the vehicles' card is under Vehicles, and the summary's Vehicles row opens it ("The owner's changes of 7 December 2026", above).
 
 ```
 Exposure                                                                              which measures, per line: set by the research (plan Step 5)
@@ -468,7 +532,7 @@ Work queue
  Decline suggested  Undesirable   Average              Yarrowdale Co…     [XS]
 ```
 
-- **The queue.** Three columns: the score, the submission's tier and the likelihood to bind. Each line of business is its short name alone (GL, CA, WC, XS, Prop) on its tier's colour (Preferred `#67909B`, Considered `#E9A04D`, Undesirable `#D37061`, N/A `#CFC2B7`; the name in the first text ink). The tier's word is not written in the Lines column (the owner, 26 November 2026); it is given on hover and to a screen reader, and the Tier column beside it still says the submission's tier in words. Scored submissions are ordered by tier (Preferred, Considered, N/A, Undesirable, unknown), then score, then reference. A file no playbook reading has run on says "not read yet" beside its 50. Hovering or focusing "decline suggested" lists the rule behind every line.
+- **The queue.** Three columns: the score, the submission's tier and the likelihood to bind. Each line of business is its short name alone (GL, CA, WC, XS, Prop) on its tier's colour (Preferred `#68A68A`, `#67909B` until 7 December 2026, Considered `#E9A04D`, Undesirable `#D37061`, N/A `#CFC2B7`; the name in the first text ink). The tier's word is not written in the Lines column (the owner, 26 November 2026); it is given on hover and to a screen reader, and the Tier column beside it still says the submission's tier in words. The submission file's header draws the lines the same way, after the stage, and so does the Line column of the Triage topic's tier table; a key at the foot of the main menu says what each colour means ("The owner's changes of 7 December 2026", above). Scored submissions are ordered by tier (Preferred, Considered, N/A, Undesirable, unknown), then score, then reference. A file no playbook reading has run on says "not read yet" beside its 50. Hovering or focusing "decline suggested" lists the rule behind every line.
 - **The Score card and the Triage topic** show the three readings apart. *Appetite tier*: the submission's tier as the average of its lines', and for each line its tier, the rules behind it with their passages, its value, its weight, and its expiring premium with its source and "estimated" where a person ticked it; the lines left out (N/A, unknown, dropped) are listed with why; it says whether the average was weighted and, when not, why. *Score*: 50, then each playbook passage counted, red or green, with its points, its rules and spotted flags and whether a person confirmed each; then the components with their weights, and what counted as 50 and why. *Likelihood to bind*: the level, with the broker's record behind it. No profitability tier is shown.
 - **Giving the expiring premium.** On a line of the Triage topic and in the value review: an amount, and a tick "estimated". Offered to the assigned underwriter and to a person who may assign.
 - **A score kept from before** shows its number and its earlier tier word, and says it was worked out under the earlier structure, where the worst line set the tier.

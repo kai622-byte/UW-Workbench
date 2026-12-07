@@ -187,12 +187,14 @@
 /*
  * The appetite tier's colours (depth contract T22, T23): the owner's four fills, the same
  * in both themes. They are not signals, and only src/components/ui/marks.tsx draws them,
- * always with the tier's word. The word is in the light theme's first text ink in both
- * themes, since the dark theme's first ink is light: 5.03:1, 7.99:1, 5.21:1 and 10.03:1.
- * The owner's swatches print it in white, which falls short of 4.5:1 on all four.
+ * always with the tier's word or a key that gives it. The word is in the light theme's
+ * first text ink in both themes, since the dark theme's first ink is light: 6.17:1, 7.99:1,
+ * 5.21:1 and 10.03:1. The owner's swatches print it in white, which falls short of 4.5:1
+ * on all four. Preferred is the owner's green (plan section 14, point 68), not the pass
+ * signal's: greyer than the pass ink, and 2:1 or more from the pass chip's fill in both themes.
  */
 :root {
-  --tier-preferred: #67909B;
+  --tier-preferred: #68A68A;
   --tier-considered: #E9A04D;
   --tier-undesirable: #D37061;
   --tier-na: #CFC2B7;

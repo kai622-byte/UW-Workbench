@@ -15,8 +15,11 @@ const submission = {
   id: "s1",
   stage: "in_review",
   lines: ["commercial_auto"],
+  vehicle_groups: [],
   allowed_actions: [],
 } as unknown as SubmissionDetail;
+
+const part = (key: string) => EXPOSURE_TOPIC.parts!.find((p) => p.key === key)!;
 
 const source = { kind: "document", label: "vehicles.pdf", document_id: null, page: 1, quote: null } as VehicleRow["source"];
 
@@ -83,7 +86,7 @@ const view = {
   insured_totals: {},
 } as unknown as ExposureView;
 
-function renderTopic(Topic: Panel = EXPOSURE_TOPIC.content, shown: SubmissionDetail = submission) {
+function renderTopic(Topic: Panel = part("vehicles").content, shown: SubmissionDetail = submission) {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter>
@@ -127,7 +130,7 @@ const withProperty = {
 describe("property in Casualty exposures", () => {
   it("keeps one row for property, opening Insured values, and no property card", async () => {
     answered = withProperty;
-    renderTopic(EXPOSURE_TOPIC.content, { ...submission, lines: ["property"] } as SubmissionDetail);
+    renderTopic(part("liability_classes").content, { ...submission, lines: ["property"] } as SubmissionDetail);
     const link = await screen.findByRole("link", { name: "$9M" });
     expect(link).toHaveAttribute("href", "/?topic=insured_values");
     expect(screen.queryByRole("heading", { name: "Largest premises and earlier years" })).not.toBeInTheDocument();
@@ -180,6 +183,40 @@ describe("the list of vehicles", () => {
     // Every row tinted is counted: a reason to look, or a flagged value.
     expect(screen.getByText("0SWTEST0000000003").closest("tr")!.className).toContain(rowTint("waiting"));
     expect(screen.getByText("2 vehicles to look at, listed first")).toBeInTheDocument();
+  });
+});
+
+describe("the two parts of Casualty exposures", () => {
+  const group = (id: string, vehicle_type: string, count: number) =>
+    ({ id, vehicle_type, truck_size: null, radius: "local", count, removed_at: null }) as SubmissionDetail["vehicle_groups"][number];
+  const withGroups = {
+    ...submission,
+    vehicle_groups: [group("g1", "private_passenger", 7), group("g2", "special", 9)],
+  } as SubmissionDetail;
+
+  it("draws no vehicles under Exposure by line; its summary's power units open Vehicles", async () => {
+    renderTopic(part("liability_classes").content);
+    const link = await screen.findByRole("link", { name: "unknown power units" });
+    expect(link).toHaveAttribute("href", "/?topic=vehicles");
+    expect(screen.getByRole("heading", { name: "Commercial auto" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Commercial auto · vehicles" })).not.toBeInTheDocument();
+    expect(screen.queryByText("0SWTEST0000000001")).not.toBeInTheDocument();
+  });
+
+  it("draws the vehicle groups above the list of vehicles under Vehicles", async () => {
+    renderTopic(part("vehicles").content, withGroups);
+    const list = await screen.findByRole("heading", { name: "Commercial auto · vehicles" });
+    const groups = screen.getByRole("heading", { name: "Vehicles" });
+    expect(groups.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(groups.closest("section")).toHaveTextContent("16 vehicles in 2 groups");
+    expect(screen.queryByRole("heading", { name: "Exposure summary" })).not.toBeInTheDocument();
+  });
+
+  it("offers Vehicles with commercial auto asked for, or a vehicle group held, and not otherwise", () => {
+    const has = part("vehicles").hasData!;
+    expect(has(submission)).toBe(true);
+    expect(has({ ...withGroups, lines: ["general_liability"] } as SubmissionDetail)).toBe(true);
+    expect(has({ ...submission, lines: ["general_liability"] } as SubmissionDetail)).toBe(false);
   });
 });
 

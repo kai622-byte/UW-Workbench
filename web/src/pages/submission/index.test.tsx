@@ -232,6 +232,65 @@ describe("the submission file", () => {
     expect(mark.closest("[data-mark]")).toBeNull();
   });
 
+  const headerOf = async () =>
+    (await screen.findByRole("heading", { name: "Larchmere Kitchen LLC" })).closest("header")!;
+
+  it("shows the requested lines after the stage, each on its tier's colour as the queue draws them", async () => {
+    shown = {
+      ...submission,
+      lines: ["general_liability", "commercial_auto", "excess"],
+      structure: 2,
+      line_tiers: [
+        { line: "general_liability", label: "General liability", tier: "preferred" },
+        { line: "commercial_auto", label: "Commercial auto", tier: "undesirable" },
+        { line: "excess", label: "Excess", tier: "none" },
+      ],
+    };
+    renderFile();
+    const header = await headerOf();
+    const lines = within(header).getByRole("list", { name: "Lines" });
+    expect(within(lines).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["GL", "CA", "XS"]);
+    const gl = within(lines).getByRole("img", { name: "General liability: Preferred" });
+    expect(gl).toHaveClass("bg-tier-preferred");
+    expect(gl).toHaveAttribute("data-tier", "preferred");
+    expect(gl).toHaveAttribute("title", "General liability: Preferred");
+    expect(within(lines).getByRole("img", { name: "Commercial auto: Undesirable" })).toHaveClass("bg-tier-undesirable");
+    const xs = within(lines).getByRole("img", { name: "Excess: tier unknown" });
+    expect(xs).toHaveAttribute("data-tier", "none");
+    expect(xs.className).not.toMatch(/\bbg-tier-/);
+    expect(lines).not.toHaveTextContent(/Preferred|Undesirable|Unknown/);
+    expect(lines).toHaveAttribute(
+      "title",
+      "General liability: Preferred, Commercial auto: Undesirable, Excess: tier unknown",
+    );
+    expect(within(header).getByText("Triaged").nextElementSibling).toBe(lines);
+    expect(lines.nextElementSibling).toHaveTextContent("Renewal");
+    expect(header).toHaveTextContent("General liability, Commercial auto, Excess · Effective");
+  });
+
+  it("shows a line with no tier yet as a plain tag of its code", async () => {
+    renderFile();
+    const lines = within(await headerOf()).getByRole("list", { name: "Lines" });
+    expect(within(lines).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["GL"]);
+    expect(lines.querySelector("[data-tier]")).toBeNull();
+    expect(lines).toHaveAttribute("title", "General liability");
+  });
+
+  it("shows a requested line triage left out as a plain tag beside the tiered ones", async () => {
+    shown = {
+      ...submission,
+      lines: ["general_liability", "excess"],
+      structure: 2,
+      line_tiers: [{ line: "general_liability", label: "General liability", tier: "considered" }],
+    };
+    renderFile();
+    const lines = within(await headerOf()).getByRole("list", { name: "Lines" });
+    expect(within(lines).getByRole("img", { name: "General liability: Considered" })).toHaveClass("bg-tier-considered");
+    const dropped = within(lines).getByRole("listitem", { name: "Excess" });
+    expect(dropped).toHaveTextContent("XS");
+    expect(dropped.querySelector("[data-tier]")).toBeNull();
+  });
+
   it("greys out topics with nothing in them and marks one that needs attention", async () => {
     renderFile();
     await screen.findByRole("heading", { name: "Larchmere Kitchen LLC" });
@@ -241,7 +300,10 @@ describe("the submission file", () => {
     expect(screen.getByRole("button", { name: "Property exposures" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "Insured values" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Loss runs" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Vehicles" })).toBeDisabled();
+    // Vehicles is a part of Casualty exposures, not a topic of its own: neither has
+    // anything for general liability with no row and no vehicle.
+    expect(within(topics).getByRole("button", { name: "Casualty exposures" })).toBeDisabled();
+    expect(within(topics).queryByRole("button", { name: "Vehicles" })).not.toBeInTheDocument();
     // In the header, among the topics and as an overview card.
     expect(screen.getAllByText("Renewal").length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: /^Files/ })).toHaveTextContent("1 thing to check");
@@ -254,11 +316,38 @@ describe("the submission file", () => {
     const topics = within(screen.getByRole("navigation", { name: "Topics" }));
     const room = (name: string) => topics.getByRole("button", { name }).querySelector("[data-room]");
     // Greyed: nothing for this submission, so never chosen and never heavier.
-    expect(topics.getByRole("button", { name: "Vehicles" })).toBeDisabled();
-    expect(room("Vehicles")).toBeNull();
+    expect(topics.getByRole("button", { name: "Casualty exposures" })).toBeDisabled();
+    expect(room("Casualty exposures")).toBeNull();
     expect(room("Coverages")).toHaveTextContent("Coverages");
     expect(room("Coverages")).toHaveAttribute("aria-hidden");
     expect(room("Coverages")).toHaveClass("invisible", "font-semibold");
+  });
+
+  it("lists the topics in their order, Clearance and Renewal last", async () => {
+    renderFile();
+    await screen.findByRole("heading", { name: "Larchmere Kitchen LLC" });
+    const keys = [...screen.getByRole("navigation", { name: "Topics" }).querySelectorAll("button[data-topic]")].map(
+      (button) => button.getAttribute("data-topic"),
+    );
+    expect(keys).toEqual([
+      "overview",
+      "named_insureds",
+      "coverages",
+      "triage",
+      "casualty_exposures",
+      "property_exposures",
+      "loss_runs",
+      "findings",
+      "workplace_safety",
+      "drafts",
+      "agent",
+      "endorsements",
+      "outcomes",
+      "files",
+      "activity",
+      "clearance",
+      "renewal",
+    ]);
   });
 
   it("opens a topic and keeps it in the address", async () => {
@@ -324,7 +413,8 @@ describe("the submission file", () => {
 
     it.each([
       ["a topic the file does not have", "nonsense"],
-      ["a topic with nothing for this submission", "vehicles"],
+      ["a topic with nothing for this submission", "casualty_exposures"],
+      ["a part with nothing for this submission", "vehicles"],
     ])("shows the overview for %s", async (_, key) => {
       renderFile(`/submissions/s1?topic=${key}`);
       await screen.findByRole("heading", { name: "Larchmere Kitchen LLC" });
@@ -735,6 +825,65 @@ describe("property exposures, one part at a time", () => {
     expect(asked()).not.toContain("/api/submissions/s1/property/construction");
     await user.click(tab("Construction and protection"));
     await waitFor(() => expect(asked()).toContain("/api/submissions/s1/property/construction"));
+  });
+});
+
+describe("casualty exposures, one part at a time", () => {
+  const group = (id: string, vehicle_type: string, count: number) => ({
+    id, vehicle_type, truck_size: null, radius: "local", count, unit: null, business_use: null,
+    garaging_state: null, total_value: null, removed_at: null, removed_reason: null,
+  }); // prettier-ignore
+  const auto: SubmissionDetail = {
+    ...submission,
+    lines: ["general_liability", "commercial_auto"],
+    vehicle_groups: [group("g1", "private_passenger", 7), group("g2", "special", 9)],
+  };
+  const tab = (name: string) =>
+    within(screen.getByRole("tablist", { name: "Casualty exposures" })).getByRole("tab", { name });
+
+  it("chooses Vehicles from the address that named the old Vehicles topic, under one name in the list", async () => {
+    shown = auto;
+    renderFile("/submissions/s1?topic=vehicles");
+    const section = await screen.findByRole("region", { name: "Casualty exposures" });
+    expect(section).not.toHaveAttribute("hidden");
+    expect(section).toHaveAttribute("id", "topic-casualty_exposures");
+    const topics = within(screen.getByRole("navigation", { name: "Topics" }));
+    expect(topics.getByRole("button", { name: "Casualty exposures" })).toHaveAttribute("aria-current", "location");
+    expect(topics.queryByRole("button", { name: "Vehicles" })).not.toBeInTheDocument();
+    expect(tab("Vehicles")).toHaveAttribute("aria-selected", "true");
+    expect(tab("Exposure by line")).toHaveAttribute("aria-selected", "false");
+    const panel = screen.getByRole("tabpanel", { name: "Vehicles" });
+    expect(panel).toHaveTextContent("16 vehicles in 2 groups");
+    expect(panel).toHaveTextContent("Private passenger");
+    expect(panel).toHaveTextContent("Special types");
+  });
+
+  it.each(["liability_classes", "casualty_exposures"])("opens Exposure by line from ?topic=%s", async (key) => {
+    shown = { ...auto, exposures: [{ id: "e1" }] } as unknown as SubmissionDetail;
+    renderFile(`/submissions/s1?topic=${key}`);
+    await screen.findByRole("region", { name: "Casualty exposures" });
+    expect(tab("Exposure by line")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tabpanel", { name: "Exposure by line" })).toHaveTextContent("Loading the exposure");
+  });
+
+  it("writes the part chosen into the address", async () => {
+    const user = userEvent.setup();
+    shown = auto;
+    renderFile("/submissions/s1?topic=casualty_exposures");
+    await screen.findByRole("region", { name: "Casualty exposures" });
+    await user.click(tab("Vehicles"));
+    expect(topicInAddress()).toBe("vehicles");
+    await user.click(tab("Exposure by line"));
+    expect(topicInAddress()).toBe("liability_classes");
+  });
+
+  it("greys Vehicles where neither commercial auto nor a vehicle group is held", async () => {
+    shown = { ...submission, exposures: [{ id: "e1" }] } as unknown as SubmissionDetail;
+    renderFile("/submissions/s1?topic=casualty_exposures");
+    await screen.findByRole("region", { name: "Casualty exposures" });
+    expect(tab("Exposure by line")).toHaveAttribute("aria-selected", "true");
+    expect(tab("Vehicles")).toBeDisabled();
+    expect(tab("Vehicles")).toHaveAttribute("title", "Nothing here for this submission");
   });
 });
 

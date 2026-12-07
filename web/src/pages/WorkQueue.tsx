@@ -19,17 +19,18 @@ import { StageBadge } from "@/components/StageBadge";
 import { matchingRows } from "@/components/table-export";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { isFilledTier, LineTierMark, Marked, Notice, Tag, Working } from "@/components/ui/marks";
+import { Marked, Notice, Tag, Working } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
 import { TabNav } from "@/components/ui/tab-nav";
 import { api, type QueueQuery, type QueueTab, type SubmissionListItem } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatDate, formatDuration, label, lineCode, plural } from "@/lib/format";
+import { formatDate, formatDuration, label, plural } from "@/lib/format";
 import { useUrlSearch, useUrlState } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 
 import { cutWords } from "./portfolio/cuts";
 import { EARLIER, linesExportText, scoreExportText } from "./queue-score";
+import { RequestedLines } from "./submission/lines";
 import { NotReadYet, ReasonLists, ScoreWords, STATE_WORDS, TIER_WORDS, TierWords } from "./submission/triage";
 
 /** Filters a portfolio count brings with it; shown in words, cleared
@@ -230,7 +231,7 @@ const columns = helper.columns([
     enableSorting: false,
     // As wide as its codes and no wider: the cut-short columns take what is left.
     meta: { className: "w-px" },
-    cell: ({ row }) => <Lines lines={row.original.lines} tiers={row.original.line_tiers ?? []} />,
+    cell: ({ row }) => <RequestedLines lines={row.original.lines} tiers={row.original.line_tiers ?? []} />,
   }),
   helper.accessor((row) => row.industry_type?.name ?? "", {
     id: "industry_type",
@@ -311,39 +312,6 @@ function OneLine({ value, className }: { value: string; className?: string }) {
     <div className={cn("min-w-0 truncate", className)} title={value}>
       {value}
     </div>
-  );
-}
-
-/**
- * Every line as its short code, on one line, on its tier's colour once triage has given it
- * one, the tier's word on hover and for a screen reader; every line in full on hover. The
- * cut-short columns give way.
- */
-function Lines({ lines, tiers }: { lines: SubmissionListItem["lines"]; tiers: NonNullable<SubmissionListItem["line_tiers"]> }) {
-  const tierOf = (line: string) => tiers.find((t) => t.line === line);
-  const words = lines.map((line) => {
-    const found = tierOf(line);
-    if (!found) return label(line);
-    return `${label(line)}: ${found.tier === "none" ? "tier unknown" : TIER_WORDS[found.tier]}`;
-  });
-  return (
-    <ul aria-label="Lines" className="flex gap-1 whitespace-nowrap" title={words.join(", ")}>
-      {lines.map((line, index) => {
-        const tier = tierOf(line)?.tier;
-        if (tier && (isFilledTier(tier) || tier === "none")) {
-          return (
-            <li key={line}>
-              <LineTierMark tier={tier} code={lineCode(line)} name={label(line)} />
-            </li>
-          );
-        }
-        return (
-          <li key={line} aria-label={words[index]}>
-            {tier ? <TierWords tier={tier} label={lineCode(line)} /> : <Tag>{lineCode(line)}</Tag>}
-          </li>
-        );
-      })}
-    </ul>
   );
 }
 

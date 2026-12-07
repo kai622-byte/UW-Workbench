@@ -98,6 +98,24 @@ describe("the shell", () => {
     expect(requested).not.toContain("/api/emails");
     expect(screen.getByText("Lead (from data)")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Suggest" })).toBeInTheDocument();
+    // No lines to read, so no key to their colours.
+    expect(screen.queryByRole("figure", { name: "Color represents appetite tier" })).not.toBeInTheDocument();
+  });
+
+  it("puts the key to a line's colour at the foot of the main menu, outside the navigation", async () => {
+    me = underwriter;
+    renderShell();
+    const nav = await screen.findByRole("navigation", { name: "Main" });
+    const legend = screen.getByRole("figure", { name: "Color represents appetite tier" });
+    expect(nav).not.toContainElement(legend);
+    expect(legend.parentElement).toBe(nav.parentElement);
+    expect(nav.compareDocumentPosition(legend) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(legend).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "Preferred",
+      "Considered",
+      "Undesirable",
+      "N/A",
+    ]);
   });
 
   it("puts a waiting count on Brief while today's brief is written and unopened", async () => {
