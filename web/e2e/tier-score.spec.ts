@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { everyonesQueue, sessionOf, signIn, topic } from "./helpers";
 
@@ -29,6 +29,10 @@ const TIER_WORDS: Record<string, string> = {
   na: "N/A",
   none: "Unknown",
 };
+
+/** What a line's chip says on hover and to a screen reader. */
+const saidOf = (line: { label: string; tier: string }) =>
+  `${line.label}: ${line.tier === "none" ? "tier unknown" : TIER_WORDS[line.tier]}`;
 
 /** A scored file in To work, of the three readings, with two lines or more. */
 async function twoLineFile(page: Page): Promise<Row> {
@@ -63,7 +67,7 @@ test("the queue shows the tier, each line in its tier's colour, the score and th
   const lineTiers = file.line_tiers ?? [];
   await expect(lines.locator("[data-tier]")).toHaveCount(lineTiers.length);
   for (const line of lineTiers) {
-    const said = `${line.label}: ${line.tier === "none" ? "tier unknown" : TIER_WORDS[line.tier]}`;
+    const said = saidOf(line);
     const mark = lines.getByRole("img", { name: said, exact: true });
     await expect(mark).toHaveAttribute("data-tier", line.tier);
     await expect(mark).toHaveAttribute("title", said);
@@ -73,6 +77,130 @@ test("the queue shows the tier, each line in its tier's colour, the score and th
   await expect(row.locator("td").first()).toContainText(/\d+/);
   if (file.flags_read === false) await expect(row.getByText("not read yet")).toBeVisible();
   await expect(row.getByText(file.likelihood_to_bind ?? "unknown", { exact: true })).toBeVisible();
+});
+
+const fileHeader = (page: Page) => page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
+
+test("the file's header shows each requested line as the queue does, after the stage", async ({ page }) => {
+  await signIn(page, "Priya Venkataraman");
+  const file = await twoLineFile(page);
+  const headers = await sessionOf(page, "Priya Venkataraman");
+  const detail = await page.request.get(`/api/submissions/${file.id}`, { headers });
+  expect(detail.ok(), await detail.text()).toBeTruthy();
+  const answer = (await detail.json()) as Row & { stage_label: string };
+  expect(answer.line_tiers).toEqual(file.line_tiers);
+
+  await page.goto(`/submissions/${file.id}`);
+  const header = fileHeader(page);
+  const lines = header.getByRole("list", { name: "Lines" });
+  const lineTiers = file.line_tiers ?? [];
+  await expect(lines.locator("[data-tier]")).toHaveCount(lineTiers.length);
+  for (const line of lineTiers) {
+    const said = saidOf(line);
+    const mark = lines.getByRole("img", { name: said, exact: true });
+    await expect(mark).toHaveAttribute("data-tier", line.tier);
+    await expect(mark).toHaveAttribute("title", said);
+    await expect(mark).not.toContainText(TIER_WORDS[line.tier] ?? line.tier);
+  }
+
+  const stage = lines.locator("xpath=preceding-sibling::*[1]");
+  await expect(stage).toHaveText(answer.stage_label);
+  const [stageBox, linesBox] = [await stage.boundingBox(), await lines.boundingBox()];
+  if (!stageBox || !linesBox) throw new Error("the stage or the lines are not drawn");
+  expect(linesBox.x).toBeGreaterThan(stageBox.x + stageBox.width);
+  expect(Math.abs(linesBox.y + linesBox.height / 2 - (stageBox.y + stageBox.height / 2))).toBeLessThanOrEqual(1);
+  await expect(header.getByText(/ · Effective /)).toBeVisible();
+
+  await page.setViewportSize({ width: 480, height: 900 });
+  const tops = await lines.locator("li").evaluateAll((items) => items.map((item) => item.getBoundingClientRect().top));
+  expect(new Set(tops).size).toBe(1);
+  const narrow = await lines.boundingBox();
+  expect(narrow!.x + narrow!.width).toBeLessThanOrEqual(480);
+});
+
+test("the file's header shows a file triage has not reached with each line a plain tag", async ({ page }) => {
+  await signIn(page, "Priya Venkataraman");
+  const headers = await sessionOf(page, "Priya Venkataraman");
+  const list = await page.request.get("/api/submissions?underwriter=anyone&tab=arriving&page_size=200", { headers });
+  expect(list.ok(), await list.text()).toBeTruthy();
+  const { items } = (await list.json()) as { items: (Row & { lines: string[] })[] };
+  const file = items.find((r) => r.score_state === null);
+  if (!file) throw new Error("no file in Arriving that triage has not scored");
+
+  await page.goto(`/submissions/${file.id}`);
+  const lines = fileHeader(page).getByRole("list", { name: "Lines" });
+  await expect(lines.getByRole("listitem")).toHaveCount(file.lines.length);
+  await expect(lines.locator("[data-tier]")).toHaveCount(0);
+});
+
+const backgroundOf = (mark: Locator) => mark.evaluate((element) => getComputedStyle(element).backgroundColor);
+
+test("the Triage topic's tier table shows each line as its chip, its governing state under it", async ({ page }) => {
+  await signIn(page, "Priya Venkataraman");
+  const file = await twoLineFile(page);
+  await page.goto(`/submissions/${file.id}`);
+  const headerLines = fileHeader(page).getByRole("list", { name: "Lines" });
+  await expect(headerLines).toBeVisible();
+  await topic(page, "Triage").click();
+  const tierCard = page.getByRole("region", { name: "Triage" }).locator("#tier");
+  await expect(tierCard.getByRole("heading", { name: "Appetite tier" })).toBeVisible();
+
+  for (const line of file.line_tiers ?? []) {
+    const row = tierCard.locator(`#line-${line.line}`);
+    const [lineCell, tierCell] = [row.locator("td").nth(0), row.locator("td").nth(1)];
+    const chip = lineCell.getByRole("img", { name: saidOf(line), exact: true });
+    await expect(chip).toHaveText(/^(GL|CA|WC|XS|Prop)$/);
+    await expect(chip).toHaveAttribute("data-tier", line.tier);
+    await expect(lineCell.getByText(/^Governing state /)).toBeVisible();
+    await expect(lineCell).not.toContainText(line.label);
+    await expect(tierCell.locator(`[data-tier="${line.tier}"]`)).toHaveText(TIER_WORDS[line.tier] ?? line.tier);
+    const inHeader = headerLines.getByRole("img", { name: saidOf(line), exact: true });
+    expect(await backgroundOf(chip)).toBe(await backgroundOf(inHeader));
+  }
+});
+
+test("the key to a line's colour stands at the foot of the main menu, the same in both themes", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await signIn(page, "Priya Venkataraman");
+  await page.goto(everyonesQueue("tab=to_work"));
+  const legend = page.getByRole("figure", { name: "Color represents appetite tier" });
+  await expect(legend).toBeVisible();
+  await expect(legend.getByRole("listitem")).toHaveText(["Preferred", "Considered", "Undesirable", "N/A"]);
+  await expect(legend).toBeInViewport({ ratio: 1 });
+  const [menu, key] = [await page.getByRole("navigation", { name: "Main" }).boundingBox(), await legend.boundingBox()];
+  if (!menu || !key) throw new Error("the menu or its key is not drawn");
+  expect(key.y).toBeGreaterThanOrEqual(menu.y + menu.height);
+  expect(key.width).toBeLessThanOrEqual(200);
+
+  // Each swatch is its tier's own token, read from the page rather than written here.
+  const swatches = () =>
+    legend.locator("[data-tier-swatch]").evaluateAll((items) =>
+      items.map((item) => {
+        const tier = item.getAttribute("data-tier-swatch");
+        const probe = document.createElement("span");
+        probe.style.backgroundColor = `var(--tier-${tier})`;
+        document.body.append(probe);
+        const token = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return { tier, fill: getComputedStyle(item).backgroundColor, token };
+      }),
+    );
+  const light = await swatches();
+  expect(light.map((swatch) => swatch.tier)).toEqual(["preferred", "considered", "undesirable", "na"]);
+  for (const swatch of light) expect(swatch.fill, swatch.tier ?? "").toBe(swatch.token);
+
+  // At the foot of a long file, the key is still in view beside the menu.
+  const file = await twoLineFile(page);
+  await page.goto(`/submissions/${file.id}`);
+  await topic(page, "Triage").click();
+  await expect(page.getByRole("region", { name: "Triage" }).getByRole("heading", { name: "Appetite tier" })).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await expect(legend).toBeInViewport({ ratio: 1 });
+
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe("dark");
+  expect(await swatches()).toEqual(light);
 });
 
 /** As `twoLineFile`, with a requested line whose expiring premium is not given yet. */
@@ -111,7 +239,7 @@ test("a file with two lines shows the three readings apart, and takes an estimat
   await expect(tierCard.getByText(/the average of|the tier of|Unknown:|N\/A:/).first()).toBeVisible();
   for (const line of file.line_tiers ?? []) {
     const row = tierCard.locator(`#line-${line.line}`);
-    await expect(row).toContainText(line.label);
+    await expect(row.getByRole("img", { name: saidOf(line), exact: true })).toBeVisible();
     await expect(row.locator(`[data-tier="${line.tier}"]`).first()).toBeVisible();
   }
   // The score from 50: its components and the flag score.

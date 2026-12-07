@@ -12,10 +12,11 @@ import { useUrlState } from "@/lib/url-state";
 
 import { useAssignment } from "./assignment";
 import { CLEARANCE_TOPICS, RENEWAL_CARD } from "./clearance";
-import { address, CoveragesTopic, FILE_CARDS, VehiclesTopic } from "./file";
+import { address, CoveragesTopic, FILE_CARDS } from "./file";
 import { HANDOFF_TOPICS } from "./handoff";
-import { DocumentsPanel, ExposuresPanel } from "./intake";
+import { DocumentsPanel } from "./intake";
 import { FileTabs, TopicList, TopicSection, useBoxesBesideName, useFileTabs, useHeight, useShownTopic } from "./layout";
+import { RequestedLines } from "./lines";
 import { BackLink, byKey, hasDataFor, type OverviewCard, type PanelProps, type Topic, type TopicPart } from "./shared";
 import { PROPERTY_CARD, PROPERTY_EXPOSURES_TOPIC } from "./property";
 import { RISK_TOPICS, WAITING_CARD } from "./risk";
@@ -58,28 +59,16 @@ Overview.queries = (id: string) => OVERVIEW_CARDS.flatMap((c) => c.card.queries?
  * The submission file's topics, down the side in this order. A lane adds its stage's
  * topic with one line here (and its import); the topic lives in the stage's own file.
  * A topic with the same key as an earlier one replaces it in its place (`byKey`).
+ * Clearance and Renewal come last: a file read here has most likely been cleared.
  */
 const TOPICS: Topic[] = byKey([
   { key: "overview", label: "Overview", content: Overview },
   NAMED_INSUREDS_TOPIC, // the first named insured, the organisations under it, its other submissions
   { key: "coverages", label: "Coverages", content: CoveragesTopic },
-  ...CLEARANCE_TOPICS, // clearance, renewal
   TRIAGE_TOPIC, // the score explained, the decisions at triage
-  {
-    key: "vehicles",
-    label: "Vehicles",
-    content: VehiclesTopic,
-    hasData: (s) => s.vehicle_groups.length > 0,
-  },
-  {
-    key: "liability_classes",
-    label: "Casualty exposures",
-    content: ExposuresPanel,
-    hasData: (s) => s.exposures.length > 0,
-  },
+  EXPOSURE_TOPIC, // Casualty exposures: the exposure by line and the vehicles, as tabs
   PROPERTY_EXPOSURES_TOPIC, // premises, insured values, construction, grades, as tabs
   ...RISK_TOPICS, // loss runs, findings, workplace safety
-  EXPOSURE_TOPIC, // Casualty exposures, in the place of the display-only one above
   DRAFTS_TOPIC, // what is missing, the prepared ask and drafts to copy
   AGENT_TOPIC, // the underwriter agents' runs and findings
   ...HANDOFF_TOPICS, // endorsements and the hand-off, outcomes
@@ -94,6 +83,7 @@ const TOPICS: Topic[] = byKey([
         : null,
   },
   { key: "activity", label: "Activity", content: ActivityPanel },
+  ...CLEARANCE_TOPICS, // clearance, renewal
 ]);
 
 export function SubmissionPage() {
@@ -197,6 +187,7 @@ export function SubmissionPage() {
             <div className="mt-1 flex flex-wrap items-center gap-2">
               <h1 className="type-page-title">{s.insured.legal_name}</h1>
               <StageBadge stage={s.stage} label={s.stage_label} />
+              <RequestedLines lines={s.lines} tiers={s.line_tiers ?? []} />
               {s.is_renewal && <Tag>Renewal</Tag>}
               {/* A demonstration case naming a real business (A20): plain words, no mark. */}
               {s.simulated && <span className="text-muted-foreground">Simulated</span>}

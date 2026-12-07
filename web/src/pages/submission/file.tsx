@@ -1,6 +1,7 @@
 /**
  * The submission file's own topics: the overview and its cards, the first named insured's
- * card, the coverages requested. Every value shown here was read by intake or entered by a person;
+ * card, the coverages requested, and the vehicle groups card Casualty exposures draws under
+ * Vehicles. Every value shown here was read by intake or entered by a person;
  * stages add their own topics and cards in their own files.
  */
 
@@ -239,7 +240,8 @@ function ConflictsCard({ submission: s }: PanelProps) {
   );
 }
 
-export function VehiclesTopic({ submission: s }: PanelProps) {
+/** The vehicle groups as the submission states them: each type, size and radius, with its count. */
+export function VehicleGroupsCard({ submission: s }: PanelProps) {
   const total = s.vehicle_groups.reduce((n, g) => n + g.count, 0);
   return (
     <Card>

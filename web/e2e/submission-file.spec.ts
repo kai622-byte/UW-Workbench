@@ -158,6 +158,23 @@ test("the names stay where they are; a chosen topic's boxes sit beside its name"
   expect(Math.abs(triage.top - triage.start)).toBeLessThanOrEqual(1);
 });
 
+test("Clearance and Renewal come last in the list; Vehicles is a part of Casualty exposures", async ({ page }) => {
+  await signIn(page, "Priya Venkataraman");
+  await page.goto(everyonesQueue("tab=in_review"));
+  await page.getByRole("table").getByRole("link").first().click();
+  await expect(page.getByRole("region", { name: "Overview" })).toBeVisible();
+
+  const topics = page.getByRole("navigation", { name: "Topics" });
+  const keys = await topics.locator("button[data-topic]").evaluateAll((buttons) => buttons.map((b) => b.getAttribute("data-topic")));
+  expect(keys.slice(-3)).toEqual(["activity", "clearance", "renewal"]);
+  expect(keys).not.toContain("vehicles");
+  expect(keys.indexOf("casualty_exposures")).toBe(keys.indexOf("triage") + 1);
+
+  await topics.locator('[data-topic="clearance"]').click();
+  await expect(page.getByRole("region", { name: "Clearance" })).toBeVisible();
+  await expect(page).toHaveURL(/topic=clearance/);
+});
+
 test("files open as tabs, kept on reload; closing the last returns to the queue", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
   await page.goto(everyonesQueue("tab=in_review"));

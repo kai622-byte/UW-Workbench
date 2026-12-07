@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { everyonesQueue, signIn } from "./helpers";
+import { everyonesQueue, partTab, sessionOf, signIn, topic } from "./helpers";
 
 /*
  * The risk stage's depth on the seeded book: the Casualty exposures topic with a row
@@ -49,6 +49,50 @@ test("the Casualty exposures topic removes a row with a reason and restores it",
   await removed.getByRole("checkbox").check();
   await block.getByRole("button", { name: "Restore 1" }).click();
   await expect(table.getByText(`Removed: ${reason}`)).toHaveCount(0);
+});
+
+test("Vehicles is a part of Casualty exposures, opened by the old address and by the summary", async ({ page }) => {
+  await signIn(page, "Priya Venkataraman");
+  const headers = await sessionOf(page, "Priya Venkataraman");
+  const list = await page.request.get(
+    "/api/submissions?open=true&line=commercial_auto&underwriter=anyone&sort=reference&order=asc&page_size=200",
+    { headers },
+  );
+  expect(list.ok(), await list.text()).toBeTruthy();
+  const { items } = (await list.json()) as { items: { id: string }[] };
+  let found: string | null = null;
+  for (const item of items) {
+    const file = (await (await page.request.get(`/api/submissions/${item.id}`, { headers })).json()) as {
+      vehicle_groups: unknown[];
+    };
+    if (file.vehicle_groups.length > 0) {
+      found = item.id;
+      break;
+    }
+  }
+  expect(found, "an open seeded file asking for commercial auto, with a vehicle group").toBeTruthy();
+
+  // The address that named the old Vehicles topic opens the part.
+  await page.goto(`/submissions/${found}?topic=vehicles`);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  const of = "Casualty exposures";
+  await expect(partTab(page, "Vehicles", of)).toHaveAttribute("aria-selected", "true");
+  await expect(topic(page, of)).toHaveAttribute("aria-current", "location");
+  await expect(topic(page, "Vehicles")).toHaveCount(0);
+  const vehicles = page.getByRole("tabpanel", { name: "Vehicles" });
+  await expect(vehicles.getByText(/\d+ vehicles? in \d+ groups?/)).toBeVisible();
+  await expect(vehicles.getByRole("heading", { name: "Commercial auto · vehicles" })).toBeVisible();
+
+  await partTab(page, "Exposure by line", of).click();
+  await expect(page).toHaveURL(/topic=liability_classes/);
+  const byLine = page.getByRole("tabpanel", { name: "Exposure by line" });
+  await expect(byLine.getByRole("heading", { name: "Exposure summary", exact: true })).toBeVisible();
+  await expect(byLine.getByRole("heading", { name: "Commercial auto · vehicles" })).toHaveCount(0);
+
+  // The summary's power units open Vehicles.
+  await byLine.getByRole("link", { name: /power units/ }).click();
+  await expect(page).toHaveURL(/topic=vehicles/);
+  await expect(partTab(page, "Vehicles", of)).toHaveAttribute("aria-selected", "true");
 });
 
 test("a named insured is added under the first named insured, then removed", async ({ page }) => {

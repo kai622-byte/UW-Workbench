@@ -6,6 +6,10 @@
  *     out-of-guideline colour outside the shared marks (src/components/ui/marks.tsx);
  *   - a chart colour outside the shared chart (src/components/ui/chart.tsx);
  *   - an appetite tier's colour (--tier-*) outside the shared marks, which draw it with its word;
+ *   - a line's tier without its word anywhere but the requested lines, which only the work
+ *     queue's Lines column and the submission file's header draw, and the Line column of the
+ *     Triage topic's tier table, where the Tier column beside it writes the word;
+ *   - the key to a line's colour (the tier legend) anywhere but the app shell;
  *   - weight above 600, except the out-of-guideline number in the marks; <b> or <strong>;
  *   - text, chips, fields or charts below WCAG AA contrast, in the light or the dark theme;
  *   - the disabled colours on anything but a control that cannot be used.
@@ -19,6 +23,10 @@ const SRC = join(__dirname);
 const CSS = readFileSync(join(SRC, "index.css"), "utf8");
 const MARKS_FILE = "components/ui/marks.tsx";
 const CHART_FILE = "components/ui/chart.tsx";
+const LINES_FILE = "pages/submission/lines.tsx";
+const LINES_SHOWN_IN = ["pages/WorkQueue.tsx", "pages/submission/index.tsx"];
+const TRIAGE_FILE = "pages/submission/triage.tsx";
+const SHELL_FILE = "components/AppShell.tsx";
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -75,6 +83,23 @@ const RULES: { name: string; pattern: RegExp; allowedIn?: string[] }[] = [
     pattern: /\bchart-(series-[1-9]|other|seq-[1-9]|grid|axis|label|threshold)\b/,
     allowedIn: [CHART_FILE],
   },
+  {
+    // Depth contract T22: a line's tier without its word, in the three places the owner named.
+    name: "a line's tier without its word outside the requested lines and the Triage topic's tier table",
+    pattern: /<LineTierMark\b/,
+    allowedIn: [LINES_FILE, TRIAGE_FILE],
+  },
+  {
+    name: "the requested lines outside the queue and the file's header",
+    pattern: /<RequestedLines\b/,
+    allowedIn: LINES_SHOWN_IN,
+  },
+  {
+    // Depth contract T22: one key to the colours, at the foot of the main menu.
+    name: "the tier legend outside its one place",
+    pattern: /<TierLegend\b/,
+    allowedIn: [SHELL_FILE],
+  },
 ];
 
 function breaches(text: string, name = "sample"): string[] {
@@ -111,6 +136,18 @@ describe("design rules in the source", () => {
     expect(breaches('className="bg-tier-undesirable text-tier-ink"', MARKS_FILE)).toEqual([]);
     expect(breaches('className="bg-chart-series-2"')).toContain("a chart colour outside the shared chart");
     expect(breaches('className="bg-chart-other"', CHART_FILE)).toEqual([]);
+    expect(breaches('<LineTierMark tier="preferred" code="GL" name="General liability" />')).toContain(
+      "a line's tier without its word outside the requested lines and the Triage topic's tier table",
+    );
+    expect(breaches('<LineTierMark tier="na" code="XS" name="Excess" />', LINES_FILE)).toEqual([]);
+    expect(breaches('<LineTierMark tier="undesirable" code="XS" name="Excess" />', TRIAGE_FILE)).toEqual([]);
+    expect(breaches('<TierLegend className="px-3" />')).toContain("the tier legend outside its one place");
+    expect(breaches('<TierLegend className="px-3" />', TRIAGE_FILE)).toContain("the tier legend outside its one place");
+    expect(breaches('{readsSubmissions && <TierLegend className="px-3" />}', SHELL_FILE)).toEqual([]);
+    expect(breaches("<RequestedLines lines={lines} tiers={[]} />")).toContain(
+      "the requested lines outside the queue and the file's header",
+    );
+    expect(breaches("<RequestedLines lines={lines} tiers={[]} />", LINES_SHOWN_IN[1])).toEqual([]);
     expect(breaches('className="text-disabled"')).toContain("the disabled colours outside a disabled state");
     expect(breaches('className="bg-surface-disabled"')).toContain("the disabled colours outside a disabled state");
     expect(breaches('className="hover:border-border-disabled"')).toContain("the disabled colours outside a disabled state");
@@ -284,7 +321,7 @@ const CHIPS = ["pass", "refer", "fail"];
 const SERIES = ["chart-series-1", "chart-series-2", "chart-series-3", "chart-series-4", "chart-other"];
 // Depth contract T23: the word on each tier's fill, in the first text ink of the light theme.
 const TIER_FILLS: [string, number][] = [
-  ["tier-preferred", 5.03],
+  ["tier-preferred", 6.17],
   ["tier-considered", 7.99],
   ["tier-undesirable", 5.21],
   ["tier-na", 10.03],
@@ -359,6 +396,20 @@ describe.each(MODES)("the theme in %s", (_, mode) => {
   it.each(TIER_FILLS)("the tier's word reads on %s (4.5:1, %s:1)", (fill, expected) => {
     expect(ratio("tier-ink", fill)).toBeGreaterThanOrEqual(4.5);
     expect(ratio("tier-ink", fill)).toBeCloseTo(expected, 1);
+  });
+
+  it("the tier's fills and their word are the owner's values (depth contract T22, T23)", () => {
+    expect(theme["tier-preferred"]).toBe("#68A68A");
+    expect(theme["tier-considered"]).toBe("#E9A04D");
+    expect(theme["tier-undesirable"]).toBe("#D37061");
+    expect(theme["tier-na"]).toBe("#CFC2B7");
+    expect(theme["tier-ink"]).toBe("#0B1A2E");
+  });
+
+  // Not a WCAG measure: a judgement that Preferred's green stays apart from the pass chip's
+  // fill, so a tier is not read as a signal (plan section 14, point 68).
+  it("Preferred's fill stands 2:1 or more from the pass chip's fill, so it is not read as pass", () => {
+    expect(ratio("tier-preferred", "chip-pass-bg")).toBeGreaterThanOrEqual(2);
   });
 
   it("the tier's fills and their word are the same in both themes", () => {

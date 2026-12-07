@@ -5,7 +5,7 @@ import { NavLink, Outlet } from "react-router";
 
 import { SuggestPanel } from "@/components/SuggestPanel";
 import { Button } from "@/components/ui/button";
-import { Marked, Notice, WaitingCount, Working } from "@/components/ui/marks";
+import { Marked, Notice, TierLegend, WaitingCount, Working } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Switch } from "@/components/ui/switch";
 import { api, type ThemeChoice } from "@/lib/api";
@@ -128,31 +128,32 @@ export function AppShell() {
         </p>
       )}
       <div className="flex w-full flex-1 flex-col gap-4 p-4 md:flex-row md:gap-6 md:p-6">
-        {/* The menu, on the ground: down the side on a wide screen, wrapped on a phone. */}
-        <nav
-          aria-label="Main"
-          className="flex flex-wrap gap-0.5 md:sticky md:top-6 md:w-max md:max-w-[200px] md:shrink-0 md:flex-col md:flex-nowrap md:self-start"
-        >
-          {NAVIGATION.filter(
-            ({ permission, unless }) =>
-              (!permission || user.permissions.includes(permission)) &&
-              !(unless && user.permissions.includes(unless)),
-          ).map(({ to, label }) => (
-            <NavLink
-              key={to}
-              to={to}
-              className={({ isActive }) =>
-                cn(
-                  "flex items-center gap-2.5 rounded-md px-3 py-2 hover:bg-accent/60 hover:text-foreground",
-                  isActive ? "bg-accent font-semibold text-foreground" : "text-body",
-                )
-              }
-            >
-              <span>{label}</span>
-              {counts[to] ? <WaitingCount count={counts[to]} aria-label={`${counts[to]} waiting`} /> : null}
-            </NavLink>
-          ))}
-        </nav>
+        {/* The menu, on the ground, with the key to a line's colour at its foot: down the side
+            on a wide screen, wrapped on a phone. */}
+        <div className="flex flex-col gap-4 md:sticky md:top-6 md:w-max md:max-w-[200px] md:shrink-0 md:self-start">
+          <nav aria-label="Main" className="flex flex-wrap gap-0.5 md:flex-col md:flex-nowrap">
+            {NAVIGATION.filter(
+              ({ permission, unless }) =>
+                (!permission || user.permissions.includes(permission)) &&
+                !(unless && user.permissions.includes(unless)),
+            ).map(({ to, label }) => (
+              <NavLink
+                key={to}
+                to={to}
+                className={({ isActive }) =>
+                  cn(
+                    "flex items-center gap-2.5 rounded-md px-3 py-2 hover:bg-accent/60 hover:text-foreground",
+                    isActive ? "bg-accent font-semibold text-foreground" : "text-body",
+                  )
+                }
+              >
+                <span>{label}</span>
+                {counts[to] ? <WaitingCount count={counts[to]} aria-label={`${counts[to]} waiting`} /> : null}
+              </NavLink>
+            ))}
+          </nav>
+          {readsSubmissions && <TierLegend className="px-3" />}
+        </div>
         <main className="min-w-0 flex-1">
           {fileChanged && (
             <Notice kind="waiting" role="status" className="mb-6">

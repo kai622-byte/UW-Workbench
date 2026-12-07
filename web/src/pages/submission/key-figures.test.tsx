@@ -263,6 +263,15 @@ describe("where a figure leads", () => {
     expect(within(cell("annual_revenue")).getByRole("link")).toHaveAttribute("href", "/submissions/s1?topic=named_insureds");
   });
 
+  it("opens Exposure by line, a part of Casualty exposures, by the key it had as a topic", async () => {
+    renderCard();
+    await screen.findByText("41 days");
+    expect(within(cell("general_liability.payroll")).getByRole("link")).toHaveAttribute(
+      "href",
+      "/submissions/s1?topic=liability_classes",
+    );
+  });
+
   it("opens a part of Property exposures as it opens a topic, only where the part has something", async () => {
     const insuredValue = figure("property.insured_value", "insured value", [one("2500000")], { topic: "insured_values" });
     const withProperty = { ...answer, lines: [{ ...answer.lines[0]!, exposure: [insuredValue] }] };
