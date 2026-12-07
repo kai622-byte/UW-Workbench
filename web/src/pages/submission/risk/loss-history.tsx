@@ -25,11 +25,13 @@ import { formatMeasure, measureWords } from "./rows";
 export type LossView = "developed" | "reported";
 type LossLine = Developed["lines"][number];
 
-const EXPOSURE_REASONS = ["periods differ", "exposure unknown"];
 const NO_LOSS_RUN = "no loss run";
+const PERIODS_DIFFER = "periods differ";
+const EXPOSURE_REASONS = [PERIODS_DIFFER, "exposure unknown"];
 const HEAD = "border-b border-border bg-muted px-4 py-2 type-label";
 const CELL = "px-4 py-2 text-right type-value tabular-nums";
 const YEAR = "px-4 py-2 text-left font-normal text-body tabular-nums";
+const COLUMNS_ALIGNED_ACROSS_LINES = "w-full min-w-[60rem] table-fixed text-sm";
 
 function NotApplicable({ title }: { title?: string }) {
   return (
@@ -52,7 +54,7 @@ function Exposure({ line, cell, view }: { line: LossLine; cell: DevelopedCell; v
     return <span title={title}>{formatMeasure(trended ? e.trended : e.amount, e.kind)}</span>;
   }
   if (line.line === "excess") return <NotApplicable title="no exposure of its own" />;
-  return <Unknown>{cell.missing.includes("periods differ") ? "periods differ" : "unknown"}</Unknown>;
+  return <Unknown>{cell.missing.includes(PERIODS_DIFFER) ? PERIODS_DIFFER : "unknown"}</Unknown>;
 }
 
 function DevelopedLoss({ cell, scale }: { cell: DevelopedCell; scale: string | null }) {
@@ -151,6 +153,31 @@ function TotalRow({ line, view }: { line: LossLine; view: LossView }) {
   );
 }
 
+function MeasureChoice({ line, name, onMeasure }: {
+  line: LossLine;
+  name: string;
+  onMeasure: (line: string, measure: string) => void;
+}) {
+  if (line.measures.length > 1) {
+    return (
+      <NativeSelect
+        aria-label={`Set ${name.toLowerCase()} against`}
+        value={line.measure ?? ""}
+        onChange={(event) => onMeasure(line.line, event.target.value)}
+      >
+        {line.measures.map((m) => (
+          <option key={m} value={m}>
+            against {measureWords(m).toLowerCase()}
+          </option>
+        ))}
+      </NativeSelect>
+    );
+  }
+  if (line.measure) return <span className="type-meta">against {measureWords(line.measure).toLowerCase()}</span>;
+  if (line.line === "excess") return <span className="type-meta">no exposure of its own</span>;
+  return null;
+}
+
 function LineTable({ line, view, onMeasure }: {
   line: LossLine;
   view: LossView;
@@ -170,27 +197,10 @@ function LineTable({ line, view, onMeasure }: {
     <div className="border-t border-subtle">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2">
         <h3 className="type-subheading">{name}</h3>
-        {line.measures.length > 1 ? (
-          <NativeSelect
-            aria-label={`Set ${name.toLowerCase()} against`}
-            value={line.measure ?? ""}
-            onChange={(event) => onMeasure(line.line, event.target.value)}
-          >
-            {line.measures.map((m) => (
-              <option key={m} value={m}>
-                against {measureWords(m).toLowerCase()}
-              </option>
-            ))}
-          </NativeSelect>
-        ) : line.measure ? (
-          <span className="type-meta">against {measureWords(line.measure).toLowerCase()}</span>
-        ) : line.line === "excess" ? (
-          <span className="type-meta">no exposure of its own</span>
-        ) : null}
+        <MeasureChoice line={line} name={name} onMeasure={onMeasure} />
       </div>
       <div className="overflow-x-auto">
-        {/* Fixed, equal columns, so the lines' tables line up under one another. */}
-        <table className="w-full min-w-[60rem] table-fixed text-sm" aria-label={`${name} losses by policy year`}>
+        <table className={COLUMNS_ALIGNED_ACROSS_LINES} aria-label={`${name} losses by policy year`}>
           <thead>
             <tr>
               <th scope="col" className={`${HEAD} text-left`}>
@@ -231,15 +241,13 @@ function FactorTable({ d }: { d: Developed }) {
   );
 }
 
-function leftOut(losses: Losses): string {
+function leftOut({ excluded, unplaced, outside_years: outside }: Losses): string {
+  const one = (n: number, singular: string, many: string) => (n === 1 ? singular : many);
   return [
-    losses.excluded > 0 && ` ${losses.excluded} excluded claim${losses.excluded === 1 ? " is" : "s are"} left out.`,
-    losses.unplaced > 0 &&
-      ` ${losses.unplaced} claim${losses.unplaced === 1 ? " has" : "s have"} no date of loss or line and ${
-        losses.unplaced === 1 ? "is" : "are"
-      } in no year.`,
-    losses.outside_years > 0 &&
-      ` ${losses.outside_years} claim${losses.outside_years === 1 ? " is" : "s are"} dated outside the five years.`,
+    excluded > 0 && ` ${plural(excluded, "excluded claim")} ${one(excluded, "is", "are")} left out.`,
+    unplaced > 0 &&
+      ` ${plural(unplaced, "claim")} ${one(unplaced, "has", "have")} no date of loss or line and ${one(unplaced, "is", "are")} in no year.`,
+    outside > 0 && ` ${plural(outside, "claim")} ${one(outside, "is", "are")} dated outside the five years.`,
   ]
     .filter(Boolean)
     .join("");
@@ -265,7 +273,7 @@ export function LossHistoryCard({ submissionId, losses, view, measures, onMeasur
       <Notice kind="waiting">The effective date is unknown, so the five policy years cannot be set out.</Notice>
     );
   }
-  const sayingWhy =
+  const yearsMissingFigures =
     view === "developed"
       ? d.lines.reduce((n, l) => n + l.cells.filter((c) => c.missing.length > 0 && !c.missing.includes(NO_LOSS_RUN)).length, 0)
       : 0;
@@ -297,9 +305,9 @@ export function LossHistoryCard({ submissionId, losses, view, measures, onMeasur
           exposure is shown only where its period agrees with the loss run's within 31 days; nothing is prorated.
           {leftOut(losses)}
         </p>
-        {sayingWhy > 0 && (
+        {yearsMissingFigures > 0 && (
           <p className="text-xs text-faint">
-            {plural(sayingWhy, "year")} {sayingWhy === 1 ? "says" : "say"} what is missing.
+            {plural(yearsMissingFigures, "year")} {yearsMissingFigures === 1 ? "says" : "say"} what is missing.
           </p>
         )}
       </CardContent>

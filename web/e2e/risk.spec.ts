@@ -5,7 +5,7 @@ import { everyonesQueue, signIn } from "./helpers";
 /*
  * Risk analysis on the seeded book: the seed's triage step moved part of
  * the book on to review and the risk step looked up workplace safety for it. A
- * submission in review shows its loss runs, a table of policy years for each line, and its claims; a
+ * submission in review shows its loss runs by line and policy year and its claims; a
  * person excludes a claim with a reason and includes it again; the Findings topic says
  * what the rules found and what is missing. Runs on the twin with no model key.
  */
@@ -37,8 +37,6 @@ test("the Loss runs topic shows each line's policy years and the claims, and a c
   const region = await openLossRuns(page);
   await region.getByRole("button", { name: "As reported: undeveloped, untrended" }).click();
   await expect(region.getByText(/5 policy years before .* · as reported: undeveloped, untrended/)).toBeVisible();
-  // Each line is a table of its policy years, newest first, then the five years together,
-  // with the claims reported and how many are open.
   const lines = region.getByRole("table", { name: /losses by policy year$/ });
   const first = lines.first();
   for (const column of ["Open claims", "Reported claims", "Paid", "Reserved", "Incurred", "Loss evaluation date"]) {

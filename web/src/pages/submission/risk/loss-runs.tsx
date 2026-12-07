@@ -1,5 +1,3 @@
-/** The Loss runs topic: the loss history of each line by policy year, and the claims table. */
-
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Search } from "lucide-react";
 import { useState } from "react";
@@ -40,8 +38,6 @@ export function LossRunsPanel({ submission: s, can, onChanged }: PanelProps) {
     placeholderData: keepPreviousData,
   });
 
-  // Developed and trended unless the address asks for the losses as reported; each line is
-  // set against the measure chosen for it.
   const view: LossView = get("view") === "reported" ? "reported" : "developed";
   const measures = Object.fromEntries(
     get("against")
@@ -54,6 +50,7 @@ export function LossRunsPanel({ submission: s, can, onChanged }: PanelProps) {
   const [adding, setAdding] = useState(false);
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ["losses", s.id] });
+    void queryClient.invalidateQueries({ queryKey: ["developed", s.id] });
     void queryClient.invalidateQueries({ queryKey: ["findings", s.id] });
     void queryClient.invalidateQueries({ queryKey: ["triage", s.id] });
     void queryClient.invalidateQueries({ queryKey: ["submission", s.id] });

@@ -216,7 +216,6 @@ def _cell(
     effective: date,
 ) -> DevelopedCellOut:
     reported = grid.out.cells[line.value][str(year.label)]
-    missing: list[str] = []
     period = _period_for(submission, line, year)
     out = _as_reported(year, reported, [])
     missing = out.missing  # the cell's own list: pydantic copied the one it was given
@@ -300,7 +299,6 @@ def _as_reported(year: PolicyYear, reported: LossGridCell, missing: list[str]) -
 
 
 def _developed_total(cells: list[DevelopedCellOut]) -> Decimal | None:
-    """The five years added up, or None when a year has no figure or the sum is out of range."""
     values = [c.developed_trended for c in cells]
     if any(v is None for v in values):
         return None
