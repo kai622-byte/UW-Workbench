@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_01UEedC9xiyPknSLJkrRQG9S",
+  "agent_id": "a52cbef4e8e117a5b",
+  "subagent_type": "general-purpose",
+  "task_description": "Review: project standards",
+  "token_usage": {
+    "input_tokens": 10,
+    "cache_creation_tokens": 94221,
+    "cache_read_tokens": 365330,
+    "output_tokens": 3076,
+    "api_call_count": 5
+  },
+  "started_at": "2026-12-07T18:35:38.89861-05:00",
+  "completed_at": "2026-12-07T18:36:09.602549-05:00"
+}

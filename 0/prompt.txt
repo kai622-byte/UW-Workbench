@@ -1,0 +1,168 @@
+<task-notification>
+<task-id>a52cbef4e8e117a5b</task-id>
+<tool-use-id>toolu_01UEedC9xiyPknSLJkrRQG9S</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-pilotfish/13771698-1d13-40c3-8a53-91a9c6c76167/tasks/a52cbef4e8e117a5b.output</output-file>
+<status>completed</status>
+<summary>Agent "Review: project standards" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>I found no violations of the project's written rules in this diff. I read the whole diff against `AGENTS.md` and `CLAUDE.md`. I did not run any tests, and I did not run `src/design-rules.test.ts`.
+
+What I checked, and what held up:
+- **No new rules or figures in the web app:** `loss-history.tsx` shows only what the API sends, including the five-year totals.
+- **Missing is not zero:** `_developed_total` returns `None` when any year is missing, and the web app shows "unknown" for it.
+- **No premium:** nothing in the change stores or computes one, and the card says "never a premium".
+- **No schema or permission changes:** there is no migration, no new route and no new permission, so no access-table rows were needed.
+- **Plan and screens updated in the same branch:** `docs/plan.md` has the new point 69, and `docs/screens.md` was updated to match.
+- **Table styling:** figures are right-aligned and tabular, and the tables scroll inside their card.
+- **Colours:** no colours were added outside the theme tokens.
+
+I wrote the artifact to `/tmp/compound-engineering-501/ce-code-review/20261207-183447-1e571e34/project-standards.json`.
+
+One residual risk, which is not a finding: `loss-history.tsx` keeps `text-xs` on its footnotes and per-year reasons, where `AGENTS.md` asks for the type roles. The code it replaces used the same classes, so this is not new.
+
+Compact return:
+```json
+{"reviewer":"project-standards","findings":[],"residual_risks":["The new loss-history.tsx keeps the `text-xs` size utility on its footnotes and per-year reasons, where AGENTS.md asks for the type roles. The code it replaces used the same classes, and src/design-rules.test.ts was not run here, so whether that test accepts them was not checked."],"testing_gaps":[]}
+```</result>
+<usage><subagent_tokens>114050</subagent_tokens><tool_uses>9</tool_uses><duration_ms>30797</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a313236e45c8cdcd0</task-id>
+<tool-use-id>toolu_012BD88Vg2VgZg2RPQM8NBtn</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-pilotfish/13771698-1d13-40c3-8a53-91a9c6c76167/tasks/a313236e45c8cdcd0.output</output-file>
+<status>completed</status>
+<summary>Agent "Review: testing" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>```json
+{
+  "reviewer": "testing",
+  "findings": [
+    {
+      "title": "No test that excluding or including a claim refreshes the tables",
+      "severity": "P2",
+      "file": "web/src/pages/submission/risk/loss-runs.tsx",
+      "line": 1330,
+      "confidence": 75,
+      "autofix_class": "manual",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "pre_existing": false,
+      "suggested_fix": "In loss-runs.test.tsx, exclude a claim through the form, then assert a second GET to /api/submissions/s1/losses/developed. In risk.spec.ts, after the exclusion, assert that a total-row figure or the excluded count in the table changes, then restores after Include.",
+      "first_evidence": "web/src/pages/submission/risk/loss-runs.tsx:1330 -- void queryClient.invalidateQueries({ queryKey: [\"developed\", s.id] });"
+    }
+  ],
+  "residual_risks": [
+    "test_the_five_year_total_of_a_line computes its developed_total expectation by summing the cells' own developed_trended, so it checks the total's consistency with the cells and not the per-year figures themselves. Those are covered by the other tests."
+  ],
+  "testing_gaps": [
+    "developed._developed_total's InvalidOperation/Overflow fallback (returns None) has no test; only the None-cell and all-known paths are covered.",
+    "loss-history.tsx branches with no unit test: the effective_date null Notice, the cell.count === null row title ('may fall in this year'), the yearsMissingFigures footer count, and leftOut's unplaced and outside_years sentences (only the excluded sentence is asserted).",
+    "The TotalRow state 'unknown' (a claim with no amount) is not exercised in the web tests; only 'known' and 'no_loss_run' totals are."
+  ]
+}
+```
+
+The full artifact is at `/tmp/compound-engineering-501/ce-code-review/20261207-183447-1e571e34/testing.json`. I did a read-only review and ran no tests. I did no mutation testing.</result>
+<usage><subagent_tokens>114873</subagent_tokens><tool_uses>11</tool_uses><duration_ms>32352</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>ab193c154cdedd7fd</task-id>
+<tool-use-id>toolu_013hqqEx5igM4CUYoqqWGArF</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-pilotfish/13771698-1d13-40c3-8a53-91a9c6c76167/tasks/ab193c154cdedd7fd.output</output-file>
+<status>completed</status>
+<summary>Agent "Review: maintainability" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>I found one issue in the diff, a P3 about leftover surface. The artifact is at `/tmp/compound-engineering-501/ce-code-review/20261207-183447-1e571e34/maintainability.json`, and it parses as valid JSON.
+
+```json
+{"reviewer":"maintainability","findings":[{"title":"Losses.grid and Losses.totals no longer read by the web app","severity":"P3","file":"web/src/lib/api/risk.ts","line":44,"confidence":75,"autofix_class":"manual","owner":"downstream-resolver","requires_verification":true,"pre_existing":false,"suggested_fix":"Drop `grid` and `totals` from the `Losses` interface (and from the /losses response model, if no other consumer such as key figures or an export reads them); keep `effective_date`, `excluded`, `unplaced`, `outside_years` which LossHistoryCard still uses.","first_evidence":"web/src/lib/api/risk.ts:44 -- grid: LossGrid | null;"}],"residual_risks":["Whether the API's /losses response model's grid and totals have other consumers (e.g. key figures, exports, tests) was not checked beyond a grep of web/src and the routers; API removal needs that check."],"testing_gaps":[]}
+```
+
+The old `LossGridCard` was the only reader of `losses.grid` and `losses.totals`, and this diff deletes it. Both views now render from `/losses/developed`, which carries the same grid data. The `/losses` response therefore still sends the grid, and `totals` is a second copy no one reads. A grep of non-test web code found no remaining reader, and the only other mention is `grid: null` in `loss-runs.test.tsx`.
+
+I did not run pytest, the browser specs or vitest.</result>
+<usage><subagent_tokens>115618</subagent_tokens><tool_uses>12</tool_uses><duration_ms>38998</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>ae7922e823ab95938</task-id>
+<tool-use-id>toolu_01FFo2SX3iGWrsWaN2veYvJ8</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-pilotfish/13771698-1d13-40c3-8a53-91a9c6c76167/tasks/ae7922e823ab95938.output</output-file>
+<status>completed</status>
+<summary>Agent "Review: frontend races" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>```json
+{"reviewer":"frontend-races","findings":[],"residual_risks":["loss-history.tsx: placeholderData keepPreviousData is used without reading isPlaceholderData. After a person picks a different 'against' measure, the old table and the select (controlled by line.measure from the previous response) stay on screen with no in-flight cue until the new response lands, and the select visibly snaps back to its old value meanwhile. Cosmetic and self-healing; the claims table in loss-runs.tsx does show a Loading cue.","loss-history.tsx: a failed background refetch after a claim is excluded (developed.isError with retained data) replaces the whole card with Failed, because the isError branch precedes use of the retained data. Failure path only.","After refresh(), losses and developed are invalidated independently, so leftOut(losses) (the excluded count) and the developed tables can briefly disagree between the two responses. Not a persistent stale state."],"testing_gaps":[]}
+```
+
+I found no races to report. Stale data can't cross submissions. `["developed", submissionId, measures]` includes the submission id. The panel is also rendered with `key={`${id}:${topic.key}`}` in `web/src/pages/submission/index.tsx:241`, so a switch remounts it and drops any `keepPreviousData` value.
+
+Invalidation after a claim is excluded or included covers both `["losses", s.id]` and `["developed", s.id]`. The `Fetched` query list in `loss-runs.tsx` uses the same key shapes as the components (`["developed", id, {}]`), so the prefetch fills the cache the card reads.
+
+I did not run the web unit tests. The artifact is at `/tmp/compound-engineering-501/ce-code-review/20261207-183447-1e571e34/frontend-races.json`.</result>
+<usage><subagent_tokens>91206</subagent_tokens><tool_uses>16</tool_uses><duration_ms>36730</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a0a608d15a0e1083e</task-id>
+<tool-use-id>toolu_01NfMmKxAqdJBugTe8uJSuJ7</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-pilotfish/13771698-1d13-40c3-8a53-91a9c6c76167/tasks/a0a608d15a0e1083e.output</output-file>
+<status>completed</status>
+<summary>Agent "Review: correctness" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>```json
+{
+  "reviewer": "correctness",
+  "findings": [
+    {
+      "title": "Five-year claim counts shown as complete when a year has no loss run",
+      "severity": "P2",
+      "file": "web/src/pages/submission/risk/loss-history.tsx",
+      "line": 139,
+      "confidence": 75,
+      "autofix_class": "manual",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "pre_existing": false,
+      "suggested_fix": "In TotalRow, when `t.state === \"no_loss_run\"`, draw the Open claims and Reported claims cells the way the year row draws an uncovered year: `&lt;Unknown /&gt;`, with a small line under it giving `${plural(t.count, \"claim\")} listed` when t.count is set. Then change the unit test's expected total row from [\"-\",\"2\",\"5\",...] to match, and fix the 5-years row of the screens.md sketch. This assumes the owner wants plan point 69's words to cover counts too. If they want counts shown, change the plan point, the footnote and the sketch's 3 (the code totals 4) to say the count covers only the claims listed.",
+      "first_evidence": "web/src/pages/submission/risk/loss-history.tsx:138-139 -- &lt;td className={CELL}&gt;{t.open ?? &lt;Unknown /&gt;}&lt;/td&gt; / &lt;td className={CELL}&gt;{t.count ?? &lt;Unknown /&gt;}&lt;/td&gt;"
+    },
+    {
+      "title": "Exposure edits never refresh the loss tables while the file is open",
+      "severity": "P2",
+      "file": "web/src/pages/submission/risk/rows.tsx",
+      "line": 112,
+      "confidence": 75,
+      "autofix_class": "gated_auto",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "pre_existing": false,
+      "suggested_fix": "Add \"developed\" to the keys useRowsChanged invalidates: `for (const key of [\"exposure\", \"named-insureds\", \"findings\", \"summary\", \"triage\", \"drafts\", \"ask\", \"developed\"])`. A prefix match on [\"developed\", id] covers every chosen measure.",
+      "first_evidence": "web/src/pages/submission/risk/rows.tsx:112 -- for (const key of [\"exposure\", \"named-insureds\", \"findings\", \"summary\", \"triage\", \"drafts\", \"ask\"]) {"
+    }
+  ],
+  "residual_risks": [
+    "The as-reported view now depends on GET /losses/developed instead of the grid in GET /losses, so an error in the developed computation now blanks the as-reported view too. _safe_cell catches only InvalidOperation and Overflow, not, for example, the assert in factor_for or ExposureMeasure(...) on a stored value. I did not confirm that any reachable data raises.",
+    "This is pre-existing and was not changed here. _cell takes a year's age and trend midpoint from its loss run period (developed.py:232), not from the policy year. When one loss run period spans several years, every year gets the same development factor and trend. The new test_the_five_year_total_of_a_line builds exactly that case, with one 2022 to 2027 period, but asserts only the sum. Whether extraction produces such periods is unverified."
+  ],
+  "testing_gaps": [
+    "The intent requires that excluding or including a claim refreshes the tables, but no test shows it. The browser test checks only the footnote \"excluded claim is left out\", which comes from GET /losses, not from the developed answer the tables are drawn from. No unit test checks that refresh() invalidates [\"developed\", id]."
+  ]
+}
+```
+
+Full artifact: /tmp/compound-engineering-501/ce-code-review/20261207-183447-1e571e34/correctness.json
+
+The web unit tests for this area pass (`npx vitest run src/pages/submission/risk`: 18 tests in 2 files); pytest and the browser specs were not run, per the constraints. The deleted `developed.tsx` is no longer reached anywhere: its only importer now imports `loss-history.tsx`, and nothing else in `web/src` or `web/e2e` refers to it.</result>
+<usage><subagent_tokens>179527</subagent_tokens><tool_uses>45</tool_uses><duration_ms>344085</duration_ms></usage>
+</task-notification>

@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_01FFo2SX3iGWrsWaN2veYvJ8",
+  "agent_id": "ae7922e823ab95938",
+  "subagent_type": "general-purpose",
+  "task_description": "Review: frontend races",
+  "token_usage": {
+    "input_tokens": 22,
+    "cache_creation_tokens": 71408,
+    "cache_read_tokens": 843779,
+    "output_tokens": 3432,
+    "api_call_count": 11
+  },
+  "started_at": "2026-12-07T18:36:00.28173-05:00",
+  "completed_at": "2026-12-07T18:36:36.937963-05:00"
+}

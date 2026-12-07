@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_012BD88Vg2VgZg2RPQM8NBtn",
+  "agent_id": "a313236e45c8cdcd0",
+  "subagent_type": "general-purpose",
+  "task_description": "Review: testing",
+  "token_usage": {
+    "input_tokens": 14,
+    "cache_creation_tokens": 94947,
+    "cache_read_tokens": 547043,
+    "output_tokens": 3479,
+    "api_call_count": 7
+  },
+  "started_at": "2026-12-07T18:35:45.96943-05:00",
+  "completed_at": "2026-12-07T18:36:18.221691-05:00"
+}
