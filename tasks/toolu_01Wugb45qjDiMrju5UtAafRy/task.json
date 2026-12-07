@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_01Wugb45qjDiMrju5UtAafRy",
+  "agent_id": "adebf1bfd4104451a",
+  "subagent_type": "general-purpose",
+  "task_description": "Simplify: code reuse review",
+  "token_usage": {
+    "input_tokens": 10,
+    "cache_creation_tokens": 73915,
+    "cache_read_tokens": 269714,
+    "output_tokens": 1957,
+    "api_call_count": 5
+  },
+  "started_at": "2026-12-07T18:31:05.785829-05:00",
+  "completed_at": "2026-12-07T18:31:25.347231-05:00"
+}

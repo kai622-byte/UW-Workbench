@@ -1,0 +1,191 @@
+<task-notification>
+<task-id>adebf1bfd4104451a</task-id>
+<tool-use-id>toolu_01Wugb45qjDiMrju5UtAafRy</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-pilotfish/13771698-1d13-40c3-8a53-91a9c6c76167/tasks/adebf1bfd4104451a.output</output-file>
+<status>completed</status>
+<summary>Agent "Simplify: code reuse review" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>I found three small reuse points. Nothing else duplicates existing code. I read the diff and the neighbouring helpers only; I ran no tests.
+
+1. **`web/src/pages/submission/risk/loss-history.tsx:235-247` (`leftOut`)**: it builds the singular/plural strings by hand, for example `` `claim${n === 1 ? " is" : "s are"}` ``. `plural` in `web/src/lib/format.ts:24` is already imported in the same file and takes `plural(n, word, many)`. The "is"/"are" suffix varies with the verb, so `plural` covers only the noun part. Use `plural(losses.excluded, "excluded claim")` for the count and noun, and keep the verb as a small ternary. This is a readability tidy, not a duplicated behaviour.
+
+2. **`web/src/pages/submission/risk/loss-history.tsx:34-40` (`NotApplicable`)**: it draws a faint dash as `&lt;span className="text-faint"&gt;-&lt;/span&gt;`. The same markup appears inline at `web/src/pages/submission/risk/rows.tsx:411`, `web/src/pages/Factors.tsx:106` and `web/src/pages/WorkQueue.tsx:169`, among others. No shared component exists, and `Unknown` in `web/src/components/ui/states.tsx` renders the word "unknown", so it is not a substitute. The new helper is already the only one that takes a `title`, so leave it. If you want to avoid another copy, move it to `states.tsx` as a shared dash.
+
+3. **`api/app/risk/developed.py:300-312` (`_developed_total`)**: it repeats the logic of `_sum` in `api/app/risk/grid.py:65-68`: any `None` gives `None`, otherwise the values are summed from `Decimal(0)` and quantized to `CENT`. The new function adds a `localcontext` with `prec=50` and a `try/except` for `InvalidOperation` and `Overflow`, which `_sum` does not have. That makes it a behaviour variant, not a pure duplicate, and it matches the `prec=50` guard `_safe_cell` already uses. Calling `_sum(values)` inside the existing `localcontext` and `try` block would remove the duplicated None-check and sum. This is optional, since `_sum` is private to `grid.py` and you would have to import it or make it public.
+
+No other findings:
+- `Amount` (`pieces.tsx`), `Unknown`, `formatMoney`, `formatDate`, `label`, `plural`, `formatMeasure` and `measureWords` are already reused.
+- The old `developed.tsx` and the `LossGridCard` code are removed, so no duplicate is left behind.
+- The new `_as_reported` helper in `developed.py` replaces two inline constructions of `DevelopedCellOut`.</result>
+<usage><subagent_tokens>74861</subagent_tokens><tool_uses>4</tool_uses><duration_ms>19683</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a736fce4da6cd6bcf</task-id>
+<tool-use-id>toolu_017kCZYinH4ycywJHhS418nt</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-pilotfish/13771698-1d13-40c3-8a53-91a9c6c76167/tasks/a736fce4da6cd6bcf.output</output-file>
+<status>completed</status>
+<summary>Agent "Simplify: efficiency review" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>Two findings, both small. Everything else in the diff is sound.
+
+1. **`web/src/pages/submission/risk/loss-runs.tsx` (the early returns around lines 103-108) and `loss-history.tsx:255`: request waterfall.**
+   - `LossRunsPanel` returns `Loading` until `/losses` resolves.
+   - Only then does it render `LossHistoryCard`, whose `useQuery` starts `/losses/developed`. The two requests run one after the other.
+   - `LossRunsPanel.queries` warms both, so the common path is covered. A cold load, such as a direct URL with no prefetch, or a non-empty `against=` key, still waterfalls.
+   - Fix: move the `developed` `useQuery` into `LossRunsPanel`, next to `losses`, and pass the result to `LossHistoryCard`. Or call `queryClient.prefetchQuery` for the developed key at the top of the panel. Either way both requests start on the first render.
+
+2. **`api/app/risk/developed.py:176` (`_exposure`), and `_measure` at about line 140: repeated filtering per cell.**
+   - Every cell calls `measures.present(submission.exposure_periods)` and re-filters by line and measure. `_measure` does the same once per line.
+   - With 5 years across up to 5 lines this is a few dozen passes over small lists, so the cost is negligible. It is still repeated work.
+   - Fix: compute `present = measures.present(...)` once in `view()` and pass it down. Or group the rows by `(line, measure)` once, then look up and `agree`-match in `_exposure`.
+
+Not an inefficiency, but a staleness gap: `refresh()` in `loss-runs.tsx` (about line 55) invalidates `["losses", s.id]` but not `["developed", s.id]`. After excluding or including a claim, the developed grid keeps its cached values. The default `staleTime` may mask this, but the totals depend on the exclusions. Fix: add `void queryClient.invalidateQueries({ queryKey: ["developed", s.id] });`.
+
+I found nothing else. The developed query key does not include the claim search, sort or page, so paging the claims table does not refetch it. The backend builds the factor table and grid once per request. I did not run the code or any tests.</result>
+<usage><subagent_tokens>72750</subagent_tokens><tool_uses>3</tool_uses><duration_ms>16428</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a7c629cd50d7ac8e3</task-id>
+<tool-use-id>toolu_01Sm1eTizAxJHA9AkvGjLUhh</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-pilotfish/13771698-1d13-40c3-8a53-91a9c6c76167/tasks/a7c629cd50d7ac8e3.output</output-file>
+<status>completed</status>
+<summary>Agent "Simplify: code quality review" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>I found five issues. None of them changes behaviour.
+
+1. **`web/src/pages/submission/risk/loss-history.tsx:23-24, 48`: a stringly-typed reason is half-named.**
+   - `NO_LOSS_RUN` and `EXPOSURE_REASONS = ["periods differ", "exposure unknown"]` are constants. `Exposure` then compares against the bare literal `"periods differ"`, and `YearRow` and `sayingWhy` use `NO_LOSS_RUN`.
+   - The same strings are the API's `missing` vocabulary in `api/app/risk/developed.py`, so each side copies the other's spelling.
+   - Fix: name `PERIODS_DIFFER` and `EXPOSURE_UNKNOWN` as constants, and define `EXPOSURE_REASONS` from them. `Exposure` then reads `cell.missing.includes(PERIODS_DIFFER)`.
+   - The cleaner fix is for the API to expose the reasons as a shared type. Only do that if it fits this branch.
+
+2. **`web/src/pages/submission/risk/loss-history.tsx:~160-176`: a three-level ternary chain in the `LineTable` header.**
+   - The chain is `measures.length &gt; 1 ? &lt;select&gt; : measure ? &lt;span&gt; : excess ? &lt;span&gt; : null`.
+   - Fix: pull it into a small `MeasureChoice({ line, name, onMeasure })` component that uses early returns, one per case. `LineTable` then renders `&lt;MeasureChoice .../&gt;`.
+
+3. **`web/src/pages/submission/risk/loss-history.tsx:96-155`: `YearRow` and `TotalRow` repeat the same cell scaffolding.**
+   - Both lay out the same seven cells: exposure, open, count, paid, reserved, incurred and the evaluation date. Both repeat the `open ?? &lt;Unknown /&gt;`, `count ?? &lt;Unknown /&gt;` and `&lt;Amount&gt;` cells.
+   - Fix: extract a `FigureCells` piece for the open, count, paid and reserved cells. It takes `{ open, count, paid, reserved }`, which both `DevelopedCell` and `LossGridCell` already provide.
+   - Leave the exposure, incurred and date cells in the callers, since they differ.
+   - Keep this small. Do not merge the two rows into one component, because their behaviour differs.
+
+4. **`web/src/pages/submission/risk/loss-history.tsx:192-204` (`leftOut`) and `~236` (`sayingWhy`): hand-rolled plurals and a vague name.**
+   - `leftOut` builds "claim/claims" and "is/are" by hand. The file already imports `plural` from `@/lib/format`, and `sayingWhy` uses it.
+   - Fix: use `plural` where it fits.
+   - The "is/are" and "has/have" verb choice can stay as it is.
+   - Rename `sayingWhy` to `yearsMissingFigures` or similar.
+
+5. **`api/app/risk/developed.py:218-222`: a dead assignment left behind by this change.**
+   - `_cell` still declares `missing: list[str] = []` and then immediately reassigns `missing = out.missing`. The `_as_reported(year, reported, [])` call now makes the first line pure noise.
+   - Fix: delete the `missing: list[str] = []` line and keep `missing = out.missing`.
+   - Optionally rename `_as_reported` to `_cell_as_reported`, to say it builds a `DevelopedCellOut` and not the loss grid's own shape.
+
+I flagged nothing else.
+- **Developed total:** `_developed_total` is a separate sum with its own overflow handling. It differs from the per-cell computation, so I did not call it duplication.
+- **Unused types:** `Losses.grid` and `totals` in `web/src/lib/api/risk.ts` are no longer read by the web app. The API still serves them to other consumers such as `api/app/agent/tools/reading.py`, so leave them.
+- **Wrappers and file size:** I found no unnecessary wrapper elements. `loss-history.tsx` has one job, and its length is fine.</result>
+<usage><subagent_tokens>74334</subagent_tokens><tool_uses>3</tool_uses><duration_ms>25867</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a58b366039bdacb86</task-id>
+<tool-use-id>toolu_01FW9QWUe9WzcTGmt4AVTNmy</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-pilotfish/13771698-1d13-40c3-8a53-91a9c6c76167/tasks/a58b366039bdacb86.output</output-file>
+<status>completed</status>
+<summary>Agent "Simplify: test value review" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>**Findings: none worth acting on.** I flagged no test for deletion, merge or rewrite.
+
+**What I ran and read**
+- `cd web &amp;&amp; npx vitest run src/pages/submission/risk` passed: 2 files, 18 tests. This covers `loss-history.test.tsx` and `loss-runs.test.tsx`.
+- I read `api/tests/test_developed.py` and did not run it, as instructed.
+- I read the two e2e diffs and did not run them.
+
+**Proof tests (`loss-history.test.tsx`, `loss-runs.test.tsx`, `test_developed.py`)**
+These are off-limits for deletion or rewrite. I checked whether any of them is a false-confidence test, and none is.
+- **`loss-history.test.tsx`:** it feeds a hand-built `Developed` payload through a stubbed `fetch` and asserts what the user sees: columns, row order, cell text, "unknown" for missing values and the `onMeasure` call. The expected values are written in the test, not taken from the code. They would fail if the table dropped a column or counted a missing year as zero.
+- **`loss-runs.test.tsx` "views":** it asserts the default tab, `aria-current` and the `loss_runs.view` URL parameter. It does not assert calls between internal parts.
+- **`test_developed.py`:** the new total tests assert hard-coded decimals (3500, 1000, 4500). The "total with a year no loss run covers is unknown" test checks `state == "no_loss_run"` and a null `developed_total`, which is the missing-is-not-zero rule.
+- **One weak assertion:** `all(v is not None for v in years)` followed by `developed_total == sum(years)` re-derives the sum from the code's own cells. Because the paid, reserved and incurred totals are hard-coded in the same test, the sum check adds little. It is harmless, and I'm not recommending a change.
+
+**Browser specs (`risk.spec.ts`, `risk-depth.spec.ts`)**
+- **Overlap with the unit tests:** the e2e assertions on column headers, the "5 years" row, the default view and `view=reported` repeat parts of `loss-history.test.tsx` and `loss-runs.test.tsx`. They run against the real API and seeded data, which the unit tests with a stubbed `fetch` do not. They also replace older e2e assertions rather than adding to them, so there is no net duplication from this change.
+- **Why I'm not deleting them:** the unit tests don't cover everything the e2e checks. Examples are the "Open claims" and "Reported claims" columns in the reported view, and the newest-first year order checked against real data. Without a remaining test that covers all the same ground, a deletion finding isn't justified.
+- **Possible future trim:** the `lines.first()` / `years.at(-1)` ordering check in `risk.spec.ts` could be cut if the e2e suite gets slow. I'm not recommending it now.
+
+**Test-only seams:** none found. The diff adds no production export, flag or hook that only tests use. `LossHistoryCard` takes `view`, `measures` and `onMeasure` as props, and the panel uses them.</result>
+<usage><subagent_tokens>68810</subagent_tokens><tool_uses>3</tool_uses><duration_ms>26527</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a1be74d475b21642c</task-id>
+<tool-use-id>toolu_013r6wj7m6UJYfZiassg567J</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-pilotfish/13771698-1d13-40c3-8a53-91a9c6c76167/tasks/a1be74d475b21642c.output</output-file>
+<status>completed</status>
+<summary>Agent "Simplify: comment review" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>Nine comments were added or changed in this diff. I'd delete five, reshape one, and keep the module docstring and the API-contract comments. Nothing here is a rule that needs encoding as a test.
+
+**Delete**
+
+1. `api/app/risk/developed.py:73`, the docstring on `_developed_total`.
+   - It restates the code: "None when a year has no figure" is the `any(v is None ...)` branch, and "out of range" is the `except` branch.
+   - Keep-list check failed: it is not a public API contract, and nothing outside our control forces it.
+   - Action: delete.
+
+2. `web/src/pages/submission/risk/loss-runs.tsx:43-44`, the comment above `const view`.
+   - It narrates the next two statements: `get("view") === "reported" ? "reported" : "developed"` and the `against` parsing.
+   - Keep-list check failed.
+   - Action: delete.
+
+3. `web/src/pages/submission/risk/loss-runs.tsx:~27` (the one-line JSDoc, "The Loss runs topic: the loss history of each line by policy year, and the claims table").
+   - It restates the component name and what its body renders. It names no contract reference or domain definition.
+   - Keep-list check failed.
+   - Action: delete.
+
+4. `web/e2e/risk.spec.ts`, the comment before `const lines` (“Each line is a table of its policy years, newest first, then the five years together, with the claims reported and how many are open”).
+   - It paraphrases the assertions that follow: the column headers, `years.at(-1)` being "5 years", and `policyYears` having length 5.
+   - Keep-list check failed.
+   - Action: delete.
+
+5. `web/e2e/risk.spec.ts`, the edited sentence in the header block ("shows its loss runs, a table of policy years for each line, and its claims").
+   - It paraphrases the test titles and assertions.
+   - Keep-list check failed.
+   - Action: delete the changed clause. The earlier text of the block is not in this diff, so leave the rest of the block alone.
+
+**Reshape, then delete**
+
+6. `web/src/pages/submission/risk/loss-history.tsx:192`, the JSX comment "Fixed, equal columns, so the lines' tables line up".
+   - It explains a layout choice that `table-fixed` already states. It is not a platform quirk.
+   - Reshape: give the shared layout a name, such as `const LINED_UP_TABLE = "w-full min-w-[60rem] table-fixed text-sm"`, or a `LineTable` wrapper, and use it for every line's table. Then the comment is unnecessary.
+   - The proof test cannot hold this rule, so it should not be encoded as a runtime check.
+   - If the reshape is out of scope, delete the comment anyway and report the reshape as open work.
+
+**Keep**
+
+7. `web/src/pages/submission/risk/loss-history.tsx:1-10`, the module docstring.
+   - It defines "developed and trended" and its factor source, and the 31-day exposure agreement. It carries the contract references (docs/screens.md sections 5 and 12), which AGENTS.md "General" requires.
+   - Keep it. The trailing "Every figure comes from the API" repeats an AGENTS.md architecture rule, but I'm not recommending a rewording.
+
+8. `api/app/risk/schemas.py:127,129`, the field comments on the line `total` and `developed_total`.
+   - They define the API contract. The "None unless every year has its figure" condition is non-obvious.
+   - Keep both.
+
+9. `web/src/lib/api/risk.ts`, the three doc comments on `DevelopedCell.count`, `total` and `developed_total`.
+   - They are API type contract, and the `null`-unless-every-year condition cannot be expressed in the type.
+   - Keep.
+   - Minor note: the comment on `count` ("claims, open, paid, reserved and incurred") sits on `count` but covers the four fields below it. This is not a reason to reword it.
+
+Test-file comments, such as the `# fmt: skip` directives in `api/tests/test_developed.py`, are tool directives and stay. The one trailing comment, "the claim's status is not stated", on the assertion at `api/tests/test_developed.py:143`, is borderline. The test name and the `cell.open is None` assertion make it redundant, so it could be deleted, but that file is a proof test and I left it alone.</result>
+<usage><subagent_tokens>66824</subagent_tokens><tool_uses>4</tool_uses><duration_ms>27723</duration_ms></usage>
+</task-notification>
