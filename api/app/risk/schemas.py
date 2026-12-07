@@ -592,6 +592,9 @@ class DevelopedCellOut(BaseModel):
     year: int
     count: int | None
     # As reported: undeveloped, untrended.
+    open: int | None = None
+    paid: Decimal | None = None
+    reserved: Decimal | None = None
     incurred: Decimal | None
     period_start: date | None = None
     period_end: date | None = None
@@ -617,6 +620,10 @@ class DevelopedLineOut(BaseModel):
     measures: list[str]
     scale: str | None
     cells: list[DevelopedCellOut]
+    # The five years as reported, as the loss grid totals them.
+    total: LossGridCell
+    # The five years' developed and trended losses; None unless every year has its figure.
+    developed_total: Decimal | None
 
 
 class DevelopedOut(BaseModel):

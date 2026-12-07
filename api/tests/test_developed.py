@@ -141,6 +141,8 @@ def test_a_year_developed_trended_and_set_against_its_exposure(db: Session, load
     cell = _cell(db, s)
     assert cell.missing == []
     assert cell.incurred == Decimal("10000.00")  # as reported
+    assert (cell.paid, cell.reserved) == (Decimal("4000.00"), Decimal("6000.00"))
+    assert cell.count == 1 and cell.open is None  # the claim's status is not stated
     assert cell.age_months == 18 and cell.development_factor == Decimal("2.0")
     multiplier, years = developed.trend(
         Decimal("0.05"), date(2024, 1, 1), date(2025, 1, 1), EFFECTIVE
@@ -215,6 +217,45 @@ def test_no_development_factor_for_the_line(db: Session, loaded: None) -> None:
 
 def _line_cells(view: DevelopedOut, line: str) -> list[DevelopedCellOut]:
     return next(x for x in view.lines if x.line == line).cells
+
+
+def test_the_five_year_total_of_a_line(db: Session, loaded: None) -> None:
+    s = _submission(db)
+    org = s.organisation_id
+    db.add(
+        LossPeriod(
+            organisation_id=org, submission_id=s.id, line=Line.GENERAL_LIABILITY,
+            period_start=date(2022, 1, 1), period_end=date(2027, 1, 1),
+            valuation_date=date(2026, 7, 1),
+        )
+    )  # fmt: skip
+    for day, paid, status in ((date(2023, 3, 1), 1000, "closed"), (date(2025, 9, 1), 2500, "open")):
+        db.add(
+            Loss(
+                id=uuid.uuid4(), organisation_id=org, submission_id=s.id,
+                line=Line.GENERAL_LIABILITY, claim_number=f"C-{day.year}", date_of_loss=day,
+                paid=Decimal(paid), reserved=Decimal(500), status=status,
+            )
+        )  # fmt: skip
+    db.flush()
+    db.expire(s)
+    line = developed.view(db, s).lines[0]
+    total = line.total
+    assert (total.count, total.open, total.state) == (2, 1, "known")
+    assert (total.paid, total.reserved, total.incurred) == (
+        Decimal("3500.00"), Decimal("1000.00"), Decimal("4500.00"),
+    )  # fmt: skip
+    years = [c.developed_trended for c in line.cells]
+    assert all(v is not None for v in years)
+    assert line.developed_total == sum((v for v in years if v is not None), Decimal(0))
+
+
+def test_a_total_with_a_year_no_loss_run_covers_is_unknown(db: Session, loaded: None) -> None:
+    s = _submission(db)
+    _year(db, s, date(2025, 7, 1), None)
+    line = developed.view(db, s).lines[0]
+    assert line.total.state == "no_loss_run" and line.total.incurred is None
+    assert line.developed_total is None
 
 
 def test_a_factor_file_out_of_range_names_its_rows() -> None:
