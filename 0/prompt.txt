@@ -1,0 +1,5 @@
+/ce-plan we need to make some changes to the "Loss runs" contents. 1) the "developed and trended" view should be the default view 2) [Image #1] Use #1 format for displaying the section.
+
+---
+
+/ce-work
