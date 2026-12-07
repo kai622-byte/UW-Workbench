@@ -5,7 +5,7 @@ import { everyonesQueue, signIn } from "./helpers";
 /*
  * Risk analysis on the seeded book: the seed's triage step moved part of
  * the book on to review and the risk step looked up workplace safety for it. A
- * submission in review shows its loss runs by line and policy year and its claims; a
+ * submission in review shows its loss runs, a table of policy years for each line, and its claims; a
  * person excludes a claim with a reason and includes it again; the Findings topic says
  * what the rules found and what is missing. Runs on the twin with no model key.
  */
@@ -23,7 +23,7 @@ async function openLossRuns(page: Page) {
     const topic = page.getByRole("navigation", { name: "Topics" }).getByRole("button", { name: "Loss runs" });
     await topic.click();
     const region = page.getByRole("region", { name: "Loss runs" });
-    await expect(region.getByRole("table", { name: "Losses by line and policy year" })).toBeVisible();
+    await expect(region.getByRole("table", { name: /losses by policy year$/ }).first()).toBeVisible();
     const claims = region.getByRole("table", { name: "Claims" }).locator("tbody tr");
     if ((await claims.count()) > 0) return region;
   }
@@ -35,12 +35,20 @@ test("the Loss runs topic shows the grid and the claims, and a claim is excluded
 }) => {
   await signIn(page, "Priya Venkataraman");
   const region = await openLossRuns(page);
-  await expect(region.getByText(/5 policy years before/)).toBeVisible();
-  await expect(region.getByText(/incurred, claims reported and open · undeveloped, untrended/)).toBeVisible();
-  await expect(region.getByRole("columnheader", { name: "5 years" })).toBeVisible();
-  // Each year a claim fell in shows the claims reported and how many are open.
-  const grid = region.getByRole("table", { name: "Losses by line and policy year" });
-  await expect(grid.getByText(/\d+ claims?, (\d+ open|open unknown)/).first()).toBeVisible();
+  await region.getByRole("button", { name: "As reported: undeveloped, untrended" }).click();
+  await expect(region.getByText(/5 policy years before .* · as reported: undeveloped, untrended/)).toBeVisible();
+  // Each line is a table of its policy years, newest first, then the five years together,
+  // with the claims reported and how many are open.
+  const lines = region.getByRole("table", { name: /losses by policy year$/ });
+  const first = lines.first();
+  for (const column of ["Open claims", "Reported claims", "Paid", "Reserved", "Incurred", "Loss evaluation date"]) {
+    await expect(first.getByRole("columnheader", { name: column, exact: true })).toBeVisible();
+  }
+  const years = await first.getByRole("rowheader").allTextContents();
+  expect(years.at(-1)).toBe("5 years");
+  const policyYears = years.slice(0, -1).map(Number);
+  expect(policyYears).toHaveLength(5);
+  expect(policyYears).toEqual([...policyYears].sort((a, b) => b - a));
 
   const row = region
     .getByRole("table", { name: "Claims" })

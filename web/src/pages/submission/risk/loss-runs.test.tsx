@@ -195,3 +195,24 @@ describe("LossRunsPanel while an answer is on its way", () => {
     expect(screen.getByText(/^0 claims/)).toBeInTheDocument();
   });
 });
+
+describe("LossRunsPanel views", () => {
+  const developedRequests = () => requests.filter((url) => url.pathname === "/api/submissions/s1/losses/developed");
+  const tab = (name: string) => screen.getByRole("button", { name });
+
+  it("opens on the losses developed and trended, and the address asks for the view as reported", async () => {
+    const user = userEvent.setup();
+    await renderPanel();
+    expect(tab("Developed and trended")).toHaveAttribute("aria-current", "page");
+    expect(tab("As reported: undeveloped, untrended")).not.toHaveAttribute("aria-current");
+    expect(developedRequests().length).toBeGreaterThan(0);
+    expect(address().get("loss_runs.view")).toBeNull();
+
+    await user.click(tab("As reported: undeveloped, untrended"));
+    expect(address().get("loss_runs.view")).toBe("reported");
+    expect(tab("As reported: undeveloped, untrended")).toHaveAttribute("aria-current", "page");
+
+    await user.click(tab("Developed and trended"));
+    expect(address().get("loss_runs.view")).toBeNull();
+  });
+});

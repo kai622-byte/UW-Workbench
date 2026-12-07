@@ -134,17 +134,22 @@ test("an address naming the old Insured topic opens Named insureds", async ({ pa
   );
 });
 
-test("the loss runs show a developed and trended view that names its factor table", async ({ page }) => {
+test("the loss runs open developed and trended, name their factor table, and show the losses as reported", async ({
+  page,
+}) => {
   await signIn(page, "Priya Venkataraman");
   await openInReview(page, "loss_runs");
   const region = page.getByRole("region", { name: "Loss runs" });
-  await expect(region.getByRole("table", { name: "Losses by line and policy year" })).toBeVisible();
-  await region.getByRole("button", { name: "Developed and trended" }).click();
-  await expect(region.getByRole("table", { name: /developed and trended by line/ })).toBeVisible();
+  await expect(region.getByRole("button", { name: "Developed and trended" })).toHaveAttribute("aria-current", "page");
+  const first = region.getByRole("table", { name: /losses by policy year$/ }).first();
+  await expect(first.getByRole("columnheader", { name: "Developed and trended loss" })).toBeVisible();
+  await expect(first.getByRole("columnheader", { name: "Incurred" })).toHaveCount(0);
   await expect(region.getByText(/factor table \d+/)).toBeVisible();
   await expect(region.getByText(/never a premium/)).toBeVisible();
   await region.getByRole("button", { name: "As reported: undeveloped, untrended" }).click();
-  await expect(region.getByRole("table", { name: "Losses by line and policy year" })).toBeVisible();
+  await expect(page).toHaveURL(/view=reported/);
+  await expect(first.getByRole("columnheader", { name: "Incurred" })).toBeVisible();
+  await expect(first.getByRole("columnheader", { name: "Developed and trended loss" })).toHaveCount(0);
 });
 
 test("a draft for the broker is written from what is missing and copied; nothing is sent", async ({
