@@ -27,7 +27,7 @@ type LossLine = Developed["lines"][number];
 
 const EXPOSURE_REASONS = ["periods differ", "exposure unknown"];
 const NO_LOSS_RUN = "no loss run";
-const HEAD = "border-b border-border bg-muted px-4 py-2 type-label whitespace-nowrap";
+const HEAD = "border-b border-border bg-muted px-4 py-2 type-label";
 const CELL = "px-4 py-2 text-right type-value tabular-nums";
 const YEAR = "px-4 py-2 text-left font-normal text-body tabular-nums";
 
@@ -167,7 +167,7 @@ function LineTable({ line, view, onMeasure }: {
     "Loss evaluation date",
   ];
   return (
-    <section className="border-t border-subtle">
+    <div className="border-t border-subtle">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2">
         <h3 className="type-subheading">{name}</h3>
         {line.measures.length > 1 ? (
@@ -189,7 +189,8 @@ function LineTable({ line, view, onMeasure }: {
         ) : null}
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full text-sm" aria-label={`${name} losses by policy year`}>
+        {/* Fixed, equal columns, so the lines' tables line up under one another. */}
+        <table className="w-full min-w-[60rem] table-fixed text-sm" aria-label={`${name} losses by policy year`}>
           <thead>
             <tr>
               <th scope="col" className={`${HEAD} text-left`}>
@@ -210,7 +211,7 @@ function LineTable({ line, view, onMeasure }: {
           </tbody>
         </table>
       </div>
-    </section>
+    </div>
   );
 }
 

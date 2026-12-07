@@ -30,7 +30,7 @@ async function openLossRuns(page: Page) {
   throw new Error("No submission in review has a claim");
 }
 
-test("the Loss runs topic shows the grid and the claims, and a claim is excluded and included", async ({
+test("the Loss runs topic shows each line's policy years and the claims, and a claim is excluded and included", async ({
   page,
 }) => {
   await signIn(page, "Priya Venkataraman");
