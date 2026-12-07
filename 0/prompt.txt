@@ -1,0 +1,29 @@
+[Image #1] clearance shouldn't be this prominent in the menu options. By the time this subsmission get to this page, it most likely has been cleared. It should be at the bottom of all the menu options
+
+[Image #2] Renewal should also be moved to the bottom
+
+---
+
+> Replying to my earlier message:
+> clearance shouldn't be this prominent in the menu options. By the time this subsmission get to this page, it most likely has been cleared. It should be at the bottom of all the menu options
+>
+>  Renewal should also be moved to the bottom
+
+continue, and plan and implement the following:
+[Image #1] the Vehicles menu should be in the Casualty exposure menu. All three changes plan with Fable 5.2 on extra high and implement on opus 5.5 on extra high
+
+---
+
+[Image #1] [Image #2] the lines requested (#1) on each submission should be shown in the individual submission view where the red circle is in #2. plan on fable and execute on opus 5.5 on extra high
+
+---
+
+[Image #1] these should be abbreviated and they should have the same color scheme as the circled abbreviations in [Image #2] . It is confusing for the tiers to have the same color scheme as line of businesss abbreviation [Image #3] . need to come up with another way to signal and highlight appetite tier. plan this in fable 5.2 on extra-high and execute in opus 5.5 on extra high
+
+---
+
+Regarding the caption of the legend, instead of saying line color appetite tier, say color represents appetite tier.
+
+---
+
+Looks good. Commit and merge.

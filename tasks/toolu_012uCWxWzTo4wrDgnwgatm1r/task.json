@@ -1,0 +1,34 @@
+{
+  "tool_use_id": "toolu_012uCWxWzTo4wrDgnwgatm1r",
+  "agent_id": "ac0fabb2086551746",
+  "subagent_type": "Plan",
+  "task_description": "Plan tier legend and line chips",
+  "files": [
+    "AGENTS.md",
+    "docs/contracts/depth.md",
+    "docs/plan.md",
+    "docs/screens.md",
+    "web/e2e/risk-depth.spec.ts",
+    "web/e2e/submission-file.spec.ts",
+    "web/e2e/tier-score.spec.ts",
+    "web/src/components/ui/marks.tsx",
+    "web/src/design-rules.test.ts",
+    "web/src/pages/WorkQueue.tsx",
+    "web/src/pages/submission/exposure.test.tsx",
+    "web/src/pages/submission/exposure.tsx",
+    "web/src/pages/submission/file.tsx",
+    "web/src/pages/submission/index.test.tsx",
+    "web/src/pages/submission/index.tsx",
+    "web/src/pages/submission/intake.tsx",
+    "web/src/pages/submission/key-figures.test.tsx"
+  ],
+  "token_usage": {
+    "input_tokens": 88,
+    "cache_creation_tokens": 273039,
+    "cache_read_tokens": 7129515,
+    "output_tokens": 81675,
+    "api_call_count": 44
+  },
+  "started_at": "2026-12-07T10:22:59.751743-05:00",
+  "completed_at": "2026-12-07T10:22:59.76131-05:00"
+}

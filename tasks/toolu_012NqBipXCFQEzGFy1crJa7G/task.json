@@ -1,0 +1,43 @@
+{
+  "tool_use_id": "toolu_012NqBipXCFQEzGFy1crJa7G",
+  "agent_id": "a0a842fd50dd8b154",
+  "subagent_type": "general-purpose",
+  "task_description": "Implement tier legend and chips",
+  "files": [
+    "AGENTS.md",
+    "docs/contracts/depth.md",
+    "docs/plan.md",
+    "docs/screens.md",
+    "web/e2e/risk-depth.spec.ts",
+    "web/e2e/submission-file.spec.ts",
+    "web/e2e/tier-score.spec.ts",
+    "web/e2e/tmp-look.spec.ts",
+    "web/e2e/tmp-shots.spec.ts",
+    "web/src/components/AppShell.test.tsx",
+    "web/src/components/AppShell.tsx",
+    "web/src/components/ui/marks.tsx",
+    "web/src/components/ui/shared-pieces.test.tsx",
+    "web/src/design-rules.test.ts",
+    "web/src/index.css",
+    "web/src/pages/WorkQueue.tsx",
+    "web/src/pages/submission/exposure.test.tsx",
+    "web/src/pages/submission/exposure.tsx",
+    "web/src/pages/submission/file.tsx",
+    "web/src/pages/submission/index.test.tsx",
+    "web/src/pages/submission/index.tsx",
+    "web/src/pages/submission/intake.tsx",
+    "web/src/pages/submission/key-figures.test.tsx",
+    "web/src/pages/submission/lines.tsx",
+    "web/src/pages/submission/triage.test.tsx",
+    "web/src/pages/submission/triage.tsx"
+  ],
+  "token_usage": {
+    "input_tokens": 186,
+    "cache_creation_tokens": 235155,
+    "cache_read_tokens": 14986348,
+    "output_tokens": 66329,
+    "api_call_count": 92
+  },
+  "started_at": "2026-12-07T10:47:11.187006-05:00",
+  "completed_at": "2026-12-07T10:47:11.187979-05:00"
+}

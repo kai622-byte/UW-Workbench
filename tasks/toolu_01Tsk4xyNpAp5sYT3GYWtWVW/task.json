@@ -1,0 +1,35 @@
+{
+  "tool_use_id": "toolu_01Tsk4xyNpAp5sYT3GYWtWVW",
+  "agent_id": "ab3342442c5d76937",
+  "subagent_type": "general-purpose",
+  "task_description": "Implement header lines chips",
+  "files": [
+    "docs/contracts/depth.md",
+    "docs/plan.md",
+    "docs/screens.md",
+    "web/e2e/risk-depth.spec.ts",
+    "web/e2e/submission-file.spec.ts",
+    "web/e2e/tier-score.spec.ts",
+    "web/e2e/tmp-header-shots.spec.ts",
+    "web/src/components/ui/marks.tsx",
+    "web/src/design-rules.test.ts",
+    "web/src/pages/WorkQueue.tsx",
+    "web/src/pages/submission/exposure.test.tsx",
+    "web/src/pages/submission/exposure.tsx",
+    "web/src/pages/submission/file.tsx",
+    "web/src/pages/submission/index.test.tsx",
+    "web/src/pages/submission/index.tsx",
+    "web/src/pages/submission/intake.tsx",
+    "web/src/pages/submission/key-figures.test.tsx",
+    "web/src/pages/submission/lines.tsx"
+  ],
+  "token_usage": {
+    "input_tokens": 158,
+    "cache_creation_tokens": 353553,
+    "cache_read_tokens": 10067135,
+    "output_tokens": 41529,
+    "api_call_count": 78
+  },
+  "started_at": "2026-12-07T09:25:24.833501-05:00",
+  "completed_at": "2026-12-07T09:25:24.83437-05:00"
+}

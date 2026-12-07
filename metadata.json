@@ -1,0 +1,71 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01M98K6DP8XYTHF0BGBJQ1XGXN",
+  "strategy": "manual-commit",
+  "branch": "kai622-byte/move-clearance-menu-to",
+  "checkpoints_count": 4,
+  "files_touched": [
+    "AGENTS.md",
+    "docs/contracts/depth.md",
+    "docs/plan.md",
+    "docs/screens.md",
+    "web/e2e/risk-depth.spec.ts",
+    "web/e2e/submission-file.spec.ts",
+    "web/e2e/tier-score.spec.ts",
+    "web/src/components/AppShell.test.tsx",
+    "web/src/components/AppShell.tsx",
+    "web/src/components/ui/marks.tsx",
+    "web/src/components/ui/shared-pieces.test.tsx",
+    "web/src/design-rules.test.ts",
+    "web/src/index.css",
+    "web/src/pages/WorkQueue.tsx",
+    "web/src/pages/submission/exposure.test.tsx",
+    "web/src/pages/submission/exposure.tsx",
+    "web/src/pages/submission/file.tsx",
+    "web/src/pages/submission/index.test.tsx",
+    "web/src/pages/submission/index.tsx",
+    "web/src/pages/submission/intake.tsx",
+    "web/src/pages/submission/key-figures.test.tsx",
+    "web/src/pages/submission/lines.tsx",
+    "web/src/pages/submission/triage.test.tsx",
+    "web/src/pages/submission/triage.tsx"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 62,
+    "cache_creation_tokens": 231859,
+    "cache_read_tokens": 3624662,
+    "output_tokens": 32073,
+    "api_call_count": 28,
+    "subagent_tokens": {
+      "input_tokens": 840,
+      "cache_creation_tokens": 1576041,
+      "cache_read_tokens": 64678409,
+      "output_tokens": 354888,
+      "api_call_count": 417
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 120,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 114,
+      "key_context": 6,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
