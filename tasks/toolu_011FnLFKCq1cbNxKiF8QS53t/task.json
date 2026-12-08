@@ -1,0 +1,31 @@
+{
+  "tool_use_id": "toolu_011FnLFKCq1cbNxKiF8QS53t",
+  "agent_id": "ad35e202ab491ef68",
+  "subagent_type": "general-purpose",
+  "task_description": "Red team review of diff",
+  "files": [
+    "AGENTS.md",
+    "api/app/schemas.py",
+    "api/app/triage/score.py",
+    "api/app/triage/tiers.py",
+    "api/tests/test_score.py",
+    "api/tests/test_tier_score_readings.py",
+    "docs/contracts/depth.md",
+    "docs/plan.md",
+    "docs/screens.md",
+    "web/e2e/tier-score.spec.ts",
+    "web/src/components/ui/marks.tsx",
+    "web/src/lib/api/contract.ts",
+    "web/src/pages/submission/triage.test.tsx",
+    "web/src/pages/submission/triage.tsx"
+  ],
+  "token_usage": {
+    "input_tokens": 38,
+    "cache_creation_tokens": 102085,
+    "cache_read_tokens": 1555840,
+    "output_tokens": 11162,
+    "api_call_count": 19
+  },
+  "started_at": "2026-12-08T06:37:42.959511-05:00",
+  "completed_at": "2026-12-08T06:37:42.960315-05:00"
+}

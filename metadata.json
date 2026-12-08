@@ -1,0 +1,61 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01M9AQE7FZJXEC9KSHP2JCHSR2",
+  "strategy": "manual-commit",
+  "branch": "kai622-byte/overview-score-summary-mock",
+  "checkpoints_count": 5,
+  "files_touched": [
+    "AGENTS.md",
+    "api/app/schemas.py",
+    "api/app/triage/score.py",
+    "api/app/triage/tiers.py",
+    "api/tests/test_score.py",
+    "api/tests/test_tier_score_readings.py",
+    "docs/contracts/depth.md",
+    "docs/plan.md",
+    "docs/screens.md",
+    "web/e2e/tier-score.spec.ts",
+    "web/src/components/ui/marks.tsx",
+    "web/src/lib/api/contract.ts",
+    "web/src/pages/submission/triage.test.tsx",
+    "web/src/pages/submission/triage.tsx"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 152,
+    "cache_creation_tokens": 376965,
+    "cache_read_tokens": 16602689,
+    "output_tokens": 112502,
+    "api_call_count": 70,
+    "subagent_tokens": {
+      "input_tokens": 508,
+      "cache_creation_tokens": 1637858,
+      "cache_read_tokens": 42019657,
+      "output_tokens": 168764,
+      "api_call_count": 252
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 96,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 92,
+      "key_context": 4,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}

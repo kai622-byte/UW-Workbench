@@ -1,0 +1,115 @@
+[Image #1] create a mock view of the Overview The Score Summary in Overview that "use the same abbreviation (GL instead of General Liability), and words pertaining to appetite tier would get the same color background as the appetite tier in other parts of the workbench". create a visual mock up first
+
+---
+
+use "The line's short name inside the mark, as one piece." execute on opus 5.5 on extra high in subagent
+
+---
+
+run /review and /qa before /ship after implementing
+
+---
+
+<task-notification>
+<task-id>a4bac313151fc4595</task-id>
+<tool-use-id>toolu_017qTryJa9jVifGZ83AMWv6G</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-cory/06843d75-a0e6-46e0-9d09-26eb2379d852/tasks/a4bac313151fc4595.output</output-file>
+<status>completed</status>
+<summary>Agent "Build tier marks in Score card" is waiting on its own background work</summary>
+<note>This agent stopped with background work of its own still running. It may resume on its own when that work completes or reports, and the same task-id notifies again if it does; the result below may be interim.</note>
+<result>The gate is still running pytest (about 72%, no failures so far). I'll pick up when the background waiter reports that it has finished.</result>
+<usage><subagent_tokens>300835</subagent_tokens><tool_uses>154</tool_uses><duration_ms>1874007</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a4bac313151fc4595</task-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-cory/06843d75-a0e6-46e0-9d09-26eb2379d852/tasks/a4bac313151fc4595.output</output-file>
+<status>completed</status>
+<summary>Agent "Build tier marks in Score card" is waiting on its own background work</summary>
+<note>This agent stopped with background work of its own still running. It may resume on its own when that work completes or reports, and the same task-id notifies again if it does; the result below may be interim.</note>
+<result>Still waiting on the browser suite; I'll pick up from its completion notice.</result>
+<usage><subagent_tokens>309333</subagent_tokens><tool_uses>165</tool_uses><duration_ms>2762281</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a4bac313151fc4595</task-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-cory/06843d75-a0e6-46e0-9d09-26eb2379d852/tasks/a4bac313151fc4595.output</output-file>
+<status>completed</status>
+<summary>Agent "Build tier marks in Score card" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>I've implemented the owner's 8 December decision as briefed, and it's verified. The overview's Score card now draws "[GL Undesirable]" and "Tier [Considered]: the average of [GL Undesirable], [CA Preferred], [WC Preferred], …" as in the chosen mock panel. `make check`, `make eval` and the browser suite all pass. Nothing is committed or pushed, and there is no pull request.
+
+**Where it differs from the brief**
+- **Plan point number.** I used point 72, not 70: points 70 and 71 already exist (they came with #156).
+- **AGENTS.md wording.** The current text already says "four places … a fifth place is the owner's to name", not what the brief quoted. I added my sentence after that one.
+- **Vertical placement.** The mark sits on the text's baseline instead of 1px higher as in the mock. The 1px negative margin above and below still keeps every row at an exact multiple of 20px; without it, rows measured 41 and 62px.
+- **Copied text.** Copying a marked reason gives "GLUndesirable" with no space, the same as `TierMark` with a label elsewhere. A screen reader hears the full words.
+- **Extra check in `tiers.py`.** `check_marks` refuses bad marks with a `ValueError`; that is how each invariant gets its failure test. The API serves stored marks as they are, and the screen draws a reason plain if any of its marks can't be used.
+
+**How the positions are made.** `tiers.py` writes each sentence piece by piece and records where each tier goes as it writes it. Nothing is searched for afterwards, so a rule name containing a tier's word is left alone (a test covers this). `words()` returns exactly today's text. `score.py` builds the line decline the same way and adds the "Tier " prefix by shifting the positions. Each reason's `text` is unchanged, byte for byte.
+
+**Who reads reasons**
+- **Models and recordings:** unaffected. The agents' `get_standing` reads only `r.text`. The summary, the suggestion prompt and the evals don't read reasons. No recording changed.
+- **The seeded book:** I seeded it with main's code and with this branch's code and compared. Stages, states, scores, tiers, reason texts and links are identical apart from random record ids; the branch adds 111 marks.
+- **Where `marks` now also appear** (none read by a model):
+  - the work queue's rows in the API, though the hover ignores them;
+  - the first three reasons stored with a replay result;
+  - the quote snapshot, which keeps the whole score and is written once when a quoted outcome is recorded.
+
+  I left these as they are; stripping marks from the snapshot would be the owner's call.
+
+**Results**
+- **`make check`:** exit 0. Lint, format and the comment check clean; mypy found no issues in 483 files; eslint 0 errors (85 warnings, all the existing fast-refresh kind); pytest 4,600 passed; vitest 704 passed. The changed web tests also pass under Node 22 (410 passed).
+- **`make eval`:** passes from the recordings, and no recording changed.
+- **Browser tests:** on a fresh seed with one worker, as CI runs them: 76 passed, 3 skipped. The three skipped are the date-moving specs that need `ALLOW_SET_DATE`. The new Score card test passes. I stopped an earlier five-worker run seconds after it started and reseeded before the run counted here.
+
+**Screenshots**
+- `/Users/kai622/orca/workspaces/uw-workbench/cory/.context/score-card-light.png`
+- `/Users/kai622/orca/workspaces/uw-workbench/cory/.context/score-card-dark.png`
+- `/Users/kai622/orca/workspaces/uw-workbench/cory/.context/score-card-narrow.png` (390px wide)
+- `/Users/kai622/orca/workspaces/uw-workbench/cory/.context/queue-score-hover.png` (the queue's hover, unchanged and plain)
+
+**For the owner.** The stack is running and freshly seeded at http://localhost:29920. Sign in as Halima Osei, the assigned underwriter (any reader can open it), and open SUB-2026-00045, Oxbow Reach Lounge Ltd. (`/submissions/72a2f377-bd53-556d-b528-af724f82729f`), on its Overview.
+
+**Not done**
+- **User manual:** I didn't edit `docs/manual`, but its Score card screenshots now show the old drawing. They are in the "file" slides for the underwriter, underwriting assistant and configuration approver (for example `docs/manual/underwriter/slides/file.html`).
+- **Reviews:** no `/review` or Codex round has been run.
+
+**Files changed** (all under `/Users/kai622/orca/workspaces/uw-workbench/cory/`)
+- `api/app/triage/tiers.py`: the mark, the check, the piece-by-piece sentence builder, and `Average.worded()`.
+- `api/app/triage/score.py`: the line decline and the tier sentence carry `marks`.
+- `api/app/schemas.py`: `ReasonMarkOut`; `ReasonOut.marks` defaults to empty.
+- `api/tests/test_score.py`: marks for each case, the "no marks" cases, a stored reason without marks, and a failure test for each invariant.
+- `api/tests/test_tier_score_readings.py`: a score kept from the earlier structure serves `marks: []`.
+- `web/src/lib/api/contract.ts`: `ReasonMark`, and an optional `Reason.marks`.
+- `web/src/components/ui/marks.tsx`: an `inText` option on `TierMark` (the 1px margin). `design-rules.test.ts` passes unchanged.
+- `web/src/pages/submission/triage.tsx`: `ReasonText`, an opt-in `marked` on `ReasonLists`, passed only from `ScoreCard`.
+- `web/src/pages/submission/triage.test.tsx`: marks drawn, plain with no marks, plain whole when any mark is unusable (seven cases), plain without the opt-in.
+- `web/e2e/tier-score.spec.ts`: finds a file through the API whose reasons mark a line, then checks the mark in the Score card.
+- `docs/plan.md` (point 72), `docs/screens.md` ("The owner's changes of 8 December 2026"), `docs/contracts/depth.md` (20.3), `AGENTS.md` (Web section).</result>
+<usage><subagent_tokens>317140</subagent_tokens><tool_uses>168</tool_uses><duration_ms>3050242</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>by0brcwo7</task-id>
+<tool-use-id>toolu_01GTBMwJzBJp1bEkyv57gfu6</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-cory/06843d75-a0e6-46e0-9d09-26eb2379d852/tasks/by0brcwo7.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the Codex adversarial review of the diff" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bhkwmxe7q</task-id>
+<tool-use-id>toolu_01JiuNAurvCqjJZQc6ow4H7Z</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-cory/06843d75-a0e6-46e0-9d09-26eb2379d852/tasks/bhkwmxe7q.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the Codex structured code review of the diff" completed (exit code 0)</summary>
+</task-notification>
