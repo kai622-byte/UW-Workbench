@@ -13,6 +13,8 @@ for file in "$@"; do
     web/e2e/*.spec.ts) e2e+=("${file#web/}") ;;
     web/*.test.ts | web/*.test.tsx) unit+=("${file#web/}") ;;
     web/e2e/*) ;; # helpers and fixtures: run through the specs that use them
+    web/recorded-e2e/*) # needs a stack seeded --as-of 2026-11-16, which this workspace's is not
+      echo "run-tests: left out $file (run it with pnpm test:recorded-summary on a stack seeded --as-of 2026-11-16)" >&2 ;;
     *) echo "run-tests: no runner for $file" >&2; exit 2 ;;
   esac
 done
