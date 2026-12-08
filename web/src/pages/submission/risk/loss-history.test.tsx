@@ -186,6 +186,20 @@ describe("LossHistoryCard, developed and trended", () => {
   });
 });
 
+describe("LossHistoryCard without an effective date", () => {
+  it("says the five policy years cannot be set out, and draws no line's table", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ ...developed, effective_date: null }), { status: 200 })),
+    );
+    mount("developed");
+    expect(
+      await screen.findByText("The effective date is unknown, so the five policy years cannot be set out."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+});
+
 describe("LossHistoryCard, as reported", () => {
   it("shows incurred and the exposure as given, undeveloped and untrended", async () => {
     mount("reported");

@@ -1,12 +1,14 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
 import { MemoryRouter, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { session, type Claim, type Losses, type SavedView, type SubmissionDetail } from "@/lib/api";
+import { session, type Claim, type ExposureView, type Losses, type SavedView, type SubmissionDetail } from "@/lib/api";
 import { UrlScope } from "@/lib/url-state";
 
+import { EXPOSURE_TOPIC } from "../exposure";
 import { LossRunsPanel } from "./loss-runs";
 
 const submission = { id: "s1", reference: "SUB-2026-00001" } as SubmissionDetail;
@@ -25,6 +27,18 @@ let requests: URL[];
 let answerAfter: number;
 let claims: Claim[];
 
+const exposure = {
+  effective_date: "2027-01-01",
+  lines: [
+    { line: "general_liability", requested: true, totals: [], figures: [], rows: [], years: [], classes: 0, classes_unknown: 0 },
+  ],
+  vehicles: null,
+  tower: null,
+  property: null,
+  property_years: [],
+  insured_totals: { annual_revenue: null, annual_payroll: null, employees: null },
+} as ExposureView;
+
 beforeEach(() => {
   requests = [];
   answerAfter = 0;
@@ -36,6 +50,12 @@ beforeEach(() => {
       const url = new URL(String(input), "http://localhost");
       requests.push(url);
       if (url.pathname === "/api/views") return new Response(JSON.stringify(views), { status: 200 });
+      if (url.pathname === "/api/submissions/s1/exposure") return new Response(JSON.stringify(exposure), { status: 200 });
+      if (url.pathname === "/api/submissions/s1/rows/exposures") {
+        return new Response(JSON.stringify({ kind: "exposures", id: "e1", removed_at: null, removed_reason: null }), {
+          status: 200,
+        });
+      }
       if (answerAfter) await new Promise((resolve) => setTimeout(resolve, answerAfter));
       const losses: Losses = {
         effective_date: null,
@@ -79,7 +99,7 @@ async function answered(asked: () => void) {
   );
 }
 
-function mountPanel(search = "?topic=loss_runs", can: (action: string) => boolean = () => false) {
+function mountPanel(search = "?topic=loss_runs", can: (action: string) => boolean = () => false, beside?: ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
@@ -88,13 +108,14 @@ function mountPanel(search = "?topic=loss_runs", can: (action: string) => boolea
         <UrlScope value="loss_runs">
           <LossRunsPanel submission={submission} can={can} onChanged={() => {}} />
         </UrlScope>
+        {beside}
       </MemoryRouter>
     </QueryClientProvider>,
   );
 }
 
-async function renderPanel(search?: string, can?: (action: string) => boolean) {
-  mountPanel(search, can);
+async function renderPanel(search?: string, can?: (action: string) => boolean, beside?: ReactNode) {
+  mountPanel(search, can, beside);
   await screen.findByRole("option", { name: "Fire claims" }, { timeout: 3000 });
 }
 
@@ -254,6 +275,26 @@ describe("LossRunsPanel views", () => {
     await user.type(within(form).getByRole("textbox"), "Duplicate of another claim");
     await user.click(within(form).getByRole("button", { name: "Exclude" }));
 
+    await waitFor(() => expect(developedRequests().length).toBeGreaterThan(before));
+  });
+
+  it("reads the losses by policy year again once an exposure row is added in Casualty exposures", async () => {
+    const user = userEvent.setup();
+    const ExposureByLine = EXPOSURE_TOPIC.parts!.find((p) => p.key === "liability_classes")!.content;
+    await renderPanel(
+      undefined,
+      undefined,
+      <ExposureByLine submission={submission} can={(action) => action === "add_row"} onChanged={() => {}} />,
+    );
+    await waitFor(() => expect(developedRequests().length).toBeGreaterThan(0));
+    const before = developedRequests().length;
+
+    await user.click(await screen.findByRole("button", { name: "Add an exposure row" }));
+    const form = screen.getByRole("form", { name: "Add an exposure row to general liability" });
+    await user.selectOptions(within(form).getByRole("combobox", { name: /Measured by/ }), "sales");
+    await user.click(within(form).getByRole("button", { name: "Add" }));
+
+    await waitFor(() => expect(requests.some((url) => url.pathname === "/api/submissions/s1/rows/exposures")).toBe(true));
     await waitFor(() => expect(developedRequests().length).toBeGreaterThan(before));
   });
 });
