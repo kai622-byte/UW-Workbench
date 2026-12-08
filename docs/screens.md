@@ -471,6 +471,33 @@ Color represents appetite tier
 
 - **Preferred is `#68A68A`**, the owner's green, in place of `#67909B`. The word on it, in the first text ink, reads at 6.17:1. It is not the pass signal's green: greyer than the pass ink, a fill with a word rather than a chip with a check.
 
+### The owner's changes of 8 December 2026
+
+Plan section 14, point 72. Where a drawing elsewhere in this file shows the Score card's reasons in words alone, this section governs. Each pair of square brackets is one tier mark: the tier's word on its colour, with the line's short name inside it when the words name a line.
+
+```
+┌ Score ───────────────────────────────────────────────────────────────── Triage ┐
+│ 35   not read yet   [Considered]                                  [up] [down]  │
+│ Likelihood to bind average                                                     │
+│ Appetite tier                                                                  │
+│  − [GL Undesirable], suggested: decline this line (Hospitality                 │   the rule's name as written
+│    (Non-Hotel/Restaurant): general liability)                                  │
+│  · Tier [Considered]: the average of [GL Undesirable], [CA Preferred],         │
+│    [WC Preferred], each line weighing the same (no line has an expiring        │
+│    premium).                                                                   │
+│ Score                                                                          │
+│  − Red flag: Three or more general liability claims in five years              │   the passage's statement
+│    (playbook passage Synthetic Playbook!D5), from a rule on the record         │   as written
+│ Likelihood to bind                                                             │
+│  − Likelihood to bind average: Lodestar Row Insurance Brokers bound 6 …        │
+└────────────────────────────────────────────────────────────────────────────────┘
+```
+
+- **A line and its tier, as one mark.** In the overview's Score card, under "Appetite tier", the words of a reason that name a line and its tier are drawn as the tier's mark with the line's short name inside it: "General liability: Undesirable" in a line's suggested decline, and each "general liability Undesirable" in the tier's sentence. The submission's tier at the head of that sentence ("Tier Considered"), and "N/A" when every line is N/A, is the tier's mark alone. The mark's hover text, and the name a screen reader gives, are the words it stands for, so the line's full name is one hover away. The whole reason still leads to its evidence on the Triage topic. A mark never breaks across lines, and a line of text with one in it keeps the card's 20px rhythm.
+- **Where, from the API.** The API says where each mark stands in a reason (`marks`); the screen never looks for a tier's word. A reason whose marks cannot all be drawn, and a reason of a score worked out before, is its plain sentence.
+- **Left as written.** No sentence changes its words. The rule's name in brackets is the appetite guide's own, and the playbook passage's statement ("Three or more general liability claims in five years") is the playbook's; both keep their words. A tier stated as "Unknown", a decline suggested for the submission itself, the flags, what could not be evaluated, the components and the likelihood to bind carry no mark.
+- **Only here.** The work queue's hover on a score, a score kept from the earlier structure, and every other place a reason is read keep the plain sentence, and a summary's sentence keeps a tier's word as a word ("Key figures", below). Another place is the owner's to name.
+
 ### Named insureds topic (depth contract)
 
 Since 2 December 2026 the first named insured has its own card above this one, the card below it is titled "Other named insureds", and the first named insured is not a row of it ("The owner's changes of 2 December 2026", above).

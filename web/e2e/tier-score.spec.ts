@@ -178,6 +178,57 @@ test("the Loss runs topic heads each line's table with its chip, as the header d
   }
 });
 
+const LINE_CODES: Record<string, string> = {
+  general_liability: "GL",
+  commercial_auto: "CA",
+  workers_compensation: "WC",
+  excess: "XS",
+  property: "Prop",
+};
+
+interface MarkedReason {
+  text: string;
+  marks: { start: number; end: number; tier: string; line: string | null }[];
+}
+
+test("the overview's Score card draws a line and its tier in a reason as one tier mark, where the API placed it", async ({ page }) => {
+  await signIn(page, "Priya Venkataraman");
+  const headers = await sessionOf(page, "Priya Venkataraman");
+  const list = await page.request.get(
+    "/api/submissions?underwriter=anyone&tab=to_work&score_state=scored&sort=priority&order=desc&page_size=200",
+    { headers },
+  );
+  expect(list.ok(), await list.text()).toBeTruthy();
+  const { items } = (await list.json()) as { items: Row[] };
+  let found: { id: string; words: string; tier: string; line: string } | null = null;
+  for (const row of items.filter((r) => r.structure === 2)) {
+    const answer = await page.request.get(`/api/submissions/${row.id}/triage`, { headers });
+    expect(answer.ok(), await answer.text()).toBeTruthy();
+    const { score } = (await answer.json()) as { score: { reasons: MarkedReason[] } | null };
+    for (const reason of score?.reasons ?? []) {
+      const mark = reason.marks.find((m) => m.line !== null);
+      if (!mark?.line) continue;
+      const words = Array.from(reason.text).slice(mark.start, mark.end).join("");
+      found = { id: row.id, words, tier: mark.tier, line: mark.line };
+      break;
+    }
+    if (found) break;
+  }
+  if (!found) throw new Error("no scored file in To work whose reasons mark a line's tier");
+
+  await page.goto(`/submissions/${found.id}`);
+  const card = page
+    .getByRole("region", { name: "Overview" })
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: "Score", exact: true, level: 2 }) });
+  // Inside the reason's link to its evidence: the line's short name and the tier's word on
+  // the tier's colour, the words it stands for its hover text and its name.
+  const mark = card.getByRole("listitem").getByRole("link").getByRole("img", { name: found.words, exact: true }).first();
+  await expect(mark).toHaveAttribute("data-tier", found.tier);
+  await expect(mark).toHaveAttribute("title", found.words);
+  await expect(mark).toHaveText(new RegExp(`^${LINE_CODES[found.line]}\\s*${TIER_WORDS[found.tier]}$`));
+});
+
 test("the key to a line's colour stands at the foot of the main menu, the same in both themes", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
   await signIn(page, "Priya Venkataraman");

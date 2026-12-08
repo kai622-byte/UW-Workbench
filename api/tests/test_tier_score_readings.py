@@ -349,6 +349,7 @@ def test_a_score_kept_from_the_earlier_structure_is_shown_as_kept_and_never_work
     assert body["earlier_structure"].startswith("Worked out under the earlier structure")
     assert body["tier"] is None and body["likelihood_to_bind"] is None and body["flags"] is None
     assert "factors" not in body["score"] and body["score"]["reasons"][0]["text"]
+    assert body["score"]["reasons"][0]["marks"] == []
     assert body["how_worked_out"][0].startswith("Worked out under the earlier structure")
     # A changed value does not work it out again under settings no submission is scored under.
     assert run.rerun_kept(db, submission) is None

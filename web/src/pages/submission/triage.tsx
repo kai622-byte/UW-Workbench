@@ -16,7 +16,17 @@ import { Button } from "@/components/ui/button";
 import { Card, CardBleed, CardContent, CardHeader, CardTitle, SectionCard } from "@/components/ui/card";
 import { FeedbackControl } from "@/components/ui/feedback";
 import { Input } from "@/components/ui/input";
-import { isFilledTier, LineTierMark, Marked, Notice, RuleMark, Tag, TierMark, Working } from "@/components/ui/marks";
+import {
+  isFilledTier,
+  LineTierMark,
+  Marked,
+  Notice,
+  RuleMark,
+  Tag,
+  TierMark,
+  Working,
+  type FilledTier,
+} from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
   api,
@@ -26,6 +36,7 @@ import {
   type Line,
   type ModelPart,
   type Reason,
+  type ReasonMark,
   type RuleApplied,
   type ScoreComponent,
   type ScoreState,
@@ -161,17 +172,72 @@ const REASON_PARTS: [string, (factor: string) => boolean][] = [
   ["Likelihood to bind", (f) => f === "likelihood_to_bind"],
 ];
 
+type DrawnMark = { start: number; end: number; tier: FilledTier; line: string | null };
+
+/**
+ * A reason's marks when every one can be drawn: in order, apart, inside the text and of a
+ * tier with a fill. One that cannot leaves the reason its plain sentence, whole.
+ */
+function drawable(chars: string[], marks: ReasonMark[] | undefined): DrawnMark[] {
+  const drawn: DrawnMark[] = [];
+  let at = 0;
+  for (const { start, end, tier, line } of marks ?? []) {
+    if (!Number.isInteger(start) || !Number.isInteger(end) || start < at || end <= start || end > chars.length) return [];
+    if (!isFilledTier(tier)) return [];
+    drawn.push({ start, end, tier, line: line ?? null });
+    at = end;
+  }
+  return drawn;
+}
+
+/**
+ * A reason's sentence with each tier the API marked in it drawn as the tier's mark, a line's
+ * short name inside it. The mark's hover text and the name a screen reader gives are the
+ * words it stands for, so the line's full name is one hover away and the sentence reads as
+ * written. The positions come with the reason; the screen never looks for a tier's word.
+ */
+function ReasonText({ reason }: { reason: Reason }) {
+  const chars = Array.from(reason.text);
+  const marks = drawable(chars, reason.marks);
+  if (marks.length === 0) return <>{reason.text}</>;
+  const slice = (from: number, to?: number) => chars.slice(from, to).join("");
+  const parts: ReactNode[] = [];
+  let at = 0;
+  for (const mark of marks) {
+    const words = slice(mark.start, mark.end);
+    parts.push(slice(at, mark.start));
+    parts.push(
+      <TierMark
+        key={mark.start}
+        tier={mark.tier}
+        label={mark.line ? lineCode(mark.line) : undefined}
+        role="img"
+        aria-label={words}
+        title={words}
+        inText
+      />,
+    );
+    at = mark.end;
+  }
+  parts.push(slice(at));
+  return <>{parts}</>;
+}
+
 /**
  * Reasons in short lists, one for each reading: the appetite tier, the score and the
  * likelihood to bind. Each leads to its evidence on the Triage topic when `submissionId` is given.
+ * `marked` draws the tiers the API marked in a reason as tier marks: the overview's Score
+ * card alone (plan section 14, point 72); everywhere else a reason is its plain sentence.
  */
 export function ReasonLists({
   reasons,
   submissionId,
+  marked = false,
   className,
 }: {
   reasons: Reason[];
   submissionId?: string;
+  marked?: boolean;
   className?: string;
 }) {
   const parts: [string, Reason[]][] = REASON_PARTS.map(([title, test]) => [title, reasons.filter((r) => test(r.factor))]);
@@ -197,10 +263,10 @@ export function ReasonLists({
                         to={{ pathname: `/submissions/${submissionId}`, search: "?topic=triage", hash: anchor }}
                         className="hover:underline"
                       >
-                        {reason.text}
+                        {marked ? <ReasonText reason={reason} /> : reason.text}
                       </Link>
                     ) : (
-                      <span>{reason.text}</span>
+                      <span>{marked ? <ReasonText reason={reason} /> : reason.text}</span>
                     )}
                   </li>
                 );
@@ -1228,7 +1294,7 @@ function ScoreCard({ submission: s }: PanelProps) {
                 Likelihood to bind <span className="type-value">{t.likelihood_to_bind?.level_words.toLowerCase() ?? "unknown"}</span>
               </p>
             )}
-            <ReasonLists reasons={t.score.reasons} submissionId={s.id} />
+            <ReasonLists reasons={t.score.reasons} submissionId={s.id} marked />
             {t.likelihood_to_bind && (
               <p className="text-muted-foreground">
                 {/* From receipt, so it does not move as days pass; the Key figures card counts from today (K3a). */}

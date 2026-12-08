@@ -4,10 +4,10 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { session, type Me, type RuleApplied, type SubmissionDetail, type Triage } from "@/lib/api";
+import { session, type Me, type Reason, type ReasonMark, type RuleApplied, type SubmissionDetail, type Triage } from "@/lib/api";
 import { AuthProvider } from "@/lib/auth";
 
-import { reasonAnchor, TRIAGE_TOPIC, TriagePanel } from "./triage";
+import { ReasonLists, reasonAnchor, SCORE_CARD, TRIAGE_TOPIC, TriagePanel } from "./triage";
 
 const submission = {
   id: "s1",
@@ -496,5 +496,113 @@ describe("the Triage topic", () => {
     expect(reasonAnchor("tier")).toBe("tier");
     expect(reasonAnchor("missing")).toBe("missing");
     expect(reasonAnchor(null)).toBeNull();
+  });
+});
+
+describe("the Score card's reasons (plan section 14, point 72)", () => {
+  const DECLINE =
+    "General liability: Undesirable, suggested: decline this line (Hospitality (Non-Hotel/Restaurant): general liability)";
+  const TIER =
+    "Tier Considered: the average of general liability Undesirable, commercial auto Preferred, workers compensation Preferred, each line weighing the same (no line has an expiring premium).";
+  const FLAG = "Red flag: Three or more general liability claims in five years (playbook passage D5), from a rule on the record";
+
+  /** Where `words` stand in `text`, as the API gives them. */
+  const at = (text: string, words: string, tier: string, line: string | null = null): ReasonMark => {
+    const start = text.indexOf(words);
+    return { start, end: start + words.length, tier, line };
+  };
+  const tierMarks = [
+    at(TIER, "Considered", "considered"),
+    at(TIER, "general liability Undesirable", "undesirable", "general_liability"),
+    at(TIER, "commercial auto Preferred", "preferred", "commercial_auto"),
+    at(TIER, "workers compensation Preferred", "preferred", "workers_compensation"),
+  ];
+  const reasons = (marks: ReasonMark[] = tierMarks): Reason[] => [
+    { text: DECLINE, helps: false, factor: "tier", link: "rule:r1", decline: true, marks: [at(DECLINE, "General liability: Undesirable", "undesirable", "general_liability")] },
+    { text: TIER, helps: null, factor: "tier", link: "tier", marks },
+    { text: FLAG, helps: false, factor: "flags", link: "playbook:pb4" },
+  ];
+  const withReasons = (given: Reason[]): Triage => ({ ...triage, score: { ...triage.score!, reasons: given } });
+
+  function renderScoreCard() {
+    const ScoreCard = SCORE_CARD.card;
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter>
+          <AuthProvider>
+            <ScoreCard submission={submission} can={() => false} onChanged={vi.fn()} />
+          </AuthProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+  }
+  const marksIn = (element: HTMLElement) =>
+    within(element)
+      .queryAllByRole("img")
+      .map((mark) => [mark.getAttribute("aria-label"), mark.dataset.tier, mark.getAttribute("title"), mark.textContent]);
+
+  it("draws each tier the API marked as its mark, a line's short name inside it, the words as its name", async () => {
+    answer = withReasons(reasons());
+    renderScoreCard();
+    // The whole reason is the link to its evidence, and reads to a screen reader as written.
+    const decline = await screen.findByRole("link", { name: DECLINE });
+    expect(decline).toHaveAttribute("href", "/submissions/s1?topic=triage#rule-r1");
+    expect(marksIn(decline)).toEqual([["General liability: Undesirable", "undesirable", "General liability: Undesirable", "GLUndesirable"]]);
+    expect(within(decline).getByRole("img")).toHaveClass("bg-tier-undesirable");
+    expect(decline).toHaveTextContent(/^GLUndesirable, suggested: decline this line \(Hospitality \(Non-Hotel\/Restaurant\): general liability\)$/);
+
+    const tier = screen.getByRole("link", { name: TIER });
+    expect(tier).toHaveAttribute("href", "/submissions/s1?topic=triage#tier");
+    expect(marksIn(tier)).toEqual([
+      ["Considered", "considered", "Considered", "Considered"],
+      ["general liability Undesirable", "undesirable", "general liability Undesirable", "GLUndesirable"],
+      ["commercial auto Preferred", "preferred", "commercial auto Preferred", "CAPreferred"],
+      ["workers compensation Preferred", "preferred", "workers compensation Preferred", "WCPreferred"],
+    ]);
+    expect(tier).toHaveTextContent(
+      /^Tier Considered: the average of GLUndesirable, CAPreferred, WCPreferred, each line weighing the same \(no line has an expiring premium\)\.$/,
+    );
+    // A reason with no marks is its plain sentence, a tier's word in it or not.
+    const flag = screen.getByRole("link", { name: FLAG });
+    expect(marksIn(flag)).toEqual([]);
+    expect(flag.textContent).toBe(FLAG);
+  });
+
+  it("draws a reason with no marks as its plain sentence", async () => {
+    renderScoreCard();
+    const text = triage.score!.reasons[1]!.text;
+    const tier = await screen.findByRole("link", { name: text });
+    expect(marksIn(tier)).toEqual([]);
+    expect(tier.textContent).toBe(text);
+  });
+
+  const [considered, gl] = [tierMarks[0]!, tierMarks[1]!];
+  it.each<[string, ReasonMark[]]>([
+    ["a tier with no fill", [{ ...considered, tier: "none" }, gl]],
+    ["a tier of the earlier structure", [{ ...considered, tier: "adverse" }]],
+    ["out of the text", [considered, { ...gl, end: TIER.length + 3 }]],
+    ["out of order", [gl, considered]],
+    ["overlapping", [considered, { ...gl, start: considered.end - 2 }]],
+    ["empty", [{ ...considered, end: considered.start }]],
+    ["not a whole place", [{ ...considered, start: 4.5 }]],
+  ])("draws the whole reason as its plain sentence when a mark is unusable: %s", async (_, marks) => {
+    answer = withReasons(reasons(marks));
+    renderScoreCard();
+    const tier = await screen.findByRole("link", { name: TIER });
+    expect(marksIn(tier)).toEqual([]);
+    expect(tier.textContent).toBe(TIER);
+    // The other reasons keep their marks.
+    expect(marksIn(screen.getByRole("link", { name: DECLINE }))).toHaveLength(1);
+  });
+
+  it("leaves a reason plain wherever the marks are not asked for, as in the queue's hover", () => {
+    const { container } = render(
+      <MemoryRouter>
+        <ReasonLists reasons={reasons()} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(DECLINE)).toBeInTheDocument();
+    expect(screen.getByText(TIER)).toBeInTheDocument();
+    expect(container.querySelector("[data-tier]")).toBeNull();
   });
 });
