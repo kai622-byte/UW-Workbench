@@ -126,17 +126,33 @@ function YearRow({ line, cell, view }: { line: LossLine; cell: DevelopedCell; vi
   );
 }
 
+function ExposureTotal({ line }: { line: LossLine }) {
+  if (line.line === "excess") return <NotApplicable title="no exposure of its own" />;
+  const kind = line.cells.find((c) => c.exposure)?.exposure?.kind;
+  if (line.reported_exposure_total !== null && kind) return <>{formatMeasure(line.reported_exposure_total, kind)}</>;
+  const known = line.exposure_years_known;
+  return (
+    <>
+      <Unknown />
+      {known > 0 && (
+        <span className="block text-xs text-faint">
+          {known} of {plural(line.cells.length, "year")} known
+        </span>
+      )}
+    </>
+  );
+}
+
 function TotalRow({ line, view }: { line: LossLine; view: LossView }) {
   const t = line.total;
   const uncovered = t.state === "no_loss_run";
+  const newest = line.cells.at(-1);
   return (
     <tr className="align-top" title={uncovered ? "A year no loss run covers is among the five" : undefined}>
       <th scope="row" className={YEAR}>
         5 years
       </th>
-      <td className={CELL}>
-        <NotApplicable />
-      </td>
+      <td className={CELL}>{view === "reported" ? <ExposureTotal line={line} /> : <NotApplicable />}</td>
       <td className={CELL}>{uncovered ? <Unknown /> : (t.open ?? <Unknown />)}</td>
       <td className={CELL}>
         {uncovered ? (
@@ -158,7 +174,13 @@ function TotalRow({ line, view }: { line: LossLine; view: LossView }) {
         <Amount value={view === "developed" ? line.developed_total : t.incurred} />
       </td>
       <td className={CELL}>
-        <NotApplicable />
+        {view === "developed" ? (
+          <NotApplicable />
+        ) : newest?.valuation_date ? (
+          formatDate(newest.valuation_date)
+        ) : (
+          <Unknown />
+        )}
       </td>
     </tr>
   );

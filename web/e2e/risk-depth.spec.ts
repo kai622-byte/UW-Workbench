@@ -152,6 +152,43 @@ test("the loss runs open developed and trended, name their factor table, and sho
   await expect(first.getByRole("columnheader", { name: "Developed and trended loss" })).toHaveCount(0);
 });
 
+test("as reported, a line's five-year total gives its years' exposure added up and the newest year's loss evaluation date", async ({
+  page,
+}) => {
+  await signIn(page, "Priya Venkataraman");
+  // Which file has a line with every year's exposure depends on the day the book was seeded.
+  const headers = await sessionOf(page, "Priya Venkataraman");
+  const list = await page.request.get("/api/submissions?underwriter=anyone&open=true&sort=reference&order=asc&page_size=200", {
+    headers,
+  });
+  expect(list.ok(), await list.text()).toBeTruthy();
+  const { items } = (await list.json()) as { items: { id: string }[] };
+  let found: { id: string; line: string } | null = null;
+  for (const item of items) {
+    const developed = (await (await page.request.get(`/api/submissions/${item.id}/losses/developed`, { headers })).json()) as {
+      lines: { line: string; exposure_years_known: number }[];
+    };
+    const full = developed.lines.find((l) => l.exposure_years_known === 5);
+    if (full) {
+      found = { id: item.id, line: full.line };
+      break;
+    }
+  }
+  if (!found) throw new Error("no open submission has a line with every year's exposure");
+  await page.goto(`/submissions/${found.id}?topic=loss_runs`);
+  const region = page.getByRole("region", { name: "Loss runs" });
+  const name = found.line.replace("_", " ");
+  const lineTable = region.getByRole("table", { name: `${name[0]?.toUpperCase()}${name.slice(1)} losses by policy year` });
+  const total = lineTable.getByRole("row").filter({ has: page.getByRole("rowheader", { name: "5 years" }) }).getByRole("cell");
+  await expect(total.first()).toHaveText("-");
+  await expect(total.last()).toHaveText("-");
+  await region.getByRole("button", { name: "As reported: undeveloped, untrended" }).click();
+  await expect(total.first()).toHaveText(/^\$?[\d,.]+[MB]?$/);
+  const newest = lineTable.getByRole("row").nth(1).getByRole("cell").last();
+  await expect(total.last()).toHaveText((await newest.textContent()) ?? "");
+  await expect(total.last()).not.toHaveText("-");
+});
+
 test("a draft for the broker is written from what is missing and copied; nothing is sent", async ({
   page,
   context,

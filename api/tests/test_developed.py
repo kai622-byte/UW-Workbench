@@ -258,6 +258,72 @@ def test_a_total_with_a_year_no_loss_run_covers_is_unknown(db: Session, loaded: 
     assert line.developed_total is None
 
 
+def _five_years_of_exposure(db: Session, s: Submission, missing: int | None = None) -> None:
+    """A loss run for each of the five policy years, and sales and payroll for each year but
+    `missing`: sales 1M, 2M, 3M, 4M, 5M and payroll 10, 20, 30, 40, 50 from 2022."""
+    org = s.organisation_id
+    for i, year in enumerate(range(2022, 2027), start=1):
+        db.add(
+            LossPeriod(
+                organisation_id=org, submission_id=s.id, line=Line.GENERAL_LIABILITY,
+                period_start=date(year, 1, 1), period_end=date(year + 1, 1, 1),
+                valuation_date=date(2026, 7, 1),
+            )
+        )  # fmt: skip
+        if year == missing:
+            continue
+        for measure, amount in (("sales", 1_000_000 * i), ("payroll", 10 * i)):
+            db.add(
+                ExposurePeriod(
+                    organisation_id=org, submission_id=s.id, line=Line.GENERAL_LIABILITY,
+                    measure=measure, period_start=date(year, 1, 1),
+                    period_end=date(year + 1, 1, 1), amount=Decimal(amount),
+                    kind=ExposurePeriodKind.AUDITED,
+                )
+            )  # fmt: skip
+    db.flush()
+    db.expire(s)
+
+
+def test_the_five_years_exposure_as_reported_is_added_up(db: Session, loaded: None) -> None:
+    s = _submission(db)
+    _five_years_of_exposure(db, s)
+    line = developed.view(db, s).lines[0]
+    assert line.measure == "sales"
+    assert line.exposure_years_known == 5
+    # As reported: the amounts as given, not the trended figures the developed view shows.
+    assert line.reported_exposure_total == Decimal("15000000.00")
+    assert all(c.exposure and c.exposure.trended > c.exposure.amount for c in line.cells)
+
+
+def test_the_exposure_total_follows_the_chosen_measure(db: Session, loaded: None) -> None:
+    s = _submission(db)
+    _five_years_of_exposure(db, s)
+    line = developed.view(db, s, {"general_liability": "payroll"}).lines[0]
+    assert line.measure == "payroll"
+    assert line.reported_exposure_total == Decimal("150.00")
+
+
+def test_an_exposure_total_missing_a_year_is_unknown_and_counts_the_years_known(
+    db: Session, loaded: None
+) -> None:
+    s = _submission(db)
+    _five_years_of_exposure(db, s, missing=2024)
+    line = developed.view(db, s).lines[0]
+    assert line.reported_exposure_total is None  # never the sum of the four years known
+    assert line.exposure_years_known == 4
+
+
+def test_an_exposure_total_over_a_year_no_loss_run_covers_is_unknown(
+    db: Session, loaded: None
+) -> None:
+    s = _submission(db)
+    _year(db, s, date(2025, 7, 1), date(2024, 1, 1))
+    line = developed.view(db, s).lines[0]
+    assert line.reported_exposure_total is None
+    assert line.exposure_years_known == 1
+
+
 def test_a_factor_file_out_of_range_names_its_rows() -> None:
     bad = (
         b"line,kind,maturity_months,measure,factor,annual_rate\n"

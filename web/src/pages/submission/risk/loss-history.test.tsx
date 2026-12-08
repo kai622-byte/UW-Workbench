@@ -44,6 +44,24 @@ const sales = (amount: string, trended: string) => ({
   as_reported: false,
 });
 
+const powerUnits = (amount: string) => ({
+  measure: "power_units",
+  kind: "count" as const,
+  period_start: "2026-01-01",
+  period_end: "2027-01-01",
+  amount,
+  stated_as: "stated",
+  trend_rate: null,
+  trend_years: null,
+  trended: amount,
+  as_reported: true,
+});
+
+const autoYears = (newestValued: string | null) =>
+  ([[2022, "7.00"], [2023, "8.00"], [2024, "8.00"], [2025, "10.00"], [2026, "8.00"]] as const).map(([y, units]) =>
+    year(y, { exposure: powerUnits(units), valuation_date: y === 2026 ? newestValued : "2025-09-30" }),
+  );
+
 const developed: Developed = {
   load_number: 3,
   load_synthetic: true,
@@ -66,6 +84,19 @@ const developed: Developed = {
       ],
       total: { count: 5, open: 2, paid: null, reserved: null, incurred: null, state: "no_loss_run" },
       developed_total: null,
+      reported_exposure_total: null,
+      exposure_years_known: 1,
+    },
+    {
+      line: "commercial_auto",
+      measure: "power_units",
+      measures: ["power_units"],
+      scale: "per power unit",
+      cells: autoYears("2026-11-15"),
+      total: { count: 0, open: 0, paid: "0.00", reserved: "0.00", incurred: "0.00", state: "known" },
+      developed_total: "0.00",
+      reported_exposure_total: "41.00",
+      exposure_years_known: 5,
     },
     {
       line: "excess",
@@ -75,6 +106,8 @@ const developed: Developed = {
       cells: [2022, 2023, 2024, 2025, 2026].map((y) => year(y, y === 2025 ? { count: 1, paid: "400.00", incurred: "400.00", developed_trended: "500.00" } : {})),
       total: { count: 1, open: 0, paid: "400.00", reserved: "0.00", incurred: "400.00", state: "known" },
       developed_total: "500.00",
+      reported_exposure_total: null,
+      exposure_years_known: 0,
     },
   ],
 };
@@ -169,6 +202,14 @@ describe("LossHistoryCard, developed and trended", () => {
     expect(total).toEqual(["-", "unknown", "unknown5 claims listed", "unknown", "unknown", "unknown", "-"]);
   });
 
+  it("gives the total row no exposure and no date, even where every year's exposure is known", async () => {
+    mount("developed");
+    const ca = await table("Commercial auto losses by policy year");
+    const total = within(rowOf(ca, "5 years")).getAllByRole("cell").map((c) => c.textContent);
+    expect(total[0]).toBe("-");
+    expect(total[6]).toBe("-");
+  });
+
   it("totals a line whose every year has its figure, and shows excess has no exposure of its own", async () => {
     mount("developed");
     const xs = await table("Excess losses by policy year");
@@ -219,5 +260,36 @@ describe("LossHistoryCard, as reported", () => {
     expect(within(rowOf(gl, "2024")).getAllByRole("cell")[5]).toHaveTextContent("$5,000");
     expect(screen.getByText(/as reported: undeveloped, untrended/)).toBeInTheDocument();
     expect(screen.getByText(/1 excluded claim is left out/)).toBeInTheDocument();
+  });
+
+  it("totals the five years' exposure as given, with the newest year's loss evaluation date", async () => {
+    mount("reported");
+    const ca = await table("Commercial auto losses by policy year");
+    const total = within(rowOf(ca, "5 years")).getAllByRole("cell").map((c) => c.textContent);
+    expect(total[0]).toBe("41");
+    expect(total[6]).toBe("Nov 15, 2026");
+  });
+
+  it("says the exposure total is unknown, with the years known, unless every year's exposure is known", async () => {
+    mount("reported");
+    const gl = await table("General liability losses by policy year");
+    const total = within(rowOf(gl, "5 years")).getAllByRole("cell").map((c) => c.textContent);
+    expect(total[0]).toBe("unknown1 of 5 years known");
+    expect(total[6]).toBe("Sep 30, 2026");
+    const xs = await table("Excess losses by policy year");
+    expect(within(rowOf(xs, "5 years")).getAllByRole("cell").map((c) => c.textContent)[0]).toBe("-");
+  });
+
+  it("says the total's loss evaluation date is unknown when the newest year has none", async () => {
+    const auto = { ...developed.lines[1], cells: autoYears(null) };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ ...developed, lines: [auto] }), { status: 200 })),
+    );
+    mount("reported");
+    const ca = await table("Commercial auto losses by policy year");
+    const total = within(rowOf(ca, "5 years")).getAllByRole("cell").map((c) => c.textContent);
+    expect(total[0]).toBe("41");
+    expect(total[6]).toBe("unknown");
   });
 });

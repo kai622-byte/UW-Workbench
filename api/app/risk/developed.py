@@ -1,7 +1,8 @@
 """Losses developed and trended (exposure research 6.7, decisions E7 and E8; depth contract
 DP13): the Loss runs topic's per-line tables, in both of its views. Each year also carries
 its figures as reported (claims, open, paid, reserved, incurred), and each line the loss
-grid's five-year total with the developed and trended losses added up.
+grid's five-year total with the developed and trended losses added up, and the five years'
+exposure as reported added up.
 
 For each line and policy year of the loss grid: the year's incurred losses, as reported,
 times the development factor for the year's age at its loss run's valuation date, times
@@ -310,6 +311,13 @@ def _developed_total(cells: list[DevelopedCellOut]) -> Decimal | None:
         return None
 
 
+def _reported_exposure_total(cells: list[DevelopedCellOut]) -> Decimal | None:
+    amounts = [c.exposure.amount if c.exposure else None for c in cells]
+    if any(a is None for a in amounts):
+        return None
+    return sum((a for a in amounts if a is not None), Decimal(0))
+
+
 def view(db: Session, submission: Submission, chosen: dict[str, str] | None = None) -> DevelopedOut:
     """The developed and trended view; `chosen` names a measure for a line."""
     table = Table.current(db, submission)
@@ -341,6 +349,8 @@ def view(db: Session, submission: Submission, chosen: dict[str, str] | None = No
                 cells=cells,
                 total=grid.totals[line.value],
                 developed_total=_developed_total(cells),
+                reported_exposure_total=_reported_exposure_total(cells),
+                exposure_years_known=sum(1 for c in cells if c.exposure is not None),
             )
         )
     return DevelopedOut(
