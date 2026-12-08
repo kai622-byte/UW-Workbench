@@ -570,6 +570,9 @@ export interface Developed {
     total: LossGridCell;
     /** The five years developed and trended; null unless every year has its figure. */
     developed_total: string | null;
+    /** The five years' exposure of the line's measure as reported; null unless every year has its exposure. */
+    reported_exposure_total: string | null;
+    exposure_years_known: number;
   }[];
 }
 

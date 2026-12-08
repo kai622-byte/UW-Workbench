@@ -624,6 +624,11 @@ class DevelopedLineOut(BaseModel):
     total: LossGridCell
     # The five years' developed and trended losses; None unless every year has its figure.
     developed_total: Decimal | None
+    # The five years' exposure of the line's measure as reported, untrended; None unless
+    # every year has its exposure.
+    reported_exposure_total: Decimal | None
+    # How many of the five years have their exposure of that measure.
+    exposure_years_known: int
 
 
 class DevelopedOut(BaseModel):
