@@ -294,9 +294,10 @@ export const isFilledTier = (tier: string | null | undefined): tier is FilledTie
 
 const TIER_CHIP =
   "inline-flex items-center gap-1 rounded-chip border border-transparent px-1.5 py-px text-xs font-semibold whitespace-nowrap text-tier-ink";
-// Inline, so in running text it sits on the line's baseline and keeps the line's height.
 const TIER_IN_COLOUR = "text-xs font-semibold whitespace-nowrap";
 const TIER_PLAIN = "text-xs whitespace-nowrap text-muted-foreground";
+const tierInk = (tier: FilledTier | "none") =>
+  isFilledTier(tier) ? [TIER_IN_COLOUR, TIER_COLOUR[tier]] : TIER_PLAIN;
 // The chip is 20px with its border, as tall as a line of body text, and set on the text's
 // baseline it would make its line taller; 1px less margin above and below keeps the 20px.
 const TIER_IN_TEXT = "-my-px";
@@ -331,9 +332,6 @@ export function TierMark({
  * A line's appetite tier, or the tier a rule gives, with its word: the word in the tier's
  * own colour with no fill, so it is never taken for the submission's tier (`TierMark`).
  * `label` goes before the word (a line's code). An unknown tier is drawn plainly.
- *
- * The four colours read below 4.5:1 as text on the light theme's panel; the owner named
- * that exception (src/design-rules.test.ts holds the figures).
  */
 export function LineTierWord({
   tier,
@@ -342,11 +340,7 @@ export function LineTierWord({
   ...props
 }: { tier: FilledTier | "none"; label?: string } & Omit<ComponentProps<"span">, "children">) {
   return (
-    <span
-      data-tier={tier}
-      className={cn(isFilledTier(tier) ? [TIER_IN_COLOUR, TIER_COLOUR[tier]] : TIER_PLAIN, className)}
-      {...props}
-    >
+    <span data-tier={tier} className={cn(tierInk(tier), className)} {...props}>
       {label && (
         <>
           <span className="font-medium">{label}</span>{" "}
@@ -380,7 +374,7 @@ export function LineTierMark({
       aria-label={said}
       title={said}
       data-tier={tier}
-      className={cn(filled ? [TIER_IN_COLOUR, TIER_COLOUR[tier]] : TIER_PLAIN, className)}
+      className={cn(tierInk(tier), className)}
       {...props}
     >
       {code}
