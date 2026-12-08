@@ -1,0 +1,7 @@
+<task-notification>
+<task-id>b5el2flqp</task-id>
+<tool-use-id>toolu_0129f5RjW7k4nCyiHF37Hn5A</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-cory/06843d75-a0e6-46e0-9d09-26eb2379d852/tasks/b5el2flqp.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the ship test lanes: the full check gate and the recorded evals" completed (exit code 0)</summary>
+</task-notification>
