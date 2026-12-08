@@ -1,0 +1,32 @@
+{
+  "tool_use_id": "toolu_01UNGnmBwaTXJrwZzbEtJdDP",
+  "agent_id": "a0e198d90948f1c7b",
+  "subagent_type": "general-purpose",
+  "task_description": "Line tiers as coloured words",
+  "files": [
+    "AGENTS.md",
+    "docs/plan.md",
+    "docs/screens.md",
+    "web/src/components/ui/marks.tsx",
+    "web/src/components/ui/shared-pieces.test.tsx",
+    "web/src/design-rules.test.ts",
+    "web/src/index.css",
+    "web/src/pages/WorkQueue.test.tsx",
+    "web/src/pages/submission/index.test.tsx",
+    "web/src/pages/submission/key-figures.test.tsx",
+    "web/src/pages/submission/lines.test.tsx",
+    "web/src/pages/submission/lines.tsx",
+    "web/src/pages/submission/risk/loss-history.test.tsx",
+    "web/src/pages/submission/triage.test.tsx",
+    "web/src/pages/submission/triage.tsx"
+  ],
+  "token_usage": {
+    "input_tokens": 182,
+    "cache_creation_tokens": 287985,
+    "cache_read_tokens": 18407504,
+    "output_tokens": 82181,
+    "api_call_count": 91
+  },
+  "started_at": "2026-12-08T08:47:33.156362-05:00",
+  "completed_at": "2026-12-08T09:00:46.948912-05:00"
+}

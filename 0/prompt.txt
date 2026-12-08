@@ -1,0 +1,68 @@
+/ce-plan [Image #1] the account tier should be in a different style compared to line of business tier. Keep the styling for line of business tiers, but change the account tier to no colored background, just colored fonts using the same color profile as background color of the appetite tier. For example, the Property is preferred in this screenshot. Keep the styling for that, but the account tier is "considered". Right now it is a orange backgroudn with black fonts. Make the background the same as the overal background, but the fonts will use the orange color to signal it is "considered"
+
+---
+
+I actually think it should be the reverse. The account one should have the fill color and use the current styling, but the line of business ones should be the no fill color, no background color, only colored fonts.
+
+---
+
+/ce-work 2 subagent opus 5.5 extra high
+
+---
+
+<task-notification>
+<task-id>a0e198d90948f1c7b</task-id>
+<tool-use-id>toolu_01UNGnmBwaTXJrwZzbEtJdDP</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-darter/61751724-707e-44b4-9289-410d7963fe40/tasks/a0e198d90948f1c7b.output</output-file>
+<status>completed</status>
+<summary>Agent "Line tiers as coloured words" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>A line's tier is now drawn as coloured text with no fill, and the submission's tier keeps its filled chip, unchanged. All 727 unit tests pass, and so do type-check and lint. I did not run the browser suite, as you asked.
+
+**What changed in the code.** In `marks.tsx`, `TierMark` is now only the submission's tier. I removed its `label` prop, because the only caller that used it was the line chip that is going away. A new `LineTierWord` writes a tier's word in the tier's colour, with an optional line code in front. It is used in the Tier column of the Triage table, for the line marks in the Score card's reasons, and in `RuleMark`. `LineTierMark` keeps its `role`, `aria-label`, `title` and `data-tier` and changes only its classes. Weights are as the chip had them, the size stays `text-xs`, and no `text-tier-*` class appears outside `marks.tsx`. Codes in a row now stand 10px apart.
+
+## (a) Files changed (all under `/Users/kai622/orca/workspaces/uw-workbench/darter/`)
+- Code: `web/src/components/ui/marks.tsx`, `web/src/pages/submission/triage.tsx`, `web/src/pages/submission/lines.tsx`, `web/src/index.css` (comments only, values unchanged)
+- Tests: `web/src/components/ui/shared-pieces.test.tsx`, `web/src/pages/submission/triage.test.tsx`, `web/src/pages/submission/lines.test.tsx`, `web/src/pages/WorkQueue.test.tsx`, `web/src/pages/submission/index.test.tsx`, `web/src/pages/submission/risk/loss-history.test.tsx`, `web/src/pages/submission/key-figures.test.tsx`, `web/src/design-rules.test.ts`, `web/e2e/tier-score.spec.ts`
+- Documents: `AGENTS.md`, `docs/plan.md` (point 73), `docs/screens.md`, `docs/contracts/depth.md` (T22, T23)
+
+## (b) Verification
+- **Tests checked:** every file you listed, plus `index.test.tsx` and `key-figures.test.tsx`, which also asserted `bg-tier-*` on line marks. `cuo/rules/table.test.tsx` and `e2e/cuo-rules.spec.ts` only check `data-tier` and needed no change.
+- **New or changed assertions:**
+  - Each of the four tiers: a line's mark (code alone, word, and code before word) has the tier's text colour class and no fill, chip, border, padding or `text-tier-ink`.
+  - The submission's mark keeps `bg-tier-*` and `text-tier-ink`. This is checked in the queue, the Triage "Appetite tier" section and the Score card.
+  - In the Score card's reasons, a mark with a line reads "GL Undesirable" in the colour, and the mark without a line keeps the fill.
+  - `RuleMark` draws its tier's word in the colour, for all four tiers.
+  - In `design-rules.test.ts`, the light-theme figures 2.83, 2.19, 3.35 and 1.74 are pinned with `toBeCloseTo(…, 1)` in tests named as the owner's exception, and the dark panel is held at 4.5:1 or better. No existing contrast assertion was weakened.
+- **Red run before implementing:** 25 failures. For example:
+  - `LineTierMark &gt; writes only the code in preferred's colour…`: `toHaveClass("text-tier-preferred …")` failed because the element still had the chip classes.
+  - `LineTierWord` tests: "Element type is invalid … got: undefined", because the component was not exported yet.
+  - `the Score card's reasons &gt; draws each tier the API marked…`: expected "GL Undesirable", received "GLUndesirable".
+  - The design-rules contrast tests passed before and after, since they only pin values that already exist.
+- **Commands, all run in `web/`:**
+  - `./node_modules/.bin/vitest run`: 47 files, 727 tests passed.
+  - `tsc --noEmit`: passed.
+  - `eslint .`: 0 errors; the 85 warnings are all older fast-refresh notes, none from these changes.
+  - `pnpm` is not on PATH, so I ran the binaries in `node_modules/.bin` directly. Node 22 is not installed here, so everything ran under Node 24.22.3.
+- **Browser check** on the running stack at `:25950`, light and dark:
+  - The Score card's reason line stays 20px tall with the coloured text in it.
+  - Line marks have a transparent background; the submission's chip keeps its fill.
+  - In the file's header, the lines are vertically centred on the stage (difference 0) and stay on one row at 480px wide.
+  - Screenshots are in `/Users/kai622/orca/workspaces/uw-workbench/darter/.context/line-tier-no-fill/` (queue light and dark, overview, Triage, Loss runs).
+- **Browser spec** `tier-score.spec.ts`: the old background comparison would still have passed but no longer showed anything, so it now compares text colour and background. It checks that line marks have no fill, that the submission's tier in the queue has one, and that the Tier column's word matches its line mark. Three test titles now say "mark" instead of "chip" or "tier mark".
+
+## (c) What did not go as briefed
+- **Outside the briefed edits:**
+  - `LineMark` in `lines.tsx` now draws an earlier-structure tier with `&lt;Tag kind={TIER_MARK[tier]}&gt;` itself, and `TierWords` lost its `label` prop. That prop's only use was this case. Without the change, removing `label` from `TierMark` would have dropped the code silently. The output is the same as before.
+  - Two other `screens.md` passages became untrue and were updated: line 457, the key's swatch ("the tier's fill" now "the tier's colour"), and line 802, which said a tier beside an out-of-line figure is a chip (it is now a mark).
+- **Left as written:**
+  - Depth contract T21 still says a line is "on its tier's colour". The new sentence in T22 covers it, and you asked me not to amend the contract otherwise.
+  - The `AGENTS.md` sentence listing what `design-rules.test.ts` enforces is still accurate, so I did not touch it.
+  - `docs/lanes/tier-score-contract.md`, the user manual decks under `docs/manual/` and older screenshots still show line chips.
+- **Lower contrast on other surfaces**, measured but not pinned or changed:
+  - The file's header sits on the ground, not the panel. In the light theme the four colours read there at 2.62, 2.02, 3.10 and 1.61 to 1.
+  - Queue rows on hover sit on the table-header surface at 60%, which is lower again in the light theme.
+  - In the dark theme, Undesirable reads 3.81:1 on the selected and reading surface (`#1C3352`). I found no line mark that sits on that surface today.
+- **Held or refused:** nothing.</result>
+<usage><subagent_tokens>290380</subagent_tokens><tool_uses>126</tool_uses><duration_ms>793979</duration_ms></usage>
+</task-notification>
