@@ -12,6 +12,10 @@ is unknown, and both are counted. The average is weighted by each line's expirin
 only when every line in it holds one above zero; otherwise each weighs the same and the
 tier says why. It is read back as the tier whose value is nearest, and a result halfway
 between two takes the lower.
+
+The lines suggest declining the whole submission (T11) when every line requested, not
+dropped and not N/A is Undesirable, and there is at least one. N/A counts for nothing here
+either; a line whose tier is unknown counts and is not Undesirable.
 """
 
 from __future__ import annotations
@@ -255,6 +259,12 @@ def average(
         left_out,
         unconfirmed,
     )
+
+
+def every_line_undesirable(lines: Iterable[LineIn], dropped: Iterable[str] = ()) -> bool:
+    gone = set(dropped)
+    counted = [x.tier for x in lines if x.line not in gone and x.tier != Tier.NA]
+    return bool(counted) and all(tier == Tier.UNDESIRABLE for tier in counted)
 
 
 def line_order(line: str) -> int:

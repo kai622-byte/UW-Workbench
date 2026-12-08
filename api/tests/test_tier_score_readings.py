@@ -66,6 +66,7 @@ from uw_synth.inputs import PLAYBOOK_FLAGS
 Person = Callable[[RoleKey], User]
 SignIn = Callable[[str], dict[str, str]]
 VALUES = dict(tiers.FIRST_VALUES)
+GL, AUTO, EXCESS = "general_liability", "commercial_auto", "excess"
 
 
 def _line(line: str, tier: Tier, amount: str | None = None, estimated: bool = False) -> LineIn:
@@ -158,6 +159,42 @@ def test_a_line_left_out_of_the_average_needs_no_premium_for_the_others_to_weigh
         "property": "N/A",
         "commercial_auto": "dropped",
     }
+
+
+# -- the decline the lines suggest (T11) -------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("given", "dropped", "suggested"),
+    [
+        pytest.param([(GL, Tier.UNDESIRABLE), (AUTO, Tier.UNDESIRABLE)], (), True, id="every-line"),
+        pytest.param([(GL, Tier.UNDESIRABLE), (EXCESS, Tier.NA)], (), True, id="na-left-out"),
+        pytest.param(
+            [(GL, Tier.UNDESIRABLE), (AUTO, Tier.CONSIDERED)], (AUTO,), True, id="dropped-left-out"
+        ),
+        pytest.param(
+            [(GL, Tier.UNDESIRABLE), (AUTO, Tier.CONSIDERED)], (), False, id="one-not-undesirable"
+        ),
+        pytest.param([(GL, Tier.UNDESIRABLE), (AUTO, Tier.NONE)], (), False, id="unknown-counts"),
+        pytest.param(
+            [(GL, Tier.UNDESIRABLE), (AUTO, Tier.NONE), (EXCESS, Tier.NA)],
+            (),
+            False,
+            id="unknown-counts-beside-na",
+        ),
+        pytest.param([], (), False, id="no-lines"),
+        pytest.param([(GL, Tier.NA), (EXCESS, Tier.NA)], (), False, id="only-na"),
+        pytest.param([(GL, Tier.UNDESIRABLE)], (GL,), False, id="only-dropped"),
+        pytest.param(
+            [(GL, Tier.UNDESIRABLE), (EXCESS, Tier.NA)], (GL,), False, id="dropped-and-na"
+        ),
+    ],
+)
+def test_the_lines_suggest_a_decline_when_every_line_that_counts_is_undesirable(
+    given: list[tuple[str, Tier]], dropped: tuple[str, ...], suggested: bool
+) -> None:
+    lines = [_line(line, tier) for line, tier in given]
+    assert tiers.every_line_undesirable(lines, dropped) is suggested
 
 
 # -- the score settings (T15 to T17) -----------------------------------------------------------

@@ -37,7 +37,7 @@ Each row is a decision the lanes build on. "Confirmed" rows carry the owner's an
 
 | # | Decision | Default | The alternative |
 |---|---|---|---|
-| P2 | When the whole submission is suggested for decline | When every requested line is Undesirable for its class. With one or more other lines, the submission stays ranked, each Undesirable line lowers the score once and shows "suggested: decline this line" | Any Undesirable line suggests declining the whole submission |
+| P2 | When the whole submission is suggested for decline | When every requested line is Undesirable for its class; since 7 December 2026 a line that is N/A for its class is left out of "every requested line" (the owner; depth contract T11; plan section 14, point 69). With one or more other lines, the submission stays ranked, each Undesirable line lowers the score once and shows "suggested: decline this line" | Any Undesirable line suggests declining the whole submission |
 | P3 | Acting on one line | In the first iteration the underwriter sees the suggestion and decides for the submission as a whole (move on, decline, withdraw) and can add a note. Removing one line from a submission waits for the depth pass | Build "drop this line, with a reason" now |
 | P4 | Commentary, and no "refer" | Each sub-industry's commentary is shown as a comment on its submissions, with no effect on the score. Rules return decline, flag, prefer or comment. There is no "refer" | Keep a fifth outcome that waits for a manager |
 | P5 | Industry type | The sub-industry (15 of them), with its segment (5) above it. The profitability table, endorsement rules and portfolio mix use the same key | |
@@ -359,7 +359,7 @@ A rule is data: no code and no expressions.
 
 On screen these are Attractive, Note, Adverse, Note and Note. Each grid rule is named for its cell ("HVAC: general liability") and listed under the set "Appetite grid"; the commentary rules under "Class commentary". That gives 90 appetite rules (19 prefer, 14 decline on a line, 57 comments) and 40 mapping rows. The endorsement grid gives 225 `recommend` rules and a catalogue of 15 endorsements.
 
-**A decline rule on a line.** It suggests declining that line and never declines anything. On the score it counts as a flag. When decline rules fire on every requested line, or a decline rule on the submission itself fires, the workbench suggests declining the submission and shows that in place of a score (P2).
+**A decline rule on a line.** It suggests declining that line and never declines anything. On the score it counts as a flag. When decline rules fire on every requested line, leaving out a line whose tier is N/A (depth contract T11), or a decline rule on the submission itself fires, the workbench suggests declining the submission and shows that in place of a score (P2).
 
 **Calculated values.** A rule cannot define one. The contract names five. The first two exist for the whole submission and for one line:
 

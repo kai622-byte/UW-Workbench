@@ -1113,8 +1113,8 @@ export function TriagePanel(props: PanelProps) {
           </p>
           {score.state === "decline_suggested" && (
             <p className="text-muted-foreground">
-              Every requested line is Undesirable for this class, or a rule suggests declining the submission. Nothing
-              is declined until a person decides.
+              Every requested line that is not N/A is Undesirable for this class, or a rule suggests declining the
+              submission. Nothing is declined until a person decides.
             </p>
           )}
           {score.state === "needs_information" && (

@@ -667,6 +667,53 @@ def test_every_line_undesirable_suggests_a_decline_naming_every_line(book: Book)
     assert worked.factors["reasons"][: len(declines)] == declines
 
 
+def test_an_na_line_does_not_count_against_a_suggested_decline(book: Book) -> None:
+    book.rule(RuleOutcome.DECLINE, GL)
+    book.rule(RuleOutcome.NA, EXCESS)
+    worked = book.score(book.submission([GL, EXCESS]))
+    assert (worked.state, worked.value, worked.tier) == (
+        ScoreState.DECLINE_SUGGESTED,
+        None,
+        Tier.UNDESIRABLE,
+    )
+    declines = [r for r in worked.factors["reasons"] if r.get("decline")]
+    assert [r["text"].split(":")[0] for r in declines] == ["General liability"]
+    excess = next(x for x in worked.factors["lines"] if x["line"] == EXCESS.value)
+    assert (excess["tier"], excess["decline_suggested"], excess["left_out"]) == ("na", False, "N/A")
+
+
+def test_beside_an_na_line_a_line_not_undesirable_keeps_the_submission_scored(book: Book) -> None:
+    book.rule(RuleOutcome.DECLINE, GL)
+    book.rule(RuleOutcome.CONSIDER, AUTO)
+    book.rule(RuleOutcome.NA, EXCESS)
+    worked = book.score(book.submission([GL, AUTO, EXCESS]))
+    assert (worked.state, worked.value) == (ScoreState.SCORED, Decimal(50))
+    assert line_tiers(worked) == {
+        "general_liability": "undesirable",
+        "commercial_auto": "considered",
+        "excess": "na",
+    }
+
+
+def test_a_line_whose_tier_is_unknown_counts_and_keeps_the_submission_scored(book: Book) -> None:
+    book.rule(RuleOutcome.DECLINE, GL)
+    book.rule(RuleOutcome.NA, EXCESS)
+    worked = book.score(book.submission([GL, AUTO, EXCESS]))
+    assert (worked.state, worked.value) == (ScoreState.SCORED, Decimal(50))
+    assert line_tiers(worked)["commercial_auto"] == "none"
+
+
+def test_beside_an_na_line_a_decline_rule_that_cannot_be_evaluated_needs_information(
+    book: Book,
+) -> None:
+    book.rule(RuleOutcome.DECLINE, GL)
+    book.rule(RuleOutcome.NA, EXCESS)
+    unknown = [{"field": "annual_revenue", "is": "greater_than", "value": "1000000"}]
+    book.rule(RuleOutcome.DECLINE, None, conditions=unknown)
+    worked = book.score(book.submission([GL, EXCESS]))
+    assert (worked.state, worked.value) == (ScoreState.NEEDS_INFORMATION, None)
+
+
 def test_a_decline_rule_on_the_submission_suggests_a_decline(book: Book) -> None:
     book.rule(RuleOutcome.DECLINE, None)
     worked = book.score(book.submission([GL, AUTO]))
