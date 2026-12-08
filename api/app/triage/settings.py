@@ -524,10 +524,10 @@ def words(s: Settings) -> list[str]:
             if (c := s.component(ScoreComponent.HIT_RATIO)) is not None and c.on
             else " It is shown as the likelihood to bind and is not part of the score."
         ),
-        "When every requested line is Undesirable, or a rule suggests declining the whole "
-        "submission, it shows Decline suggested in place of a score. When a rule that could "
-        "suggest a decline cannot be evaluated, it shows Needs information. Nothing is "
-        "declined except by a person.",
+        "When every requested line that is not N/A is Undesirable, or a rule suggests "
+        "declining the whole submission, it shows Decline suggested in place of a score. "
+        "When a rule that could suggest a decline cannot be evaluated, it shows Needs "
+        "information. Nothing is declined except by a person.",
     ]
     return out
 

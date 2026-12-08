@@ -9,10 +9,10 @@
    unassigned, for a manager to assign or an underwriter to claim.
 4. Every cleared submission is triaged, as the stage listener would have done it, and
    is assigned by the first rule that matches.
-5. An underwriter moves the first third of the scored book, in the queue's order, on to
-   review, so the lanes after triage have submissions in review, and declines a few with a
-   reason. Some submissions whose decline is suggested stay in "To work" for a person to
-   decide.
+5. An underwriter moves the first third of the scored book, rounded up, in the queue's
+   order, on to review, so the lanes after triage have submissions in review, and declines
+   a few with a reason. Some submissions whose decline is suggested stay in "To work" for a
+   person to decide.
 6. An underwriter drops one line of a submission with three or more lines (DP10).
 7. The CUO loads the synthetic placeholder likelihood model as a draft, replays it over
    the closed history to see how the ranking would differ, and discards the draft: one
@@ -22,6 +22,8 @@ Nothing is written by hand: each record comes from the code a person's action ru
 """
 
 from __future__ import annotations
+
+import math
 
 from sqlalchemy import select
 from uw_synth.inputs import LIKELIHOOD_MODEL, PROFITABILITY_TABLE
@@ -38,11 +40,12 @@ from app.triage import run as triage_run
 from app.triage import settings as score_settings
 from app.workflow import triage as actions
 
-# How much of the scored book goes on to review, and how many are declined.
+# How much of the scored book goes on to review (a third, rounded up), and how many are
+# declined.
 TO_REVIEW_SHARE = 3
 DECLINED = 3
 # Decline-suggested submissions left in "To work" for a person to decide.
-KEEP_SUGGESTED = 2
+KEEP_SUGGESTED = 4
 
 
 def _holder(context: SeedContext, key: RoleKey) -> User:
@@ -113,15 +116,16 @@ def run(context: SeedContext) -> None:
     )
     suggested = [pair for pair in triaged if pair[1].state == ScoreState.DECLINE_SUGGESTED]
 
-    for submission, _ in scored[: len(scored) // TO_REVIEW_SHARE]:
+    to_review = math.ceil(len(scored) / TO_REVIEW_SHARE)
+    for submission, _ in scored[:to_review]:
         actions.move_to_review(db, submission, underwriter)
     to_decline = suggested[KEEP_SUGGESTED:][:DECLINED]
     if len(to_decline) < DECLINED:
-        lowest = list(reversed(scored[len(scored) // TO_REVIEW_SHARE :]))
+        lowest = list(reversed(scored[to_review:]))
         to_decline += lowest[: DECLINED - len(to_decline)]
     for submission, score in to_decline:
         reason = (
-            "Every requested line is Undesirable for this class"
+            "Every requested line that is not N/A is Undesirable for this class"
             if score.state == ScoreState.DECLINE_SUGGESTED
             else "Weak fit for our appetite and a low likelihood to bind"
         )

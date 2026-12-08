@@ -10,10 +10,11 @@ the appetite rules, the playbook and the broker's record, each by itself.
 - **The likelihood to bind**: the broker's record (and the likelihood model, when one is
   approved), shown beside the score and part of it only when the hit ratio is ticked.
 
-Three states. **Decline suggested** when every requested line is Undesirable, or a rule
-suggests declining the submission itself; **needs information** when a rule that could
-suggest a decline could not be evaluated; otherwise **scored**. Nothing here declines
-anything, and no score reads the profitability table (T19).
+Three states. **Decline suggested** when every requested line that is not N/A is
+Undesirable (`tiers.every_line_undesirable`), or a rule suggests declining the submission
+itself; **needs information** when a rule that could suggest a decline could not be
+evaluated; otherwise **scored**. Nothing here declines anything, and no score reads the
+profitability table (T19).
 
 Everything a person needs to see why is kept with the score (`score.factors`, 20.3). A
 score is a snapshot: a later change of the settings does not rewrite it. A score kept from
@@ -538,7 +539,7 @@ def work_out_from(
     )
 
     # -- the state -----------------------------------------------------------------------------
-    every_line = bool(lines) and declined_lines >= {x.value for x in lines}
+    every_line = tiers.every_line_undesirable(averaged, dropped)
     missing: list[dict[str, Any]] = []
     for item in unevaluated:
         for key in item["missing_fields"]:
