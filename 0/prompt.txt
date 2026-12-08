@@ -1,0 +1,92 @@
+<task-notification>
+<task-id>b5el2flqp</task-id>
+<tool-use-id>toolu_0129f5RjW7k4nCyiHF37Hn5A</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-cory/06843d75-a0e6-46e0-9d09-26eb2379d852/tasks/b5el2flqp.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the ship test lanes: the full check gate and the recorded evals" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>b8mn3ek7e</task-id>
+<tool-use-id>toolu_01RKrG279ag2m7K7hsdCupDh</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-cory/06843d75-a0e6-46e0-9d09-26eb2379d852/tasks/b8mn3ek7e.output</output-file>
+<status>completed</status>
+<summary>Background command "Rerun the pre-gate and the test lanes after the runner fix" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bbbzgnl72</task-id>
+<tool-use-id>toolu_01N2drSFWx5VV8yysHURHk7K</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-cory/06843d75-a0e6-46e0-9d09-26eb2379d852/tasks/bbbzgnl72.output</output-file>
+<status>completed</status>
+<summary>Background command "Ship review: Codex design check" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bebapx08e</task-id>
+<tool-use-id>toolu_01A1Knvx6CKMV6PtF6QXFGpa</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-cory/06843d75-a0e6-46e0-9d09-26eb2379d852/tasks/bebapx08e.output</output-file>
+<status>completed</status>
+<summary>Background command "Ship review: Codex structured code review" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bsyh96su3</task-id>
+<tool-use-id>toolu_01Hi8xemThwkLyyWbDBcVxBj</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-cory/06843d75-a0e6-46e0-9d09-26eb2379d852/tasks/bsyh96su3.output</output-file>
+<status>completed</status>
+<summary>Background command "Ship review: Codex adversarial pass" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a4bac313151fc4595</task-id>
+<tool-use-id>toolu_01NnDL7PgffZjbCfC5ZcaLmA</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-cory/06843d75-a0e6-46e0-9d09-26eb2379d852/tasks/a4bac313151fc4595.output</output-file>
+<status>completed</status>
+<summary>Agent "Build tier marks in Score card" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>All three follow-ups are done and uncommitted. Each check you listed behaved as expected. As you asked, I didn't commit, push, run pytest or `make check`, or touch the stack.
+
+**What changed in each file**
+- **`scripts/gstack/run-tests.sh`:**
+  - The case now names `web/recorded-e2e/summary.spec.ts` alone, so any other file in that folder still stops with "no runner" (exit 2).
+  - The spec goes into a `left` list, and after all the runs a stderr note names it as the last output. The note says it needs a stack seeded `--as-of 2026-11-16`, gives the command (`cd web &amp;&amp; E2E_BASE_URL=&lt;its web address&gt; pnpm test:recorded-summary`), and says CI runs it.
+  - When no pytest, vitest or e2e file was selected, the runner adds "nothing else was selected, so no test ran: not a pass." and exits 1.
+  - The "no stack" early exit is unchanged.
+  - The header comment now says what is left out and why. A short comment records the bash 3.2 rule: every array expansion sits behind a `${#a[@]}` check.
+- **`CLAUDE.md`:** the `/verify` bullet gains one sentence. It says the runner leaves out the recorded-summary spec, which needs a stack seeded as of 16 November 2026 and runs in CI, and that the runner names it last and fails when nothing else was selected. The Health Stack section is untouched and still last.
+- **`web/src/design-rules.test.ts`:** a new rule, "a reason's tier marks outside the overview's Score card". It matches `&lt;ReasonLists` with `marked` on the same line, allowed only in `pages/submission/triage.tsx`.
+  - Four lines in "catch what they are meant to catch" check it:
+    - `marked` in the WorkQueue file is caught;
+    - `marked={true}` elsewhere is caught;
+    - `ReasonLists` without `marked` is not caught;
+    - the real use in triage.tsx is allowed.
+  - The header list gains a bullet for it.
+- **`AGENTS.md`:** the Web section's list of what `design-rules.test.ts` enforces gains "a reason's tier marks only in the overview's Score card".
+
+**Commands run** (from the repo root, with `PATH="$HOME/.local/shims:$PATH"`, on macOS `/bin/bash` 3.2.57)
+- `/bin/bash scripts/gstack/run-tests.sh web/recorded-e2e/summary.spec.ts`: exit 1, with the left-out note and then the "not a pass" line.
+- `/bin/bash scripts/gstack/run-tests.sh web/recorded-e2e/other.spec.ts`: exit 2, "run-tests: no runner for web/recorded-e2e/other.spec.ts".
+- `/bin/bash scripts/gstack/run-tests.sh web/recorded-e2e/summary.spec.ts web/src/lib/format.test.ts`: exit 0. Vitest ran 1 file with 14 tests passed, and the left-out note is the last line of output.
+- `bash scripts/gstack/health.sh shell`: exit 0, shellcheck clean.
+- `cd web &amp;&amp; pnpm exec vitest run src/design-rules.test.ts`: exit 0, 1 file, 275 tests passed.
+- `cd web &amp;&amp; pnpm exec eslint src/design-rules.test.ts`: exit 0.
+- I also confirmed with node that the new pattern matches the real `marked` use in triage.tsx (line 1297) and neither plain use (triage.tsx line 1114, WorkQueue.tsx line 145).
+
+**Limits and existing gaps**
+- The detector reads one line at a time, like the file's other rules. A `&lt;ReasonLists` element whose `marked` prop sits on a later line would not be caught.
+- Two older lists are already out of date, and I left them alone as you said:
+  - the design-rules header doesn't mention the loss tables (point 71) or the requested-lines rule;
+  - AGENTS.md's list still says "only in those three places" where there are now four.</result>
+<usage><subagent_tokens>337542</subagent_tokens><tool_uses>14</tool_uses><duration_ms>97736</duration_ms></usage>
+</task-notification>
