@@ -1,0 +1,92 @@
+<task-notification>
+<task-id>b09pcrigi</task-id>
+<tool-use-id>toolu_019tEtBjiV5bfwQ2g6VakSzx</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-pilotfish/13771698-1d13-40c3-8a53-91a9c6c76167/tasks/b09pcrigi.output</output-file>
+<status>completed</status>
+<summary>Background command "Wait for CI on the PR to finish" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+merge
+
+---
+
+[Image #1] how come the 5 years exposures are not calculated for CA (commercial auto" in the screenshot?
+
+---
+
+calculate the 5 years sum of exposures and use the loss evaluation date for the latest year for the 5 years row. Only do this for "As reported: undeveloped, untreded". execute in subagent
+
+---
+
+<task-notification>
+<task-id>a02e23ade0d3beb78</task-id>
+<tool-use-id>toolu_018cvd7rSD3BEYtisg1Pho34</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-pilotfish/13771698-1d13-40c3-8a53-91a9c6c76167/tasks/a02e23ade0d3beb78.output</output-file>
+<status>completed</status>
+<summary>Agent "Five-year exposure total, as reported" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>I've made the change and left it uncommitted on `kai622-byte/loss-runs-reported-exposure-total`. In the "As reported" view, each line's "5 years" row now shows the five years' exposure added up and the newest year's loss evaluation date. All the checks pass, including both browser specs.
+
+**What the total row does**
+- **Exposure:** the API adds up each year's exposure as given (not trended), for the measure the line is set against, so it follows the measure chooser. If any year's exposure is missing (exposure unknown, periods differ or no loss run), the total is `Unknown`, never a partial sum. Under it, in the same small faint style as "N claims listed", it says "k of 5 years known" when k is at least 1. The web app only formats the figure, the same way the yearly cells are.
+- **Date:** the newest year's `valuation_date`, picked in the web app. If that year has none, it shows `Unknown`.
+- **Excess** keeps "-" ("no exposure of its own"). The developed-and-trended view's total row still shows "-" in both cells.
+
+**New API fields** on `DevelopedLineOut`:
+- `reported_exposure_total: Decimal | None` (a string in JSON)
+- `exposure_years_known: int`
+
+I added both to the hand-written `Developed` type in `web/src/lib/api/risk.ts`.
+
+**Files changed**
+- `/Users/kai622/orca/workspaces/uw-workbench/pilotfish/api/app/risk/developed.py`
+- `/Users/kai622/orca/workspaces/uw-workbench/pilotfish/api/app/risk/schemas.py`
+- `/Users/kai622/orca/workspaces/uw-workbench/pilotfish/api/tests/test_developed.py`
+- `/Users/kai622/orca/workspaces/uw-workbench/pilotfish/web/src/lib/api/risk.ts`
+- `/Users/kai622/orca/workspaces/uw-workbench/pilotfish/web/src/pages/submission/risk/loss-history.tsx` (new `ExposureTotal`, and `TotalRow` changed)
+- `/Users/kai622/orca/workspaces/uw-workbench/pilotfish/web/src/pages/submission/risk/loss-history.test.tsx`
+- `/Users/kai622/orca/workspaces/uw-workbench/pilotfish/web/e2e/risk-depth.spec.ts`
+- `/Users/kai622/orca/workspaces/uw-workbench/pilotfish/docs/screens.md`: in section 12, the sentence now says what the total row gives in each view, dated 8 December 2026. I left the sketch's "5 years" row as "-" because the sketch shows the developed view.
+- `/Users/kai622/orca/workspaces/uw-workbench/pilotfish/docs/plan.md`: one sentence appended to point 70.
+
+The explanatory note under the tables says nothing the change makes untrue, so I left it alone.
+
+**Tests added**
+- **API:**
+  - `test_the_five_years_exposure_as_reported_is_added_up`
+  - `test_the_exposure_total_follows_the_chosen_measure`
+  - `test_an_exposure_total_missing_a_year_is_unknown_and_counts_the_years_known`
+  - `test_an_exposure_total_over_a_year_no_loss_run_covers_is_unknown`
+- **Web:** the test data gains a commercial auto line with power units 7, 8, 8, 10, 8. New cases:
+  - "gives the total row no exposure and no date, even where every year's exposure is known"
+  - "totals the five years' exposure as given, with the newest year's loss evaluation date"
+  - "says the exposure total is unknown, with the years known, unless every year's exposure is known"
+  - "says the total's loss evaluation date is unknown when the newest year has none"
+- **Browser:** "as reported, a line's five-year total gives its years' exposure added up and the newest year's loss evaluation date". It looks up through the API an open submission with a line whose five years are all known, because which file that is depends on the seed day. It checks "-" in the developed view, then a figure and the newest row's date in the reported view. Neither existing spec checked the total row, so none needed updating.
+
+**Results**
+
+| Check | Result |
+|---|---|
+| `pytest tests/test_developed.py` | 19 passed |
+| ruff check | all checks passed |
+| ruff format --check | 485 files already formatted |
+| mypy | no issues in 483 files |
+| comment-policy | exit 0 |
+| vitest (node 22) | 47 files, 698 tests passed |
+| typecheck | exit 0 |
+| lint | 0 errors, 85 warnings (as before) |
+| `risk.spec.ts` + `risk-depth.spec.ts`, 1 worker, against :27710 | 11 passed |
+
+The stack is running this branch's code on :27710 and :27711, reseeded once more after the browser run.
+
+**Screenshot:** `/Users/kai622/orca/workspaces/uw-workbench/pilotfish/.context/loss-runs-reported-total-desktop.png`, at 1440 wide, of SUB-2026-00045 (Oxbow Reach Lounge Ltd.) with `loss_runs.view=reported`.
+- Commercial auto ("against power units") totals **41** (years 8, 10, 8, 8, 7), dated Nov 19, 2026.
+- General liability (3 of its 5 sales years known) and workers compensation (3 of its 5 payroll years known) both total **unknown**, with "3 of 5 years known" underneath, dated Nov 19, 2026.
+- Every year in this file has the same date, so the screenshot can't show that the newest year's date is the one picked. The web test covers that with dates that differ.
+
+**Decision for you:** at 1440 wide, the fixed column width wraps "3 of 5 years known" onto two lines ("3 of 5 years" / "known"). It's readable. Adding `whitespace-nowrap` would keep it on one line, but the text would spill slightly into the cell's right padding. I left it as it is; say if you want that change.</result>
+<usage><subagent_tokens>142967</subagent_tokens><tool_uses>49</tool_uses><duration_ms>698132</duration_ms></usage>
+</task-notification>

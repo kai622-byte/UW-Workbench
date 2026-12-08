@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_018cvd7rSD3BEYtisg1Pho34",
+  "agent_id": "a02e23ade0d3beb78",
+  "subagent_type": "general-purpose",
+  "task_description": "Five-year exposure total, as reported",
+  "token_usage": {
+    "input_tokens": 94,
+    "cache_creation_tokens": 140821,
+    "cache_read_tokens": 5121409,
+    "output_tokens": 31032,
+    "api_call_count": 47
+  },
+  "started_at": "2026-12-08T05:26:41.712975-05:00",
+  "completed_at": "2026-12-08T05:38:19.740175-05:00"
+}

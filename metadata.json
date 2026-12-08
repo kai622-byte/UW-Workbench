@@ -1,0 +1,48 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01M9AKQS82JZ2A77SBP6TXEAZV",
+  "strategy": "manual-commit",
+  "branch": "kai622-byte/loss-runs-reported-exposure-total",
+  "checkpoints_count": 5,
+  "files_touched": [
+    "web/src/pages/submission/risk/loss-history.test.tsx"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 104,
+    "cache_creation_tokens": 62852,
+    "cache_read_tokens": 6688099,
+    "output_tokens": 27219,
+    "api_call_count": 47,
+    "subagent_tokens": {
+      "input_tokens": 94,
+      "cache_creation_tokens": 140821,
+      "cache_read_tokens": 5121409,
+      "output_tokens": 31032,
+      "api_call_count": 47
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 203,
+    "layers": {
+      "betterleaks": 14,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 10,
+      "entropy": 192,
+      "key_context": 9,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
