@@ -1,0 +1,109 @@
+<task-notification>
+<task-id>a5b9757effc73acc0</task-id>
+<tool-use-id>toolu_01HqUTaYBm41T2QaFR6RGv6W</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-darter/61751724-707e-44b4-9289-410d7963fe40/tasks/a5b9757effc73acc0.output</output-file>
+<status>completed</status>
+<summary>Agent "Simplify: reuse review" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>I found one place where the new code repeats existing logic, and two minor overlaps in `marks.tsx` that I'd leave alone.
+
+1. **`web/src/pages/submission/lines.tsx:51-56`, `LineMark`'s fallback branch.**
+   - It now builds `&lt;Tag kind={TIER_MARK[tier]}&gt;{lineCode(line)} {TIER_WORDS[tier]}&lt;/Tag&gt;` by hand. That is the legacy-tier branch of `TierWords` (`triage.tsx:88-95`), which was `&lt;Tag kind={TIER_MARK[tier]}&gt;{label &amp;&amp; &lt;&gt;{label} &lt;/&gt;}{TIER_WORDS[tier]}&lt;/Tag&gt;` before this diff.
+   - Dropping `label` from `TierWords` forced the copy. It also added the `TIER_MARK` import in `lines.tsx`.
+   - To fix it, keep an optional `label` on the legacy branch of `TierWords`, and have `LineMark` call `&lt;TierWords tier={tier} label={lineCode(line)} /&gt;`. The `isFilledTier`/`"none"` branch of `TierWords` is never reached from `LineMark`, because filled tiers and `"none"` return earlier through `LineTierMark`.
+   - The `Tag` output is the same as before. If you restore the label, don't give it to the `TierMark` branch, so the submission's chip stays label-free.
+
+2. **`web/src/components/ui/marks.tsx:338-361` and `:376-392`, `LineTierWord` and `LineTierMark`.**
+   - Both repeat `isFilledTier(tier) ? [TIER_IN_COLOUR, TIER_COLOUR[tier]] : TIER_PLAIN` and the `data-tier` attribute.
+   - A shared helper for the class choice (for example `tierInkClass(tier)`) would remove that. Composing one component from the other is not an option, because it would nest a span and change the DOM.
+   - This is optional and small. I'd leave it.
+
+3. **`web/src/components/ui/marks.tsx:268-282`, `TIER_FILL` and `TIER_COLOUR`.** These are two parallel records. Tailwind needs the class names written out in full, so they can't be derived from one map. This is not a finding.
+
+Nothing else in the three files duplicates an existing helper. `LineTierWord` and `RuleMark`'s use of it reuse `isFilledTier` and `TIER_MARK_WORDS`. `ReasonText` reuses `lineCode` and `LineTierWord`. The `TIER_WORDS` mapping and the `said` string in `lines.tsx` are existing code and are unchanged.</result>
+<usage><subagent_tokens>69820</subagent_tokens><tool_uses>2</tool_uses><duration_ms>17529</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>aaf5e971651a9a6cc</task-id>
+<tool-use-id>toolu_015dSN6m2JNJVM4ZrVnQbx1L</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-darter/61751724-707e-44b4-9289-410d7963fe40/tasks/aaf5e971651a9a6cc.output</output-file>
+<status>completed</status>
+<summary>Agent "Simplify: efficiency review" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>I found no efficiency problems in this change.
+
+- **`LineTierWord`, `LineTierMark` and `TierMark` (`marks.tsx`):** each is a pure, stateless component that does a constant-size lookup (`TIER_COLOUR`, `TIER_FILL`, `TIER_MARK_WORDS`) and renders one span. The change adds no effects, state, subscriptions, listeners, fetches or per-render allocations beyond the existing `cn(...)` call. The new `TIER_COLOUR` map and `TIER_IN_COLOUR` string are module-level constants. The array passed to `cn` is the same kind of allocation the old code made.
+- **`ReasonText` (`triage.tsx`):** the `mark.line ? &lt;LineTierWord/&gt; : &lt;TierMark/&gt;` branch is a single check per mark inside a loop that already existed. It adds no extra passes over `chars` or `reason.text`.
+- **`LineRow` (`triage.tsx`):** swapping `TierWords` for `LineTierWord` drops one function call and one `isFilledTier` check per row.
+- **`LineMark` and `RequestedLines` (`lines.tsx`):**
+  - `LineMark` now builds `&lt;Tag&gt;` directly with an interpolated string. That is the same amount of work as before.
+  - `RequestedLines` still builds `words` once per render, and each `LineMark` then calls `said` again for its own line. That is a small duplicate of work already in the old code, and it is not worth changing.
+  - The `gap-1` to `gap-2.5` change affects layout only.
+- **Imports:** `lines.tsx` still imports `isFilledTier` and `LineTierMark`, and `triage.tsx` still imports `LineTierMark`. Whether they are still used, and whether the `TierWords` call sites are now fewer, is a lint matter. It is not an efficiency one.</result>
+<usage><subagent_tokens>65350</subagent_tokens><tool_uses>1</tool_uses><duration_ms>12697</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a0d967bf89138bd0c</task-id>
+<tool-use-id>toolu_01RHMt62j28oG4zw5biowFHd</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-darter/61751724-707e-44b4-9289-410d7963fe40/tasks/a0d967bf89138bd0c.output</output-file>
+<status>completed</status>
+<summary>Agent "Simplify: quality review" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>Nothing blocking. I found one minor duplication and nothing else worth changing.
+
+**Finding (optional)**
+- `web/src/components/ui/marks.tsx:346-348` and `:380-384`. `LineTierWord` and `LineTierMark` both work out the same thing: `data-tier={tier}` plus `isFilledTier(tier) ? [TIER_IN_COLOUR, TIER_COLOUR[tier]] : TIER_PLAIN`. Fix: pull the class choice into a small private helper next to `TIER_COLOUR`, for example `const tierInk = (tier: FilledTier | "none") =&gt; isFilledTier(tier) ? [TIER_IN_COLOUR, TIER_COLOUR[tier]] : TIER_PLAIN`. Both components then call `cn(tierInk(tier), className)`, and the class output stays identical. `TierMark` is deliberately not part of this, because it uses the fill and `TIER_CHIP`. This is a two-line saving, so leaving it is also reasonable.
+
+**Checked, nothing to flag**
+- `TierWords` (`triage.tsx:88`) and `TierMark` no longer take `label`, and no caller still passes one. The only users of `TierMark` and `TierWords` are in-repo, and they are all updated.
+- `LineMark` in `lines.tsx:51-57` now builds the legacy-tier `Tag` directly instead of going through `TierWords`. It does not duplicate `TierWords`, because the line's code goes inside the tag, and `TierWords` no longer has a `label`.
+- `ReasonText` (`triage.tsx:212-224`) has a single ternary on `mark.line`, so no deep nesting. Its two branches differ in component, `label` and `inText`, so merging them would make it harder to read.
+- `TIER_IN_TEXT` is still used, by the `inText` path of `TierMark`. `TIER_FILL` is still used by `TierMark`. There are no unused imports or exports: `ReactNode` is still used in `triage.tsx`, and `LineTierWord` is exported and used in `triage.tsx` and `RuleMark`.
+- `LineTierWord` and `LineTierMark` are different components. The first writes the tier's word, with an optional label, and the second writes a short code with `role`, `aria-label` and `title`. Merging them would add flags.</result>
+<usage><subagent_tokens>71716</subagent_tokens><tool_uses>3</tool_uses><duration_ms>19154</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>ae7cbac4a988ef837</task-id>
+<tool-use-id>toolu_018dPqVYDw9z2471RcW6QTXv</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-darter/61751724-707e-44b4-9289-410d7963fe40/tasks/ae7cbac4a988ef837.output</output-file>
+<status>completed</status>
+<summary>Agent "Simplify: comment review" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>Three comments should go. The rest of the changed comments can stay.
+
+**Delete**
+
+1. `web/src/components/ui/marks.tsx`, the header block, changed lines "…four colours are drawn (`TierMark`, `LineTierMark`, `LineTierWord` and the key to them, `TierLegend`)…".
+   - **Action:** delete the added roster of component names. The rest of the header is not part of this diff.
+   - **Keep-list check failed:** it is not a contract doc, because it only lists which components exist and will go stale with each new mark. The rule it states is already enforced by `design-rules.test.ts` (line 82, "a tier colour outside the shared marks", and the assertions at lines 145-147).
+
+2. `web/src/components/ui/marks.tsx`, the new line above `TIER_IN_COLOUR`, "Inline, so in running text it sits on the line's baseline and keeps the line's height."
+   - **Action:** delete.
+   - **Keep-list check failed:** no keep-list case applies. It explains the absence of padding and border, which the constant's value already shows. The real constraint (a chip taller than body text) is documented on the existing `TIER_IN_TEXT`, which this diff does not touch.
+
+3. `web/src/components/ui/marks.tsx`, the second paragraph of the `LineTierWord` doc, "The four colours read below 4.5:1 … the owner named that exception (src/design-rules.test.ts holds the figures)".
+   - **Action:** encode then delete. The encoding already exists.
+   - **Keep-list check failed:** it is a rule the code must keep, but the test now enforces it. `design-rules.test.ts` lines 353-358 hold the four measured figures (2.83, 2.19, 3.35, 1.74) under their own comment, "The owner kept the four colours…". Line 443 asserts a floor of 2:1 for one of them (`tier-preferred` on the pass chip). This paragraph is a pointer to the test plus an attribution to the owner, which belongs in Git or the plan.
+   - **Optional extra assertion:** none is needed, because the figures are already asserted. If you want to be sure the 4.5:1 failure is held against drift, check that the test at lines 353-358 asserts the figures as a ceiling and not only as a floor. If it does not, add that one assertion there.
+
+**Keep, with a note**
+
+- `marks.tsx`, the `FilledTier` doc, where "fills" became "colours": keep. It is a one-word edit to a public type doc, and "not signals" is a domain definition.
+- `marks.tsx`, the `TierMark` doc: keep. It is the public API contract, and it now says this mark is for the submission's tier.
+- `marks.tsx`, the first paragraph of the `LineTierWord` doc: keep. It is the public API contract and sets this mark apart from `TierMark`.
+- `marks.tsx`, the `LineTierMark` doc, which now lists the four places and "no fill": keep as the contract of an exported mark. The place list is duplicated in `AGENTS.md` and the design-rules test. Tell the author to update all three together.
+- `marks.tsx`, the `RuleMark` doc, where "in its fill" became "in its colour as a line's tier is drawn": keep as a public doc.
+- `lines.tsx`, the `LineMark` doc, where "colour" replaced "fill": keep. It is a one-word edit to a public doc, and the doc still matches the code.
+- `triage.tsx`, the `TierWords` doc ("The submission's tier… A line's tier is `LineTierWord`"): keep. It is a public doc, and it records a real split between two components that look alike.
+- `triage.tsx`, the `ReasonText` doc: keep. It states the constraint that the screen never searches for a tier's word and uses the API's positions, which is a contract reference to the `marks` positions.</result>
+<usage><subagent_tokens>70781</subagent_tokens><tool_uses>2</tool_uses><duration_ms>28510</duration_ms></usage>
+</task-notification>
