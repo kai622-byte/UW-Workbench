@@ -1,0 +1,97 @@
+[Image #1] XS circled is N/A, N/A for a line shouldn't count towards calculation of the appetite tier for the acount. plan and execute on a subagent on opus 5.5 extra high and then /revie and /qa on a codex agent on extra high
+
+---
+
+<task-notification>
+<task-id>ad75055b0ee09f978</task-id>
+<tool-use-id>toolu_01WFc9b4Pt4pt2wtwvRu9geR</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-ratfish/9b3cde47-931e-4418-8bde-7ecdaa436211/tasks/ad75055b0ee09f978.output</output-file>
+<status>completed</status>
+<summary>Agent "Implement N/A line ruling" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>The ruling is in: an N/A line no longer counts toward the decline suggestion. Over the whole seeded book the only change from main is SUB-2026-00016 (Pinecastle Climate Services Ltd.), now "Decline suggested". `make check` and the browser tests pass. Nothing is committed, pushed or stashed, and I did not touch `docs/**`, `AGENTS.md` or `CLAUDE.md`.
+
+**Where the brief was wrong:** a second file also flips. SUB-2026-00011 (Dunmarrow Links Co.: general liability N/A, excess N/A, property Undesirable) becomes decline suggested when the seed triages it. It ends unchanged only because seed step 6 later drops its property line, leaving it scored and N/A as on main. Step 6 only picks it if it is still in triage, so it must not be declined in step 5. That means four decline-suggested files have to be kept, not three, and the scored count falls to 40, not 41.
+
+**Files changed**
+- `api/app/triage/tiers.py`: the new rule as one function, and a module docstring paragraph stating it.
+- `api/app/triage/score.py`: the one call site, and the docstring line 13 corrected.
+- `api/app/triage/settings.py`: the score-settings sentence in your exact words.
+- `web/src/pages/submission/triage.tsx`: the decline-suggested sentence in your exact words.
+- `api/app/seed/triage.py`: the seeded decline reason in your exact words, and the seed adjustment below.
+- `api/tests/test_score.py`, `api/tests/test_tier_score_readings.py`: the new tests.
+
+No test or browser spec pinned the old sentences.
+
+**The function and its one call**
+```python
+def every_line_undesirable(lines: Iterable[LineIn], dropped: Iterable[str] = ()) -&gt; bool:
+    gone = set(dropped)
+    counted = [x.tier for x in lines if x.line not in gone and x.tier != Tier.NA]
+    return bool(counted) and all(tier == Tier.UNDESIRABLE for tier in counted)
+```
+In `score.py`: `every_line = tiers.every_line_undesirable(averaged, dropped)`. I checked the equivalence first: `averaged` minus `dropped` is exactly `lines`. A line's tier is `undesirable` only through a fired decline naming that line or a whole-submission decline, and those are the only two ways into `declined_lines`.
+
+**Seed adjustment:** `KEEP_SUGGESTED` goes from 2 to 4, and the share moved to review is now a third rounded up (`math.ceil`), so 40 scored still gives 14, as 42 did. The comments still hold.
+
+**Before/after listing** (reference, stage, current score state, tier, value), main's code against the new code:
+- Today's book (the dev stack): the dev database as found (seeded from main), main's code reseeded today, and the final `make reseed` all differ in one row only.
+  ```
+  &lt; SUB-2026-00016  triaged  scored             undesirable  50.00
+  &gt; SUB-2026-00016  triaged  decline_suggested  undesirable
+  ```
+- The 2026-11-16 book (what pytest and the recorded-summary CI step use): the same single row.
+- A wider check also compared assignee, dropped line and the stage and triage log. It shows only the expected extras: -00011's first triage entry now reads "Decline suggested, Undesirable" before its line is dropped, and -00029's decline reason uses the new sentence.
+- Every recorded summary still replays, and no recording names either insured, so nothing needs re-recording.
+
+**Tests**
+- `make check` (with `~/.local/shims` on the path for `pnpm`): ruff, format, comment policy, eslint (0 errors; the 85 warnings were already there), mypy, tsc, **pytest 4,586 passed**, **vitest 679 passed**. Vitest also passes under Node 22, as CI runs it.
+- New in `test_score.py`, all passing:
+  - `test_an_na_line_does_not_count_against_a_suggested_decline` (fails under the old rule, as it should)
+  - `test_beside_an_na_line_a_line_not_undesirable_keeps_the_submission_scored`
+  - `test_a_line_whose_tier_is_unknown_counts_and_keeps_the_submission_scored`
+  - `test_beside_an_na_line_a_decline_rule_that_cannot_be_evaluated_needs_information`
+  - The last three pass under both rules, since that behaviour is unchanged. The existing all-lines-N/A test still passes.
+- New in `test_tier_score_readings.py`: `test_the_lines_suggest_a_decline_when_every_line_that_counts_is_undesirable`, ten cases: every-line, na-left-out, dropped-left-out, one-not-undesirable, unknown-counts, unknown-counts-beside-na, no-lines, only-na, only-dropped, dropped-and-na.
+- Browser tests (fresh reseed, one worker): **74 passed, 0 failed, 3 skipped**, none needing a retry. The three skips are the date-moving specs (`depth-machinery:29`, `brief:110`, `clearance-depth:28`), which skip on any local stack because `ALLOW_SET_DATE` is off.
+
+The stack is reseeded and running at http://localhost:21420 (API on 21421).
+
+**Screenshots**, signed in as Priya Venkataraman, who holds -00016:
+- `/Users/kai622/orca/workspaces/uw-workbench/ratfish/.context/na-line-queue.png`: her To work queue, Pinecastle Climate Services Ltd. as "Decline?" with GL and XS.
+- `/Users/kai622/orca/workspaces/uw-workbench/ratfish/.context/na-line-triage.png`: its Triage topic, with the new sentence, GL Undesirable, XS N/A "left out: N/A", and the score "Decline suggested".
+
+**The old rule is still stated in places I was not allowed to edit:**
+- `docs/plan.md:470` (the main-link walkthrough) and `docs/plan.md:831` (point 49).
+- `docs/lanes/m2c-triage.md:14` and `:59`.
+- `docs/manual/reports/second-pass-underwriter-assistant-technical-lead.md:67`, which quotes the old score-settings sentence.
+- Possibly the user manual slide decks, which I did not check.
+
+The planner has already updated depth T5 and T11, whole-path P2, and `plan.md:269`.</result>
+<usage><subagent_tokens>243929</subagent_tokens><tool_uses>112</tool_uses><duration_ms>2339616</duration_ms></usage>
+</task-notification>
+
+---
+
+──── From: STRUCTWORKER_89ADEB6A-1333-40A8-ADEB-1F64AABF2D1F (structworker_89adeb6a-1333-40a8-adeb-1f64aabf2d1f) (worker_done) ────
+Subject: Review and QA completed: no defects
+Reviewed the change and saved the report at .context/codex-review-qa-report.md without changing product files. Found no confirmed defects; 142 targeted Python tests and 11 browser tests passed, and all 661 current seed rows match main apart from SUB-2026-00016 on all three dates checked. The stack is running and freshly seeded; the full make check and full browser suite were not rerun.
+[Payload: {"taskId":"task_7826a8465051","dispatchId":"ctx_ddab4895093b","outcome":"succeeded","reportPath":"/Users/kai622/orca/workspaces/uw-workbench/ratfish/.context/codex-review-qa-report.md"}]
+[To give this worker more work: orca orchestration send --to dispatch:ctx_ddab4895093b --subject '...' --body '...']
+────────────────────────────────────────────────────────────
+
+[Agent mail. Status never wakes: put where your work stands on your item (bot) or task (worker), and read theirs there. To answer an agent waiting on you, whether accepting or reporting the result, reply to its message (orca orchestration reply --id <msg>); to make one act, or to pass on your owner's decision or an instruction, send a question or handoff (--item <n> only for the recipient's item it is about). When you answer agent mail, answer once and only what it asks; never send acknowledgements or thanks; write plain sentences with normal spacing.]
+
+---
+
+<task-notification>
+<task-id>bbtdsq4iq</task-id>
+<tool-use-id>toolu_0142posNHx28Wdb6bUDuEW9r</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-ratfish/9b3cde47-931e-4418-8bde-7ecdaa436211/tasks/bbtdsq4iq.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the repository's declared checks and the tests selected for this change" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+Commit and push and merge

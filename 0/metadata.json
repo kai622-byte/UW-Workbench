@@ -1,0 +1,139 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01M99R06K7B1JPC7CV15YWXYGT",
+  "session_id": "9b3cde47-931e-4418-8bde-7ecdaa436211",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-08T02:33:55.587168Z",
+  "branch": "kai622-byte/exclude-na-lines-from",
+  "checkpoints_count": 4,
+  "save_step_count": 4,
+  "files_touched": [
+    "AGENTS.md",
+    "api/app/seed/triage.py",
+    "api/app/triage/score.py",
+    "api/app/triage/settings.py",
+    "api/app/triage/tiers.py",
+    "api/tests/test_score.py",
+    "api/tests/test_tier_score_readings.py",
+    "docs/contracts/depth.md",
+    "docs/contracts/whole-path.md",
+    "docs/plan.md",
+    "web/src/pages/submission/triage.tsx"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-fable-5-2",
+  "turn_id": "20cafe4e2c7a",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 94,
+    "cache_creation_tokens": 243546,
+    "cache_read_tokens": 5967271,
+    "output_tokens": 61969,
+    "api_call_count": 42,
+    "subagent_tokens": {
+      "input_tokens": 200,
+      "cache_creation_tokens": 691775,
+      "cache_read_tokens": 15756715,
+      "output_tokens": 60468,
+      "api_call_count": 97
+    },
+    "subagent_tokens_complete": true
+  },
+  "session_token_usage": {
+    "input_tokens": 94,
+    "cache_creation_tokens": 243546,
+    "cache_read_tokens": 5967271,
+    "output_tokens": 61969,
+    "api_call_count": 42,
+    "subagent_tokens": {
+      "input_tokens": 200,
+      "cache_creation_tokens": 691775,
+      "cache_read_tokens": 15756715,
+      "output_tokens": 60468,
+      "api_call_count": 97
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 44,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 40,
+      "key_context": 4,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-toolu_01PnjtDJ7er7r4keLXceeScq",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "orchestration"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "20cafe4e2c7a",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 298,
+        "end": 299,
+        "entry_ids": [
+          "33136b88-0474-4899-af03-629348a40c98"
+        ],
+        "tool_use_id": "toolu_01PnjtDJ7er7r4keLXceeScq"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01PnjtDJ7er7r4keLXceeScq"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: orchestration",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_01W6svHSeSYFQQavUsWjwsnh",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "build-check"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "20cafe4e2c7a",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 735,
+        "end": 736,
+        "entry_ids": [
+          "7a166d44-cd50-4a42-a082-d221fafa3d9b"
+        ],
+        "tool_use_id": "toolu_01W6svHSeSYFQQavUsWjwsnh"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01W6svHSeSYFQQavUsWjwsnh"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: build-check",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 4
+  }
+}
