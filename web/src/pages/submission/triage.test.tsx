@@ -249,30 +249,43 @@ describe("the Triage topic", () => {
     // The tier: the average in words, why it is not weighted, each line's tier with its rule.
     expect(tier).toBeInTheDocument();
     expect(within(document.getElementById("tier")!).getByText(/Considered: the average of general liability Preferred/)).toBeInTheDocument();
+    // The submission's tier keeps its fill, the word in the tier's ink.
+    const submissionTier = within(document.getElementById("tier")!).getByText("Considered");
+    expect(submissionTier).toHaveAttribute("data-tier", "considered");
+    expect(submissionTier).toHaveClass("bg-tier-considered", "text-tier-ink");
     expect(screen.getByText("Each line weighs the same: excess has no expiring premium.")).toBeInTheDocument();
-    // Each line is its code on its tier's fill, as in the queue, the governing state under it;
-    // the Tier column beside it writes the word, and the full name is the chip's hover and name.
+    // Each line is its code in its tier's colour, as in the queue, the governing state under it;
+    // the Tier column beside it writes the word, and the full name is the mark's hover and name.
     const xsMark = screen.getByRole("img", { name: "Excess: Undesirable" });
     expect(xsMark).toHaveTextContent(/^XS$/);
-    expect(xsMark).toHaveClass("bg-tier-undesirable");
+    expect(xsMark).toHaveClass("text-tier-undesirable");
+    expect(xsMark.className).not.toMatch(/\bbg-tier-/);
     expect(xsMark).toHaveAttribute("data-tier", "undesirable");
     expect(xsMark).toHaveAttribute("title", "Excess: Undesirable");
     expect(xsMark.nextElementSibling).toHaveTextContent("Governing state unknown");
     const xsRow = xsMark.closest("tr")!;
-    expect(within(xsRow.cells[1]!).getByText("Undesirable")).toHaveAttribute("data-tier", "undesirable");
+    const xsTier = within(xsRow.cells[1]!).getByText("Undesirable");
+    expect(xsTier).toHaveAttribute("data-tier", "undesirable");
+    expect(xsTier).toHaveClass("text-tier-undesirable");
+    expect(xsTier.className).not.toMatch(/\bbg-tier-/);
     const excess = within(xsRow);
     expect(excess.queryByText("Excess")).not.toBeInTheDocument();
-    // The line's tier, and its rule's: a decline on a line is Undesirable in its fill, not held.
+    // The line's tier, and its rule's: a decline on a line is Undesirable in its colour, not held.
     const undesirable = excess.getAllByText("Undesirable");
     expect(undesirable).toHaveLength(2);
-    for (const mark of undesirable) expect(mark).toHaveAttribute("data-tier", "undesirable");
+    for (const mark of undesirable) {
+      expect(mark).toHaveAttribute("data-tier", "undesirable");
+      expect(mark).toHaveClass("text-tier-undesirable");
+      expect(mark.className).not.toMatch(/\bbg-tier-/);
+    }
     expect(excess.getByText("Suggested: decline this line")).toBeInTheDocument();
     expect(excess.getByText("Suggested: decline this line").closest("li")!.querySelector("[data-mark]")).toBeNull();
     expect(excess.getByText("Governing state unknown")).toBeInTheDocument();
     expect(excess.getByText("unknown")).toBeInTheDocument();
     const glMark = screen.getByRole("img", { name: "General liability: Preferred" });
     expect(glMark).toHaveTextContent(/^GL$/);
-    expect(glMark).toHaveClass("bg-tier-preferred");
+    expect(glMark).toHaveClass("text-tier-preferred");
+    expect(glMark.className).not.toMatch(/\bbg-tier-/);
     expect(glMark).toHaveAttribute("data-tier", "preferred");
     expect(glMark).toHaveAttribute("title", "General liability: Preferred");
     expect(glMark.nextElementSibling).toHaveTextContent("Governing state GA");
@@ -541,26 +554,36 @@ describe("the Score card's reasons (plan section 14, point 72)", () => {
       .queryAllByRole("img")
       .map((mark) => [mark.getAttribute("aria-label"), mark.dataset.tier, mark.getAttribute("title"), mark.textContent]);
 
-  it("draws each tier the API marked as its mark, a line's short name inside it, the words as its name", async () => {
+  it("draws each tier the API marked: a line's as its short name and word in the tier's colour, the submission's as its filled mark", async () => {
     answer = withReasons(reasons());
     renderScoreCard();
     // The whole reason is the link to its evidence, and reads to a screen reader as written.
     const decline = await screen.findByRole("link", { name: DECLINE });
     expect(decline).toHaveAttribute("href", "/submissions/s1?topic=triage#rule-r1");
-    expect(marksIn(decline)).toEqual([["General liability: Undesirable", "undesirable", "General liability: Undesirable", "GLUndesirable"]]);
-    expect(within(decline).getByRole("img")).toHaveClass("bg-tier-undesirable");
-    expect(decline).toHaveTextContent(/^GLUndesirable, suggested: decline this line \(Hospitality \(Non-Hotel\/Restaurant\): general liability\)$/);
+    expect(marksIn(decline)).toEqual([["General liability: Undesirable", "undesirable", "General liability: Undesirable", "GL Undesirable"]]);
+    const lineMark = within(decline).getByRole("img");
+    expect(lineMark).toHaveClass("text-tier-undesirable");
+    expect(lineMark.className).not.toMatch(/\bbg-tier-|\brounded-chip\b|-my-px/);
+    expect(decline).toHaveTextContent(/^GL Undesirable, suggested: decline this line \(Hospitality \(Non-Hotel\/Restaurant\): general liability\)$/);
 
     const tier = screen.getByRole("link", { name: TIER });
     expect(tier).toHaveAttribute("href", "/submissions/s1?topic=triage#tier");
     expect(marksIn(tier)).toEqual([
       ["Considered", "considered", "Considered", "Considered"],
-      ["general liability Undesirable", "undesirable", "general liability Undesirable", "GLUndesirable"],
-      ["commercial auto Preferred", "preferred", "commercial auto Preferred", "CAPreferred"],
-      ["workers compensation Preferred", "preferred", "workers compensation Preferred", "WCPreferred"],
+      ["general liability Undesirable", "undesirable", "general liability Undesirable", "GL Undesirable"],
+      ["commercial auto Preferred", "preferred", "commercial auto Preferred", "CA Preferred"],
+      ["workers compensation Preferred", "preferred", "workers compensation Preferred", "WC Preferred"],
+    ]);
+    const [submissionMark, ...lineMarks] = within(tier).getAllByRole("img");
+    expect(submissionMark).toHaveClass("bg-tier-considered", "text-tier-ink");
+    expect(submissionMark).not.toHaveClass("text-tier-considered");
+    expect(lineMarks.map((mark) => [mark.className.match(/\btext-tier-\w+/)?.[0], /\bbg-tier-/.test(mark.className)])).toEqual([
+      ["text-tier-undesirable", false],
+      ["text-tier-preferred", false],
+      ["text-tier-preferred", false],
     ]);
     expect(tier).toHaveTextContent(
-      /^Tier Considered: the average of GLUndesirable, CAPreferred, WCPreferred, each line weighing the same \(no line has an expiring premium\)\.$/,
+      /^Tier Considered: the average of GL Undesirable, CA Preferred, WC Preferred, each line weighing the same \(no line has an expiring premium\)\.$/,
     );
     // A reason with no marks is its plain sentence, a tier's word in it or not.
     const flag = screen.getByRole("link", { name: FLAG });

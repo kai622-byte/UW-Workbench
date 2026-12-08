@@ -410,8 +410,9 @@ describe("WorkQueuePage", () => {
     expect(first.getByText("not read yet")).toBeInTheDocument();
     // The submission's tier in its own fill, with its word.
     expect(first.getByText("Considered")).toHaveAttribute("data-tier", "considered");
-    // Each line is its code alone on its tier's colour; the tier's word is its hover text
-    // and its name for a screen reader, never written in the cell.
+    expect(first.getByText("Considered")).toHaveClass("bg-tier-considered", "text-tier-ink");
+    // Each line is its code alone in its tier's colour, with no fill; the tier's word is its
+    // hover text and its name for a screen reader, never written in the cell.
     const lines = first.getByRole("list", { name: "Lines" });
     expect(within(lines).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Prop", "GL"]);
     expect(within(lines).queryByText(/Undesirable|Preferred/)).not.toBeInTheDocument();
@@ -419,7 +420,8 @@ describe("WorkQueuePage", () => {
     expect(property).toHaveTextContent(/^Prop$/);
     expect(property).toHaveAttribute("title", "Property: Undesirable");
     expect(property).toHaveAttribute("data-tier", "undesirable");
-    expect(property).toHaveClass("bg-tier-undesirable");
+    expect(property).toHaveClass("text-tier-undesirable");
+    expect(property.className).not.toMatch(/\bbg-tier-/);
     expect(within(lines).getByLabelText("General liability: Preferred")).toHaveAttribute("data-tier", "preferred");
     expect(lines).toHaveAttribute("title", "Property: Undesirable, General liability: Preferred");
     expect(linesExportText(rows[0]!)).toBe("Property (Undesirable); General liability (Preferred)");

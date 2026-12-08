@@ -16,11 +16,12 @@ describe("LineMark", () => {
     expect(mark.querySelector("[data-tier]")).toBeNull();
   });
 
-  it("draws a filled tier as the code alone on the tier's colour, the word its name", () => {
+  it("draws a line's tier as the code alone in the tier's colour, with no fill, the word its name", () => {
     render(<LineMark line="general_liability" tiers={gl("preferred")} />);
     const mark = screen.getByRole("img", { name: "General liability: Preferred" });
     expect(mark).toHaveTextContent(/^GL$/);
-    expect(mark).toHaveClass("bg-tier-preferred");
+    expect(mark).toHaveClass("text-tier-preferred");
+    expect(mark.className).not.toMatch(/\bbg-tier-/);
   });
 
   it("says a line's tier is unknown without a fill", () => {

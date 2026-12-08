@@ -12,7 +12,9 @@
  *   - the key to a line's colour (the tier legend) anywhere but the app shell;
  *   - a reason's tiers drawn as tier marks anywhere but the overview's Score card;
  *   - weight above 600, except the out-of-guideline number in the marks; <b> or <strong>;
- *   - text, chips, fields or charts below WCAG AA contrast, in the light or the dark theme;
+ *   - text, chips, fields or charts below WCAG AA contrast, in the light or the dark theme
+ *     (a line's tier as text in its colour on the light panel is the owner's named
+ *     exception, held at its measured figures);
  *   - the disabled colours on anything but a control that cannot be used.
  */
 import { readdirSync, readFileSync } from "node:fs";
@@ -74,8 +76,8 @@ const RULES: { name: string; pattern: RegExp; allowedIn?: string[] }[] = [
     pattern: /(?:^|[\s"'`{(])(?!(?:[\w-]+:)*(?:aria-|peer-|group-)?disabled:)(?:[\w-]+:)*(text|bg|border|fill|stroke)-(disabled|surface-disabled|border-disabled)\b/,
   },
   {
-    // Depth contract T22: the tier's four fills are not signals, and only the marks draw
-    // them, always with the tier's word.
+    // Depth contract T22: the tier's four colours are not signals, and only the marks draw
+    // them: the submission's tier as a fill, a line's tier as text in the colour.
     name: "a tier colour outside the shared marks",
     pattern: /--tier-|\b(bg|text|border|fill|stroke|ring|outline|decoration)-tier-[\w-]+\b/,
     allowedIn: [MARKS_FILE],
@@ -347,6 +349,14 @@ const TIER_FILLS: [string, number][] = [
   ["tier-undesirable", 5.21],
   ["tier-na", 10.03],
 ];
+// Plan section 14, point 73: a line's tier is text in the tier's own colour, with no fill.
+// The owner kept the four colours knowing they read below 4.5:1 on the light panel.
+const TIER_TEXT_ON_LIGHT_PANEL: [string, number][] = [
+  ["tier-preferred", 2.83],
+  ["tier-considered", 2.19],
+  ["tier-undesirable", 3.35],
+  ["tier-na", 1.74],
+];
 const COLOUR_TOKENS = [
   ...SURFACES, READING, "border-strong", "border-subtle", ...TEXT, "text-link",
   "chrome-bar", "chrome-bar-text", "chrome-bar-text-muted", "button-primary-bg", "button-primary-text",
@@ -438,6 +448,18 @@ describe.each(MODES)("the theme in %s", (_, mode) => {
     for (const token of [...TIER_FILLS.map(([fill]) => fill), "tier-ink"]) expect(theme[token], token).toBe(light[token]);
     expect(theme["tier-ink"]).toBe(light["text-primary"]);
   });
+
+  if (mode.theme === "light") {
+    it.each(TIER_TEXT_ON_LIGHT_PANEL)(
+      "the owner's exception to 4.5:1: a line's tier as text in %s reads at %s:1 on the panel",
+      (colour, expected) => expect(ratio(colour, "surface-panel")).toBeCloseTo(expected, 1),
+    );
+  } else {
+    it.each(TIER_TEXT_ON_LIGHT_PANEL.map(([colour]) => colour))(
+      "a line's tier as text in %s reads on the panel (4.5:1)",
+      (colour) => expect(ratio(colour, "surface-panel")).toBeGreaterThanOrEqual(4.5),
+    );
+  }
 
   it("there is one signal mode: no data-signals block", () => {
     expect(CSS).not.toMatch(/data-signals/);

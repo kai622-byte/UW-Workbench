@@ -415,7 +415,7 @@ Plan section 14, points 66 to 68. Where a drawing elsewhere in this file shows t
 
 ```
 SUB-2026-00042 · Assigned to H. Varga · 3 days in this stage
-Larchmere Hotels LLC   Triaged   [GL] [XS] [Prop]   Renewal                                   each line on its tier's colour, as in the queue
+Larchmere Hotels LLC   Triaged   GL  XS  Prop   Renewal                                       each line in its tier's colour, as in the queue
 General liability, Excess, Property · Effective 01 Jan 2027 · 12 Harbor St, Savannah GA · Aldergate, A. Mbeki
 ```
 
@@ -442,19 +442,19 @@ General liability, Excess, Property · Effective 01 Jan 2027 · 12 Harbor St, Sa
 ```
 
 - **Clearance and Renewal come last**, after Activity, Clearance first. A file read here has most likely been cleared. Clearance keeps its refer triangle and its reason in the list when it needs a person, and every link to either opens it as before.
-- **The requested lines in the header**, right after the stage: each line's short name on its tier's colour, the tier's word on hover and for a screen reader, drawn by the same code as the queue's Lines column ("The three readings", below). Before triage, under a score kept from the earlier structure, and for a line triage dropped, a line is a plain tag of its short name; a line whose tier is unknown is its short name in plain words. Renewal and Simulated follow the lines. The line under the name still names the lines in full, with the effective date, the address and the broker.
+- **The requested lines in the header**, right after the stage: each line's short name in its tier's colour, with no fill (point 73), the tier's word on hover and for a screen reader, drawn by the same code as the queue's Lines column ("The three readings", below). Before triage, under a score kept from the earlier structure, and for a line triage dropped, a line is a plain tag of its short name; a line whose tier is unknown is its short name in plain words. Renewal and Simulated follow the lines. The line under the name still names the lines in full, with the effective date, the address and the broker.
 - **Vehicles is a part of Casualty exposures.** The topic has two parts, chosen by tabs as Property exposures' are. Exposure by line: the Exposure summary, one card per line and the excess tower. Vehicles: the vehicle groups as the submission states them, then "Commercial auto · vehicles", with the charts and the list of vehicles by identification number. The summary keeps its Vehicles row, whose power units open Vehicles. Vehicles can be chosen when commercial auto is asked for or a vehicle group is held; otherwise it is greyed. Each part keeps the key it had as a topic, so `?topic=liability_classes` and `?topic=vehicles` open where they did; `?topic=casualty_exposures` opens the first part with something in it.
-- **The lines in the Triage topic's tier table.** The Line column shows each line as the header does, its short name on its tier's colour, with "Governing state" and the state under it; the Tier column beside it writes the tier's word, and the line's full name is the chip's hover text and the name a screen reader gives. A line whose tier is unknown is its short name in plain words. This is the third place a line's tier is drawn without its word.
+- **The lines in the Triage topic's tier table.** The Line column shows each line as the header does, its short name in its tier's colour, with "Governing state" and the state under it; the Tier column beside it writes the tier's word, in the tier's colour too, and the line's full name is the short name's hover text and the name a screen reader gives. A line whose tier is unknown is its short name in plain words. This is the third place a line's tier is drawn without its word.
 
 ```
-Line                 Tier            Why
-[GL]                 (Preferred)     (Preferred) Preferred · Restaurants: general liability
+Line                 Tier            Why                                                                        each line and each tier here
+GL                   (Preferred)     (Preferred) Preferred · Restaurants: general liability                     in the tier's colour, no fill
 Governing state OH                   On general liability, when the industry type is Restaurants: Preferred.
-[XS]                 (Undesirable)   (Undesirable) Suggested: decline this line · …
+XS                   (Undesirable)   (Undesirable) Suggested: decline this line · …
 Governing state OH
 ```
 
-- **The key to a line's colour**, at the foot of the main menu on every page, under the menu and outside it, for whoever reads submissions. The caption says what the colour means; each entry is a small square of the tier's fill with the tier's word beside it in the text ink, never on the fill, in the guide's order. Down the side on a wide screen; on a phone, where the menu is a row, the entries wrap as a row under it.
+- **The key to a line's colour**, at the foot of the main menu on every page, under the menu and outside it, for whoever reads submissions. The caption says what the colour means; each entry is a small square of the tier's colour with the tier's word beside it in the text ink, never on the fill, in the guide's order. Down the side on a wide screen; on a phone, where the menu is a row, the entries wrap as a row under it.
 
 ```
 Work queue
@@ -473,17 +473,17 @@ Color represents appetite tier
 
 ### The owner's changes of 8 December 2026
 
-Plan section 14, point 72. Where a drawing elsewhere in this file shows the Score card's reasons in words alone, this section governs. Each pair of square brackets is one tier mark: the tier's word on its colour, with the line's short name inside it when the words name a line.
+Plan section 14, points 72 and 73. Where a drawing elsewhere in this file shows the Score card's reasons in words alone, this section governs. A pair of square brackets is the submission's tier, its word on its fill; a pair of braces is a line and its tier, the line's short name and the tier's word in the tier's colour with no fill (point 73, below).
 
 ```
 ┌ Score ───────────────────────────────────────────────────────────────── Triage ┐
 │ 35   not read yet   [Considered]                                  [up] [down]  │
 │ Likelihood to bind average                                                     │
 │ Appetite tier                                                                  │
-│  − [GL Undesirable], suggested: decline this line (Hospitality                 │   the rule's name as written
+│  − {GL Undesirable}, suggested: decline this line (Hospitality                 │   the rule's name as written
 │    (Non-Hotel/Restaurant): general liability)                                  │
-│  · Tier [Considered]: the average of [GL Undesirable], [CA Preferred],         │
-│    [WC Preferred], each line weighing the same (no line has an expiring        │
+│  · Tier [Considered]: the average of {GL Undesirable}, {CA Preferred},         │
+│    {WC Preferred}, each line weighing the same (no line has an expiring        │
 │    premium).                                                                   │
 │ Score                                                                          │
 │  − Red flag: Three or more general liability claims in five years              │   the passage's statement
@@ -493,10 +493,29 @@ Plan section 14, point 72. Where a drawing elsewhere in this file shows the Scor
 └────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **A line and its tier, as one mark.** In the overview's Score card, under "Appetite tier", the words of a reason that name a line and its tier are drawn as the tier's mark with the line's short name inside it: "General liability: Undesirable" in a line's suggested decline, and each "general liability Undesirable" in the tier's sentence. The submission's tier at the head of that sentence ("Tier Considered"), and "N/A" when every line is N/A, is the tier's mark alone. The mark's hover text, and the name a screen reader gives, are the words it stands for, so the line's full name is one hover away. The whole reason still leads to its evidence on the Triage topic. A mark never breaks across lines, and a line of text with one in it keeps the card's 20px rhythm.
+- **A line and its tier, as one mark.** In the overview's Score card, under "Appetite tier", the words of a reason that name a line and its tier are drawn as one mark, the line's short name and the tier's word in the tier's colour with no fill (point 73; it was the tier's chip with the short name inside it): "General liability: Undesirable" in a line's suggested decline, and each "general liability Undesirable" in the tier's sentence. The submission's tier at the head of that sentence ("Tier Considered"), and "N/A" when every line is N/A, is the tier's mark alone, its word on its fill. The mark's hover text, and the name a screen reader gives, are the words it stands for, so the line's full name is one hover away. The whole reason still leads to its evidence on the Triage topic. A mark never breaks across lines, and a line of text with one in it keeps the card's 20px rhythm.
 - **Where, from the API.** The API says where each mark stands in a reason (`marks`); the screen never looks for a tier's word. A reason whose marks cannot all be drawn, and a reason of a score worked out before, is its plain sentence.
 - **Left as written.** No sentence changes its words. The rule's name in brackets is the appetite guide's own, and the playbook passage's statement ("Three or more general liability claims in five years") is the playbook's; both keep their words. A tier stated as "Unknown", a decline suggested for the submission itself, the flags, what could not be evaluated, the components and the likelihood to bind carry no mark.
 - **Only here.** The work queue's hover on a score, a score kept from the earlier structure, and every other place a reason is read keep the plain sentence, and a summary's sentence keeps a tier's word as a word ("Key figures", below). Another place is the owner's to name.
+
+### A line's tier in its colour, the submission's on its fill (the owner, 8 December 2026)
+
+Plan section 14, point 73. Where a drawing or a sentence elsewhere in this file shows a line's tier on its colour, as a chip, this section governs. Here a pair of square brackets is the submission's tier, its word on its fill, and a line's short name or a line's tier written bare stands in the tier's colour with no fill.
+
+```
+ Score              Tier            Likelihood to bind   Insured            Lines
+ 50  not read yet   [Considered]    Not enough history   Ironvale Buil…     GL  XS  Prop        each in its tier's colour
+
+Larchmere Hotels LLC   Triaged   GL  XS  Prop   Renewal
+
+Line                 Tier            Why
+GL                   Preferred       Preferred  Preferred · Restaurants: general liability
+```
+
+- **The submission's tier keeps its fill**, the tier's word in the first text ink on the tier's colour, as before: the Score card's figure row and the head of the tier's sentence among its reasons, the Triage topic's "Appetite tier" and its score header, the work queue's Tier column and its card on a phone, and the replays of the CUO view.
+- **A line's tier is text in the tier's colour**, with no fill, no edge and no padding: its short name in the queue's Lines column, the file's header, the Line column of the Triage topic's tier table and the heading of a line's table in Loss runs; the tier's word in the Tier column of that table; the short name and the word in the Score card's reasons; and the tier an appetite rule gives wherever rules are listed. The colours are the owner's four, the same values as the fills, in both themes. The word is at 600 and a short name before it at 500, as on the chip; short names in a row stand about 10px apart.
+- **Below 4.5:1 on the light theme, by the owner's choice.** As text on the panel the four read at 2.83:1 (Preferred), 2.19:1 (Considered), 3.35:1 (Undesirable) and 1.74:1 (N/A) in the light theme, and at 6.05:1, 7.84:1, 5.11:1 and 9.84:1 in the dark. The owner was shown these figures and darker inks as an alternative, and kept the four colours: an exception for these words alone.
+- **Unchanged:** the word on hover and for a screen reader where it is not written, the key at the foot of the main menu, a tier of the earlier structure (its chip with its word) and an unknown tier (plain grey words).
 
 ### Named insureds topic (depth contract)
 
@@ -542,7 +561,7 @@ Exposure                                                                        
 Loss runs      [Developed and trended | As reported: undeveloped, untrended]
 Losses developed and trended                5 policy years before 01 Jan 2027 · factor table 2 (Synthetic) · the factors
 
-[GL]   [against sales ▾]
+GL     [against sales ▾]
  Year     Exposure   Open claims  Reported claims  Paid as reported  Reserved as reported  Developed and trended loss  Loss evaluation date
  2026     $812,000   1            2                $30,000           $18,000               $71,300                     Sep 30, 2026
  2025     periods differ  0       1                $12,000           $0                    $14,100                     Sep 30, 2026
@@ -552,11 +571,11 @@ Losses developed and trended                5 policy years before 01 Jan 2027 ·
  5 years  -          unknown      unknown          unknown           unknown               unknown                     -
                                    4 claims listed
 
-[XS]   no exposure of its own
+XS     no exposure of its own
  Year     Exposure   Open claims  …
 ```
 
-Each line's table is headed by the line as the file's header shows it (the owner, 7 December 2026; point 71): its short name on its tier's colour, drawn `[GL]` here, with its full name and the tier's word on hover and for a screen reader, or a plain tag of its short name before triage gives it a tier. The developed and trended view is the topic's default (the owner, 7 December 2026; plan section 14, point 70): the address names `view=reported` for the other, and an address that names no view opens this one. Both views set out one table per line, a row per policy year, newest first, then the five-year total; the view as reported has the same columns with "Paid", "Reserved" and "Incurred". The developed and trended loss is the year's incurred times the development factor for the line, loaded by the pricing actuary and by nobody else, for the year's age at its loss evaluation date, times the loss trend to the effective date; its hover names the factors and the losses per unit of the line's exposure. Paid and reserved stay as reported. The exposure is the year's where its period agrees with the loss run's within 31 days, trended for a money measure in the developed view and as given in the other; a line with more than one measure chooses which. The view names the factor table it used. It never produces a premium. A year without a loss run says "no loss run"; a figure, or a total, that takes in one or a claim without an amount says "unknown", and a total's claim counts that take in such a year say "unknown" over the number of claims listed; neither is counted as zero. In the view as reported the total row gives the five years' exposure of the measure chosen, as given, unknown unless every year's is known, with how many years are known beneath it, and the newest year's loss evaluation date, unknown if that year has none (the owner, 8 December 2026); in the developed view it gives neither, and excess has no exposure of its own in either.
+Each line's table is headed by the line as the file's header shows it (the owner, 7 December 2026; point 71): its short name in its tier's colour with no fill (point 73), drawn `GL` here, with its full name and the tier's word on hover and for a screen reader, or a plain tag of its short name before triage gives it a tier. The developed and trended view is the topic's default (the owner, 7 December 2026; plan section 14, point 70): the address names `view=reported` for the other, and an address that names no view opens this one. Both views set out one table per line, a row per policy year, newest first, then the five-year total; the view as reported has the same columns with "Paid", "Reserved" and "Incurred". The developed and trended loss is the year's incurred times the development factor for the line, loaded by the pricing actuary and by nobody else, for the year's age at its loss evaluation date, times the loss trend to the effective date; its hover names the factors and the losses per unit of the line's exposure. Paid and reserved stay as reported. The exposure is the year's where its period agrees with the loss run's within 31 days, trended for a money measure in the developed view and as given in the other; a line with more than one measure chooses which. The view names the factor table it used. It never produces a premium. A year without a loss run says "no loss run"; a figure, or a total, that takes in one or a claim without an amount says "unknown", and a total's claim counts that take in such a year say "unknown" over the number of claims listed; neither is counted as zero. In the view as reported the total row gives the five years' exposure of the measure chosen, as given, unknown unless every year's is known, with how many years are known beneath it, and the newest year's loss evaluation date, unknown if that year has none (the owner, 8 December 2026); in the developed view it gives neither, and excess has no exposure of its own in either.
 
 ### The three readings (depth contract 20; the owner, 26 November 2026)
 
@@ -565,12 +584,12 @@ This replaces what sections 2, 3, 4, 8 and 10 draw of the tier, the score and th
 ```
 Work queue
  Score              Tier          Likelihood to bind   Insured            Lines
- 65                 Preferred     Above average        Larchmere Hot…     [GL] [Prop]          each on its tier's colour
- 50  not read yet   Considered    Not enough history   Ironvale Buil…     [GL] [XS] [Prop]
- Decline suggested  Undesirable   Average              Yarrowdale Co…     [XS]
+ 65                 Preferred     Above average        Larchmere Hot…     GL  Prop             each in its tier's colour
+ 50  not read yet   Considered    Not enough history   Ironvale Buil…     GL  XS  Prop
+ Decline suggested  Undesirable   Average              Yarrowdale Co…     XS
 ```
 
-- **The queue.** Three columns: the score, the submission's tier and the likelihood to bind. Each line of business is its short name alone (GL, CA, WC, XS, Prop) on its tier's colour (Preferred `#68A68A`, `#67909B` until 7 December 2026, Considered `#E9A04D`, Undesirable `#D37061`, N/A `#CFC2B7`; the name in the first text ink). The tier's word is not written in the Lines column (the owner, 26 November 2026); it is given on hover and to a screen reader, and the Tier column beside it still says the submission's tier in words. The submission file's header draws the lines the same way, after the stage, and so does the Line column of the Triage topic's tier table; a key at the foot of the main menu says what each colour means ("The owner's changes of 7 December 2026", above). Scored submissions are ordered by tier (Preferred, Considered, N/A, Undesirable, unknown), then score, then reference. A file no playbook reading has run on says "not read yet" beside its 50. Hovering or focusing "decline suggested" lists the rule behind every line.
+- **The queue.** Three columns: the score, the submission's tier and the likelihood to bind. Each line of business is its short name alone (GL, CA, WC, XS, Prop) in its tier's colour (Preferred `#68A68A`, `#67909B` until 7 December 2026, Considered `#E9A04D`, Undesirable `#D37061`, N/A `#CFC2B7`), with no fill since 8 December 2026, when it was the name in the first text ink on the colour (point 73). The tier's word is not written in the Lines column (the owner, 26 November 2026); it is given on hover and to a screen reader, and the Tier column beside it still says the submission's tier in words. The submission file's header draws the lines the same way, after the stage, and so does the Line column of the Triage topic's tier table; a key at the foot of the main menu says what each colour means ("The owner's changes of 7 December 2026", above). Scored submissions are ordered by tier (Preferred, Considered, N/A, Undesirable, unknown), then score, then reference. A file no playbook reading has run on says "not read yet" beside its 50. Hovering or focusing "decline suggested" lists the rule behind every line.
 - **The Score card and the Triage topic** show the three readings apart. *Appetite tier*: the submission's tier as the average of its lines', and for each line its tier, the rules behind it with their passages, its value, its weight, and its expiring premium with its source and "estimated" where a person ticked it; the lines left out (N/A, unknown, dropped) are listed with why; it says whether the average was weighted and, when not, why. *Score*: 50, then each playbook passage counted, red or green, with its points, its rules and spotted flags and whether a person confirmed each; then the components with their weights, and what counted as 50 and why. *Likelihood to bind*: the level, with the broker's record behind it. No profitability tier is shown.
 - **Giving the expiring premium.** On a line of the Triage topic and in the value review: an amount, and a tick "estimated". Offered to the assigned underwriter and to a person who may assign.
 - **A score kept from before** shows its number and its earlier tier word, and says it was worked out under the earlier structure, where the worst line set the tier.
@@ -799,7 +818,7 @@ The Summary card, with the owner's example as it reads once it says less. The nu
 
 - **What went:** the sentence of limits (they are in the card's "Asked for"), and the sentence of the building's three values (their total is the card's insured value).
 - **Dates and names stay plain:** "1 January 2027" and "Location 1, building 1" are not numbers to the check.
-- **A tier's word stays a word** in a sentence. The tier's chip is on the Score card and beside an out-of-line figure, and a chip in running text would read as a second signal.
+- **A tier's word stays a word** in a sentence. The tier's mark is on the Score card and beside an out-of-line figure, and a mark in running text would read as a second signal.
 - **Nothing else on the card changes:** the sources under each sentence, the lines' tabs, the feedback and "Write it again" are as they are.
 
 ## What the requirements document asked for that is not on any screen

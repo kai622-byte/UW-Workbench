@@ -5,8 +5,8 @@ import { cn } from "@/lib/utils";
 /*
  * The only place the exception signals are drawn (src/design-rules.test.ts checks it):
  * the chip colours, the row tints and the out-of-guideline ink; and the only place the
- * appetite tier's four fills are drawn (`TierMark`, `LineTierMark` and the key to them,
- * `TierLegend`), which are not signals. Each kind has its own
+ * appetite tier's four colours are drawn (`TierMark`, `LineTierMark`, `LineTierWord` and
+ * the key to them, `TierLegend`), which are not signals. Each kind has its own
  * stroked icon shape and always words beside it, so colour is
  * never the only signal:
  *
@@ -263,7 +263,7 @@ export function HotNumber({
   );
 }
 
-/** The appetite guide's four tiers, which have fills of their own (not signals). */
+/** The appetite guide's four tiers, which have colours of their own (not signals). */
 export type FilledTier = "preferred" | "considered" | "undesirable" | "na";
 
 const TIER_FILL: Record<FilledTier, string> = {
@@ -271,6 +271,13 @@ const TIER_FILL: Record<FilledTier, string> = {
   considered: "bg-tier-considered",
   undesirable: "bg-tier-undesirable",
   na: "bg-tier-na",
+};
+
+const TIER_COLOUR: Record<FilledTier, string> = {
+  preferred: "text-tier-preferred",
+  considered: "text-tier-considered",
+  undesirable: "text-tier-undesirable",
+  na: "text-tier-na",
 };
 
 /** A tier in the appetite guide's own words; "none" is an unknown tier. */
@@ -287,46 +294,76 @@ export const isFilledTier = (tier: string | null | undefined): tier is FilledTie
 
 const TIER_CHIP =
   "inline-flex items-center gap-1 rounded-chip border border-transparent px-1.5 py-px text-xs font-semibold whitespace-nowrap text-tier-ink";
+// Inline, so in running text it sits on the line's baseline and keeps the line's height.
+const TIER_IN_COLOUR = "text-xs font-semibold whitespace-nowrap";
 const TIER_PLAIN = "text-xs whitespace-nowrap text-muted-foreground";
 // The chip is 20px with its border, as tall as a line of body text, and set on the text's
 // baseline it would make its line taller; 1px less margin above and below keeps the 20px.
 const TIER_IN_TEXT = "-my-px";
 
 /**
- * An appetite tier: the tier's fill with its word in the first text ink, in both themes.
- * `label` goes before the word (a line's code). An unknown tier is drawn plainly. `inText`
- * sets it in a line of running text, which keeps its height with the mark in it.
+ * The submission's appetite tier: the tier's fill with its word in the first text ink, in
+ * both themes. An unknown tier is drawn plainly. `inText` sets it in a line of running
+ * text, which keeps its height with the mark in it.
  */
 export function TierMark({
   tier,
-  label,
   inText = false,
   className,
   ...props
-}: { tier: FilledTier | "none"; label?: ReactNode; inText?: boolean } & Omit<ComponentProps<"span">, "children">) {
+}: { tier: FilledTier | "none"; inText?: boolean } & Omit<ComponentProps<"span">, "children">) {
   const word = TIER_MARK_WORDS[tier];
   if (!isFilledTier(tier)) {
     return (
       <span data-tier="none" className={cn(TIER_PLAIN, className)} {...props}>
-        {label && <>{label} </>}
         {word}
       </span>
     );
   }
   return (
     <span data-tier={tier} className={cn(TIER_CHIP, TIER_FILL[tier], inText && TIER_IN_TEXT, className)} {...props}>
-      {label && <span className="font-medium">{label}</span>}
       {word}
     </span>
   );
 }
 
 /**
- * A requested line, in the queue's Lines column, the submission file's header and the Line
- * column of the Triage topic's tier table: its short code alone on its tier's fill. The
- * tier's word is not written; it is the hover text and the name a screen reader gives, so
- * the tier is never told by colour alone, and `TierLegend` says what each colour means. An
- * unknown tier is the code in plain words.
+ * A line's appetite tier, or the tier a rule gives, with its word: the word in the tier's
+ * own colour with no fill, so it is never taken for the submission's tier (`TierMark`).
+ * `label` goes before the word (a line's code). An unknown tier is drawn plainly.
+ *
+ * The four colours read below 4.5:1 as text on the light theme's panel; the owner named
+ * that exception (src/design-rules.test.ts holds the figures).
+ */
+export function LineTierWord({
+  tier,
+  label,
+  className,
+  ...props
+}: { tier: FilledTier | "none"; label?: string } & Omit<ComponentProps<"span">, "children">) {
+  return (
+    <span
+      data-tier={tier}
+      className={cn(isFilledTier(tier) ? [TIER_IN_COLOUR, TIER_COLOUR[tier]] : TIER_PLAIN, className)}
+      {...props}
+    >
+      {label && (
+        <>
+          <span className="font-medium">{label}</span>{" "}
+        </>
+      )}
+      {TIER_MARK_WORDS[tier]}
+    </span>
+  );
+}
+
+/**
+ * A requested line, in the queue's Lines column, the submission file's header, the Line
+ * column of the Triage topic's tier table and the heading of its table in the Loss runs
+ * topic: its short code alone in its tier's colour, with no fill. The tier's word is not
+ * written; it is the hover text and the name a screen reader gives, so the tier is never
+ * told by colour alone, and `TierLegend` says what each colour means. An unknown tier is
+ * the code in plain words.
  */
 export function LineTierMark({
   tier,
@@ -343,7 +380,7 @@ export function LineTierMark({
       aria-label={said}
       title={said}
       data-tier={tier}
-      className={cn(filled ? [TIER_CHIP, TIER_FILL[tier]] : TIER_PLAIN, className)}
+      className={cn(filled ? [TIER_IN_COLOUR, TIER_COLOUR[tier]] : TIER_PLAIN, className)}
       {...props}
     >
       {code}
@@ -400,8 +437,9 @@ export function ruleMarkKind(rule: Pick<RuleGave, "outcome" | "on_submission">):
 
 /**
  * A rule's result wherever rules are listed: "Decline suggested" held, a red flag waiting,
- * an appetite tier in its fill, and anything else (a green flag, a Note) in words alone.
- * `chip` draws the signals as chips rather than an icon beside the words.
+ * an appetite tier in its colour as a line's tier is drawn, and anything else (a green
+ * flag, a Note) in words alone. `chip` draws the signals as chips rather than an icon
+ * beside the words.
  */
 export function RuleMark({ rule, chip = false, className }: { rule: RuleGave; chip?: boolean; className?: string }) {
   const kind = ruleMarkKind(rule);
@@ -412,7 +450,7 @@ export function RuleMark({ rule, chip = false, className }: { rule: RuleGave; ch
       <Marked kind={kind} className={cn("whitespace-nowrap", className)}>{rule.word}</Marked>
     );
   }
-  if (isFilledTier(rule.tier)) return <TierMark tier={rule.tier} className={className} />;
+  if (isFilledTier(rule.tier)) return <LineTierWord tier={rule.tier} className={className} />;
   return <span className={cn("whitespace-nowrap", className)}>{rule.word}</span>;
 }
 
