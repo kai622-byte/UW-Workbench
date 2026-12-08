@@ -1,0 +1,97 @@
+/ce-code-review
+
+---
+
+Fix in subagents
+
+---
+
+<task-notification>
+<task-id>aef9e24a3e28881c9</task-id>
+<tool-use-id>toolu_01BoZrqLBCp7c9AuEFtxSW6o</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-pilotfish/13771698-1d13-40c3-8a53-91a9c6c76167/tasks/aef9e24a3e28881c9.output</output-file>
+<status>completed</status>
+<summary>Agent "Fold RequestedLines into LineMark" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>I've removed the duplicate: `RequestedLines` now draws each line with `LineMark`, so the drawing rule lives in one place. Every check you listed passes. One existing unit test depended on the old `li` `aria-label`, so I changed that query to find the line's image by the same name.
+
+**Diff of `web/src/pages/submission/lines.tsx`:**
+- I added a module-level `tierOf(line, tiers)`, which both components use.
+- `RequestedLines` keeps `&lt;ul aria-label="Lines" … title={words.join(", ")}&gt;`, with `words` still built from `said()`. Its body is now:
+  ```tsx
+  {lines.map((line) =&gt; (
+    &lt;li key={line}&gt;
+      &lt;LineMark line={line} tiers={tiers} /&gt;
+    &lt;/li&gt;
+  ))}
+  ```
+  The inline branch, including the `li`'s `aria-label`, is gone.
+- `RequestedLines`' docstring now says each line is drawn by `LineMark`, and it keeps the four-places note.
+- `LineMark`'s docstring now says it is the one place a line's mark is drawn from the submission's line tiers, and lists its branches. I worded it that way because the Triage tier table still calls `LineTierMark` directly with its own per-line tier.
+
+**Behaviour change and who relied on it:**
+- **E2E specs:** nothing in `web/e2e` read the old `li` name. `tier-score.spec.ts` queries images by `saidOf(line)`, and `triage-depth.spec.ts` only counts list items.
+- **`web/src/pages/submission/index.test.tsx:289`:** this test did rely on it, with `within(lines).getByRole("listitem", { name: "Excess" })`, and failed after the change. I changed that one query to `getByRole("img", { name: "Excess" })`. The two assertions after it are unchanged: the text is "XS" and there is no `[data-tier]`. The test is no weaker.
+- **Not touched:** `loss-history.test.tsx` and `loss-runs.test.tsx`, which show as modified from the other agent's work.
+
+**New file `web/src/pages/submission/lines.test.tsx` (5 tests):**
+- LineMark › draws a line triage has not tiered as a plain tag of its code, named by the line alone
+- LineMark › draws a filled tier as the code alone on the tier's colour, the word its name
+- LineMark › says a line's tier is unknown without a fill
+- LineMark › writes a tier of the earlier structure beside the code, since it has no fill (uses `caution`, giving "General liability: Caution" with the text "GL Caution")
+- RequestedLines › draws every requested line as LineMark does, the list's hover text joining their words
+
+**Checks:**
+
+| Check | Result |
+|---|---|
+| vitest under Node 22, `src/pages/submission` and `src/design-rules.test.ts` | 15 files, 416 tests passed |
+| Same, plus `WorkQueue.test.tsx` and `shared-pieces.test.tsx` | 17 files, 464 tests passed |
+| `corepack pnpm -s typecheck` | exit 0 |
+| `corepack pnpm -s lint` | 0 errors, 85 warnings (same as before) |
+| `e2e/tier-score.spec.ts`, 1 worker, against http://localhost:27710 | 9 of 9 passed |
+
+The design-rules check still accepts `&lt;LineMark` in `lines.tsx`.
+
+The stack was down, so I started it with `bash scripts/conductor/up.sh`; it is still running. Nothing is committed: the changes are in the working tree, in `/Users/kai622/orca/workspaces/uw-workbench/pilotfish/web/src/pages/submission/lines.tsx`, `/Users/kai622/orca/workspaces/uw-workbench/pilotfish/web/src/pages/submission/lines.test.tsx` and `/Users/kai622/orca/workspaces/uw-workbench/pilotfish/web/src/pages/submission/index.test.tsx`.</result>
+<usage><subagent_tokens>98403</subagent_tokens><tool_uses>25</tool_uses><duration_ms>155458</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>ae1cf3922a3d6f457</task-id>
+<tool-use-id>toolu_018sRteDbLB7YoVu7Ddz6ZUV</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-pilotfish/13771698-1d13-40c3-8a53-91a9c6c76167/tasks/ae1cf3922a3d6f457.output</output-file>
+<status>completed</status>
+<summary>Agent "Add Loss runs testing-gap tests" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>I added both tests and changed no production code. Each gap is covered by one test, all checks pass, and neither test turned up a bug.
+
+**Files changed** (tests only, nothing committed):
+- `/Users/kai622/orca/workspaces/uw-workbench/pilotfish/web/src/pages/submission/risk/loss-runs.test.tsx`
+- `/Users/kai622/orca/workspaces/uw-workbench/pilotfish/web/src/pages/submission/risk/loss-history.test.tsx`
+
+`rows.tsx` has no diff. I did not touch `lines.tsx`, `lines.test.tsx` or `index.test.tsx`, which the other agent is editing.
+
+**Gap 1: "reads the losses by policy year again once an exposure row is added in Casualty exposures"** (in loss-runs.test.tsx, under "LossRunsPanel views")
+- **How it works:** the test drives the real screen rather than calling `useRowsChanged` alone. It renders `LossRunsPanel` and the Casualty exposures "Exposure by line" part side by side, sharing one QueryClient, with permission to add a row. It clicks "Add an exposure row", picks "Sales" for "Measured by", and clicks "Add". It then waits for the POST to `/api/submissions/s1/rows/exposures` and checks that `/api/submissions/s1/losses/developed` was requested again.
+- **Why that level:** besides the list in `rows.tsx`, it would also catch the query key in `loss-history.tsx` being renamed, or the add form no longer calling `changed()`.
+- **Test file changes:** the fetch stub now also answers the exposure route and the add-row route. `mountPanel` and `renderPanel` take an optional extra element to render beside the panel.
+- **Proof that it guards:** I removed `"developed"` from the list in `rows.tsx` (backup kept in the scratchpad) and ran the test. It failed with `AssertionError: expected 1 to be greater than 1`. That is line 298, `await waitFor(() =&gt; expect(developedRequests().length).toBeGreaterThan(before));`. The POST check just before it passed, so the row was added but the tables were not read again. I then restored `rows.tsx`, and `git diff web/src/pages/submission/risk/rows.tsx` is empty.
+
+**Gap 2: "says the five policy years cannot be set out, and draws no line's table"** (in loss-history.test.tsx, new describe "LossHistoryCard without an effective date")
+- The fetch answer is the existing fixture with `effective_date: null`; it still has both lines.
+- The test asserts that "The effective date is unknown, so the five policy years cannot be set out." appears and that no table is drawn.
+
+**Checks** (from `web/`):
+
+| Check | Result |
+|---|---|
+| `npx -y node@22 node_modules/vitest/vitest.mjs run src/pages/submission/risk` | 2 files, 22 tests passed (was 20) |
+| `corepack pnpm -s typecheck` | exit 0, no errors |
+| `corepack pnpm -s lint` | exit 0, 0 errors, 85 warnings (none in the two test files) |
+
+I did not run the browser tests.</result>
+<usage><subagent_tokens>104418</subagent_tokens><tool_uses>23</tool_uses><duration_ms>174463</duration_ms></usage>
+</task-notification>
