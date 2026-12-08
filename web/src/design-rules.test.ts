@@ -350,8 +350,8 @@ const TIER_FILLS: [string, number][] = [
   ["tier-na", 10.03],
 ];
 // Plan section 14, point 73: a line's tier is text in the tier's own colour, with no fill.
-// The owner kept the four colours knowing they read below 4.5:1 in the light theme, on the
-// panel and on the ground, where the file's header draws the requested lines.
+// The owner kept the four colours knowing they read below 4.5:1 on the light theme's panel.
+// On its ground, where the file's header draws the requested lines, they read lower still.
 const TIER_TEXT_IN_LIGHT: [string, string, number][] = [
   ["tier-preferred", "surface-panel", 2.83],
   ["tier-considered", "surface-panel", 2.19],
