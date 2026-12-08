@@ -16,14 +16,16 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Notice, Tag } from "@/components/ui/marks";
 import { Failed, Loading, Unknown } from "@/components/ui/states";
-import { api, type Developed, type DevelopedCell, type Losses } from "@/lib/api";
+import { api, type Developed, type DevelopedCell, type Losses, type SubmissionDetail } from "@/lib/api";
 import { formatDate, formatMoney, label, plural } from "@/lib/format";
 
+import { LineMark } from "../lines";
 import { Amount } from "./pieces";
 import { formatMeasure, measureWords } from "./rows";
 
 export type LossView = "developed" | "reported";
 type LossLine = Developed["lines"][number];
+type LineTiers = NonNullable<SubmissionDetail["line_tiers"]>;
 
 const NO_LOSS_RUN = "no loss run";
 const PERIODS_DIFFER = "periods differ";
@@ -187,8 +189,9 @@ function MeasureChoice({ line, name, onMeasure }: {
   return null;
 }
 
-function LineTable({ line, view, onMeasure }: {
+function LineTable({ line, tiers, view, onMeasure }: {
   line: LossLine;
+  tiers: LineTiers;
   view: LossView;
   onMeasure: (line: string, measure: string) => void;
 }) {
@@ -205,7 +208,9 @@ function LineTable({ line, view, onMeasure }: {
   return (
     <div className="border-t border-subtle">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2">
-        <h3 className="type-subheading">{name}</h3>
+        <h3 className="type-subheading">
+          <LineMark line={line.line} tiers={tiers} />
+        </h3>
         <MeasureChoice line={line} name={name} onMeasure={onMeasure} />
       </div>
       <div className="overflow-x-auto">
@@ -262,8 +267,9 @@ function leftOut({ excluded, unplaced, outside_years: outside }: Losses): string
     .join("");
 }
 
-export function LossHistoryCard({ submissionId, losses, view, measures, onMeasure }: {
+export function LossHistoryCard({ submissionId, lineTiers, losses, view, measures, onMeasure }: {
   submissionId: string;
+  lineTiers: LineTiers;
   losses: Losses;
   view: LossView;
   measures: Record<string, string>;
@@ -296,7 +302,7 @@ export function LossHistoryCard({ submissionId, losses, view, measures, onMeasur
         </p>
       </CardHeader>
       {d.lines.map((line) => (
-        <LineTable key={line.line} line={line} view={view} onMeasure={onMeasure} />
+        <LineTable key={line.line} line={line} tiers={lineTiers} view={view} onMeasure={onMeasure} />
       ))}
       <CardContent className="space-y-1 border-t border-subtle not-first:pt-3">
         {d.lines.length === 0 && <p className="text-muted-foreground">No lines requested.</p>}

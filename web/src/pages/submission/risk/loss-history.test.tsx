@@ -94,7 +94,14 @@ function mount(view: "developed" | "reported", onMeasure = vi.fn()) {
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <LossHistoryCard submissionId="s1" losses={losses} view={view} measures={{}} onMeasure={onMeasure} />
+        <LossHistoryCard
+          submissionId="s1"
+          lineTiers={[{ line: "general_liability", label: "General liability", tier: "preferred" }]}
+          losses={losses}
+          view={view}
+          measures={{}}
+          onMeasure={onMeasure}
+        />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -106,6 +113,15 @@ const rowOf = (t: HTMLElement, header: string) => within(t).getByRole("rowheader
 const columns = (t: HTMLElement) => within(t).getAllByRole("columnheader").map((h) => h.textContent);
 
 describe("LossHistoryCard, developed and trended", () => {
+  it("heads each line's table with its short name on its tier's colour, its full name and tier in words", async () => {
+    mount("developed");
+    await table("General liability losses by policy year");
+    const gl = screen.getByRole("heading", { name: "General liability: Preferred" });
+    expect(gl).toHaveTextContent(/^GL$/);
+    expect(within(gl).getByRole("img")).toHaveClass("bg-tier-preferred");
+    expect(screen.getByRole("heading", { name: "Excess" })).toHaveTextContent(/^XS$/);
+  });
+
   it("sets out each line as a table of policy years, newest first, then the five-year total", async () => {
     mount("developed");
     const gl = await table("General liability losses by policy year");

@@ -515,7 +515,7 @@ Exposure                                                                        
 Loss runs      [Developed and trended | As reported: undeveloped, untrended]
 Losses developed and trended                5 policy years before 01 Jan 2027 · factor table 2 (Synthetic) · the factors
 
-General liability   [against sales ▾]
+[GL]   [against sales ▾]
  Year     Exposure   Open claims  Reported claims  Paid as reported  Reserved as reported  Developed and trended loss  Loss evaluation date
  2026     $812,000   1            2                $30,000           $18,000               $71,300                     Sep 30, 2026
  2025     periods differ  0       1                $12,000           $0                    $14,100                     Sep 30, 2026
@@ -525,11 +525,11 @@ General liability   [against sales ▾]
  5 years  -          unknown      unknown          unknown           unknown               unknown                     -
                                    4 claims listed
 
-Excess   no exposure of its own
+[XS]   no exposure of its own
  Year     Exposure   Open claims  …
 ```
 
-The developed and trended view is the topic's default (the owner, 7 December 2026; plan section 14, point 70): the address names `view=reported` for the other, and an address that names no view opens this one. Both views set out one table per line, a row per policy year, newest first, then the five-year total; the view as reported has the same columns with "Paid", "Reserved" and "Incurred". The developed and trended loss is the year's incurred times the development factor for the line, loaded by the pricing actuary and by nobody else, for the year's age at its loss evaluation date, times the loss trend to the effective date; its hover names the factors and the losses per unit of the line's exposure. Paid and reserved stay as reported. The exposure is the year's where its period agrees with the loss run's within 31 days, trended for a money measure in the developed view and as given in the other; a line with more than one measure chooses which. The view names the factor table it used. It never produces a premium. A year without a loss run says "no loss run"; a figure, or a total, that takes in one or a claim without an amount says "unknown", and a total's claim counts that take in such a year say "unknown" over the number of claims listed; neither is counted as zero. The total row sums no exposure and gives no date.
+Each line's table is headed by the line as the file's header shows it (the owner, 7 December 2026; point 71): its short name on its tier's colour, drawn `[GL]` here, with its full name and the tier's word on hover and for a screen reader, or a plain tag of its short name before triage gives it a tier. The developed and trended view is the topic's default (the owner, 7 December 2026; plan section 14, point 70): the address names `view=reported` for the other, and an address that names no view opens this one. Both views set out one table per line, a row per policy year, newest first, then the five-year total; the view as reported has the same columns with "Paid", "Reserved" and "Incurred". The developed and trended loss is the year's incurred times the development factor for the line, loaded by the pricing actuary and by nobody else, for the year's age at its loss evaluation date, times the loss trend to the effective date; its hover names the factors and the losses per unit of the line's exposure. Paid and reserved stay as reported. The exposure is the year's where its period agrees with the loss run's within 31 days, trended for a money measure in the developed view and as given in the other; a line with more than one measure chooses which. The view names the factor table it used. It never produces a premium. A year without a loss run says "no loss run"; a figure, or a total, that takes in one or a claim without an amount says "unknown", and a total's claim counts that take in such a year say "unknown" over the number of claims listed; neither is counted as zero. The total row sums no exposure and gives no date.
 
 ### The three readings (depth contract 20; the owner, 26 November 2026)
 

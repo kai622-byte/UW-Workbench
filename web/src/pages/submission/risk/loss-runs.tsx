@@ -126,6 +126,7 @@ export function LossRunsPanel({ submission: s, can, onChanged }: PanelProps) {
       />
       <LossHistoryCard
         submissionId={s.id}
+        lineTiers={s.line_tiers ?? []}
         losses={data}
         view={view}
         measures={measures}

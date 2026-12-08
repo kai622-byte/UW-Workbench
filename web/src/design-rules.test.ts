@@ -26,6 +26,7 @@ const CHART_FILE = "components/ui/chart.tsx";
 const LINES_FILE = "pages/submission/lines.tsx";
 const LINES_SHOWN_IN = ["pages/WorkQueue.tsx", "pages/submission/index.tsx"];
 const TRIAGE_FILE = "pages/submission/triage.tsx";
+const LOSS_HISTORY_FILE = "pages/submission/risk/loss-history.tsx";
 const SHELL_FILE = "components/AppShell.tsx";
 
 function sourceFiles(dir: string): string[] {
@@ -84,10 +85,10 @@ const RULES: { name: string; pattern: RegExp; allowedIn?: string[] }[] = [
     allowedIn: [CHART_FILE],
   },
   {
-    // Depth contract T22: a line's tier without its word, in the three places the owner named.
-    name: "a line's tier without its word outside the requested lines and the Triage topic's tier table",
-    pattern: /<LineTierMark\b/,
-    allowedIn: [LINES_FILE, TRIAGE_FILE],
+    // Depth contract T22: a line's tier without its word, in the four places the owner named.
+    name: "a line's tier without its word outside the requested lines, the Triage topic's tier table and the loss tables",
+    pattern: /<(LineTierMark|LineMark)\b/,
+    allowedIn: [LINES_FILE, TRIAGE_FILE, LOSS_HISTORY_FILE],
   },
   {
     name: "the requested lines outside the queue and the file's header",
@@ -137,10 +138,14 @@ describe("design rules in the source", () => {
     expect(breaches('className="bg-chart-series-2"')).toContain("a chart colour outside the shared chart");
     expect(breaches('className="bg-chart-other"', CHART_FILE)).toEqual([]);
     expect(breaches('<LineTierMark tier="preferred" code="GL" name="General liability" />')).toContain(
-      "a line's tier without its word outside the requested lines and the Triage topic's tier table",
+      "a line's tier without its word outside the requested lines, the Triage topic's tier table and the loss tables",
+    );
+    expect(breaches("<LineMark line={line} tiers={tiers} />")).toContain(
+      "a line's tier without its word outside the requested lines, the Triage topic's tier table and the loss tables",
     );
     expect(breaches('<LineTierMark tier="na" code="XS" name="Excess" />', LINES_FILE)).toEqual([]);
     expect(breaches('<LineTierMark tier="undesirable" code="XS" name="Excess" />', TRIAGE_FILE)).toEqual([]);
+    expect(breaches("<LineMark line={line.line} tiers={tiers} />", LOSS_HISTORY_FILE)).toEqual([]);
     expect(breaches('<TierLegend className="px-3" />')).toContain("the tier legend outside its one place");
     expect(breaches('<TierLegend className="px-3" />', TRIAGE_FILE)).toContain("the tier legend outside its one place");
     expect(breaches('{readsSubmissions && <TierLegend className="px-3" />}', SHELL_FILE)).toEqual([]);
