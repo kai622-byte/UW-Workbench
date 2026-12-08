@@ -350,12 +350,17 @@ const TIER_FILLS: [string, number][] = [
   ["tier-na", 10.03],
 ];
 // Plan section 14, point 73: a line's tier is text in the tier's own colour, with no fill.
-// The owner kept the four colours knowing they read below 4.5:1 on the light panel.
-const TIER_TEXT_ON_LIGHT_PANEL: [string, number][] = [
-  ["tier-preferred", 2.83],
-  ["tier-considered", 2.19],
-  ["tier-undesirable", 3.35],
-  ["tier-na", 1.74],
+// The owner kept the four colours knowing they read below 4.5:1 in the light theme, on the
+// panel and on the ground, where the file's header draws the requested lines.
+const TIER_TEXT_IN_LIGHT: [string, string, number][] = [
+  ["tier-preferred", "surface-panel", 2.83],
+  ["tier-considered", "surface-panel", 2.19],
+  ["tier-undesirable", "surface-panel", 3.35],
+  ["tier-na", "surface-panel", 1.74],
+  ["tier-preferred", "surface-ground", 2.62],
+  ["tier-considered", "surface-ground", 2.02],
+  ["tier-undesirable", "surface-ground", 3.1],
+  ["tier-na", "surface-ground", 1.61],
 ];
 const COLOUR_TOKENS = [
   ...SURFACES, READING, "border-strong", "border-subtle", ...TEXT, "text-link",
@@ -450,14 +455,14 @@ describe.each(MODES)("the theme in %s", (_, mode) => {
   });
 
   if (mode.theme === "light") {
-    it.each(TIER_TEXT_ON_LIGHT_PANEL)(
-      "the owner's exception to 4.5:1: a line's tier as text in %s reads at %s:1 on the panel",
-      (colour, expected) => expect(ratio(colour, "surface-panel")).toBeCloseTo(expected, 1),
+    it.each(TIER_TEXT_IN_LIGHT)(
+      "the owner's exception to 4.5:1: a line's tier as text in %s on %s reads at %s:1",
+      (colour, surface, expected) => expect(ratio(colour, surface)).toBeCloseTo(expected, 1),
     );
   } else {
-    it.each(TIER_TEXT_ON_LIGHT_PANEL.map(([colour]) => colour))(
-      "a line's tier as text in %s reads on the panel (4.5:1)",
-      (colour) => expect(ratio(colour, "surface-panel")).toBeGreaterThanOrEqual(4.5),
+    it.each(TIER_TEXT_IN_LIGHT)(
+      "a line's tier as text in %s reads on %s (4.5:1)",
+      (colour, surface) => expect(ratio(colour, surface)).toBeGreaterThanOrEqual(4.5),
     );
   }
 
