@@ -47,6 +47,21 @@ export interface Reason {
   link: string | null;
   /** A suggested decline, of the submission or one line. */
   decline?: boolean;
+  /** Where a tier stands in `text`: only a line's decline and the tier have any. */
+  marks?: ReasonMark[];
+}
+
+/**
+ * The words of a reason that stand for a tier, as the API gives them: from `start` to just
+ * before `end`, counted in characters (code points, as `Array.from(text)` gives them).
+ * `line` is the line the words name, or null for the tier alone. The screen never looks
+ * for a tier's word itself.
+ */
+export interface ReasonMark {
+  start: number;
+  end: number;
+  tier: string;
+  line: string | null;
 }
 
 export interface VehicleGroup {

@@ -288,17 +288,22 @@ export const isFilledTier = (tier: string | null | undefined): tier is FilledTie
 const TIER_CHIP =
   "inline-flex items-center gap-1 rounded-chip border border-transparent px-1.5 py-px text-xs font-semibold whitespace-nowrap text-tier-ink";
 const TIER_PLAIN = "text-xs whitespace-nowrap text-muted-foreground";
+// The chip is 20px with its border, as tall as a line of body text, and set on the text's
+// baseline it would make its line taller; 1px less margin above and below keeps the 20px.
+const TIER_IN_TEXT = "-my-px";
 
 /**
  * An appetite tier: the tier's fill with its word in the first text ink, in both themes.
- * `label` goes before the word (a line's code). An unknown tier is drawn plainly.
+ * `label` goes before the word (a line's code). An unknown tier is drawn plainly. `inText`
+ * sets it in a line of running text, which keeps its height with the mark in it.
  */
 export function TierMark({
   tier,
   label,
+  inText = false,
   className,
   ...props
-}: { tier: FilledTier | "none"; label?: ReactNode } & Omit<ComponentProps<"span">, "children">) {
+}: { tier: FilledTier | "none"; label?: ReactNode; inText?: boolean } & Omit<ComponentProps<"span">, "children">) {
   const word = TIER_MARK_WORDS[tier];
   if (!isFilledTier(tier)) {
     return (
@@ -309,7 +314,7 @@ export function TierMark({
     );
   }
   return (
-    <span data-tier={tier} className={cn(TIER_CHIP, TIER_FILL[tier], className)} {...props}>
+    <span data-tier={tier} className={cn(TIER_CHIP, TIER_FILL[tier], inText && TIER_IN_TEXT, className)} {...props}>
       {label && <span className="font-medium">{label}</span>}
       {word}
     </span>

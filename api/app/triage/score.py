@@ -1199,7 +1199,8 @@ def _reasons(
     """Each reason behind the readings, in words written by code, most telling first.
     Every suggested decline comes first, one for each line (T11), so the queue's hover can
     list them all; then the flags, what could not be evaluated and the tier; the
-    likelihood_to_bind is third when there are more."""
+    likelihood_to_bind is third when there are more. A line's decline and the tier carry
+    `marks`, where each tier stands in the words (`tiers.Mark`)."""
     declines: list[dict[str, Any]] = []
     for entry in on_submission:
         if entry["outcome"] == RuleOutcome.DECLINE.value and entry["on_submission"]:
@@ -1215,14 +1216,24 @@ def _reasons(
     for row in line_rows:
         for entry in row["rules"]:
             if entry["outcome"] == RuleOutcome.DECLINE.value:
+                said = (
+                    tiers.Sentence()
+                    .mark(
+                        f"{row['label']}: {tiers.word(Tier.UNDESIRABLE)}",
+                        Tier.UNDESIRABLE,
+                        row["line"],
+                    )
+                    .add(f", suggested: decline this line ({entry['name']})")
+                    .done()
+                )
                 declines.append(
                     {
-                        "text": f"{row['label']}: Undesirable, suggested: decline this line "
-                        f"({entry['name']})",
+                        "text": said.text,
                         "helps": False,
                         "factor": "tier",
                         "link": f"rule:{entry['rule_id']}",
                         "decline": True,
+                        "marks": [m.as_dict() for m in said.marks],
                     }
                 )
     red: list[dict[str, Any]] = []
@@ -1253,12 +1264,14 @@ def _reasons(
             }
         )
     if average.lines or average.tier == Tier.NA:
+        said = average.worded().after("Tier ")
         other.append(
             {
-                "text": f"Tier {average.words()}",
+                "text": said.text,
                 "helps": None,
                 "factor": "tier",
                 "link": "tier",
+                "marks": [m.as_dict() for m in said.marks],
             }
         )
     for component in components:

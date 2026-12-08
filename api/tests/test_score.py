@@ -8,6 +8,7 @@ that each lead to their evidence."""
 from __future__ import annotations
 
 import uuid
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation, localcontext
 from typing import Any
@@ -50,8 +51,9 @@ from app.models import (
     User,
 )
 from app.rules.evaluate import evaluate
+from app.schemas import ReasonOut
 from app.triage import hit_ratio as hr
-from app.triage import profitability
+from app.triage import profitability, tiers
 from app.triage.score import Playbook, Worked, results_of, work_out
 from app.triage.settings import Component, Settings
 from sqlalchemy import select
@@ -60,6 +62,7 @@ from sqlalchemy.orm import Session
 AS_OF = date(2026, 11, 16)
 EFFECTIVE = date(2027, 1, 1)
 GL, AUTO, EXCESS = Line.GENERAL_LIABILITY, Line.COMMERCIAL_AUTO, Line.EXCESS
+VALUES = dict(tiers.FIRST_VALUES)
 
 
 def settings(**changes: Any) -> Settings:
@@ -977,6 +980,142 @@ def test_the_record_says_when_it_rests_on_the_synthetic_history(db: Session, boo
     words = hr.record_words("Testbrook", record)
     assert record.book_synthetic < record.book_quotes
     assert f"{record.book_synthetic} of the book's quotes are from the synthetic" in words
+
+
+# -- where each tier stands in a reason (plan section 14, point 72) ------------------------------
+
+
+def marked(reason: dict[str, Any]) -> list[tuple[str, str, str | None]]:
+    """Each mark of a reason as the words it stands for, its tier and its line, once the
+    marks are seen to be in order, apart and inside the text."""
+    text, at = reason["text"], 0
+    for mark in reason.get("marks", []):
+        assert at <= mark["start"] < mark["end"] <= len(text), reason
+        at = mark["end"]
+    return [(text[m["start"] : m["end"]], m["tier"], m["line"]) for m in reason.get("marks", [])]
+
+
+def tier_reason(worked: Worked) -> dict[str, Any]:
+    found: dict[str, Any] = next(r for r in worked.factors["reasons"] if r["link"] == "tier")
+    assert found["text"] == f"Tier {worked.factors['tier']['words']}"
+    return found
+
+
+def test_a_lines_decline_marks_the_line_and_its_tier_as_one(db: Session, book: Book) -> None:
+    rule = book.rule(RuleOutcome.DECLINE, GL)
+    # A rule's name with a tier's word in it is left as written and not marked.
+    rule.name = "Considered risks: Undesirable"
+    db.flush()
+    book.rule(RuleOutcome.PREFER, AUTO)
+    worked = book.score(book.submission([GL, AUTO]))
+    decline = next(r for r in worked.factors["reasons"] if r.get("decline"))
+    assert decline["text"] == (
+        "General liability: Undesirable, suggested: decline this line "
+        "(Considered risks: Undesirable)"
+    )
+    assert marked(decline) == [
+        ("General liability: Undesirable", "undesirable", "general_liability")
+    ]
+
+
+def test_the_tier_marks_the_submissions_tier_and_each_lines(book: Book) -> None:
+    book.rule(RuleOutcome.PREFER, GL)
+    book.rule(RuleOutcome.PREFER, AUTO)
+    book.rule(RuleOutcome.DECLINE, EXCESS)
+    worked = book.score(book.submission([GL, AUTO, EXCESS]))
+    reason = tier_reason(worked)
+    assert reason["text"] == (
+        "Tier Considered: the average of general liability Preferred, commercial auto "
+        "Preferred, excess Undesirable, each line weighing the same (no line has an expiring "
+        "premium)."
+    )
+    assert marked(reason) == [
+        ("Considered", "considered", None),
+        ("general liability Preferred", "preferred", "general_liability"),
+        ("commercial auto Preferred", "preferred", "commercial_auto"),
+        ("excess Undesirable", "undesirable", "excess"),
+    ]
+
+
+def test_the_tier_of_one_line_marks_the_tier_and_the_line(book: Book) -> None:
+    book.rule(RuleOutcome.PREFER, GL)
+    book.rule(RuleOutcome.NA, AUTO)
+    worked = book.score(book.submission([GL, AUTO]))
+    reason = tier_reason(worked)
+    assert reason["text"] == (
+        "Tier Preferred: the tier of general liability Preferred, the one line with a value."
+    )
+    assert marked(reason) == [
+        ("Preferred", "preferred", None),
+        ("general liability Preferred", "preferred", "general_liability"),
+    ]
+
+
+def test_every_line_na_marks_the_tier_alone(book: Book) -> None:
+    book.rule(RuleOutcome.NA, GL)
+    book.rule(RuleOutcome.NA, AUTO)
+    worked = book.score(book.submission([GL, AUTO]))
+    reason = tier_reason(worked)
+    assert reason["text"] == "Tier N/A: every line requested is N/A for this class."
+    assert marked(reason) == [("N/A", "na", None)]
+
+
+def test_an_unknown_tier_and_every_other_reason_have_no_marks(book: Book) -> None:
+    book.rule(RuleOutcome.DECLINE, None)
+    unknown = [{"field": "annual_revenue", "is": "greater_than", "value": "1000000"}]
+    book.rule(RuleOutcome.CONSIDER, AUTO, conditions=unknown)
+    book.flag_rule(RuleOutcome.FLAG, GL, "Playbook!D9")
+    worked = book.score(book.submission([GL, AUTO]), playbook=True)
+    reasons = worked.factors["reasons"]
+    kinds = {r["link"].partition(":")[0] for r in reasons}
+    assert {"rule", "playbook", "missing", "broker"} <= kinds
+    # "Decline suggested: Undesirable (…)" says a tier's word and is not marked.
+    assert any(r["text"].startswith("Decline suggested: Undesirable") for r in reasons)
+    for reason in reasons:
+        if reason["link"] != "tier":
+            assert ReasonOut.model_validate(reason).marks == [], reason
+    for average in (
+        tiers.average([], VALUES),
+        tiers.average([tiers.LineIn("excess", "Excess", Tier.NONE)], VALUES),
+        tiers.average([tiers.LineIn("excess", "Excess", Tier.PREFERRED)], VALUES, ["excess"]),
+    ):
+        assert average.worded().text.startswith("Unknown: ") and average.worded().marks == ()
+
+
+def test_a_reason_kept_without_marks_is_served_with_none() -> None:
+    kept = {"text": "Tier Considered: the average of …", "helps": None, "factor": "tier"}
+    assert ReasonOut.model_validate(kept).marks == []
+
+
+SAID = "Tier Considered: the average of general liability Preferred, excess Undesirable."
+
+
+def at(words: str, tier: Tier, line: str | None = None) -> tiers.Mark:
+    start = SAID.index(words)
+    return tiers.Mark(start, start + len(words), tier, line)
+
+
+CONSIDERED = at("Considered", Tier.CONSIDERED)
+GL_PREFERRED = at("general liability Preferred", Tier.PREFERRED, "general_liability")
+
+
+@pytest.mark.parametrize(
+    ("marks", "why"),
+    [
+        ((GL_PREFERRED, CONSIDERED), "out of order or overlaps"),
+        ((CONSIDERED, replace(GL_PREFERRED, start=CONSIDERED.end - 3)), "overlaps"),
+        ((tiers.Mark(CONSIDERED.start, CONSIDERED.start, Tier.CONSIDERED),), "out of order"),
+        ((tiers.Mark(GL_PREFERRED.start, len(SAID) + 4, Tier.PREFERRED),), "outside the text"),
+        ((tiers.Mark(CONSIDERED.start, CONSIDERED.end, Tier.NONE),), "has no fill"),
+        ((tiers.Mark(0, CONSIDERED.end, Tier.PREFERRED),), "does not end with 'Preferred'"),
+    ],
+)
+def test_marks_out_of_order_apart_from_their_words_or_of_no_fill_are_refused(
+    marks: tuple[tiers.Mark, ...], why: str
+) -> None:
+    assert tiers.Worded(SAID, (CONSIDERED, GL_PREFERRED)).marks == (CONSIDERED, GL_PREFERRED)
+    with pytest.raises(ValueError, match=why):
+        tiers.Worded(SAID, marks)
 
 
 # -- what the first review of Part 2 found ----------------------------------------------------

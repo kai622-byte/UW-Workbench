@@ -20,8 +20,8 @@ either; a line whose tier is unknown counts and is not Undesirable.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
@@ -80,6 +80,81 @@ def worst(tiers: Iterable[Tier | str]) -> Tier:
     return next((t for t in _WORST_FIRST if t in held), Tier.NONE)
 
 
+FILLED: tuple[Tier, ...] = (Tier.PREFERRED, Tier.CONSIDERED, Tier.UNDESIRABLE, Tier.NA)
+
+
+@dataclass(frozen=True)
+class Mark:
+    """Where a tier stands in a sentence written by code, so the screen draws those words
+    as the tier's mark and never looks for them: `text[start:end]`, counted in characters
+    (code points), ending with the tier's word. `line` is the line the words name, or None
+    for the tier alone."""
+
+    start: int
+    end: int
+    tier: Tier
+    line: str | None = None
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"start": self.start, "end": self.end, "tier": self.tier.value, "line": self.line}
+
+
+def check_marks(text: str, marks: Sequence[Mark]) -> None:
+    """Refuses marks out of order or overlapping, outside the text, of a tier with no fill,
+    or not ending with their tier's word."""
+    at = 0
+    for mark in marks:
+        if mark.start < at or mark.end <= mark.start:
+            raise ValueError(f"the mark at {mark.start} to {mark.end} is out of order or overlaps")
+        if mark.end > len(text):
+            raise ValueError(f"the mark at {mark.start} to {mark.end} is outside the text")
+        if mark.tier not in FILLED:
+            raise ValueError(f"the mark at {mark.start} is of {mark.tier.value}, which has no fill")
+        if not text[mark.start : mark.end].endswith(word(mark.tier)):
+            raise ValueError(f"the mark at {mark.start} does not end with {word(mark.tier)!r}")
+        at = mark.end
+
+
+@dataclass(frozen=True)
+class Worded:
+    """A sentence written by code, with where each tier stands in it."""
+
+    text: str
+    marks: tuple[Mark, ...] = ()
+
+    def __post_init__(self) -> None:
+        check_marks(self.text, self.marks)
+
+    def after(self, prefix: str) -> Worded:
+        """The sentence with `prefix` written before it, its marks moved along."""
+        n = len(prefix)
+        return Worded(
+            prefix + self.text,
+            tuple(replace(m, start=m.start + n, end=m.end + n) for m in self.marks),
+        )
+
+
+@dataclass
+class Sentence:
+    """A sentence written piece by piece, each tier's place taken as it is written."""
+
+    text: str = ""
+    marks: list[Mark] = field(default_factory=list)
+
+    def add(self, words: str) -> Sentence:
+        self.text += words
+        return self
+
+    def mark(self, words: str, tier: Tier | str, line: str | None = None) -> Sentence:
+        start = len(self.text)
+        self.text += words
+        self.marks.append(Mark(start, len(self.text), Tier(tier), line))
+        return self
+
+    def done(self) -> Worded:
+        return Worded(self.text, tuple(self.marks))
+
+
 @dataclass(frozen=True)
 class Premium:
     """A line's expiring premium as held, never checked against anything (T7)."""
@@ -133,17 +208,31 @@ class Average:
 
     def words(self) -> str:
         """The tier in a sentence, written by code."""
+        return self.worded().text
+
+    def worded(self) -> Worded:
+        """The tier in a sentence, with where the submission's tier and each line's stand."""
         if self.value is None:
             if self.tier == Tier.NA:
-                return "N/A: every line requested is N/A for this class."
+                return (
+                    Sentence()
+                    .mark(word(Tier.NA), Tier.NA)
+                    .add(": every line requested is N/A for this class.")
+                    .done()
+                )
             if not self.lines and not self.left_out:
-                return "Unknown: no line is requested."
+                return Worded("Unknown: no line is requested.")
             if self.left_out and all(x["why"] == "dropped" for x in self.left_out):
-                return "Unknown: every line requested was dropped."
-            return "Unknown: no line requested has a tier with a value."
-        named = ", ".join(f"{x['label'].lower()} {x['word']}" for x in self.lines)
+                return Worded("Unknown: every line requested was dropped.")
+            return Worded("Unknown: no line requested has a tier with a value.")
+        sentence = Sentence().mark(word(self.tier), self.tier)
+        sentence.add(": the tier of " if len(self.lines) == 1 else ": the average of ")
+        for index, x in enumerate(self.lines):
+            if index:
+                sentence.add(", ")
+            sentence.mark(f"{x['label'].lower()} {x['word']}", x["tier"], x["line"])
         if len(self.lines) == 1:
-            return f"{word(self.tier)}: the tier of {named}, the one line with a value."
+            return sentence.add(", the one line with a value.").done()
         how = (
             "weighted by each line's expiring premium"
             if self.weighted
@@ -165,7 +254,7 @@ class Average:
                 )
             )
         tail = "; " + " and ".join(said) if said else ""
-        return f"{word(self.tier)}: the average of {named}, {how}{tail}."
+        return sentence.add(f", {how}{tail}.").done()
 
 
 def _q(value: Decimal) -> Decimal:

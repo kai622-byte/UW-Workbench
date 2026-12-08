@@ -13,7 +13,7 @@ The repository rules are in `AGENTS.md` above; they apply in full. This file add
 - **Review before each Codex round:** run `/review` on the lane diff and fix what it finds first, so Codex spends its round on what a first pass misses.
 - **To start the stack from an agent,** run `bash scripts/conductor/up.sh`: it returns once the API and web app answer, and `bash scripts/conductor/down.sh` stops them. Never run `run.sh` (the Run button) as a background task and wait on it: it runs until stopped.
 - Screenshots for the owner go under `.context/` in the workspace and are shown inline in the final report.
-- **gstack's `/verify`** runs `scripts/gstack/checks.sh` (lint and type-check, as `make check` does) and the tests gstack selects through `.gstack/pregate.json`, with `scripts/gstack/run-tests.sh`: pytest, vitest, and the browser tests against this workspace's running stack (start it with the Run button first; with no stack, the browser tests are reported as an environment problem, not a failure). `make check` stays the full gate CI runs.
+- **gstack's `/verify`** runs `scripts/gstack/checks.sh` (lint and type-check, as `make check` does) and the tests gstack selects through `.gstack/pregate.json`, with `scripts/gstack/run-tests.sh`: pytest, vitest, and the browser tests against this workspace's running stack (start it with the Run button first; with no stack, the browser tests are reported as an environment problem, not a failure). The runner leaves out the recorded-summary spec (`web/recorded-e2e/summary.spec.ts`), which needs a stack seeded as of 16 November 2026 and runs in CI; it names the spec last, and fails when nothing else was selected. `make check` stays the full gate CI runs.
 
 ## Health Stack
 

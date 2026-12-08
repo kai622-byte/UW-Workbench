@@ -843,6 +843,17 @@ class IndustryOut(BaseModel):
     segment: str
 
 
+class ReasonMarkOut(BaseModel):
+    """Where a tier stands in a reason's text, counted in characters (code points):
+    `text[start:end]` are the words the tier's mark stands for, naming `line` when it is
+    set. The screen draws the mark from these and never looks for a tier's word."""
+
+    start: int
+    end: int
+    tier: Tier
+    line: Line | None = None
+
+
 class ReasonOut(BaseModel):
     """One reason behind a score, worded by code (never by a model)."""
 
@@ -853,6 +864,8 @@ class ReasonOut(BaseModel):
     link: str | None = None  # what it leads to: a rule, a passage, a broker's record
     # A suggested decline, of the submission or one line: the queue lists every one (T11).
     decline: bool = False
+    # Only a line's decline and the tier have marks; a reason kept from before has none.
+    marks: list[ReasonMarkOut] = []
 
 
 class VehicleGroupOut(Out):

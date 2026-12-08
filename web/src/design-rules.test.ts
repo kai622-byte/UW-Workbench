@@ -10,6 +10,7 @@
  *     queue's Lines column and the submission file's header draw, and the Line column of the
  *     Triage topic's tier table, where the Tier column beside it writes the word;
  *   - the key to a line's colour (the tier legend) anywhere but the app shell;
+ *   - a reason's tiers drawn as tier marks anywhere but the overview's Score card;
  *   - weight above 600, except the out-of-guideline number in the marks; <b> or <strong>;
  *   - text, chips, fields or charts below WCAG AA contrast, in the light or the dark theme;
  *   - the disabled colours on anything but a control that cannot be used.
@@ -101,6 +102,13 @@ const RULES: { name: string; pattern: RegExp; allowedIn?: string[] }[] = [
     pattern: /<TierLegend\b/,
     allowedIn: [SHELL_FILE],
   },
+  {
+    // Plan section 14, point 72: a reason's tiers as tier marks in the overview's Score
+    // card alone; elsewhere a reason is its plain sentence.
+    name: "a reason's tier marks outside the overview's Score card",
+    pattern: /<ReasonLists\b[^>]*\bmarked\b/,
+    allowedIn: [TRIAGE_FILE],
+  },
 ];
 
 function breaches(text: string, name = "sample"): string[] {
@@ -153,6 +161,14 @@ describe("design rules in the source", () => {
       "the requested lines outside the queue and the file's header",
     );
     expect(breaches("<RequestedLines lines={lines} tiers={[]} />", LINES_SHOWN_IN[1])).toEqual([]);
+    expect(breaches("<ReasonLists reasons={row.reasons} marked />", LINES_SHOWN_IN[0])).toContain(
+      "a reason's tier marks outside the overview's Score card",
+    );
+    expect(breaches("<ReasonLists reasons={reasons} marked={true} />")).toContain(
+      "a reason's tier marks outside the overview's Score card",
+    );
+    expect(breaches("<ReasonLists reasons={row.reasons} />", LINES_SHOWN_IN[0])).toEqual([]);
+    expect(breaches("<ReasonLists reasons={t.score.reasons} submissionId={s.id} marked />", TRIAGE_FILE)).toEqual([]);
     expect(breaches('className="text-disabled"')).toContain("the disabled colours outside a disabled state");
     expect(breaches('className="bg-surface-disabled"')).toContain("the disabled colours outside a disabled state");
     expect(breaches('className="hover:border-border-disabled"')).toContain("the disabled colours outside a disabled state");
