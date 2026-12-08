@@ -521,7 +521,11 @@ export interface Drafts {
 
 export interface DevelopedCell {
   year: number;
+  /** As reported, as the loss grid has them: claims, open, paid, reserved and incurred. */
   count: number | null;
+  open: number | null;
+  paid: string | null;
+  reserved: string | null;
   incurred: string | null;
   period_start: string | null;
   period_end: string | null;
@@ -556,7 +560,17 @@ export interface Developed {
   load_id: string | null;
   effective_date: string | null;
   years: number[];
-  lines: { line: string; measure: string | null; measures: string[]; scale: string | null; cells: DevelopedCell[] }[];
+  lines: {
+    line: string;
+    measure: string | null;
+    measures: string[];
+    scale: string | null;
+    cells: DevelopedCell[];
+    /** The five years as reported, as the loss grid totals them. */
+    total: LossGridCell;
+    /** The five years developed and trended; null unless every year has its figure. */
+    developed_total: string | null;
+  }[];
 }
 
 const base = (id: string) => `/submissions/${id}`;

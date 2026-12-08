@@ -159,6 +159,25 @@ test("the Triage topic's tier table shows each line as its chip, its governing s
   }
 });
 
+test("the Loss runs topic heads each line's table with its chip, as the header draws it", async ({ page }) => {
+  await signIn(page, "Priya Venkataraman");
+  const file = await twoLineFile(page);
+  await page.goto(`/submissions/${file.id}`);
+  const headerLines = fileHeader(page).getByRole("list", { name: "Lines" });
+  await expect(headerLines).toBeVisible();
+  await topic(page, "Loss runs").click();
+  const region = page.getByRole("region", { name: "Loss runs" });
+
+  for (const line of file.line_tiers ?? []) {
+    await expect(region.getByRole("table", { name: `${line.label} losses by policy year` })).toBeVisible();
+    const chip = region.getByRole("heading", { name: saidOf(line), exact: true }).getByRole("img");
+    await expect(chip).toHaveText(/^(GL|CA|WC|XS|Prop)$/);
+    await expect(chip).toHaveAttribute("data-tier", line.tier);
+    const inHeader = headerLines.getByRole("img", { name: saidOf(line), exact: true });
+    expect(await backgroundOf(chip)).toBe(await backgroundOf(inHeader));
+  }
+});
+
 test("the key to a line's colour stands at the foot of the main menu, the same in both themes", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
   await signIn(page, "Priya Venkataraman");

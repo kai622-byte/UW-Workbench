@@ -23,24 +23,30 @@ async function openLossRuns(page: Page) {
     const topic = page.getByRole("navigation", { name: "Topics" }).getByRole("button", { name: "Loss runs" });
     await topic.click();
     const region = page.getByRole("region", { name: "Loss runs" });
-    await expect(region.getByRole("table", { name: "Losses by line and policy year" })).toBeVisible();
+    await expect(region.getByRole("table", { name: /losses by policy year$/ }).first()).toBeVisible();
     const claims = region.getByRole("table", { name: "Claims" }).locator("tbody tr");
     if ((await claims.count()) > 0) return region;
   }
   throw new Error("No submission in review has a claim");
 }
 
-test("the Loss runs topic shows the grid and the claims, and a claim is excluded and included", async ({
+test("the Loss runs topic shows each line's policy years and the claims, and a claim is excluded and included", async ({
   page,
 }) => {
   await signIn(page, "Priya Venkataraman");
   const region = await openLossRuns(page);
-  await expect(region.getByText(/5 policy years before/)).toBeVisible();
-  await expect(region.getByText(/incurred, claims reported and open · undeveloped, untrended/)).toBeVisible();
-  await expect(region.getByRole("columnheader", { name: "5 years" })).toBeVisible();
-  // Each year a claim fell in shows the claims reported and how many are open.
-  const grid = region.getByRole("table", { name: "Losses by line and policy year" });
-  await expect(grid.getByText(/\d+ claims?, (\d+ open|open unknown)/).first()).toBeVisible();
+  await region.getByRole("button", { name: "As reported: undeveloped, untrended" }).click();
+  await expect(region.getByText(/5 policy years before .* · as reported: undeveloped, untrended/)).toBeVisible();
+  const lines = region.getByRole("table", { name: /losses by policy year$/ });
+  const first = lines.first();
+  for (const column of ["Open claims", "Reported claims", "Paid", "Reserved", "Incurred", "Loss evaluation date"]) {
+    await expect(first.getByRole("columnheader", { name: column, exact: true })).toBeVisible();
+  }
+  const years = await first.getByRole("rowheader").allTextContents();
+  expect(years.at(-1)).toBe("5 years");
+  const policyYears = years.slice(0, -1).map(Number);
+  expect(policyYears).toHaveLength(5);
+  expect(policyYears).toEqual([...policyYears].sort((a, b) => b - a));
 
   const row = region
     .getByRole("table", { name: "Claims" })

@@ -286,7 +286,7 @@ describe("the submission file", () => {
     renderFile();
     const lines = within(await headerOf()).getByRole("list", { name: "Lines" });
     expect(within(lines).getByRole("img", { name: "General liability: Considered" })).toHaveClass("bg-tier-considered");
-    const dropped = within(lines).getByRole("listitem", { name: "Excess" });
+    const dropped = within(lines).getByRole("img", { name: "Excess" });
     expect(dropped).toHaveTextContent("XS");
     expect(dropped.querySelector("[data-tier]")).toBeNull();
   });

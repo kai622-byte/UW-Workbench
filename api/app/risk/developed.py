@@ -1,5 +1,7 @@
 """Losses developed and trended (exposure research 6.7, decisions E7 and E8; depth contract
-DP13): the second view of the Loss runs topic.
+DP13): the Loss runs topic's per-line tables, in both of its views. Each year also carries
+its figures as reported (claims, open, paid, reserved, incurred), and each line the loss
+grid's five-year total with the developed and trended losses added up.
 
 For each line and policy year of the loss grid: the year's incurred losses, as reported,
 times the development factor for the year's age at its loss run's valuation date, times
@@ -10,8 +12,8 @@ line starts and ends within 31 days of the loss run's period. No proration.
 A year with no loss run, no valuation date or no factor says which is missing, and so does
 one whose periods differ or whose exposure is unknown. The factors are the current load of
 the pricing actuary's table, which the view names. Nothing here is a premium, nothing is
-stored, and no rule or score reads it (design decision 6). The first view stays as
-reported, "undeveloped, untrended".
+stored, and no rule or score reads it (design decision 6). The view as reported stays
+"undeveloped, untrended".
 """
 
 from __future__ import annotations
@@ -33,6 +35,7 @@ from app.risk.schemas import (
     DevelopedLineOut,
     DevelopedOut,
 )
+from app.schemas import LossGridCell
 
 # Periods "agree" when each end is within this many days of the other's (decision E7).
 AGREE_DAYS = 31
@@ -213,14 +216,8 @@ def _cell(
     effective: date,
 ) -> DevelopedCellOut:
     reported = grid.out.cells[line.value][str(year.label)]
-    missing: list[str] = []
     period = _period_for(submission, line, year)
-    out = DevelopedCellOut(
-        year=year.label,
-        count=reported.count,
-        incurred=reported.incurred,
-        missing=[],
-    )
+    out = _as_reported(year, reported, [])
     missing = out.missing  # the cell's own list: pydantic copied the one it was given
     if reported.state == "no_loss_run" or period is None:
         missing.append("no loss run")
@@ -286,12 +283,31 @@ def _safe_cell(
             return _cell(submission, grid, line, year, measure, table, effective)
     except (InvalidOperation, Overflow):
         reported = grid.out.cells[line.value][str(year.label)]
-        return DevelopedCellOut(
-            year=year.label,
-            count=reported.count,
-            incurred=reported.incurred,
-            missing=["could not be worked out: a figure is out of range"],
-        )
+        return _as_reported(year, reported, ["could not be worked out: a figure is out of range"])
+
+
+def _as_reported(year: PolicyYear, reported: LossGridCell, missing: list[str]) -> DevelopedCellOut:
+    return DevelopedCellOut(
+        year=year.label,
+        count=reported.count,
+        open=reported.open,
+        paid=reported.paid,
+        reserved=reported.reserved,
+        incurred=reported.incurred,
+        missing=missing,
+    )
+
+
+def _developed_total(cells: list[DevelopedCellOut]) -> Decimal | None:
+    values = [c.developed_trended for c in cells]
+    if any(v is None for v in values):
+        return None
+    try:
+        with localcontext() as context:
+            context.prec = 50
+            return sum((v for v in values if v is not None), Decimal(0)).quantize(CENT)
+    except (InvalidOperation, Overflow):
+        return None
 
 
 def view(db: Session, submission: Submission, chosen: dict[str, str] | None = None) -> DevelopedOut:
@@ -313,16 +329,18 @@ def view(db: Session, submission: Submission, chosen: dict[str, str] | None = No
     lines = []
     for line in grid.out.lines:
         measure, held = _measure(submission, line, (chosen or {}).get(line.value))
+        cells = [
+            _safe_cell(submission, grid, line, y, measure, table, effective) for y in grid.years
+        ]
         lines.append(
             DevelopedLineOut(
                 line=line.value,
                 measure=measure.value if measure else None,
                 measures=held,
                 scale=scale_of(measure)[1] if measure else None,
-                cells=[
-                    _safe_cell(submission, grid, line, y, measure, table, effective)
-                    for y in grid.years
-                ],
+                cells=cells,
+                total=grid.totals[line.value],
+                developed_total=_developed_total(cells),
             )
         )
     return DevelopedOut(
