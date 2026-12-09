@@ -67,7 +67,7 @@ jobs:
             exit 1
           fi
       - name: Test
-        run: uv run pytest --durations=20
+        run: uv run pytest -n 4 --dist loadfile --durations=20
       - uses: pnpm/action-setup@v4
         with:
           package_json_file: web/package.json

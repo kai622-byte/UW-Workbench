@@ -10,6 +10,7 @@ template when done.
 from __future__ import annotations
 
 import os
+import shutil
 import tempfile
 import uuid
 from collections.abc import Callable, Iterator
@@ -18,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from dotenv import dotenv_values
+from sqlalchemy.engine import make_url
 
 # The test database: TEST_DATABASE_URL from the environment (CI), else from the
 # repository's .env (each Conductor workspace's own, written by its setup script),
@@ -32,6 +34,12 @@ if os.environ["DATABASE_URL"] == (
     dotenv_values(Path(__file__).resolve().parents[2] / ".env").get("DATABASE_URL")
 ):
     raise RuntimeError("TEST_DATABASE_URL is the development database (DATABASE_URL in .env)")
+# Under pytest-xdist each worker runs on its own copy of the seeded database.
+if worker := os.environ.get("PYTEST_XDIST_WORKER"):
+    shared = make_url(os.environ["DATABASE_URL"])
+    os.environ["DATABASE_URL"] = shared.set(
+        database=f"{shared.database}_{worker}"
+    ).render_as_string(hide_password=False)
 os.environ["AZURE_STORAGE_CONNECTION_STRING"] = ""
 # Files go to a throwaway directory; no model is configured unless a test installs one.
 os.environ["LOCAL_STORAGE_DIR"] = tempfile.mkdtemp(prefix="uw-test-storage-")
@@ -76,7 +84,6 @@ from app.seed import EMAIL_DOMAIN, _alembic_config, seed
 from app.workflow.version import VERSION_HEADER
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, create_engine, select, text
-from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 from uw_evals.answer_key_model import AnswerKeyModel, Tamper
@@ -174,8 +181,9 @@ def mail_settings() -> Iterator[Callable[..., None]]:
     get_settings.cache_clear()
 
 
-TEST_DATABASE = make_url(os.environ["DATABASE_URL"]).database or ""
-SEEDED_TEMPLATE = f"{TEST_DATABASE}_seeded"
+TEST_DATABASE = str(make_url(os.environ["DATABASE_URL"]).database)
+SHARED_DATABASE = TEST_DATABASE.removesuffix(f"_{worker}") if worker else TEST_DATABASE
+SEEDED_TEMPLATE = f"{SHARED_DATABASE}_seeded"
 
 
 def _server() -> Engine:
@@ -207,10 +215,7 @@ def _drop_database(name: str) -> None:
         connection.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
 
 
-@pytest.fixture(scope="session")
-def engine(dataset: Dataset) -> Iterator[Engine]:
-    """The schema built by the real migrations and the seeded book, kept as a template
-    that `restore_seeded_book` copies back in a fraction of a second."""
+def _build_seeded_template(dataset: Dataset) -> None:
     config = _alembic_config()
     command.downgrade(config, "base")
     command.upgrade(config, "head")
@@ -220,9 +225,44 @@ def engine(dataset: Dataset) -> Iterator[Engine]:
         session.commit()
     engine.dispose()
     _copy_database(TEST_DATABASE, SEEDED_TEMPLATE)
+
+
+def pytest_sessionstart(session: pytest.Session) -> None:
+    """Under pytest-xdist the main process builds the template before the workers
+    start, and each worker copies it."""
+    if session.config.pluginmanager.has_plugin("dsession"):
+        _build_seeded_template(generate(as_of=AS_OF, count=50))
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_configure_node(node: Any) -> None:
+    """The seed stored its documents' files in the main process's store: each worker
+    starts its own store from a copy of them."""
+    node.workerinput["seeded_files"] = os.environ["LOCAL_STORAGE_DIR"]
+
+
+def pytest_sessionfinish(session: pytest.Session) -> None:
+    if not hasattr(session.config, "workerinput"):
+        _drop_database(SEEDED_TEMPLATE)
+
+
+@pytest.fixture(scope="session")
+def engine(request: pytest.FixtureRequest, dataset: Dataset) -> Iterator[Engine]:
+    """The schema built by the real migrations and the seeded book, kept as a template
+    that `restore_seeded_book` copies back in a fraction of a second."""
+    workerinput = getattr(request.config, "workerinput", None)
+    if workerinput is None:
+        _build_seeded_template(dataset)
+    else:
+        _copy_database(SEEDED_TEMPLATE, TEST_DATABASE)
+        shutil.copytree(
+            workerinput["seeded_files"], os.environ["LOCAL_STORAGE_DIR"], dirs_exist_ok=True
+        )
+    engine = get_engine()
     yield engine
     engine.dispose()
-    _drop_database(SEEDED_TEMPLATE)
+    if workerinput is not None:
+        _drop_database(TEST_DATABASE)
 
 
 @pytest.fixture
