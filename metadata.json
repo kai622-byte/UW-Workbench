@@ -1,0 +1,52 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01M9E4XZQ12VCRDSGR7FVWHV0D",
+  "strategy": "manual-commit",
+  "branch": "worktree-agent-a5f306c110baa2d1b",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "api/tests/test_agent_bounds.py",
+    "api/tests/test_agent_platform.py",
+    "api/tests/test_agent_run.py",
+    "api/tests/test_clearance.py",
+    "api/tests/test_triage_scoring_depth.py"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": ""
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 0,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 0,
+    "output_tokens": 0,
+    "api_call_count": 0,
+    "subagent_tokens": {
+      "input_tokens": 46,
+      "cache_creation_tokens": 40783,
+      "cache_read_tokens": 3300581,
+      "output_tokens": 24210,
+      "api_call_count": 22
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 236,
+    "layers": {
+      "betterleaks": 20,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 4,
+      "credentialed_uri": 2,
+      "entropy": 213,
+      "key_context": 1,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
