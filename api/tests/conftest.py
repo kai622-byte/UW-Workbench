@@ -34,9 +34,12 @@ if os.environ["DATABASE_URL"] == (
     dotenv_values(Path(__file__).resolve().parents[2] / ".env").get("DATABASE_URL")
 ):
     raise RuntimeError("TEST_DATABASE_URL is the development database (DATABASE_URL in .env)")
-# With no database named, PostgreSQL would connect to the one named after the role.
-if not make_url(os.environ["DATABASE_URL"]).database:
-    raise RuntimeError("TEST_DATABASE_URL names no database")
+# With no database named, PostgreSQL would connect to the one named after the role, and
+# a `dbname` in the query would override the name each worker's copy is given.
+if not make_url(os.environ["DATABASE_URL"]).database or (
+    {"dbname", "database"} & set(make_url(os.environ["DATABASE_URL"]).query)
+):
+    raise RuntimeError("TEST_DATABASE_URL must name its database once, in its path")
 # Under pytest-xdist each worker runs on its own copy of the seeded database.
 if worker := os.environ.get("PYTEST_XDIST_WORKER"):
     shared = make_url(os.environ["DATABASE_URL"])
@@ -184,33 +187,25 @@ def mail_settings() -> Iterator[Callable[..., None]]:
     get_settings.cache_clear()
 
 
-_test_url = make_url(os.environ["DATABASE_URL"])
 _development_url = make_url(
     dotenv_values(Path(__file__).resolve().parents[2] / ".env").get("DATABASE_URL")
     or "postgresql://"
 )
-TEST_DATABASE = str(_test_url.database)
+TEST_DATABASE = str(make_url(os.environ["DATABASE_URL"]).database)
 SHARED_DATABASE = TEST_DATABASE.removesuffix(f"_{worker}") if worker else TEST_DATABASE
 SEEDED_TEMPLATE = f"{SHARED_DATABASE}_seeded"
 OWN_TEMPLATE = f"{TEST_DATABASE}_seeded"
 TEMPLATE = pytest.StashKey[str]()
 BUILT_TEMPLATE = pytest.StashKey[str]()
-# The tests drop and recreate these, so none may be the development database, and
-# PostgreSQL silently shortens a name past 63 bytes, which could make two of them one.
-# One server can go by several host names, so a name made here (the template, a
-# worker's copy) is refused on its name alone; the configured database is refused on
-# the same host and port, as the URL comparison above refuses it.
-for _name in (TEST_DATABASE, SEEDED_TEMPLATE, OWN_TEMPLATE):
+# The tests drop and recreate these, so none may be the development database (refused
+# by name, whatever host the URLs give, since one server goes by several names) or one
+# of the server's own, and PostgreSQL silently shortens a name past 63 bytes, which
+# could make two of them one.
+for _name in (SHARED_DATABASE, TEST_DATABASE, SEEDED_TEMPLATE, OWN_TEMPLATE):
     if len(_name.encode()) > 63:
         raise RuntimeError(f"{_name} is longer than PostgreSQL keeps a database name")
-if _development_url.database in {SEEDED_TEMPLATE, OWN_TEMPLATE, TEST_DATABASE} - {
-    SHARED_DATABASE
-} or (_test_url.host, _test_url.port or 5432, SHARED_DATABASE) == (
-    _development_url.host,
-    _development_url.port or 5432,
-    _development_url.database,
-):
-    raise RuntimeError("a database the tests replace is the development database (.env)")
+    if _name in {_development_url.database, "postgres", "template0", "template1"}:
+        raise RuntimeError(f"the tests would replace {_name}, which they must not")
 
 
 def _server() -> Engine:
