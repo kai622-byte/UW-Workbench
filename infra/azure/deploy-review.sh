@@ -157,6 +157,35 @@ if [ "$TWIN" = false ] && [ -n "${INTAKE_MAILBOX:-}" ] &&
     echo "INTAKE_MAILBOX is set but its sign-in is incomplete; run setup-mailbox.sh again." >&2
   fi
 fi
+# Suggestions are emailed to the one inbox the owner named (setup-suggestion-mail.sh) from
+# every link that is not a test twin; a twin lives only for its browser tests and sends
+# nothing. The inbox, the sender's user name and From address and its password are Key
+# Vault secrets, masked as soon as they are read, so no address shows in the build log
+# even when the sender is the inbox itself; only the mail server's host and port are
+# repository variables. All or none: the API refuses to start with some and not others.
+SUGGEST_HOST=""
+SUGGEST_PORT=""
+SUGGEST_INBOX=""
+SUGGEST_USERNAME=""
+SUGGEST_FROM=""
+SUGGEST_PASSWORD=""
+if [ "$TWIN" = false ] && [ -n "${SUGGESTION_SMTP_HOST:-}" ]; then
+  SUGGEST_INBOX=$(kv_secret suggestion-inbox)
+  SUGGEST_USERNAME=$(kv_secret suggestion-smtp-username)
+  SUGGEST_FROM=$(kv_secret suggestion-mail-from)
+  SUGGEST_PASSWORD=$(kv_secret suggestion-smtp-password)
+  for secret in "$SUGGEST_INBOX" "$SUGGEST_USERNAME" "$SUGGEST_FROM" "$SUGGEST_PASSWORD"; do
+    if [ -n "$secret" ]; then echo "::add-mask::$secret"; fi
+  done
+  if [ -n "$SUGGEST_INBOX" ] && [ -n "$SUGGEST_USERNAME" ] && [ -n "$SUGGEST_FROM" ] &&
+    [ -n "$SUGGEST_PASSWORD" ]; then
+    SUGGEST_HOST="$SUGGESTION_SMTP_HOST"
+    SUGGEST_PORT="${SUGGESTION_SMTP_PORT:-587}"
+  else
+    SUGGEST_INBOX="" SUGGEST_USERNAME="" SUGGEST_FROM="" SUGGEST_PASSWORD=""
+    echo "SUGGESTION_SMTP_HOST is set but Key Vault lacks a suggestion mail secret, so suggestions on $LINK are listed only; run setup-suggestion-mail.sh again." >&2
+  fi
+fi
 
 step "Document folder $DOCUMENTS"
 STORAGE_URL=$(az storage account show -n "$AZURE_STORAGE_ACCOUNT" -g "$RG" \
@@ -243,6 +272,9 @@ write_spec() {
     --arg suffix "$SUFFIX" --arg runnerIp "$RUNNER_IP" \
     --arg foundryKey "$FOUNDRY_API_KEY" --arg modelRoute "$MODEL_ROUTE" --arg modelName "$MODEL_NAME" \
     --arg foundryUrlName "$FOUNDRY_URL_NAME" --arg foundryUrl "$FOUNDRY_URL" \
+    --arg suggestInbox "$SUGGEST_INBOX" --arg suggestUsername "$SUGGEST_USERNAME" \
+    --arg suggestFrom "$SUGGEST_FROM" --arg suggestPassword "$SUGGEST_PASSWORD" \
+    --arg suggestHost "$SUGGEST_HOST" --arg suggestPort "$SUGGEST_PORT" --arg link "$LINK" \
     --argjson restricted "$1" --arg traffic "$2" '
   {
     location: $location,
@@ -269,7 +301,14 @@ write_spec() {
         ] + (if $anthropicKey == "" then [] else [ { name: "anthropic-api-key", value: $anthropicKey } ] end)
           + (if $foundryKey == "" then [] else [ { name: "foundry-api-key", value: $foundryKey } ] end)
           # Read by the gate (authConfigs/current, written below).
-          + (if $gateSecret == "" then [] else [ { name: "gate-client-secret", value: $gateSecret } ] end))
+          + (if $gateSecret == "" then [] else [ { name: "gate-client-secret", value: $gateSecret } ] end)
+          # Suggestion mail: the four together or none.
+          + (if $suggestInbox == "" then [] else [
+              { name: "suggestion-inbox", value: $suggestInbox },
+              { name: "suggestion-smtp-username", value: $suggestUsername },
+              { name: "suggestion-mail-from", value: $suggestFrom },
+              { name: "suggestion-smtp-password", value: $suggestPassword }
+            ] end))
       },
       template: {
         revisionSuffix: $suffix,
@@ -313,7 +352,18 @@ write_spec() {
                   { name: "FOUNDRY_API_KEY", secretRef: "foundry-api-key" }
                 ] end)
               # The app only shows the mailbox and its last check; the job reads it.
-              + (if $mailbox == "" then [] else [ { name: "INTAKE_MAILBOX", value: $mailbox } ] end))
+              + (if $mailbox == "" then [] else [ { name: "INTAKE_MAILBOX", value: $mailbox } ] end)
+              # Suggestions are emailed, naming the link they were sent from, only with
+              # every setting; the addresses and the password stay secrets.
+              + (if $suggestInbox == "" then [] else [
+                  { name: "SUGGESTION_INBOX", secretRef: "suggestion-inbox" },
+                  { name: "SUGGESTION_SMTP_USERNAME", secretRef: "suggestion-smtp-username" },
+                  { name: "SUGGESTION_MAIL_FROM", secretRef: "suggestion-mail-from" },
+                  { name: "SUGGESTION_SMTP_PASSWORD", secretRef: "suggestion-smtp-password" },
+                  { name: "SUGGESTION_SMTP_HOST", value: $suggestHost },
+                  { name: "SUGGESTION_SMTP_PORT", value: $suggestPort },
+                  { name: "SUGGESTION_ORIGIN", value: $link }
+                ] end))
           }
         ],
         # Sleeps when nobody is using it; wakes on the next visit.
@@ -405,6 +455,7 @@ check() {
     return 1
   fi
   MODEL=$(jq -r '.model' <<<"$health")
+  SUGGESTION_MAIL=$(jq -r '.suggestion_mail // ""' <<<"$health")
   status=$(curl -sS -m 20 -o /dev/null -w '%{http_code}' "${auth[@]}" -X POST "$base/api/auth/dev-login" \
     -H 'content-type: application/json' -d '{"email":"dexter.lindgren@quillfeather.example"}')
   if [ "$status" != "200" ]; then
@@ -637,6 +688,13 @@ if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ "$TWIN" = false ]; then
   else
     READING="This link has no model key, so uploaded emails are stored and wait for a person."
   fi
+  # From the health answer of the version just checked, so it says what the link does,
+  # never where the mail goes.
+  if [ "${SUGGESTION_MAIL:-}" = smtp ]; then
+    SUGGESTIONS="Suggestions on this link are emailed."
+  else
+    SUGGESTIONS="Suggestions on this link are listed only: no mail is set up."
+  fi
   {
     echo "### Review link: $LINK"
     echo
@@ -645,6 +703,8 @@ if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ "$TWIN" = false ]; then
     echo "Built from commit \`$SHA\`. Sign in with your Microsoft account at the gate, then pick any of the synthetic demo users (no password); the README lists what each role can do. It sleeps when unused and wakes on the next visit, which takes up to a minute."
     echo
     echo "$READING"
+    echo
+    echo "$SUGGESTIONS"
     if [ -n "$MAILBOX" ]; then
       echo
       echo "Watches **$MAILBOX**: email sent or forwarded there shows up on the Intake page within about 2 minutes."

@@ -48,6 +48,11 @@ env:
   INTAKE_MAILBOX_MILESTONE: ${{ vars.INTAKE_MAILBOX_MILESTONE }}
   GRAPH_TENANT_ID: ${{ vars.GRAPH_TENANT_ID }}
   GRAPH_CLIENT_ID: ${{ vars.GRAPH_CLIENT_ID }}
+  # Suggestions by email (infra/azure/setup-suggestion-mail.sh); empty until set up. The
+  # mail server's host and port only: the inbox, the sender's addresses and its password
+  # are read from Key Vault by deploy-review.sh, so no address passes through here.
+  SUGGESTION_SMTP_HOST: ${{ vars.SUGGESTION_SMTP_HOST }}
+  SUGGESTION_SMTP_PORT: ${{ vars.SUGGESTION_SMTP_PORT }}
 
 jobs:
   name:
