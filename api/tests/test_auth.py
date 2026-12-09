@@ -20,6 +20,7 @@ def test_health(client: TestClient) -> None:
         "storage": "local",
         "model": "not_configured",
         "model_route": "anthropic",
+        "suggestion_mail": "not_configured",
     }
 
 

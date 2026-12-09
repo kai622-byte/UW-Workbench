@@ -45,12 +45,25 @@ os.environ["LIVE_HAZARD_GRADES"] = "false"  # no test asks a public service (dep
 os.environ["LIVE_SANCTIONS_LISTS"] = "false"  # no test asks OFAC (depth contract 21, OF2)
 os.environ["EXTRACTION_PROVIDER_SUBMISSION_DOCUMENTS"] = "builtin"
 os.environ["EXTRACTION_PROVIDER_LOSS_RUNS"] = "builtin"
+# No suggestion mail and no outbox folder, whatever a workspace .env holds: a test that
+# wants them sets its own (`mail_settings`).
+os.environ.update(
+    SUGGESTION_INBOX="",
+    SUGGESTION_SMTP_HOST="",
+    SUGGESTION_SMTP_PORT="587",
+    SUGGESTION_SMTP_USERNAME="",
+    SUGGESTION_SMTP_PASSWORD="",
+    SUGGESTION_MAIL_FROM="",
+    SUGGESTION_ORIGIN="",
+    SUGGESTION_OUTBOX_DIR="",
+)
 
 import httpx
 import pytest
 from alembic import command
 from app import clock, llm
 from app.auth.deps import SESSION_HEADER
+from app.config import get_settings
 from app.db import get_db, get_engine
 from app.enums import RoleKey
 from app.intake import pipeline
@@ -119,6 +132,42 @@ def _no_public_service() -> Iterator[None]:
     yield
     public_hazards.TRANSPORT, ofac.TRANSPORT = kept
     assert not reached, f"a test asked a public service: {sorted(set(reached))}"
+
+
+@pytest.fixture(autouse=True)
+def _no_mail_server() -> Iterator[list[str]]:
+    """No test reaches a mail server: a send that is not given a stand-in for the server
+    of its own (`app.suggestions.mail.CONNECT`) reaches this one, and the test fails. It
+    fails at once, past the sender's own handling of failures, and again at the end if
+    something swallowed that."""
+    from app.suggestions import mail
+
+    reached: list[str] = []
+
+    def refuse(host: str, port: int, timeout: float) -> mail.Connection:
+        reached.append(host)
+        pytest.fail("a test reached a mail server: give it a stand-in for the server")
+
+    kept = mail.CONNECT
+    mail.CONNECT = refuse
+    yield reached
+    mail.CONNECT = kept
+    assert not reached, "a test reached a mail server"
+
+
+@pytest.fixture
+def mail_settings() -> Iterator[Callable[..., None]]:
+    """Set suggestion mail settings for one test, by their environment names; the suite's
+    own (none) come back after it."""
+    with pytest.MonkeyPatch.context() as patch:
+
+        def use(**values: str) -> None:
+            for name, value in values.items():
+                patch.setenv(name, value)
+            get_settings.cache_clear()
+
+        yield use
+    get_settings.cache_clear()
 
 
 @pytest.fixture(scope="session")

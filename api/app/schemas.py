@@ -519,6 +519,7 @@ class Health(BaseModel):
     storage: str
     model: str
     model_route: str  # "anthropic", "foundry-claude" or "foundry-gpt"
+    suggestion_mail: Literal["smtp", "not_configured"]
 
 
 # -- intake, documents and facts -----------------------------------------------------
