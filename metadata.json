@@ -1,0 +1,56 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01M9E5R43Y4W3GBVSC8BKEVG8F",
+  "strategy": "manual-commit",
+  "branch": "worktree-agent-a5cbbbe320a586f11",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "api/app/routers/clearance.py",
+    "api/app/routers/common.py",
+    "api/app/routers/config.py",
+    "api/app/routers/documents.py",
+    "api/app/routers/facts.py",
+    "api/app/routers/guide.py",
+    "api/app/routers/ingestion.py",
+    "api/app/routers/intake.py",
+    "api/app/routers/risk.py"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": ""
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 0,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 0,
+    "output_tokens": 0,
+    "api_call_count": 0,
+    "subagent_tokens": {
+      "input_tokens": 40,
+      "cache_creation_tokens": 189476,
+      "cache_read_tokens": 3684342,
+      "output_tokens": 11375,
+      "api_call_count": 20
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 311,
+    "layers": {
+      "betterleaks": 20,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 4,
+      "credentialed_uri": 2,
+      "entropy": 288,
+      "key_context": 1,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
