@@ -21,6 +21,7 @@ dev = [
     "types-reportlab>=5.1.0.20261104",
     "vulture==2.16",
     "shellcheck-py==0.11.0.1",
+    "pytest-xdist>=3.8.0",
 ]
 
 [tool.ruff]

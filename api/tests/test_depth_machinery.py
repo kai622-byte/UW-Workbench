@@ -45,7 +45,6 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, func, select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
-from uw_synth import Dataset
 
 SignIn = Callable[[str], dict[str, str]]
 APP = Path(__file__).resolve().parents[1] / "app"
@@ -274,7 +273,9 @@ def test_opening_a_file_is_an_event_and_moves_nothing(
     assert listed.json()[-1]["kind"] == "file_opened"
 
 
-def test_the_migration_backfills_events_times_and_waits(engine: Engine, dataset: Dataset) -> None:
+def test_the_migration_backfills_events_times_and_waits(
+    engine: Engine, restore_seeded_book: Callable[[], None]
+) -> None:
     """Down to before the depth tables and up again: the activity log gives the events,
     the stage changes give completed and closed, and a waiting mark becomes a row."""
     config = _alembic_config()
@@ -320,14 +321,7 @@ def test_the_migration_backfills_events_times_and_waits(engine: Engine, dataset:
         assert scalar("SELECT count(*) FROM waiting_on WHERE ended_at IS NULL") == waiting_before
         assert scalar("SELECT count(*) FROM tick_settings") == 1
     finally:
-        # Rebuild and reseed, so the tests after this see the seeded book as it was.
-        from app.seed import seed
-
-        command.downgrade(config, "base")
-        command.upgrade(config, "head")
-        with Session(engine) as session:
-            seed(session, dataset)
-            session.commit()
+        restore_seeded_book()
 
 
 # -- the version guard --------------------------------------------------------------

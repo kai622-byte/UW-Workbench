@@ -1,13 +1,16 @@
 """Tests run against a real PostgreSQL with PostGIS (see README for how to start one).
 
 The schema is built once per run by the real migrations and seeded with the
-standard 50 submissions. Each test then runs inside a transaction that is
-rolled back, so tests cannot see each other's changes.
+standard 50 submissions, then kept as a template database. Each test then runs
+inside a transaction that is rolled back, so tests cannot see each other's
+changes; a test that walks the migrations restores the database from the
+template when done.
 """
 
 from __future__ import annotations
 
 import os
+import shutil
 import tempfile
 import uuid
 from collections.abc import Callable, Iterator
@@ -16,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from dotenv import dotenv_values
+from sqlalchemy.engine import make_url
 
 # The test database: TEST_DATABASE_URL from the environment (CI), else from the
 # repository's .env (each Conductor workspace's own, written by its setup script),
@@ -30,6 +34,18 @@ if os.environ["DATABASE_URL"] == (
     dotenv_values(Path(__file__).resolve().parents[2] / ".env").get("DATABASE_URL")
 ):
     raise RuntimeError("TEST_DATABASE_URL is the development database (DATABASE_URL in .env)")
+# With no database named, PostgreSQL would connect to the one named after the role, and
+# a `dbname` in the query would override the name each worker's copy is given.
+if not make_url(os.environ["DATABASE_URL"]).database or (
+    {"dbname", "database"} & set(make_url(os.environ["DATABASE_URL"]).query)
+):
+    raise RuntimeError("TEST_DATABASE_URL must name its database once, in its path")
+# Under pytest-xdist each worker runs on its own copy of the seeded database.
+if worker := os.environ.get("PYTEST_XDIST_WORKER"):
+    shared = make_url(os.environ["DATABASE_URL"])
+    os.environ["DATABASE_URL"] = shared.set(
+        database=f"{shared.database}_{worker}"
+    ).render_as_string(hide_password=False)
 os.environ["AZURE_STORAGE_CONNECTION_STRING"] = ""
 # Files go to a throwaway directory; no model is configured unless a test installs one.
 os.environ["LOCAL_STORAGE_DIR"] = tempfile.mkdtemp(prefix="uw-test-storage-")
@@ -73,8 +89,9 @@ from app.models import Document, Fact, InboundEmail, Organisation, Submission, U
 from app.seed import EMAIL_DOMAIN, _alembic_config, seed
 from app.workflow.version import VERSION_HEADER
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, create_engine, select, text
 from sqlalchemy.orm import Session
+from sqlalchemy.pool import NullPool
 from uw_evals.answer_key_model import AnswerKeyModel, Tamper
 from uw_evals.dataset import SampleInbox as Inbox
 from uw_synth import Dataset, generate
@@ -86,7 +103,7 @@ CALENDAR_SHIFT = "TEST_CALENDAR_SHIFT_WEEKS"
 
 @pytest.fixture(scope="session")
 def dataset() -> Dataset:
-    return generate(as_of=AS_OF, count=50)
+    return _seeded_dataset()
 
 
 @pytest.fixture(scope="session")
@@ -170,17 +187,141 @@ def mail_settings() -> Iterator[Callable[..., None]]:
     get_settings.cache_clear()
 
 
-@pytest.fixture(scope="session")
-def engine(dataset: Dataset) -> Iterator[Engine]:
-    config = _alembic_config()
-    command.downgrade(config, "base")
-    command.upgrade(config, "head")
+_development_url = make_url(
+    dotenv_values(Path(__file__).resolve().parents[2] / ".env").get("DATABASE_URL")
+    or "postgresql://"
+)
+TEST_DATABASE = str(make_url(os.environ["DATABASE_URL"]).database)
+SHARED_DATABASE = TEST_DATABASE.removesuffix(f"_{worker}") if worker else TEST_DATABASE
+SEEDED_TEMPLATE = f"{SHARED_DATABASE}_seeded"
+OWN_TEMPLATE = f"{TEST_DATABASE}_seeded"
+TEMPLATE = pytest.StashKey[str]()
+BUILT_TEMPLATE = pytest.StashKey[str]()
+# The tests drop and recreate these, so none may be the development database (refused
+# by name, whatever host the URLs give, since one server goes by several names) or one
+# of the server's own, and PostgreSQL silently shortens a name past 63 bytes, which
+# could make two of them one.
+for _name in (SHARED_DATABASE, TEST_DATABASE, SEEDED_TEMPLATE, OWN_TEMPLATE):
+    if len(_name.encode()) > 63:
+        raise RuntimeError(f"{_name} is longer than PostgreSQL keeps a database name")
+    if _name in {_development_url.database, "postgres", "template0", "template1"}:
+        raise RuntimeError(f"the tests would replace {_name}, which they must not")
+
+
+def _server() -> Engine:
+    return create_engine(
+        make_url(os.environ["DATABASE_URL"]).set(database="postgres"),
+        isolation_level="AUTOCOMMIT",
+        poolclass=NullPool,
+    )
+
+
+def _quoted(name: str) -> str:
+    return _server().dialect.identifier_preparer.quote_identifier(name)
+
+
+def _copy_database(source: str, target: str) -> None:
+    """PostgreSQL copies a database only while nobody is connected to the source, and
+    drops one only while nobody is connected to it: stray connections (an Alembic run
+    keeps its pool) are ended first."""
+    with _server().connect() as connection:
+        connection.execute(text(f"DROP DATABASE IF EXISTS {_quoted(target)} WITH (FORCE)"))
+        connection.execute(
+            text(
+                "SELECT pg_terminate_backend(pid) FROM pg_stat_activity"
+                " WHERE datname = :source AND pid <> pg_backend_pid()"
+            ),
+            {"source": source},
+        )
+        connection.execute(text(f"CREATE DATABASE {_quoted(target)} TEMPLATE {_quoted(source)}"))
+
+
+def _drop_database(name: str) -> None:
+    with _server().connect() as connection:
+        connection.execute(text(f"DROP DATABASE IF EXISTS {_quoted(name)} WITH (FORCE)"))
+
+
+def _seeded_dataset() -> Dataset:
+    return generate(as_of=AS_OF, count=50)
+
+
+def _build_seeded_template(config: pytest.Config, dataset: Dataset) -> None:
+    config.stash[BUILT_TEMPLATE] = OWN_TEMPLATE
+    if TEST_DATABASE != SHARED_DATABASE:
+        _drop_database(TEST_DATABASE)
+        with _server().connect() as connection:
+            connection.execute(text(f"CREATE DATABASE {_quoted(TEST_DATABASE)}"))
+    alembic = _alembic_config()
+    command.downgrade(alembic, "base")
+    command.upgrade(alembic, "head")
     engine = get_engine()
     with Session(engine) as session:
         seed(session, dataset)
         session.commit()
-    yield engine
     engine.dispose()
+    _copy_database(TEST_DATABASE, OWN_TEMPLATE)
+
+
+def pytest_sessionstart(session: pytest.Session) -> None:
+    """Under pytest-xdist the main process builds the template before the workers
+    start, and each worker copies it."""
+    config = session.config
+    if config.pluginmanager.has_plugin("dsession") and not config.option.collectonly:
+        _build_seeded_template(config, _seeded_dataset())
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_configure_node(node: Any) -> None:
+    """The seed stored its documents' files in the main process's store: each worker
+    starts its own store from a copy of them."""
+    node.workerinput["seeded_files"] = os.environ["LOCAL_STORAGE_DIR"]
+
+
+def pytest_sessionfinish(session: pytest.Session) -> None:
+    if built := session.config.stash.get(BUILT_TEMPLATE, None):
+        _drop_database(built)
+    shutil.rmtree(os.environ["LOCAL_STORAGE_DIR"], ignore_errors=True)
+
+
+@pytest.fixture(scope="session")
+def engine(request: pytest.FixtureRequest, dataset: Dataset) -> Iterator[Engine]:
+    """The schema built by the real migrations and the seeded book, kept as a template
+    that `restore_seeded_book` copies back in a fraction of a second. A worker whose
+    main process did not build the template (it never loaded this file, as when pytest
+    is pointed at the repository root) builds one of its own."""
+    seeded_files = getattr(request.config, "workerinput", {}).get("seeded_files")
+    engine = get_engine()
+    try:
+        if seeded_files is None:
+            _build_seeded_template(request.config, dataset)
+            request.config.stash[TEMPLATE] = OWN_TEMPLATE
+        else:
+            _copy_database(SEEDED_TEMPLATE, TEST_DATABASE)
+            shutil.copytree(seeded_files, os.environ["LOCAL_STORAGE_DIR"], dirs_exist_ok=True)
+            request.config.stash[TEMPLATE] = SEEDED_TEMPLATE
+        yield engine
+    finally:
+        engine.dispose()
+        if TEST_DATABASE != SHARED_DATABASE:
+            _drop_database(TEST_DATABASE)
+
+
+@pytest.fixture
+def restore_seeded_book(request: pytest.FixtureRequest, engine: Engine) -> Callable[[], None]:
+    """Put back the database as the session built it: the schema at head and the seeded
+    book, with the same rows and ids. A test that walks the migrations calls it when
+    done, so the tests after it see the seeded book. It first takes the schema down to
+    base from whatever the test left, so every downgrade still runs over the rows the
+    test wrote, as the rebuild it replaces did."""
+
+    def restore() -> None:
+        try:
+            command.downgrade(_alembic_config(), "base")
+        finally:
+            engine.dispose()
+            _copy_database(request.config.stash[TEMPLATE], TEST_DATABASE)
+
+    return restore
 
 
 @pytest.fixture

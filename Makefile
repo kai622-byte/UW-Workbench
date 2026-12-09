@@ -95,7 +95,7 @@ typecheck: ## Type-check Python and TypeScript
 	cd web && pnpm typecheck
 
 test: ## Run all tests (needs PostgreSQL: make services)
-	uv run pytest
+	uv run pytest -n 4 --dist loadfile
 	cd web && pnpm test
 
 check: lint typecheck test ## Lint, type-check and test

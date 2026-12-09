@@ -2,25 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from alembic import command
 from alembic.script import ScriptDirectory
 from app.seed import _alembic_config
 from sqlalchemy import Engine, text
-from sqlalchemy.orm import Session
-from uw_synth import Dataset
-
-
-def _rebuild(engine: Engine, dataset: Dataset) -> None:
-    """A round trip down and up loses what the older schema could not hold (new roles,
-    new lines): rebuild and reseed, so the tests after these see the seeded book."""
-    from app.seed import seed
-
-    config = _alembic_config()
-    command.downgrade(config, "base")
-    command.upgrade(config, "head")
-    with Session(engine) as session:
-        seed(session, dataset)
-        session.commit()
 
 
 def test_migrations_have_one_head() -> None:
@@ -30,7 +17,31 @@ def test_migrations_have_one_head() -> None:
     assert len(heads) == 1, f"Alembic has {len(heads)} heads: {sorted(heads)}"
 
 
-def test_0007_moves_retired_stages_both_ways(engine: Engine, dataset: Dataset) -> None:
+def test_every_migration_goes_down_from_the_seeded_book_and_up_again(
+    engine: Engine, restore_seeded_book: Callable[[], None]
+) -> None:
+    """The whole chain, down to base with the seeded book's rows in it and back to head."""
+    config = _alembic_config()
+    (head,) = ScriptDirectory.from_config(config).get_heads()
+
+    def one(sql: str) -> object:
+        with engine.connect() as connection:
+            return connection.execute(text(sql)).scalar()
+
+    try:
+        command.downgrade(config, "base")
+        assert one("SELECT to_regclass('submission')") is None
+        assert one("SELECT count(*) FROM alembic_version") == 0
+        command.upgrade(config, "head")
+        assert one("SELECT version_num FROM alembic_version") == head
+        assert one("SELECT count(*) FROM submission") == 0
+    finally:
+        restore_seeded_book()
+
+
+def test_0007_moves_retired_stages_both_ways(
+    engine: Engine, restore_seeded_book: Callable[[], None]
+) -> None:
     """Rows in "rated" or "quoted" become "ready_for_rating", and back on a downgrade."""
     config = _alembic_config()
 
@@ -61,10 +72,12 @@ def test_0007_moves_retired_stages_both_ways(engine: Engine, dataset: Dataset) -
         command.downgrade(config, "0006")
         assert stage_of(submission_id) == "quoted"
     finally:
-        _rebuild(engine, dataset)
+        restore_seeded_book()
 
 
-def test_0009_makes_a_zero_amount_with_no_fact_missing(engine: Engine, dataset: Dataset) -> None:
+def test_0009_makes_a_zero_amount_with_no_fact_missing(
+    engine: Engine, restore_seeded_book: Callable[[], None]
+) -> None:
     config = _alembic_config()
     with engine.connect() as connection:
         loss_id = connection.execute(
@@ -84,10 +97,12 @@ def test_0009_makes_a_zero_amount_with_no_fact_missing(engine: Engine, dataset: 
             ).scalar_one()
         assert now is None
     finally:
-        _rebuild(engine, dataset)
+        restore_seeded_book()
 
 
-def test_0018_carries_liability_exposures_over(engine: Engine, dataset: Dataset) -> None:
+def test_0018_carries_liability_exposures_over(
+    engine: Engine, restore_seeded_book: Callable[[], None]
+) -> None:
     """`liability_exposure` becomes `exposure` (exposure research 6.1): its rows, facts and
     rules are kept, as general liability, with `measure` and `amount`."""
     config = _alembic_config()
@@ -136,11 +151,11 @@ def test_0018_carries_liability_exposures_over(engine: Engine, dataset: Dataset)
         assert rule.applies_to == "exposure"
         assert rule.conditions[0]["field"] == "amount"
     finally:
-        _rebuild(engine, dataset)
+        restore_seeded_book()
 
 
 def test_0019_makes_each_insured_its_submissions_first_named_insured(
-    engine: Engine, dataset: Dataset
+    engine: Engine, restore_seeded_book: Callable[[], None]
 ) -> None:
     config = _alembic_config()
     try:
@@ -160,11 +175,11 @@ def test_0019_makes_each_insured_its_submissions_first_named_insured(
         assert first == submissions
         assert facts > 0
     finally:
-        _rebuild(engine, dataset)
+        restore_seeded_book()
 
 
 def test_0029_gives_the_tick_numbers_their_defaults_and_goes_back_down(
-    engine: Engine, dataset: Dataset
+    engine: Engine, restore_seeded_book: Callable[[], None]
 ) -> None:
     """Settings that exist take the four new numbers' defaults, a brief written before
     takes an empty standing picture, and the follow-up tables come and go."""
@@ -199,4 +214,4 @@ def test_0029_gives_the_tick_numbers_their_defaults_and_goes_back_down(
         assert rows(f"SELECT {numbers} FROM tick_settings") == [(2, 7, 5, 14)]
         assert rows("SELECT standing FROM brief WHERE id = :id", id=brief_id) == [({},)]
     finally:
-        _rebuild(engine, dataset)
+        restore_seeded_book()

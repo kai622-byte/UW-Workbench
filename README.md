@@ -243,7 +243,7 @@ make typecheck
 make test
 ```
 
-The Python tests need PostgreSQL running (`make services`). They use a separate `workbench_test` database and never touch development data. GitHub Actions runs the same checks on every push and pull request.
+The Python tests need PostgreSQL running (`make services`). They use a separate `workbench_test` database and never touch development data. The run seeds it once and keeps it as a template database (`workbench_test_seeded`); `make test` runs the suite on four workers (pytest-xdist), each on its own copy (`workbench_test_gw0` to `_gw3`), and a run that finishes drops the template and the copies (archiving a Conductor workspace drops any a crashed run left). So the database role must be able to create databases, as the one `make services` and CI start with is. A plain `uv run pytest` runs on one process. GitHub Actions runs the same checks on every push and pull request.
 
 No test calls the Anthropic API. Tests that run the pipeline end to end use a stand-in model that answers from the generator's answer key (`evals/uw_evals/answer_key_model.py`). That proves the workbench's own work: storage, routing, the provider interface, the checks, the facts. It says nothing about how well Claude reads a document, which only the accuracy report measures.
 

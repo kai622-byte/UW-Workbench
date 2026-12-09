@@ -1,8 +1,8 @@
 """The records of the appetite tier, the score and the likelihood to bind (depth contract 20.2):
 migration 0033, its constraints, the widened vocabularies and their words, and the seed
-writing structure 2. The tests that go down through 0033 end by rebuilding and seeding
-the database again: the seeded book is of structure 2, which the earlier schema cannot
-hold, and the tests after them need it."""
+writing structure 2. The tests that go down through 0033 end by restoring the seeded
+database: the seeded book is of structure 2, which the earlier schema cannot hold, and
+the tests after them need it."""
 
 from __future__ import annotations
 
@@ -41,7 +41,6 @@ from app.triage import settings as score_settings
 from sqlalchemy import JSON, Engine, func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from uw_synth import Dataset
 
 NEW_TIERS = (Tier.PREFERRED, Tier.CONSIDERED, Tier.UNDESIRABLE, Tier.NA)
 EARLIER_TIERS = (Tier.ATTRACTIVE, Tier.CAUTION, Tier.ADVERSE, Tier.NONE)
@@ -162,23 +161,11 @@ def _check_of(engine: Engine, name: str) -> str:
     )
 
 
-def _rebuild(engine: Engine, dataset: Dataset) -> None:
-    """Rebuild and seed again, as `test_migrations` does, so later tests see the book."""
-    from app.seed import seed
-
-    config = _alembic_config()
-    command.downgrade(config, "base")
-    command.upgrade(config, "head")
-    with Session(engine) as session:
-        seed(session, dataset)
-        session.commit()
-
-
 _KEPT = ("spotted_flag", "guide_note", "fact", "rule")
 
 
 def test_0033_goes_down_and_up_on_the_seeded_book_and_its_rows_keep_their_meaning(
-    engine: Engine, dataset: Dataset
+    engine: Engine, restore_seeded_book: Callable[[], None]
 ) -> None:
     """A spotted flag written at 0032 takes red; the way down drops the columns and the new
     words, keeps every row the earlier schema can hold with its meaning (a Considered or
@@ -258,7 +245,7 @@ def test_0033_goes_down_and_up_on_the_seeded_book_and_its_rows_keep_their_meanin
         assert _scalar(engine, "SELECT count(*) FROM spotted_flag WHERE colour <> 'red'") == 0
         assert _scalar(engine, "SELECT count(*) FROM guide_note WHERE colour IS NOT NULL") == 0
     finally:
-        _rebuild(engine, dataset)
+        restore_seeded_book()
 
 
 def _write_one_of_each_new_kind(engine: Engine, written: dict[str, Any]) -> None:
@@ -490,7 +477,7 @@ _GONE = {
 
 
 def test_0034_and_0033_go_down_with_rows_of_every_new_kind_and_up_again(
-    engine: Engine, dataset: Dataset
+    engine: Engine, restore_seeded_book: Callable[[], None]
 ) -> None:
     """What 0032 cannot hold goes on the way down through both migrations, a replay run
     whole with any memo that names it (0034 takes a run of structure 2 whose results are
@@ -554,7 +541,7 @@ def test_0034_and_0033_go_down_with_rows_of_every_new_kind_and_up_again(
             "approved",
         )
     finally:
-        _rebuild(engine, dataset)
+        restore_seeded_book()
 
 
 # -- the constraints -------------------------------------------------------------------
