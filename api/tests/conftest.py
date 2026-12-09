@@ -181,7 +181,12 @@ def mail_settings() -> Iterator[Callable[..., None]]:
     get_settings.cache_clear()
 
 
-TEST_DATABASE = str(make_url(os.environ["DATABASE_URL"]).database)
+_test_url = make_url(os.environ["DATABASE_URL"])
+_development_url = make_url(
+    dotenv_values(Path(__file__).resolve().parents[2] / ".env").get("DATABASE_URL")
+    or "postgresql://"
+)
+TEST_DATABASE = str(_test_url.database)
 SHARED_DATABASE = TEST_DATABASE.removesuffix(f"_{worker}") if worker else TEST_DATABASE
 SEEDED_TEMPLATE = f"{SHARED_DATABASE}_seeded"
 OWN_TEMPLATE = f"{TEST_DATABASE}_seeded"
@@ -192,12 +197,10 @@ BUILT_TEMPLATE = pytest.StashKey[str]()
 for _name in (TEST_DATABASE, SEEDED_TEMPLATE, OWN_TEMPLATE):
     if len(_name.encode()) > 63:
         raise RuntimeError(f"{_name} is longer than PostgreSQL keeps a database name")
-    if (
-        _name
-        == make_url(
-            dotenv_values(Path(__file__).resolve().parents[2] / ".env").get("DATABASE_URL")
-            or "postgresql://"
-        ).database
+    if (_test_url.host, _test_url.port or 5432, _name) == (
+        _development_url.host,
+        _development_url.port or 5432,
+        _development_url.database,
     ):
         raise RuntimeError(f"{_name} is the development database (DATABASE_URL in .env)")
 
@@ -210,12 +213,16 @@ def _server() -> Engine:
     )
 
 
+def _quoted(name: str) -> str:
+    return _server().dialect.identifier_preparer.quote_identifier(name)
+
+
 def _copy_database(source: str, target: str) -> None:
     """PostgreSQL copies a database only while nobody is connected to the source, and
     drops one only while nobody is connected to it: stray connections (an Alembic run
     keeps its pool) are ended first."""
     with _server().connect() as connection:
-        connection.execute(text(f'DROP DATABASE IF EXISTS "{target}" WITH (FORCE)'))
+        connection.execute(text(f"DROP DATABASE IF EXISTS {_quoted(target)} WITH (FORCE)"))
         connection.execute(
             text(
                 "SELECT pg_terminate_backend(pid) FROM pg_stat_activity"
@@ -223,12 +230,12 @@ def _copy_database(source: str, target: str) -> None:
             ),
             {"source": source},
         )
-        connection.execute(text(f'CREATE DATABASE "{target}" TEMPLATE "{source}"'))
+        connection.execute(text(f"CREATE DATABASE {_quoted(target)} TEMPLATE {_quoted(source)}"))
 
 
 def _drop_database(name: str) -> None:
     with _server().connect() as connection:
-        connection.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+        connection.execute(text(f"DROP DATABASE IF EXISTS {_quoted(name)} WITH (FORCE)"))
 
 
 def _seeded_dataset() -> Dataset:
@@ -238,9 +245,9 @@ def _seeded_dataset() -> Dataset:
 def _build_seeded_template(config: pytest.Config, dataset: Dataset) -> None:
     config.stash[BUILT_TEMPLATE] = OWN_TEMPLATE
     if TEST_DATABASE != SHARED_DATABASE:
+        _drop_database(TEST_DATABASE)
         with _server().connect() as connection:
-            connection.execute(text(f'DROP DATABASE IF EXISTS "{TEST_DATABASE}" WITH (FORCE)'))
-            connection.execute(text(f'CREATE DATABASE "{TEST_DATABASE}"'))
+            connection.execute(text(f"CREATE DATABASE {_quoted(TEST_DATABASE)}"))
     alembic = _alembic_config()
     command.downgrade(alembic, "base")
     command.upgrade(alembic, "head")
