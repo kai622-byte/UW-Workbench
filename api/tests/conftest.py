@@ -184,10 +184,12 @@ def mail_settings() -> Iterator[Callable[..., None]]:
 TEST_DATABASE = str(make_url(os.environ["DATABASE_URL"]).database)
 SHARED_DATABASE = TEST_DATABASE.removesuffix(f"_{worker}") if worker else TEST_DATABASE
 SEEDED_TEMPLATE = f"{SHARED_DATABASE}_seeded"
-TEMPLATE_BUILT = pytest.StashKey[bool]()
-# The tests drop and recreate these, so neither may be the development database, and
+OWN_TEMPLATE = f"{TEST_DATABASE}_seeded"
+TEMPLATE = pytest.StashKey[str]()
+BUILT_TEMPLATE = pytest.StashKey[str]()
+# The tests drop and recreate these, so none may be the development database, and
 # PostgreSQL silently shortens a name past 63 bytes, which could make two of them one.
-for _name in (TEST_DATABASE, SEEDED_TEMPLATE):
+for _name in (TEST_DATABASE, SEEDED_TEMPLATE, OWN_TEMPLATE):
     if len(_name.encode()) > 63:
         raise RuntimeError(f"{_name} is longer than PostgreSQL keeps a database name")
     if (
@@ -234,7 +236,11 @@ def _seeded_dataset() -> Dataset:
 
 
 def _build_seeded_template(config: pytest.Config, dataset: Dataset) -> None:
-    config.stash[TEMPLATE_BUILT] = True
+    config.stash[BUILT_TEMPLATE] = OWN_TEMPLATE
+    if TEST_DATABASE != SHARED_DATABASE:
+        with _server().connect() as connection:
+            connection.execute(text(f'DROP DATABASE IF EXISTS "{TEST_DATABASE}" WITH (FORCE)'))
+            connection.execute(text(f'CREATE DATABASE "{TEST_DATABASE}"'))
     alembic = _alembic_config()
     command.downgrade(alembic, "base")
     command.upgrade(alembic, "head")
@@ -243,7 +249,7 @@ def _build_seeded_template(config: pytest.Config, dataset: Dataset) -> None:
         seed(session, dataset)
         session.commit()
     engine.dispose()
-    _copy_database(TEST_DATABASE, SEEDED_TEMPLATE)
+    _copy_database(TEST_DATABASE, OWN_TEMPLATE)
 
 
 def pytest_sessionstart(session: pytest.Session) -> None:
@@ -262,39 +268,43 @@ def pytest_configure_node(node: Any) -> None:
 
 
 def pytest_sessionfinish(session: pytest.Session) -> None:
-    if session.config.stash.get(TEMPLATE_BUILT, False):
-        _drop_database(SEEDED_TEMPLATE)
+    if built := session.config.stash.get(BUILT_TEMPLATE, None):
+        _drop_database(built)
     shutil.rmtree(os.environ["LOCAL_STORAGE_DIR"], ignore_errors=True)
 
 
 @pytest.fixture(scope="session")
 def engine(request: pytest.FixtureRequest, dataset: Dataset) -> Iterator[Engine]:
     """The schema built by the real migrations and the seeded book, kept as a template
-    that `restore_seeded_book` copies back in a fraction of a second."""
-    workerinput = getattr(request.config, "workerinput", None)
-    if workerinput is None:
-        _build_seeded_template(request.config, dataset)
-    else:
-        _copy_database(SEEDED_TEMPLATE, TEST_DATABASE)
-        shutil.copytree(
-            workerinput["seeded_files"], os.environ["LOCAL_STORAGE_DIR"], dirs_exist_ok=True
-        )
+    that `restore_seeded_book` copies back in a fraction of a second. A worker whose
+    main process did not build the template (it never loaded this file, as when pytest
+    is pointed at the repository root) builds one of its own."""
+    seeded_files = getattr(request.config, "workerinput", {}).get("seeded_files")
     engine = get_engine()
-    yield engine
-    engine.dispose()
-    if workerinput is not None:
-        _drop_database(TEST_DATABASE)
+    try:
+        if seeded_files is None:
+            _build_seeded_template(request.config, dataset)
+            request.config.stash[TEMPLATE] = OWN_TEMPLATE
+        else:
+            _copy_database(SEEDED_TEMPLATE, TEST_DATABASE)
+            shutil.copytree(seeded_files, os.environ["LOCAL_STORAGE_DIR"], dirs_exist_ok=True)
+            request.config.stash[TEMPLATE] = SEEDED_TEMPLATE
+        yield engine
+    finally:
+        engine.dispose()
+        if TEST_DATABASE != SHARED_DATABASE:
+            _drop_database(TEST_DATABASE)
 
 
 @pytest.fixture
-def restore_seeded_book(engine: Engine) -> Callable[[], None]:
+def restore_seeded_book(request: pytest.FixtureRequest, engine: Engine) -> Callable[[], None]:
     """Put back the database as the session built it: the schema at head and the seeded
     book, with the same rows and ids. A test that walks the migrations calls it when
     done, so the tests after it see the seeded book."""
 
     def restore() -> None:
         engine.dispose()
-        _copy_database(SEEDED_TEMPLATE, TEST_DATABASE)
+        _copy_database(request.config.stash[TEMPLATE], TEST_DATABASE)
 
     return restore
 
