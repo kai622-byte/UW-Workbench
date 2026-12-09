@@ -1,0 +1,45 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01M9DTA82M7YMZPSPEHC3JCMMF",
+  "strategy": "manual-commit",
+  "branch": "kai622-byte/speed-up-python-test",
+  "checkpoints_count": 1,
+  "files_touched": [
+    ".github/workflows/ci.yml",
+    "Makefile",
+    "api/tests/conftest.py",
+    "pyproject.toml",
+    "scripts/conductor/archive.sh",
+    "uv.lock"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 82,
+    "cache_creation_tokens": 45625,
+    "cache_read_tokens": 6607107,
+    "output_tokens": 19208,
+    "api_call_count": 40
+  },
+  "redaction": {
+    "replacements": 117,
+    "layers": {
+      "betterleaks": 118,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 4,
+      "credentialed_uri": 52,
+      "entropy": 22,
+      "key_context": 1,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
