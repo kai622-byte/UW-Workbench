@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_019byhhBq3GqBa8VjJ6UvMKz",
+  "agent_id": "a10108d6608f660cc",
+  "subagent_type": "general-purpose",
+  "task_description": "Simplify review: quality",
+  "token_usage": {
+    "input_tokens": 24,
+    "cache_creation_tokens": 102130,
+    "cache_read_tokens": 1058329,
+    "output_tokens": 10324,
+    "api_call_count": 12
+  },
+  "started_at": "2026-12-09T08:23:39.117134-05:00",
+  "completed_at": "2026-12-09T08:25:17.165168-05:00"
+}

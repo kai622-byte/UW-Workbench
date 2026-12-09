@@ -1,0 +1,517 @@
+<task-notification>
+<task-id>bhpoqc250</task-id>
+<tool-use-id>toolu_01P2rF9guzsWViMVMgRiQzwi</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-telescopefish/6b2dfaf9-ad2a-483e-9290-cfb50a6d33d6/tasks/bhpoqc250.output</output-file>
+<status>failed</status>
+<summary>Background command "Run the full check (lint, type-check, every Python and web test) in the background" failed with exit code 1</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>b9ukwixil</task-id>
+<tool-use-id>toolu_013z3gGv5bz6FdCiVaur5z4P</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-telescopefish/6b2dfaf9-ad2a-483e-9290-cfb50a6d33d6/tasks/b9ukwixil.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the whole browser suite against the workspace stack, one worker, as CI does" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bgti62n57</task-id>
+<tool-use-id>toolu_01Rpxia4KTBtQT2yfK8J1huZ</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-telescopefish/6b2dfaf9-ad2a-483e-9290-cfb50a6d33d6/tasks/bgti62n57.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the full check again in the background, now that its log folder exists" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>acc5254b9b8b5c592</task-id>
+<tool-use-id>toolu_012Ag3WCF8nEgPMvABZsT3tn</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-telescopefish/6b2dfaf9-ad2a-483e-9290-cfb50a6d33d6/tasks/acc5254b9b8b5c592.output</output-file>
+<status>completed</status>
+<summary>Agent "U4+U5: panel and readers' list" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>I fixed the broken thumbnails. The pasted picture now loads on the development server, and the browser test proves it.
+
+**Red I saw first**
+- **Browser test:** I made the browser spec wait for the thumbnail's `naturalWidth` to be above 0. Against `http://localhost:28320` it failed on the first try and on the retry with "Expected: &gt; 0, Received: 0", after 30 seconds of waiting.
+- **Vitest:** I also added one vitest case that renders the panel under StrictMode. Against the old thumbnail it failed with `expected [ 'blob:shot-1' ] to not include 'blob:shot-1'`: the image's address had already been revoked.
+
+**The fix, in two lines**
+The thumbnail now makes its blob address inside the same effect that revokes it, and puts it on the `&lt;img&gt;` through a ref. So StrictMode's mount, clean-up and mount again end with a live address, and the address is still revoked when the thumbnail goes away or its file changes. I set the address through a ref because the lint rule refuses a state update inside an effect. The label, size and edge are unchanged.
+
+**Results** (with `PATH="$HOME/.local/shims:$PATH"`)
+- **Browser test:** the suggestion test passes: the picture loads, the suggestion sends, and the reader's row says "Not emailed: no mail set up".
+- **Vitest:** `SuggestPanel.test.tsx` and `design-rules.test.ts` under Node 22: both files and all 319 tests passed, including the new StrictMode case. No existing case depended on the old shape.
+- **`pnpm typecheck`:** clean.
+- **`pnpm lint`:** no errors, and the warning count is unchanged at 85, none of them in `SuggestPanel.tsx`.
+
+The new vitest case is the guard that runs in `make check`. The review links and their test twin serve a production build (`Dockerfile.static`), where StrictMode does not repeat effects, so CI's browser tests would never have caught this.
+
+**`ImageView`:** yes, it has the same defect on the development server — StrictMode's clean-up revokes the address straight after mounting and `useMemo` never makes a new one. I left it unchanged.
+
+**Files changed (uncommitted):**
+- `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/web/src/components/SuggestPanel.tsx`
+- `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/web/src/components/SuggestPanel.test.tsx`
+- `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/web/e2e/depth-machinery.spec.ts`
+
+My earlier work, including the `status.ts` change, is already in commit 626d641. I made no Git writes and did not run pytest or the rest of the browser suite.</result>
+<usage><subagent_tokens>248690</subagent_tokens><tool_uses>20</tool_uses><duration_ms>215400</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a5cf0e282f9d8a2e8</task-id>
+<tool-use-id>toolu_01NmMtizBKjs2JCjLGwZgG2W</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-telescopefish/6b2dfaf9-ad2a-483e-9290-cfb50a6d33d6/tasks/a5cf0e282f9d8a2e8.output</output-file>
+<status>completed</status>
+<summary>Agent "Simplify review: reuse" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>I found one small duplication worth fixing and one optional change; everything else already reuses what the repository has. This was a review only: I changed no file and ran no tests.
+
+**1. The fallback sentence for a failed email is written out twice in the web app**
+- **Where:** `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/web/src/components/SuggestPanel.tsx:75` (`outcomeWords`) and `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/web/src/pages/Suggestions.tsx:23` (`emailWords`).
+- **What is duplicated:** both type `reason ?? "something went wrong while sending"`. It is the same sentence as `mail.WENT_WRONG` in the API.
+- **Change:** in `Suggestions.tsx`, next to `emailWords`, add `export const WENT_WRONG = "something went wrong while sending";`. Use it in both places, importing it into `SuggestPanel.tsx` alongside `emailWords`, which that file already imports from `@/pages/Suggestions`.
+- **Why behaviour is unchanged:** the string is identical, both functions still build the same output, and no import boundary is crossed that isn't crossed already. No proof test or the code it calls changes.
+- **Confidence:** high that it is safe, low that it matters. The API always records a reason with a failed send, so this fallback is rarely shown. Its value is that the wording can't drift between the two places.
+
+**2. Optional: `STATES` could be built from `OUTCOMES`**
+- **Where:** `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/api/app/suggestions/__init__.py:51-56`.
+- **What is duplicated:** `STATES` lists each `OUTCOMES` entry again, typing by hand a string equal to the `mail.State` value.
+- **Change:** `{action: cast(EmailState, state.value) for state, action in OUTCOMES.items()}`.
+- **Why behaviour is unchanged:** the `StrEnum` values `"sent"`, `"failed"` and `"not_set_up"` are exactly those strings.
+- **Confidence:** low that it is worth doing. The type checker would need a `cast`, and the explicit table reads more clearly. I'd leave it.
+
+**Checked and found nothing to change:**
+- **File-type check by first bytes** (`KINDS` in `suggestions/__init__.py`): nothing else in `api/app` checks PNG or JPEG signatures, so there is no helper to reuse.
+- **`distinct_on` for each row's latest outcome:** this is the same pattern `app/property/grades.py:840` uses. `app.activity` has no "latest event per subject" helper.
+- **`mail.set_up` and `check_suggestion_mail`:** both already share `SUGGESTION_MAIL_SETTINGS` from `app/config.py`.
+- **`_clean`** (control characters in the lines the mail adds): no such cleaning helper exists. The `unicodedata` code in `sanctions.py` and `exposure.py` does something different (removing accents).
+- **CRLF handling in `as_typed`:** no other code in the app does it.
+- **Upload with `FormData`** in `web/src/lib/api/suggestions.ts`: this is the same `request(path, { method: "POST", body })` pattern that `intake.ts` `uploadEmail` and other API files use. There is no `postForm` helper to reuse. `suggestionMail` is the only web caller of `/health`.
+- **`Thumbnail` against `ImageView`** in `review/AttachmentPreview.tsx`: they look alike, but `Thumbnail` deliberately creates the image address inside the effect so it still works under React's StrictMode, and its docstring says so. Not a duplicate.
+- **`SUGGESTION_EMAIL_MARK`** in `web/src/lib/status.ts`: this follows the project rule that mark choices live there.
+- **Limits repeated in the panel** (4000 characters, 4 screenshots, 10 MB): repeating server limits in the browser is a deliberate check before sending, and the API has no way to expose them, so there is nothing to reuse.
+- **`step`, `ask` and `set_var`** in `infra/azure/setup-suggestion-mail.sh`: every `setup-*.sh` defines these itself, because the scripts are fetched one file at a time for Azure Cloud Shell. `review-lib.sh` is for building review links and has none of them. This `ask` also differs from `setup-mailbox.sh`'s: its default is optional. The script's Python test send can't import `app.suggestions.mail`, since it runs without the repository.
+- **Masking loop and secret reads** in `deploy-review.sh`: they use the existing `kv_secret` and the same `::add-mask::` approach as the rest of that script.
+- **`_no_mail_server` and `mail_settings`** in `api/tests/conftest.py`: they follow the same patterns as `_no_public_service` and the setting tests (`setenv` then `get_settings.cache_clear()`). `mail_settings` is test-only code the proof tests call, so it stays as it is.</result>
+<usage><subagent_tokens>119993</subagent_tokens><tool_uses>11</tool_uses><duration_ms>68643</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>af30258d69da2e2c7</task-id>
+<tool-use-id>toolu_019pkYThMrsoE1SBegoSrSR6</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-telescopefish/6b2dfaf9-ad2a-483e-9290-cfb50a6d33d6/tasks/af30258d69da2e2c7.output</output-file>
+<status>completed</status>
+<summary>Agent "Simplify review: test value" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>I found nothing to change. All of the tests the branch added or changed earn their place, and the five proof tests stay as they are. I did not run the tests, because the brief said not to. That costs nothing here: I am not recommending any deletion, so no finding depends on seeing a test pass.
+
+**Tests outside the proof set**
+- `api/tests/conftest.py`, `_no_mail_server` (around line 137): keep. It is the only guard for the rule that no test reaches a mail server. `pytest.fail` raises a `BaseException`, so the sender's `except Exception` blocks in `mail._by_smtp` cannot swallow it, and the check at teardown catches it if something else does.
+- `api/tests/conftest.py`, `mail_settings` (around line 158): keep. It is a plain fixture that sets the settings for one test and restores them afterwards; nothing in it can give false confidence.
+- `api/tests/test_auth.py::test_health`: the new `suggestion_mail` key is required, because the test compares the whole health response. Its first value overlaps `test_health_says_whether_mail_is_set_up_and_names_no_address`, but this test guards the shape of the health response, so keep both.
+- `api/tests/test_depth_machinery.py`: the removed suggestion tests lose no coverage.
+  - Readers listing kept rows, the writer getting 403 on the readers' list, and `/mine` are now in `test_readers_see_kept_rows_newest_first_and_the_writer_sees_all_of_their_own`.
+  - Blank text refused with 409 is now the "only spaces" case of `test_a_refused_suggestion_is_refused_in_words_and_nothing_is_kept_or_sent`.
+  - Confirming a model's wording is gone, and so is the test for it.
+- `api/tests/test_llm_routes.py` and `api/tests/access/rows_suggestions.py`: correct removals. `app/suggestions/prompts.py` no longer exists, and the `/keep` route is gone.
+
+**Proof tests: notes for the record only, not to be applied**
+1. `api/tests/test_suggestions.py::test_confirming_a_models_wording_is_gone` (lines 519–520). The `runpy` assertion checks the access table's own data, not the product, so it cannot catch a regression in the product. A row for a route that no longer exists already fails `api/tests/access/test_who_may_do_what.py::test_every_route_is_in_a_rows_file` (line 139, "rows for routes that do not exist"). The 404/405 and OpenAPI assertions above it carry the real check. High confidence it is redundant.
+2. `api/tests/test_suggestions.py::test_a_post_with_no_body_is_refused_by_the_form_before_anything_else` (line 394). It repeats the same request for 8 users. Every role holds `SUGGESTION_GIVE` and the 422 comes from FastAPI checking the form, so one user would prove the same thing. Medium confidence.
+3. `web/src/components/SuggestPanel.test.tsx`, test "says a screenshot can be pasted or dropped, with its limits (%s)" (line 271). Its assertions on the mail wording repeat the two tests in "the Suggest panel: where it goes" (lines 363–377). Its one unique check, the paste line, is also asserted in "says neither before it knows" (line 382). Medium confidence.
+4. `api/tests/test_suggestions.py` and `api/tests/test_suggestion_mail.py` each define their own `Server` stand-in and their own `MAIL`, `PNG`, `JPEG`, `parsed`, `body` and `attachments` helpers. Also, the outbox test appears at both the route level and the mail level. The route-level one still adds something (it shows the route detecting JPEG from the bytes), so this is shared helper code rather than a test without value. Low priority.
+
+One more note: `mail.CONNECT` exists so that tests can swap in a stand-in for the server, but production code also calls it. It is not a seam only tests use, and the proof tests depend on it, so it is not a finding.</result>
+<usage><subagent_tokens>110154</subagent_tokens><tool_uses>11</tool_uses><duration_ms>59795</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a371e762d9c259c9d</task-id>
+<tool-use-id>toolu_01SYGZqMnBULacZoszbpxjRs</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-telescopefish/6b2dfaf9-ad2a-483e-9290-cfb50a6d33d6/tasks/a371e762d9c259c9d.output</output-file>
+<status>completed</status>
+<summary>Agent "Simplify review: efficiency" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>I found three small pieces of wasted work and nothing that matters at this feature's load. The send path itself is already lean: screenshot reads are capped, `emails()` makes one query for the page, thumbnails release their object URLs, and the SMTP connection is always closed. I changed no file and ran nothing.
+
+**1. `api/app/routers/suggestions.py:57`: up to three queries for each distinct writer when listing**
+- **The waste:** `_out` calls `db.get_one(User, s.user_id)` once per row. `User` loads `roles` and `authority_limits` eagerly (`lazy="selectin"`, `api/app/models/org.py:68-70`). So each new writer on the page can cost a user query plus two more. Repeat writers come from the session's cache. `GET /suggestions` and `/suggestions/mine` grow this way with the number of writers, while the email state next to it takes one query in all.
+- **The fix:** at the top of `_out`, before the list comprehension, add one query: `db.scalars(select(User).where(User.id.in_({s.user_id for s in rows}))).all()`. Leave `db.get_one(...)` as it is; it will then find each user already loaded. That makes about three queries for the page in total.
+- **Why behaviour is kept:** the same users load the same way, through the same tenant-scoped session, and the output does not change. The listing was already a request per writer before this branch, but `_out` was rewritten here and the brief calls this the list path.
+- **Confidence:** high that it is correct. The gain is low to moderate: it grows with writers, not with suggestions.
+
+**2. `web/src/components/SuggestPanel.tsx:93`: the panel calls `GET /health` again on every open**
+- **The waste:** `useQuery({ queryKey: ["health", "suggestion_mail"], queryFn: api.suggestionMail })` uses the app's default `staleTime` of 15 seconds (`web/src/main.tsx:18`). Each time the panel opens after that, it calls `/health`. That endpoint runs a `SELECT 1` that queues with Azure's liveness checks (`max_concurrency=HEALTH_CHECKS`). On Azure it also makes a network call to check that the Blob container exists. All the panel needs is one value fixed at start-up (`get_settings()` is cached).
+- **The fix:** add `staleTime: Infinity` to that query.
+- **Why behaviour is kept:** the value cannot change until the API restarts. A failed fetch is still retried on the next open, because errors are not cached as data, so the `mail.isError` text still shows. The panel tests build a fresh `QueryClient` for each render, so they are unaffected. The only difference: an open tab would not notice mail being switched on or off by a redeploy until the page reloads.
+- **Confidence:** medium. Small gain.
+
+**3. `api/app/suggestions/mail.py:127-139`: the whole message is built even when nothing will use it**
+- **The waste:** `send` calls `_message(...)` before checking `set_up(settings)`. When mail is not set up and `SUGGESTION_OUTBOX_DIR` is empty (local stacks without an outbox and the test copies), it encodes up to 10 MB of screenshots as base64 attachments and then throws the message away.
+- **The fix:** before building, add `if not set_up(settings) and not settings.suggestion_outbox_dir: return Outcome(State.NOT_SET_UP)`.
+- **Why behaviour is kept:** the outcome is the same and nothing is written either way. The only path that changes is an error raised while building the message, which would have been recorded as "failed" and would now be "not set up". With cleaned header lines and screenshots already checked, building should not raise.
+- **Confidence:** medium that it is safe. Low gain, since this is not a busy path. It is optional.
+
+**Looked at and not worth changing:**
+- **`routers/suggestions.py:102-103`:** the `db.flush(); db.refresh(suggestion)` after the send is probably one redundant SELECT, since SQLAlchemy 2.1 normally loads `created_at` at insert. It costs one query per send, a few sends a day, and comes from the previous version. Leave it.
+- **`infra/azure/deploy-review.sh`:** the four Key Vault reads run one after another and could run in parallel. That saves a few seconds in a build of about half an hour. Not worth the added complexity.
+- **`mail.py` and `suggestions/__init__.py`:** the SHA-256 of each screenshot is needed for the log record, and `message.as_bytes()` is called once on each path. Both are fine.</result>
+<usage><subagent_tokens>104340</subagent_tokens><tool_uses>16</tool_uses><duration_ms>73166</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a10108d6608f660cc</task-id>
+<tool-use-id>toolu_019byhhBq3GqBa8VjJ6UvMKz</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-telescopefish/6b2dfaf9-ad2a-483e-9290-cfb50a6d33d6/tasks/a10108d6608f660cc.output</output-file>
+<status>completed</status>
+<summary>Agent "Simplify review: quality" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>I found nothing that needs restructuring. The diff holds the required structure: `mail.py` is the only code that sends and `send` takes no recipient, the settings check is all or none, the failure sentences are fixed, the row is committed before the send and anything the send raises is logged as a failed send. Below are four small findings, then three I looked at and would leave alone. None of them touches a proof test or the code those tests call.
+
+**1. Screenshot limits typed as numbers next to the constants that hold them** (medium confidence, worth doing)
+- **Where:**
+  - `web/src/components/SuggestPanel.tsx:62` returns `"At most 4 screenshots"`, though `MOST_SCREENSHOTS` is declared at line 74.
+  - `SuggestPanel.tsx:64` returns `"Screenshots can be 10 MB together at most"`, though `MOST_BYTES` exists.
+  - `SuggestPanel.tsx:207` hint: `at most 4, PNG or JPEG, 10 MB together`.
+  - The API has the same split: `api/app/suggestions/__init__.py:87` builds its message from `MAX_SCREENSHOTS`, but `__init__.py:94` writes `"Screenshots can be 10 MB together at most"` instead of using `MAX_SCREENSHOT_BYTES`.
+- **Change:**
+  - In the web file, use `` `At most ${MOST_SCREENSHOTS} screenshots` `` and `` `…: at most ${MOST_SCREENSHOTS}, PNG or JPEG, ${MOST_BYTES / (1024 * 1024)} MB together.` ``. Do the same for the 10 MB message at line 64.
+  - In Python, use `f"Screenshots can be {MAX_SCREENSHOT_BYTES // (1024 * 1024)} MB together at most"`.
+- **Why behaviour holds:** the text that comes out is the same character for character, so the proof tests that match these sentences still pass. The gain is that changing a limit can no longer leave its message wrong.
+
+**2. The same fallback sentence written twice in the web code** (low confidence, optional)
+- **Where:** `web/src/pages/Suggestions.tsx:23` and `web/src/components/SuggestPanel.tsx:75` both use `reason ?? "something went wrong while sending"`. It repeats `mail.WENT_WRONG` in the API.
+- **Change:** export one constant from `pages/Suggestions.tsx`, next to `emailWords`, which the panel already imports, and use it in both places.
+- **Why behaviour holds:** same string in both places. The API always gives a reason with a failed send, so this branch only guards against a missing reason.
+
+**3. Two lines that do nothing extra after the send** (low confidence)
+- **Where:** `api/app/routers/suggestions.py:102-103`, the `db.flush()` and `db.refresh(suggestion)` after `suggestions.email(...)`.
+- **Why they add nothing:** the sessionmaker sets `expire_on_commit=False` (`api/app/db.py:23`), and autoflush is on.
+  - The send changes no column of the suggestion.
+  - The query in `emails()` flushes the new outcome row by itself.
+  - `created_at` and `updated_at` are filled by the database, so they are loaded when `_out` first reads them.
+- **Change:** delete both lines.
+- **Why behaviour holds:** the response is the same; one SELECT is saved. **Caveat:** the route this replaced also did flush then refresh. If you keep the two lines for that reason, that is a fair call.
+
+**4. Two copies of the email shape** (low confidence, I would not do it)
+- **Where:** `api/app/routers/suggestions.py:31` (`EmailOut`) has the same two fields as the `suggestions.Email` dataclass in `api/app/suggestions/__init__.py:66-69`. Line 65 copies one into the other field by field.
+- **Change:** the only option would be to type `SuggestionOut.email` as `suggestions.Email` and drop `EmailOut`.
+- **Why not:** that renames the component in `/openapi.json` (`EmailOut` becomes `Email`) and puts a domain type into the API's response models. Keeping a separate response model is the router's usual layering.
+
+**Looked at and left alone:**
+- **The `OUTCOMES` and `STATES` tables** (`__init__.py:45-54`): `STATES` is `OUTCOMES` turned round. Building it from `OUTCOMES` would need a `cast` to keep the `EmailState` type, and that reads worse than the three explicit lines.
+- **Two wording functions for the email state** (`outcomeWords` in the panel, `emailWords` on the page): they are meant to read differently, "Emailed. Thank you." in the panel against "Emailed" in the list.
+- **The panel importing `emailWords` from `pages/Suggestions`**: this repeats the earlier `subjectLabel` import, so the branch did not introduce it.
+
+Comment-only points, such as the inline notes in `events.py` and `enums.py`, are for the comment reviewer.</result>
+<usage><subagent_tokens>123185</subagent_tokens><tool_uses>12</tool_uses><duration_ms>98121</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>ac6bba0791d111846</task-id>
+<tool-use-id>toolu_011b38vszS6RDXh3FYU1svuy</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-telescopefish/6b2dfaf9-ad2a-483e-9290-cfb50a6d33d6/tasks/ac6bba0791d111846.output</output-file>
+<status>completed</status>
+<summary>Agent "Simplify review: comments" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>I found seven comments that should change: six to delete and one to reword. Two others can optionally be reworded, and the rest stay. No plan identifiers (U1, R4, KTD, AE and the like) appear anywhere in the diff. SM3 and SM4 are real rows of `docs/contracts/depth.md` section 22, so they are contract references the project rule says to keep. Nothing I flag matches a pattern `scripts/ci/comment-policy.py` checks.
+
+The brief's rubric forbids rewording a comment instead of deleting it, but your inputs allow a rewording. Where a comment carries a domain rule the project wants kept but is worded as history, I give the rewording and mark it optional.
+
+## Delete or reshape
+
+1. **`api/app/suggestions/mail.py:111`**, `"""For the health endpoint."""` on `status()`.
+   - Problem: it only names the caller (`main.py:138`). It fails every keep-list case.
+   - Change: delete.
+   - Confidence: high.
+
+2. **`api/app/suggestions/mail.py:102`**, `# A test puts a stand-in for the server here.`
+   - Problem: the `Connection` docstring at line 86 already says "or a test's stand-in", and the conftest `_no_mail_server` docstring names `app.suggestions.mail.CONNECT`. The tests also enforce the seam: if someone inlined `smtplib.SMTP`, the stand-in tests would fail.
+   - Change: delete.
+   - Confidence: medium.
+
+3. **`api/app/suggestions/__init__.py:38`**, `MAX_SCREENSHOT_BYTES = 10 * 1024 * 1024  # all of a suggestion's screenshots together`
+   - Problem: the comment explains a name that undersells what it limits.
+   - Change: rename the constant to `MAX_SCREENSHOTS_BYTES_TOGETHER` (used only at lines 91 and 93; no test imports it), then delete the comment.
+   - Confidence: medium.
+
+4. **`api/app/suggestions/__init__.py:40`**, `# The PNG signature and the JPEG start-of-image marker.`
+   - Problem: the comment exists because `KINDS` is a vague name. The contract's SM6 uses these same words, so the meaning is defined there.
+   - Change: rename `KINDS` to `SIGNATURES` (used only at lines 41 and 95), then delete the comment.
+   - Confidence: medium-low.
+
+5. **`api/app/routers/suggestions.py:101`**, `db.commit()  # before the send, so the row is listed whatever the send does`
+   - Problem: `test_the_row_is_committed_before_the_send` (`api/tests/test_suggestions.py:282`) already encodes this; it reads the row from another session during the send. Contract SM5 states it too.
+   - Change: delete.
+   - Confidence: medium-low. Keeping it is defensible, since a commit in the middle of a handler surprises readers.
+
+6. **`web/src/lib/status.ts:85-88`**, the docstring on `SUGGESTION_EMAIL_MARK`: "What happened to a suggestion's email: only a failed send is an exception. Emailed, no mail set up and no email on record are plain words."
+   - Problem: it repeats the four-entry map directly below it.
+   - Change: delete.
+   - Confidence: medium.
+
+7. **`web/e2e/depth-machinery.spec.ts:64`** (test file: comment only), `// A PNG of one transparent pixel.`
+   - Problem: the constant `ONE_PIXEL_PNG` already says this.
+   - Change: delete.
+   - Confidence: medium.
+
+## Reword (test file: comment only)
+
+**`api/tests/test_suggestions.py:475`**, `# The subject a model chose for a row from before is no longer a filter.`
+- Problem: it is written as change history ("no longer"). It is still the only explanation of why `?subject=layout` returns every row, so deleting it would leave that assertion puzzling.
+- Change: reword to `# The readers' list has no subject filter (depth contract section 22, SM2).`
+- Confidence: medium.
+
+## Optional
+
+1. **`api/app/models/unattended.py:207-208`**, `# Equal to \`said\` for a suggestion written since 9 December 2026; a model's wording only on an earlier row.`
+   - Why keep: it defines what the column holds for old rows, which the code cannot show.
+   - Problem: the date marks when the change was delivered. It is not an owner attribution, so the CI rule does not flag it.
+   - Optional rewording: `# Equal to \`said\`, except on a row a model restated before depth contract section 22 (SM3).`
+   - Confidence: low. Leaving it is acceptable, since the contract uses the same date.
+
+2. **`api/app/suggestions/__init__.py:84-85`**, the second sentence of the `screenshots()` docstring: "Each is read no further than one byte past what is left."
+   - Problem: it paraphrases line 91 and does not say why. The first sentence (known by its first bytes, never by its name or declared type) is the SM6 rule and stays.
+   - Optional change: drop the second sentence.
+   - Confidence: low.
+
+3. **`infra/azure/deploy-review.sh`**, two jq comments.
+   - `# Suggestion mail: the four together or none.` repeats the `if $suggestInbox == ""` right below it.
+   - `# Suggestions are emailed, naming the link they were sent from, only with every setting; the addresses and the password stay secrets.` repeats the `secretRef` lines and `SUGGESTION_ORIGIN = $link`.
+   - Both copy the file's existing habit of labelling blocks in the long jq spec (`# Read by the gate ...`).
+   - Change: delete both.
+   - Confidence: low.
+
+## Keep
+
+Each of these records a constraint the code cannot express:
+
+- **Outside behaviour (dependency, protocol, browser, framework):**
+  - smtplib reports a time-out as the connection closing (`mail.py:229-230`, and the matching docstring in `test_suggestion_mail.py:103`).
+  - `starttls()` given no context does not verify the certificate (`mail.py` module docstring; `setup-suggestion-mail.sh:87-90`).
+  - Quoted-printable and SMTP's 998-octet line limit (`mail.py:173-174`).
+  - A browser's form sends each line break as CR LF (`as_typed`, and the `body()` helpers in both test files).
+  - What a paste or drop carries (`SuggestPanel.tsx:43`).
+  - StrictMode's mount, clean-up and mount again (`SuggestPanel.tsx:278`).
+  - Bash 3.2 has no `${var,,}` (`setup-suggestion-mail.sh:38`).
+- **Safety and ordering rules nothing else enforces:**
+  - Values reach Python through its environment, never as arguments; the host variable is saved last (`setup-suggestion-mail.sh:87-90`, `157-158`).
+  - Secrets are masked so no address shows in the build log (`deploy-review.sh:160-165`).
+  - The build summary reads the health answer, so it never says where the mail goes (`deploy-review.sh:691-692`).
+  - Error text is never logged because it can carry an address (`email()`, `mail.py` module docstring).
+  - The intake mailbox and naming settings without their values (`check_suggestion_mail`).
+- **Domain definitions and API contract docs:**
+  - `State.SENT` means "the mail server accepted it" (contract SM5: bounces are not read).
+  - `SuggestionStatus.DRAFTED`.
+  - `"suggestion.written"` stays registered because old entries carry it.
+  - The SM3 and SM4 references.
+  - The `emails()` meaning of `none`.
+  - The router docstrings and the `EmailOut` and `SuggestionOut` fields.
+  - The field docs in `web/src/lib/api/suggestions.ts`.
+  - The config settings block and `suggestion_origin`.
+- **Test scaffolding:**
+  - Conftest's env override and `_no_mail_server` failure-mode docstring.
+  - `test_suggestions.py:295-296` (the log refuses deletes).
+  - The e2e paste simulation note and the "picture itself loaded" note (`depth-machinery.spec.ts:84-85`, `94`), which guard the thumbnail fix in 83adf3b.
+  - `depth-machinery.spec.ts:100` repeats the reason given in `test.skip`, but it names whose inbox would be emailed. Deleting it is a low-confidence option.
+- **`infra/azure/setup-suggestion-mail.sh`:** the header follows `setup-mailbox.sh`'s layout and says why at each step. Nothing to change beyond the items above.
+
+I changed no files.</result>
+<usage><subagent_tokens>132955</subagent_tokens><tool_uses>15</tool_uses><duration_ms>135705</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a59320b4eadf3ae7e</task-id>
+<tool-use-id>toolu_01FzycZ4CuNie9DfumZtb3dV</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-telescopefish/6b2dfaf9-ad2a-483e-9290-cfb50a6d33d6/tasks/a59320b4eadf3ae7e.output</output-file>
+<status>completed</status>
+<summary>Agent "Apply simplification findings" is waiting on its own background work</summary>
+<note>This agent stopped with background work of its own still running. It may resume on its own when that work completes or reports, and the same task-id notifies again if it does; the result below may be interim.</note>
+<result>The listed pytest files are still running on the final code. I'll report when they finish.</result>
+<usage><subagent_tokens>109953</subagent_tokens><tool_uses>42</tool_uses><duration_ms>578550</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a59320b4eadf3ae7e</task-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-telescopefish/6b2dfaf9-ad2a-483e-9290-cfb50a6d33d6/tasks/a59320b4eadf3ae7e.output</output-file>
+<status>completed</status>
+<summary>Agent "Apply simplification findings" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>I applied all seven items, and every check passes on the final code. Item 4 did not work as written, so I changed one detail to make it work; that change needs your look. All edits are uncommitted.
+
+**Item 4: the preload as written saves nothing.** The session only keeps a loaded user while something still refers to it. So a discarded `db.scalars(...).all()` is thrown away at once, and `get_one` queries again. Each user is also thrown away once the answer for its row is built, so the old route cost 3 queries per row, not per distinct writer. The exception is a row written by the signed-in user, who is already held. I measured this read-only against the stack's database:
+
+| Version | Preload queries | `get_one` queries (6 rows) |
+|---|---|---|
+| Result discarded, as the brief wrote it | 3 | 18 |
+| Result held in a variable | 3 | 0 |
+
+Through the real route function, the readers' list went from 20 queries to 5, with answers identical field for field.
+
+**What I wrote instead.** It is your expression, assigned to a local `_writers` so the users stay loaded until `_out` returns, with a two-line comment saying why. Without that comment the line looks like dead code. The `db.get_one(...)` call is unchanged.
+
+**Where it applies.** I added it only to the readers' list (`all_suggestions`). On "your suggestions" (`/mine`), every writer is the signed-in user, who is already loaded, so a preload there would add one query and save none. The two single-row answers are untouched.
+
+**Your call:** keep the held local, or go to the plainer version: `_out` builds `{user.id: user}` from one query and looks each writer up there instead of calling `get_one`. Your brief ruled that out, so I didn't do it.
+
+**The other items:**
+1. Applied. `Suggestions.tsx` exports `WENT_WRONG = "something went wrong while sending"`, the same name the API uses in `mail.py`. `emailWords` and `outcomeWords` in `SuggestPanel.tsx` both use it.
+2. Applied. The two refusals and the hint are now built from `MOST_SCREENSHOTS` and `MOST_BYTES / (1024 * 1024)`. The hint is one template literal, so it stays a single text node. The constants were already declared above their first use, so nothing moved. The dev server serves the edited source.
+3. Applied. The 10 MB refusal is built from `MAX_SCREENSHOT_BYTES // (1024 * 1024)`, wrapped by ruff's line length.
+5. Applied. Both comments are deleted. Ruff has no docstring rule, so no docstring was needed.
+6. Applied, with the brief's wording wrapped to 100 columns.
+7. Applied, comment only. No test code changed in any of the five protected test files.
+
+Files changed:
+- `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/web/src/components/SuggestPanel.tsx`
+- `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/web/src/pages/Suggestions.tsx`
+- `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/api/app/suggestions/__init__.py`
+- `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/api/app/routers/suggestions.py`
+- `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/api/app/suggestions/mail.py`
+- `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/api/app/models/unattended.py`
+- `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/api/tests/test_suggestions.py` (the one comment)
+
+**Commands, on the final code:**
+- `comment-policy.py`: exit 0.
+- `ruff check .`: all checks passed.
+- `ruff format --check .`: 487 files already formatted.
+- `mypy`: no issues in 485 source files.
+- `alembic check`: no new upgrade operations.
+- pytest (the five listed paths): 2471 passed in 303.69s. It also passed before the fix to item 4.
+- vitest (3 files, Node 22): 324 passed.
+- `pnpm typecheck`: exit 0.
+- `pnpm lint`: 0 errors and 85 warnings. None is new: the one warning on `Suggestions.tsx` is the `emailWords` export, which HEAD has too; the new string constant doesn't warn.
+- Playwright `depth-machinery.spec.ts -g "suggestion"`: 1 passed, "a suggestion is sent with a pasted screenshot and listed for the roles that read them".
+
+The measuring scripts are in `/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-telescopefish/6b2dfaf9-ad2a-483e-9290-cfb50a6d33d6/scratchpad/`; they write nothing.</result>
+<usage><subagent_tokens>112763</subagent_tokens><tool_uses>43</tool_uses><duration_ms>850959</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a59320b4eadf3ae7e</task-id>
+<tool-use-id>toolu_01XvcrSWj6aDCGHTGAvrbzbb</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-telescopefish/6b2dfaf9-ad2a-483e-9290-cfb50a6d33d6/tasks/a59320b4eadf3ae7e.output</output-file>
+<status>completed</status>
+<summary>Agent "Apply simplification findings" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>Item 4 is now the dictionary lookup, and all the checks you asked for pass. The readers' list drops from 23 queries to 5. But "your suggestions" and the two single-row answers each go up by 3 queries, not the one you expected.
+
+**Shape:** `_out` now loads the writers of the rows it answers in one query into a dictionary by id, and each row looks its writer up there instead of calling `db.get_one`. All four routes share that one path. The held local and its comment are gone from `all_suggestions`, and no new comment was added. Only `api/app/routers/suggestions.py` changed.
+
+**Query counts**, read-only against the stack's database, comparing a copy of the old `_out` with the new code. The answers were identical field for field in all three cases:
+
+| Answer | Before | After |
+|---|---|---|
+| Readers' list (7 rows) | 23 | 5 |
+| "Your suggestions" (7 rows) | 2 | 5 |
+| Single row, your own | 2 | 5 |
+
+On the last two, the writer is the signed-in user. The old `get_one` found them already loaded, so it cost nothing. `select(User)` always sends the query, and it also reruns User's two eager loads (roles and authority limits).
+
+**Decision for you:** to make every route cost one query, load only the three fields the answer uses (`select(User.id, User.name, User.title)`). The catch is that this select must then change whenever `UserSummary` gains a field. I left the shared path as it is.
+
+**Results on the final code:**
+- `uv run ruff check .`: all checks passed.
+- `uv run ruff format --check .`: 487 files already formatted.
+- `uv run mypy`: no issues in 485 source files.
+- `uv run python scripts/ci/comment-policy.py`: exit 0.
+- `uv run pytest api/tests/test_suggestions.py api/tests/test_depth_machinery.py api/tests/access`: 2423 passed in 334.94s.
+
+Nothing was written to Git; the seven files from the first pass are still uncommitted.</result>
+<usage><subagent_tokens>121216</subagent_tokens><tool_uses>50</tool_uses><duration_ms>1263708</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>aa114a4337aed4f08</task-id>
+<tool-use-id>toolu_01NTRGDmYG5YwpXsATRVuMfa</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-telescopefish/6b2dfaf9-ad2a-483e-9290-cfb50a6d33d6/tasks/aa114a4337aed4f08.output</output-file>
+<status>completed</status>
+<summary>Agent "Apply review fixes" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>All three items are applied, nothing was held, and every command passes. I made no Git writes, and the seven files already modified are untouched apart from my edits to `SuggestPanel.tsx`.
+
+## A. The draft is locked while a send is in flight (applied)
+
+**Red before the fix.** I added four tests in a new group, "the Suggest panel: while a send is in flight". Each holds the send open with a fetch stub that does not answer until the test releases it. All four failed against today's code:
+- **Typing:** the box became "Show the broker's office and the producer"; it should have stayed "Show the broker's office".
+- **Paste:** a pasted PNG added a thumbnail, so there were 2 where 1 was expected.
+- **Drop:** dropping a PNG on the panel and then on the box added two thumbnails, so there were 3 where 1 was expected. The default action was already prevented.
+- **Remove:** "Remove screenshot 1" was not disabled.
+
+Each test then lets the send answer as emailed and checks that "Emailed. Thank you." shows and the draft that was sent is cleared, as before.
+
+**The fix, in two lines:**
+- `attach` does nothing while `send.isPending`. A drop on the box always has its default action prevented while a send is pending, so a dropped file never makes the browser leave the page.
+- The text box gets `readOnly={send.isPending}`, which keeps it enabled and focusable, and each remove button gets `disabled={send.isPending}`. No new words and no colour changes.
+
+## B. Two tests (both pass against today's code, so no defect)
+
+- `test_a_failure_to_say_goodbye_after_the_server_accepted_it_is_still_sent` runs twice, once with `SMTPServerDisconnected("closed")` and once with `OSError("closed")`. Both pass: the outcome is `Outcome(State.SENT)` with no reason, and the stand-in's steps end with `quit` then `close`.
+- `test_line_separators_and_a_direction_override_in_the_screen_start_no_line` passes:
+  - **Input:** the screen is `/queue` followed by three look-alike lines, joined by U+2028, U+2029 and U+202E.
+  - **Subject:** it is one line.
+  - **"Screen:" line:** it is one line, with each of the three characters turned into a space.
+  - **Body:** no line of the body starts with any of the three look-alike lines.
+
+My first draft of this test held the three characters literally, which `ruff check` flagged (RUF001), so they are now written as `\u` escapes.
+
+## C. The two document rows (applied)
+
+**Threat model, section 7, row S5.** The "Exists today" column now ends:
+&gt; Each wait of the conversation with the mail server is given 20 seconds (`api/app/suggestions/mail.py`, `TIMEOUT_SECONDS`), the upload of the whole message among them, and a send holds one request's place while it lasts
+
+The "Open" column now reads:
+&gt; **Now:** on a review link the name is whichever demo user the person chose (T2). A writer can type lines that look like the workbench's own closing lines inside their own words, above the real separator, so an email can show a look-alike "Signed in as" line; the Subject names the signed-in person from the record and cannot be forged that way (`api/app/suggestions/mail.py`, `_message`). There is no limit on the whole send: a server that answers every step slowly can hold a send, and one request's place, for longer than 20 seconds, and whether to add a limit is open. A time-out can hide a message that did go, and pressing Send again then sends a second one; the reason says it may or may not have gone
+
+**Depth contract, section 22, row SM5.** The sentence about the 20 seconds now reads:
+&gt; Each wait of the conversation with the mail server is given 20 seconds, the upload of the whole message among them, so a server that answers every step slowly can hold a send, and one request's place, for longer than that; there is no limit on the whole send, and whether to add one is open. A time-out's reason says the message may or may not have gone.
+
+Neither row names a host, an identifier or an address, and both citations use the form the review-pack test checks.
+
+## Files changed
+- `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/web/src/components/SuggestPanel.tsx`
+- `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/web/src/components/SuggestPanel.test.tsx`
+- `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/api/tests/test_suggestion_mail.py`
+- `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/docs/review-pack/threat-model.md`
+- `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/docs/contracts/depth.md`
+
+## Command results
+| Command | Result |
+|---|---|
+| vitest on `SuggestPanel.test.tsx`, `Suggestions.test.tsx` and `design-rules.test.ts` (node 22) | 3 files, 328 passed (32 in the panel's file) |
+| `pnpm typecheck` | exit 0 |
+| `pnpm lint` | exit 0: 0 errors, 85 warnings, none in the panel files (one in `Suggestions.tsx`, not a file I touched) |
+| `uv run python scripts/ci/comment-policy.py` | exit 0 |
+| `uv run ruff check .` | all checks passed |
+| `uv run ruff format --check .` | 487 files already formatted |
+| `uv run mypy` | no issues in 485 source files |
+| `uv run pytest` on the mail, suggestions and review-pack test files | 112 passed |
+| Playwright `e2e/depth-machinery.spec.ts -g "suggestion"` at `http://localhost:28320` | 1 passed |
+
+Before the browser test I checked that the server at port 28320 serves the edited panel from this workspace.</result>
+<usage><subagent_tokens>135790</subagent_tokens><tool_uses>42</tool_uses><duration_ms>355097</duration_ms></usage>
+</task-notification>
