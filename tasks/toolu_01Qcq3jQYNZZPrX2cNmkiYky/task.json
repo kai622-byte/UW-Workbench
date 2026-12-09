@@ -1,0 +1,21 @@
+{
+  "tool_use_id": "toolu_01Qcq3jQYNZZPrX2cNmkiYky",
+  "agent_id": "a4679f6a116a6c2ac",
+  "subagent_type": "general-purpose",
+  "task_description": "U6: Azure go-live",
+  "files": [
+    ".github/workflows/review-link.yml",
+    "README.md",
+    "infra/azure/deploy-review.sh",
+    "infra/azure/setup-suggestion-mail.sh"
+  ],
+  "token_usage": {
+    "input_tokens": 98,
+    "cache_creation_tokens": 163029,
+    "cache_read_tokens": 6658144,
+    "output_tokens": 61200,
+    "api_call_count": 48
+  },
+  "started_at": "2026-12-09T06:28:13.603243-05:00",
+  "completed_at": "2026-12-09T06:39:11.798568-05:00"
+}

@@ -1,0 +1,25 @@
+{
+  "tool_use_id": "toolu_01YBguT2yxD6ThRbUKKaEnAS",
+  "agent_id": "a91f4407b16649d17",
+  "subagent_type": "general-purpose",
+  "task_description": "U1: governing texts",
+  "files": [
+    "AGENTS.md",
+    "docs/contracts/depth.md",
+    "docs/plan.md",
+    "docs/review-pack/data-flow.md",
+    "docs/review-pack/data-flow.mmd",
+    "docs/review-pack/decisions.md",
+    "docs/review-pack/threat-model.md",
+    "docs/screens.md"
+  ],
+  "token_usage": {
+    "input_tokens": 148,
+    "cache_creation_tokens": 312950,
+    "cache_read_tokens": 16877406,
+    "output_tokens": 73840,
+    "api_call_count": 74
+  },
+  "started_at": "2026-12-09T06:27:16.505297-05:00",
+  "completed_at": "2026-12-09T06:37:43.152124-05:00"
+}
