@@ -34,6 +34,14 @@ const TIER_WORDS: Record<string, string> = {
 const saidOf = (line: { label: string; tier: string }) =>
   `${line.label}: ${line.tier === "none" ? "tier unknown" : TIER_WORDS[line.tier]}`;
 
+/** How a mark is painted: a line's tier is text in the tier's colour, with no fill. */
+const paintOf = (mark: Locator) =>
+  mark.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { colour: style.color, fill: style.backgroundColor };
+  });
+const NO_FILL = "rgba(0, 0, 0, 0)";
+
 /** A scored file in To work, of the three readings, with two lines or more. */
 async function twoLineFile(page: Page): Promise<Row> {
   const headers = await sessionOf(page, "Priya Venkataraman");
@@ -61,8 +69,11 @@ test("the queue shows the tier, each line in its tier's colour, the score and th
 
   // The submission's tier, in its fill with its word.
   const tier = file.tier ?? "none";
-  await expect(row.locator(`[data-tier="${tier}"]`).first()).toHaveText(TIER_WORDS[tier] ?? tier);
-  // Each line is its code alone on its tier's colour, the tier's word its name and hover text.
+  const submissionTier = row.locator(`[data-tier="${tier}"]`).first();
+  await expect(submissionTier).toHaveText(TIER_WORDS[tier] ?? tier);
+  if (tier !== "none") expect((await paintOf(submissionTier)).fill).not.toBe(NO_FILL);
+  // Each line is its code alone in its tier's colour, with no fill, the tier's word its name
+  // and hover text.
   const lines = row.getByRole("list", { name: "Lines" });
   const lineTiers = file.line_tiers ?? [];
   await expect(lines.locator("[data-tier]")).toHaveCount(lineTiers.length);
@@ -72,6 +83,7 @@ test("the queue shows the tier, each line in its tier's colour, the score and th
     await expect(mark).toHaveAttribute("data-tier", line.tier);
     await expect(mark).toHaveAttribute("title", said);
     await expect(mark).not.toContainText(TIER_WORDS[line.tier] ?? line.tier);
+    expect((await paintOf(mark)).fill).toBe(NO_FILL);
   }
   // The score, with "not read yet" when no reading stands behind it, and the likelihood to bind.
   await expect(row.locator("td").first()).toContainText(/\d+/);
@@ -133,9 +145,7 @@ test("the file's header shows a file triage has not reached with each line a pla
   await expect(lines.locator("[data-tier]")).toHaveCount(0);
 });
 
-const backgroundOf = (mark: Locator) => mark.evaluate((element) => getComputedStyle(element).backgroundColor);
-
-test("the Triage topic's tier table shows each line as its chip, its governing state under it", async ({ page }) => {
+test("the Triage topic's tier table shows each line as its mark, its governing state under it", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
   const file = await twoLineFile(page);
   await page.goto(`/submissions/${file.id}`);
@@ -148,18 +158,22 @@ test("the Triage topic's tier table shows each line as its chip, its governing s
   for (const line of file.line_tiers ?? []) {
     const row = tierCard.locator(`#line-${line.line}`);
     const [lineCell, tierCell] = [row.locator("td").nth(0), row.locator("td").nth(1)];
-    const chip = lineCell.getByRole("img", { name: saidOf(line), exact: true });
-    await expect(chip).toHaveText(/^(GL|CA|WC|XS|Prop)$/);
-    await expect(chip).toHaveAttribute("data-tier", line.tier);
+    const mark = lineCell.getByRole("img", { name: saidOf(line), exact: true });
+    await expect(mark).toHaveText(/^(GL|CA|WC|XS|Prop)$/);
+    await expect(mark).toHaveAttribute("data-tier", line.tier);
     await expect(lineCell.getByText(/^Governing state /)).toBeVisible();
     await expect(lineCell).not.toContainText(line.label);
-    await expect(tierCell.locator(`[data-tier="${line.tier}"]`)).toHaveText(TIER_WORDS[line.tier] ?? line.tier);
+    const word = tierCell.locator(`[data-tier="${line.tier}"]`);
+    await expect(word).toHaveText(TIER_WORDS[line.tier] ?? line.tier);
     const inHeader = headerLines.getByRole("img", { name: saidOf(line), exact: true });
-    expect(await backgroundOf(chip)).toBe(await backgroundOf(inHeader));
+    const painted = await paintOf(mark);
+    expect(painted.fill).toBe(NO_FILL);
+    expect(painted).toEqual(await paintOf(inHeader));
+    expect(await paintOf(word)).toEqual(painted);
   }
 });
 
-test("the Loss runs topic heads each line's table with its chip, as the header draws it", async ({ page }) => {
+test("the Loss runs topic heads each line's table with its mark, as the header draws it", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
   const file = await twoLineFile(page);
   await page.goto(`/submissions/${file.id}`);
@@ -170,11 +184,11 @@ test("the Loss runs topic heads each line's table with its chip, as the header d
 
   for (const line of file.line_tiers ?? []) {
     await expect(region.getByRole("table", { name: `${line.label} losses by policy year` })).toBeVisible();
-    const chip = region.getByRole("heading", { name: saidOf(line), exact: true }).getByRole("img");
-    await expect(chip).toHaveText(/^(GL|CA|WC|XS|Prop)$/);
-    await expect(chip).toHaveAttribute("data-tier", line.tier);
+    const mark = region.getByRole("heading", { name: saidOf(line), exact: true }).getByRole("img");
+    await expect(mark).toHaveText(/^(GL|CA|WC|XS|Prop)$/);
+    await expect(mark).toHaveAttribute("data-tier", line.tier);
     const inHeader = headerLines.getByRole("img", { name: saidOf(line), exact: true });
-    expect(await backgroundOf(chip)).toBe(await backgroundOf(inHeader));
+    expect(await paintOf(mark)).toEqual(await paintOf(inHeader));
   }
 });
 
@@ -191,7 +205,7 @@ interface MarkedReason {
   marks: { start: number; end: number; tier: string; line: string | null }[];
 }
 
-test("the overview's Score card draws a line and its tier in a reason as one tier mark, where the API placed it", async ({ page }) => {
+test("the overview's Score card draws a line and its tier in a reason as one mark in the tier's colour, where the API placed it", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
   const headers = await sessionOf(page, "Priya Venkataraman");
   const list = await page.request.get(
@@ -221,12 +235,13 @@ test("the overview's Score card draws a line and its tier in a reason as one tie
     .getByRole("region", { name: "Overview" })
     .locator("section")
     .filter({ has: page.getByRole("heading", { name: "Score", exact: true, level: 2 }) });
-  // Inside the reason's link to its evidence: the line's short name and the tier's word on
-  // the tier's colour, the words it stands for its hover text and its name.
+  // Inside the reason's link to its evidence: the line's short name and the tier's word in
+  // the tier's colour, with no fill, the words it stands for its hover text and its name.
   const mark = card.getByRole("listitem").getByRole("link").getByRole("img", { name: found.words, exact: true }).first();
   await expect(mark).toHaveAttribute("data-tier", found.tier);
   await expect(mark).toHaveAttribute("title", found.words);
   await expect(mark).toHaveText(new RegExp(`^${LINE_CODES[found.line]}\\s*${TIER_WORDS[found.tier]}$`));
+  expect((await paintOf(mark)).fill).toBe(NO_FILL);
 });
 
 test("the key to a line's colour stands at the foot of the main menu, the same in both themes", async ({ page }) => {

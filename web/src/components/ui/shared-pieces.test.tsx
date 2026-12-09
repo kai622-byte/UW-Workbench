@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BarChart } from "@/components/ui/chart";
 import { FeedbackControl } from "@/components/ui/feedback";
-import { LineTierMark, RuleMark, ruleMarkKind, TierLegend, TierMark } from "@/components/ui/marks";
+import { LineTierMark, LineTierWord, RuleMark, ruleMarkKind, TierLegend, TierMark } from "@/components/ui/marks";
 import { WrittenByAI } from "@/components/ui/written-by-ai";
 import { session } from "@/lib/api";
 
@@ -34,24 +34,28 @@ function wrap(children: ReactNode) {
   return render(<QueryClientProvider client={client}>{children}</QueryClientProvider>);
 }
 
+const TIERS = [
+  ["preferred", "Preferred", "bg-tier-preferred", "text-tier-preferred"],
+  ["considered", "Considered", "bg-tier-considered", "text-tier-considered"],
+  ["undesirable", "Undesirable", "bg-tier-undesirable", "text-tier-undesirable"],
+  ["na", "N/A", "bg-tier-na", "text-tier-na"],
+] as const;
+
+/** A line's tier is text in the tier's colour: no fill, no chip, no chip's ink. */
+function expectInColourWithoutFill(mark: HTMLElement, colour: string) {
+  expect(mark).toHaveClass(colour, "text-xs", "whitespace-nowrap");
+  expect(mark.className).not.toMatch(/\bbg-|\brounded-chip\b|\bborder\b|\bpx-|\btext-tier-ink\b/);
+}
+
 describe("TierMark", () => {
-  it.each([
-    ["preferred", "Preferred", "bg-tier-preferred"],
-    ["considered", "Considered", "bg-tier-considered"],
-    ["undesirable", "Undesirable", "bg-tier-undesirable"],
-    ["na", "N/A", "bg-tier-na"],
-  ] as const)("draws %s in its own fill, always with its word", (tier, word, fill) => {
+  it.each(TIERS)("draws the submission's tier %s in its own fill, always with its word", (tier, word, fill, colour) => {
     render(<TierMark tier={tier} />);
     const mark = screen.getByText(word);
     expect(mark).toHaveAttribute("data-tier", tier);
-    expect(mark).toHaveClass(fill, "text-tier-ink");
+    expect(mark).toHaveClass(fill, "text-tier-ink", "rounded-chip");
+    expect(mark).not.toHaveClass(colour);
     // Not a signal: no signal icon beside it.
     expect(mark.querySelector("[data-mark]")).toBeNull();
-  });
-
-  it("keeps the word beside a line's code", () => {
-    render(<TierMark tier="considered" label="GL" />);
-    expect(screen.getByText("GL").closest("[data-tier]")).toHaveTextContent("GLConsidered");
   });
 
   it("draws an unknown tier plainly, in words", () => {
@@ -62,19 +66,42 @@ describe("TierMark", () => {
   });
 });
 
+describe("LineTierWord", () => {
+  it.each(TIERS)("writes a line's tier %s in the tier's colour, with no fill", (tier, word, _fill, colour) => {
+    render(<LineTierWord tier={tier} />);
+    const mark = screen.getByText(word);
+    expect(mark).toHaveAttribute("data-tier", tier);
+    expect(mark).toHaveClass("font-semibold");
+    expectInColourWithoutFill(mark, colour);
+    expect(mark.querySelector("[data-mark]")).toBeNull();
+  });
+
+  it.each(TIERS)("writes a line's code before the word of %s, the code at 500, all in the tier's colour", (tier, word, _fill, colour) => {
+    render(<LineTierWord tier={tier} label="GL" />);
+    const mark = screen.getByText("GL").closest<HTMLElement>("[data-tier]")!;
+    expect(mark).toHaveTextContent(new RegExp(`^GL ${word}$`));
+    expect(screen.getByText("GL")).toHaveClass("font-medium");
+    expectInColourWithoutFill(mark, colour);
+  });
+
+  it("draws an unknown tier plainly, in words", () => {
+    render(<LineTierWord tier="none" />);
+    const mark = screen.getByText("Unknown");
+    expect(mark).toHaveAttribute("data-tier", "none");
+    expect(mark).toHaveClass("text-muted-foreground");
+    expect(mark.className).not.toMatch(/tier-/);
+  });
+});
+
 describe("LineTierMark", () => {
-  it.each([
-    ["preferred", "Preferred", "bg-tier-preferred"],
-    ["considered", "Considered", "bg-tier-considered"],
-    ["undesirable", "Undesirable", "bg-tier-undesirable"],
-    ["na", "N/A", "bg-tier-na"],
-  ] as const)("writes only the code on %s's fill, the word on hover and for a screen reader", (tier, word, fill) => {
+  it.each(TIERS)("writes only the code in %s's colour, the word on hover and for a screen reader", (tier, word, _fill, colour) => {
     render(<LineTierMark tier={tier} code="GL" name="General liability" />);
     const mark = screen.getByRole("img", { name: `General liability: ${word}` });
     expect(mark).toHaveTextContent(/^GL$/);
     expect(mark).toHaveAttribute("title", `General liability: ${word}`);
     expect(mark).toHaveAttribute("data-tier", tier);
-    expect(mark).toHaveClass(fill, "text-tier-ink");
+    expect(mark).toHaveClass("font-semibold");
+    expectInColourWithoutFill(mark, colour);
     expect(screen.queryByText(word)).not.toBeInTheDocument();
   });
 
@@ -129,9 +156,12 @@ describe("RuleMark", () => {
     expect(ruleMarkKind({ outcome: "decline", on_submission: false })).toBeNull();
   });
 
-  it("draws a decline on a line as Undesirable in its fill", () => {
-    const { container } = render(<RuleMark rule={gave("decline", "undesirable", false, "Undesirable")} />);
-    expect(screen.getByText("Undesirable")).toHaveAttribute("data-tier", "undesirable");
+  it.each(TIERS)("draws the tier %s a rule gives as its word in the tier's colour, as a line's tier is drawn", (tier, word, _fill, colour) => {
+    const outcome = tier === "undesirable" ? "decline" : tier === "preferred" ? "prefer" : tier === "considered" ? "consider" : "na";
+    const { container } = render(<RuleMark rule={gave(outcome, tier, false, word)} />);
+    const mark = screen.getByText(word);
+    expect(mark).toHaveAttribute("data-tier", tier);
+    expectInColourWithoutFill(mark, colour);
     expect(container.querySelector("[data-mark]")).toBeNull();
   });
 

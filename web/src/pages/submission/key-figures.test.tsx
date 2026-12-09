@@ -228,12 +228,13 @@ describe("the rule beside an out-of-line figure", () => {
     };
   }
 
-  it("draws an Undesirable appetite rule in the tier's fill, opening the rule", async () => {
+  it("draws an Undesirable appetite rule in the tier's colour, opening the rule", async () => {
     const restore = withRule(appetite(false, "Undesirable"));
     await screen.findByText("41 days");
     const rule = within(cell("commercial_auto.vehicles.power_units")).getByRole("link", { name: /Undesirable: Hauling/ });
     expect(rule).toHaveAttribute("href", "/submissions/s1?topic=triage#rule-r2");
     expect(within(rule).getByText("Undesirable")).toHaveAttribute("data-tier", "undesirable");
+    expect(within(rule).getByText("Undesirable")).toHaveClass("text-tier-undesirable");
     expect(rule.querySelector("[data-mark]")).toBeNull();
     restore();
   });

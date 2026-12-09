@@ -1,14 +1,21 @@
-import { isFilledTier, LineTierMark, Tag } from "@/components/ui/marks";
+import { type FilledTier, isFilledTier, LineTierMark, Tag } from "@/components/ui/marks";
 import type { SubmissionListItem } from "@/lib/api";
 import { label, lineCode } from "@/lib/format";
+import { TIER_MARK } from "@/lib/status";
+import { cn } from "@/lib/utils";
 
-import { TIER_WORDS, TierWords } from "./triage";
+import { TIER_WORDS } from "./triage";
 
 type LineTiers = NonNullable<SubmissionListItem["line_tiers"]>;
 
+type LineTier = LineTiers[number]["tier"];
+
 const tierOf = (line: string, tiers: LineTiers) => tiers.find((t) => t.line === line)?.tier;
 
-function said(line: string, tier: LineTiers[number]["tier"] | undefined): string {
+const isBareText = (tier: LineTier | undefined): tier is FilledTier | "none" =>
+  tier !== undefined && (isFilledTier(tier) || tier === "none");
+
+function said(line: string, tier: LineTier | undefined): string {
   if (!tier) return label(line);
   return `${label(line)}: ${tier === "none" ? "tier unknown" : TIER_WORDS[tier]}`;
 }
@@ -21,9 +28,14 @@ function said(line: string, tier: LineTiers[number]["tier"] | undefined): string
  * places a line's tier is drawn without its word.
  */
 export function RequestedLines({ lines, tiers }: { lines: SubmissionListItem["lines"]; tiers: LineTiers }) {
-  const words = lines.map((line) => said(line, tierOf(line, tiers)));
+  const drawn = lines.map((line) => tierOf(line, tiers));
+  const words = lines.map((line, index) => said(line, drawn[index]));
   return (
-    <ul aria-label="Lines" className="flex gap-1 whitespace-nowrap" title={words.join(", ")}>
+    <ul
+      aria-label="Lines"
+      className={cn("flex whitespace-nowrap", drawn.some(isBareText) ? "gap-2.5" : "gap-1")}
+      title={words.join(", ")}
+    >
       {lines.map((line) => (
         <li key={line}>
           <LineMark line={line} tiers={tiers} />
@@ -35,19 +47,25 @@ export function RequestedLines({ lines, tiers }: { lines: SubmissionListItem["li
 
 /**
  * One requested line, the one place its mark is drawn from the submission's line tiers: its
- * short code on its tier's colour once triage has given it one, the tier's word on hover and
+ * short code in its tier's colour once triage has given it one, the tier's word on hover and
  * for a screen reader; a tier of the earlier structure with its word; a line with no tier a
  * plain tag of its code.
  */
 export function LineMark({ line, tiers }: { line: string; tiers: LineTiers }) {
   const tier = tierOf(line, tiers);
-  if (tier && (isFilledTier(tier) || tier === "none")) {
+  if (isBareText(tier)) {
     return <LineTierMark tier={tier} code={lineCode(line)} name={label(line)} />;
   }
   const words = said(line, tier);
   return (
     <span role="img" aria-label={words} title={words}>
-      {tier ? <TierWords tier={tier} label={lineCode(line)} /> : <Tag>{lineCode(line)}</Tag>}
+      {tier ? (
+        <Tag kind={TIER_MARK[tier]}>
+          {lineCode(line)} {TIER_WORDS[tier]}
+        </Tag>
+      ) : (
+        <Tag>{lineCode(line)}</Tag>
+      )}
     </span>
   );
 }

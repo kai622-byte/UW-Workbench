@@ -235,7 +235,7 @@ describe("the submission file", () => {
   const headerOf = async () =>
     (await screen.findByRole("heading", { name: "Larchmere Kitchen LLC" })).closest("header")!;
 
-  it("shows the requested lines after the stage, each on its tier's colour as the queue draws them", async () => {
+  it("shows the requested lines after the stage, each in its tier's colour as the queue draws them", async () => {
     shown = {
       ...submission,
       lines: ["general_liability", "commercial_auto", "excess"],
@@ -251,10 +251,11 @@ describe("the submission file", () => {
     const lines = within(header).getByRole("list", { name: "Lines" });
     expect(within(lines).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["GL", "CA", "XS"]);
     const gl = within(lines).getByRole("img", { name: "General liability: Preferred" });
-    expect(gl).toHaveClass("bg-tier-preferred");
+    expect(gl).toHaveClass("text-tier-preferred");
+    expect(gl.className).not.toMatch(/\bbg-tier-/);
     expect(gl).toHaveAttribute("data-tier", "preferred");
     expect(gl).toHaveAttribute("title", "General liability: Preferred");
-    expect(within(lines).getByRole("img", { name: "Commercial auto: Undesirable" })).toHaveClass("bg-tier-undesirable");
+    expect(within(lines).getByRole("img", { name: "Commercial auto: Undesirable" })).toHaveClass("text-tier-undesirable");
     const xs = within(lines).getByRole("img", { name: "Excess: tier unknown" });
     expect(xs).toHaveAttribute("data-tier", "none");
     expect(xs.className).not.toMatch(/\bbg-tier-/);
@@ -285,7 +286,7 @@ describe("the submission file", () => {
     };
     renderFile();
     const lines = within(await headerOf()).getByRole("list", { name: "Lines" });
-    expect(within(lines).getByRole("img", { name: "General liability: Considered" })).toHaveClass("bg-tier-considered");
+    expect(within(lines).getByRole("img", { name: "General liability: Considered" })).toHaveClass("text-tier-considered");
     const dropped = within(lines).getByRole("img", { name: "Excess" });
     expect(dropped).toHaveTextContent("XS");
     expect(dropped.querySelector("[data-tier]")).toBeNull();

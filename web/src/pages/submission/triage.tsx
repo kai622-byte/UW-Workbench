@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import {
   isFilledTier,
   LineTierMark,
+  LineTierWord,
   Marked,
   Notice,
   RuleMark,
@@ -80,14 +81,14 @@ export function wholeScore(value: string | null): string {
 }
 
 /**
- * A tier with its word: the appetite guide's four in their own fills, unknown plainly; a
- * score kept from the earlier structure keeps its word and its earlier chip.
+ * The submission's tier with its word: the appetite guide's four in their own fills,
+ * unknown plainly; a score kept from the earlier structure keeps its word and its earlier
+ * chip. A line's tier is `LineTierWord`.
  */
-export function TierWords({ tier, label, className }: { tier: Tier; label?: ReactNode; className?: string }) {
-  if (isFilledTier(tier) || tier === "none") return <TierMark tier={tier} label={label} className={className} />;
+export function TierWords({ tier, className }: { tier: Tier; className?: string }) {
+  if (isFilledTier(tier) || tier === "none") return <TierMark tier={tier} className={className} />;
   return (
     <Tag kind={TIER_MARK[tier]} className={className}>
-      {label && <>{label} </>}
       {TIER_WORDS[tier]}
     </Tag>
   );
@@ -191,10 +192,11 @@ function drawable(chars: string[], marks: ReasonMark[] | undefined): DrawnMark[]
 }
 
 /**
- * A reason's sentence with each tier the API marked in it drawn as the tier's mark, a line's
- * short name inside it. The mark's hover text and the name a screen reader gives are the
- * words it stands for, so the line's full name is one hover away and the sentence reads as
- * written. The positions come with the reason; the screen never looks for a tier's word.
+ * A reason's sentence with each tier the API marked in it drawn: a line's tier as the line's
+ * short name and the tier's word in the tier's colour, the submission's tier as its filled
+ * mark. The hover text and the name a screen reader gives are the words each stands for, so
+ * the line's full name is one hover away and the sentence reads as written. The positions
+ * come with the reason; the screen never looks for a tier's word.
  */
 function ReasonText({ reason }: { reason: Reason }) {
   const chars = Array.from(reason.text);
@@ -207,15 +209,18 @@ function ReasonText({ reason }: { reason: Reason }) {
     const words = slice(mark.start, mark.end);
     parts.push(slice(at, mark.start));
     parts.push(
-      <TierMark
-        key={mark.start}
-        tier={mark.tier}
-        label={mark.line ? lineCode(mark.line) : undefined}
-        role="img"
-        aria-label={words}
-        title={words}
-        inText
-      />,
+      mark.line ? (
+        <LineTierWord
+          key={mark.start}
+          tier={mark.tier}
+          label={lineCode(mark.line)}
+          role="img"
+          aria-label={words}
+          title={words}
+        />
+      ) : (
+        <TierMark key={mark.start} tier={mark.tier} role="img" aria-label={words} title={words} inText />
+      ),
     );
     at = mark.end;
   }
@@ -683,7 +688,7 @@ function LineRow({ line, weighted, entry, submission, can }: {
         <span className="mt-1 block text-xs text-faint">Governing state {line.governing_state ?? "unknown"}</span>
       </td>
       <td className="px-4 py-2.5 whitespace-nowrap">
-        <TierWords tier={line.tier} />
+        <LineTierWord tier={line.tier} />
       </td>
       <td className="px-4 py-2.5">
         {line.rules.length === 0 ? (
