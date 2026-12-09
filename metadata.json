@@ -1,0 +1,61 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01M9DDJGJ14Y5K8BF1SH0JTVKF",
+  "strategy": "manual-commit",
+  "branch": "kai622-byte/suggest-feature-notification-clarity",
+  "checkpoints_count": 4,
+  "files_touched": [
+    "api/app/enums.py",
+    "api/app/events.py",
+    "api/app/models/unattended.py",
+    "api/app/routers/suggestions.py",
+    "api/app/suggestions/__init__.py",
+    "api/app/suggestions/prompts.py",
+    "api/tests/access/rows_suggestions.py",
+    "api/tests/test_depth_machinery.py",
+    "api/tests/test_llm_routes.py",
+    "api/tests/test_suggestions.py",
+    "docs/review-pack/data-flow.md",
+    "docs/review-pack/model-inventory.md",
+    "docs/review-pack/model-inventory.toml",
+    "docs/review-pack/threat-model.md"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 30,
+    "cache_creation_tokens": 40923,
+    "cache_read_tokens": 7259488,
+    "output_tokens": 16124,
+    "api_call_count": 11,
+    "subagent_tokens": {
+      "input_tokens": 316,
+      "cache_creation_tokens": 954672,
+      "cache_read_tokens": 27601136,
+      "output_tokens": 170432,
+      "api_call_count": 153
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 192,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 14,
+      "credentialed_uri": 0,
+      "entropy": 177,
+      "key_context": 1,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
