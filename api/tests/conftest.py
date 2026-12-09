@@ -97,7 +97,7 @@ CALENDAR_SHIFT = "TEST_CALENDAR_SHIFT_WEEKS"
 
 @pytest.fixture(scope="session")
 def dataset() -> Dataset:
-    return generate(as_of=AS_OF, count=50)
+    return _seeded_dataset()
 
 
 @pytest.fixture(scope="session")
@@ -184,6 +184,20 @@ def mail_settings() -> Iterator[Callable[..., None]]:
 TEST_DATABASE = str(make_url(os.environ["DATABASE_URL"]).database)
 SHARED_DATABASE = TEST_DATABASE.removesuffix(f"_{worker}") if worker else TEST_DATABASE
 SEEDED_TEMPLATE = f"{SHARED_DATABASE}_seeded"
+TEMPLATE_BUILT = pytest.StashKey[bool]()
+# The tests drop and recreate these, so neither may be the development database, and
+# PostgreSQL silently shortens a name past 63 bytes, which could make two of them one.
+for _name in (TEST_DATABASE, SEEDED_TEMPLATE):
+    if len(_name.encode()) > 63:
+        raise RuntimeError(f"{_name} is longer than PostgreSQL keeps a database name")
+    if (
+        _name
+        == make_url(
+            dotenv_values(Path(__file__).resolve().parents[2] / ".env").get("DATABASE_URL")
+            or "postgresql://"
+        ).database
+    ):
+        raise RuntimeError(f"{_name} is the development database (DATABASE_URL in .env)")
 
 
 def _server() -> Engine:
@@ -215,10 +229,15 @@ def _drop_database(name: str) -> None:
         connection.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
 
 
-def _build_seeded_template(dataset: Dataset) -> None:
-    config = _alembic_config()
-    command.downgrade(config, "base")
-    command.upgrade(config, "head")
+def _seeded_dataset() -> Dataset:
+    return generate(as_of=AS_OF, count=50)
+
+
+def _build_seeded_template(config: pytest.Config, dataset: Dataset) -> None:
+    config.stash[TEMPLATE_BUILT] = True
+    alembic = _alembic_config()
+    command.downgrade(alembic, "base")
+    command.upgrade(alembic, "head")
     engine = get_engine()
     with Session(engine) as session:
         seed(session, dataset)
@@ -230,8 +249,9 @@ def _build_seeded_template(dataset: Dataset) -> None:
 def pytest_sessionstart(session: pytest.Session) -> None:
     """Under pytest-xdist the main process builds the template before the workers
     start, and each worker copies it."""
-    if session.config.pluginmanager.has_plugin("dsession"):
-        _build_seeded_template(generate(as_of=AS_OF, count=50))
+    config = session.config
+    if config.pluginmanager.has_plugin("dsession") and not config.option.collectonly:
+        _build_seeded_template(config, _seeded_dataset())
 
 
 @pytest.hookimpl(optionalhook=True)
@@ -242,8 +262,9 @@ def pytest_configure_node(node: Any) -> None:
 
 
 def pytest_sessionfinish(session: pytest.Session) -> None:
-    if not hasattr(session.config, "workerinput"):
+    if session.config.stash.get(TEMPLATE_BUILT, False):
         _drop_database(SEEDED_TEMPLATE)
+    shutil.rmtree(os.environ["LOCAL_STORAGE_DIR"], ignore_errors=True)
 
 
 @pytest.fixture(scope="session")
@@ -252,7 +273,7 @@ def engine(request: pytest.FixtureRequest, dataset: Dataset) -> Iterator[Engine]
     that `restore_seeded_book` copies back in a fraction of a second."""
     workerinput = getattr(request.config, "workerinput", None)
     if workerinput is None:
-        _build_seeded_template(dataset)
+        _build_seeded_template(request.config, dataset)
     else:
         _copy_database(SEEDED_TEMPLATE, TEST_DATABASE)
         shutil.copytree(
