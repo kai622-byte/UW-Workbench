@@ -1,21 +1,34 @@
 /**
  * Suggestions about the workbench (docs/screens.md, section 12): every kept suggestion,
- * for the roles that read them (`suggestion:read`). A panel of the configuration owner's
- * view beside Feedback, and a page of its own for a role without that view. Nothing acts
- * on a suggestion.
+ * for the roles that read them (`suggestion:read`), with what happened to its email. A
+ * panel of the configuration owner's view beside Feedback, and a page of its own for a
+ * role without that view. Nothing acts on a suggestion.
  */
 
 import { useQuery } from "@tanstack/react-query";
 
 import { columnHelper, DataTable, useDataTable } from "@/components/DataTable";
-import { NativeSelect } from "@/components/ui/native-select";
-import { api, SUGGESTION_SUBJECTS, type Suggestion, type SuggestionSubject } from "@/lib/api";
+import { Marked, rowTint } from "@/components/ui/marks";
+import { WrittenByAI } from "@/components/ui/written-by-ai";
+import { api, type Suggestion } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
+import { SUGGESTION_EMAIL_MARK } from "@/lib/status";
 import { useUrlState } from "@/lib/url-state";
 
-export function subjectLabel(subject: SuggestionSubject): string {
-  return SUGGESTION_SUBJECTS.find((s) => s.value === subject)?.label ?? subject;
+export function emailWords({ state, reason }: Suggestion["email"]): string {
+  switch (state) {
+    case "sent":
+      return "Emailed";
+    case "failed":
+      return `Not emailed: ${reason ?? "something went wrong while sending"}`;
+    case "not_set_up":
+      return "Not emailed: no mail set up";
+    case "none":
+      return "No email on record";
+  }
 }
+
+const emailMark = (row: Suggestion) => SUGGESTION_EMAIL_MARK[row.email.state];
 
 const helper = columnHelper<Suggestion>();
 const columns = helper.columns([
@@ -26,32 +39,26 @@ const columns = helper.columns([
     cell: ({ getValue }) => <span className="whitespace-nowrap">{formatDateTime(getValue())}</span>,
   }),
   helper.accessor((row) => row.user.name, { id: "who", header: "Who", enableSorting: false }),
-  helper.accessor("subject", {
-    header: "Subject",
-    enableSorting: false,
-    cell: ({ getValue }) => subjectLabel(getValue()),
-  }),
-  helper.accessor("restated", {
+  helper.accessor("said", {
     header: "Suggestion",
     enableSorting: false,
-    cell: ({ getValue }) => <span className="whitespace-pre-line">{getValue()}</span>,
-  }),
-  helper.accessor("said", {
-    header: "In their words",
-    enableSorting: false,
-    cell: ({ row, getValue }) =>
-      getValue() === row.original.restated ? (
-        <span className="text-faint">The same</span>
+    cell: ({ row: { original: row } }) =>
+      row.model ? (
+        <div className="space-y-2">
+          <WrittenByAI model={row.model} writtenAt={row.created_at}>
+            <p className="whitespace-pre-line">{row.restated}</p>
+          </WrittenByAI>
+          <p className="whitespace-pre-line text-muted-foreground">In their words: {row.said}</p>
+        </div>
       ) : (
-        <span className="whitespace-pre-line">{getValue()}</span>
+        <span className="whitespace-pre-line">{row.said}</span>
       ),
   }),
-  helper.accessor((row) => row.model ?? "", {
-    id: "model",
-    header: "Restated by",
+  helper.accessor((row) => emailWords(row.email), {
+    id: "email",
+    header: "Email",
     enableSorting: false,
-    cell: ({ getValue }) =>
-      getValue() || <span className="text-faint">No model: kept as written</span>,
+    cell: ({ row, getValue }) => <Marked kind={emailMark(row.original)}>{getValue()}</Marked>,
   }),
   helper.accessor("screen", {
     header: "Screen",
@@ -63,14 +70,7 @@ const NONE: Suggestion[] = [];
 
 export function SuggestionsPanel({ page = false }: { page?: boolean }) {
   const url = useUrlState();
-  const asked = url.get("subject");
-  const subject = SUGGESTION_SUBJECTS.some((s) => s.value === asked)
-    ? (asked as SuggestionSubject)
-    : undefined;
-  const suggestions = useQuery({
-    queryKey: ["suggestions", "kept", subject ?? "all"],
-    queryFn: () => api.suggestions(subject),
-  });
+  const suggestions = useQuery({ queryKey: ["suggestions", "kept"], queryFn: api.suggestions });
   const table = useDataTable({ columns, data: suggestions.data ?? NONE, url, defaultSort: "kept_at" });
   return (
     <div className="space-y-3">
@@ -81,28 +81,15 @@ export function SuggestionsPanel({ page = false }: { page?: boolean }) {
           <h2 className="type-section-header">Suggestions</h2>
         )}
         <p className="text-muted-foreground">
-          What people suggested about the workbench, in the wording they confirmed. It changes
-          nothing by itself.
+          What people suggested about the workbench, as they wrote it, and whether it was
+          emailed. A suggestion a model restated before 9 December 2026 keeps that wording,
+          marked as written by AI. Nothing changes by itself.
         </p>
       </div>
-      <label className="block max-w-56 text-xs">
-        <span className="mb-1 block text-faint">Subject</span>
-        <NativeSelect
-          aria-label="Subject"
-          value={subject ?? ""}
-          onChange={(event) => url.update({ subject: event.target.value })}
-        >
-          <option value="">All subjects</option>
-          {SUGGESTION_SUBJECTS.map((s) => (
-            <option key={s.value} value={s.value}>
-              {s.label}
-            </option>
-          ))}
-        </NativeSelect>
-      </label>
       <DataTable
         table={table}
         label="Suggestions"
+        rowClassName={(row) => rowTint(emailMark(row))}
         error={
           suggestions.isError ? `Could not load suggestions: ${suggestions.error.message}` : null
         }
